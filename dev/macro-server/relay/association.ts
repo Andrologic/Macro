@@ -104,14 +104,18 @@ try {
   if (state.phase !== 'online') throw new Error('unexpected association state');
   if (!capabilities || !rights) throw new Error('missing rights');
   const archive = new Uint8Array(Buffer.from(await receive(), 'base64'));
-  const settings = new TextEncoder().encode(JSON.stringify({ schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: 'perExecution' }));
+  const approval = process.argv.includes('--approval');
+  const settings = new TextEncoder().encode(JSON.stringify({
+    schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: 'perExecution',
+    ...(approval && { startMessageRequired: false }),
+  }));
   let publicationResult: Wire | undefined;
   const port = withPublicationTransfer({
     contract: macroServerContract, capabilities, ...device, instance_id: state.instance,
     library_id: 'library-test', space_id: state.offer.space.space_id, server: 'Test', relayOrigin: relay.origin,
     permissions: rights.permissions, rights_generation: rights.generation,
     now: Date.now, id: () => crypto.randomUUID(),
-    describe: () => ({ configuration: { inputs: [{ key: 'orders', type: 'number', value: '3' }], connections: [], start_message: null },
+    describe: () => ({ configuration: { inputs: approval ? [] : [{ key: 'orders', type: 'number', value: '3' }], connections: [], start_message: null },
       missing: [], requiresMessage: false, target: null }),
     async exchange(request: Wire) {
       const reply = await sealed(request);
@@ -239,19 +243,20 @@ try {
       // supply the run, its result and the upcoming scheduled departure.
       revocationStorage = freshStorage;
       const cancel = process.argv.includes('--stop-run');
-      let stops = 0;
-      let stopReads = 0;
+      const control = approval ? 'approval.resolve' : 'run.stop';
+      let submissions = 0;
+      let controlReads = 0;
       const inbox = createOperateServerInboxStore(Date.now, freshStorage);
       const stream = inbox.connect({
         binding, mandates: {
           ...mandatePort, usage: capabilities.result.usage,
           async sealed(request) {
             const answer = await sealed(request);
-            if (request.operation === 'run.stop') {
-              stops++;
-              throw new Error('simulated lost stop reply');
+            if (request.operation === control) {
+              submissions++;
+              throw new Error('simulated lost control reply');
             }
-            if (request.operation === 'operation.read' && request.body.operation === 'run.stop') stopReads++;
+            if (request.operation === 'operation.read' && request.body.operation === control) controlReads++;
             return answer;
           },
         },
@@ -262,14 +267,20 @@ try {
       const rows = selectOperateServerRows(state, {}, Date.now());
       const deployed = rows.find(row => row.kind === 'deployment');
       const run = rows.find(row => row.kind === 'run');
-      if (rows.length !== 2 || state.reads[0].snapshot.runsTruncated !== false
+      if (rows.length !== (approval ? 3 : 2) || state.reads[0].snapshot.runsTruncated !== false
         || !deployed || deployed.deploymentId !== item.deployment_id || deployed.revision !== item.revision
         || deployed.schedule?.nextAtMs !== scheduledAt || !run || run.runId !== runId || run.offline) {
         throw new Error('inconsistent server inventory');
       }
       if (cancel) {
-        if (run.status !== 'active' || !run.canStop || !await stream.stop(run) || stops !== 1 || stopReads !== 1) {
+        if (run.status !== 'active' || !run.canStop || !await stream.stop(run) || submissions !== 1 || controlReads !== 1) {
           throw new Error('stop receipt mismatch');
+        }
+      } else if (approval) {
+        const request = rows.find(row => row.kind === 'request');
+        if (!request?.canApprove || request.runId !== runId || request.title !== 'Préparer le rapport ?'
+          || !await stream.answer(request, { kind: 'accept' }) || submissions !== 1 || controlReads !== 1) {
+          throw new Error('approval receipt mismatch');
         }
       } else if (deployed.lastResult !== 'succeeded' || run.status !== 'succeeded'
         || run.reportSummary !== 'three orders' || run.canStop) {

@@ -336,6 +336,24 @@ async fn external_content_skills_and_services_are_refused() {
     }
 }
 
+#[test]
+fn an_entry_review_must_be_readable_and_refusal_must_stop() {
+    let review =
+        json!({"type":"approval","title":"Continue?", "next":{"yes":"summarize", "no":[]}});
+    assert!(binary_review(&review));
+    for (key, value) in [
+        ("title", json!("a".repeat(200))),
+        ("title", json!("Read /home/alice/private")),
+        ("description", json!("More details")),
+        ("next", json!({"yes":"summarize","no":"summarize"})),
+        ("next", json!({"publish":"summarize","no":[]})),
+    ] {
+        let mut other = review.clone();
+        other[key] = value;
+        assert!(!binary_review(&other), "{other}");
+    }
+}
+
 #[tokio::test]
 async fn steps_are_checked_in_the_flow_and_in_nested_compositions() {
     use AgentCapability::*;
@@ -798,4 +816,27 @@ async fn the_default_only_serves_an_agent_that_names_no_model() {
     let mut unknown = project();
     unknown["agents"]["analyst"]["model"] = json!({ "name": "demo/absent" });
     assert_eq!(blockers(&inspector, &unknown).await, refused);
+}
+
+#[tokio::test]
+async fn entry_approval_requires_an_enabled_decision_service() {
+    let mut document = project();
+    let flow = &mut document["flow"];
+    flow.as_object_mut().unwrap().remove("input");
+    flow["entry"] = json!("review");
+    flow["steps"]["review"] =
+        json!({"type":"approval","title":"Continue?", "next":{"yes":"summarize", "no":[]}});
+    let mut config = settings();
+    config["startMessageRequired"] = false.into();
+    for enabled in [false, true] {
+        let result = inspect_with(
+            &host().with_entry_reviews(enabled),
+            &document,
+            &config,
+            Usage::Personal,
+        )
+        .await
+        .unwrap();
+        assert_eq!(matches!(result, Inspection::Ready(_)), enabled);
+    }
 }

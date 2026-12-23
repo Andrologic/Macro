@@ -342,6 +342,16 @@ pub(super) fn private_root(store: &SpaceStore) -> String {
 /// One line, or `None` if nothing can be shown. A text whose start holds a path of
 /// the server, under `root` or not, or a secret is left out, never partly hidden.
 pub(super) fn excerpt(root: &str, text: &str) -> Option<String> {
+    safe_excerpt(text, Some(root))
+}
+
+/// Publication can check the public text before the space root is known.
+/// The inventory and control always repeat the check with the actual root.
+pub(super) fn visible_title(text: &str) -> bool {
+    text.chars().count() < EXCERPT_CHARS && safe_excerpt(text, None).as_deref() == Some(text)
+}
+
+fn safe_excerpt(text: &str, root: Option<&str>) -> Option<String> {
     let mut line = String::new();
     let mut length = 0;
     let words = text.split(|c: char| c.is_whitespace() || c.is_control());
@@ -355,7 +365,8 @@ pub(super) fn excerpt(root: &str, text: &str) -> Option<String> {
             length += 1;
         }
     }
-    let safe = !line.is_empty() && is_safe_text(&line) && !line.contains(root);
+    let safe =
+        !line.is_empty() && is_safe_text(&line) && !root.is_some_and(|root| line.contains(root));
     safe.then(|| {
         let shown: String = line.chars().take(EXCERPT_CHARS).collect();
         shown.trim_end().to_owned()

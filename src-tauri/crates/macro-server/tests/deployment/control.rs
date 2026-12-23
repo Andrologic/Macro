@@ -1,8 +1,7 @@
 //! `run.stop`, `question.answer` and `approval.resolve` over the real launches,
 //! engine, rights and SQLite of a synthetic space. The relay and the model provider
-//! are doubles. The engine opens no human request for the versions that a server
-//! accepts, so each one is written by hand with the ticket of its clock. The real
-//! engine then opens it and arbitrates its answer.
+//! are doubles. The published flow opens its own approval. Other
+//! tests seed requests to exercise additional payloads and races.
 use super::{remote::*, *};
 use macro_server::connect::{
     canonical::parameters_digest,
@@ -276,6 +275,87 @@ struct Asked {
     run: String,
     thread: String,
     request: String,
+}
+
+#[tokio::test]
+async fn a_published_approval_controls_the_report() {
+    if !is_child("control::a_published_approval_controls_the_report") {
+        return;
+    }
+    let provider = Provider::working();
+    let mut fixture = Fixture::new(&provider).await;
+    let archive = report::reviewed();
+    let settings = br#"{"schemaVersion":1,"startMessageRequired":false,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}"#;
+    let deployment = fixture
+        .publish_with_inputs(new(), 3, archive, settings, json!([]))
+        .await;
+    fixture
+        .register_device(Capability::Inventory, Permission::RunsRead)
+        .await;
+    fixture.server.capabilities.insert(Capability::Decisions);
+    for (index, answer) in ["refuse", "accept"].into_iter().enumerate() {
+        fixture
+            .allow(&[Permission::ServerRead, Permission::RunsRead])
+            .await;
+        let run = fixture
+            .launch(&format!("operation-run-{index}"), &deployment)
+            .await
+            .unwrap()
+            .system_id;
+        let request = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                let read = fixture.inventory().await;
+                let current = read["runs"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["run_id"] == run)
+                    .unwrap();
+                if let Some(request) = current["requests"].get(0) {
+                    break request.clone();
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(request["kind"], "approval");
+        assert_eq!(request["title"], "Préparer le rapport ?");
+        assert!(provider.requests().is_empty());
+        let asked = Asked {
+            run,
+            thread: id(&request["thread_id"]),
+            request: id(&request["request_id"]),
+        };
+        let operation = format!("operation-resolve-{index}");
+        let message = fixture.resolve(&operation, &asked, answer);
+        assert_eq!(
+            fixture.send_control(&message).await.unwrap_err(),
+            "forbidden"
+        );
+        fixture
+            .allow(&[Permission::ServerRead, Permission::RunsRead, ToolsApprove])
+            .await;
+        let message = fixture.resolve(&operation, &asked, answer);
+        let receipt = fixture.send_control(&message).await.unwrap()["receipt"].clone();
+        assert_eq!(receipt["state"], "applied", "{receipt}");
+        assert_eq!(fixture.repeat(&message).await, receipt);
+        assert_eq!(fixture.verdict().await, "succeeded");
+        fixture.finish().await;
+        assert_eq!(
+            provider.requests().len(),
+            if answer == "accept" { 2 } else { 0 }
+        );
+        assert_eq!(
+            fixture.inventory().await["runs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["run_id"] == asked.run)
+                .unwrap()["requests"],
+            json!([])
+        );
+    }
 }
 
 #[tokio::test]

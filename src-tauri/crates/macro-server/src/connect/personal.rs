@@ -238,10 +238,18 @@ where
         let (signing_key, suite) = keys::load(&store, Some(&binding), import).await?;
 
         let (models, settings) = PersonalModels::restore(store.clone(), kind).await?;
+        let entry_reviews = [
+            Capability::Decisions,
+            Capability::Inventory,
+            Capability::Receipts,
+        ]
+        .iter()
+        .all(|capability| host.enabled.contains(capability));
         let inspector = ProviderCatalog::open(&store, kind, &models.declarations()?)
             .await?
             .with_default_model(settings.default_model())
-            .inspector();
+            .inspector()
+            .with_entry_reviews(entry_reviews);
         let inventory = SpaceInventory::new(
             store.clone(),
             instance.clone(),
@@ -283,7 +291,8 @@ where
         ))?;
 
         let (launches, report) =
-            Launches::open_under(policy, store, models, clock, host.qualified).await?;
+            Launches::open_under(policy, store, models, clock, host.qualified, entry_reviews)
+                .await?;
         let producer = producer
             .with_launches(SpaceLaunches::new(launches.clone(), instance.clone()))?
             .with_schedules(SpaceSchedules::new(launches.clone(), instance.clone()))?

@@ -316,7 +316,8 @@ d’action. La cible n’accepte que ce que l’utilisateur a pu lire. Elle calc
 | `question` dont le formulaire a un seul champ, de type `string`, sans liste de valeurs, et dont le titre est affiché en entier | `text` | `Question`, avec `action: "accept"` et le texte dans ce champ. Le moteur vérifie le format. |
 | `ask` | `refuse` | `Decision`, `no`, commentaire vide |
 | `ask` dont le titre est affiché en entier | `accept` | `Decision`, `yes`, commentaire vide |
-| `approval`, étape à choix nommés | Aucune | |
+| `approval` en entrée, titre intégral de moins de 200 caractères, sans description ni contenu supplémentaire, choix `yes` et `no` uniquement, refus terminal | `accept` ou `refuse` | `Approval`, respectivement `yes` ou `no`, commentaire vide |
+| Autre étape à choix nommés | Aucune | |
 | `plan` | Aucune | |
 
 « Affiché en entier » signifie que `title` est identique au texte du moteur. Un
@@ -326,7 +327,7 @@ titre absent, coupé à 200 caractères ou ramené sur une ligne ne convient pas
 Desktop le contenu complet de la demande :
 
 - un formulaire de plusieurs champs, un nombre, un booléen ou une liste de valeurs ;
-- une étape à choix nommés ou un plan, même pour les refuser ;
+- une étape à choix nommés hors du cas binaire ci-dessus ou un plan, même pour les refuser,
 - l’accord sur une action au titre masqué, comme la lecture ou l’écriture d’un
   fichier désigné par son chemin sur le serveur ;
 - un commentaire joint à une décision.
@@ -396,9 +397,9 @@ contient donc 32 octets aléatoires, propres à chaque opération et compris dan
 
 Ce contrat reste inactif en production. [Operate](../../../../docs/macro-server/connect.md#arrêt-et-réponses-dans-operate)
 utilise un transport injecté. Le producteur ne doit annoncer chaque capacité
-que si le service correspondant est disponible. Le premier sous-ensemble publié
-exclut les appels MCP et les étapes d’approbation, donc les scénarios de réponse
-sont simulés.
+que si le service correspondant est disponible. Le relais HTTPS de test permet à Operate de répondre à une approbation
+binaire produite par une version publiée. Les scénarios de questions utilisent
+encore des demandes simulées.
 
 ## Mandats
 

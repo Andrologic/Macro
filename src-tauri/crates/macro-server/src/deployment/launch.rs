@@ -188,6 +188,7 @@ pub struct Launches<M, C> {
     models: M,
     clock: C,
     qualified: Qualified,
+    entry_reviews: bool,
     /// One launch at a time, so that a repetition waits for the first answer.
     starting: tokio::sync::Mutex<()>,
     launching: Launching,
@@ -212,8 +213,19 @@ where
         clock: C,
         qualified: Qualified,
     ) -> Result<(Arc<Self>, StartupReport)> {
+        Self::open_with_entry_reviews(store, models, clock, qualified, false).await
+    }
+
+    /// Like `open`, for a host that also offers inventory, decisions and receipts.
+    pub async fn open_with_entry_reviews(
+        store: Arc<SpaceStore>,
+        models: M,
+        clock: C,
+        qualified: Qualified,
+        entry_reviews: bool,
+    ) -> Result<(Arc<Self>, StartupReport)> {
         let gate = PolicyGate::new(store.space()).map_err(admission)?;
-        Self::open_under(gate, store, models, clock, qualified).await
+        Self::open_under(gate, store, models, clock, qualified, entry_reviews).await
     }
 
     /// As [`Self::open`], with the gate that the caller already checked. It must
@@ -224,6 +236,7 @@ where
         models: M,
         clock: C,
         qualified: Qualified,
+        entry_reviews: bool,
     ) -> Result<(Arc<Self>, StartupReport)> {
         let space = store
             .space()
@@ -250,6 +263,7 @@ where
             models,
             clock,
             qualified,
+            entry_reviews,
             starting: tokio::sync::Mutex::new(()),
             launching: Launching::default(),
             controlling: Launching::default(),
@@ -532,6 +546,7 @@ where
             .map_err(refused)?;
         let found = catalog
             .inspector()
+            .with_entry_reviews(self.entry_reviews)
             .inspect(ReceivedVersion {
                 archive: &paths[0],
                 settings: &paths[1],

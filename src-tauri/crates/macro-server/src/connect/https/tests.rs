@@ -364,12 +364,32 @@ async fn register_offer_against_bun_relay() {
         argentic_runtime::content_io::file_helper::initialize().unwrap(),
         None
     );
-    exercise_publication(report::archive(), false, false).await;
-    exercise_publication(report::archive(), false, true).await;
-    exercise_publication(report::archive_for(json!({})), true, false).await;
+    for case in [
+        Report::Manual,
+        Report::Cancelled,
+        Report::Reviewed,
+        Report::Scheduled,
+    ] {
+        exercise_publication(case).await;
+    }
 }
 
-async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: bool) {
+enum Report {
+    Manual,
+    Cancelled,
+    Reviewed,
+    Scheduled,
+}
+
+async fn exercise_publication(case: Report) {
+    let expects_default = matches!(case, Report::Scheduled);
+    let cancel = matches!(case, Report::Cancelled);
+    let approval = matches!(case, Report::Reviewed);
+    let archive = match case {
+        Report::Reviewed => report::reviewed(),
+        Report::Scheduled => report::archive_for(json!({})),
+        _ => report::archive(),
+    };
     use crate::connect::{
         association::PendingOffer,
         canonical::timestamp,
@@ -400,6 +420,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         .arg("association.ts")
         .args(expects_default.then_some("--space-rights"))
         .args(cancel.then_some("--stop-run"))
+        .args(approval.then_some("--approval"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -536,7 +557,8 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         .await
         .unwrap()
         .with_default_model(settings.default_model())
-        .inspector();
+        .inspector()
+        .with_entry_reviews(true);
     // The relay and producer advance together. The planner then runs offline.
     // TLS still uses real time.
     use std::sync::atomic::{AtomicI64, Ordering};
@@ -591,11 +613,12 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
     } else {
         provider::Provider::working()
     };
-    let (mut launches, _) = Launches::open(
+    let (mut launches, _) = Launches::open_with_entry_reviews(
         store.clone(),
         LocalModels(models, provider.base_url.clone(), expects_default),
         PlannerClock(deadline.clone()),
         [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
+        true,
     )
     .await
     .unwrap();
@@ -648,6 +671,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
                 Capability::Launch,
                 Capability::Inventory,
                 Capability::Stop,
+                Capability::Decisions,
             ]
             .into_iter()
             .collect(),
@@ -684,6 +708,8 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
     ];
     if cancel {
         operations.extend(["run.stop", "operation.read"]);
+    } else if approval {
+        operations.extend(["approval.resolve", "operation.read"]);
     }
     let (stop, receiver) = tokio::sync::watch::channel(false);
     let (answered, mut replies) = tokio::sync::mpsc::unbounded_channel();
@@ -710,14 +736,23 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         },
     );
     let desktop = async {
-        let mut stopping = false;
+        let mut await_end = false;
         for operation in operations {
             if operation == "publication.begin" {
                 writeln!(pipe, "{}", encode_base64(&archive)).unwrap();
             }
             // Stop only after the model receives the first request. The test
             // provider holds it open until the engine cancels the run.
-            if operation == "inventory.read" && cancel {
+            if operation == "inventory.read" && approval {
+                tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                    while !sqlx::query_scalar::<_, bool>(
+                        "SELECT EXISTS(SELECT 1 FROM engine_flow030_human_requests WHERE kind='approval' AND resolution_json IS NULL)"
+                    ).fetch_one(store.pool()).await.unwrap() {
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    }
+                }).await.unwrap();
+                assert!(provider.requests().is_empty());
+            } else if operation == "inventory.read" && cancel {
                 tokio::time::timeout(std::time::Duration::from_secs(15), async {
                     while provider.requests().is_empty() {
                         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
@@ -725,7 +760,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
                 })
                 .await
                 .unwrap();
-            } else if operation == "inventory.read" || stopping {
+            } else if operation == "inventory.read" || await_end {
                 tokio::time::timeout(std::time::Duration::from_secs(15), async {
                     loop {
                         // Only the resident planner records the end of the run.
@@ -744,7 +779,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
                 .await
                 .unwrap();
             }
-            stopping = operation == "run.stop";
+            await_end = matches!(operation, "run.stop" | "approval.resolve");
             let request = Message::parse(next().as_bytes()).unwrap();
             assert_eq!(request.value()["operation"], operation);
             let mut envelope = json!({

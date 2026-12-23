@@ -125,6 +125,11 @@ du journal du moteur sans soumettre de nouveau les réponses. Un arrêt
 sans preuve de fin reste en attente ou incertain. Le retrait d’un mandat
 empêche de nouveaux départs et laisse possible l’arrêt d’un travail existant.
 
+Le banc HTTPS publie un rapport dont la première étape demande « Préparer le
+rapport ? ». Operate affiche la demande du moteur. Le relais de test perd la
+réponse à `approval.resolve`. Operate consulte le reçu par `operation.read`
+sans renvoyer la décision et le moteur produit un seul rapport.
+
 Les [tests Desktop](../../src/stores/operateControls.test.ts) injectent les
 réponses du contrat. Ils couvrent notamment la concurrence entre fenêtres
 et la reprise après changement de session.

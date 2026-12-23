@@ -78,8 +78,15 @@ personnel. Sans modèle déclaré, il bloque aussi toutes les versions.
 | Modèle | Nom exact, ou [modèle par défaut](providers.md#modèle-par-défaut) si la version n’en nomme aucun. Effort pris en charge, si précisé | Nom inconnu, aucun modèle par défaut utilisable, effort non déclaré, destination locale |
 | Permissions | `read-only`, sans règle ni dossier supplémentaire | `workspace`, `full`, règles, relecteur, permissions sans préréglage |
 | Contenu | Texte intégré ou fichier de l’archive | URI externe, skill |
-| Étapes | Agent, composition, jonction | Commande, appel MCP, approbation |
+| Étapes | Agent, composition, jonction, approbation binaire en entrée | Commande, appel MCP, autre approbation |
 | Connexions | Aucune | Tout serveur MCP utilisable par un agent ou une étape |
+
+Une approbation en entrée exige les capacités d’inventaire, de décision et de
+lecture des reçus. Le flux ne doit exiger ni entrée ni message initial. Le titre
+doit tenir en entier sur une ligne de moins de 200 caractères. La seule
+alternative admise est `yes` pour poursuivre et `no` pour finir sans exécuter
+l’agent. Les tests vérifient que le modèle ne reçoit aucun appel avant l’accord
+ou après un refus.
 
 Le plan demande alors `models` pour chaque destination et `private_files` en
 lecture. La publication reste bloquée tant que

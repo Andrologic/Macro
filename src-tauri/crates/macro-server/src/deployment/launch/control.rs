@@ -299,6 +299,7 @@ struct Asked {
     scope: HumanScope030,
     /// Only field of a form that a text can fill.
     field: Option<String>,
+    flow_choice: bool,
 }
 
 /// Request of a run in the journal, whatever its state.
@@ -353,7 +354,10 @@ async fn asked(
             accepts.push(AnswerKind::Refuse);
             accepts.extend(read_whole.then_some(AnswerKind::Accept));
         }
-        // A plan and a step with named choices need their whole content.
+        "approval" if read_whole && simple_approval(&payload) => {
+            accepts.extend([AnswerKind::Accept, AnswerKind::Refuse]);
+        }
+        // Plans and other named choices need their whole content.
         _ => {}
     }
     let mut open = !first.try_get::<bool, _>("closed")?
@@ -389,7 +393,18 @@ async fn asked(
                 .map_err(|_| unavailable())?,
         },
         field,
+        flow_choice: engine_kind == "approval",
     }))
+}
+
+fn simple_approval(payload: &Value) -> bool {
+    payload["title"]
+        .as_str()
+        .is_some_and(crate::deployment::inventory::visible_title)
+        && payload["description"].is_null()
+        && payload["message"] == json!({})
+        && (payload["choices"] == json!(["no", "yes"])
+            || payload["choices"] == json!(["yes", "no"]))
 }
 
 /// Name of the only field of a form, if it takes a free text. A keyword that is
@@ -416,10 +431,19 @@ fn only_text_field(form: &Value) -> Option<String> {
 }
 
 /// Answer of the engine for the one of the contract, already in `accepts`.
-fn translate(answer: &Value, field: Option<&str>) -> Check<HumanAnswer030> {
-    let decision = |decision: &str| HumanAnswer030::Decision {
-        decision: decision.into(),
-        comment: String::new(),
+fn translate(answer: &Value, field: Option<&str>, flow_choice: bool) -> Check<HumanAnswer030> {
+    let decision = |decision: &str| {
+        if flow_choice {
+            HumanAnswer030::Approval {
+                choice: decision.into(),
+                comment: String::new(),
+            }
+        } else {
+            HumanAnswer030::Decision {
+                decision: decision.into(),
+                comment: String::new(),
+            }
+        }
     };
     let question = |answer: Value| HumanAnswer030::Question {
         answer_json: answer.to_string(),
@@ -634,7 +658,7 @@ where
                 request_id: asked.pending.request_id,
                 expected_revision: asked.revision,
                 answer_id: Some(id.clone()),
-                answer: translate(answer, asked.field.as_deref())?,
+                answer: translate(answer, asked.field.as_deref(), asked.flow_choice)?,
             }))
         };
 
@@ -800,8 +824,26 @@ mod tests {
     }
 
     #[test]
+    fn only_a_binary_choice_without_hidden_content_can_be_resolved() {
+        let plain = json!({"title":"Continue?", "choices":["yes","no"], "message":{}});
+        assert!(simple_approval(&plain));
+        for (key, value) in [
+            ("title", Value::Null),
+            ("title", json!("a".repeat(200))),
+            ("description", json!("Read this first")),
+            ("message", json!({"prompt":"More context"})),
+            ("choices", json!(["yes", "no", "later"])),
+            ("choices", json!(["publish", "discard"])),
+        ] {
+            let mut other = plain.clone();
+            other[key] = value;
+            assert!(!simple_approval(&other), "{other}");
+        }
+    }
+
+    #[test]
     fn answers_are_translated_as_the_contract_says() {
-        let sent = |answer: Value, field| json!(translate(&answer, field).unwrap());
+        let sent = |answer: Value, field| json!(translate(&answer, field, false).unwrap());
         assert_eq!(
             sent(json!({ "kind": "accept" }), None),
             json!({ "kind": "decision", "decision": "yes", "comment": "" })
@@ -824,7 +866,7 @@ mod tests {
             question(text.clone(), Some("day")),
             json!({ "action": "accept", "content": { "day": "lundi \"12\"" } })
         );
-        assert!(translate(&text, None).is_err());
+        assert!(translate(&text, None, false).is_err());
     }
 
     #[test]

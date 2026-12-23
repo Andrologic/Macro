@@ -8,8 +8,24 @@ pub fn archive() -> Vec<u8> {
 
 /// The same report with another `model`, possibly without a name.
 pub fn archive_for(model: serde_json::Value) -> Vec<u8> {
+    archive_with(model, |_| {})
+}
+
+pub fn reviewed() -> Vec<u8> {
+    archive_with(json!({"name":"demo/model"}), |project| {
+        let flow = &mut project["flow"];
+        flow.as_object_mut().unwrap().remove("input");
+        flow["entry"] = json!("review");
+        flow["steps"]["review"] = json!({
+            "type":"approval", "title":"Préparer le rapport ?",
+            "next":{"yes":"summarize", "no":[]}
+        });
+    })
+}
+
+fn archive_with(model: serde_json::Value, edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
     let folder = tempfile::tempdir().unwrap();
-    let project = json!({
+    let mut project = json!({
         "projectFormat": "agsdl-project-2",
         "contract": "agsdl-0.5.0",
         "id": "daily-summary",
@@ -33,6 +49,7 @@ pub fn archive_for(model: serde_json::Value) -> Vec<u8> {
             }}
         }
     });
+    edit(&mut project);
     fs::write(folder.path().join("agsdl.json"), project.to_string()).unwrap();
     fs::write(folder.path().join("guide.md"), "Count every order once.").unwrap();
     let mut bytes = Vec::new();

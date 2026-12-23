@@ -257,7 +257,8 @@ impl Fixture {
             ProviderCatalog::open(&server.store, Kind::Owner, &[declared])
                 .await
                 .unwrap()
-                .inspector(),
+                .inspector()
+                .with_entry_reviews(true),
         );
         server.qualified = [AgentCapability::Models, AgentCapability::PrivateFiles].into();
         server.start().await;
@@ -290,11 +291,12 @@ impl Fixture {
             base_url: provider.base_url.clone(),
             prepared: self.prepared.clone(),
         };
-        let (launches, report) = Launches::open(
+        let (launches, report) = Launches::open_with_entry_reviews(
             self.server.store.clone(),
             models,
             HookedClock(self.server.clock.clone(), self.admitted.clone()),
             self.server.qualified.clone(),
+            true,
         )
         .await
         .unwrap();
@@ -308,19 +310,35 @@ impl Fixture {
     }
 
     async fn publish_archive(&self, target: Value, version: i64, archive: Vec<u8>) -> Value {
-        const SETTINGS: &[u8] =
-            br#"{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}"#;
+        self.publish_with_inputs(
+            target,
+            version,
+            archive,
+            br#"{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}"#,
+            json!([{ "key": "orders", "type": "number", "value": "3" }]),
+        )
+        .await
+    }
+
+    async fn publish_with_inputs(
+        &self,
+        target: Value,
+        version: i64,
+        archive: Vec<u8>,
+        settings: &[u8],
+        inputs: Value,
+    ) -> Value {
         let server = &self.server;
         let begin = format!("operation-begin-{version}");
         let mut body = server.begin_body(&begin, target, version, &archive);
-        body["settings"] = json!({ "bytes": SETTINGS.len(), "sha256": sha256_hex(SETTINGS) });
+        body["settings"] = json!({ "bytes": settings.len(), "sha256": sha256_hex(settings) });
         let begun = server.call("publication.begin", body).await.unwrap();
         let publication = id(&begun["receipt"]["result"]["publication_id"]);
-        for (part, bytes) in [("archive", &archive[..]), ("settings", SETTINGS)] {
+        for (part, bytes) in [("archive", &archive[..]), ("settings", settings)] {
             server.chunk(&publication, part, 0, bytes).await.unwrap();
         }
         let configuration = json!({ "start_message": null, "connections": [],
-            "inputs": [{ "key": "orders", "type": "number", "value": "3" }] });
+            "inputs": inputs });
         let prepared = server
             .call(
                 "publication.prepare",
@@ -1628,7 +1646,10 @@ async fn service_shutdown_joins_the_live_call_and_never_restarts_it() {
             .unwrap_err(),
         "unavailable"
     );
-    let replay = fixture.launch("operation-run-1", &deployment).await.unwrap();
+    let replay = fixture
+        .launch("operation-run-1", &deployment)
+        .await
+        .unwrap();
     assert!(replay.replayed);
     assert_eq!(replay.system_id, first.system_id);
     fixture.launches = None;

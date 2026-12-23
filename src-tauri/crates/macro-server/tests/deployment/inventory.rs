@@ -1,7 +1,7 @@
 //! `inventory.read` over the real deployments, schedules, launches, journal of the
 //! engine, rights and SQLite of a synthetic space. Only the model provider is a
-//! double, and nothing here proves a network. The engine opens no human request
-//! for the versions that a server accepts, so their rows are written by hand.
+//! double, and nothing here proves a network. Synthetic requests exercise the range
+//! of payloads separately from the published approval in the control tests.
 use super::*;
 use macro_server::connect::{
     canonical::{canonical_json, encode_key, timestamp},
@@ -70,7 +70,7 @@ impl Fixture {
         answer
     }
 
-    async fn inventory(&self) -> Value {
+    pub(super) async fn inventory(&self) -> Value {
         let answer = self.answer().await;
         assert!(answer.is_response(), "{}", answer.value());
         answer.value()["result"].clone()

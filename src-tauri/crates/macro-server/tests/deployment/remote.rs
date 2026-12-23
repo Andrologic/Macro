@@ -67,7 +67,12 @@ impl Fixture {
     ) -> (Self, Value) {
         let mut fixture = Self::new(provider).await;
         let deployment = fixture.publish(new(), 3).await;
-        let server = &mut fixture.server;
+        fixture.register_device(capability, permission).await;
+        (fixture, deployment)
+    }
+
+    pub(super) async fn register_device(&mut self, capability: Capability, permission: Permission) {
+        let server = &mut self.server;
         server.capabilities.insert(capability);
         server.rights.permissions = vec![permission];
         sqlx::query(
@@ -83,7 +88,6 @@ impl Fixture {
         .execute(server.store.pool())
         .await
         .unwrap();
-        (fixture, deployment)
     }
 
     pub(super) async fn instance(&self) -> SpaceInstanceStore {

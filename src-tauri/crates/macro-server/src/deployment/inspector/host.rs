@@ -1,11 +1,10 @@
 //! First personal subset that a host can qualify without guessing anything.
 //!
-//! It covers unattended AgSDL 0.5.0 flows whose reachable agents use Argentic,
+//! It covers AgSDL 0.5.0 flows whose reachable agents use Argentic,
 //! use a model of the host and only read the private folder of the run. An agent
 //! that names no model gets the default of the space, if there is one. Scripts,
-//! tools, connections, approvals and external content are refused, because no
-//! server service supplies them yet. The plan still needs the capabilities that
-//! the host qualified, so an inspection never grants one.
+//! tools, connections and external content are refused. Only a binary approval
+//! at entry can be answered from the inventory alone. Inspection grants no rights.
 use super::{read_version, OpenedVersion, VALIDATION};
 use crate::{
     connect::{identity::Usage, Check},
@@ -68,6 +67,7 @@ pub struct HostModel {
 pub struct HostInspector {
     models: Arc<BTreeMap<String, HostModel>>,
     default_model: Option<String>,
+    entry_reviews: bool,
 }
 
 impl HostInspector {
@@ -86,7 +86,15 @@ impl HostInspector {
         Ok(Self {
             models: Arc::new(known),
             default_model: None,
+            entry_reviews: false,
         })
+    }
+
+    /// Only a host that can present the whole decision and recover the
+    /// receipt of an answer may accept an entry approval.
+    pub fn with_entry_reviews(mut self, enabled: bool) -> Self {
+        self.entry_reviews = enabled;
+        self
     }
 
     /// Give the default chosen by the owner to the agents that name no model. A
@@ -183,10 +191,18 @@ fn qualify(opened: &OpenedVersion, host: &HostInspector, usage: Usage) -> Check<
             found.unavailable(Some(capability), Some(&format!("mcpServers/{id}")));
         }
     }
-    check_steps(&document["flow"], "flow", &mut found);
+    let settings = opened.settings.settings();
+    let flow = &document["flow"];
+    let review = entry_point.as_deref().filter(|_| {
+        host.entry_reviews
+            && flow.get("input").is_none()
+            && !settings.requires_start_message(true)
+            && settings.launch_fields.is_none()
+    });
+    check_steps(flow, "flow", review, &mut found);
     for name in reachable(&document).1 {
         let scope = format!("compositions/{name}");
-        check_steps(&document["compositions"][name], &scope, &mut found);
+        check_steps(&document["compositions"][name], &scope, None, &mut found);
     }
     for (id, agent) in agents {
         if agent.usage != SourceUsage::DeclaredOnly {
@@ -213,17 +229,33 @@ fn qualify(opened: &OpenedVersion, host: &HostInspector, usage: Usage) -> Check<
 }
 
 /// Only steps that stay inside the engine are accepted.
-fn check_steps(scope: &Value, name: &str, found: &mut Findings) {
+fn check_steps(scope: &Value, name: &str, review: Option<&str>, found: &mut Findings) {
     for (id, step) in scope["steps"].as_object().into_iter().flatten() {
         let capability = match step["type"].as_str() {
             Some("agent" | "compose" | "join") => continue,
             Some("call") if step.get("command").is_some() => Some(AgentCapability::CustomScripts),
             Some("call") => Some(AgentCapability::RemoteMcp),
-            // An approval needs a person, whom the server cannot reach yet.
+            Some("approval") if review == Some(id.as_str()) && binary_review(step) => continue,
             _ => None,
         };
         found.unavailable(capability, Some(&format!("{name}/steps/{id}")));
     }
+}
+
+/// Only the title reaches the device. Refusal must end the branch.
+fn binary_review(step: &Value) -> bool {
+    step.get("description").is_none()
+        && step["title"]
+            .as_str()
+            .is_some_and(crate::deployment::inventory::visible_title)
+        && step["next"].as_object().is_some_and(|routes| {
+            routes.len() == 2
+                && routes.contains_key("yes")
+                && routes
+                    .get("no")
+                    .and_then(Value::as_array)
+                    .is_some_and(Vec::is_empty)
+        })
 }
 
 fn check_agent(
