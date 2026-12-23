@@ -6,6 +6,7 @@
 mod archive;
 mod capture;
 mod host;
+pub mod inspection;
 pub mod schedule;
 mod snapshot;
 mod space;

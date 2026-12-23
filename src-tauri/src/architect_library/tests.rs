@@ -680,6 +680,17 @@ fn history_import_verifies_the_bundle_and_rewrites_the_snapshot() {
             .unwrap();
         output.write_all(bundle).unwrap();
         output.finish().unwrap();
+        // Publication refuses even a valid history, while import can strip it.
+        use macro_engine::inspection::{open_version as inspect_version, VersionError};
+        let expected = if valid {
+            VersionError::UnexpectedHistory
+        } else {
+            VersionError::InvalidArchive
+        };
+        assert_eq!(
+            inspect_version(&fs::read(&with_history).unwrap()).err(),
+            Some(expected)
+        );
         if !valid {
             assert!(matches!(
                 open_fixture(&with_history),

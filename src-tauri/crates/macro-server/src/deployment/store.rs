@@ -1,0 +1,388 @@
+//! Rows of publications and deployments. The caller owns every transaction.
+//!
+//! Two gaps of the shared schema are filled without a new table. The plan and
+//! the mandate of a revision are kept in its immutable `configuration_json`,
+//! and a receipt of the contract is kept whole in `server_operations`.
+use super::{check, staging::Artifact, unavailable};
+use crate::connect::{
+    canonical::canonical_json,
+    identity::Binding,
+    receipt::{Receipt, ReceiptState},
+    Check, Code,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sqlx::{Row, SqliteConnection};
+
+/// A server has no draft. This identifier has no directory.
+const NO_DRAFT: &str = "00000000-0000-0000-0000-000000000000";
+
+impl From<sqlx::Error> for Code {
+    /// After a commit, the outcome is unknown. The same operation finds it.
+    fn from(_: sqlx::Error) -> Self {
+        unavailable()
+    }
+}
+
+/// `configuration_json` of a revision. It holds no secret.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Installed {
+    pub format: String,
+    pub configuration: Value,
+    pub plan: Value,
+    /// Mandate as issued with this revision. Later renewals are not here.
+    pub mandate: Value,
+}
+
+pub(super) const INSTALLED: &str = "macro-server-deployment/1";
+
+pub(super) struct Deployment {
+    pub system_key: String,
+    pub suspended: bool,
+    pub mandate_active: bool,
+    pub revision: i64,
+    pub blueprint_id: String,
+    pub installed: Installed,
+}
+
+/// The space is associated with exactly this instance and nothing holds it.
+/// Return the latest time it recorded.
+pub(super) async fn check_space(db: &mut SqliteConnection, binding: &Binding) -> Check<i64> {
+    let row = sqlx::query(
+        "SELECT hold, clock_floor_ms, space_id = ? AND account_id IS ? AND instance_id IS ? AS bound
+         FROM server_space WHERE singleton = 1",
+    )
+    .bind(&binding.space_id)
+    .bind(&binding.account_id)
+    .bind(&binding.instance_id)
+    .fetch_one(db)
+    .await?;
+    check(row.try_get("bound")?, "not_found")?;
+    check(row.try_get::<&str, _>("hold")? == "none", "unavailable")?;
+    Ok(row.try_get("clock_floor_ms")?)
+}
+
+/// Key of the approved origin. A name alone never identifies a system.
+pub(super) fn system_key(source: &Value) -> Check<String> {
+    canonical_json(&json!([source["library_id"], source["system_id"]]))
+}
+
+/// Receipt of a publication operation. An identifier used for something else is
+/// a conflict.
+pub(super) async fn receipt(db: &mut SqliteConnection, id: &str) -> Check<Option<Receipt>> {
+    let row =
+        sqlx::query("SELECT kind, receipt_json FROM server_operations WHERE operation_id = ?")
+            .bind(id)
+            .fetch_optional(db)
+            .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let kind: &str = row.try_get("kind")?;
+    check(kind.starts_with("publication."), "operation_conflict")?;
+    let receipt: Option<&str> = row.try_get("receipt_json")?;
+    receipt
+        .and_then(|text| serde_json::from_str(text).ok())
+        .map(Some)
+        .ok_or_else(unavailable)
+}
+
+pub(super) async fn record(
+    db: &mut SqliteConnection,
+    receipt: &Receipt,
+    target: &str,
+    now: i64,
+) -> Check {
+    let text = |value: &Value| value.as_str().map(str::to_owned).ok_or_else(unavailable);
+    sqlx::query(
+        "INSERT INTO server_operations
+         (operation_id, actor_id, kind, target_id, params_sha256, state, receipt_json, created_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&receipt.operation_id)
+    .bind(canonical_json(&json!(receipt.actor))?)
+    .bind(text(&json!(receipt.operation))?)
+    .bind(target)
+    .bind(&receipt.parameters_sha256)
+    .bind(match receipt.state {
+        ReceiptState::Applied => "succeeded",
+        ReceiptState::Rejected => "failed",
+        ReceiptState::Pending | ReceiptState::Unknown => return Err(unavailable()),
+    })
+    .bind(json!(receipt).to_string())
+    .bind(now)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Whether the reception was confirmed to its author.
+pub(super) async fn begun(db: &mut SqliteConnection, publication: &str) -> Check<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM server_operations
+         WHERE kind = 'publication.begin' AND target_id = ? AND state = 'succeeded')",
+    )
+    .bind(publication)
+    .fetch_one(db)
+    .await?)
+}
+
+/// Final state of a publication. SQLite decides, even if a stop prevented the
+/// files from following.
+pub(super) async fn outcome(
+    db: &mut SqliteConnection,
+    publication: &str,
+) -> Check<Option<&'static str>> {
+    let kind: Option<String> = sqlx::query_scalar(
+        "SELECT kind FROM server_operations
+         WHERE kind IN ('publication.confirm', 'publication.abort') AND state = 'succeeded'
+           AND json_extract(receipt_json, '$.result.publication_id') = ? LIMIT 1",
+    )
+    .bind(publication)
+    .fetch_optional(db)
+    .await?;
+    Ok(kind.map(|kind| match kind.as_str() {
+        "publication.confirm" => "confirmed",
+        _ => "aborted",
+    }))
+}
+
+/// Deployment in service. A removed one does not count.
+pub(super) async fn deployment(db: &mut SqliteConnection, id: &str) -> Check<Option<Deployment>> {
+    let row = sqlx::query(
+        "SELECT d.system_key, d.state, d.mandate, d.active_revision, r.blueprint_id,
+                r.configuration_json
+         FROM server_deployments d JOIN server_deployment_revisions r
+           ON r.deployment_id = d.deployment_id AND r.revision = d.active_revision
+         WHERE d.deployment_id = ? AND d.state <> 'removed'",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?;
+    row.map(|row| {
+        Ok(Deployment {
+            system_key: row.try_get("system_key")?,
+            suspended: row.try_get::<&str, _>("state")? == "suspended",
+            mandate_active: row.try_get::<&str, _>("mandate")? == "active",
+            revision: row.try_get("active_revision")?,
+            blueprint_id: row.try_get("blueprint_id")?,
+            installed: serde_json::from_str(row.try_get("configuration_json")?)
+                .map_err(|_| unavailable())?,
+        })
+    })
+    .transpose()
+}
+
+pub(super) async fn is_deployed(db: &mut SqliteConnection, system_key: &str) -> Check<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM server_deployments
+         WHERE system_key = ? AND state <> 'removed')",
+    )
+    .bind(system_key)
+    .fetch_one(db)
+    .await?)
+}
+
+/// Generation of an MCP connection, or `None` when its secret cannot be used.
+/// The outer option is empty when the connection does not exist.
+pub(super) async fn connection(db: &mut SqliteConnection, id: &str) -> Check<Option<Option<i64>>> {
+    let row = sqlx::query(
+        "SELECT state = 'active' AS active, generation FROM server_connections
+         WHERE connection_id = ? AND class = 'mcp'",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?;
+    row.map(|row| {
+        let generation = row.try_get("generation")?;
+        Ok(row.try_get::<bool, _>("active")?.then_some(generation))
+    })
+    .transpose()
+}
+
+/// Library entry of a system, kept when its deployment is removed.
+pub(super) async fn blueprint(db: &mut SqliteConnection, source: &Value) -> Check<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT b.id FROM architect_blueprints b JOIN architect_projects p ON p.id = b.project_id
+         WHERE p.source_project_id = ? AND b.source_id = ?",
+    )
+    .bind(source["library_id"].as_str())
+    .bind(source["system_id"].as_str())
+    .fetch_optional(db)
+    .await?)
+}
+
+/// Artifact of this version, if it is already kept. The same number with another content is
+/// refused, because a version never changes.
+pub(super) async fn kept_version(
+    db: &mut SqliteConnection,
+    blueprint: &str,
+    plan: &Value,
+) -> Check<Option<Artifact>> {
+    let row = sqlx::query(
+        "SELECT v.artifact_id, v.archive_sha256,
+                (SELECT json_extract(r.configuration_json, '$.plan.version.settings_sha256')
+                 FROM server_deployment_revisions r
+                 WHERE r.blueprint_id = v.blueprint_id AND r.number = v.number LIMIT 1)
+                AS settings_sha256
+         FROM architect_versions v WHERE v.blueprint_id = ? AND v.number = ?",
+    )
+    .bind(blueprint)
+    .bind(plan["source"]["version"].as_i64())
+    .fetch_optional(db)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    for column in ["archive_sha256", "settings_sha256"] {
+        let stored: Option<&str> = row.try_get(column)?;
+        check(
+            stored.is_some() && stored == plan["version"][column].as_str(),
+            "integrity_failed",
+        )?;
+    }
+    Ok(Some(Artifact {
+        blueprint_id: blueprint.to_owned(),
+        artifact_id: row.try_get("artifact_id")?,
+    }))
+}
+
+pub(super) async fn uses_artifact(db: &mut SqliteConnection, artifact: &Artifact) -> Check<bool> {
+    Ok(
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM architect_versions WHERE artifact_id = ?)",
+        )
+        .bind(&artifact.artifact_id)
+        .fetch_one(db)
+        .await?,
+    )
+}
+
+/// Keep timing, suspension and any existing run links unchanged.
+pub(super) async fn retarget_schedule(
+    db: &mut SqliteConnection,
+    blueprint: &str,
+    version: i64,
+) -> Check<bool> {
+    Ok(
+        sqlx::query("UPDATE architect_launch_schedules SET number = ? WHERE blueprint_id = ?")
+            .bind(version)
+            .bind(blueprint)
+            .execute(db)
+            .await?
+            .rows_affected()
+            > 0,
+    )
+}
+
+/// Keep a copied version. `uuid` names the project if it is new.
+pub(super) async fn keep_version(
+    db: &mut SqliteConnection,
+    artifact: &Artifact,
+    plan: &Value,
+    uuid: &str,
+    at: &str,
+) -> Check {
+    let (source, number) = (&plan["source"], plan["source"]["version"].as_i64());
+    let (library, system) = (source["library_id"].as_str(), source["system_id"].as_str());
+    sqlx::query(
+        "INSERT INTO architect_projects (id, name, source_project_id) VALUES (?, ?, ?)
+         ON CONFLICT (source_project_id) DO NOTHING",
+    )
+    .bind(uuid)
+    .bind(library)
+    .bind(library)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO architect_blueprints
+         (id, project_id, name, last_number, artifact_id, storage_state, source_id)
+         SELECT ?, id, ?, ?, ?, 'recovery', ? FROM architect_projects WHERE source_project_id = ?
+         ON CONFLICT (id) DO UPDATE SET last_number = max(last_number, excluded.last_number)",
+    )
+    .bind(&artifact.blueprint_id)
+    .bind(system)
+    .bind(number)
+    .bind(NO_DRAFT)
+    .bind(system)
+    .bind(library)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO architect_versions
+         (blueprint_id, number, revision, artifact_id, storage_state, archive_sha256, created_at)
+         VALUES (?, ?, 1, ?, 'archive', ?, ?)",
+    )
+    .bind(&artifact.blueprint_id)
+    .bind(number)
+    .bind(&artifact.artifact_id)
+    .bind(plan["version"]["archive_sha256"].as_str())
+    .bind(at)
+    .execute(&mut *db)
+    .await?;
+    Ok(())
+}
+
+/// Replace the active revision. A suspension is kept, and nothing is started.
+pub(super) async fn activate(
+    db: &mut SqliteConnection,
+    system_key: &str,
+    blueprint: &str,
+    plan_sha256: &str,
+    installed: &Installed,
+) -> Check {
+    let plan = &installed.plan;
+    let deployment = plan["deployment"]["deployment_id"].as_str();
+    let revision = plan["deployment"]["next_revision"].as_i64();
+    sqlx::query(
+        "INSERT INTO server_deployments (deployment_id, system_key, mandate, active_revision)
+         VALUES (?, ?, 'active', ?)
+         ON CONFLICT (deployment_id) DO UPDATE
+         SET mandate = 'active', active_revision = excluded.active_revision",
+    )
+    .bind(deployment)
+    .bind(system_key)
+    .bind(revision)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO server_deployment_revisions
+         (deployment_id, revision, blueprint_id, number, plan_sha256, configuration_json)
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(deployment)
+    .bind(revision)
+    .bind(blueprint)
+    .bind(plan["source"]["version"].as_i64())
+    .bind(plan_sha256)
+    .bind(json!(installed).to_string())
+    .execute(&mut *db)
+    .await?;
+    for used in plan["connections"].as_array().into_iter().flatten() {
+        let (component, id) = (used["component"].as_str(), used["connection_id"].as_str());
+        // A component may use several connections. `@` is in neither name.
+        let slot = format!(
+            "{}@{}",
+            component.unwrap_or_default(),
+            id.unwrap_or_default()
+        );
+        sqlx::query("INSERT INTO server_revision_connections VALUES (?, ?, ?, ?)")
+            .bind(deployment)
+            .bind(revision)
+            .bind(slot)
+            .bind(id)
+            .execute(&mut *db)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Never let a later start accept an earlier time.
+pub(super) async fn advance_clock(db: &mut SqliteConnection, now: i64) -> Check {
+    sqlx::query("UPDATE server_space SET clock_floor_ms = max(clock_floor_ms, ?)")
+        .bind(now)
+        .execute(db)
+        .await?;
+    Ok(())
+}

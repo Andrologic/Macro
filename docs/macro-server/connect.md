@@ -16,7 +16,7 @@ les preuves et les durées ci-dessous.**
 | Forme des messages, empreintes, droits, reçus, mandats | Implémentés et comparés à tous les exemples F3. Seule `inspectMandateValidation`, exécutée par Connect, n’est pas reprise. |
 | Lecture des capacités et des droits, `rights.set`, `operation.read` | Implémentés, avec un stockage et un relais en mémoire dans les tests. |
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
-| Publication | Contrôles seulement. Les effets reviennent à I1. |
+| Publication | Le [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) reçoit les segments et enregistre la révision confirmée avec son reçu. Le producteur ne lui transmet encore aucune opération. |
 | Association | Offre, preuve HMAC et contrôle de l’instance créée. Les échanges avec le relais ne sont pas implémentés. |
 | Chiffrement HPKE | **Absent.** Interface `SealedSuite` sans implémentation. |
 | Client HTTPS | **Absent.** Interface `RelayTransport` sans implémentation. |
@@ -25,6 +25,24 @@ les preuves et les durées ci-dessous.**
 Une capacité n’est annoncée que si le producteur l’implémente **et** si l’hôte
 l’active. La liste activée est vide par défaut. Les capacités des agents sont
 toutes annoncées comme indisponibles.
+
+## Déploiement hors ligne
+
+Le module I1 conserve les réceptions en cours dans `staging/publications/`.
+Il accepte provisoirement quatre transferts simultanés par espace. Un transfert
+expire après une heure sans progression ou après 24 heures au total. Ces bornes
+techniques sont indépendantes des cinq déploiements autorisés par invité.
+
+La confirmation inscrit la révision, le mandat initial et le reçu dans une
+transaction unique. Elle ne lance rien. Une mise à jour conserve la suspension
+et rattache l’horaire existant à la version confirmée. Un reçu déjà enregistré
+reste consultable après redémarrage, même si les segments ont été purgés.
+
+Les tests d’activation utilisent des besoins simulés. L’inspecteur Argentic
+vérifie l’archive et refuse les historiques. Même une archive valide reste
+bloquée tant que les réglages, les entrées et les besoins réels du système
+ne sont pas vérifiables. Le raccordement au relais et la relecture des droits
+avant chaque effet restent nécessaires.
 
 ## Routes proposées
 

@@ -8,6 +8,8 @@ pub mod connections;
 #[cfg(target_os = "linux")]
 mod database;
 #[cfg(target_os = "linux")]
+pub mod deployment;
+#[cfg(target_os = "linux")]
 pub mod error;
 #[cfg(target_os = "linux")]
 pub mod host;

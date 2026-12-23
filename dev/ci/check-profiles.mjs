@@ -48,7 +48,7 @@ const serverTestCheck = step('Test Macro Engine and Server without Desktop', 'ca
 ]);
 const serverReferenceCheck = step('Compare the Linux server binary with the Desktop reference', 'cargo', [
   'test', '--manifest-path', 'src-tauri/Cargo.toml', '--locked',
-  '-p', 'macro-server', '--features', 'reference', '--test', 'reference',
+  '-p', 'macro-server', '--features', 'reference', '--lib', '--test', 'reference',
 ]);
 const rustDocTestCheck = step('Run locked Rust doc tests', 'cargo', [
   'test',
