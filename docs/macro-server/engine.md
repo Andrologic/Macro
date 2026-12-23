@@ -53,6 +53,45 @@ courante et refuse Tauri, WebView, GTK et le paquet Desktop.
 Les erreurs du moteur gardent le type `EngineFailure` d’Argentic. Sans interface
 pour y répondre, une demande d’accès privé est indisponible par défaut.
 
+## Planificateur
+
+Le module [`schedule`](../../src-tauri/crates/macro-engine/src/schedule/mod.rs)
+décide des départs d’un espace sans dépendre de Tauri ni de SQLite. L’hôte fournit
+trois services à `Planner`.
+
+| Service | Responsabilité |
+| --- | --- |
+| `Clock` | Heure courante. `SystemClock` lit celle de la machine. |
+| `ScheduleStore` | Horaires, mandats, réservations et résultats dans une transaction exclusive (**C3**). |
+| `DepartureLauncher` | Admission d’une exécution, sans attendre sa fin (**C1**). |
+
+- **Réservation.** Un passage lit l’heure, enregistre la plus grande observée,
+  contrôle le mandat, puis réserve ou refuse chaque échéance dans la même
+  transaction. Une échéance traitée n’est jamais relancée.
+- **Admission.** La transaction qui crée l’exécution appelle `authorize_departure`,
+  puis lie l’exécution à la réservation. Une révocation, une expiration, une
+  suspension ou une mise à jour survenue pendant la préparation annule le départ.
+- **Fuseau.** `Timing` conserve le nom IANA et l’heure locale convenue. Une ligne
+  Desktop sans fuseau est refusée. La base IANA est incluse dans le binaire et
+  évolue avec lui.
+- **Retard.** Une échéance antérieure au démarrage du planificateur, ou réservée
+  plus de 60 secondes après l’heure prévue, est manquée. Des échéances manquées
+  consécutives forment un seul enregistrement avec la première et la dernière date.
+- **Reprise.** Une réservation sans résultat devient `Started` si une exécution
+  lui est liée, sinon `Interrupted`.
+
+| Motif | Code |
+| --- | --- |
+| Déploiement suspendu | `deployment_suspended` |
+| Serveur arrêté ou en veille | `schedule_missed` |
+| Déploiement encore actif | `deployment_busy` |
+| Espace invité déjà occupé | `space_busy` |
+| Mandat | `mandate_missing`, `mandate_invalid`, `mandate_scope`, `mandate_revoked`, `mandate_expired`, `clock_untrusted` |
+
+Si l’horloge a avancé par erreur puis été corrigée, les départs restent refusés
+jusqu’à ce qu’elle rattrape la plus grande heure enregistrée. `TickReport` signale
+cet état avec `clock_untrusted`.
+
 ## Dépendances à isoler
 
 | Couplage actuel | Destination |
@@ -65,7 +104,7 @@ pour y répondre, une demande d’accès privé est indisponible par défaut.
 | [`agsdl_host_action_approval030.rs`](../../src-tauri/src/agsdl_host_action_approval030.rs) mêle la politique des archives et celle liée à `AppHandle` | **C1.** Extraire `ArchiveActionPolicy030`. |
 | [`VersionInput`](../../src-tauri/src/architect_launch.rs) lit la bibliothèque Architect et ses tables SQLite | **C1**, puis I1 pour le catalogue de la cible. |
 | [`secrets`](../../src-tauri/src/secrets/) utilise le trousseau du système et `tauri::async_runtime` | **F2 et C3.** Fournir un coffre par espace. |
-| [`schedule.rs`](../../src-tauri/src/architect_launch/schedule.rs) démarre sa boucle avec `AppHandle` et l’exécuteur Tauri | **C5.** |
+| [`schedule.rs`](../../src-tauri/src/architect_launch/schedule.rs) démarre sa boucle avec `AppHandle` et l’exécuteur Tauri | **C5.** Le serveur utilise le [planificateur commun](#planificateur). Desktop garde sa boucle, son fuseau local et ses règles de rattrapage. |
 
 [`agsdl_host.rs`](../../src-tauri/src/agsdl_host.rs) est déjà un simple alias du
 moteur Argentic, sans dépendance à Tauri.
@@ -78,5 +117,6 @@ moteur Argentic, sans dépendance à Tauri.
 - `PrivateRoot` contrôle un chemin à un instant donné. Il ne confine ni les
   agents ni les sous-processus et ne remplace pas l’isolation Linux.
 - `EngineHost` ne couvre pas encore les secrets MCP, le catalogue de versions
-  ni l’horloge. C1 peut l’étendre avec F1 si l’extraction révèle un autre besoin.
+  ni l’horloge, fournie séparément au planificateur. C1 peut l’étendre avec F1 si
+  l’extraction révèle un autre besoin.
 - La CI native teste les deux paquets séparément de Desktop.
