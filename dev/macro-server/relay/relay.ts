@@ -1,5 +1,5 @@
 // Disposable relay for local acceptance tests of `macro-server-1`. It serves the
-// nine routes proposed in docs/macro-server/connect.md, on the loopback only.
+// routes proposed in docs/macro-server/connect.md, on the loopback only.
 // It is not Macro Connect and proves nothing about the real service. State,
 // certificate and keys live in memory and disappear with `stop()`.
 import { spawnSync } from 'node:child_process';
@@ -58,7 +58,17 @@ interface Instance {
   revocations: Wire[];
   waiters: Set<() => void>;
 }
-interface Offer { offer: Wire; digest: string; receipt: Wire | null }
+interface Confirmation {
+  id: string;
+  request: Wire;
+  decide(accepted: boolean): void;
+  result: Promise<Wire>;
+}
+interface Offer {
+  offer: Wire; digest: string; receipt: Wire | null; token: string;
+  confirmation?: Confirmation;
+  wake?: () => void;
+}
 
 function ensure(condition: unknown, code: string): asserts condition {
   if (!condition) throw new Refusal(code);
@@ -140,6 +150,10 @@ export class TestRelay {
   }
 
   async stop() {
+    for (const offer of this.offers.values()) {
+      offer.confirmation?.decide(false);
+      offer.wake?.();
+    }
     for (const id of [...this.instances.keys()]) this.revokeInstance(id);
     await this.server.stop(true);
   }
@@ -170,6 +184,8 @@ export class TestRelay {
       return this.challenge('offer');
     }
     if (path === '/offers') return this.registerOffer(await this.body(request, ['contract', 'challenge_id', 'offer', 'offer_sha256', 'machine_signature', 'space_signature']));
+    const offerRoute = /^\/offers\/([^/]+)\/(poll|decision)$/.exec(path);
+    if (offerRoute) return this.offerExchange(offerRoute[1], offerRoute[2], request);
     const [, id, action] = /^\/instances\/([^/]+)\/(.+)$/.exec(path) ?? [];
     ensure(id && ID.test(id), 'not_found');
     // An unknown instance also gets a challenge, so this route reveals nothing.
@@ -247,8 +263,9 @@ export class TestRelay {
     verifyProof(offer.space.signing_public_key, proofBytes('space-offer-proof', this.origin, challenge, subject), body.space_signature);
     const known = this.offers.get(offer.association_id);
     ensure(!known || known.digest === offer_sha256, 'operation_conflict');
-    if (!known) this.offers.set(offer.association_id, { offer, digest: offer_sha256, receipt: null });
-    return { contract: CONTRACT, association_id: offer.association_id, offer_sha256 };
+    const token = known?.token ?? randomBytes(32).toString('base64url');
+    if (!known) this.offers.set(offer.association_id, { offer, digest: offer_sha256, receipt: null, token });
+    return { contract: CONTRACT, association_id: offer.association_id, offer_sha256, offer_token: token };
   }
 
   private offerAnswer(requestId: string, accountId: string, offer: Wire, digest: string): Wire {
@@ -444,8 +461,61 @@ export class TestRelay {
     return device;
   }
 
-  /** `association.confirm`. `proven` stands for the check of the HMAC by the
-   * space, whose transport is still to be decided. The relay has no secret. */
+  private async offerExchange(id: string, action: string, request: Request): Promise<Wire | null> {
+    const offer = this.offers.get(id);
+    const live = () => this.now() < Date.parse(offer!.offer.expires_at);
+    ensure(offer && request.headers.get('authorization') === 'Bearer ' + offer.token && live(), 'unauthorized');
+    if (action === 'poll') {
+      await this.body(request, ['contract']);
+      if (!offer.confirmation) {
+        ensure(!offer.wake, 'resource_limit');
+        await new Promise<void>(resolve => {
+          const done = () => {
+            clearTimeout(timer);
+            request.signal.removeEventListener('abort', done);
+            delete offer.wake;
+            resolve();
+          };
+          const timer = setTimeout(done, this.pollMs);
+          offer.wake = done;
+          request.signal.addEventListener('abort', done, { once: true });
+        });
+      }
+      ensure(live(), 'unauthorized');
+      const delivery = offer.confirmation;
+      return delivery ? { contract: CONTRACT, delivery_id: delivery.id, message: delivery.request } : null;
+    }
+    const body = await this.body(request, ['contract', 'delivery_id', 'accepted']);
+    const delivery = offer.confirmation;
+    ensure(live() && delivery && body.delivery_id === delivery.id && typeof body.accepted === 'boolean', 'not_found');
+    delivery.decide(body.accepted);
+    return delivery.result;
+  }
+
+  /** Device side of the test. The space sees the proof only over HTTPS.
+   * Keep the completed exchange for a lost decision response until expiry. */
+  confirmThroughSpace(session: string, request: Wire): Promise<Wire> {
+    const snapshot = structuredClone(request);
+    let resolve!: (value: Wire) => void;
+    let reject!: (reason: unknown) => void;
+    const result = new Promise<Wire>((ok, fail) => { resolve = ok; reject = fail; });
+    const answer = this.confirm(session, snapshot, proof => new Promise<boolean>(accept => {
+      const offer = this.offers.get(proof.body.association_id)!;
+      ensure(!offer.confirmation, 'resource_limit');
+      const timer = setTimeout(() => decide(false), DELIVERY_MS);
+      const decide = (accepted: boolean) => { clearTimeout(timer); accept(accepted); };
+      offer.confirmation = { id: randomUUID(), request: proof, decide, result };
+      offer.wake?.();
+    }));
+    answer.then(resolve, error => {
+      const offer = this.offers.get(snapshot.body.association_id);
+      if (offer?.confirmation?.result === result) delete offer.confirmation;
+      reject(error);
+    });
+    return result;
+  }
+
+  /** The relay never receives the link secret. */
   async confirm(sessionId: string, request: Wire, proven: (request: Wire) => boolean | Promise<boolean>): Promise<Wire> {
     const admit = () => {
       const device = this.device(sessionId);

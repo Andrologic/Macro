@@ -185,7 +185,7 @@ test('an offer needs both proofs, on a fresh challenge and for this relay', asyn
 
   const challenge = await offerChallenge();
   const body = registration(created, challenge);
-  expect((await send('/offers', body)).body).toEqual({ contract, association_id: subject.association_id, offer_sha256: subject.offer_sha256 });
+  expect((await send('/offers', body)).body).toEqual({ contract, association_id: subject.association_id, offer_sha256: subject.offer_sha256, offer_token: expect.any(String) });
   expect((await send('/offers', body)).status).toBe(401);
   const late = await offerChallenge();
   skew = 2 * 60_000;
@@ -462,4 +462,24 @@ test('a revoked instance loses its session, its deliveries and its key', async (
   const proof = sessionProof(challenge, sessionSubject(target, id('generation')), target.space.privateKey);
   expect((await send(`${target.path}/sessions`, proof)).status).toBe(401);
   expect(refusal(() => void relay.submit(target.device.session_id, envelope(target)))).toBe('not_found');
+});
+
+test('the signed offer has its own temporary channel and a lost decision returns the same receipt', async () => {
+  const created = newOffer();
+  const { offer_token: token } = (await send('/offers', registration(created, await offerChallenge()))).body;
+  const device = relay.openDevice(id('account'));
+  const request = confirmation(device, created);
+  const path = '/offers/' + created.subject.association_id;
+  const pending = relay.confirmThroughSpace(device.session_id, request);
+  expect((await send(path + '/poll', { contract }, random())).status).toBe(401);
+  const delivery = (await send(path + '/poll', { contract }, token)).body;
+  expect(delivery.message).toEqual(request);
+  const decision = { contract, delivery_id: delivery.delivery_id, accepted: true };
+  expect((await send(path + '/decision', { ...decision, delivery_id: id('other') }, token)).status).toBe(404);
+  const answer = await send(path + '/decision', decision, token);
+  expect(answer.body).toEqual(await pending);
+  expect((await send(path + '/poll', { contract }, token)).body).toEqual(delivery);
+  expect((await send(path + '/decision', decision, token)).body).toEqual(answer.body);
+  skew += HOUR;
+  expect((await send(path + '/poll', { contract }, token)).status).toBe(401);
 });

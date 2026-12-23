@@ -65,7 +65,8 @@ impl RelayTransport for HttpsRelay {
                 .body(request.body.to_vec()),
         };
         if let Some(session) = request.session {
-            builder = builder.bearer_auth(session.token().expose());
+            builder =
+                builder.bearer_auth(session.token(request.route).map_err(|_| Offline)?.expose());
         }
         let mut reply = builder.send().await.map_err(|error| {
             if error.is_builder() || error.is_connect() {

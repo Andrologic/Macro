@@ -40,7 +40,7 @@ et la pagination.
 
 ### Routes HTTPS de l'instance
 
-Les neuf routes de `connect.md` sont servies sous `/pilot/v2/macro-server`.
+Les onze routes de `connect.md` sont servies sous `/pilot/v2/macro-server`.
 Les preuves Ed25519 sont vérifiées avec `node:crypto`.
 
 ### Appels locaux
@@ -51,6 +51,7 @@ Ces méthodes ne sont donc pas accessibles par le réseau.
 | Méthode | Rôle |
 | --- | --- |
 | `openDevice(compte)`, `closeDevice(session)` | Ouvrir ou fermer une session d'appareil synthétique. |
+| `confirmThroughSpace(session, demande)` | Attend la décision HTTPS de l’espace, puis renvoie le reçu à l’appareil. |
 | `confirm(session, demande, preuve)` | `association.confirm`. `preuve` remplace la vérification du HMAC par l'espace. |
 | `request(session, demande)` | `association.read`, `mandate.revoke` et lecture du reçu de cette révocation. |
 | `submit(session, enveloppe)` | Déposer une enveloppe scellée et attendre son unique résultat. |
@@ -62,7 +63,7 @@ Ces méthodes ne sont donc pas accessibles par le réseau.
 
 | Sujet | Choix |
 | --- | --- |
-| `POST /offers` | Corps `{contract, challenge_id, offer, offer_sha256, machine_signature, space_signature}`, avec un seul défi pour les deux preuves. Réponse `{contract, association_id, offer_sha256}`. |
+| `POST /offers` | Corps `{contract, challenge_id, offer, offer_sha256, machine_signature, space_signature}`, avec un seul défi pour les deux preuves. Réponse `{contract, association_id, offer_sha256, offer_token}`. |
 | `POST /instances/{id}/sessions` | Corps `{contract, challenge_id, subject, signature}`, comme le producteur Rust. |
 | Refus HTTP | `{contract, code}` avec 400, 401, 403, 404, 409, 413, 429 ou 503. Une demande à `/messages` refusée par une règle reçoit un message `error` avec 200. |
 | Défi | Toute tentative le consomme. Une instance inconnue en reçoit aussi un. 256 défis en attente au plus. |
@@ -79,6 +80,6 @@ Ces méthodes ne sont donc pas accessibles par le réseau.
 - **Reçu de révocation.** Il ne devient `applied` qu'avec le `applied_through_sequence`
   d’un `mandate.validate` ou de la synchronisation suivante. Lire une page
   sans confirmer son application laisse son reçu en attente.
-- **Producteur Rust.** Le test croisé utilise le client HTTPS Rust. Le canal de confirmation de l’appareil passe par des tubes locaux.
+- **Producteur Rust.** Le test croisé utilise le client HTTPS Rust. L’appareil et le relais sont dans le même processus Bun. Le producteur lit la confirmation par HTTPS.
 - Les invitations, le remplacement d'une instance, la persistance et la charge ne sont
   pas couverts.

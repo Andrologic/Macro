@@ -4,7 +4,7 @@ use super::{
     association::{Associated, PendingOffer},
     association_store::{record_association, AssociationError, Outcome},
     ensure,
-    producer::{register_offer, Clock},
+    producer::{register_offer, Clock, OfferSession},
     session::{is_32_bytes, is_opaque_id, RelayOrigin, Secret, SigningKey},
     transport::RelayTransport,
     Check, Code,
@@ -129,7 +129,7 @@ impl Owner {
         clock: &impl Clock,
         pending: &PendingOffer,
         signing: &SigningKey,
-    ) -> Check {
+    ) -> Check<OfferSession> {
         let subject = pending.subject();
         ensure(
             subject.machine_id == self.machine_id

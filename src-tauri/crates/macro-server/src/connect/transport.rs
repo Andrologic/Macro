@@ -7,7 +7,7 @@ use super::{
     canonical::typed,
     ensure,
     rights::Device,
-    session::{is_opaque_id, RelayOrigin, ServiceSession},
+    session::{is_opaque_id, RelayOrigin, Secret, ServiceSession},
     Check, Code, CONTRACT,
 };
 use serde::{Deserialize, Serialize};
@@ -46,6 +46,12 @@ pub enum Route<'a> {
     Support,
     OfferChallenge,
     OfferRegister,
+    OfferPoll {
+        association: &'a str,
+    },
+    OfferDecision {
+        association: &'a str,
+    },
     SessionChallenge {
         instance: &'a str,
     },
@@ -96,6 +102,15 @@ impl Route<'_> {
             Self::Support => Ok(PREFIX.to_owned()),
             Self::OfferChallenge => Ok(format!("{PREFIX}/offers/challenges")),
             Self::OfferRegister => Ok(format!("{PREFIX}/offers")),
+            Self::OfferPoll { association } | Self::OfferDecision { association } => {
+                segment(association)?;
+                let action = if matches!(self, Self::OfferPoll { .. }) {
+                    "poll"
+                } else {
+                    "decision"
+                };
+                Ok(format!("{PREFIX}/offers/{association}/{action}"))
+            }
             Self::SessionChallenge { instance } => instance_path(instance, "sessions/challenges"),
             Self::SessionOpen { instance } => instance_path(instance, "sessions"),
             Self::Message { instance } => instance_path(instance, "messages"),
@@ -112,13 +127,35 @@ impl Route<'_> {
     }
 }
 
+/// The offer credential must never be sent to a service route or vice versa.
+#[derive(Clone, Copy)]
+pub enum Credential<'a> {
+    Offer(&'a Secret),
+    Instance(&'a ServiceSession),
+}
+
+impl Credential<'_> {
+    pub(super) fn token(&self, route: Route<'_>) -> Check<&Secret> {
+        match (self, route) {
+            (Self::Offer(token), Route::OfferPoll { .. } | Route::OfferDecision { .. }) => {
+                Ok(token)
+            }
+            (_, Route::OfferPoll { .. } | Route::OfferDecision { .. }) => Err(Code("unauthorized")),
+            (Self::Instance(session), _) if route.access() == Access::Session => {
+                Ok(session.token())
+            }
+            _ => Err(Code("unauthorized")),
+        }
+    }
+}
+
 /// Request for the transport. `session` is present exactly when the route
 /// requires one.
 #[derive(Clone, Copy)]
 pub struct RelayRequest<'a> {
     pub origin: &'a RelayOrigin,
     pub route: Route<'a>,
-    pub session: Option<&'a ServiceSession>,
+    pub session: Option<Credential<'a>>,
     pub body: &'a [u8],
 }
 

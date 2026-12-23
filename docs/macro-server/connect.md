@@ -17,7 +17,7 @@ n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, l
 | `mandate.read` | Lecture sous enveloppe du mandat courant depuis SQLite. Une lecture ne renouvelle aucune autorisation. |
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
 | Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) si l’hôte lui [injecte un service](#raccord-des-publications). Aucune commande ne le fait. |
-| Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Dépôt HTTPS et session vérifiés avec le relais de recette. La confirmation et le reçu passent par des tubes locaux dans ce test. |
+| Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Dépôt HTTPS et session vérifiés avec le relais de recette. La confirmation et le reçu empruntent une session HTTPS limitée à l’offre. |
 | Chiffrement HPKE | Implémentation AWS-LC réservée au test Linux. Le service ordinaire ne dispose pas encore de cette capacité. |
 | Client HTTPS | [`HttpsRelay`](../../src-tauri/crates/macro-server/src/connect/https.rs) implémente `RelayTransport`. Testé avec un relais TLS local éphémère. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
@@ -90,6 +90,8 @@ par `/pilot/v2/macro-server`. Les routes v2 existantes ne changent pas.
 | `GET /` (préfixe seul) | Libre | `{contracts: ["macro-server-1"]}`. Une autre réponse arrête l’échange avant toute preuve. |
 | `POST /offers/challenges` | Libre | Défi pour enregistrer une offre. |
 | `POST /offers` | Preuves de la machine et de l’espace | Enregistrer l’offre et son empreinte. |
+| `POST /offers/{id}/poll` | Session d’offre | Attendre une confirmation. Réponse 204 ou `{contract, delivery_id, message}`. |
+| `POST /offers/{id}/decision` | Session d’offre | Transmettre `{contract, delivery_id, accepted}` et recevoir le reçu après accord. |
 | `POST /instances/{id}/sessions/challenges` | Libre | Défi pour ouvrir une session de service. |
 | `POST /instances/{id}/sessions` | Preuve de l’instance | Ouvrir la session. |
 | `POST /instances/{id}/messages` | Session de service | `rights.publish`, `mandate.sync`, `mandate.validate`. |
@@ -144,6 +146,12 @@ signature fournie par l’hôte avant de joindre celle de l’espace. Elle utili
 le [format de recette](../../dev/macro-server/relay/README.md) et contrôle
 l’identifiant et l’empreinte en retour. Le fragment secret reste dans l’espace.
 Un succès confirme le dépôt de l’offre. Il ne crée ni instance ni droit.
+
+Le relais de recette retourne aussi `offer_token`, limité à cette offre jusqu’à
+son expiration. `OfferSession::poll` présente ce jeton en HTTPS, contrôle le
+HMAC dans l’espace, puis transmet sa décision pour la livraison reçue.
+En cas de réponse perdue, la même livraison permet de retrouver le même reçu.
+Un jeton d’offre ne permet pas de lire les messages d’une instance.
 
 La clé de chiffrement est couverte par l’empreinte de l’offre. Sa possession
 n’est démontrée qu’à la première enveloppe HPKE ouverte.
@@ -302,8 +310,8 @@ tout changement d’instance.
 ## À décider avec le relais
 
 1. Routes, codes HTTP et format du refus d’une enveloppe.
-2. Transmission de `association.confirm` à l’espace avant la création de l’instance,
-   puis de son reçu. Une session limitée à l’offre semble nécessaire.
+2. Validation des deux routes de confirmation et de la durée du jeton d’offre
+   avec le relais externe.
 3. Durées du défi et de la session, limites de débit des routes libres.
 4. Fermeture de l’ancienne session quand la génération change.
 5. Contrôle de `actor`, des droits publiés et de `execute_before` à chaque effet.
@@ -323,8 +331,8 @@ avec `bun install --frozen-lockfile` et disposer de `openssl`. Le test démarre 
 relais local temporaire et ne fait confiance qu’à son certificat. Il emploie
 des paires de clés de signature et de chiffrement éphémères.
 Le service Desktop `ServerAssociation` lit l’offre, vérifie le reçu et retrouve
-la même instance que Rust. La préparation du HMAC et la transmission de la
-confirmation sont propres au test. Le fragment passe par l’entrée standard
+la même instance que Rust. Le banc Bun prépare le HMAC. Le producteur
+Rust reçoit la demande et le reçu par HTTPS. Le fragment passe par l’entrée standard
 du processus qui simule l’appareil, hors des routes HTTP du relais.
 
 Après confirmation, le test ferme SQLite et le coffre, libère le verrou et
@@ -344,7 +352,9 @@ Le banc de test perd volontairement la réponse de confirmation. Une nouvelle
 instance du service Desktop relit le reçu par `operation.read`. SQLite doit
 contenir exactement un déploiement actif, aucune exécution et aucun horaire.
 Le client envoie ensuite `mandate.read` et compare l’espace et l’empreinte du
-plan au déploiement confirmé. Les essais en mémoire couvrent aussi l’expiration
+plan au déploiement confirmé. Le client révoque ensuite son unique mandat. Après reconnexion, une première
+synchronisation applique la révocation en base. La suivante confirme le reçu
+au relais, sans renouvellement. Les essais en mémoire couvrent aussi l’expiration
 à la milliseconde prévue, le recul de l’horloge et la révocation.
 Les octets viennent du projet synthétique du test de lancement. Ce trajet
 ne couvre ni la lecture IPC réelle sur le poste, ni un appel au modèle.

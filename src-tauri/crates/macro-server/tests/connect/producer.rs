@@ -301,7 +301,10 @@ impl RelayTransport for MemoryRelay {
                 state.received.push(sent);
                 ok(answer)
             }
-            Route::OfferChallenge | Route::OfferRegister => (404, Value::Null),
+            Route::OfferChallenge
+            | Route::OfferRegister
+            | Route::OfferPoll { .. }
+            | Route::OfferDecision { .. } => (404, Value::Null),
         };
         Ok(reply(status, value))
     }

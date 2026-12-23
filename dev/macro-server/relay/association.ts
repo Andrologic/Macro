@@ -53,12 +53,7 @@ try {
         if (request.operation === 'rights.read') rights = reply.result;
         return reply;
       }
-      const response = await relay.confirm(device.session_id, request, async proof => {
-        console.log(JSON.stringify(proof));
-        return await receive() === 'accepted';
-      });
-      console.log(JSON.stringify(response));
-      return response;
+      return relay.confirmThroughSpace(device.session_id, request);
     },
   });
   await desktop.open();

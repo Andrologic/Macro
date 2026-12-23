@@ -101,7 +101,7 @@ async fn exchange(
     });
     let request = RelayRequest {
         origin: &origin,
-        session,
+        session: session.map(crate::connect::transport::Credential::Instance),
         route: if session.is_some() {
             Route::Message {
                 instance: "instance-demo",
@@ -182,9 +182,25 @@ async fn rejects_another_origin_and_mismatched_session_before_connecting() {
         body: &[],
     };
     let grant = session();
+    let offer_token = Secret::generate().unwrap();
+    use crate::connect::transport::Credential;
     for invalid in [
         RelayRequest {
-            session: Some(&grant),
+            route: Route::OfferPoll {
+                association: "association-test",
+            },
+            session: Some(Credential::Instance(&grant)),
+            ..request
+        },
+        RelayRequest {
+            route: Route::Poll {
+                instance: "instance-demo",
+            },
+            session: Some(Credential::Offer(&offer_token)),
+            ..request
+        },
+        RelayRequest {
+            session: Some(crate::connect::transport::Credential::Instance(&grant)),
             ..request
         },
         RelayRequest {
@@ -324,15 +340,16 @@ async fn register_offer_against_bun_relay() {
         },
     )
     .await;
-    result.unwrap();
+    let channel = result.unwrap();
     let pipe = child.stdin.as_mut().unwrap();
     writeln!(pipe, "{}", offer.fragment()).unwrap();
     writeln!(pipe, "{}", device.public_key()).unwrap();
-    let request = Message::parse(next().as_bytes()).unwrap();
-    offer.confirm(&request, Wall.now()).unwrap();
-    writeln!(pipe, "accepted").unwrap();
-    let response = Message::parse(next().as_bytes()).unwrap();
-    let associated = offer.complete(&response, Wall.now()).unwrap();
+    let associated = channel
+        .poll(&client, &mut offer, &Wall)
+        .await
+        .unwrap()
+        .unwrap();
+    drop(channel);
     let instance_id = associated.binding().instance_id.clone();
     let actor = associated.receipt().actor.clone();
     drop((offer, space, server));

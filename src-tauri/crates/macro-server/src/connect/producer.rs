@@ -6,7 +6,7 @@
 //! default is none, and nothing in Macro Server enables any today. Publications
 //! also need a service, given with [`Producer::with_publications`].
 use super::{
-    association::PendingOffer,
+    association::{Associated, PendingOffer},
     canonical::{date, decode_key, integer, items, millis, text, timestamp, typed, untyped},
     ensure,
     identity::Binding,
@@ -59,7 +59,7 @@ pub async fn register_offer(
     pending: &PendingOffer,
     space: &SigningKey,
     sign_machine: impl AsyncFnOnce(&OfferSubject, &Challenge) -> Check<String>,
-) -> Check {
+) -> Check<OfferSession> {
     let offer = pending.public_offer();
     let subject = pending.subject();
     ensure(
@@ -104,7 +104,7 @@ pub async fn register_offer(
         clock.now(),
     )?;
     live()?;
-    let reply: Value = link
+    let mut reply: Value = link
         .exchange(
             Route::OfferRegister,
             None,
@@ -115,6 +115,11 @@ pub async fn register_offer(
             }),
         )
         .await?;
+    let token = super::session::Secret::parse(text(&reply["offer_token"]))?;
+    reply
+        .as_object_mut()
+        .ok_or(Code("validation_failed"))?
+        .remove("offer_token");
     ensure(
         reply
             == json!({
@@ -123,7 +128,74 @@ pub async fn register_offer(
             }),
         "exchange_correlation",
     )?;
-    live()
+    live()?;
+    Ok(OfferSession {
+        origin: origin.clone(),
+        subject,
+        token,
+    })
+}
+
+/// Temporary credential of a single signed offer. It grants no instance rights.
+#[derive(Debug)]
+pub struct OfferSession {
+    origin: RelayOrigin,
+    subject: OfferSubject,
+    token: super::session::Secret,
+}
+
+impl OfferSession {
+    /// One bounded poll. A repeated delivery after a lost response must
+    /// contain the same confirmation, checked by PendingOffer.
+    pub async fn poll(
+        &self,
+        transport: &(impl RelayTransport + Sync),
+        pending: &mut PendingOffer,
+        clock: &impl Clock,
+    ) -> Check<Option<Associated>> {
+        ensure(self.subject == pending.subject(), "identity_mismatch")?;
+        let association = self.subject.association_id.as_str();
+        let send = async |route: Route<'_>, body: Value| {
+            let bytes = bytes(&body)?;
+            transport
+                .send(RelayRequest {
+                    origin: &self.origin,
+                    route,
+                    session: Some(super::transport::Credential::Offer(&self.token)),
+                    body: &bytes,
+                })
+                .await
+                .map_err(|_| Code("unavailable"))
+        };
+        let reply = send(
+            Route::OfferPoll { association },
+            json!({"contract":CONTRACT}),
+        )
+        .await?;
+        if reply.status == 204 {
+            return Ok(None);
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Confirmation {
+            contract: String,
+            delivery_id: String,
+            message: Value,
+        }
+        let delivery: Confirmation = decode(&reply)?;
+        ensure(
+            delivery.contract == CONTRACT && super::session::is_opaque_id(&delivery.delivery_id),
+            "validation_failed",
+        )?;
+        let request = Message::new(delivery.message)?;
+        let decision = pending.confirm(&request, clock.now());
+        let reply = send(Route::OfferDecision { association }, json!({
+            "contract": CONTRACT, "delivery_id": delivery.delivery_id, "accepted": decision.is_ok()
+        })).await?;
+        decision?;
+        let response = Message::new(decode(&reply)?)?;
+        pending.complete(&response, clock.now()).map(Some)
+    }
 }
 
 /// Service-session handshake, independent of message encryption.
@@ -892,7 +964,7 @@ impl<T: RelayTransport + Sync> Link<'_, T> {
         let request = RelayRequest {
             origin: self.origin,
             route,
-            session,
+            session: session.map(super::transport::Credential::Instance),
             body,
         };
         let reply = self
