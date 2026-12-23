@@ -18,7 +18,7 @@ au contrat de Macro Connect.
 [Déployer](#le-déploiement) · [Exécuter en autonomie](#travailler-sans-application-ouverte) ·
 [Gérer les données et les coûts](#données-accès-et-consommation) ·
 [Architecture](#architecture-commune) · [Hébergement](#préparer-lhébergement-par-macro) ·
-[Recette](#ordre-de-réalisation-et-critères-de-recette)
+[Recette](#ordre-de-réalisation-et-critères-de-recette) · [Plan de réalisation](macro-server-implementation-plan.md)
 
 ## Première version
 
@@ -268,7 +268,9 @@ Dissocier un appareil bloque ses commandes. Révoquer le mandat suspend les
 nouveaux départs du déploiement.
 
 Pendant une panne du relais, les lancements autorisés continuent tant que
-le mandat est valide. À expiration, les nouveaux départs sont suspendus.
+le mandat est valide, au maximum **24 heures après la dernière validation
+des droits par Connect**. Une coupure ou un redémarrage ne prolonge pas
+ce délai. À expiration, les nouveaux départs sont suspendus.
 La même règle s’applique à tous les déploiements, sans mode hors ligne à choisir.
 L’administrateur peut retirer un accès ou arrêter le service localement. Toute nouvelle
 commande distante requiert une autorisation valide. Une révocation à distance
@@ -410,6 +412,10 @@ interface graphique ni bibliothèque Architect ouverte.
 
 ### Installer et exploiter le service
 
+La première version cible Ubuntu 24.04 LTS sur x86-64 et ARM64. Les deux
+exécutables, Desktop et Server, partagent leur moteur Rust dans le dépôt Macro.
+Le serveur se distribue sous forme de binaire autonome.
+
 La commande d’installation vérifie le paquet Linux, installe et active
 l’unité `systemd` instanciable, puis fournit le lien d’association. Au
 redémarrage, le service retrouve ses espaces, leurs coffres et leurs
@@ -421,7 +427,10 @@ de diagnostiquer et d’arrêter le service ou de suspendre les accès en cas
 de panne de Connect. Le diagnostic vérifie SQLite, le coffre, l’association,
 les modèles et le confinement sans afficher de secrets.
 
-La machine ouvre une connexion sortante vers le relais Connect. L’administration
+Le pilotage distant passe exclusivement par une connexion sortante vers le
+relais Connect, sans port entrant à ouvrir. Les contenus privés, y compris
+les archives, fils et résultats, sont chiffrés de bout en bout entre les
+appareils autorisés et l’instance confirmée. L’administration
 locale utilise au besoin un socket Unix protégé. Les routes HTTP de l’ancien
 [prototype sans interface](../HEADLESS.md) restent hors du service.
 Le pilotage distant prévu dépend du compte et du
@@ -583,6 +592,7 @@ une possibilité de retour sans double lancement.
 
 | Lot de la première livraison | Preuve attendue |
 | --- | --- |
+| 0. Fondations | Exécuter un système AgSDL sans Tauri dans un espace privé Linux et vérifier que le même scénario fonctionne toujours dans Desktop. |
 | 1. Serveur personnel | Installer Macro Server en une commande sur Linux. Ouvrir le lien d’association, puis configurer deux fournisseurs dans Macro Desktop. Après redémarrage sans session graphique, produire un rapport avec le modèle par défaut et un autre avec un modèle du second fournisseur imposé par la version, sans activer Macro AI. |
 | 2. Déploiement et lancement manuel | Déployer une version sans entrée obligatoire en confirmant le plan sans remplir de formulaire. Dans Operate, la lancer, répondre à une demande et arrêter le travail. Un transfert interrompu ou un reçu perdu ne crée ni doublon ni blocage de la bibliothèque. |
 | 3. Rapport quotidien | Saisir uniquement 8 h sur un poste réglé sur Europe/Paris, puis l’éteindre. Modifier les données à la source. Vérifier que le serveur en UTC produit un seul rapport à l’heure prévue avec les nouvelles données. Simuler ensuite une panne de la source et vérifier le motif affiché. Tester le changement d’heure, l’échéance manquée, le travail déjà actif et la reconnexion au relais. |
@@ -678,17 +688,17 @@ une possibilité de retour sans double lancement.
 Ces choix relèvent de la qualification du serveur. L’utilisateur n’a pas à
 les refaire à chaque déploiement.
 
-- Qualifier une architecture Linux et un coffre par espace. Vérifier les
+- Qualifier les deux architectures Linux et un coffre par espace. Vérifier les
   fournisseurs personnels et l’accès de service à Macro AI avec Argentic,
   y compris après redémarrage. Tester la lecture des données du jour via
   un outil MCP HTTP autorisé.
 - Vérifier quelles données Macro AI journalise, qui peut les consulter et
   combien de temps elles sont conservées. Comparer ces règles avec la notice
   présentée aux invités.
-- Fixer les garanties de confidentialité des archives, des résultats et des
-  fils sur Connect, puis vérifier les droits de chaque opération.
-- Fixer une durée commune de validité hors connexion. Vérifier que l’utilisateur
-  voit quand une révocation est encore en attente.
+- Vérifier que le relais ne peut lire ni les archives, ni les résultats, ni les
+  fils privés. Contrôler les droits de chaque opération.
+- Tester l’expiration du mandat à 24 heures hors connexion. Vérifier que
+  l’utilisateur voit quand une révocation est encore en attente.
 - Tester l’expiration des copies temporaires après la disparition d’une machine
   et la récupération d’un reçu après reconnexion.
 - Calibrer le plafond quotidien de Macro AI par invité, son unité de mesure
