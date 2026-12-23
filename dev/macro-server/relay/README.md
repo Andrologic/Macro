@@ -25,6 +25,8 @@ démarre `association.ts` comme processus enfant. Il vérifie l’offre, la sess
 HTTPS et les lectures scellées des droits et des capacités jusqu’à l’état en
 ligne de `ServerAssociation`. Il vérifie ensuite la publication d’une archive
 et la récupération du reçu après perte de la réponse de confirmation.
+Le client Architect rouvre une base SQLite temporaire entre chaque accès
+aux réglages. Le processus enfant supprime cette base à la fin de l’essai.
 Operate lit le mandat, demande sa révocation et récupère le reçu auprès du
 relais après une nouvelle perte de réponse. Le reçu reste en attente jusqu’à
 la confirmation de l’instance.

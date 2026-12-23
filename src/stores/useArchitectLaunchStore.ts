@@ -1,3 +1,5 @@
+import { persistentPublications } from "../services/architectPublicationJournal";
+import { desktopRevocationStorage, type RevocationStorage } from "../services/operateRevocationJournal";
 import { create } from "zustand";
 import type { VersionKey } from "../services/ipc/architectLibrary";
 import { ArchitectPublication, type PublicationJournal, type PublicationTransport } from "../services/architectPublication";
@@ -6,7 +8,7 @@ import { readArchivedPublication, withPublicationTransfer, type PublicationPort 
 interface ArchitectLaunchState {
   journal: PublicationJournal;
   publication: ArchitectPublication | null;
-  bindPublication: (transport: PublicationTransport | PublicationPort | null) => void;
+  bindPublication: (transport: PublicationTransport | PublicationPort | null) => Promise<void>;
   deploy: (version: VersionKey, name: string) => void;
   window: { version?: VersionKey; deployment?: { version: VersionKey; name: string; service: ArchitectPublication } } | null;
   open: (version?: VersionKey) => void;
@@ -38,22 +40,57 @@ function desktopTransport(port: PublicationPort, get: () => ArchitectLaunchState
   return withPublicationTransfer(bound, readArchivedPublication);
 }
 
-export const useArchitectLaunchStore = create<ArchitectLaunchState>((set, get) => ({
-  journal: new Map(),
-  publication: null,
-  bindPublication: transport => set(state => ({
-    publication: transport ? new ArchitectPublication(
-      "stage" in transport ? transport : desktopTransport(transport, get),
-      state.journal,
-    ) : null,
-    window: state.window?.deployment ? null : state.window,
-  })),
-  deploy: (saved, name) => set(({ publication }) => {
-    if (!publication?.canOpen(saved)) return {};
-    const version = { ...saved, number: publication.pendingVersion(saved) ?? saved.number };
-    return { window: { version, deployment: { version, name, service: publication } } };
-  }),
-  window: null,
-  open: version => set({ window: { version } }),
-  close: () => set({ window: null }),
-}));
+export function createArchitectLaunchStore(storage?: RevocationStorage | null) {
+  let epoch = 0;
+  let writing = Promise.resolve();
+  return create<ArchitectLaunchState>((set, get) => ({
+    journal: new Map(),
+    publication: null,
+    bindPublication: async transport => {
+      const current = ++epoch;
+      const active = () => current === epoch;
+      const window = get().window?.deployment ? null : get().window;
+      if (!transport) return set({ publication: null, window });
+      const bound = "stage" in transport ? transport : desktopTransport(transport, get);
+      const db = storage === undefined ? desktopRevocationStorage() : storage;
+      if (!db) {
+        set({ publication: new ArchitectPublication(bound, get().journal, undefined, active), window });
+        return;
+      }
+
+      set({ publication: null, window });
+      const durable = persistentPublications(db, bound);
+      try {
+        await writing;
+        await durable.restore();
+      } catch {
+        return;
+      }
+      if (!active()) return;
+      const save = async () => {
+        try {
+          const write = durable.save();
+          writing = write.catch(() => {});
+          await write;
+        } catch (error) {
+          if (active()) {
+            epoch++;
+            set(state => ({ publication: null, window: state.window?.deployment ? null : state.window }));
+          }
+          throw error;
+        }
+      };
+      set({ journal: durable.journal, publication: new ArchitectPublication(bound, durable.journal, save, active) });
+    },
+    deploy: (saved, name) => set(({ publication }) => {
+      if (!publication?.canOpen(saved)) return {};
+      const version = { ...saved, number: publication.pendingVersion(saved) ?? saved.number };
+      return { window: { version, deployment: { version, name, service: publication } } };
+    }),
+    window: null,
+    open: version => set({ window: { version } }),
+    close: () => set({ window: null }),
+  }));
+}
+
+export const useArchitectLaunchStore = createArchitectLaunchStore();

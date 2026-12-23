@@ -58,7 +58,7 @@ export interface PublicationTransport {
   exchange(request: Wire): Promise<Wire>;
 }
 
-type Pending = {
+export type Pending = {
   request: Wire;
   version: number;
   actor: { account_id: string; device_id: string; session_id: string };
@@ -66,19 +66,24 @@ type Pending = {
 };
 export type PublicationJournal = Map<string, Map<string, Pending>>;
 
+export function publicationScope(t: PublicationTransport) {
+  return JSON.stringify([t.relayOrigin, t.account_id, t.instance_id, t.space_id, t.library_id]);
+}
+
 export class ArchitectPublication {
   private unresolved: Map<string, Pending>;
+  private readonly scope: string;
 
-  constructor(readonly transport: PublicationTransport, journal: PublicationJournal) {
-    const t = transport;
-    const scope = JSON.stringify([t.relayOrigin, t.account_id, t.instance_id, t.space_id, t.library_id]);
-    this.unresolved = journal.get(scope) ?? new Map();
-    journal.set(scope, this.unresolved);
+  constructor(readonly transport: PublicationTransport, journal: PublicationJournal,
+    private readonly save?: () => Promise<void>, private readonly active = () => true) {
+    this.scope = publicationScope(transport);
+    this.unresolved = journal.get(this.scope) ?? new Map();
+    journal.set(this.scope, this.unresolved);
   }
 
   available(capability = "macro-server-publication-1") {
     const t = this.transport;
-    if (!t.permissions.includes("deployments.activate")
+    if (!this.active() || publicationScope(t) !== this.scope || !t.permissions.includes("deployments.activate")
       || (capability === "macro-server-publication-1" && !t.permissions.includes("deployments.publish"))) return false;
     return hasCapability(t, capability);
   }
@@ -191,11 +196,17 @@ export class ArchitectPublication {
     if (original.receipt === "missing") original.receipt = "unverified";
     const { request, version } = original;
     try {
+      if (initial && this.save) {
+        await this.save();
+        if (!this.canResend(original) || this.unresolved.get(key.blueprintId) !== original
+          || original.request !== request || original.receipt !== "unverified") return { kind: "unknown" };
+      }
       const response = await this.send(initial ? request : this.request("operation.read", {
         operation: request.operation, operation_id: request.body.operation_id,
       }));
       // Reconnection can replace the operation, and a resend replaces its request.
-      if (this.unresolved.get(key.blueprintId) !== original || original.request !== request) {
+      if (!this.active() || publicationScope(this.transport) !== this.scope
+        || this.unresolved.get(key.blueprintId) !== original || original.request !== request) {
         return { kind: "unknown" };
       }
       if (response.type === "error") {
@@ -207,6 +218,7 @@ export class ArchitectPublication {
         }
         if (!initial || response.retryable) return { kind: "unknown" };
         this.unresolved.delete(key.blueprintId);
+        await this.save?.();
         return { kind: "rejected", code: response.code };
       }
       const { receipt } = response.result;
@@ -215,18 +227,24 @@ export class ArchitectPublication {
       if (!this.transport.contract.validateExchange(request, reply).valid
         || !this.transport.contract.inspectRetry(receipt, request, original.actor).valid) return { kind: "unknown" };
       original.receipt = "observed";
-      if (receipt.state === "pending" || receipt.state === "unknown") return { kind: receipt.state };
+      if (receipt.state === "pending" || receipt.state === "unknown") {
+        await this.save?.();
+        return { kind: receipt.state };
+      }
       if (receipt.state === "rejected") {
         this.unresolved.delete(key.blueprintId);
+        await this.save?.();
         return { kind: "rejected", code: receipt.failure };
       }
       const deployment = receipt.result.deployment;
       if (deployment.version !== version || receipt.result.mandate.space_id !== this.transport.space_id
         || deployment.run_started !== false
         || (deployment.schedule !== "none" && !(request.body.expected_revision !== null && deployment.schedule === "preserved"))) {
+        await this.save?.();
         return { kind: "unknown" };
       }
       this.unresolved.delete(key.blueprintId);
+      await this.save?.();
       return { kind: "applied", suspended: deployment.state === "suspended" };
     } catch {
       return { kind: "unknown" };

@@ -1,4 +1,6 @@
 import { expect, it } from "bun:test";
+import { createArchitectLaunchStore } from "../stores/useArchitectLaunchStore";
+import { database } from "./operateServerInbox.testSupport";
 import { macroServerContract as contract } from "../../contracts/macro-pilot/v2/macro-server/validate.mjs";
 import type { Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
 import capabilities from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-personal.json";
@@ -57,7 +59,7 @@ async function setup(baseRevision: number | null = null) {
   const result = await service.prepare(key, new Map());
   if (result.kind !== "ready") throw new Error("Expected a plan");
   return {
-    service, reconnect, calls, invalid, accept, decisions,
+    service, reconnect, calls, invalid, accept, decisions, transport, review: result.review,
     read: async () => stored ? { ...unknown, result: { receipt: stored } } : missing,
     reply: (handler: typeof respond) => { respond = handler; },
     activate: (approvals = confirm.body.approvals) => service.confirm(key, result.review, approvals),
@@ -138,3 +140,97 @@ for (const schedule of ["none", "preserved"]) {
     expect(test.invalid).toEqual([]);
   });
 }
+
+async function durableSetup() {
+  const test = await setup();
+  const storage = database();
+  const transport = { ...test.transport, token: "secret-token", archive: "private-archive" };
+  async function restart(change: Partial<PublicationTransport> = {}) {
+    const store = createArchitectLaunchStore(storage);
+    await store.getState().bindPublication({ ...transport, ...change });
+    return store;
+  }
+  const store = await restart();
+  const activate = () => store.getState().publication!.confirm(key, test.review, confirm.body.approvals);
+  test.reply(async () => { throw new Error("offline"); });
+  return { ...test, storage, store, restart, activate };
+}
+
+it("restores only the scoped confirmation in a fresh store and clears it after a verified receipt", async () => {
+  const test = await durableSetup();
+  test.reply(async request => {
+    expect([...test.storage.values.values()][0]).toContain(request.body.operation_id);
+    test.accept(request);
+    throw new Error("lost reply");
+  });
+  expect(await test.activate()).toEqual({ kind: "unknown" });
+  const persisted = [...test.storage.values.values()][0];
+  for (const field of ["secret-token", "private-archive", "configuration", "archive_sha256", "start_message"]) {
+    expect(persisted).not.toContain(field);
+  }
+  for (const change of [{ account_id: "other-account" }, { instance_id: "other-instance" },
+    { space_id: "other-space" }, { library_id: "other-library" }, { relayOrigin: "https://other.example" }]) {
+    expect((await test.restart(change)).getState().publication!.pendingVersion(key)).toBeUndefined();
+  }
+  const restarted = (await test.restart({ session_id: "session-new" })).getState();
+  expect(restarted.journal).not.toBe(test.store.getState().journal);
+  expect(restarted.publication!.pendingVersion(key)).toBe(key.number);
+  expect(await restarted.publication!.prepare(key, new Map())).toMatchObject({ kind: "rejected" });
+  expect(await restarted.publication!.resend(key)).toEqual({ kind: "unknown" });
+  expect(test.calls).toHaveLength(2);
+  test.reply(test.read);
+  expect(await restarted.publication!.receipt(key)).toEqual({ kind: "applied", suspended: false });
+  expect((await test.restart()).getState().publication!.pendingVersion(key)).toBeUndefined();
+  expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.confirm", "operation.read"]);
+});
+
+it("requires fresh not_found evidence and explicit resend, and remembers observed receipts across restarts", async () => {
+  const test = await durableSetup();
+  await test.activate();
+  test.reply(test.read);
+  expect(await test.store.getState().publication!.receipt(key)).toEqual({ kind: "resend" });
+  const service = (await test.restart()).getState().publication!;
+  expect(await service.resend(key)).toEqual({ kind: "unknown" });
+  expect(await service.receipt(key)).toEqual({ kind: "resend" });
+  test.reply(async () => { throw new Error("lost"); });
+  expect(await service.resend(key)).toEqual({ kind: "unknown" });
+  expect(test.calls[4].body).toEqual(test.calls[1].body);
+  expect(test.calls[4].request_id).not.toBe(test.calls[1].request_id);
+  test.reply(async () => unknown);
+  expect(await service.receipt(key)).toEqual({ kind: "unknown" });
+  test.reply(test.read);
+  const next = (await test.restart()).getState().publication!;
+  expect(await next.receipt(key)).toEqual({ kind: "unknown" });
+  expect(await next.resend(key)).toEqual({ kind: "unknown" });
+  expect(test.calls.filter(call => call.operation === "publication.confirm")).toHaveLength(2);
+});
+
+it("blocks confirmation on a competing CAS and refuses a damaged journal", async () => {
+  const test = await durableSetup();
+  test.storage.dbCompareAndSwapAppSetting = async ({ key }) => {
+    test.storage.values.set(key, "{");
+    return { applied: false };
+  };
+  expect(await test.activate()).toEqual({ kind: "unknown" });
+  expect(test.store.getState().publication).toBeNull();
+  expect((await test.restart()).getState().publication).toBeNull();
+  expect(test.calls).toHaveLength(1);
+});
+
+it("waits for the outgoing write on rebind without sending from the old session", async () => {
+  const test = await durableSetup();
+  const delayed = Promise.withResolvers<void>();
+  const write = test.storage.dbCompareAndSwapAppSetting;
+  test.storage.dbCompareAndSwapAppSetting = async params => {
+    await delayed.promise;
+    return write(params);
+  };
+  const submission = test.activate();
+  const rebound = test.store.getState().bindPublication(test.transport);
+  expect(test.store.getState().publication).toBeNull();
+  delayed.resolve();
+  await rebound;
+  expect(await submission).toEqual({ kind: "unknown" });
+  expect(test.store.getState().publication!.pendingVersion(key)).toBe(key.number);
+  expect(test.calls).toHaveLength(1);
+});

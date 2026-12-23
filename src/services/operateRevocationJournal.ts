@@ -53,13 +53,20 @@ export function persistOperateJournal(storage: RevocationStorage, binding: Bindi
   const { origin, account_id, instance_id, space_id } = binding;
   const scope = JSON.stringify([origin, account_id, instance_id, space_id]);
   const key = 'macroServer:operate:' + name + ':v1:' + scope;
+  return persistScopedJournal(storage, key, scope, serialize, restore, () => {
+    if (new URL(origin).origin !== origin || ![account_id, instance_id, space_id, binding.session_id,
+      binding.device_id].every(identifier)) throw new Error('invalid_operate_scope');
+  });
+}
+
+export function persistScopedJournal(storage: RevocationStorage, key: string, scope: string,
+  serialize: (scope: string) => string, restore: (entries: Wire[]) => void, validateScope: () => void) {
   let previous: string | null = null;
   let loading: Promise<void> | undefined;
   let writing = Promise.resolve();
 
   async function load() {
-    if (new URL(origin).origin !== origin || ![account_id, instance_id, space_id, binding.session_id,
-      binding.device_id].every(identifier)) throw new Error('invalid_operate_scope');
+    validateScope();
     previous = (await storage.dbGetAppSetting(key))?.value_json ?? null;
     if (previous === null) return;
     const data = JSON.parse(previous);

@@ -47,6 +47,20 @@ défaut, le plan reste bloqué. `HostInspector` qualifie un
 [premier sous-ensemble personnel](engine.md#inspection-dune-publication) à partir
 des modèles déclarés par l’hôte.
 
+## Reprise d’une publication dans Architect
+
+Dans Desktop, le [journal des confirmations](../../src/services/architectPublicationJournal.ts)
+enregistre la demande avant l’envoi dans les réglages de l’application.
+Chaque origine, compte, instance, espace et bibliothèque dispose de son
+propre journal. Celui-ci conserve la version, les identifiants de l’auteur
+et la demande de confirmation, sans archive, configuration ni clé.
+
+Après redémarrage, Architect propose de vérifier le reçu de la version en
+attente. Il ne réémet aucune confirmation automatiquement. Un reçu définitif
+vérifié retire la demande du journal. Si deux sessions modifient la même
+entrée, la comparaison avec la valeur précédente empêche la seconde écriture
+et la session concernée cesse de proposer la publication.
+
 ## Mandats dans Operate
 
 Le [client Desktop](../../src/services/operateMandates.ts) utilise un adaptateur
@@ -413,7 +427,10 @@ dont le coffre peut lire les clés. Le moteur reçoit les mêmes déclarations.
 Le même test transmet ensuite une vraie archive AgSDL et ses réglages à
 `ArchitectPublication`. Le serveur prépare le plan et active la révision.
 Le banc de test perd volontairement la réponse de confirmation. Une nouvelle
-instance du service Desktop relit le reçu par `operation.read`. Operate lit
+instance du service Desktop restaure la demande depuis une base SQLite
+temporaire puis relit le reçu par `operation.read`. Une troisième ouverture
+vérifie que la demande a disparu du journal. Le banc simule l’IPC de stockage
+des réglages. Operate lit
 le mandat et vérifie l’espace, la révision et l’empreinte du plan à partir
 du reçu de publication.
 

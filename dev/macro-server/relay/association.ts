@@ -1,11 +1,16 @@
 // Child of the Rust interoperability test. Only synthetic device messages
 // travel over the two local pipes. No administrative HTTP endpoint.
+import { Database } from 'bun:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { associationTranscript, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { ServerAssociation } from '../../../src/services/macroPilot/serverAssociation';
-import { ArchitectPublication } from '../../../src/services/architectPublication';
+import { createArchitectLaunchStore } from '../../../src/stores/useArchitectLaunchStore';
+import type { RevocationStorage } from '../../../src/services/operateRevocationJournal';
 import { withPublicationTransfer } from '../../../src/services/architectPublicationTransfer';
 import { localRevocation, operateMandates } from '../../../src/services/operateMandates';
 import { operateLaunches } from '../../../src/services/operateLaunches';
@@ -19,6 +24,30 @@ async function receive(): Promise<string> {
   if (done) throw new Error('test channel closed');
   return value;
 }
+
+// Only the settings IPC is simulated. Reopen SQLite across service restarts.
+const directory = mkdtempSync(join(tmpdir(), 'macro-test-architect-'));
+const settingsDb = join(directory, 'desktop.db');
+const storage: RevocationStorage = {
+  async dbGetAppSetting(key) {
+    const db = new Database(settingsDb);
+    try {
+      db.run('CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL)');
+      return db.query<{ key: string; value_json: string; updated_at: string }, [string]>(
+        'SELECT * FROM app_settings WHERE key = ?').get(key);
+    } finally { db.close(); }
+  },
+  async dbCompareAndSwapAppSetting({ key, valueJson, expectedValueJson }) {
+    const db = new Database(settingsDb);
+    try {
+      const result = expectedValueJson === null
+        ? db.run('INSERT OR IGNORE INTO app_settings VALUES (?, ?, CURRENT_TIMESTAMP)', [key, valueJson])
+        : db.run('UPDATE app_settings SET value_json = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ? AND value_json = ?',
+          [valueJson, key, expectedValueJson]);
+      return { applied: result.changes === 1 };
+    } finally { db.close(); }
+  },
+};
 
 const relay = new TestRelay();
 try {
@@ -82,15 +111,24 @@ try {
       return reply;
     },
   }, async () => ({ archive, settings }));
-  const journal = new Map();
-  const publication = new ArchitectPublication(port, journal);
+  async function restartArchitect() {
+    const store = createArchitectLaunchStore(storage);
+    await store.getState().bindPublication(port);
+    const service = store.getState().publication;
+    if (!service) throw new Error('publication journal unavailable');
+    return service;
+  }
+  const publication = await restartArchitect();
   const version = { blueprintId: 'daily-summary', number: 1 };
   const prepared = await publication.prepare(version, new Map());
   if (prepared.kind !== 'ready') throw new Error('plan unavailable: ' + prepared.kind);
   const approvals = prepared.review.plan.permissions.flatMap(item => item.approval_id ?? []);
   const uncertain = await publication.confirm(version, prepared.review, approvals);
   if (uncertain.kind !== 'unknown') throw new Error('lost confirmation was treated as certain');
-  const activated = await new ArchitectPublication(port, journal).receipt(version);
+  const fresh = await restartArchitect();
+  if (fresh.pendingVersion(version) !== version.number) throw new Error('lost publication journal');
+  const activated = await fresh.receipt(version);
+  if ((await restartArchitect()).pendingVersion(version) !== undefined) throw new Error('stale publication journal');
   if (activated.kind !== 'applied') throw new Error('activation failed: ' + (activated.kind === 'rejected' ? activated.code : activated.kind));
   if (!publicationResult || publicationResult.plan_sha256 !== prepared.review.plan_sha256) {
     throw new Error('receipt mismatch');
@@ -170,5 +208,6 @@ try {
   if (!await operate.resume(item) || status() !== 'applied') throw new Error('unconfirmed revocation');
 } finally {
   lines.close();
+  rmSync(directory, { recursive: true, force: true });
   await relay.stop();
 }
