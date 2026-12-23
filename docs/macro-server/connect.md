@@ -372,8 +372,10 @@ Le même test transmet ensuite une vraie archive AgSDL et ses réglages à
 Le banc de test perd volontairement la réponse de confirmation. Une nouvelle
 instance du service Desktop relit le reçu par `operation.read`. SQLite doit
 contenir exactement un déploiement actif, aucune exécution et aucun horaire.
-Le client envoie ensuite `mandate.read` et compare l’espace et l’empreinte du
-plan au déploiement confirmé. Le client révoque ensuite son unique mandat. Après reconnexion, une première
+Le service de mandats d’Operate lit ensuite le mandat et vérifie l’espace,
+la révision et l’empreinte du plan à partir du reçu de publication. Le relais
+enregistre la révocation, puis le banc perd la réponse. Operate retrouve
+le reçu en attente avec `operation.read`. Après reconnexion, une première
 synchronisation applique la révocation en base. La suivante confirme le reçu
 au relais, sans renouvellement. Les essais en mémoire couvrent aussi l’expiration
 à la milliseconde prévue, le recul de l’horloge et la révocation.

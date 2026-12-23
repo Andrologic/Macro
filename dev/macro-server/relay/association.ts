@@ -7,6 +7,7 @@ import { macroServerContract } from '../../../contracts/macro-pilot/v2/macro-ser
 import { ServerAssociation } from '../../../src/services/macroPilot/serverAssociation';
 import { ArchitectPublication } from '../../../src/services/architectPublication';
 import { withPublicationTransfer } from '../../../src/services/architectPublicationTransfer';
+import { localRevocation, operateMandates } from '../../../src/services/operateMandates';
 import { TestRelay } from './relay';
 
 const lines = createInterface({ input: process.stdin });
@@ -64,6 +65,7 @@ try {
   if (!capabilities || !rights) throw new Error('missing rights');
   const archive = new Uint8Array(Buffer.from(await receive(), 'base64'));
   const settings = new TextEncoder().encode(JSON.stringify({ schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: 'perExecution' }));
+  let publicationResult: Wire | undefined;
   const port = withPublicationTransfer({
     contract: macroServerContract, capabilities, ...device, instance_id: state.instance,
     library_id: 'library-test', space_id: state.offer.space.space_id, server: 'Test', relayOrigin: relay.origin,
@@ -73,6 +75,7 @@ try {
       missing: [], requiresMessage: false, target: null }),
     async exchange(request: Wire) {
       const reply = await sealed(request);
+      if (request.operation === 'operation.read') publicationResult = reply.result.receipt.result;
       if (request.operation === 'publication.confirm') throw new Error('simulated lost reply');
       return reply;
     },
@@ -87,30 +90,34 @@ try {
   if (uncertain.kind !== 'unknown') throw new Error('lost confirmation was treated as certain');
   const activated = await new ArchitectPublication(port, journal).receipt(version);
   if (activated.kind !== 'applied') throw new Error('activation failed: ' + (activated.kind === 'rejected' ? activated.code : activated.kind));
-  const request = {
-    contract: 'macro-server-1', type: 'request', operation: 'mandate.read', request_id: crypto.randomUUID(),
-    account_id: device.account_id, instance_id: state.instance, rights_generation: rights.generation,
-    body: { deployment_id: prepared.review.plan.deployment.deployment_id },
-  };
-  const mandate = await sealed(request);
-  if (!macroServerContract.validateExchange(request, mandate).valid || mandate.result?.departures !== 'allowed'
-    || mandate.result.mandate.plan_sha256 !== prepared.review.plan_sha256
-    || mandate.result.mandate.space_id !== state.offer.space.space_id) throw new Error('mandate mismatch');
-  const { mandate_id, revision, deployment_id } = mandate.result.mandate;
-  const operation_id = crypto.randomUUID();
-  const revoke = { ...request, operation: 'mandate.revoke', request_id: crypto.randomUUID(),
-    body: { operation_id, mandate_id, mandate_revision: revision, deployment_id } };
-  const pending = relay.request(device.session_id, revoke);
-  if (pending.result.receipt.state !== 'pending') throw new Error('premature revocation');
+  if (!publicationResult || publicationResult.plan_sha256 !== prepared.review.plan_sha256) {
+    throw new Error('receipt mismatch');
+  }
+  const binding = { ...device, origin: relay.origin, instance_id: state.instance,
+    space_id: state.offer.space.space_id, generation: rights.generation };
+  const revocations = new Map();
+  const operate = operateMandates({
+    contract: macroServerContract, permissions: rights.permissions,
+    capabilities: capabilities.result.capabilities, isCurrent: () => true, sealed,
+    async relay(request) {
+      const response = relay.request(device.session_id, request);
+      // The relay recorded the intent. Operate must recover it by operation ID.
+      if (request.operation === 'mandate.revoke') throw new Error('simulated lost revocation reply');
+      return response;
+    },
+  }, binding, () => true, revocations, () => {});
+  const item = await operate.read({ ...publicationResult.deployment, label: version.blueprintId,
+    schedule: undefined, mandate_id: publicationResult.mandate.mandate_id, plan_sha256: prepared.review.plan_sha256 });
+  const status = () => localRevocation(revocations, binding, item);
+  if (item.mandateRead.departures !== 'allowed' || !await operate.revoke(item) || status() !== 'pending') {
+    throw new Error('missing pending revocation');
+  }
   console.log(state.instance);
-  const receipt = () => relay.request(device.session_id, { ...request, operation: 'operation.read',
-    request_id: crypto.randomUUID(), body: { operation_id, operation: 'mandate.revoke' } }).result.receipt;
   await receive();
-  if (receipt().state !== 'pending') throw new Error('reading a page is not an acknowledgement');
+  if (!await operate.resume(item) || status() !== 'pending') throw new Error('reading a page is not an acknowledgement');
   console.log('pending');
   await receive();
-  const confirmed = receipt();
-  if (confirmed.state !== 'applied' || confirmed.result.mandate_id !== mandate_id) throw new Error('unconfirmed revocation');
+  if (!await operate.resume(item) || status() !== 'applied') throw new Error('unconfirmed revocation');
 } finally {
   lines.close();
   await relay.stop();
