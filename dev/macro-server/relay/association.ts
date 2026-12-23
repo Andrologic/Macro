@@ -234,9 +234,23 @@ try {
       // Read from a fresh client without local receipts. Only the server can
       // supply the run, its result and the upcoming scheduled departure.
       revocationStorage = freshStorage;
+      const cancel = process.argv.includes('--stop-run');
+      let stops = 0;
+      let stopReads = 0;
       const inbox = createOperateServerInboxStore(Date.now, freshStorage);
       const stream = inbox.connect({
-        binding, mandates: { ...mandatePort, usage: capabilities.result.usage },
+        binding, mandates: {
+          ...mandatePort, usage: capabilities.result.usage,
+          async sealed(request) {
+            const answer = await sealed(request);
+            if (request.operation === 'run.stop') {
+              stops++;
+              throw new Error('simulated lost stop reply');
+            }
+            if (request.operation === 'operation.read' && request.body.operation === 'run.stop') stopReads++;
+            return answer;
+          },
+        },
         async syncRevocations() { /* The producer synchronized at connection. */ },
       });
       if (!await stream.refresh()) throw new Error('inventory refresh failed');
@@ -246,9 +260,16 @@ try {
       const run = rows.find(row => row.kind === 'run');
       if (rows.length !== 2 || state.reads[0].snapshot.runsTruncated !== false
         || !deployed || deployed.deploymentId !== item.deployment_id || deployed.revision !== item.revision
-        || deployed.schedule?.nextAtMs !== scheduledAt || deployed.lastResult !== 'succeeded'
-        || !run || run.runId !== runId || run.status !== 'succeeded' || run.reportSummary !== 'three orders' || run.offline) {
+        || deployed.schedule?.nextAtMs !== scheduledAt || !run || run.runId !== runId || run.offline) {
         throw new Error('inconsistent server inventory');
+      }
+      if (cancel) {
+        if (run.status !== 'active' || !run.canStop || !await stream.stop(run) || stops !== 1 || stopReads !== 1) {
+          throw new Error('stop receipt mismatch');
+        }
+      } else if (deployed.lastResult !== 'succeeded' || run.status !== 'succeeded'
+        || run.reportSummary !== 'three orders' || run.canStop) {
+        throw new Error('unexpected completed run');
       }
       stream.lost();
       const deployment = () => selectOperateServerRows(inbox.inbox.getState(), {}, Date.now())

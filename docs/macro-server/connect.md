@@ -117,6 +117,14 @@ coupure, le client relit le reçu sans renvoyer la réponse. Il vérifie
 l’acteur d’origine, l’instance, la cible et l’empreinte. Une demande périmée
 déclenche une relecture de l’inventaire.
 
+Côté serveur, [SpaceControls](../../src-tauri/crates/macro-server/src/connect/controls.rs)
+utilise le moteur qui a lancé le travail. La transaction qui enregistre
+la commande vérifie les droits et l’état de la demande. Le moteur arbitre
+les réponses concurrentes. À la réouverture, le serveur rapproche les reçus
+du journal du moteur sans soumettre de nouveau les réponses. Un arrêt
+sans preuve de fin reste en attente ou incertain. Le retrait d’un mandat
+empêche de nouveaux départs et laisse possible l’arrêt d’un travail existant.
+
 Les [tests Desktop](../../src/stores/operateControls.test.ts) injectent les
 réponses du contrat. Ils couvrent notamment la concurrence entre fenêtres
 et la reprise après changement de session.
@@ -559,6 +567,12 @@ travail dans SQLite. Le banc attend cet enregistrement avant de transmettre
 la demande d’inventaire. Un nouveau client Operate sans journal local
 lit l’inventaire et le mandat. Il vérifie la révision, le prochain départ,
 l’identifiant du travail, le verdict et le texte du rapport synthétique.
+
+Dans un troisième essai, le fournisseur reçoit la première requête et la
+laisse ouverte. Operate retrouve le travail actif, demande son arrêt et perd
+la réponse. Le banc attend que le planificateur constate la fin avant de
+transmettre `operation.read`. Il vérifie le reçu, le verdict `cancelled` et
+la présence d’une seule demande d’arrêt dans le journal du moteur.
 
 Le banc signale ensuite la perte du flux de l’instance au store Operate.
 Le client ne propose plus de lancer ou de programmer le travail, mais il

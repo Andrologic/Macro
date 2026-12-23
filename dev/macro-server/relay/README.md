@@ -50,6 +50,10 @@ l’identifiant du reçu de lancement. La cible de test doit attendre la fin
 du travail avant de traiter cette lecture. Sans cette capacité, le banc
 vérifie seulement la compatibilité avec les versions précédentes.
 
+Avec `--stop-run`, le banc garde la première requête du modèle en attente.
+Operate doit pouvoir arrêter le travail et retrouver le reçu après la perte
+de la réponse. Le test vérifie que le moteur reçoit un seul arrêt.
+
 Une fois le flux Operate coupé, le client signale `offline` au banc Rust par
 le tube de test et attend `revoke`. Dans le scénario avec modèle par défaut,
 le planificateur produit un rapport hors ligne pendant cet intervalle.
