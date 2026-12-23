@@ -1,12 +1,41 @@
-//! Scheduled departures of a space, admitted by [`Launches`].
-use super::{admission, rows, Cause, Launches, ModelAccess};
+//! Schedules of a space and their departures, admitted by [`Launches`].
+use super::{
+    admission, check_installed, check_mandate, check_rights, in_force, refusal, refused, rows,
+    store, Cause, Launches, ModelAccess,
+};
 use crate::{
-    connect::producer::Clock,
+    connect::{canonical::plan_digest, producer::Clock},
+    deployment::staging,
+    host::Kind,
     schedule::{Schedules, SqliteTransaction},
 };
-use argentic_runtime::persistence::Result;
-use macro_engine::schedule::{self, DepartureLauncher, ObservedClock, Occurrence, ScheduleStore};
+use argentic_runtime::persistence::{failure, Result};
+use macro_engine::schedule::{
+    self, DepartureLauncher, ObservedClock, Occurrence, ScheduleStore, ScheduleTransaction,
+    TimingInput,
+};
 use std::sync::Arc;
+
+/// Command of a local caller, which checked the right of the author to manage
+/// schedules.
+#[derive(Debug, Clone)]
+pub struct ScheduleRequest {
+    /// A repetition with the same content gives the same schedule.
+    pub operation_id: String,
+    pub actor_id: String,
+    pub deployment_id: String,
+    /// Revision that the author expects to schedule.
+    pub revision: i64,
+    /// First departure and recurrence, in the IANA time zone of the author.
+    pub timing: TimingInput,
+}
+
+/// Schedule created for an operation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scheduled {
+    pub schedule_id: String,
+    pub replayed: bool,
+}
 
 /// The three services of the planner. They share the clock, the database and
 /// the policy of the launches, so that both sides of a departure agree.
@@ -29,6 +58,92 @@ where
     M: ModelAccess + 'static,
     C: Clock + Send + Sync + 'static,
 {
+    /// Create one schedule for the revision in force, or return the one that this
+    /// operation already created. Starts nothing: each departure checks the space
+    /// again, with its models and connections. A refusal leaves no receipt. A
+    /// caller that stops waiting does not stop the creation.
+    pub async fn schedule(self: &Arc<Self>, request: ScheduleRequest) -> Result<Scheduled> {
+        let this = self.clone();
+        tokio::spawn(async move { this.schedule_once(&request).await })
+            .await
+            .map_err(|_| refusal("unavailable", "schedule"))?
+            .map_err(|error| {
+                failure(
+                    &error.code,
+                    &error.pointer,
+                    "The schedule could not be created",
+                )
+            })
+    }
+
+    async fn schedule_once(&self, request: &ScheduleRequest) -> Result<Scheduled> {
+        let result = self.create_schedule(request).await;
+        if result.is_err() {
+            // As for a launch, the refusal rolled back the time it was based on.
+            let mut db = self.store.pool().acquire().await?;
+            store::advance_clock(&mut db, self.clock.now())
+                .await
+                .map_err(refused)?;
+        }
+        result
+    }
+
+    /// The write lock covers the replay, every check, the rows and the receipt.
+    async fn create_schedule(&self, request: &ScheduleRequest) -> Result<Scheduled> {
+        let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
+        // Before the checks: the first departure of a repetition may have passed.
+        if let Some(scheduled) = rows::replay_schedule(&mut tx, request).await? {
+            return Ok(scheduled);
+        }
+        // Not confirmed after the commit, because no work starts here.
+        let kind = self
+            .gate
+            .admit(&mut tx)
+            .await
+            .map_err(admission)?
+            .policy()
+            .kind();
+        if kind != Kind::Owner {
+            return Err(refusal("capability_unavailable", "usage"));
+        }
+        let now = self.clock.now();
+        let deployment = in_force(&mut tx, &request.deployment_id, request.revision).await?;
+        check_installed(&deployment.installed)?;
+        let plan_sha256 = plan_digest(&deployment.installed.plan).map_err(refused)?;
+        let (scope, rights_validated) = rows::scope(
+            &mut tx,
+            &request.deployment_id,
+            request.revision,
+            &plan_sha256,
+        )
+        .await?;
+        let schedules = Schedules::new(self.store.clone(), kind);
+        check_mandate(&mut schedules.join(&mut tx).await?, &scope, now).await?;
+        check_rights(rights_validated, now)?;
+        let timing = request
+            .timing
+            .clone()
+            .validate(now)
+            .map_err(|error| refusal(error.code(), "timing"))?;
+
+        let schedule_id = staging::uuid().map_err(refused)?;
+        rows::insert_schedule(&mut tx, request, &schedule_id, &timing, now).await?;
+        // The planner must read exactly what was agreed.
+        let stored = schedules
+            .join(&mut tx)
+            .await?
+            .schedule(&schedule_id)
+            .await?;
+        if stored.is_none_or(|stored| stored.scope != scope || stored.timing != timing) {
+            return Err(refusal("integrity_failed", "schedule"));
+        }
+        tx.commit().await?;
+        Ok(Scheduled {
+            schedule_id,
+            replayed: false,
+        })
+    }
+
     /// Planner that starts the scheduled departures of this space. Create it
     /// once per process, when the space can start work: the deadlines before
     /// this call count as missed. The caller runs it and stops it.

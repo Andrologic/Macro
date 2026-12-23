@@ -2,7 +2,8 @@
 //! the library of the space.
 //!
 //! A run starts from a [`LaunchRequest`], or from a deadline reserved by the
-//! planner of [`Launches::planner`].
+//! planner of [`Launches::planner`]. [`Launches::schedule`] creates the schedules
+//! that give these deadlines.
 //!
 //! **Not connected.** No command or remote request reaches [`Launches`], nothing
 //! runs its planner, and no production host supplies its [`ModelAccess`]. It
@@ -14,6 +15,8 @@
 mod departures;
 mod host;
 mod rows;
+
+pub use departures::{ScheduleRequest, Scheduled};
 
 use super::{
     plan::still_usable,
@@ -233,7 +236,7 @@ where
         // A deadline has no receipt: its reservation admits a single run.
         if let Cause::Request(request) = cause {
             let mut db = self.store.pool().acquire().await?;
-            if let Some(answer) = rows::replay(&mut db, request).await? {
+            if let Some(answer) = rows::replay_launch(&mut db, request).await? {
                 return answer;
             }
         }
@@ -425,18 +428,10 @@ where
         catalog: &ProviderCatalog,
     ) -> Result<InstalledVersion> {
         let mut db = self.store.pool().acquire().await?;
-        let deployment = in_force(&mut db, cause).await?;
+        let deployment = in_force(&mut db, cause.deployment_id(), cause.revision()?).await?;
         let installed = &deployment.installed;
+        check_installed(installed)?;
         let (plan, configuration) = (&installed.plan, &installed.configuration);
-        let intact = installed.format == store::INSTALLED
-            && plan["configuration_sha256"]
-                == configuration_digest(configuration).map_err(refused)?;
-        if !intact {
-            return Err(refusal("integrity_failed", "deployment"));
-        }
-        if plan["usage"] != json!(Usage::Personal) {
-            return Err(refusal("capability_unavailable", "usage"));
-        }
         let artifact = store::kept_version(&mut db, &deployment.blueprint_id, plan)
             .await
             .map_err(refused)?
@@ -575,16 +570,32 @@ fn matches_plan(needs: &Requirements, plan: &Value) -> bool {
         && same(json!(needs.permissions), "permissions", "approval_id")
 }
 
+/// The stored revision is intact and belongs to a personal deployment.
+fn check_installed(installed: &store::Installed) -> Result<()> {
+    let digest = configuration_digest(&installed.configuration).map_err(refused)?;
+    if installed.format != store::INSTALLED || installed.plan["configuration_sha256"] != digest {
+        return Err(refusal("integrity_failed", "deployment"));
+    }
+    if installed.plan["usage"] != json!(Usage::Personal) {
+        return Err(refusal("capability_unavailable", "usage"));
+    }
+    Ok(())
+}
+
 /// Deployment that may start, at the revision expected by the author or reserved.
-async fn in_force(db: &mut SqliteConnection, cause: &Cause) -> Result<store::Deployment> {
-    let deployment = store::deployment(db, cause.deployment_id())
+async fn in_force(
+    db: &mut SqliteConnection,
+    deployment_id: &str,
+    revision: i64,
+) -> Result<store::Deployment> {
+    let deployment = store::deployment(db, deployment_id)
         .await
         .map_err(refused)?
         .ok_or_else(|| refusal("not_found", "deployment"))?;
     if deployment.suspended {
         return Err(refusal(Refusal::Suspended.code(), "deployment"));
     }
-    if deployment.revision != cause.revision()? {
+    if deployment.revision != revision {
         return Err(refusal("stale_revision", "deployment"));
     }
     Ok(deployment)
@@ -623,9 +634,11 @@ where
             return Err(refusal("capability_unavailable", "usage"));
         }
         let now = launches.clock.now();
-        in_force(db, cause).await?;
+        let (deployment_id, revision) = (cause.deployment_id(), cause.revision()?);
+        in_force(db, deployment_id, revision).await?;
         rows::end_finished(db, now).await?;
-        let (scope, rights_validated) = rows::scope(db, cause, &version.plan_sha256).await?;
+        let (scope, rights_validated) =
+            rows::scope(db, deployment_id, revision, &version.plan_sha256).await?;
 
         let schedules = Schedules::new(launches.store.clone(), policy.kind());
         let mut tx = schedules.join(db).await?;
@@ -639,10 +652,7 @@ where
             }
         }
         drop(tx);
-        // The rights last as long as a mandate after their own validation.
-        if now >= rights_validated.saturating_add(MANDATE_MS) {
-            return Err(refusal("rights_expired", "space"));
-        }
+        check_rights(rights_validated, now)?;
         still_usable(db, &version.plan, Usage::Personal, &launches.qualified)
             .await
             .map_err(refused)?;
@@ -687,8 +697,16 @@ where
     }
 }
 
-/// Mandate and occupancy for a run that no reservation covers.
-async fn check_request(
+/// The rights last as long as a mandate after their own validation.
+fn check_rights(validated: i64, now: i64) -> Result<()> {
+    if now >= validated.saturating_add(MANDATE_MS) {
+        return Err(refusal("rights_expired", "space"));
+    }
+    Ok(())
+}
+
+/// Mandate for an author who acts now. Also refuses a clock that moved back.
+async fn check_mandate(
     tx: &mut SqliteTransaction<'_>,
     scope: &MandateScope,
     now: i64,
@@ -698,7 +716,16 @@ async fn check_request(
         .await?
         .ok_or(MandateRefusal::Missing)
         .and_then(|mandate| mandate.check_departure(scope, now, last_observed))
-        .map_err(|refused| refusal(refused.code(), "mandate"))?;
+        .map_err(|refused| refusal(refused.code(), "mandate"))
+}
+
+/// Mandate and occupancy for a run that no reservation covers.
+async fn check_request(
+    tx: &mut SqliteTransaction<'_>,
+    scope: &MandateScope,
+    now: i64,
+) -> Result<()> {
+    check_mandate(tx, scope, now).await?;
     let busy = match tx.occupancy(&scope.deployment_id, None).await? {
         Occupancy::Free => return Ok(()),
         Occupancy::Deployment { system_id } => Refusal::DeploymentBusy { system_id },

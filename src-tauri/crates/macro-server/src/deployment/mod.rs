@@ -12,7 +12,9 @@
 mod inspector;
 pub use inspector::{ArchiveInspector, HostInspector, HostModel};
 mod launch;
-pub use launch::{ApprovedModel, LaunchRequest, Launched, Launches, ModelAccess};
+pub use launch::{
+    ApprovedModel, LaunchRequest, Launched, Launches, ModelAccess, ScheduleRequest, Scheduled,
+};
 mod plan;
 mod staging;
 mod store;

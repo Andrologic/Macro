@@ -154,6 +154,42 @@ tourner le planificateur décrit ci-dessous. Il reste à renouveler les droits a
 leur expiration à 24 heures et à gérer l’arrêt et le nettoyage des copies
 d’archives retenues par le moteur.
 
+### Création d’un horaire
+
+`Launches::schedule` crée un horaire pour la révision en vigueur d’un déploiement
+personnel. L’appelant local a déjà vérifié le droit de l’auteur à gérer les horaires,
+comme pour `LaunchRequest`. Aucune commande ni demande distante n’y accède.
+
+`ScheduleRequest` contient l’opération, l’auteur, le déploiement, la révision attendue
+et un `TimingInput` : premier départ, fuseau IANA et répétition.
+
+- **Une seule transaction.** Le rejeu, la politique, le compte, la retenue, la
+  révision, le mandat, la validité des droits, l’horaire et le reçu partagent une
+  transaction `BEGIN IMMEDIATE`. Un refus ou une panne n’écrit ni horaire ni reçu.
+  Seule la plus grande heure observée est conservée.
+- **Rejeu.** La même opération rend le même `schedule_id`, même après le premier
+  départ, un redémarrage ou la suppression de l’horaire. Un autre auteur, contenu ou
+  type d’opération donne `operation_conflict`.
+- **Départs.** La création ne lance rien et ne vérifie ni les modèles, ni les
+  connexions, ni les fichiers de la version. Chaque départ effectue ces contrôles.
+- **Mise à jour.** La confirmation d’une nouvelle version y rattache l’horaire
+  existant. Un déploiement peut avoir plusieurs horaires.
+
+| Motif de refus | Code |
+| --- | --- |
+| Déploiement absent ou retiré | `not_found` |
+| Déploiement suspendu | `deployment_suspended` |
+| Autre révision en vigueur | `stale_revision` |
+| Révision enregistrée altérée | `integrity_failed` |
+| Espace invité | `capability_unavailable` |
+| Politique fermée ou espace retenu | `SPACE_ADMISSION_CLOSED` |
+| Compte différent de la politique | `SPACE_IDENTITY_MISMATCH` |
+| Droits validés depuis 24 heures ou plus | `rights_expired` |
+| Mandat ou horloge | Codes du [planificateur](#planificateur) |
+| Premier départ passé ou invalide | `INVALID_SCHEDULE_DATE` |
+| Fuseau autre qu’un nom IANA | `INVALID_SCHEDULE_TIME_ZONE` |
+| Intervalle ou jours invalides | `INVALID_SCHEDULE_INTERVAL`, `INVALID_SCHEDULE_WEEKDAYS` |
+
 ### Départs programmés
 
 `Launches::planner` fournit le `Planner` de l’espace, avec l’horloge, la base et la
@@ -186,7 +222,7 @@ par processus, puis le fait tourner avec `Planner::run` jusqu’à l’arrêt.
 
 Les tests couvrent 8 h à Paris sur un processus en UTC, de part et d’autre du
 changement d’heure, avec une exécution Argentic réelle par jour et un fournisseur
-simulé. Ils insèrent eux-mêmes l’horaire, car aucune commande serveur n’en crée.
+simulé. Ils créent leurs horaires avec `Launches::schedule`.
 
 ## Planificateur
 
@@ -246,9 +282,9 @@ cet état avec `clock_untrusted`.
 - Le [stockage SQLite du planificateur](../../src-tauri/crates/macro-server/src/schedule.rs)
   conserve les échéances et vérifie le mandat et l’occupation de l’espace à la
   réservation puis dans la transaction de départ. [`Launches`](#départs-programmés)
-  y admet les départs. La création des horaires côté serveur et l’exécution du
-  planificateur par le service restent à raccorder. Desktop conserve sa
-  boucle Tauri, son fuseau local et ses règles de rattrapage.
+  y admet les départs et [crée les horaires](#création-dun-horaire). La commande qui
+  appellera cette création et l’exécution du planificateur par le service restent à
+  raccorder. Desktop conserve sa boucle Tauri, son fuseau local et ses règles de rattrapage.
 
 ## Limites et points à confirmer
 

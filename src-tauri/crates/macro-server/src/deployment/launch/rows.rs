@@ -1,55 +1,131 @@
 //! Rows of a launch. The caller owns every transaction.
-use super::{refusal, refused, Cause, LaunchRequest, Launched, KIND};
+use super::{refusal, refused, Cause, LaunchRequest, Launched, ScheduleRequest, Scheduled, KIND};
 use crate::{
     connect::canonical::{canonical_json, sha256_hex},
     deployment::store,
 };
 use argentic_runtime::persistence::Result;
-use macro_engine::schedule::MandateScope;
+use macro_engine::schedule::{MandateScope, Timing};
 use serde_json::{json, Value};
-use sqlx::{Row, SqliteConnection};
+use sqlx::{sqlite::SqliteRow, Row, SqliteConnection};
+
+/// Kind of the operation that creates a schedule.
+const SCHEDULE_KIND: &str = "schedule.create";
+
+/// Identity of an operation. Any difference is a conflict.
+struct Operation<'a> {
+    id: &'a str,
+    actor_id: &'a str,
+    kind: &'static str,
+    target_id: &'a str,
+    params_sha256: String,
+}
+
+impl Operation<'_> {
+    /// Row of the same operation, or `None` for a new one.
+    async fn find(&self, db: &mut SqliteConnection) -> Result<Option<SqliteRow>> {
+        store::check_connect_id(db, self.id)
+            .await
+            .map_err(refused)?;
+        let row = sqlx::query(
+            "SELECT o.kind = ? AND o.actor_id = ? AND o.target_id = ? AND o.params_sha256 = ?
+                    AS same, o.state, json_extract(o.receipt_json, '$.code') AS code,
+                    json_extract(o.receipt_json, '$.schedule_id') AS schedule_id, r.system_id
+             FROM server_operations o LEFT JOIN server_runs r USING (operation_id)
+             WHERE o.operation_id = ?",
+        )
+        .bind(self.kind)
+        .bind(self.actor_id)
+        .bind(self.target_id)
+        .bind(&self.params_sha256)
+        .bind(self.id)
+        .fetch_optional(db)
+        .await?;
+        match row {
+            Some(row) if !row.try_get::<bool, _>("same")? => {
+                Err(refusal("operation_conflict", "operation"))
+            }
+            row => Ok(row),
+        }
+    }
+
+    /// With a receipt, the operation has already succeeded.
+    async fn insert(
+        &self,
+        db: &mut SqliteConnection,
+        receipt: Option<Value>,
+        now: i64,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO server_operations
+             (operation_id, actor_id, kind, target_id, params_sha256, state, receipt_json,
+              created_at_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(self.id)
+        .bind(self.actor_id)
+        .bind(self.kind)
+        .bind(self.target_id)
+        .bind(&self.params_sha256)
+        .bind(if receipt.is_some() {
+            "succeeded"
+        } else {
+            "accepted"
+        })
+        .bind(receipt.map(|receipt| receipt.to_string()))
+        .bind(now)
+        .execute(db)
+        .await?;
+        Ok(())
+    }
+}
+
+fn digest(parameters: &Value) -> Result<String> {
+    Ok(sha256_hex(
+        canonical_json(parameters).map_err(refused)?.as_bytes(),
+    ))
+}
 
 impl LaunchRequest {
-    /// Digest of what the operation asks for, without its identifier.
-    fn parameters(&self) -> Result<String> {
-        let parameters = json!({
-            "deployment_id": self.deployment_id,
-            "revision": self.revision,
-        });
-        Ok(sha256_hex(
-            canonical_json(&parameters).map_err(refused)?.as_bytes(),
-        ))
+    fn operation(&self) -> Result<Operation<'_>> {
+        Ok(Operation {
+            id: &self.operation_id,
+            actor_id: &self.actor_id,
+            kind: KIND,
+            target_id: &self.deployment_id,
+            params_sha256: digest(&json!({
+                "deployment_id": self.deployment_id,
+                "revision": self.revision,
+            }))?,
+        })
+    }
+}
+
+impl ScheduleRequest {
+    fn operation(&self) -> Result<Operation<'_>> {
+        Ok(Operation {
+            id: &self.operation_id,
+            actor_id: &self.actor_id,
+            kind: SCHEDULE_KIND,
+            target_id: &self.deployment_id,
+            params_sha256: digest(&json!({
+                "deployment_id": self.deployment_id,
+                "revision": self.revision,
+                "timing": self.timing,
+            }))?,
+        })
     }
 }
 
 /// Answer of an operation already recorded, or `None` for a new one. The same
 /// identifier with another author or another request is a conflict.
-pub async fn replay(
+pub async fn replay_launch(
     db: &mut SqliteConnection,
     request: &LaunchRequest,
 ) -> Result<Option<Result<Launched>>> {
-    store::check_connect_id(db, &request.operation_id)
-        .await
-        .map_err(refused)?;
-    let row = sqlx::query(
-        "SELECT o.kind = ? AND o.actor_id = ? AND o.target_id = ? AND o.params_sha256 = ? AS same,
-                o.state, json_extract(o.receipt_json, '$.code') AS code, r.system_id
-         FROM server_operations o LEFT JOIN server_runs r USING (operation_id)
-         WHERE o.operation_id = ?",
-    )
-    .bind(KIND)
-    .bind(&request.actor_id)
-    .bind(&request.deployment_id)
-    .bind(request.parameters()?)
-    .bind(&request.operation_id)
-    .fetch_optional(db)
-    .await?;
-    let Some(row) = row else {
+    let Some(row) = request.operation()?.find(db).await? else {
         return Ok(None);
     };
-    if !row.try_get::<bool, _>("same")? {
-        return Err(refusal("operation_conflict", "operation"));
-    }
     let state: &str = row.try_get("state")?;
     let system_id: Option<String> = row.try_get("system_id")?;
     Ok(Some(match (state, system_id) {
@@ -65,10 +141,60 @@ pub async fn replay(
     }))
 }
 
+/// Schedule already created by this operation, or `None` for a new one.
+pub async fn replay_schedule(
+    db: &mut SqliteConnection,
+    request: &ScheduleRequest,
+) -> Result<Option<Scheduled>> {
+    let Some(row) = request.operation()?.find(db).await? else {
+        return Ok(None);
+    };
+    // The schedule and its receipt are committed together, never one alone.
+    let schedule_id: Option<String> = row.try_get("schedule_id")?;
+    let schedule_id = schedule_id.ok_or_else(|| refusal("OUTCOME_UNKNOWN", "operation"))?;
+    Ok(Some(Scheduled {
+        schedule_id,
+        replayed: true,
+    }))
+}
+
+/// Record a schedule for the version of the active revision, with the receipt of
+/// its operation.
+pub async fn insert_schedule(
+    db: &mut SqliteConnection,
+    request: &ScheduleRequest,
+    id: &str,
+    timing: &Timing,
+    now: i64,
+) -> Result<()> {
+    // The settings of the run are those of the deployment, not of the schedule.
+    sqlx::query(
+        "INSERT INTO architect_launch_schedules
+         (id, blueprint_id, number, settings_json, timing_json, next_at_ms)
+         SELECT ?, blueprint_id, number, '{}', ?, ? FROM server_deployment_revisions
+         WHERE deployment_id = ? AND revision = ?",
+    )
+    .bind(id)
+    .bind(serde_json::to_string(timing)?)
+    .bind(timing.next_after(None))
+    .bind(&request.deployment_id)
+    .bind(request.revision)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query("INSERT INTO server_schedules (schedule_id, deployment_id) VALUES (?, ?)")
+        .bind(id)
+        .bind(&request.deployment_id)
+        .execute(&mut *db)
+        .await?;
+    let receipt = json!({ "schedule_id": id, "code": null });
+    request.operation()?.insert(db, Some(receipt), now).await
+}
+
 /// Identity that the mandate must match, and the last validation of the rights.
 pub async fn scope(
     db: &mut SqliteConnection,
-    cause: &Cause,
+    deployment_id: &str,
+    revision: i64,
     plan_sha256: &str,
 ) -> Result<(MandateScope, i64)> {
     let row = sqlx::query(
@@ -81,8 +207,8 @@ pub async fn scope(
             account_id: row.try_get("account_id")?,
             instance_id: row.try_get("instance_id")?,
             space_id: row.try_get("space_id")?,
-            deployment_id: cause.deployment_id().to_owned(),
-            deployment_revision: u64::try_from(cause.revision()?)
+            deployment_id: deployment_id.to_owned(),
+            deployment_revision: u64::try_from(revision)
                 .map_err(|_| refusal("validation_failed", "revision"))?,
             plan_sha256: plan_sha256.to_owned(),
         },
@@ -105,7 +231,7 @@ impl NewRun<'_> {
     pub async fn insert(&self, db: &mut SqliteConnection) -> Result<()> {
         let operation_id = match self.cause {
             Cause::Request(request) => {
-                self.insert_operation(db, request).await?;
+                request.operation()?.insert(db, None, self.now).await?;
                 Some(&request.operation_id)
             }
             Cause::Deadline { .. } => None,
@@ -141,27 +267,6 @@ impl NewRun<'_> {
         .bind(self.cause.deployment_id())
         .bind(self.cause.revision()?)
         .bind(operation_id)
-        .bind(self.now)
-        .execute(db)
-        .await?;
-        Ok(())
-    }
-
-    async fn insert_operation(
-        &self,
-        db: &mut SqliteConnection,
-        request: &LaunchRequest,
-    ) -> Result<()> {
-        sqlx::query(
-            "INSERT INTO server_operations
-             (operation_id, actor_id, kind, target_id, params_sha256, created_at_ms)
-             VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(&request.operation_id)
-        .bind(&request.actor_id)
-        .bind(KIND)
-        .bind(&request.deployment_id)
-        .bind(request.parameters()?)
         .bind(self.now)
         .execute(db)
         .await?;

@@ -454,39 +454,37 @@ impl Fixture {
         self.server.clock.0.store(now, Relaxed);
     }
 
-    /// Schedule the deployment as its user would agree from Paris. No server
-    /// command writes these rows yet.
-    async fn schedule(&self, id: &str, deployment: &Value, first: i64, repeat: Repeat) {
-        let timing = TimingInput {
-            first_at_ms: first,
-            time_zone: "Europe/Paris".into(),
-            repeat,
-        };
-        let timing = timing.validate(self.server.clock.now()).unwrap();
-        let deployment = deployment["deployment_id"].as_str().unwrap();
-        let mut tx = self.server.store.pool().begin().await.unwrap();
-        sqlx::query(
-            "INSERT INTO architect_launch_schedules
-                 (id, blueprint_id, number, settings_json, timing_json, next_at_ms)
-             SELECT ?, r.blueprint_id, r.number, '{}', ?, ?
-             FROM server_deployments d JOIN server_deployment_revisions r
-                 ON r.deployment_id = d.deployment_id AND r.revision = d.active_revision
-             WHERE d.deployment_id = ?",
-        )
-        .bind(id)
-        .bind(serde_json::to_string(&timing).unwrap())
-        .bind(first)
-        .bind(deployment)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-        sqlx::query("INSERT INTO server_schedules VALUES (?, ?, NULL)")
-            .bind(id)
-            .bind(deployment)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-        tx.commit().await.unwrap();
+    /// Schedule the deployment as its user would agree from Paris.
+    async fn schedule(
+        &self,
+        operation: &str,
+        deployment: &Value,
+        first: i64,
+        repeat: Repeat,
+    ) -> String {
+        let request = schedule_request(operation, deployment, first, repeat);
+        let scheduled = self.create_schedule(request).await.unwrap();
+        assert!(!scheduled.replayed);
+        scheduled.schedule_id
+    }
+
+    async fn create_schedule(&self, request: ScheduleRequest) -> Result<Scheduled, String> {
+        let scheduled = self.launches.as_ref().unwrap().schedule(request).await;
+        scheduled.map_err(|error| {
+            assert_eq!(error.message, "The schedule could not be created");
+            error.code
+        })
+    }
+
+    async fn assert_nothing_scheduled(&self) {
+        for table in [
+            "architect_launch_schedules",
+            "server_schedules",
+            "server_departures",
+            "server_operations WHERE kind = 'schedule.create'",
+        ] {
+            assert_eq!(self.server.count(table).await, 0, "{table}");
+        }
     }
 
     /// Every departure as `state code`, with its last deadline and its run.
@@ -603,6 +601,25 @@ fn started(settled: &[(Occurrence, Outcome)], due: i64) -> String {
             system_id.clone()
         }
         other => panic!("{other:?}"),
+    }
+}
+
+fn schedule_request(
+    operation: &str,
+    deployment: &Value,
+    first: i64,
+    repeat: Repeat,
+) -> ScheduleRequest {
+    ScheduleRequest {
+        operation_id: operation.into(),
+        actor_id: "alice".into(),
+        deployment_id: id(&deployment["deployment_id"]),
+        revision: deployment["revision"].as_i64().unwrap(),
+        timing: TimingInput {
+            first_at_ms: first,
+            time_zone: "Europe/Paris".into(),
+            repeat,
+        },
     }
 }
 
@@ -931,7 +948,7 @@ async fn eight_in_paris_starts_one_real_run_a_day_on_a_utc_server() {
         .unwrap();
     let deployment = fixture.publish(new(), 3).await;
     fixture
-        .schedule("daily", &deployment, first, Repeat::Daily)
+        .schedule("operation-daily", &deployment, first, Repeat::Daily)
         .await;
 
     let mut planner = fixture.planner();
@@ -994,7 +1011,9 @@ async fn a_change_after_the_reservation_starts_nothing_and_is_not_caught_up() {
     let deployment = fixture.publish(new(), 3).await;
     let hourly = || Repeat::Hourly { hours: 1 };
     let mut due = START + HOUR;
-    fixture.schedule("hourly", &deployment, due, hourly()).await;
+    fixture
+        .schedule("operation-hourly-1", &deployment, due, hourly())
+        .await;
     let database = Database(fixture.server.root.join("data/macro.db"));
     let mut planner = fixture.planner();
     let mut expected = Vec::new();
@@ -1052,7 +1071,9 @@ async fn a_change_after_the_reservation_starts_nothing_and_is_not_caught_up() {
         expected.push((format!("failed {code}"), due, None));
         due += HOUR;
     }
-    fixture.schedule("hourly", &deployment, due, hourly()).await;
+    fixture
+        .schedule("operation-hourly-2", &deployment, due, hourly())
+        .await;
 
     // A hold also prevents the result. The reservation waits for its release.
     let changed = database.clone();
@@ -1111,16 +1132,18 @@ async fn a_stop_never_repeats_nor_catches_up_a_departure() {
     let deployment = fixture.publish(new(), 3).await;
     let first = START + HOUR;
     let hourly = Repeat::Hourly { hours: 1 };
-    fixture.schedule("hourly", &deployment, first, hourly).await;
+    let schedule_id = fixture
+        .schedule("operation-hourly", &deployment, first, hourly)
+        .await;
 
     // Stopped between the reservation and the run.
     fixture.set_clock(first);
     let schedules = Schedules::new(fixture.server.store.clone(), Kind::Owner);
     let mut tx = schedules.begin().await.unwrap();
     let occurrence = Occurrence {
-        schedule_id: "hourly".into(),
+        schedule_id: schedule_id.clone(),
         due_at_ms: first,
-        scope: tx.schedule("hourly").await.unwrap().unwrap().scope,
+        scope: tx.schedule(&schedule_id).await.unwrap().unwrap().scope,
     };
     tx.reserve(&occurrence).await.unwrap();
     tx.commit().await.unwrap();
@@ -1190,4 +1213,267 @@ async fn a_stop_never_repeats_nor_catches_up_a_departure() {
     assert!(planner.tick().await.refused.is_empty());
     assert_eq!(fixture.server.count("server_runs").await, 2);
     assert_eq!(provider.requests().len(), 2);
+}
+
+#[tokio::test]
+async fn a_schedule_is_created_once_per_operation_and_starts_nothing() {
+    if !is_child("a_schedule_is_created_once_per_operation_and_starts_nothing") {
+        return;
+    }
+    let provider = Provider::working();
+    let mut fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    let first = START + HOUR;
+    let request = schedule_request("operation-schedule-1", &deployment, first, Repeat::Daily);
+    let (left, right) = tokio::join!(
+        fixture.create_schedule(request.clone()),
+        fixture.create_schedule(request.clone()),
+    );
+    let (left, right) = (left.unwrap(), right.unwrap());
+    assert_eq!(left.schedule_id, right.schedule_id);
+    assert_ne!(left.replayed, right.replayed);
+    let schedule_id = left.schedule_id;
+
+    let row: (String, i64, String, String, i64, i64, Option<i64>) = sqlx::query_as(
+        "SELECT b.deployment_id, s.number, s.settings_json,
+                json_extract(s.timing_json, '$.time_zone'), s.next_at_ms, s.suspended,
+                b.handled_through_ms
+         FROM architect_launch_schedules s JOIN server_schedules b ON b.schedule_id = s.id
+         JOIN server_deployment_revisions r
+             ON r.deployment_id = b.deployment_id AND r.blueprint_id = s.blueprint_id
+         WHERE s.id = ?",
+    )
+    .bind(&schedule_id)
+    .fetch_one(fixture.server.store.pool())
+    .await
+    .unwrap();
+    let deployment_id = id(&deployment["deployment_id"]);
+    let zone = "Europe/Paris".to_owned();
+    assert_eq!(row, (deployment_id, 3, "{}".into(), zone, first, 0, None));
+    let receipt = json!({ "schedule_id": schedule_id, "code": null });
+    assert_eq!(
+        fixture.operation("operation-schedule-1").await,
+        ("succeeded".into(), receipt)
+    );
+    fixture.assert_nothing_started().await;
+
+    // The identifier belongs to this author, this request and this kind.
+    let conflict = || Err("operation_conflict".to_owned());
+    type Change = fn(&mut ScheduleRequest);
+    let changes: [Change; 7] = [
+        |request| request.actor_id = "bob".into(),
+        |request| request.deployment_id = "deployment-other".into(),
+        |request| request.revision += 1,
+        |request| request.timing.first_at_ms += 1,
+        |request| request.timing.time_zone = "UTC".into(),
+        |request| request.timing.repeat = Repeat::Once,
+        |request| request.operation_id = "operation-confirm-3".into(),
+    ];
+    for change in changes {
+        let mut other = request.clone();
+        change(&mut other);
+        assert_eq!(fixture.create_schedule(other).await, conflict());
+    }
+    let launched = fixture.launch("operation-schedule-1", &deployment).await;
+    assert_eq!(launched.unwrap_err(), "operation_conflict");
+
+    // A repetition finds its schedule after a restart, once the first departure
+    // has passed and the space no longer admits anything.
+    let report = fixture.open(&provider).await;
+    assert_eq!(report, StartupReport::default());
+    fixture.set_clock(first + 2 * DAY);
+    fixture
+        .installation
+        .write_policy(A, &closed_policy(A, "associationRequired"));
+    let again = fixture.create_schedule(request.clone()).await.unwrap();
+    let replayed = Scheduled {
+        schedule_id: schedule_id.clone(),
+        replayed: true,
+    };
+    assert_eq!(again, replayed);
+    fixture.installation.write_policy(A, &open_policy());
+    fixture.set_clock(START);
+
+    // Another operation is another schedule, and a launch keeps its identifier.
+    let other = fixture
+        .schedule("operation-schedule-2", &deployment, first, Repeat::Once)
+        .await;
+    assert_ne!(other, schedule_id);
+    assert_eq!(fixture.server.count("architect_launch_schedules").await, 2);
+    let launched = fixture.launch("operation-run-1", &deployment).await;
+    assert!(!launched.unwrap().replayed);
+    fixture.finish().await;
+    let taken = schedule_request("operation-run-1", &deployment, first, Repeat::Daily);
+    assert_eq!(fixture.create_schedule(taken).await, conflict());
+
+    // A deleted schedule is not created again by its operation.
+    fixture
+        .server
+        .execute("DELETE FROM architect_launch_schedules")
+        .await;
+    assert_eq!(fixture.create_schedule(request).await.unwrap(), replayed);
+    assert_eq!(fixture.server.count("server_schedules").await, 0);
+}
+
+#[tokio::test]
+async fn a_refused_schedule_leaves_nothing() {
+    if !is_child("a_refused_schedule_leaves_nothing") {
+        return;
+    }
+    let provider = Provider::working();
+    let fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    let database = Database(fixture.server.root.join("data/macro.db"));
+    let first = START + HOUR;
+    let request = schedule_request("operation-schedule-1", &deployment, first, Repeat::Daily);
+    for (change, undo, code) in [
+        (
+            "UPDATE server_deployments SET state = 'suspended'",
+            "UPDATE server_deployments SET state = 'enabled'",
+            "deployment_suspended",
+        ),
+        (
+            "UPDATE server_deployments SET state = 'removed', mandate = 'none'",
+            "UPDATE server_deployments SET state = 'enabled', mandate = 'active'",
+            "not_found",
+        ),
+        (
+            "UPDATE server_deployments SET mandate = 'none'",
+            "UPDATE server_deployments SET mandate = 'active'",
+            "mandate_missing",
+        ),
+        (
+            "UPDATE server_deployments SET mandate = 'revoked'",
+            "UPDATE server_deployments SET mandate = 'active'",
+            "mandate_revoked",
+        ),
+        (
+            "UPDATE server_space SET instance_id = 'instance-other'",
+            "UPDATE server_space SET instance_id =
+                 (SELECT instance_id FROM server_mandates LIMIT 1)",
+            "mandate_scope",
+        ),
+        (
+            "UPDATE server_space SET account_id = 'account-bob'",
+            "UPDATE server_space SET account_id = 'account-alice'",
+            "SPACE_IDENTITY_MISMATCH",
+        ),
+        (
+            "UPDATE server_space SET hold = 'restore'",
+            "UPDATE server_space SET hold = 'none'",
+            "SPACE_ADMISSION_CLOSED",
+        ),
+        (
+            "UPDATE server_space SET rights_validated_at_ms = 1",
+            "UPDATE server_space SET rights_validated_at_ms = 1768028400000",
+            "rights_expired",
+        ),
+        // The last write fails: the rows of the schedule go with it.
+        (
+            "CREATE TRIGGER synthetic_failure BEFORE INSERT ON server_operations
+             BEGIN SELECT RAISE(ABORT, 'synthetic'); END",
+            "DROP TRIGGER synthetic_failure",
+            "STORAGE",
+        ),
+    ] {
+        database.change(change);
+        let refused = fixture.create_schedule(request.clone()).await;
+        assert_eq!(refused.unwrap_err(), code);
+        fixture.assert_nothing_scheduled().await;
+        database.change(undo);
+    }
+
+    let guest = open_policy().replace("\"owner\"", "\"guest\"");
+    for (policy, code) in [
+        (
+            closed_policy(A, "associationRequired"),
+            "SPACE_ADMISSION_CLOSED",
+        ),
+        (guest, "capability_unavailable"),
+    ] {
+        fixture.installation.write_policy(A, &policy);
+        let refused = fixture.create_schedule(request.clone()).await;
+        assert_eq!(refused.unwrap_err(), code);
+        fixture.assert_nothing_scheduled().await;
+    }
+    fixture.installation.write_policy(A, &open_policy());
+
+    type Change = fn(&mut ScheduleRequest);
+    let changes: [(Change, &str); 8] = [
+        (|r| r.deployment_id = "other".into(), "not_found"),
+        (|r| r.revision = 2, "stale_revision"),
+        (|r| r.revision = -1, "stale_revision"),
+        (
+            |r| r.timing.time_zone = "+01:00".into(),
+            "INVALID_SCHEDULE_TIME_ZONE",
+        ),
+        (
+            |r| r.timing.time_zone = "Europe/Nowhere".into(),
+            "INVALID_SCHEDULE_TIME_ZONE",
+        ),
+        (|r| r.timing.first_at_ms = START, "INVALID_SCHEDULE_DATE"),
+        (
+            |r| r.timing.repeat = Repeat::Hourly { hours: 0 },
+            "INVALID_SCHEDULE_INTERVAL",
+        ),
+        (
+            |r| r.timing.repeat = Repeat::Weekly { weekdays: vec![] },
+            "INVALID_SCHEDULE_WEEKDAYS",
+        ),
+    ];
+    for (change, code) in changes {
+        let mut invalid = request.clone();
+        change(&mut invalid);
+        let refused = fixture.create_schedule(invalid).await;
+        assert_eq!(refused.unwrap_err(), code);
+        fixture.assert_nothing_scheduled().await;
+    }
+
+    // A selected revision must match the configuration approved in its plan.
+    database.change(
+        "BEGIN IMMEDIATE;
+         INSERT INTO server_deployment_revisions
+             SELECT deployment_id, 2, blueprint_id, number, plan_sha256,
+                    json_set(configuration_json, '$.plan.configuration_sha256', printf('%064d', 0))
+             FROM server_deployment_revisions WHERE revision = 1;
+         UPDATE server_deployments SET active_revision = 2;
+         COMMIT;",
+    );
+    let mut changed = request.clone();
+    changed.revision = 2;
+    let refused = fixture.create_schedule(changed).await;
+    assert_eq!(refused.unwrap_err(), "integrity_failed");
+    fixture.assert_nothing_scheduled().await;
+    database.change(
+        "BEGIN IMMEDIATE;
+         UPDATE server_deployments SET active_revision = 1;
+         DELETE FROM server_deployment_revisions WHERE revision = 2;
+         COMMIT;",
+    );
+
+    // Expiry is exclusive, and setting the clock back afterwards gains nothing.
+    let mut late = request.clone();
+    late.timing.first_at_ms += 2 * DAY;
+    fixture.server.advance(DAY);
+    let refused = fixture.create_schedule(late).await;
+    assert_eq!(refused.unwrap_err(), "mandate_expired");
+    fixture.server.advance(-DAY);
+    let refused = fixture.create_schedule(request.clone()).await;
+    assert_eq!(refused.unwrap_err(), "clock_untrusted");
+    fixture.assert_nothing_scheduled().await;
+    database.change("UPDATE server_space SET clock_floor_ms = 0");
+
+    // No refusal used the operation. An update then replaces the revision.
+    assert!(!fixture.create_schedule(request).await.unwrap().replayed);
+    let updated = fixture.publish(update(&deployment), 4).await;
+    assert_eq!(updated["schedule"], "preserved");
+    let stale = schedule_request("operation-schedule-2", &deployment, first, Repeat::Daily);
+    let refused = fixture.create_schedule(stale).await;
+    assert_eq!(refused.unwrap_err(), "stale_revision");
+    fixture
+        .schedule("operation-schedule-2", &updated, first, Repeat::Daily)
+        .await;
+    let numbers = "architect_launch_schedules WHERE number = 4";
+    assert_eq!(fixture.server.count(numbers).await, 2);
+    fixture.assert_nothing_started().await;
 }
