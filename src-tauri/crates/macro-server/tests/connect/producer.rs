@@ -742,3 +742,58 @@ fn a_missing_revocation_blocks_the_renewal() {
     let store = bench.store.0.lock().unwrap();
     assert_eq!((store.sequence, store.renewed.len()), (0, 0));
 }
+
+#[test]
+fn a_mandate_of_another_scope_is_refused_before_any_exchange() {
+    let mandate: Mandate =
+        from(&valid("response-mandate-read-active").value()["result"]["mandate"]);
+    let changes: [fn(&mut Mandate); 3] = [
+        |mandate| mandate.space_id = "space-other-01".into(),
+        |mandate| mandate.instance_id = "instance-other-01".into(),
+        |mandate| mandate.account_id = "account-bruno".into(),
+    ];
+    for change in changes {
+        let mut bench = bench(&ALL);
+        // Without the check, these answers would renew the mandate.
+        let renewal = valid("response-mandate-validate").value().clone();
+        let validated = millis(renewal["result"]["validated_at"].as_str().unwrap()).unwrap();
+        bench.clock.0.store(validated, Ordering::Relaxed);
+        let answers = [page(0, 0, true), renewal];
+        bench.relay.0.lock().unwrap().messages.extend(answers);
+        let mut foreign = mandate.clone();
+        change(&mut foreign);
+        assert_eq!(
+            code(run(bench.producer.renew_mandate(&foreign))),
+            Some("mandate_scope")
+        );
+        assert!(bench.relay.0.lock().unwrap().calls.is_empty());
+        assert!(bench.store.0.lock().unwrap().renewed.is_empty());
+    }
+}
+
+#[test]
+fn a_session_refused_during_an_authorization_is_opened_again() {
+    let mut bench = bench(&ALL);
+    let opened = |bench: &Bench| {
+        let state = bench.relay.0.lock().unwrap();
+        state
+            .calls
+            .iter()
+            .filter(|call| *call == "sessions")
+            .count()
+    };
+    bench.relay.0.lock().unwrap().authorize_status = 401;
+    // The relay still accepts the sealed refusal, so the step succeeds.
+    assert_eq!(bench.ask(&grant())["code"], "unavailable");
+    assert_eq!((opened(&bench), bench.commits()), (1, 0));
+
+    bench.relay.0.lock().unwrap().authorize_status = 200;
+    let resumed = bench.ask(&grant());
+    assert_eq!(resumed["result"]["receipt"]["state"], "applied");
+    assert_eq!(resumed["result"]["replayed"], false);
+    assert_eq!((opened(&bench), bench.commits()), (2, 1));
+
+    // The new session is kept.
+    assert_eq!(bench.step().unwrap(), Step::Idle);
+    assert_eq!(opened(&bench), 2);
+}

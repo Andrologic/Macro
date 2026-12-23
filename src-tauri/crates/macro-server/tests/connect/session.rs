@@ -279,3 +279,43 @@ fn only_an_exact_contract_is_negotiated() {
     );
     assert_eq!(reply(503, json!({})), Some("unavailable"));
 }
+
+/// Connect answers a repeated confirmation under its new `request_id`, with the
+/// receipt recorded while the offer was valid.
+#[test]
+fn a_repeated_confirmation_recovers_the_association_after_expiry() {
+    let (mut pending, secret) = pending();
+    let request = confirmation(&secret, |_| {});
+    let retry = confirmation(&secret, |value| {
+        value["request_id"] = "request-retry".into()
+    });
+    let answer = |request: &Message| {
+        let mut value = valid("response-association-confirm").value().clone();
+        value["request_id"] = request.value()["request_id"].clone();
+        value["result"]["replayed"] = true.into();
+        value["result"]["receipt"]["parameters_sha256"] =
+            parameters_digest(request.value()).unwrap().into();
+        Message::new(value).unwrap()
+    };
+    let late = millis("2026-01-10T07:05:00Z").unwrap() + 3_600_000;
+    pending.confirm(&request, now()).unwrap();
+    let original = pending.complete(&answer(&request), late).unwrap();
+    pending.confirm(&retry, late).unwrap();
+    let recovered = pending.complete(&answer(&retry), late).unwrap();
+    assert_eq!(recovered, original);
+    assert_eq!(
+        code(pending.complete(&answer(&request), late)),
+        Some("exchange_correlation")
+    );
+
+    // A refused confirmation does not change the expected answer.
+    let other = confirmation(&secret, |value| {
+        value["request_id"] = "request-other".into();
+        value["account_id"] = "account-bruno".into();
+    });
+    assert_eq!(
+        code(pending.confirm(&other, late)),
+        Some("association_used")
+    );
+    assert_eq!(pending.complete(&answer(&retry), late).unwrap(), original);
+}

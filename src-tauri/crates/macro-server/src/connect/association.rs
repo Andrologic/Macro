@@ -72,7 +72,8 @@ impl PendingOffer {
 
     /// Verify the proof of a confirmation. Connect creates the instance only
     /// after this succeeds. The first valid confirmation takes the offer, and
-    /// only the same one is accepted again.
+    /// only the same one is accepted again. [`Self::complete`] then expects the
+    /// answer to its latest `request_id`.
     pub fn confirm(&mut self, request: &Message, now: i64) -> Check {
         ensure(
             request.is_request() && request.operation() == Operation::AssociationConfirm,
@@ -81,7 +82,9 @@ impl PendingOffer {
         if let Some(confirmed) = &self.confirmed {
             let same = confirmed.account_id() == request.account_id()
                 && confirmed.body() == request.body();
-            return ensure(same, "association_used");
+            ensure(same, "association_used")?;
+            self.confirmed = Some(request.clone());
+            return Ok(());
         }
         ensure(
             self.failures < ATTEMPTS
@@ -112,7 +115,8 @@ impl PendingOffer {
         Ok(())
     }
 
-    /// Compare the instance created by Connect with this offer.
+    /// Compare the instance created by Connect with this offer. `response` must
+    /// answer the latest accepted confirmation.
     pub fn complete(&self, response: &Message, now: i64) -> Check<Associated> {
         let request = self.confirmed.as_ref().ok_or(Code("validation_failed"))?;
         request.validate_exchange(response)?;

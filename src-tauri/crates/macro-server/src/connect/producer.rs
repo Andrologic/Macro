@@ -25,7 +25,11 @@ use super::{
 };
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
-use std::{collections::BTreeSet, future::Future};
+use std::{
+    collections::BTreeSet,
+    future::Future,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 /// Functions whose effects exist in this module. Publication and mandates need
 /// the deployments of I1 and C5.
@@ -167,6 +171,8 @@ pub struct Producer<T, S, H, C> {
     instance: Instance<H>,
     capabilities: BTreeSet<Capability>,
     session: Option<ServiceSession>,
+    /// The relay answered 401 to the current session, even if the step went on.
+    session_refused: AtomicBool,
 }
 
 impl<T, S, H, C> Producer<T, S, H, C>
@@ -196,6 +202,7 @@ where
             instance,
             capabilities,
             session: None,
+            session_refused: AtomicBool::new(false),
         })
     }
 
@@ -239,6 +246,7 @@ where
             .await?;
         let session = ServiceSession::admit(&grant, &subject, started, self.clock.now())?;
         self.session = Some(session);
+        *self.session_refused.get_mut() = false;
         Ok(())
     }
 
@@ -504,8 +512,17 @@ where
         Err(Code("revocations_pending"))
     }
 
-    /// Extend a mandate, always after the known revocations are applied.
+    /// Extend a mandate of this space, always after the known revocations are
+    /// applied. The answer of Connect does not name the space, so the scope is
+    /// checked here, before any exchange.
     pub async fn renew_mandate(&mut self, mandate: &Mandate) -> Check<Mandate> {
+        let binding = &self.instance.binding;
+        ensure(
+            mandate.account_id == binding.account_id
+                && mandate.instance_id == binding.instance_id
+                && mandate.space_id == binding.space_id,
+            "mandate_scope",
+        )?;
         let applied = self.sync_revocations().await?;
         let started = self.clock.now();
         let body = json!({
@@ -559,8 +576,9 @@ where
 
     async fn ensure_session(&mut self) -> Check {
         let now = self.clock.now();
+        let refused = *self.session_refused.get_mut();
         match &self.session {
-            Some(session) if !session.needs_renewal(now) => Ok(()),
+            Some(session) if !refused && !session.needs_renewal(now) => Ok(()),
             _ => self.connect().await,
         }
     }
@@ -597,10 +615,15 @@ where
             session,
             body,
         };
-        self.transport
+        let reply = self
+            .transport
             .send(request)
             .await
-            .map_err(|_| Code("unavailable"))
+            .map_err(|_| Code("unavailable"))?;
+        if session.is_some() && reply.status == 401 {
+            self.session_refused.store(true, Ordering::Relaxed);
+        }
+        Ok(reply)
     }
 }
 
