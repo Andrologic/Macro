@@ -127,10 +127,12 @@ pub(crate) const SERVER_SPACE_SCHEMA_VERSION: i64 = 56;
 pub(crate) const SERVER_SPACE_SCHEMA_NAME: &str = "056_server_space";
 pub(crate) const SERVER_CONNECT_SCHEMA_VERSION: i64 = 57;
 pub(crate) const SERVER_SCHEDULES_SCHEMA_VERSION: i64 = 58;
+pub(crate) const SERVER_MACRO_AI_SCHEMA_VERSION: i64 = 59;
 pub(crate) const SERVER_CONNECT_SCHEMA_NAME: &str = "057_server_connect";
 pub(crate) const SERVER_SCHEDULES_SCHEMA_NAME: &str = "058_server_schedules";
+pub(crate) const SERVER_MACRO_AI_SCHEMA_NAME: &str = "059_server_macro_ai";
 #[cfg(test)]
-pub(crate) const LATEST_SCHEMA_VERSION: i64 = SERVER_SCHEDULES_SCHEMA_VERSION;
+pub(crate) const LATEST_SCHEMA_VERSION: i64 = SERVER_MACRO_AI_SCHEMA_VERSION;
 
 pub(crate) const SUPPORTED_MIGRATION_VERSIONS: &[i64] = &[
     1,
@@ -187,6 +189,7 @@ pub(crate) const SUPPORTED_MIGRATION_VERSIONS: &[i64] = &[
     SERVER_SPACE_SCHEMA_VERSION,
     SERVER_CONNECT_SCHEMA_VERSION,
     SERVER_SCHEDULES_SCHEMA_VERSION,
+    SERVER_MACRO_AI_SCHEMA_VERSION,
 ];
 const MIGRATION_005_VERSION: i64 = 5;
 const MIGRATION_005_NAME: &str = "005_runtime_schema";
@@ -791,6 +794,11 @@ async fn run_migrations_on_connection(connection: &mut SqliteConnection) -> DbRe
             SERVER_SCHEDULES_SCHEMA_NAME,
             include_str!("migrations/058_server_schedules.sql"),
         ),
+        (
+            SERVER_MACRO_AI_SCHEMA_VERSION,
+            SERVER_MACRO_AI_SCHEMA_NAME,
+            include_str!("migrations/059_server_macro_ai.sql"),
+        ),
     ] {
         if !list_applied_migrations(connection)
             .await?
@@ -850,6 +858,8 @@ fn validate_migration_history(applied: &HashSet<i64>) -> DbResult<()> {
             && !applied.contains(&SERVER_SPACE_SCHEMA_VERSION))
         || (applied.contains(&SERVER_SCHEDULES_SCHEMA_VERSION)
             && !applied.contains(&SERVER_CONNECT_SCHEMA_VERSION))
+        || (applied.contains(&SERVER_MACRO_AI_SCHEMA_VERSION)
+            && !applied.contains(&SERVER_SCHEDULES_SCHEMA_VERSION))
         || (applied.contains(&48) && !applied.contains(&47))
         || (applied.contains(&47) && !applied.contains(&46))
         || (applied.contains(&19) && !applied.contains(&18))

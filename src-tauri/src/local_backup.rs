@@ -4803,6 +4803,9 @@ mod tests {
         crate::db::architect_library::remove_reference_schema(&mut db)
             .await
             .unwrap();
+        crate::db::migration_history::remove_server_macro_ai_reference_schema(&mut db)
+            .await
+            .unwrap();
         crate::db::migration_history::remove_server_schedules_reference_schema(&mut db)
             .await
             .unwrap();
@@ -5178,6 +5181,9 @@ mod tests {
             .unwrap();
         check_database(&path).await.unwrap();
 
+        crate::db::migration_history::remove_server_macro_ai_reference_schema(&mut db)
+            .await
+            .unwrap();
         crate::db::migration_history::remove_server_schedules_reference_schema(&mut db)
             .await
             .unwrap();

@@ -18,6 +18,8 @@ pub mod identity;
 #[cfg(target_os = "linux")]
 pub mod lock;
 #[cfg(target_os = "linux")]
+pub mod macro_ai;
+#[cfg(target_os = "linux")]
 mod migrations;
 #[cfg(target_os = "linux")]
 pub mod policy;

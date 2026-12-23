@@ -407,7 +407,11 @@ La [version 57](../../src-tauri/src/db/migrations/057_server_connect.sql)
 ajoute les appareils, reçus, révocations et mandats de Connect. La
 [version 58](../../src-tauri/src/db/migrations/058_server_schedules.sql)
 relie chaque horaire à son déploiement et conserve les réservations et leurs
-résultats, même après suppression de l’horaire. Desktop laisse ces tables vides.
+résultats, même après suppression de l’horaire. La
+[version 59](../../src-tauri/src/db/migrations/059_server_macro_ai.sql)
+enregistre le retrait de l’accès [Macro AI](macro-ai.md), les révisions du
+plafond et la consommation de chaque appel invité. Elle ne crée aucun plafond.
+Desktop laisse ces tables vides.
 
 ### `host.db`
 

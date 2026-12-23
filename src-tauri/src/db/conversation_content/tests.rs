@@ -1103,6 +1103,7 @@ async fn native_runtime_diagnostic_is_current_schema_wal_normal_fk() {
                 crate::db::SERVER_SPACE_SCHEMA_VERSION,
                 crate::db::SERVER_CONNECT_SCHEMA_VERSION,
                 crate::db::SERVER_SCHEDULES_SCHEMA_VERSION,
+                crate::db::SERVER_MACRO_AI_SCHEMA_VERSION,
             ])
             .collect::<Vec<_>>()
     );

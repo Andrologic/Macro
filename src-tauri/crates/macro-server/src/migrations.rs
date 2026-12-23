@@ -87,6 +87,7 @@ pub const MIGRATIONS: &[Migration] = migrations! {
     56 "056_server_space" file!("056_server_space");
     57 "057_server_connect" file!("057_server_connect");
     58 "058_server_schedules" file!("058_server_schedules");
+    59 "059_server_macro_ai" file!("059_server_macro_ai");
 };
 
 /// Create the two migration journals, with the text Desktop expects.

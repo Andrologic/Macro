@@ -71,7 +71,7 @@ async fn desktop_never_fills_the_server_tables() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(tables.len(), 13);
+    assert_eq!(tables.len(), 16);
     for table in tables {
         let count: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
@@ -89,6 +89,9 @@ async fn an_existing_profile_gains_the_server_tables_and_keeps_its_library() {
     let pool = converted_desktop(&path).await;
     let expected = schema(&pool).await;
     let mut db = pool.acquire().await.unwrap();
+    migration_history::remove_server_macro_ai_reference_schema(&mut db)
+        .await
+        .unwrap();
     migration_history::remove_server_schedules_reference_schema(&mut db)
         .await
         .unwrap();
@@ -131,6 +134,9 @@ async fn a_version_56_space_gains_the_connect_tables_and_keeps_its_rows() {
             .fetch_all(&mut *tx)
             .await
             .unwrap();
+    migration_history::remove_server_macro_ai_reference_schema(&mut tx)
+        .await
+        .unwrap();
     migration_history::remove_server_schedules_reference_schema(&mut tx)
         .await
         .unwrap();
@@ -160,4 +166,41 @@ async fn a_version_56_space_gains_the_connect_tables_and_keeps_its_rows() {
         .await
         .unwrap();
     assert_eq!(kept, "k3v7q2mzt5xw4hbn6rjc2ydfap");
+}
+
+#[tokio::test]
+async fn a_version_58_space_gains_macro_ai_without_any_limit() {
+    let temp = tempfile::tempdir().unwrap();
+    let space = open_pool(&temp.path().join("space.db")).await.unwrap();
+    let mut tx = space.begin().await.unwrap();
+    server::create_journals(&mut tx).await.unwrap();
+    server::apply(&mut tx, 0).await.unwrap();
+    let schema = "SELECT name, coalesce(sql, '') FROM sqlite_schema ORDER BY name";
+    let expected: Vec<(String, String)> = sqlx::query_as(schema).fetch_all(&mut *tx).await.unwrap();
+    migration_history::remove_server_macro_ai_reference_schema(&mut tx)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "DELETE FROM schema_migrations WHERE version >= 59;
+         INSERT INTO server_space (singleton, space_id, clock_floor_ms)
+             VALUES (1, 'k3v7q2mzt5xw4hbn6rjc2ydfap', 42);",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let applied: i64 = sqlx::query_scalar("SELECT count(*) FROM schema_migrations")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    server::apply(&mut tx, applied as usize).await.unwrap();
+    let upgraded: Vec<(String, String)> = sqlx::query_as(schema).fetch_all(&mut *tx).await.unwrap();
+    assert_eq!(upgraded, expected);
+    // The product has not chosen a value, so the migration must not either.
+    let kept: (i64, i64) = sqlx::query_as(
+        "SELECT clock_floor_ms, (SELECT count(*) FROM server_macro_ai_limits) FROM server_space",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(kept, (42, 0));
 }

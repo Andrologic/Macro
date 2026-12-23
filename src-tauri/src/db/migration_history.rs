@@ -84,6 +84,9 @@ fn canonical_name(version: i64) -> Option<&'static str> {
     if version == super::SERVER_SCHEDULES_SCHEMA_VERSION {
         return Some(super::SERVER_SCHEDULES_SCHEMA_NAME);
     }
+    if version == super::SERVER_MACRO_AI_SCHEMA_VERSION {
+        return Some(super::SERVER_MACRO_AI_SCHEMA_NAME);
+    }
     if version == architect_artifacts::VERSION {
         return Some(architect_artifacts::NAME);
     }
@@ -270,6 +273,19 @@ pub(crate) async fn remove_server_space_reference_schema(c: &mut SqliteConnectio
     Ok(())
 }
 
+pub(crate) async fn remove_server_macro_ai_reference_schema(
+    c: &mut SqliteConnection,
+) -> DbResult<()> {
+    sqlx::raw_sql(
+        "DROP TABLE IF EXISTS server_macro_ai_calls;
+         DROP TABLE IF EXISTS server_macro_ai_limits;
+         DROP TABLE IF EXISTS server_macro_ai_withdrawal;",
+    )
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn remove_server_schedules_reference_schema(
     c: &mut SqliteConnection,
 ) -> DbResult<()> {
@@ -301,6 +317,9 @@ pub(crate) async fn remove_reference_schema(
     c: &mut SqliteConnection,
     versions: &[i64],
 ) -> DbResult<()> {
+    if !versions.contains(&super::SERVER_MACRO_AI_SCHEMA_VERSION) {
+        remove_server_macro_ai_reference_schema(c).await?;
+    }
     if !versions.contains(&super::SERVER_SCHEDULES_SCHEMA_VERSION) {
         remove_server_schedules_reference_schema(c).await?;
     }

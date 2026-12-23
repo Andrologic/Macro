@@ -1583,7 +1583,10 @@ async fn upgrading_a_published_v56_space_keeps_the_original_mandate_deadline() {
     // Leave only the immutable issued copy, as it was before Connect storage.
     server
         .execute(
-            "DROP TABLE server_departures;
+            "DROP TABLE server_macro_ai_calls;
+         DROP TABLE server_macro_ai_limits;
+         DROP TABLE server_macro_ai_withdrawal;
+         DROP TABLE server_departures;
          DROP TABLE server_schedules;
          DROP TABLE server_mandates;
          DROP TABLE server_revocations;
