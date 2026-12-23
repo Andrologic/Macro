@@ -136,6 +136,17 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
     : record?.blueprintId === draft.id && record.number === versionNumber && record.storageState === "archive" ? versionNumber : undefined;
   const canLaunch = canShowDetails && (versionNumber !== null ? launchNumber !== undefined
     : versions.status === "ready" && !!session && !session.saving && !session.draftConflict && (!draft.archived || launchNumber !== undefined));
+  const publication = useArchitectLaunchStore(state => state.publication);
+  const saved = canLaunch && launchNumber !== undefined ? { blueprintId: draft.id, number: launchNumber } : null;
+  const pending = useArchitectLaunchStore(state => saved && state.publication?.pendingVersion(saved) !== undefined);
+  const [, refreshCapability] = useState(0);
+  useEffect(() => {
+    if (!publication?.available(pending ? "macro-server-receipts-1" : "macro-server-publication-1")) return;
+    const { capabilities } = publication.transport;
+    const delay = Date.parse(capabilities.result.expires_at) - publication.transport.now();
+    const timer = window.setTimeout(() => refreshCapability(value => value + 1), delay);
+    return () => window.clearTimeout(timer);
+  }, [publication, pending]);
   const launch = () => {
     if (launchNumber !== undefined) useArchitectLaunchStore.getState().open({ blueprintId: draft.id, number: launchNumber });
     else useArchitectDialogStore.getState().open({ kind: "saveVersion", blueprintId: draft.id, launch: true });
@@ -155,6 +166,11 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
+        {saved && publication?.canOpen(saved) && <button type="button" className="agsdl-action-button"
+          onClick={() => useArchitectLaunchStore.getState().deploy(saved, draft.name)}>
+          {t(pending ? "agsdl.deploy.check" : publication.transport.describe(saved).target
+            ? "agsdl.deploy.update" : "agsdl.deploy.action")}
+        </button>}
         <button type="button" className="agsdl-action-button is-primary disabled:cursor-not-allowed disabled:opacity-50" disabled={!canLaunch} onClick={launch}>
           <Icon name="play" size={12} />{t("agsdl.launch.start")}
         </button>

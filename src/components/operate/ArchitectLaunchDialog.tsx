@@ -12,6 +12,7 @@ import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore"
 import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import { DisclosureSummary } from "../agsdl/DisclosureSummary";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
+import { ArchitectPublicationDialog } from "../architect/ArchitectPublicationDialog";
 import { ArchitectDialogShell } from "../architect/ArchitectDialogShell";
 import { Skeleton } from "../shared/Skeleton";
 import { Button } from "../ui/Button";
@@ -88,11 +89,20 @@ export function ArchiveRunSecrets({ version, onClose }: { version: VersionKey; o
 
 interface Problem { message: string; technical: string; recheck: boolean }
 
-export default function ArchitectLaunchDialog({ initialVersion, schedule, onClose }: {
+interface LaunchDialogProps {
   initialVersion?: VersionKey;
   schedule?: { existing?: ScheduledLaunch; onSaved: () => void };
   onClose?: () => void;
-}) {
+}
+
+export default function ArchitectLaunchDialog(props: LaunchDialogProps) {
+  const deployment = useArchitectLaunchStore(state => state.window?.deployment);
+  const close = useArchitectLaunchStore(state => state.close);
+  if (deployment && !props.schedule && !props.onClose) return <ArchitectPublicationDialog {...deployment} onClose={close} />;
+  return <LocalLaunchDialog {...props} />;
+}
+
+function LocalLaunchDialog({ initialVersion, schedule, onClose }: LaunchDialogProps) {
   const { t, i18n } = useAgsdlTranslation();
   const closeLaunch = useArchitectLaunchStore(state => state.close);
   const close = onClose ?? closeLaunch;

@@ -1,4 +1,26 @@
 {
+  "deploy": {
+    "unavailable": "Serveur indisponible. Réessayez.",
+    "resend": "Renvoyer la même confirmation",
+    "action": "Déployer",
+    "update": "Mettre à jour",
+    "prepare": "Préparer le plan",
+    "confirm": "Confirmer le déploiement",
+    "check": "Vérifier le reçu",
+    "notice": "La confirmation ne lance aucun travail et ne crée aucun horaire. Une mise à jour conserve l’horaire et toute suspension.",
+    "changes": "Modifications",
+    "models": "Fournisseurs et modèles",
+    "inputs": "Entrées",
+    "connections": "Connexions",
+    "permissions": "Autorisations",
+    "allow": "Autoriser",
+    "blocked": "Vérifiez ces prérequis sur le serveur ou adaptez le système.",
+    "rejected": "Déploiement refusé. Revérifiez le plan avant de réessayer.",
+    "pending": "Demande enregistrée. En attente de confirmation.",
+    "unknown": "Résultat incertain. Vérifiez le reçu avant de réessayer.",
+    "applied": "Déploiement confirmé.",
+    "suspended": "Déploiement mis à jour. Il reste suspendu."
+  },
   "schedule": {
     "systemVersion": "Version {{number}} du système",
     "options": "Options avancées",

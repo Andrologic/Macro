@@ -1,4 +1,26 @@
 {
+  "deploy": {
+    "unavailable": "Servidor no disponible. Inténtalo de nuevo.",
+    "resend": "Reenviar la misma confirmación",
+    "action": "Desplegar",
+    "update": "Actualizar",
+    "prepare": "Preparar plan",
+    "confirm": "Confirmar despliegue",
+    "check": "Consultar recibo",
+    "notice": "La confirmación no inicia tareas ni crea horarios. Las actualizaciones mantienen el horario y la suspensión.",
+    "changes": "Cambios",
+    "models": "Proveedores y modelos",
+    "inputs": "Entradas",
+    "connections": "Conexiones",
+    "permissions": "Permisos",
+    "allow": "Permitir",
+    "blocked": "Revisa estos requisitos en el servidor o adapta el sistema.",
+    "rejected": "Despliegue rechazado. Revisa el plan antes de reintentar.",
+    "pending": "Solicitud registrada. Pendiente de confirmación.",
+    "unknown": "Resultado incierto. Consulta el recibo antes de reintentar.",
+    "applied": "Despliegue confirmado.",
+    "suspended": "Despliegue actualizado. Sigue suspendido."
+  },
   "schedule": {
     "systemVersion": "Versión {{number}} del sistema",
     "options": "Opciones",

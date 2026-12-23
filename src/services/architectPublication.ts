@@ -1,0 +1,214 @@
+import type { MacroServerContract, Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
+import type { VersionKey } from "./ipc/architectLibrary";
+
+type Field = { key: string; type: "boolean" | "number" | "text" };
+type Configuration = {
+  start_message: string | null;
+  inputs: (Field & { value: string | boolean })[];
+  connections: { component: string; connection_id: string }[];
+};
+type Permission = { component: string; capability: string; access: string; destination: string | null;
+  subject_sha256: string | null; approval_id: string | null };
+export type Review = {
+  configuration: Configuration;
+  plan_sha256: string;
+  plan: {
+    plan_id: string; publication_id: string; space_id: string; configuration_sha256: string;
+    source: { library_id: string; system_id: string; version: number };
+    deployment: { deployment_id: string; base_revision: number | null; next_revision: number };
+    models: { component: string; provider: string; provider_id: string | null; model_id: string; destination: string | null }[];
+    connections: { component: string; connection_id: string; destination: string; secret_names: string[] }[];
+    permissions: Permission[];
+    changes: string[];
+  };
+};
+export type PublicationState =
+  | { kind: "ready"; review: Review }
+  | { kind: "blocked"; blockers: { component: string; code: string; capability: string | null; connection_id: string | null }[] }
+  | { kind: "rejected"; code: string }
+  | { kind: "pending" | "unknown" | "resend" }
+  | { kind: "applied"; suspended: boolean };
+
+// Bound to one authenticated space. The adapter owns archive transfer and F3 schema compilation.
+export interface PublicationTransport {
+  contract: MacroServerContract;
+  server: string;
+  relayOrigin: string;
+  session_id: string;
+  device_id: string;
+  permissions: readonly string[];
+  account_id: string;
+  instance_id: string;
+  space_id: string;
+  library_id: string;
+  rights_generation: number;
+  capabilities: Wire;
+  now(): number;
+  id(): string;
+  describe(version: VersionKey): {
+    configuration: Configuration;
+    missing: Field[];
+    requiresMessage: boolean;
+    target: { deployment_id: string; revision: number } | null;
+  };
+  stage(version: VersionKey): Promise<{ publication_id: string; archive_sha256: string; settings_sha256: string }>;
+  exchange(request: Wire): Promise<Wire>;
+}
+
+type Pending = { request: Wire; version: number; actor: { account_id: string; device_id: string; session_id: string }; missing?: boolean };
+export type PublicationJournal = Map<string, Map<string, Pending>>;
+
+export class ArchitectPublication {
+  private unresolved: Map<string, Pending>;
+
+  constructor(readonly transport: PublicationTransport, journal: PublicationJournal) {
+    const t = transport;
+    const scope = JSON.stringify([t.relayOrigin, t.account_id, t.instance_id, t.space_id, t.library_id]);
+    this.unresolved = journal.get(scope) ?? new Map();
+    journal.set(scope, this.unresolved);
+  }
+
+  available(capability = "macro-server-publication-1") {
+    const t = this.transport;
+    const c = t.capabilities;
+    if (!t.permissions.includes("deployments.activate")
+      || (capability === "macro-server-publication-1" && !t.permissions.includes("deployments.publish"))) return false;
+    return t.contract.validateMessage(c).valid && c.type === "response" && c.operation === "capabilities.read"
+      && c.account_id === t.account_id && c.instance_id === t.instance_id
+      && Date.parse(c.result.observed_at) <= t.now() && t.now() < Date.parse(c.result.expires_at)
+      && c.result.capabilities.includes(capability);
+  }
+
+  private request(operation: string, body: Wire) {
+    const t = this.transport;
+    return { contract: "macro-server-1", type: "request", account_id: t.account_id, instance_id: t.instance_id,
+      request_id: t.id(), rights_generation: t.rights_generation, operation, body };
+  }
+
+  private async send(request: Wire) {
+    const t = this.transport;
+    if (!t.contract.validateMessage(request).valid) throw new Error("validation_failed");
+    const response = await t.exchange(request);
+    if (!t.contract.validateExchange(request, response).valid) throw new Error("invalid_response");
+    return response;
+  }
+
+  pendingVersion(key: VersionKey) { return this.unresolved.get(key.blueprintId)?.version; }
+
+  canOpen(key: VersionKey) {
+    return this.pendingVersion(key) === undefined ? this.available() : this.available("macro-server-receipts-1");
+  }
+
+  async prepare(key: VersionKey, values: Map<string, string>, message = ""): Promise<PublicationState> {
+    const t = this.transport;
+    if (!this.available() || this.pendingVersion(key) !== undefined) return { kind: "rejected", code: "capability_unavailable" };
+    const { configuration, missing, target, requiresMessage } = structuredClone(t.describe(key));
+    if (requiresMessage) {
+      if (!message.trim()) return { kind: "rejected", code: "validation_failed" };
+      configuration.start_message = message;
+    }
+    for (const field of missing) {
+      const value = values.get(field.key);
+      if (!value || (field.type === "boolean" && !["true", "false"].includes(value))) {
+        return { kind: "rejected", code: "validation_failed" };
+      }
+      configuration.inputs.push({ ...field, value: field.type === "boolean" ? value === "true" : value });
+    }
+    const staged = await t.stage(key);
+    if (!this.available()) return { kind: "rejected", code: "capability_unavailable" };
+    const response = await this.send(this.request("publication.prepare", { publication_id: staged.publication_id, configuration }));
+    if (response.type === "error" && response.retryable) throw new Error("publication_unavailable");
+    if (response.type === "error") return { kind: "rejected", code: response.code };
+    const { plan, plan_sha256, blockers } = response.result;
+    if (response.result.outcome === "blocked") return { kind: "blocked", blockers };
+    if (plan.space_id !== t.space_id || plan.source.library_id !== t.library_id || plan.source.system_id !== key.blueprintId
+      || plan.source.version !== key.number || plan.usage !== t.capabilities.result.usage
+      || plan.version.archive_sha256 !== staged.archive_sha256 || plan.version.settings_sha256 !== staged.settings_sha256
+      || plan.deployment.base_revision !== (target?.revision ?? null)
+      || (target && plan.deployment.deployment_id !== target.deployment_id)) return { kind: "rejected", code: "plan_changed" };
+    return { kind: "ready", review: { configuration, plan, plan_sha256 } };
+  }
+
+  async confirm(key: VersionKey, review: Review, approvals: string[]): Promise<PublicationState> {
+    const t = this.transport;
+    if (this.pendingVersion(key) !== undefined) return { kind: "unknown" };
+    if (!this.available()) return { kind: "rejected", code: "capability_unavailable" };
+    const { plan, plan_sha256 } = review;
+    const target = t.describe(key).target;
+    if (plan.source.version !== key.number || plan.source.system_id !== key.blueprintId
+      || plan.space_id !== t.space_id || plan.source.library_id !== t.library_id
+      || (target && plan.deployment.deployment_id !== target.deployment_id)
+      || t.contract.configurationDigest(review.configuration) !== plan.configuration_sha256) {
+      return { kind: "rejected", code: "plan_changed" };
+    }
+    const request = this.request("publication.confirm", {
+      operation_id: t.id(), publication_id: plan.publication_id, plan_id: plan.plan_id, plan_sha256,
+      deployment_id: plan.deployment.deployment_id, expected_revision: plan.deployment.base_revision,
+      approvals, confirmation: "activate_deployment",
+    });
+    const check = t.contract.inspectConfirmation(request, { plan, currentRevision: target?.revision ?? null, now: t.now() });
+    if (!check.valid) return { kind: "rejected", code: check.code };
+    const { account_id, session_id, device_id } = t;
+    this.unresolved.set(key.blueprintId, { request, version: key.number, actor: { account_id, session_id, device_id } });
+    return this.resolveReceipt(key, true);
+  }
+
+  async receipt(key: VersionKey): Promise<PublicationState> {
+    if (!this.available("macro-server-receipts-1")) return { kind: "unknown" };
+    return this.resolveReceipt(key, false);
+  }
+
+  private canResend(original: Pending) {
+    const t = this.transport;
+    return this.available() && original.actor.device_id === t.device_id && original.actor.session_id === t.session_id
+      && original.request.rights_generation === t.rights_generation;
+  }
+
+  async resend(key: VersionKey): Promise<PublicationState> {
+    const original = this.unresolved.get(key.blueprintId);
+    if (!original?.missing || !this.canResend(original)) return { kind: "unknown" };
+    original.missing = false;
+    original.request = { ...original.request, request_id: this.transport.id() };
+    return this.resolveReceipt(key, true);
+  }
+
+  private async resolveReceipt(key: VersionKey, initial: boolean): Promise<PublicationState> {
+    const original = this.unresolved.get(key.blueprintId);
+    if (!original) return { kind: "unknown" };
+    original.missing = false;
+    const { request, version } = original;
+    try {
+      const response = await this.send(initial ? request : this.request("operation.read", {
+        operation: request.operation, operation_id: request.body.operation_id,
+      }));
+      if (response.type === "error") {
+        if (!initial && response.code === "not_found" && this.canResend(original)) {
+          original.missing = true;
+          return { kind: "resend" };
+        }
+        if (!initial || response.retryable) return { kind: "unknown" };
+        this.unresolved.delete(key.blueprintId);
+        return { kind: "rejected", code: response.code };
+      }
+      const { receipt } = response.result;
+      // operation.read correlates only the operation ID. Recheck the original mutation too.
+      const reply = { ...response, request_id: request.request_id, operation: request.operation, result: { receipt, replayed: true } };
+      if (!this.transport.contract.validateExchange(request, reply).valid
+        || !this.transport.contract.inspectRetry(receipt, request, original.actor).valid) return { kind: "unknown" };
+      if (receipt.state === "pending" || receipt.state === "unknown") return { kind: receipt.state };
+      if (receipt.state === "rejected") {
+        this.unresolved.delete(key.blueprintId);
+        return { kind: "rejected", code: receipt.failure };
+      }
+      const deployment = receipt.result.deployment;
+      if (deployment.version !== version || receipt.result.mandate.space_id !== this.transport.space_id
+        || deployment.run_started !== false || deployment.schedule !== (request.body.expected_revision === null ? "none" : "preserved")) {
+        return { kind: "unknown" };
+      }
+      this.unresolved.delete(key.blueprintId);
+      return { kind: "applied", suspended: deployment.state === "suspended" };
+    } catch {
+      return { kind: "unknown" };
+    }
+  }
+}

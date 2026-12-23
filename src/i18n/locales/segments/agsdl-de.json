@@ -1,4 +1,26 @@
 {
+  "deploy": {
+    "unavailable": "Server nicht verfügbar. Erneut versuchen.",
+    "resend": "Dieselbe Bestätigung erneut senden",
+    "action": "Bereitstellen",
+    "update": "Aktualisieren",
+    "prepare": "Plan vorbereiten",
+    "confirm": "Bereitstellung bestätigen",
+    "check": "Beleg prüfen",
+    "notice": "Die Bestätigung startet keinen Lauf und erstellt keinen Zeitplan. Bei Updates bleiben Zeitplan und Pausen erhalten.",
+    "changes": "Änderungen",
+    "models": "Anbieter und Modelle",
+    "inputs": "Eingaben",
+    "connections": "Verbindungen",
+    "permissions": "Berechtigungen",
+    "allow": "Erlauben",
+    "blocked": "Prüfen Sie diese Anforderungen auf dem Server oder passen Sie das System an.",
+    "rejected": "Bereitstellung abgelehnt. Prüfen Sie den Plan erneut.",
+    "pending": "Anfrage erfasst. Bestätigung steht aus.",
+    "unknown": "Ergebnis unklar. Prüfen Sie zuerst den Beleg.",
+    "applied": "Bereitstellung bestätigt.",
+    "suspended": "Aktualisiert. Die Bereitstellung bleibt pausiert."
+  },
   "schedule": {
     "systemVersion": "Systemversion {{number}}",
     "options": "Optionen",

@@ -1,4 +1,26 @@
 {
+  "deploy": {
+    "unavailable": "Server unavailable. Try again.",
+    "resend": "Resend the same confirmation",
+    "action": "Deploy",
+    "update": "Update deployment",
+    "prepare": "Prepare plan",
+    "confirm": "Confirm deployment",
+    "check": "Check receipt",
+    "notice": "Confirmation starts no work and creates no schedule. Updates preserve the schedule and any suspension.",
+    "changes": "Changes",
+    "models": "Providers and models",
+    "inputs": "Inputs",
+    "connections": "Connections",
+    "permissions": "Permissions",
+    "allow": "Allow",
+    "blocked": "Resolve these requirements on the server or revise the system.",
+    "rejected": "Deployment refused. Review the plan before trying again.",
+    "pending": "Request recorded. Waiting for confirmation.",
+    "unknown": "Outcome unknown. Check the receipt before trying again.",
+    "applied": "Deployment confirmed.",
+    "suspended": "Deployment updated. It remains suspended."
+  },
   "schedule": {
     "systemVersion": "Version {{number}} of the system",
     "options": "Options",
