@@ -70,6 +70,11 @@ impl PendingOffer {
         })
     }
 
+    /// Only this public payload may accompany the two signatures.
+    pub(super) fn public_offer(&self) -> &Value {
+        &self.offer
+    }
+
     /// Link fragment. It never reaches the relay, a log or a message.
     pub fn fragment(&self) -> String {
         format!(

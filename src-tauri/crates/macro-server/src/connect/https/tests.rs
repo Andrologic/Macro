@@ -209,3 +209,111 @@ async fn rejects_another_origin_and_mismatched_session_before_connecting() {
         std::io::ErrorKind::WouldBlock
     );
 }
+
+/// Exercise the two independent implementations over a real local TLS socket.
+#[tokio::test]
+#[ignore = "requires Bun, openssl and frontend dependencies"]
+async fn register_offer_against_bun_relay() {
+    use crate::connect::{
+        association::PendingOffer,
+        canonical::timestamp,
+        producer::{register_offer, Clock},
+        session::{SigningKey, Statement},
+    };
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    struct Wall;
+    impl Clock for Wall {
+        fn now(&self) -> i64 {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64
+        }
+    }
+
+    let mut child = Command::new("bun")
+        .current_dir(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../dev/macro-server/relay"
+        ))
+        .args([
+            "-e",
+            r#"
+            import { TestRelay } from './relay.ts';
+            const relay = new TestRelay();
+            console.log(JSON.stringify([relay.origin, relay.certificate]));
+            await Bun.stdin.text();
+            await relay.stop();
+        "#,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let (url, pem): (String, String) = serde_json::from_str(&line).unwrap();
+    let origin = RelayOrigin::parse(&url).unwrap();
+    let builder = Client::builder()
+        .tls_built_in_root_certs(false)
+        .add_root_certificate(reqwest::Certificate::from_pem(pem.as_bytes()).unwrap());
+    let client = HttpsRelay::build(origin.clone(), builder).unwrap();
+    let (machine, _) = SigningKey::generate().unwrap();
+    let (space, _) = SigningKey::generate().unwrap();
+    let now = Wall.now();
+    let offer = PendingOffer::new(json!({
+        "association_id": "association-local",
+        "machine": {"machine_id": "machine-local", "label": "Synthetic server",
+            "signing_public_key": machine.public_key(), "platform": "ubuntu-24.04", "architecture": "aarch64"},
+        "space": {"space_id": "space-local", "usage": "personal",
+            "signing_public_key": space.public_key(), "encryption_public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"},
+        "issued_at": timestamp(now).unwrap(), "expires_at": timestamp(now + 600_000).unwrap()
+    }), Secret::generate().unwrap()).unwrap();
+    let wrong_key = register_offer(&client, &origin, &Wall, &offer, &machine, |_, _| {
+        panic!("a different space must not request a machine proof")
+    })
+    .await;
+    assert_eq!(wrong_key.unwrap_err().as_str(), "identity_mismatch");
+    let wrong_domain = register_offer(
+        &client,
+        &origin,
+        &Wall,
+        &offer,
+        &space,
+        |subject, challenge| {
+            machine.sign(
+                &Statement::SpaceOffer(subject.clone()),
+                &origin,
+                challenge,
+                Wall.now(),
+            )
+        },
+    )
+    .await;
+    assert_eq!(wrong_domain.unwrap_err().as_str(), "unauthorized");
+    let result = register_offer(
+        &client,
+        &origin,
+        &Wall,
+        &offer,
+        &space,
+        |subject, challenge| {
+            machine.sign(
+                &Statement::MachineOffer(subject.clone()),
+                &origin,
+                challenge,
+                Wall.now(),
+            )
+        },
+    )
+    .await;
+    drop(client);
+    assert!(child.wait().unwrap().success());
+    result.unwrap();
+}

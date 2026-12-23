@@ -6,8 +6,7 @@
 reste la référence des messages et des droits.
 
 Aucune commande de `macro-server` ne démarre le producteur. Le binaire
-n’ouvre donc aucune connexion et n’annonce aucune capacité. **Aucun relais n’a validé les routes,
-les preuves et les durées ci-dessous.**
+n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, les preuves et les durées restent à valider avec Macro Connect.**
 
 ## État
 
@@ -17,7 +16,7 @@ les preuves et les durées ci-dessous.**
 | Lecture des capacités et des droits, `rights.set`, `operation.read` | Implémentés, avec un relais en mémoire dans les tests. |
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
 | Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) si l’hôte lui [injecte un service](#raccord-des-publications). Aucune commande ne le fait. |
-| Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Les échanges avec le relais ne sont pas implémentés et aucune commande n’appelle cet enregistrement. |
+| Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Le dépôt de l’offre fonctionne avec le relais de recette. La transmission de la confirmation et du reçu reste à raccorder. |
 | Chiffrement HPKE | **Absent.** Interface `SealedSuite` sans implémentation. |
 | Client HTTPS | [`HttpsRelay`](../../src-tauri/crates/macro-server/src/connect/https.rs) implémente `RelayTransport`. Testé avec un relais TLS local éphémère. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
@@ -128,6 +127,12 @@ et `subject`.
 Pour `machine.sign`, l’hôte (C2) reçoit le défi et le sujet typés, jamais des
 octets à signer. Il compare le `machine_id` et l’espace appelant à son état avant
 de signer. I2 ajoutera un domaine pour l’autorisation d’inviter.
+
+La fonction `register_offer` négocie le contrat, demande un défi et vérifie la
+signature fournie par l’hôte avant de joindre celle de l’espace. Elle utilise
+le [format de recette](../../dev/macro-server/relay/README.md) et contrôle
+l’identifiant et l’empreinte en retour. Le fragment secret reste dans l’espace.
+Un succès confirme le dépôt de l’offre. Il ne crée ni instance ni droit.
 
 La clé de chiffrement est couverte par l’empreinte de l’offre. Sa possession
 n’est démontrée qu’à la première enveloppe HPKE ouverte.
@@ -286,6 +291,15 @@ tout changement d’instance.
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --test connect
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- association_store policy::tests
+```
+
+Pour tester le dépôt HTTPS entre Rust et Bun sous Linux, installer les dépendances
+avec `bun install --frozen-lockfile` et disposer de `openssl`. Le test démarre un
+relais local temporaire et ne fait confiance qu’à son certificat. Il emploie
+deux clés de signature éphémères et une clé de chiffrement fictive.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib register_offer_against_bun_relay -- --ignored
 ```
 
 Les doubles de test n’effectuent aucun chiffrement ni appel réseau. Ils vérifient

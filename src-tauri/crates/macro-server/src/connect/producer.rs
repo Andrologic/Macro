@@ -6,7 +6,8 @@
 //! default is none, and nothing in Macro Server enables any today. Publications
 //! also need a service, given with [`Producer::with_publications`].
 use super::{
-    canonical::{decode_key, integer, items, millis, text, timestamp, typed, untyped},
+    association::PendingOffer,
+    canonical::{date, decode_key, integer, items, millis, text, timestamp, typed, untyped},
     ensure,
     identity::Binding,
     mandate::{admit_validation, Mandate},
@@ -16,7 +17,8 @@ use super::{
     rights::{authorize, Actor, Device, Rights, RightsState, Scope},
     sealed::{open_request, seal_answer, Peers, SealedSuite},
     session::{
-        Challenge, RelayOrigin, ServiceSession, SessionGrant, SessionSubject, SigningKey, Statement,
+        verify, Challenge, OfferSubject, RelayOrigin, ServiceSession, SessionGrant, SessionSubject,
+        SigningKey, Statement,
     },
     transport::{
         decode, negotiate, Access, Authorization, Delivery, DeliveryAnswer, RelayReply,
@@ -41,6 +43,83 @@ const SYNC_PAGES: usize = 64;
 /// Milliseconds since the Unix epoch.
 pub trait Clock {
     fn now(&self) -> i64;
+}
+
+/// Register the public part of an offer. The host signs the typed challenge
+/// separately so its private key never enters the space. The host must check
+/// the configured origin and its own machine and space identifiers.
+pub async fn register_offer(
+    transport: &(impl RelayTransport + Sync),
+    origin: &RelayOrigin,
+    clock: &impl Clock,
+    pending: &PendingOffer,
+    space: &SigningKey,
+    sign_machine: impl FnOnce(&OfferSubject, &Challenge) -> Check<String>,
+) -> Check {
+    let offer = pending.public_offer();
+    let subject = pending.subject();
+    ensure(
+        offer["space"]["signing_public_key"] == space.public_key(),
+        "identity_mismatch",
+    )?;
+    // Check the complete public schema before sending any offer fields.
+    Message::new(json!({
+        "contract": CONTRACT, "type": "response", "operation": "association.read",
+        "request_id": "request-offer", "account_id": "account-offer",
+        "result": {"offer": offer, "offer_sha256": subject.offer_sha256}
+    }))?;
+    let live = || {
+        let now = clock.now();
+        ensure(
+            date(&offer["issued_at"])? <= now && now < date(&offer["expires_at"])?,
+            "association_expired",
+        )
+    };
+    live()?;
+    let link = Link {
+        transport,
+        origin,
+        session_refused: &AtomicBool::new(false),
+    };
+    negotiate(&link.send(Route::Support, None, &[]).await?)?;
+    let challenge: Challenge = link
+        .exchange(Route::OfferChallenge, None, &json!({"contract": CONTRACT}))
+        .await?;
+    live()?;
+    challenge.check(clock.now())?;
+    let machine_signature = sign_machine(&subject, &challenge)?;
+    verify(
+        text(&offer["machine"]["signing_public_key"]),
+        &Statement::MachineOffer(subject.clone()).bytes(origin, &challenge)?,
+        &machine_signature,
+    )?;
+    let space_signature = space.sign(
+        &Statement::SpaceOffer(subject.clone()),
+        origin,
+        &challenge,
+        clock.now(),
+    )?;
+    live()?;
+    let reply: Value = link
+        .exchange(
+            Route::OfferRegister,
+            None,
+            &json!({
+                "contract": CONTRACT, "challenge_id": challenge.challenge_id,
+                "offer": offer, "offer_sha256": subject.offer_sha256,
+                "machine_signature": machine_signature, "space_signature": space_signature
+            }),
+        )
+        .await?;
+    ensure(
+        reply
+            == json!({
+                "contract": CONTRACT, "association_id": subject.association_id,
+                "offer_sha256": subject.offer_sha256
+            }),
+        "exchange_correlation",
+    )?;
+    live()
 }
 
 /// Durable state of a device on this instance.
