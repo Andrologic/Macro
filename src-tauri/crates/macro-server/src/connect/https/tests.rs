@@ -693,7 +693,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
             request.validate_exchange(&answer).unwrap();
             writeln!(pipe, "{}", answer.value()).unwrap();
         }
-        assert_eq!(next(), binding.instance_id);
+        assert_eq!(next(), "offline");
     };
     let (result, ()) = tokio::join!(resident, desktop);
     result.unwrap();
@@ -735,6 +735,57 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
         initial.failures.is_empty() && initial.refused.is_empty() && initial.settled.is_empty(),
         "{initial:?}"
     );
+    // With the default provider exercise a full departure without the producer.
+    // The other scenario revokes before the first deadline.
+    let mut due = receipts[0];
+    if expects_default {
+        deadline.store(due, Ordering::Relaxed);
+        let tick = planner.tick().await;
+        assert!(
+            tick.failures.is_empty() && tick.refused.is_empty(),
+            "{tick:?}"
+        );
+        assert!(
+            matches!(tick.settled.as_slice(),
+                [(occurrence, macro_engine::schedule::Outcome::Started { .. })] if occurrence.due_at_ms == due
+            ),
+            "{tick:?}"
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            loop {
+                let again = planner.tick().await;
+                assert!(
+                    again.failures.is_empty()
+                        && again.refused.is_empty()
+                        && again.settled.is_empty(),
+                    "{again:?}"
+                );
+                let ended: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM server_runs WHERE ended_at_ms IS NOT NULL",
+                )
+                .fetch_one(store.pool())
+                .await
+                .unwrap();
+                if ended == 2 {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let succeeded: i64 = sqlx::query_scalar("SELECT count(*) FROM engine_flow030_runs WHERE json_extract(state_json, '$.verdict') = 'succeeded'")
+            .fetch_one(store.pool()).await.unwrap();
+        assert_eq!(succeeded, 2);
+        assert_eq!(provider.requests().len(), 4);
+        due = sqlx::query_scalar("SELECT next_at_ms FROM architect_launch_schedules")
+            .fetch_one(store.pool())
+            .await
+            .unwrap();
+        assert!(due > receipts[0]);
+    }
+    writeln!(pipe, "revoke").unwrap();
+    assert_eq!(next(), binding.instance_id);
     // The device revoked the only mandate while the producer was stopped.
     producer.connect().await.unwrap();
     assert_eq!(producer.sync_revocations().await.unwrap(), 1);
@@ -748,7 +799,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
     assert_eq!(producer.sync_revocations().await.unwrap(), 1);
     writeln!(pipe, "stop").unwrap();
     drop(producer);
-    deadline.store(receipts[0], Ordering::Relaxed);
+    deadline.store(due, Ordering::Relaxed);
     let tick = planner.tick().await;
     assert!(
         tick.failures.is_empty() && tick.settled.is_empty(),
@@ -765,7 +816,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
         .fetch_one(store.pool())
         .await
         .unwrap();
-    assert_eq!(runs, 1);
+    assert_eq!(runs, if expects_default { 2 } else { 1 });
     drop(planner);
     Arc::try_unwrap(store).ok().unwrap().close().await;
     assert!(child.wait().unwrap().success());

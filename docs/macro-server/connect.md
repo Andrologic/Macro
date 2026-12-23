@@ -501,15 +501,21 @@ l’identifiant du travail, le verdict et le texte du rapport synthétique.
 
 Le banc signale ensuite la perte du flux de l’instance au store Operate.
 Le client ne propose plus de lancer ou de programmer le travail, mais il
-peut encore révoquer le mandat auprès du relais. Le relais enregistre la
+peut encore révoquer le mandat auprès du relais. Le producteur s’arrête.
+Avec le modèle explicite, le client révoque le mandat avant le premier départ.
+Avec le modèle par défaut, le banc avance d’abord l’horloge du planificateur
+jusqu’à la première échéance. Le mandat local autorise le départ hors ligne.
+Le banc attend la fin du second rapport et vérifie que les passages successifs
+du planificateur ne créent aucun doublon. Le client révoque alors le mandat.
+
+Dans les deux cas, le relais enregistre la
 révocation, puis le banc perd la réponse. La lecture du reçu depuis la ligne
 hors ligne, puis depuis son propre journal SQLite rouvert, laisse la demande
 en attente. Le relais ne reçoit qu’une révocation. Après reconnexion, une première
 synchronisation applique la révocation en base. La suivante confirme le reçu
-au relais, sans renouvellement. Le banc rouvre le planificateur avant d’avancer
-l’horloge. À la première échéance, le planificateur
-refuse le départ avec `mandate_revoked`. Un second passage ne le retente
-pas. Le lancement manuel reste la seule exécution. Les essais en mémoire couvrent aussi l’expiration
+au relais, sans renouvellement. À la prochaine échéance lue dans SQLite,
+le planificateur refuse le départ avec `mandate_revoked`. Un second passage
+ne le retente pas. Les essais en mémoire couvrent aussi l’expiration
 à la milliseconde prévue, le recul de l’horloge et la révocation.
 Les octets viennent du projet synthétique du test de lancement. Ce trajet
 ne couvre ni la lecture IPC réelle sur le poste, ni un appel à un fournisseur externe.

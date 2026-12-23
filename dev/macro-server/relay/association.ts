@@ -257,6 +257,9 @@ try {
       if (!offline?.offline || !offline.canRevoke || offline.canLaunch || offline.canSchedule) {
         throw new Error('unexpected offline controls');
       }
+      // Leave the planner alone with its local grant before the device revokes.
+      console.log('offline');
+      if (await receive() !== 'revoke') throw new Error('unexpected offline transition');
       await stream.revoke(offline);
       const pending = deployment();
       if (!pending?.canReadRevocationReceipt || pending.canRevoke || pending.mandate !== 'pending'
