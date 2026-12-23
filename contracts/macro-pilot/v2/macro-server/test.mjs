@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { validateMessage as validateV2 } from '../validate.mjs';
-import { OPERATIONS, LIMITS, associationTranscript, canonicalJson } from './rules.mjs';
+import { OPERATIONS, LIMITS, SPACE_RIGHTS_EXTENSION, associationTranscript, canonicalJson } from './rules.mjs';
 import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
-// Horaires, lancements, inventaire et pilotage ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
-const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/'];
+// Horaires, lancements, inventaire, pilotage et droits de l'espace ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
+const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/', 'fixtures/space-rights/'];
 const manifests = roots.map(root => read(`${root}manifest.json`));
 const manifest = { ...manifests[0], exchanges: manifests.flatMap(item => item.exchanges), invalid: Object.assign({}, ...manifests.map(item => item.invalid)) };
 const examples = kind => {
@@ -71,6 +71,20 @@ const hmac = request => createHmac('sha256', manifest.association_secret).update
 assert.equal(hmac(confirm), confirm.body.confirmation_hmac);
 assert.notEqual(hmac({ ...confirm, account_id: 'account-bruno' }), confirm.body.confirmation_hmac);
 assert.notEqual(hmac({ ...confirm, body: { ...confirm.body, device_encryption_public_key: confirm.body.device_encryption_public_key.replace('B', 'C') } }), confirm.body.confirmation_hmac);
+
+// Droits de l'espace : la preuve répond à une demande explicite, pour cet espace et cette génération.
+const [askedRights, provenRights] = ['request', 'response'].map(type => valid[`${type}-mandate-validate-space-rights`]);
+const withRights = (message, part, change) => ({ ...message, [part]: { ...message[part], space_rights: change && { ...message[part].space_rights, ...change } } });
+const without = (message, part) => { const { space_rights: _rights, ...rest } = message[part]; return { ...message, [part]: rest }; };
+for (const [request, response] of [
+  [askedRights, without(provenRights, 'result')], [without(askedRights, 'body'), provenRights],
+  [askedRights, withRights(provenRights, 'result', { space_id: 'space-bruno-01' })],
+  [askedRights, withRights(provenRights, 'result', { rights_generation: 2 })],
+]) assert.equal(contract.validateExchange(request, response).code, 'result_correlation');
+assert.equal(contract.validateExchange(without(askedRights, 'body'), without(provenRights, 'result')).valid, true);
+// L'extension se négocie avec le relais. Desktop ne la reçoit jamais comme une capacité de l'instance.
+const announced = valid['response-capabilities-personal'];
+assert.equal(shape({ ...announced, result: { ...announced.result, capabilities: [...announced.result.capabilities, SPACE_RIGHTS_EXTENSION] } }), false);
 
 // Horaire : le dernier intervalle représentable passe, et chaque paramètre compte dans l'empreinte.
 const daily = valid['request-schedule-create-daily'];

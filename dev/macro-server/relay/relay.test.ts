@@ -481,6 +481,91 @@ test('revocations are ordered, paged and confirmed by the instance', async () =>
   expect((await validate(3, { mandate_id: 'mandate-0001' })).code).toBe('mandate_revoked');
 });
 
+test('the rights of a space are only dated by a relay with this authority, on request', async () => {
+  const mandate = { mandate_id: 'mandate-0001', mandate_revision: 1, deployment_id: 'deployment-01', deployment_revision: 1, plan_sha256: '0'.repeat(64), applied_through_sequence: 0 };
+  const ask = ({ binding }: Associated, change: Wire = {}) => ({ ...mandate, space_rights: { space_id: binding.space_id, rights_generation: 1, ...change } });
+
+  // Off by default: not announced, refused on request, and the mandate alone still works.
+  const plain = await associate();
+  const plainToken = await open(plain);
+  expect((await message(plain, plainToken, 'mandate.validate', ask(plain))).code).toBe('forbidden');
+  expect((await message(plain, plainToken, 'mandate.validate', mandate)).result.space_rights).toBeUndefined();
+
+  await relay.stop();
+  relay = new TestRelay({ now: () => Date.now() + skew, pollMs: 300, spaceRights: true });
+  expect((await send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-space-rights-1'] });
+  const target = await associate();
+  const other = await associate();
+  const { account_id, instance_id, space_id } = target.binding;
+  let token = await open(target);
+  const validate = (body: Wire) => message(target, token, 'mandate.validate', body);
+  const space = {
+    relay_origin: relay.origin, account_id, instance_id, space_id, rights_generation: 1,
+    rights_validated_at_ms: Date.parse(target.receipt.recorded_at),
+  };
+
+  // After 24 hours, neither a session, nor a synchronization, nor a mandate dates the rights.
+  skew = 24 * HOUR;
+  token = await open(target);
+  expect((await message(target, token, 'mandate.sync', { after_sequence: 0 })).result.space_rights).toBeUndefined();
+  expect((await validate(mandate)).result.space_rights).toBeUndefined();
+  expect((await recovery(target, token)).body.association.rights_validated_at).toBe(target.receipt.recorded_at);
+
+  const admit = async (body: Wire) => {
+    const request = connectRequest(target, 'mandate.validate', body);
+    const requestStartedAt = Date.now() + skew;
+    const response = (await send(`${target.path}/messages`, request, token)).body;
+    const now = Date.now() + skew;
+    const admitted = rules.admitSpaceRightsValidation(space, request, response, {
+      relayOrigin: relay.origin, requestStartedAt, now, lastObservedAt: requestStartedAt, appliedThroughSequence: body.applied_through_sequence,
+    });
+    return { admitted, response, requestStartedAt };
+  };
+  expect((await admit(mandate)).admitted.code).toBe('space_rights_missing');
+  const { admitted, response, requestStartedAt } = await admit(ask(target));
+  expect(admitted).toEqual({ valid: true, code: null, rights_validated_at_ms: requestStartedAt });
+  expect(response.result.space_rights).toEqual({
+    account_id, instance_id, space_id, rights_generation: 1, validated_at: response.result.validated_at, applied_through_sequence: 0,
+  });
+
+  // A foreign space is not echoed.
+  expect((await send(`${target.path}/messages`, connectRequest(target, 'mandate.validate', ask(other)), token)).status).toBe(404);
+  expect((await send(`${target.path}/messages`, connectRequest(other, 'mandate.validate', ask(other)), token)).status).toBe(404);
+
+  // Device rights have their own generation. They neither give nor remove this authorization.
+  await publish(target, token, { generation: 2, permissions: ['server.read'] });
+  expect((await validate(ask(target, { rights_generation: 2 }))).code).toBe('stale_rights');
+  await publish(target, token, { generation: 3, state: 'revoked', permissions: [] });
+  relay.closeDevice(target.device.session_id);
+  expect((await validate(ask(target))).type).toBe('response');
+
+  // The applied sequence must be the last one.
+  relay.request(other.device.session_id, connectRequest(other, 'mandate.revoke',
+    { operation_id: id('operation'), mandate_id: 'mandate-0009', mandate_revision: 1, deployment_id: 'deployment-01' }, { rights_generation: 1 }));
+  const otherToken = await open(other);
+  const otherValidate = (applied: number) => message(other, otherToken, 'mandate.validate', { ...ask(other), applied_through_sequence: applied });
+  expect((await otherValidate(0)).code).toBe('revocations_pending');
+  expect((await otherValidate(1)).result.space_rights.applied_through_sequence).toBe(1);
+
+  // A withdrawn account keeps its service session, which renews nothing any more.
+  relay.withdrawAccount(account_id);
+  expect((await admit(ask(target))).admitted.valid).toBe(false);
+  expect((await validate(ask(target))).code).toBe('forbidden');
+  expect((await validate(mandate)).code).toBe('forbidden');
+  expect((await message(target, token, 'mandate.sync', { after_sequence: 0 })).type).toBe('response');
+  expect((await otherValidate(1)).type).toBe('response');
+
+  // A withdrawn account loses its device commands, even one already queued.
+  const queued = relay.submit(other.device.session_id, envelope(other));
+  relay.withdrawAccount(other.binding.account_id);
+  expect((await poll(other, otherToken)).status).toBe(204);
+  expect(await queued).toEqual({ outcome: 'refused', code: 'forbidden', source: 'relay' });
+  expect(refusal(() => void relay.submit(other.device.session_id, envelope(other)))).toBe('unauthorized');
+  // A revoked instance has no session left to ask with.
+  relay.revokeInstance(instance_id);
+  expect((await send(`${target.path}/messages`, connectRequest(target, 'mandate.validate', ask(target)), token)).status).toBe(401);
+});
+
 test('an instance only sends its own messages', async () => {
   const alice = await associate();
   const bruno = await associate();

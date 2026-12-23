@@ -71,6 +71,13 @@ await relay.stop();
 Les options `now`, `pollMs` et `syncPage` servent à tester les expirations, l'attente
 et la pagination.
 
+`new TestRelay({ spaceRights: true })` donne au relais l'autorité de dater les
+[droits de l'espace](../../../contracts/macro-pilot/v2/macro-server/contract.md#droits-de-lespace).
+Il annonce alors `extensions: ["macro-server-space-rights-1"]` et joint la preuve
+aux `mandate.validate` qui la demandent. Sans cette option, il n'annonce rien et
+répond `forbidden` à une telle demande. `association.ts` et `recovery.ts` ne
+l'activent pas.
+
 ### Routes HTTPS de l'instance
 
 Les onze routes de `connect.md` sont servies sous `/pilot/v2/macro-server`.
@@ -90,6 +97,7 @@ exposent en HTTPS le résultat de certaines décisions à la machine concernée.
 | `request(session, demande)` | `association.read`, `mandate.revoke` et lecture du reçu de cette révocation. |
 | `submit(session, enveloppe)` | Déposer une enveloppe scellée et attendre son unique résultat. |
 | `revokeInstance(instance)` | Révoquer une instance définitivement. |
+| `withdrawAccount(compte)` | Retirer un compte définitivement. Ses appareils perdent l'accès. Ses sessions de service restent ouvertes, mais `mandate.validate` répond `forbidden`. |
 
 ## Choix propres à ce relais
 
@@ -111,6 +119,10 @@ exposent en HTTPS le résultat de certaines décisions à la machine concernée.
 - **HPKE.** Les tests Bun seuls utilisent des octets aléatoires. Le test croisé emploie AWS-LC aux deux extrémités.
 - **Mandats.** Le relais ne connaît pas les mandats créés dans une publication scellée.
   `mandate.validate` accepte donc tout mandat non révoqué de l'instance.
+- **Droits de l'espace.** La génération est celle de l'association et ne change
+  jamais. `/recovery` garde la date du reçu, même après une preuve plus récente.
+  Le retrait d'un compte n'est pas notifié à l'instance : elle l'apprend par le
+  refus du renouvellement. L'extension n'est pas encore testée avec Rust.
 - **Reçu de révocation.** Il ne devient `applied` qu'avec le `applied_through_sequence`
   d’un `mandate.validate` ou de la synchronisation suivante. Lire une page
   sans confirmer son application laisse son reçu en attente.

@@ -20,6 +20,7 @@ Le comportement attendu vient du [cahier des charges](../../../../docs/macro-ser
 | `fixtures/launch` | Même organisation, pour le [lancement manuel](#lancement-manuel) et `run.launch`. |
 | `fixtures/inventory` | Même organisation, pour l’[inventaire](#inventaire) et `inventory.read`. |
 | `fixtures/control` | Même organisation, pour l’[arrêt et les réponses](#arrêt-et-réponses). |
+| `fixtures/space-rights` | Même organisation, pour la preuve des [droits de l’espace](#droits-de-lespace). |
 
 ```sh
 bun contracts/macro-pilot/v2/macro-server/test.mjs
@@ -429,6 +430,118 @@ déjà inscrite en base. Une lecture sans ce champ ne confirme rien. Ainsi,
 la synchronisation suivante confirme aussi la révocation du dernier mandat
 sans demander son renouvellement. Tant que la confirmation manque,
 Desktop l’affiche comme une révocation en attente. C4 fixe le rythme de lecture.
+
+### Droits de l’espace
+
+L’instance ne lance un départ que si le mandat **et** les droits de son espace
+ont chacun été validés depuis moins de 24 heures. `mandate.validate` seul ne
+date que le mandat. L’extension facultative `macro-server-space-rights-1` y joint
+une preuve distincte pour l’espace. Elle est inactive par défaut.
+
+| Autorisation | Génération | Change avec |
+| --- | --- | --- |
+| Droits d’un appareil | `rights.generation` | `rights.set`, puis `rights.publish` |
+| Droits de l’espace, donc de l’instance | `rights_generation` de l’association | Une nouvelle association |
+
+Ces deux générations sont indépendantes, même si elles valent toutes deux 1 au
+départ. Aucune ne remplace l’autre.
+
+**Négociation.** Le relais ajoute `extensions: ["macro-server-space-rights-1"]`
+à sa réponse `GET /`. Sans cette annonce, l’instance n’envoie pas le champ et
+rien ne change. Un relais antérieur refuse tout le message s’il le reçoit. Un relais
+à jour mais sans autorité répond `forbidden`. L’extension n’est pas une capacité
+de l’instance et ne figure jamais dans `capabilities.read`.
+
+**Demande.** `body.space_rights` contient `space_id` et `rights_generation`,
+relus dans la base de l’instance.
+
+**Preuve.** `result.space_rights` contient exactement :
+
+| Champ | Règle |
+| --- | --- |
+| `account_id`, `instance_id` | Ceux du message, sinon `result_scope` |
+| `space_id`, `rights_generation` | Ceux de la demande |
+| `validated_at` | Date du contrôle, égale à celle du mandat |
+| `applied_through_sequence` | Celle du mandat, donc la dernière révocation connue de Connect |
+
+La preuve est présente si, et seulement si, elle est demandée. Connect ne la
+signe pas : elle ne vaut que pour l’instance qui l’a reçue en TLS du relais
+configuré. Une copie ne prouve rien.
+
+**Côté Connect.** Après `inspectMandateValidation`, `inspectSpaceRightsValidation`
+exige sur le même état un relais ayant autorité sur ces droits, un compte et une
+instance encore actifs, l’espace associé, la génération courante et la dernière
+séquence. Une session de service ouverte ne suffit pas. Tout refus vaut pour la
+demande entière : ni le mandat ni les droits ne sont prolongés.
+
+| Cause | Code |
+| --- | --- |
+| Relais sans autorité, compte retiré ou instance révoquée | `forbidden` |
+| Autre compte, instance ou espace | `not_found` |
+| Génération différente | `stale_rights` |
+| Révocation connue et non appliquée | `revocations_pending` |
+
+**Côté instance.** `admitSpaceRightsValidation` compare la preuve à l’espace relu
+en base et rend `rights_validated_at_ms`, soit la plus ancienne des deux dates :
+`validated_at` ou l’envoi de la demande. Une réponse lente ou un relais en avance
+ne donne donc aucun délai. Elle refuse une date antérieure à celle enregistrée.
+Une session, `mandate.sync`, `rights.publish` ou un mandat renouvelé sans preuve
+ne modifient jamais cette date.
+
+#### Interface Rust attendue
+
+**Rien n’est encore raccordé.** Rust accepte la forme, car il compile ce schéma, mais
+n’envoie pas la demande et ignore la preuve. L’intégration doit prévoir :
+
+```rust
+/// `server_space`, relu dans la transaction d’écriture.
+pub struct SpaceRights {
+    pub relay_origin: String,
+    pub account_id: String,
+    pub instance_id: String,
+    pub space_id: String,
+    pub rights_generation: i64,
+    pub rights_validated_at_ms: i64,
+}
+
+pub struct SpaceRightsContext<'a> {
+    /// Origine de la connexion TLS, jamais lue dans un message.
+    pub relay_origin: &'a str,
+    pub started: i64,
+    pub now: i64,
+    /// `server_space.clock_floor_ms`.
+    pub last_observed: i64,
+    pub applied_through: i64,
+}
+
+/// Rend la valeur à écrire dans `rights_validated_at_ms`.
+pub fn admit_space_rights(
+    space: &SpaceRights,
+    request: &Message,
+    response: &Message,
+    context: &SpaceRightsContext<'_>,
+) -> Check<i64>;
+```
+
+1. **Négociation.** `transport::Support` lit `extensions`, avec une liste vide par
+   défaut. Garder le résultat avec la session et le relire à chaque reconnexion.
+2. **Messages.** `matches_result` compare aujourd’hui chaque champ de `body` à
+   l’identique. Traiter `space_rights` à part, comme `validateExchange`, et
+   ajouter les contrôles `result_scope` et `space_rights_mismatch`.
+3. **Renouvellement.** `Producer::renew_mandate` joint la demande si l’extension est
+   annoncée, après `sync_revocations`. Il appelle `admit_validation`, puis
+   `admit_space_rights`.
+4. **Écriture.** Étendre `renew_mandate` du stockage pour écrire le mandat et
+   `rights_validated_at_ms` dans la même transaction `BEGIN IMMEDIATE`. Exiger
+   `hold = 'none'`, l’origine, le compte, l’instance, l’espace, la génération et
+   l’ancienne date inchangés, ainsi que la même séquence. Si un contrôle échoue,
+   ne rien écrire. Ne modifier ni `rights_generation` ni `server_devices`.
+5. **Départ.** Garder `check_rights` et le contrôle du mandat. Aucun ne remplace l’autre.
+6. **Tests.** Ajouter `space-rights/` à `ROOTS` et les deux fonctions au rejeu
+   des scénarios.
+
+**Limite.** La preuve accompagne un mandat. Un espace sans mandat à renouveler
+pendant 24 heures ne peut pas dater ses droits de cette façon. Ce cas reste à définir.
 
 ## Inventaire
 

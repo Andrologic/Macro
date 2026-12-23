@@ -44,6 +44,9 @@ export const OPERATIONS = Object.freeze({
   'operation.read': policy('instance', null, 'macro-server-receipts-1'),
 });
 
+/** Annoncée par le relais à la négociation, jamais par `capabilities.read`. Absente par défaut. */
+export const SPACE_RIGHTS_EXTENSION = 'macro-server-space-rights-1';
+
 /** La lecture d'un reçu suit le plan et le droit de l'opération d'origine. */
 export function operationPolicy(request) {
   const own = OPERATIONS[request.operation];
@@ -293,7 +296,12 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       case 'mandate.sync': return checkSync(result);
       case 'mandate.validate': {
         const lifetime = ms(result.expires_at) - ms(result.validated_at);
-        return lifetime > 0 && lifetime <= LIMITS.mandateMs ? null : 'mandate_lifetime';
+        if (!(lifetime > 0 && lifetime <= LIMITS.mandateMs)) return 'mandate_lifetime';
+        const proof = result.space_rights;
+        if (proof === undefined) return null;
+        if (!same(proof, { account_id: accountId, instance_id: instanceId }, ['account_id', 'instance_id'])) return 'result_scope';
+        // Un seul contrôle de Connect donne les deux dates.
+        return same(proof, result, ['validated_at', 'applied_through_sequence']) ? null : 'space_rights_mismatch';
       }
       default: return null;
     }
@@ -354,7 +362,12 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       'inventory.read': () => result.rights.generation === request.rights_generation,
       'mandate.read': () => result.mandate.deployment_id === body.deployment_id,
       'mandate.sync': () => result.after_sequence === body.after_sequence,
-      'mandate.validate': () => same(result, body, Object.keys(body)),
+      'mandate.validate': () => {
+        const { space_rights: asked, ...mandate } = body;
+        const proof = result.space_rights;
+        if (!same(result, mandate, Object.keys(mandate)) || (asked === undefined) !== (proof === undefined)) return false;
+        return asked === undefined || same(proof, asked, ['space_id', 'rights_generation']);
+      },
     }[request.operation];
     return !matches || matches() ? ok() : mismatch;
   }
@@ -585,6 +598,32 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     return ok({ mandate: { ...mandate, validated_at: result.validated_at, expires_at: new Date(deadline).toISOString(), applied_through_sequence: appliedThroughSequence } });
   }
 
+  /** Côté Connect, après `inspectMandateValidation` et sur le même état. `rightsGeneration` est celle de l'association,
+   * jamais celle d'un appareil. `authority` : ce relais décide lui-même des droits de ce compte et de cette instance. */
+  function inspectSpaceRightsValidation(request, { authority, accountActive, instanceActive, binding, rightsGeneration, revocationSequence }) {
+    if (!validateMessage(request).valid || request.operation !== 'mandate.validate' || !request.body.space_rights) return fail('validation_failed');
+    const { space_rights: asked, applied_through_sequence: applied } = request.body;
+    if (!same(binding, request, ['account_id', 'instance_id']) || binding.space_id !== asked.space_id) return fail('not_found');
+    if (authority !== true || accountActive !== true || instanceActive !== true) return fail('forbidden');
+    if (asked.rights_generation !== rightsGeneration) return fail('stale_rights');
+    return applied === revocationSequence ? ok() : fail('revocations_pending');
+  }
+
+  /** Côté instance, dans la transaction qui renouvelle le mandat. `space` est relu en base. `relayOrigin` est l'origine
+   * de la connexion TLS qui a donné la réponse. Rend la date à enregistrer, jamais postérieure à l'envoi. */
+  function admitSpaceRightsValidation(space, request, response, { relayOrigin, requestStartedAt, now, lastObservedAt, appliedThroughSequence }) {
+    if (!validateExchange(request, response).valid || response.type !== 'response' || request.operation !== 'mandate.validate') return fail('validation_failed');
+    const proof = response.result.space_rights;
+    if (!proof) return fail('space_rights_missing');
+    if (relayOrigin !== space.relay_origin) return fail('relay_untrusted');
+    if (!same(proof, space, ['account_id', 'instance_id', 'space_id'])) return fail('space_rights_scope');
+    if (proof.rights_generation !== space.rights_generation) return fail('stale_rights');
+    if (proof.applied_through_sequence !== appliedThroughSequence) return fail('revocations_pending');
+    const validatedAt = Math.min(ms(proof.validated_at), requestStartedAt);
+    if (!(now >= requestStartedAt && now >= lastObservedAt && now < validatedAt + LIMITS.mandateMs)) return fail('clock_untrusted');
+    return validatedAt >= space.rights_validated_at_ms ? ok({ rights_validated_at_ms: validatedAt }) : fail('stale_revision');
+  }
+
   /** Après déchiffrement HPKE. `keys` contient les clés confirmées, pas celles annoncées par le relais. */
   function validateOpened(envelope, message, { actor, binding, deviceEncryptionPublicKey, now }) {
     if (!validateMessage(envelope).valid || envelope.type !== 'sealed' || !validateMessage(message).valid) return fail('validation_failed');
@@ -604,7 +643,8 @@ export function createMacroServerContract({ shape, sha256Hex }) {
 
   return {
     validateMessage, validateExchange, validateAssociation, validateBindings, authorizeRequest, inspectRetry, inspectChunk,
-    inspectConfirmation, inspectSchedule, inspectLaunch, inspectStop, inspectAnswer, inspectRelaunch, evaluateDeparture, inspectMandateValidation, admitMandateValidation, validateOpened,
+    inspectConfirmation, inspectSchedule, inspectLaunch, inspectStop, inspectAnswer, inspectRelaunch, evaluateDeparture, inspectMandateValidation, admitMandateValidation,
+    inspectSpaceRightsValidation, admitSpaceRightsValidation, validateOpened,
     offerDigest, planDigest, configurationDigest, parametersDigest,
   };
 }

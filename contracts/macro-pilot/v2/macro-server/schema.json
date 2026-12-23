@@ -1699,6 +1699,56 @@
         }
       }
     },
+    "spaceRightsRequest": {
+      "type": "object",
+      "description": "Demande facultative. Autorisation de l’espace dans l’association, jamais les droits d’un appareil.",
+      "additionalProperties": false,
+      "required": [
+        "space_id",
+        "rights_generation"
+      ],
+      "properties": {
+        "space_id": {
+          "$ref": "#/$defs/id"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
+    "spaceRightsProof": {
+      "type": "object",
+      "description": "Preuve datée que Connect a vérifié le compte et l’instance. Présente seulement si elle est demandée.",
+      "additionalProperties": false,
+      "required": [
+        "account_id",
+        "instance_id",
+        "space_id",
+        "rights_generation",
+        "validated_at",
+        "applied_through_sequence"
+      ],
+      "properties": {
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "space_id": {
+          "$ref": "#/$defs/id"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "validated_at": {
+          "$ref": "#/$defs/time"
+        },
+        "applied_through_sequence": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
     "errorCode": {
       "enum": [
         "unsupported_version",
@@ -4242,6 +4292,9 @@
             },
             "applied_through_sequence": {
               "$ref": "#/$defs/count"
+            },
+            "space_rights": {
+              "$ref": "#/$defs/spaceRightsRequest"
             }
           }
         }
@@ -4315,6 +4368,9 @@
             },
             "expires_at": {
               "$ref": "#/$defs/time"
+            },
+            "space_rights": {
+              "$ref": "#/$defs/spaceRightsProof"
             }
           }
         }

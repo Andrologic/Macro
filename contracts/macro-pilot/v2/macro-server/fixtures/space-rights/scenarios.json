@@ -1,0 +1,1730 @@
+[
+  {
+    "name": "Connect atteste les droits de l’espace",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "authority": true,
+        "accountActive": true,
+        "instanceActive": true,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 1,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "aucune preuve sans demande explicite",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "authority": true,
+        "accountActive": true,
+        "instanceActive": true,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 1,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "validation_failed"
+    }
+  },
+  {
+    "name": "un relais sans autorité n’atteste rien",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "authority": false,
+        "accountActive": true,
+        "instanceActive": true,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 1,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "un compte retiré n’est pas attesté",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "authority": true,
+        "accountActive": false,
+        "instanceActive": true,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 1,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "une instance révoquée n’est pas attestée",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "authority": true,
+        "accountActive": true,
+        "instanceActive": false,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 1,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "un autre compte n’est pas attesté",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-bruno",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "authority": true,
+        "accountActive": true,
+        "instanceActive": true,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 1,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "une autre instance n’est pas attestée",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-bruno-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "authority": true,
+        "accountActive": true,
+        "instanceActive": true,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 1,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "un autre espace n’est pas attesté",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-bruno-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "authority": true,
+        "accountActive": true,
+        "instanceActive": true,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 1,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "une génération remplacée n’est pas attestée",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "authority": true,
+        "accountActive": true,
+        "instanceActive": true,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 2,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_rights"
+    }
+  },
+  {
+    "name": "une révocation non appliquée bloque la preuve",
+    "check": "inspectSpaceRightsValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "authority": true,
+        "accountActive": true,
+        "instanceActive": true,
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rightsGeneration": 1,
+        "revocationSequence": 1
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "revocations_pending"
+    }
+  },
+  {
+    "name": "preuve des droits admise",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "rights_validated_at_ms": 1768071600000
+    }
+  },
+  {
+    "name": "droits expirés rétablis par une preuve récente",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1767898800000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "rights_validated_at_ms": 1768071600000
+    }
+  },
+  {
+    "name": "une horloge de relais en avance ne donne aucun délai",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071595000,
+        "now": 1768071596000,
+        "lastObservedAt": 1768071595000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "rights_validated_at_ms": 1768071595000
+    }
+  },
+  {
+    "name": "un mandat renouvelé seul ne prolonge pas les droits",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z"
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "space_rights_missing"
+    }
+  },
+  {
+    "name": "une preuve demandée puis absente est refusée",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z"
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "validation_failed"
+    }
+  },
+  {
+    "name": "une preuve non demandée est refusée",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "validation_failed"
+    }
+  },
+  {
+    "name": "un refus ne prolonge pas les droits",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "error",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "code": "forbidden",
+        "retryable": false
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "validation_failed"
+    }
+  },
+  {
+    "name": "preuve d’un autre relais refusée",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://other.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "relay_untrusted"
+    }
+  },
+  {
+    "name": "preuve sans rapport avec account_id de l’espace",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-bruno",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "space_rights_scope"
+    }
+  },
+  {
+    "name": "preuve sans rapport avec instance_id de l’espace",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-bruno-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "space_rights_scope"
+    }
+  },
+  {
+    "name": "preuve sans rapport avec space_id de l’espace",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-bruno-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "space_rights_scope"
+    }
+  },
+  {
+    "name": "preuve d’une génération remplacée",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 2,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_rights"
+    }
+  },
+  {
+    "name": "révocation appliquée pendant la preuve",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 1
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "revocations_pending"
+    }
+  },
+  {
+    "name": "preuve antérieure aux droits enregistrés",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768071600001
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600002,
+        "now": 1768071600003,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "horloge reculée pendant la preuve",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071599999,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "clock_untrusted"
+    }
+  },
+  {
+    "name": "horloge antérieure au plancher de l’espace",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "lastObservedAt": 1768071601001,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "clock_untrusted"
+    }
+  },
+  {
+    "name": "preuve reçue juste avant 24 heures",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768157999999,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "rights_validated_at_ms": 1768071600000
+    }
+  },
+  {
+    "name": "preuve reçue à 24 heures",
+    "check": "admitSpaceRightsValidation",
+    "args": [
+      {
+        "relay_origin": "https://connect.example",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "rights_generation": 1,
+        "rights_validated_at_ms": 1768028400000
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "space_rights": {
+            "space_id": "space-alice-01",
+            "rights_generation": 1
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-space-rights-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z",
+          "space_rights": {
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "rights_generation": 1,
+            "validated_at": "2026-01-10T19:00:00Z",
+            "applied_through_sequence": 0
+          }
+        }
+      },
+      {
+        "relayOrigin": "https://connect.example",
+        "requestStartedAt": 1768071600000,
+        "now": 1768158000000,
+        "lastObservedAt": 1768071600000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "clock_untrusted"
+    }
+  }
+]

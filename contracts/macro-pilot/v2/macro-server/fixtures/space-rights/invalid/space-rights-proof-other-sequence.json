@@ -1,0 +1,26 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-space-rights-01",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "mandate.validate",
+  "result": {
+    "mandate_id": "mandate-0001",
+    "mandate_revision": 1,
+    "deployment_id": "deployment-01",
+    "deployment_revision": 1,
+    "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+    "applied_through_sequence": 0,
+    "validated_at": "2026-01-10T19:00:00Z",
+    "expires_at": "2026-01-11T19:00:00Z",
+    "space_rights": {
+      "account_id": "account-alice",
+      "instance_id": "instance-alice-01",
+      "space_id": "space-alice-01",
+      "rights_generation": 1,
+      "validated_at": "2026-01-10T19:00:00Z",
+      "applied_through_sequence": 1
+    }
+  }
+}

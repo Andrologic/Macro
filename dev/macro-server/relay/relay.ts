@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import schema from '../../../contracts/macro-pilot/v2/macro-server/schema.json';
-import { canonicalJson, CONTRACT, LIMITS, OPERATIONS, type SessionActor, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { canonicalJson, CONTRACT, LIMITS, OPERATIONS, SPACE_RIGHTS_EXTENSION, type SessionActor, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { parseStoredJsonStrict } from '../../../contracts/macro-pilot/v2/strict-json.mjs';
 
@@ -135,7 +135,11 @@ export function ephemeralCertificate() {
   return { key: block('PRIVATE KEY'), cert: block('CERTIFICATE') };
 }
 
-export interface RelayOptions { now?: () => number; pollMs?: number; syncPage?: number }
+export interface RelayOptions {
+  now?: () => number; pollMs?: number; syncPage?: number;
+  /** Authority to date the rights of a space. Off by default, and then never announced. */
+  spaceRights?: boolean;
+}
 
 export class TestRelay {
   /** Certificate that a client must trust, and nothing else. */
@@ -145,6 +149,7 @@ export class TestRelay {
   private readonly now: () => number;
   private readonly pollMs: number;
   private readonly syncPage: number;
+  private readonly spaceRights: boolean;
   private readonly challenges = new Map<string, { purpose: string; challenge: Wire }>();
   private readonly offers = new Map<string, Offer>();
   private readonly instances = new Map<string, Instance>();
@@ -153,11 +158,14 @@ export class TestRelay {
   private readonly machines = new Map<string, Machine>();
   private readonly invitations = new Map<string, Invitation>();
   private readonly devices = new Map<string, Device>();
+  /** Never emptied: a withdrawn account stays withdrawn. */
+  private readonly withdrawn = new Set<string>();
 
-  constructor({ now = Date.now, pollMs = POLL_MS, syncPage = 128 }: RelayOptions = {}) {
+  constructor({ now = Date.now, pollMs = POLL_MS, syncPage = 128, spaceRights = false }: RelayOptions = {}) {
     this.now = now;
     this.pollMs = pollMs;
     this.syncPage = syncPage;
+    this.spaceRights = spaceRights;
     const { key, cert } = ephemeralCertificate();
     this.certificate = cert;
     this.server = Bun.serve({
@@ -186,7 +194,7 @@ export class TestRelay {
       const path = pathname.slice(PREFIX.length);
       if (path === '') {
         ensure(request.method === 'GET', 'not_found');
-        return Response.json({ contracts: [CONTRACT] });
+        return Response.json({ contracts: [CONTRACT], ...(this.spaceRights && { extensions: [SPACE_RIGHTS_EXTENSION] }) });
       }
       ensure(request.method === 'POST', 'not_found');
       const reply = (await this.route(path, request)) ?? null;
@@ -468,11 +476,21 @@ export class TestRelay {
     ensure(request.operation === 'mandate.validate', 'forbidden');
     const now = this.now();
     if (body.applied_through_sequence <= sequence) this.confirmRevocations(instance, body.applied_through_sequence, now);
+    const { account_id, instance_id } = instance.binding;
+    const accountActive = !this.withdrawn.has(account_id);
     check(rules.inspectMandateValidation(request, {
-      authorized: true, revocationSequence: sequence,
+      authorized: accountActive, revocationSequence: sequence,
       revoked: instance.revocations.some(item => item.mandate_id === body.mandate_id),
     }));
-    return { ...body, validated_at: iso(now), expires_at: iso(now + LIMITS.mandateMs) };
+    const { space_rights: asked, ...mandate } = body;
+    const result = { ...mandate, validated_at: iso(now), expires_at: iso(now + LIMITS.mandateMs) };
+    if (!asked) return result;
+    // The generation is the one of the association. Device rights have their own.
+    check(rules.inspectSpaceRightsValidation(request, {
+      authority: this.spaceRights, accountActive, instanceActive: this.instances.get(instance_id) === instance,
+      binding: instance.binding, rightsGeneration: instance.association.rights_generation, revocationSequence: sequence,
+    }));
+    return { ...result, space_rights: { account_id, instance_id, ...asked, validated_at: result.validated_at, applied_through_sequence: sequence } };
   }
 
   /** Only `applied_through_sequence` confirms the effect of a revocation. */
@@ -526,7 +544,7 @@ export class TestRelay {
   private permits(instance: Instance, device: Device, operation: string) {
     const rights = instance.rights.get(deviceKey(device));
     const { permission } = OPERATIONS[operation];
-    return this.devices.has(device.session_id) && device.account_id === instance.binding.account_id
+    return this.devices.has(device.session_id) && !this.withdrawn.has(device.account_id) && device.account_id === instance.binding.account_id
       && rights?.state === 'granted' && (permission === null || rights.permissions.includes(permission));
   }
 
@@ -578,7 +596,7 @@ export class TestRelay {
 
   private device(sessionId: string): Device {
     const device = this.devices.get(sessionId);
-    ensure(device, 'unauthorized');
+    ensure(device && !this.withdrawn.has(device.account_id), 'unauthorized');
     return device;
   }
 
@@ -817,6 +835,12 @@ export class TestRelay {
     ensure(this.machines.get(invitation.machineId)!.guests, 'forbidden');
     ensure(this.now() < invitation.expires, 'association_expired');
     invitation.acceptedAt = iso(this.now());
+  }
+
+  /** Withdraw an account for good. The service sessions of its instances stay open,
+   * but they no longer renew anything. */
+  withdrawAccount(accountId: string) {
+    this.withdrawn.add(accountId);
   }
 
   /** Revoke an instance for good. Its identifier is random and never reused.
