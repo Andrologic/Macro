@@ -8,6 +8,7 @@ import { ServerAssociation } from '../../../src/services/macroPilot/serverAssoci
 import { ArchitectPublication } from '../../../src/services/architectPublication';
 import { withPublicationTransfer } from '../../../src/services/architectPublicationTransfer';
 import { localRevocation, operateMandates } from '../../../src/services/operateMandates';
+import { operateSchedules } from '../../../src/services/operateSchedules';
 import { TestRelay } from './relay';
 
 const lines = createInterface({ input: process.stdin });
@@ -108,6 +109,29 @@ try {
   }, binding, () => true, revocations, () => {});
   const item = await operate.read({ ...publicationResult.deployment, label: version.blueprintId,
     schedule: undefined, mandate_id: publicationResult.mandate.mandate_id, plan_sha256: prepared.review.plan_sha256 });
+  if (capabilities.result.capabilities.includes('macro-server-schedules-1')) {
+    let submissions = 0;
+    let lookups = 0;
+    const schedules = operateSchedules({
+      contract: macroServerContract, permissions: rights.permissions,
+      capabilities: capabilities.result.capabilities, usage: capabilities.result.usage, isCurrent: () => true,
+      async sealed(message) {
+        const response = await sealed(message);
+        if (message.operation === 'schedule.create') {
+          submissions++;
+          throw new Error('simulated lost schedule reply');
+        }
+        if (message.operation === 'operation.read') lookups++;
+        return response;
+      },
+    }, binding, () => true, new Map(), () => {});
+    // Noon UTC avoids the repeated hour in Paris. The local timing tests cover DST.
+    const firstAtMs = Math.floor(Date.now() / 86_400_000) * 86_400_000 + 36 * 3_600_000;
+    const timeZone = 'Europe/Paris';
+    const result = await schedules.createDaily(item, { firstAtMs, timeZone });
+    if (submissions !== 1 || lookups !== 1 || !result?.scheduleId
+      || result.nextAtMs !== firstAtMs || result.timeZone !== timeZone) throw new Error('schedule receipt mismatch');
+  }
   const status = () => localRevocation(revocations, binding, item);
   if (item.mandateRead.departures !== 'allowed' || !await operate.revoke(item) || status() !== 'pending') {
     throw new Error('missing pending revocation');

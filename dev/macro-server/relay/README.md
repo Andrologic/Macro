@@ -25,6 +25,14 @@ démarre `association.ts` comme processus enfant. Il vérifie l’offre, la sess
 HTTPS et les lectures scellées des droits et des capacités jusqu’à l’état en
 ligne de `ServerAssociation`. Il vérifie ensuite la publication d’une archive
 et la récupération du reçu après perte de la réponse de confirmation.
+Operate lit le mandat, demande sa révocation et récupère le reçu auprès du
+relais après une nouvelle perte de réponse. Le reçu reste en attente jusqu’à
+la confirmation de l’instance.
+
+Quand le serveur annonce `macro-server-schedules-1`, le client demande aussi
+un horaire quotidien avant de révoquer le mandat. Il perd la réponse puis
+relit le reçu une seule fois. Une exécution avec un serveur qui n’annonce pas
+cette capacité ne valide pas la création de l’horaire.
 
 ## Utilisation
 
