@@ -1,6 +1,8 @@
 import { afterEach, expect, it } from "bun:test";
 import { macroServerContract } from "../../../contracts/macro-pilot/v2/macro-server/validate.mjs";
 import type { Wire } from "../../../contracts/macro-pilot/v2/macro-server/rules.mjs";
+import { initializeI18n } from "../../i18n";
+import invited from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-invited.json";
 import available from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-personal.json";
 import absent from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-without-publication.json";
 import prepare from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-publication-prepare-ready.json";
@@ -259,4 +261,34 @@ it("ignores an earlier attempt's late refusal after an explicit resend", async (
   deliver(refused);
   expect(await late).toEqual({ kind: "unknown" });
   expect(service.pendingVersion(key)).toBe(key.number);
+});
+
+it("offers the guest's own MCP authorization for a missing connection without publishing a credential", async () => {
+  const missing = { ...blocked, result: { ...blocked.result, blockers: [{
+    component: "agents/catalogue", capability: "remote_mcp", connection_id: "catalogue", code: "connection_missing",
+  }] } };
+  const { transport, calls } = bind(missing);
+  const { relayOrigin, account_id, session_id, device_id, instance_id, space_id, rights_generation } = transport;
+  transport.permissions = [...transport.permissions, "connections.manage"];
+  await initializeI18n();
+  transport.capabilities = invited;
+  let authorized = false;
+  transport.access = {
+    scope: { relayOrigin, account_id, session_id, device_id, instance_id, space_id, rights_generation },
+    isCurrent: () => true,
+    mcp: {
+      list: async () => [{ connection_id: "catalogue", destination: "https://catalogue.example/mcp",
+        permissions: ["catalogue.read"], binding_sha256: "a".repeat(64), generation: authorized ? 1 : 0,
+        state: authorized ? "active" : "reauth_required", pending: false, authentication: "authorization" }],
+      connect: async (row, secret) => { expect(row.generation).toBe(0); expect(secret).toBeUndefined(); transport.capabilities = structuredClone(invited); authorized = true; },
+      revoke: async () => {},
+    },
+  };
+  await requestPlan();
+  await click(byText("button", "HTTP MCP connections · Refresh"));
+  await click(byText("button", "Connect"));
+  expect(document.body.textContent).toContain("Access active");
+  expect(byText("button", "Prepare plan")).toBeDefined();
+  expect(byText("button", "Confirm deployment")).toBeUndefined();
+  expect(calls).toEqual([prepare]);
 });

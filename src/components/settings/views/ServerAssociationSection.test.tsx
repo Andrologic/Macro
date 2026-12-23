@@ -4,7 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import fr from '../../../i18n/locales/fr.json';
-import { ServerAssociation } from '../../../services/macroPilot/serverAssociation';
+import type { GuestAccess, McpConnection, ServerAccessPort } from '../../../services/macroPilot/serverAccess';
+import { byText, click, createHost, fillField } from '../../architect/architectLibrary.testSupport';
+import { ServerAssociation, type ServerAssociationPort } from '../../../services/macroPilot/serverAssociation';
 import { ServerAssociationSection } from './ServerAssociationSection';
 import { macroServerContract } from '../../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import type { Wire } from '../../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
@@ -14,6 +16,7 @@ import applied from '../../../../contracts/macro-pilot/v2/macro-server/fixtures/
 import expired from '../../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/error-association-expired.json';
 import rights from '../../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-rights-read.json';
 import capabilities from '../../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-personal.json';
+import invited from '../../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-invited.json';
 
 function setup(...responses: (Wire | null)[]) {
   let now = Date.parse('2026-01-10T07:01:00Z');
@@ -25,8 +28,9 @@ function setup(...responses: (Wire | null)[]) {
     if (!next) throw new Error('disconnected');
     return { ...next, request_id: request.request_id };
   });
-  const service = new ServerAssociation({ scope, link, contract: macroServerContract, prepareConfirmation, exchange }, () => now);
-  return { service, scope, link, exchange, prepareConfirmation, expire: () => { now = Date.parse(offer.result.offer.expires_at); } };
+  const port: ServerAssociationPort = { scope, link, contract: macroServerContract, prepareConfirmation, exchange };
+  const service = new ServerAssociation(port, () => now);
+  return { service, port, scope, link, exchange, prepareConfirmation, expire: () => { now = Date.parse(offer.result.offer.expires_at); } };
 }
 
 describe('Macro Server association', () => {
@@ -127,4 +131,176 @@ describe('Macro Server association', () => {
     await service.open();
     expect(service.snapshot().phase).toBe('invalid');
   });
+});
+
+async function accessView(access: Partial<ServerAccessPort>, admin = false, report = capabilities) {
+  const grant = structuredClone(rights);
+  if (admin) grant.result.permissions.push('invitations.manage');
+  const { port, service, scope, expire } = setup(offer, applied, grant, report);
+  port.access = {
+    scope: { ...scope, instance_id: rights.instance_id, space_id: offer.result.offer.space.space_id, rights_generation: 1 },
+    isCurrent: () => true, ...access,
+  };
+  await service.open();
+  await service.confirm();
+  const view = createHost();
+  const i18n = createInstance();
+  await i18n.init({ lng: 'fr', resources: { fr: { translation: fr } } });
+  await view.render(<I18nextProvider i18n={i18n}><ServerAssociationSection service={service} /></I18nextProvider>);
+  return { ...view, service, expire };
+}
+
+const connection: McpConnection = {
+  connection_id: 'catalogue', binding_sha256: 'c'.repeat(64), destination: 'https://catalogue.example/mcp',
+  permissions: ['catalogue.read'], generation: 3, state: 'active', pending: false, authentication: 'secret', secret_names: ['API_KEY', 'TENANT'],
+};
+
+it('submits the secret only to the scoped vault, clears it on failure and never replays it on refresh', async () => {
+  const connect = mock(async () => { throw new Error('private-test-value'); });
+  const revoke = mock(async () => {});
+  const mcp = { list: async () => [connection], connect, revoke };
+  const view = await accessView({ mcp });
+  const refresh = () => click(byText('button', 'Connexions MCP HTTP · Actualiser'));
+  try {
+    await refresh();
+    expect(view.host.textContent).toContain(connection.destination);
+    expect(view.host.textContent).toContain('catalogue.read');
+    await click(byText('button', 'Renouveler'));
+    const field = view.host.querySelector<HTMLInputElement>('input[type=password]')!;
+    field.value = 'private-test-value';
+    await click(byText('button', 'Enregistrer dans le coffre'));
+    expect(connect).not.toHaveBeenCalled();
+    const tenant = view.host.querySelectorAll<HTMLInputElement>('input[type=password]')[1];
+    tenant.value = 'private-tenant';
+    await click(byText('button', 'Enregistrer dans le coffre'));
+    expect(field.value).toBe('');
+    expect(tenant.value).toBe('');
+    expect(connect).toHaveBeenCalledWith(connection, { API_KEY: 'private-test-value', TENANT: 'private-tenant' });
+    expect(view.host.textContent).toContain('État non vérifié');
+    expect(view.host.innerHTML + JSON.stringify(view.service.snapshot())).not.toContain('private-test-value');
+    await refresh();
+    expect(connect).toHaveBeenCalledTimes(1);
+    await click(byText('button', 'Révoquer'));
+    await click(byText('button', 'Confirmer · Révoquer'));
+    expect(revoke).toHaveBeenCalledWith(connection);
+    view.expire();
+    await refresh();
+    expect(view.host.textContent).not.toContain(connection.destination);
+  } finally { view.unmount(); }
+});
+
+it('only exposes administration with both the machine adapter and current permission', async () => {
+  const invitations = { canManage: () => true, list: mock(async () => []), invite: mock(async () => {}) };
+  const view = await accessView({ invitations });
+  try {
+    expect(view.host.textContent).not.toContain('Accès invités');
+    expect(invitations.list).not.toHaveBeenCalled();
+  } finally { view.unmount(); }
+});
+
+it('invites by account, cancels and waits for target confirmation of individual removal', async () => {
+  let state: GuestAccess['state'] = 'active';
+  const remove = mock(async () => { state = 'removing'; });
+  const cancel = mock(async () => {});
+  const invite = mock(async () => {});
+  const list = async (): Promise<GuestAccess[]> => [
+    { account_id: 'account-b', state: 'invited', cancel },
+    { account_id: 'account-c', state, remove },
+    { account_id: 'account-d', state: 'expired', cancel },
+  ];
+  const view = await accessView({ invitations: { canManage: () => true, list, invite } }, true);
+  try {
+    await click(byText('button', 'Accès invités · Actualiser'));
+    await fillField(view.host.querySelector('input')!, ' account-b ');
+    await click(byText('button', 'Autoriser un compte'));
+    expect(invite).toHaveBeenCalledWith('account-b');
+    await click(byText('button', 'Annuler l’invitation'));
+    await click(byText('button', 'Confirmer · Annuler l’invitation'));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    await click(byText('button', 'Retirer l’accès'));
+    expect(remove).not.toHaveBeenCalled();
+    await click(byText('button', 'Confirmer · Retirer l’accès'));
+    await act(async () => view.service.refresh());
+    expect(view.service.snapshot().phase).toBe('offline');
+    expect(view.host.textContent).toContain('Retrait en attente');
+    expect(view.host.textContent).not.toContain('Accès retiré');
+    expect(byText('button', 'Retirer l’accès')).toBeUndefined();
+    state = 'removed';
+    await click(byText('button', 'Accès invités · Actualiser'));
+    expect(view.host.textContent).toContain('Accès retiré');
+    expect(remove).toHaveBeenCalledTimes(1);
+  } finally { view.unmount(); }
+});
+
+it('rechecks a confirmed guest binding and isolates its connections from administration and other spaces', async () => {
+  const { scope, exchange } = setup(
+    { ...rights, result: { ...rights.result, permissions: [...rights.result.permissions, 'invitations.manage'] } },
+    invited,
+  );
+  const binding = { ...applied.result.receipt.result.binding, usage: 'invited' };
+  const access = {
+    scope: { ...scope, instance_id: binding.instance_id, space_id: binding.space_id, rights_generation: 1 },
+    isCurrent: () => true,
+    mcp: { list: async () => [connection], connect: async () => {}, revoke: async () => {} },
+    invitations: { canManage: () => true, list: async () => [], invite: async () => {} },
+  };
+  const confirmed = { scope, exchange, contract: macroServerContract, access, binding, machine: offer.result.offer.machine };
+  const service = new ServerAssociation(confirmed, () => Date.parse('2026-01-10T07:01:00Z'));
+  expect(new ServerAssociation({ ...confirmed, binding: { ...binding, account_id: 'other' } }).snapshot().phase).toBe('invalid');
+  await service.refresh();
+  const state = service.snapshot();
+  if (state.phase !== 'online') throw new Error(state.phase);
+  expect(service.invitations()).toBeUndefined();
+  expect(state.access.mcp?.current()).toBe(true);
+  access.scope.space_id = 'space-other';
+  expect(state.access.mcp?.current()).toBe(false);
+  expect(exchange.mock.calls.map(([r]) => r.operation)).toEqual(['rights.read', 'capabilities.read']);
+});
+
+it('keeps existing grants manageable offline without allowing new invitations', async () => {
+  const remove = mock(async () => {});
+  const view = await accessView({ invitations: {
+    canManage: () => true,
+    list: async () => [{ account_id: 'account-c', state: 'active', remove },
+      { account_id: 'account-d', state: 'cancelling' }],
+  } }, true);
+  try {
+    await act(async () => view.service.refresh());
+    expect(view.service.snapshot().phase).toBe('offline');
+    await click(byText('button', 'Accès invités · Actualiser'));
+    expect(view.host.textContent).toContain('Annulation en attente');
+    expect(byText('button', 'Autoriser un compte')).toBeUndefined();
+    await click(byText('button', 'Retirer l’accès'));
+    await click(byText('button', 'Confirmer · Retirer l’accès'));
+    expect(remove).toHaveBeenCalledTimes(1);
+  } finally { view.unmount(); }
+});
+
+it('allows revocation while remote MCP is unavailable', async () => {
+  const report = structuredClone(capabilities);
+  Object.assign(report.result.agent_capabilities.find(c => c.capability === 'remote_mcp')!,
+    { state: 'unavailable', reason: 'not_qualified' });
+  const revoke = mock(async () => {});
+  const view = await accessView({ mcp: { list: async () => [connection], connect: async () => {}, revoke } }, false, report);
+  try {
+    await click(byText('button', 'Connexions MCP HTTP · Actualiser'));
+    expect(byText('button', 'Renouveler')).toBeUndefined();
+    await click(byText('button', 'Révoquer'));
+    await click(byText('button', 'Confirmer · Révoquer'));
+    expect(revoke).toHaveBeenCalledWith(connection);
+  } finally { view.unmount(); }
+});
+
+it('retains the account after an uncertain invitation without resending on refresh', async () => {
+  const invite = mock(async () => { throw new Error('offline'); });
+  const view = await accessView({ invitations: { canManage: () => true, list: async () => [], invite } }, true);
+  try {
+    const refresh = () => click(byText('button', 'Accès invités · Actualiser'));
+    await refresh();
+    await fillField(view.host.querySelector('input')!, 'account-b');
+    await click(byText('button', 'Autoriser un compte'));
+    await refresh();
+    expect(view.host.querySelector('input')!.value).toBe('account-b');
+    expect(invite).toHaveBeenCalledTimes(1);
+  } finally { view.unmount(); }
 });

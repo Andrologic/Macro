@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ArchitectPublication, PublicationState } from "../../services/architectPublication";
 import type { VersionKey } from "../../services/ipc/architectLibrary";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
+import { McpConnections } from "../settings/views/ServerAccessPanels";
 import { Input } from "../ui/Input";
 import { ArchitectDialogShell } from "./ArchitectDialogShell";
 
@@ -19,6 +20,8 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
   const [{ missing, target, requiresMessage }] = useState(() => state ? { missing: [], target: null, requiresMessage: false } : service.transport.describe(version));
   const review = state?.kind === "ready" ? state.review : null;
   const plan = review?.plan;
+  const connections = state?.kind === "blocked" && state.blockers.some(b =>
+    ["connection_missing", "connection_expired"].includes(b.code)) ? service.connections() : undefined;
   const checking = state?.kind === "pending" || state?.kind === "unknown";
   const disabled = busy || (!state && requiresMessage && !message.trim()) || (!state && missing.some(field => !values.get(field.key)?.trim()))
     || plan?.permissions.some(p => p.approval_id && !approvals.includes(p.approval_id));
@@ -39,7 +42,7 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
     subtitle={`${name} · v${version.number}`}
     footer={<>
       <button type="button" disabled={busy} onClick={onClose}>{t("agsdl.close")}</button>
-      {(!state || review || checking || state.kind === "resend") && <button type="submit" disabled={disabled} onClick={submit}>
+      {(!state || connections || review || checking || state.kind === "resend") && <button type="submit" disabled={disabled} onClick={submit}>
         {t(unavailable ? "agsdl.retry" : state?.kind === "resend" ? "agsdl.deploy.resend" : checking ? "agsdl.deploy.check" : review ? "agsdl.deploy.confirm" : "agsdl.deploy.prepare")}
       </button>}
     </>}>
@@ -84,6 +87,7 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
     {state?.kind === "blocked" && <div role="alert">{t("agsdl.deploy.blocked")}
       {state.blockers.map((b, i) => <div key={i}>{[b.component, b.capability, b.connection_id, b.code].filter(Boolean).join(" · ")}</div>)}
     </div>}
+    {connections && <McpConnections key={connections.key} panel={connections} />}
     {state?.kind === "rejected" && <p role="alert">{t("agsdl.deploy.rejected")} · {state.code}</p>}
     {checking && <p role="status">{t(state.kind === "pending" ? "agsdl.deploy.pending" : "agsdl.deploy.unknown")}</p>}
     {state?.kind === "applied" && <p role="status">{t(state.suspended ? "agsdl.deploy.suspended" : "agsdl.deploy.applied")}</p>}

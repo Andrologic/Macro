@@ -1,3 +1,4 @@
+import { serverAccess, type ServerAccessPort } from "./macroPilot/serverAccess";
 import type { MacroServerContract, Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
 import type { VersionKey } from "./ipc/architectLibrary";
 
@@ -32,6 +33,7 @@ export type PublicationState =
 // Bound to one authenticated space. The adapter owns archive transfer and F3 schema compilation.
 export interface PublicationTransport {
   contract: MacroServerContract;
+  access?: ServerAccessPort;
   server: string;
   relayOrigin: string;
   session_id: string;
@@ -77,6 +79,18 @@ export class ArchitectPublication {
       && c.account_id === t.account_id && c.instance_id === t.instance_id
       && Date.parse(c.result.observed_at) <= t.now() && t.now() < Date.parse(c.result.expires_at)
       && c.result.capabilities.includes(capability);
+  }
+
+  connections() {
+    const t = this.transport;
+    if (!this.available()) return;
+    const { relayOrigin, account_id, session_id, device_id, instance_id, space_id, rights_generation } = t;
+    const adapter = t.access;
+    return serverAccess(adapter, { relayOrigin, account_id, session_id, device_id, instance_id, space_id, rights_generation },
+      t.permissions, () => t.capabilities.result, () => this.available() && t.access === adapter
+        && t.account_id === account_id && t.instance_id === instance_id && t.space_id === space_id
+        && t.relayOrigin === relayOrigin && t.session_id === session_id && t.device_id === device_id
+        && t.rights_generation === rights_generation && t.permissions.includes("connections.manage")).mcp;
   }
 
   private request(operation: string, body: Wire) {

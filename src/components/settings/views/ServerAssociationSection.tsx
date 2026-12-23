@@ -1,6 +1,7 @@
 import { createContext, useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ServerAssociation } from '../../../services/macroPilot/serverAssociation';
+import { Invitations, McpConnections } from './ServerAccessPanels';
 import { Button } from '../../ui/Button';
 
 export const ServerAssociationContext = createContext<ServerAssociation | null>(null);
@@ -17,6 +18,7 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
 
   if (state.phase === 'cancelled') return null;
   const { phase } = state;
+  const invitations = service.invitations();
   const machine = 'offer' in state ? state.offer.machine : null;
   return (
     <section aria-label="Macro Server" className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
@@ -44,6 +46,8 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
       {(phase === 'ready' || phase === 'unavailable') && <Button size="sm" onClick={service.open}>{t('settings.server.open')}</Button>}
       {phase === 'recover' && <Button size="sm" onClick={service.confirm}>{t('settings.server.retry')}</Button>}
       {phase === 'online' && <ul className="break-all font-mono">{state.capabilities.map(id => <li key={id}>{id}</li>)}</ul>}
+      {phase === 'online' && state.access.mcp && <McpConnections key={state.access.mcp.key} panel={state.access.mcp} />}
+      {invitations && <Invitations key={`guests-${invitations.key}`} panel={invitations} />}
       {'instance' in state && <Button size="sm" variant="secondary" disabled={phase === 'refreshing'} onClick={service.refresh}>
         {t('settings.server.refresh')}
       </Button>}

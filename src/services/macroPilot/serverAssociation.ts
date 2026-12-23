@@ -1,3 +1,4 @@
+import { serverAccess, type ServerAccess, type ServerAccessPort } from './serverAccess';
 import type { MacroServerContract, Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 
 interface Scope {
@@ -11,34 +12,73 @@ interface Scope {
  * proof, authenticated exchanges and sealing for instance operations. */
 export interface ServerAssociationPort {
   scope: Scope;
+  access?: ServerAccessPort;
   link: { association_id: string; offer_sha256: string };
   contract: Pick<MacroServerContract, 'validateExchange' | 'validateAssociation' | 'validateMessage'>;
   prepareConfirmation(): Promise<Wire>;
   exchange(request: Wire): Promise<Wire>;
 }
 
-interface Offer {
+interface Server {
   machine: { machine_id: string; label: string; platform: string; architecture: string };
-  space: { space_id: string };
+  space: { space_id: string; usage: 'personal' | 'invited' };
+}
+
+interface Offer extends Server {
   expires_at: string;
+}
+
+// I2 owns invitation acceptance and authentication of this persisted binding.
+// Shape validation alone cannot establish trust in an arbitrary offer.
+export interface ConfirmedServerPort extends Pick<ServerAssociationPort, 'scope' | 'access' | 'exchange'> {
+  contract: Pick<MacroServerContract, 'validateExchange' | 'validateBindings'>;
+  binding: Wire;
+  machine: Server['machine'];
 }
 
 type State =
   | { phase: 'ready' | 'reading' | 'expired' | 'invalid' | 'unavailable' | 'cancelled' }
   | { phase: 'review' | 'confirming' | 'recover'; offer: Offer }
-  | { phase: 'refreshing' | 'offline' | 'denied' | 'stale'; offer: Offer; instance: string }
-  | { phase: 'online'; offer: Offer; instance: string; expires: string; capabilities: string[] };
+  | { phase: 'refreshing' | 'offline' | 'denied' | 'stale'; offer: Server; instance: string }
+  | { phase: 'online'; access: ServerAccess; offer: Server; instance: string; expires: string; capabilities: string[] };
 
 export class ServerAssociation {
   private state: State = { phase: 'ready' };
   private listeners = new Set<() => void>();
   private confirmation?: Wire;
+  private management?: { generation: number; allowed: boolean };
 
-  constructor(private port: ServerAssociationPort, private now = Date.now) {}
+  invitations() {
+    const { state, port } = this;
+    const adapter = port.access;
+    const invitations = adapter?.invitations;
+    if (!adapter || !invitations || !('instance' in state) || state.offer.space.usage !== 'personal') return;
+    const target = { ...port.scope, instance_id: state.instance, space_id: state.offer.space.space_id,
+      rights_generation: adapter.scope.rights_generation };
+    const current = () => {
+      const grant = this.management;
+      return this.state.phase !== 'denied' && this.port.access === adapter && adapter.invitations === invitations
+        && this.matches(target) && adapter.isCurrent() && invitations.canManage()
+        && (!grant || (grant.allowed && grant.generation === target.rights_generation))
+        && (Object.keys(target) as (keyof typeof target)[]).every(key => adapter.scope[key] === target[key]);
+    };
+    return current() ? { key: JSON.stringify(target), port: invitations, current } : undefined;
+  }
+
+  constructor(private port: ServerAssociationPort | ConfirmedServerPort, private now = Date.now) {
+    if ('binding' in port) {
+      const { binding, machine, contract, scope } = port;
+      this.state = contract.validateBindings([binding]).valid && binding.account_id === scope.account_id
+        && binding.machine_id === machine.machine_id
+        ? { phase: 'stale', instance: binding.instance_id,
+          offer: { machine, space: { space_id: binding.space_id, usage: binding.usage } } }
+        : { phase: 'invalid' };
+    }
+  }
 
   remaining(deadline: string) { return Math.max(0, Date.parse(deadline) - this.now()); }
 
-  get fingerprint() { return this.port.link.offer_sha256; }
+  get fingerprint() { return 'link' in this.port ? this.port.link.offer_sha256 : this.port.binding.offer_sha256; }
 
   matches(scope: Scope) {
     const current = this.port.scope;
@@ -68,7 +108,7 @@ export class ServerAssociation {
   }
 
   open = async () => {
-    if (!['ready', 'unavailable'].includes(this.state.phase)) return;
+    if (!('link' in this.port) || !['ready', 'unavailable'].includes(this.state.phase)) return;
     this.set({ phase: 'reading' });
     try {
       const { association_id, offer_sha256 } = this.port.link;
@@ -97,7 +137,7 @@ export class ServerAssociation {
 
   confirm = async () => {
     this.expire();
-    if (this.state.phase !== 'review' && this.state.phase !== 'recover') return;
+    if (!('link' in this.port) || (this.state.phase !== 'review' && this.state.phase !== 'recover')) return;
     const { offer } = this.state;
     const { scope, contract, link } = this.port;
     this.set({ phase: 'confirming', offer });
@@ -136,7 +176,7 @@ export class ServerAssociation {
     if ('instance' in this.state && this.state.phase !== 'refreshing') await this.loadServer(this.state.offer, this.state.instance);
   };
 
-  private async loadServer(offer: Offer, instance: string) {
+  private async loadServer(offer: Server, instance: string) {
     const server = { offer, instance };
     this.set({ ...server, phase: 'refreshing' });
     try {
@@ -144,14 +184,22 @@ export class ServerAssociation {
       const rights = response?.result;
       const { scope } = this.port;
       if (!response || response.retryable) return this.set({ ...server, phase: 'offline' });
+      this.management = { generation: rights?.generation, allowed: false };
       if (rights?.state !== 'granted' || rights.session_id !== scope.session_id || rights.device_id !== scope.device_id
         || !rights.permissions.includes('server.read')) return this.set({ ...server, phase: 'denied' });
+      this.management.allowed = rights.permissions.includes('invitations.manage');
       const result = (await this.read('capabilities.read', { instance_id: instance, rights_generation: rights.generation }))?.result;
-      if (result?.usage !== 'personal') return this.set({ ...server, phase: 'offline' });
+      if (result?.usage !== offer.space.usage) return this.set({ ...server, phase: 'offline' });
       if (this.now() < Date.parse(result.observed_at) || this.now() >= Date.parse(result.expires_at)) {
         return this.set({ ...server, phase: 'stale' });
       }
-      this.set({ ...server, phase: 'online', capabilities: result.capabilities, expires: result.expires_at });
+      const online: Extract<State, { phase: 'online' }> = {
+        ...server, phase: 'online', capabilities: result.capabilities, expires: result.expires_at, access: {},
+      };
+      online.access = serverAccess(this.port.access, {
+        ...scope, instance_id: instance, space_id: offer.space.space_id, rights_generation: rights.generation,
+      }, rights.permissions, () => result, () => this.state === online && this.remaining(online.expires) > 0);
+      this.set(online);
     } catch {
       this.set({ ...server, phase: 'offline' });
     }
