@@ -382,7 +382,9 @@ bash dev/macro-server/system-test/run.sh --recovery dist/macro-server/macro-serv
 ```
 
 Le 23 décembre 2026, les 59 contrôles ont réussi en 179 secondes sur ARM64
-avec le binaire de développement de `75cffe97a`. La première VM sauvegarde
+avec le binaire de développement de `75cffe97a`. Le paquet optimisé de
+`154385c42` a également réussi les 59 contrôles en 235 secondes, avec le
+retrait des variables de proxy dans l’unité. La première VM sauvegarde
 son espace sous le compte Linux du propriétaire puis s’éteint. La seconde
 démarre sur un disque vierge. Le banc vérifie que les identifiants des
 machines et des espaces diffèrent. Seule la sauvegarde passe de l’une à l’autre.
@@ -405,7 +407,7 @@ instance et le départ unique sont testés [séparément avec le relais local](.
 
 ### Recette de la mise à jour en activité
 
-Le 23 décembre 2026, **197 contrôles ont réussi** dans une VM Ubuntu 24.04.5
+Le 23 décembre 2026, **199 contrôles ont réussi** dans une VM Ubuntu 24.04.5
 ARM64, dont les 11 contrôles du diagnostic avant association et les contrôles
 réseau des invités. Le paquet inclut le filtrage des adresses de l’hôte,
 avec un binaire compilé en mode debug puis allégé de ses symboles. La mise à
@@ -413,6 +415,8 @@ jour utilise le même programme sous un numéro supérieur. L’hôte est le vra
 propriétaire actif et l’invité suspendu sont des témoins, et l’invité est inscrit à la main
 dans `host.db`.
 
+- Les deux témoins confirment que systemd retire les huit variables de proxy
+  injectées pour le test et conserve la variable de contrôle.
 - Dans la VM seulement, la recette installe `libnss-resolve` puis ajoute
   `192.0.2.7/32` à l’interface locale avant de lancer les espaces. Cette adresse
   de documentation est hors des plages privées. L’envoi local réussit sous le

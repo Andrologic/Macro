@@ -55,6 +55,8 @@ wait_for() { local n=$1; shift; for _ in $(seq "$n"); do "$@" && return; sleep 1
 use_witness() {
     mkdir -p "$dropin"
     printf '[Service]\nBindReadOnlyPaths=/opt/q4/witness.py:%s\n' "$server" >"$dropin/witness.conf"
+    # Exercise systemd's final environment, even with proxies provided in a drop-in.
+    echo 'Environment=HTTP_PROXY=test HTTPS_PROXY=test ALL_PROXY=test NO_PROXY=test http_proxy=test https_proxy=test all_proxy=test no_proxy=test Q4_ENV=present' >>"$dropin/witness.conf"
     systemctl daemon-reload
 }
 use_server() { rm -rf "$dropin"; systemctl daemon-reload; }
@@ -237,7 +239,7 @@ service)
     is "second unit" active "$(systemctl is-active "macro-server@$b")"
     for id in "$a" "$b"; do
         is "UID" "$(id -u "ms-$id")" "$(witness "$id" uid)"
-        for expected in key=32 home=True "profile=macro-server (unconfined)" nnp=1 capabilities=0000000000000000 cgroup=host \
+        for expected in key=32 home=True proxyFree=True "profile=macro-server (unconfined)" nnp=1 capabilities=0000000000000000 cgroup=host \
             bwrap=0 writeOwn=allowed "writeEtc=Read-only file system" "writeState=Read-only file system" \
             "listHome=Permission denied" "others=['Permission denied']"; do
             is "${expected%%=*}" "${expected#*=}" "$(witness "$id" "${expected%%=*}")"

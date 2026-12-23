@@ -120,11 +120,14 @@ Une exécution déjà admise garde le modèle approuvé.
   montrer l’ancien choix. Son lancement est alors refusé.
 - Le plan ne signale pas qu’un modèle vient du choix par défaut, ni l’effort
   qu’Argentic applique quand la version n’en précise aucun.
-- Aucun parcours ne crée encore la connexion d’un fournisseur, et le service
-  n’appelle pas encore `PersonalModels::restore`.
-- Argentic ne suit pas les redirections, mais ne contrôle pas l’adresse IP obtenue
-  par DNS. Il suit aussi les variables de proxy du processus. Le service
-  devra démarrer sans ces variables et limiter ses connexions sortantes.
+- La [reprise de l’espace](connect.md#reprise-dun-espace-personnel) appelle
+  `PersonalModels::restore`. Le parcours de création d’une connexion reste à
+  intégrer et le service continu n’est pas encore activé dans le paquet.
+- L’unité systemd de chaque espace retire `HTTP_PROXY`, `HTTPS_PROXY`,
+  `ALL_PROXY`, `NO_PROXY` et leurs variantes en minuscules de l’environnement.
+  Les lancements directs hors systemd ne bénéficient pas de ce réglage.
+  Argentic ne suit pas les redirections. Il reste à contrôler l’adresse IP
+  obtenue par DNS pour chaque appel.
 - Une version sans aucun modèle est également refusée : Argentic exige au moins un
   fournisseur dans sa configuration.
 - Les [tests du coffre](../../src-tauri/crates/macro-server/tests/providers.rs)

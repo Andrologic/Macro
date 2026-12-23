@@ -36,6 +36,9 @@ report = {
     "uid": os.getuid(),
     "key": len(open(os.environ["CREDENTIALS_DIRECTORY"] + "/space-kek", "rb").read()),
     "home": os.environ["HOME"] == f"{root}/home",
+    "proxyFree": os.environ.get("Q4_ENV") == "present" and not any(
+        name.lower() in {"http_proxy", "https_proxy", "all_proxy", "no_proxy"} for name in os.environ
+    ),
     "profile": open("/proc/self/attr/current").read().strip("\0\n"),
     "nnp": status["NoNewPrivs"], "capabilities": status["CapBnd"],
     "cgroup": open("/proc/self/cgroup").read().strip().rsplit("/", 1)[1],

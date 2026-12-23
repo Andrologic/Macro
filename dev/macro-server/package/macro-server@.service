@@ -14,6 +14,8 @@ Group=ms-%i
 UMask=0077
 # Argentic needs a home directory. Each space has its own, inside its root.
 Environment=HOME=/var/lib/macro-server/spaces/%i/home
+# Model requests must follow the approved destination, independent of host proxies.
+UnsetEnvironment=HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy
 WorkingDirectory=/var/lib/macro-server/spaces/%i
 ExecStart=/usr/lib/macro-server/macro-server space --space-id %i --root /var/lib/macro-server/spaces/%i
 LoadCredentialEncrypted=space-kek:/var/lib/macro-server/keys/%i.cred
