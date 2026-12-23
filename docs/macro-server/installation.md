@@ -80,7 +80,9 @@ avec le même identifiant.
   `systemd-creds encrypt --name=space-kek`. La valeur en clair ne passe que par des
   tubes. Une clé existante n’est jamais remplacée.
 - **Politique.** Admission fermée et compte `null`, avec le motif
-  `associationRequired`, que le service de l’hôte devra reconnaître.
+  `associationRequired`, que le service de l’hôte devra reconnaître. Le serveur
+  la contrôle à chaque démarrage, avant la clé et la base. Il exige les
+  propriétaires et modes du contrat, et sort en `78` si elle manque ou diffère.
 
 Une fois l’espace prêt, une nouvelle exécution le contrôle sans rien recréer. Une
 clé, une politique ou une racine manquante est signalée comme une perte. Le groupe
@@ -132,7 +134,9 @@ MACRO_SERVER_REQUIRE_SANDBOX=1 bun test ./dev/macro-server/package.test.ts
 Les tests demandent Ubuntu 24.04 et Bubblewrap. Sans eux, ils sont ignorés, sauf avec
 la variable ci-dessus. Ils ne demandent ni `root` ni réseau.
 `MACRO_SERVER_TEST_BINARY=<programme>` ajoute l’ouverture de l’espace préparé par un
-vrai serveur.
+vrai serveur. Le compilateur `cc` sert à construire une
+[bibliothèque de test](../../src-tauri/crates/macro-server/tests/support/owners.c)
+qui présente au processus les propriétaires enregistrés par le faux `chown`. Le programme et le paquet ne la contiennent pas.
 
 Chaque test installe un paquet factice, signé par une clé jetable, dans une
 [racine temporaire](../../dev/macro-server/sandbox.ts). `apt-get`, `dpkg`, `gpgv` et

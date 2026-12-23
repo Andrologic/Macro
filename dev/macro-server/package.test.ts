@@ -452,20 +452,29 @@ supported('preparation', () => {
   });
 
   // Needs a compiled server: MACRO_SERVER_TEST_BINARY=<program> bun test dev/macro-server
-  test.skipIf(!process.env.MACRO_SERVER_TEST_BINARY)('the real server accepts the prepared root and key, then says it cannot serve', () => {
+  test.skipIf(!process.env.MACRO_SERVER_TEST_BINARY)('the real server accepts the prepared policy, root and key, then says it cannot serve', () => {
     const sandbox = newSandbox();
     install(sandbox, build({ binary: process.env.MACRO_SERVER_TEST_BINARY! }));
     const id = spaceId(sandbox);
     const root = `/var/lib/macro-server/spaces/${id}`;
     mkdirSync(join(sandbox.path, 'run/credentials'), { mode: 0o700 });
     sandbox.run(['systemd-creds', 'decrypt', '--name=space-kek', `/var/lib/macro-server/keys/${id}.cred`, '/run/credentials/space-kek']);
-    const open = () => sandbox.run(['/usr/lib/macro-server/macro-server', 'space', '--space-id', id, '--root', root], {
-      uid: 70000, env: { HOME: `${root}/home`, CREDENTIALS_DIRECTORY: '/run/credentials' },
+    const open = () => sandbox.runAsSpace(['/usr/lib/macro-server/macro-server', 'space', '--space-id', id, '--root', root], 70000, {
+      HOME: `${root}/home`, CREDENTIALS_DIRECTORY: '/run/credentials',
     });
+    // Without the policy that setup wrote, nothing is opened.
+    const policy = join(sandbox.path, `var/lib/macro-server/policy/${id}.json`);
+    renameSync(policy, `${policy}.lost`);
+    const refused = open();
+    expect(refused.output).toContain('SPACE_ADMISSION_CLOSED');
+    expect(refused.status).toBe(78);
+    expect(readdirSync(join(sandbox.path, root, 'data'))).toEqual([]);
+    renameSync(`${policy}.lost`, policy);
+
     const result = open();
     expect(result.output).toContain(`of space ${id} is valid`);
     expect(result.status).toBe(69);
     expect(setup(sandbox, 'prepare').status).toBe(0);
     expect(open()).toEqual(result);
-  });
+  }, 120_000); // Packaging a debug build takes a while.
 });

@@ -5,8 +5,9 @@
 [plan de réalisation](../macro-server-implementation-plan.md). Le verrou, la base et le coffre d’un
 espace sont [réalisés par C3](#réalisation-c3). Le [module hôte](../../src-tauri/crates/macro-server/src/host/mod.rs) gère
 `host.db`, les invitations et les politiques avec des interfaces système et relais
-simulées dans les tests. La commande de service et le contrôle de l’admission
-au départ restent à raccorder. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
+simulées dans les tests. La commande `space` contrôle la politique avant d’ouvrir
+le stockage. La commande de l’hôte et le contrôle de l’admission au départ
+restent à raccorder. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
 données synthétiques. Les messages échangés avec Connect relèvent de F3.
 
 [Identités](#identités) · [Processus](#processus-et-privilèges) ·
@@ -144,9 +145,10 @@ WantedBy=multi-user.target
   l’unique exception. L’application contrôle aussi l’adresse résolue à chaque appel.
   Un espace propriétaire applique les destinations autorisées dans l’application,
   car ce filtre bloquerait aussi le relais local d’Argentic.
-- Sortie `73` : racine déjà verrouillée. Sortie `78` : identité, racine, clé ou base
-  invalide. Ces codes ne provoquent aucun redémarrage automatique. Sortie `74` : échec
-  de SQLite, peut-être passager. Le redémarrage est permis.
+- Le code `73` indique une racine déjà verrouillée. Le code `78` signale une
+  identité, une racine, une clé ou une base invalide, ou un refus de la politique.
+  Ces codes empêchent tout redémarrage automatique. Le code `74` permet une
+  nouvelle tentative après un échec de stockage potentiellement passager.
 
 ## Racine privée
 
@@ -277,6 +279,10 @@ des interruptions de processus sur des espaces temporaires.
 Le module Rust `policy` distingue trois contrôles. `PolicyGate::storage`
 autorise l’ouverture du stockage pour l’association ou la révocation, même
 si les départs sont suspendus. Un espace retiré reste inaccessible.
+La commande `space` l’appelle après le verrou, avant de lire la clé et de
+reprendre une restauration. En cas de refus, la commande quitte avec
+le code `78`. Seul le fichier `space.lock` a pu être créé. Le propriétaire `root` de la politique est
+fixé dans le code, sans option, variable ni profil de compilation pour le changer.
 `PolicyGate::admit` relit la politique sous le verrou d’écriture SQLite et
 compare l’espace, l’origine du relais et le compte avec la base. Après le
 commit, `Admission::confirm` refuse le lancement si la politique a changé.

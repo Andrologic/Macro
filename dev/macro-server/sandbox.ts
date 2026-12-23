@@ -3,11 +3,12 @@
 // unchanged with the real apt, dpkg, gpgv, useradd and systemd-creds. Only what
 // needs a real root or a running systemd is replaced, see `stubs`.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const HOST = '/host-usr';
+const OWNERS_SOURCE = join(import.meta.dir, '../../src-tauri/crates/macro-server/tests/support/owners.c');
 const base = [
   '--unshare-all', '--die-with-parent', '--new-session',
   '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/sbin', '/sbin',
@@ -141,6 +142,24 @@ export class Sandbox {
     const result = spawnSync('bwrap', [...base, ...mounts, ...variables, '--uid', `${uid}`, '--gid', `${uid}`, '--', ...command], { encoding: 'utf8' });
     if (result.error) throw result.error;
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  }
+
+  /** Run the real server as the account of a space. Its files and those of root
+   * have the same owner here, so a test library reports the owners that `chown`
+   * recorded. What setup created without `chown` belongs to root. */
+  runAsSpace(command: string[], uid: number, env: Record<string, string>) {
+    const library = join(this.path, 'run/test/owners.so');
+    const compiled = spawnSync('cc', ['-shared', '-fPIC', '-o', library, OWNERS_SOURCE], { encoding: 'utf8' });
+    if (compiled.status !== 0) throw new Error(`cc: ${compiled.error ?? compiled.stderr}`);
+    const state = join(this.path, 'var/lib/macro-server');
+    const policies = readdirSync(join(state, 'policy')).map((name) => join('policy', name));
+    for (const path of ['.', 'policy', 'spaces', ...policies]) {
+      const record = `run/test/owners/${statSync(join(state, path)).ino}`;
+      if (!this.exists(record)) this.write(record, '0:0\n');
+    }
+    return this.run(command, {
+      uid, env: { ...env, LD_PRELOAD: '/run/test/owners.so', MACRO_SERVER_TEST_OWNERS: '/run/test/owners' },
+    });
   }
 
   remove() {

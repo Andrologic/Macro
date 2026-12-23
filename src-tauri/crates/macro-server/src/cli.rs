@@ -4,10 +4,11 @@ use crate::UNAVAILABLE;
 use macro_server::{
     error::SpaceError,
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
+    policy::{AdmissionError, PolicyGate},
     recovery::{resume_and_open, RecoveryError},
     vault::SpaceKey,
 };
-use std::{ffi::OsString, path::PathBuf, process::ExitCode};
+use std::{ffi::OsString, fmt, path::PathBuf, process::ExitCode};
 
 /// `EX_USAGE` from sysexits.h.
 const USAGE: u8 = 64;
@@ -51,8 +52,53 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
     })
 }
 
+/// Why the space did not start.
+#[derive(Debug)]
+enum StartError {
+    /// The policy of the host does not let this space open its storage.
+    Policy(AdmissionError),
+    Space(RecoveryError),
+}
+
+impl<E: Into<RecoveryError>> From<E> for StartError {
+    fn from(error: E) -> Self {
+        Self::Space(error.into())
+    }
+}
+
+impl StartError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Policy(error) => error.code(),
+            Self::Space(error) => error.code(),
+        }
+    }
+
+    fn exit_code(&self) -> u8 {
+        match self {
+            Self::Space(RecoveryError::Space(SpaceError::Context(ContextError::Locked))) => {
+                LOCKED_SPACE
+            }
+            Self::Space(RecoveryError::Space(SpaceError::Database(_)) | RecoveryError::Io(_)) => {
+                STORAGE_FAILED
+            }
+            // Only the host can lift a refusal of its policy.
+            Self::Policy(_) | Self::Space(_) => INVALID_SPACE,
+        }
+    }
+}
+
+impl fmt::Display for StartError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Policy(error) => error.fmt(f),
+            Self::Space(error) => error.fmt(f),
+        }
+    }
+}
+
 /// Open and close the storage before stopping the runtime.
-fn check_space(args: SpaceArgs) -> Result<ServerSpaceId, RecoveryError> {
+fn check_space(args: SpaceArgs) -> Result<ServerSpaceId, StartError> {
     let space_id = args
         .space_id
         .to_str()
@@ -61,6 +107,10 @@ fn check_space(args: SpaceArgs) -> Result<ServerSpaceId, RecoveryError> {
     let space = SpaceContext::open(space_id.clone(), args.root, effective_uid())?.lock()?;
     // Keep only a lock guard through runtime shutdown and the final diagnostic.
     std::mem::forget(space.retain_lock());
+    // Before the key and the storage. It admits no departure.
+    PolicyGate::new(&space)
+        .and_then(|gate| gate.storage())
+        .map_err(StartError::Policy)?;
     let credentials =
         std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(SpaceError::VaultUnavailable)?;
     forbid_tracing()?;
@@ -100,13 +150,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
         }
         Err(error) => {
             eprintln!("macro-server: {}: {error}", error.code());
-            ExitCode::from(match error {
-                RecoveryError::Space(SpaceError::Context(ContextError::Locked)) => LOCKED_SPACE,
-                RecoveryError::Space(SpaceError::Database(_)) | RecoveryError::Io(_) => {
-                    STORAGE_FAILED
-                }
-                _ => INVALID_SPACE,
-            })
+            ExitCode::from(error.exit_code())
         }
     }
 }
