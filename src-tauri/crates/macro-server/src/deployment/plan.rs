@@ -42,7 +42,7 @@ pub enum Provider {
     MacroAi,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ModelUse {
     pub component: String,
     pub provider: Provider,

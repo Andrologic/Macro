@@ -6,7 +6,11 @@
 //! process that loads `support/owners.c`, like the tests of the binary.
 use super::{installation::*, *};
 use argentic_runtime::{content_io::file_helper, harness::ArgenticAdapter030};
-use macro_server::recovery::StartupReport;
+use macro_server::{
+    connections::providers::{ModelDeclaration, ProviderCatalog, ProviderDeclaration},
+    host::Kind,
+    recovery::StartupReport,
+};
 use sqlx::{sqlite::SqliteConnectOptions, ConnectOptions};
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -182,11 +186,16 @@ fn call(hook: &Hook) {
 
 /// Simulated provider behind the destination that the user approved.
 struct Models {
+    declared: ProviderDeclaration,
     base_url: String,
     prepared: Hook,
 }
 
 impl ModelAccess for Models {
+    fn declarations(&self) -> argentic_runtime::persistence::Result<Vec<ProviderDeclaration>> {
+        Ok(vec![self.declared.clone()])
+    }
+
     fn adapter(
         &self,
         approved: &[ApprovedModel],
@@ -195,9 +204,14 @@ impl ModelAccess for Models {
             approved,
             [ApprovedModel {
                 name: "demo/model".into(),
-                provider_id: "provider-demo".into(),
-                model_id: "model-demo".into(),
-                destination: DESTINATION.into(),
+                effort: None,
+                approved: ModelUse {
+                    component: "agents/analyst".into(),
+                    provider: macro_server::deployment::Provider::OwnerProvider,
+                    provider_id: "provider-demo".into(),
+                    model_id: "model-demo".into(),
+                    destination: DESTINATION.into(),
+                },
             }]
         );
         // The version is read. Its admission has not begun.
@@ -220,7 +234,7 @@ impl Clock for HookedClock {
     }
 }
 
-type TestLaunches = Arc<Launches<HostInspector, Models, HookedClock>>;
+type TestLaunches = Arc<Launches<Models, HookedClock>>;
 
 struct Fixture {
     server: Server,
@@ -230,16 +244,18 @@ struct Fixture {
     admitted: Hook,
 }
 
-fn catalogue(model: &str) -> HostInspector {
-    HostInspector::new(vec![HostModel {
-        name: model.into(),
+fn declaration(model: &str) -> ProviderDeclaration {
+    ProviderDeclaration {
+        connection_id: "connection_demo".into(),
         provider_id: "provider-demo".into(),
-        model_id: "model-demo".into(),
         destination: DESTINATION.into(),
-        efforts: Vec::new(),
         local_network: false,
-    }])
-    .unwrap()
+        models: vec![ModelDeclaration {
+            name: model.into(),
+            model_id: "model-demo".into(),
+            efforts: Vec::new(),
+        }],
+    }
 }
 
 fn open_policy() -> String {
@@ -296,7 +312,37 @@ impl Fixture {
         server
             .execute("UPDATE server_space SET rights_validated_at_ms = 1768028400000")
             .await;
-        server.inspector.1 = Some(catalogue("demo/model"));
+        let declared = declaration("demo/model");
+        let connection = ConnectionRef {
+            id: declared.connection_id.clone(),
+            class: ConnectionClass::Model,
+            binding_sha256: declared.binding_sha256(),
+            generation: 0,
+        };
+        let operation = Operation {
+            id: "operation-provider".into(),
+            actor: "synthetic".into(),
+            params_sha256: sha256_hex(b"connection_demo"),
+        };
+        assert!(
+            server
+                .store
+                .write_secret(
+                    &operation,
+                    &connection,
+                    WriteReason::Reconnection,
+                    b"synthetic-key"
+                )
+                .await
+                .unwrap()
+                .succeeded
+        );
+        server.inspector.1 = Some(
+            ProviderCatalog::open(&server.store, Kind::Owner, &[declared])
+                .await
+                .unwrap()
+                .inspector(),
+        );
         server.qualified = [AgentCapability::Models, AgentCapability::PrivateFiles].into();
         server.start().await;
         installation.write_policy(A, &open_policy());
@@ -313,17 +359,21 @@ impl Fixture {
 
     /// Open the launches again, as a new process would.
     async fn open(&mut self, provider: &Provider) -> StartupReport {
-        self.open_with(provider, catalogue("demo/model")).await
+        self.open_with(provider, declaration("demo/model")).await
     }
 
-    async fn open_with(&mut self, provider: &Provider, inspector: HostInspector) -> StartupReport {
+    async fn open_with(
+        &mut self,
+        provider: &Provider,
+        declared: ProviderDeclaration,
+    ) -> StartupReport {
         let models = Models {
+            declared,
             base_url: provider.base_url.clone(),
             prepared: self.prepared.clone(),
         };
         let (launches, report) = Launches::open(
             self.server.store.clone(),
-            inspector,
             models,
             HookedClock(self.server.clock.clone(), self.admitted.clone()),
             self.server.qualified.clone(),
@@ -563,6 +613,11 @@ async fn a_change_during_the_preparation_refuses_the_departure() {
     let database = Database(fixture.server.root.join("data/macro.db"));
     for (change, undo, code) in [
         (
+            "UPDATE server_connections SET state = 'revoked' WHERE class = 'model'",
+            "UPDATE server_connections SET state = 'active' WHERE class = 'model'",
+            "CONNECTION_REAUTH_REQUIRED",
+        ),
+        (
             "UPDATE server_deployments SET state = 'suspended'",
             "UPDATE server_deployments SET state = 'enabled'",
             "deployment_suspended",
@@ -633,7 +688,9 @@ async fn a_change_during_the_preparation_refuses_the_departure() {
         .await;
 
     // The host no longer offers what the user approved.
-    fixture.open_with(&provider, catalogue("demo/other")).await;
+    fixture
+        .open_with(&provider, declaration("demo/other"))
+        .await;
     let refused = fixture.launch("operation-run-1", &deployment).await;
     assert_eq!(refused.unwrap_err(), "model_unavailable");
     fixture.server.qualified.clear();

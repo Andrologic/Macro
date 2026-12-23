@@ -90,7 +90,44 @@ L’hôte classe lui-même chaque destination. Le catalogue refuse une adresse
 publique sans HTTPS, une adresse IP et un nom visiblement local, mais ne résout
 aucun nom DNS. Le contrôle de la destination réelle revient à l’appel. L’inspection
 ne compile pas la version et ne vérifie pas le type des fichiers de contenu.
-**Aucun hôte du serveur ne construit encore ce catalogue.**
+
+### Catalogue des fournisseurs personnels
+
+[`ProviderCatalog`](../../src-tauri/crates/macro-server/src/connections/providers.rs)
+construit ce catalogue pour un espace propriétaire. Il reçoit les fournisseurs
+déclarés par l’hôte (`ProviderDeclaration`) et lit les connexions de classe
+`model` dans SQLite et le coffre. Il ne conserve aucun secret et n’écrit rien.
+
+- **Liaison.** `ProviderDeclaration::binding_sha256` dépend du fournisseur et de
+  la destination. Le parcours de connexion doit créer la connexion avec cette
+  valeur. Une autre destination demande donc une nouvelle connexion.
+- **Ouverture.** Un fournisseur est retenu si sa connexion est active, si sa
+  liaison correspond et si son secret se déchiffre. Sinon, ses modèles restent
+  indisponibles. Une panne de SQLite ou du coffre est une erreur. Deux
+  fournisseurs ne partagent ni connexion, ni identifiant, ni nom de modèle.
+- **Départ.** `recheck` compare, dans la transaction du départ, le modèle
+  approuvé, la déclaration actuelle et la connexion. Après le commit, le fournisseur doit
+  utiliser `SpaceStore::read_secret` pour contrôler de nouveau la génération
+  avant de récupérer la clé.
+- **Invité.** L’ouverture est refusée avant toute lecture. L’appelant transmet le
+  `Kind` de la politique de l’hôte, jamais celui d’une requête.
+
+| Changement pendant la préparation du départ | Refus |
+| --- | --- |
+| Fournisseur, destination, modèle ou effort | `plan_changed` |
+| Connexion révoquée, absente ou sans secret | `CONNECTION_REAUTH_REQUIRED` |
+| Clé remplacée depuis l’ouverture du catalogue | `GENERATION_CONFLICT`. Rouvrir le catalogue. |
+
+Le lanceur ouvre un catalogue pour chaque nouveau départ personnel à partir des
+déclarations de `ModelAccess`. Il reprend le nom et l’effort de chaque agent dans
+l’archive vérifiée. Il compare le résultat au plan approuvé puis relit les
+déclarations et la génération des connexions dans la transaction du moteur.
+Une révocation pendant la préparation annule le départ avant tout appel au modèle.
+
+Le test de lancement utilise un coffre réel avec une clé fictive. Le fournisseur
+HTTP simulé fonctionne sans cette clé. Il reste à raccorder les déclarations de
+l’hôte, la configuration des connexions et la remise de la clé à l’adaptateur
+pour la seule destination approuvée.
 
 ## Démarrage personnel depuis une version publiée
 

@@ -15,7 +15,7 @@ use super::{
     plan::still_usable,
     plan_digests,
     staging::{ensure_directory, read_kept, KeptVersion},
-    store, Inspection, Qualified, ReceivedVersion, Requirements, VersionInspector,
+    store, Inspection, ModelUse, Qualified, ReceivedVersion, Requirements, VersionInspector,
 };
 use crate::{
     connect::{
@@ -24,6 +24,7 @@ use crate::{
         producer::Clock,
         Code, MANDATE_MS,
     },
+    connections::providers::{PlannedModel, ProviderCatalog, ProviderDeclaration},
     host::Kind,
     policy::{AdmissionError, Policy, PolicyGate},
     recovery::{reconcile, StartupReport},
@@ -75,13 +76,15 @@ const WORKING_FOLDERS: &str = "agsdl-working-folders";
 pub struct ApprovedModel {
     /// Exact `model.name` of the version, such as `provider/model`.
     pub name: String,
-    pub provider_id: String,
-    pub model_id: String,
-    pub destination: String,
+    pub effort: Option<String>,
+    pub approved: ModelUse,
 }
 
 /// Model access of the owner, supplied by the host.
 pub trait ModelAccess: Send + Sync {
+    /// Current host declarations, without secrets. Called again at admission.
+    fn declarations(&self) -> Result<Vec<ProviderDeclaration>>;
+
     /// Build an adapter that only calls these models, each at its destination.
     /// An adapter does not reveal its addresses, so nothing checks them later.
     fn adapter(&self, approved: &[ApprovedModel]) -> Result<Arc<ArgenticAdapter030>>;
@@ -106,13 +109,12 @@ pub struct Launched {
 }
 
 /// Launches of one personal space.
-pub struct Launches<I, M, C> {
+pub struct Launches<M, C> {
     store: Arc<SpaceStore>,
     space: Space,
     engine: Engine,
     tasks: StreamTasks,
     gate: Arc<PolicyGate>,
-    inspector: I,
     models: M,
     clock: C,
     qualified: Qualified,
@@ -120,9 +122,8 @@ pub struct Launches<I, M, C> {
     starting: tokio::sync::Mutex<()>,
 }
 
-impl<I, M, C> Launches<I, M, C>
+impl<M, C> Launches<M, C>
 where
-    I: VersionInspector + 'static,
     M: ModelAccess + 'static,
     C: Clock + Send + Sync + 'static,
 {
@@ -134,7 +135,6 @@ where
     /// whose agent uses a file of the archive fails with `CONTENT_UNAVAILABLE`.
     pub async fn open(
         store: Arc<SpaceStore>,
-        inspector: I,
         models: M,
         clock: C,
         qualified: Qualified,
@@ -159,7 +159,6 @@ where
             engine: Engine::new(),
             tasks: StreamTasks::default(),
             gate: Arc::new(gate),
-            inspector,
             models,
             clock,
             qualified,
@@ -207,7 +206,15 @@ where
     }
 
     async fn start(&self, request: &LaunchRequest) -> Result<Launched> {
-        let version = self.read_version(request).await?;
+        let policy = self.gate.storage().map_err(admission)?;
+        if policy.kind() != Kind::Owner {
+            return Err(refusal("provider_forbidden", "usage"));
+        }
+        let catalog =
+            ProviderCatalog::open(&self.store, policy.kind(), &self.models.declarations()?)
+                .await
+                .map_err(|error| refusal(error.code(), "providers"))?;
+        let version = self.read_version(request, &catalog).await?;
         let adapter = self.models.adapter(&version.models)?;
         let host = ServerHost {
             space: self.space.clone(),
@@ -296,6 +303,7 @@ where
             folder: folder.path(),
             admission: Departure {
                 launches: self,
+                catalog: &catalog,
                 request,
                 version: &version,
                 snapshot_id,
@@ -365,7 +373,11 @@ where
 
     /// Open the version in force and check that this host still gives exactly
     /// what the user approved. Nothing here admits the run.
-    async fn read_version(&self, request: &LaunchRequest) -> Result<InstalledVersion> {
+    async fn read_version(
+        &self,
+        request: &LaunchRequest,
+        catalog: &ProviderCatalog,
+    ) -> Result<InstalledVersion> {
         let mut db = self.store.pool().acquire().await?;
         let deployment = in_force(&mut db, request).await?;
         let installed = &deployment.installed;
@@ -387,8 +399,8 @@ where
         let KeptVersion { paths, contents } = read_kept(&self.store, &artifact, plan_digests(plan))
             .await
             .map_err(refused)?;
-        let found = self
-            .inspector
+        let found = catalog
+            .inspector()
             .inspect(ReceivedVersion {
                 archive: &paths[0],
                 settings: &paths[1],
@@ -397,14 +409,14 @@ where
             })
             .await
             .map_err(refused)?;
-        match found {
-            Inspection::Ready(needs) if matches_plan(&needs, plan) => {}
+        let approved = match found {
+            Inspection::Ready(needs) if matches_plan(&needs, plan) => needs.models,
             Inspection::Ready(_) => return Err(refusal("plan_changed", "plan")),
             Inspection::Blocked(blockers) => {
                 let code = blockers.first().map_or("plan_changed", |found| found.code);
                 return Err(refusal(code, "plan"));
             }
-        }
+        };
         let owner = EngineSourceOwner {
             project_id: PROJECT_ID.into(),
             plan_id: deployment.blueprint_id.clone(),
@@ -418,6 +430,7 @@ where
                 owner,
                 blueprint_id,
                 deployment_plan,
+                approved,
                 &configuration,
             )
         })
@@ -443,6 +456,7 @@ fn open_installed(
     owner: EngineSourceOwner,
     blueprint_id: String,
     plan: Value,
+    approved: Vec<ModelUse>,
     configuration: &Value,
 ) -> Result<InstalledVersion> {
     let invalid = || refusal("integrity_failed", "version");
@@ -463,23 +477,18 @@ fn open_installed(
         &inputs,
     )?;
     let document: Value = serde_json::from_str(archive.authored_json())?;
-    let mut models: Vec<ApprovedModel> = Vec::new();
-    for model in plan["models"].as_array().into_iter().flatten() {
-        let text = |field: &str| model[field].as_str().map(str::to_owned).ok_or_else(invalid);
-        let component = text("component")?;
-        let agent = component.strip_prefix("agents/").ok_or_else(invalid)?;
-        let approved = ApprovedModel {
-            name: document["agents"][agent]["model"]["name"]
-                .as_str()
-                .ok_or_else(invalid)?
-                .to_owned(),
-            provider_id: text("provider_id")?,
-            model_id: text("model_id")?,
-            destination: text("destination")?,
-        };
-        if !models.contains(&approved) {
-            models.push(approved);
-        }
+    let mut models = Vec::with_capacity(approved.len());
+    for model in approved {
+        let agent = model
+            .component
+            .strip_prefix("agents/")
+            .ok_or_else(invalid)?;
+        let requested = &document["agents"][agent]["model"];
+        models.push(ApprovedModel {
+            name: requested["name"].as_str().ok_or_else(invalid)?.to_owned(),
+            effort: requested["effort"].as_str().map(str::to_owned),
+            approved: model,
+        });
     }
     let number = plan["source"]["version"].as_i64().ok_or_else(invalid)?;
     Ok(InstalledVersion {
@@ -536,8 +545,9 @@ async fn in_force(db: &mut SqliteConnection, request: &LaunchRequest) -> Result<
 }
 
 /// Checks and rows of one departure, in the transaction of the engine.
-struct Departure<'a, I, M, C> {
-    launches: &'a Launches<I, M, C>,
+struct Departure<'a, M, C> {
+    launches: &'a Launches<M, C>,
+    catalog: &'a ProviderCatalog,
     request: &'a LaunchRequest,
     version: &'a InstalledVersion,
     snapshot_id: &'a str,
@@ -545,9 +555,8 @@ struct Departure<'a, I, M, C> {
     admitted: &'a Mutex<Option<Policy>>,
 }
 
-impl<I, M, C> Admission for Departure<'_, I, M, C>
+impl<M, C> Admission for Departure<'_, M, C>
 where
-    I: VersionInspector,
     M: ModelAccess,
     C: Clock + Send + Sync,
 {
@@ -596,6 +605,19 @@ where
         still_usable(db, &version.plan, Usage::Personal, &launches.qualified)
             .await
             .map_err(refused)?;
+
+        let declared = launches.models.declarations()?;
+        for model in &version.models {
+            let planned = PlannedModel {
+                name: &model.name,
+                effort: model.effort.as_deref(),
+                approved: &model.approved,
+            };
+            self.catalog
+                .recheck(db, &declared, planned)
+                .await
+                .map_err(|error| refusal(error.code(), "providers"))?;
+        }
 
         rows::NewRun {
             request,
