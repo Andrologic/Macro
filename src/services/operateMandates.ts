@@ -17,7 +17,8 @@ type Entry = {
   state: 'unverified' | 'missing' | 'pending' | 'applied';
 };
 export type RevocationJournal = Map<string, Entry>;
-function journalKey({ origin, account_id, instance_id, space_id }: Binding, item: Deployment) {
+export function journalKey({ origin, account_id, instance_id, space_id }: Binding,
+  item: Pick<Deployment, 'deployment_id' | 'mandate_id'>) {
   return JSON.stringify([origin, account_id, instance_id, space_id, item.deployment_id, item.mandate_id]);
 }
 
@@ -27,7 +28,7 @@ export function localRevocation(journal: RevocationJournal, binding: Binding, it
 }
 
 export function operateMandates(port: MandatePort, binding: Binding, current: () => boolean,
-  journal: RevocationJournal, changed: () => void) {
+  journal: RevocationJournal, changed: () => void, save?: () => Promise<void>) {
   const { account_id, instance_id, generation, origin, space_id } = binding;
   const key = (item: Deployment) => journalKey(binding, item);
   const busy = new Set<Entry>();
@@ -70,13 +71,21 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
     if (entry.state === 'missing') entry.state = 'unverified';
     const original = entry.request;
     try {
+      // Fence both the initial send and an explicit retry before contacting Connect.
+      if (submit && save) {
+        await save();
+        if (!current()) return false;
+      }
       const response = await send(submit ? original : request('operation.read', {
         operation: original.operation, operation_id: original.body.operation_id,
       }));
       if (!current() || journal.get(id) !== entry) return false;
       if (response.type === 'error') {
         if (!submit && response.code === 'not_found' && entry.state === 'unverified') entry.state = 'missing';
-        if (submit && !response.retryable) journal.delete(id);
+        if (submit && !response.retryable) {
+          journal.delete(id);
+          if (save) await save();
+        }
         return false;
       }
       const { receipt } = response.result;
@@ -88,7 +97,8 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
         || !port.contract.inspectRetry(receipt, original, entry.actor).valid) return false;
       if (receipt.state === 'rejected') journal.delete(id);
       else entry.state = receipt.state === 'applied' ? 'applied' : 'pending';
-      return receipt.state === 'pending' || receipt.state === 'applied';
+      if (save) await save();
+      return current() && (receipt.state === 'pending' || receipt.state === 'applied');
     } catch {
       return false;
     } finally {

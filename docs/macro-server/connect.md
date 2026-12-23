@@ -64,9 +64,14 @@ incertain maintient le blocage. Seul un `not_found` corrélé, avant toute
 observation du reçu, permet un renvoi explicite par la même session, le même
 appareil et la même génération de droits. Il conserve l’identifiant d’opération.
 
-Le journal reste en mémoire pendant la vie du store, y compris entre deux
-sessions du même compte. La reprise après redémarrage de Desktop et le
-transport de production restent à raccorder.
+Dans Desktop, le [journal des révocations](../../src/services/operateRevocationJournal.ts)
+enregistre l’intention avant l’envoi dans la base locale de Macro. Chaque
+relais, compte, instance et espace a son propre journal. Il ne contient que
+des identifiants, la génération des droits, la révision du mandat et l’état.
+Une écriture concurrente en conflit ferme la connexion au lieu d’écraser
+le journal. À la réouverture, Operate consulte les reçus sans renvoyer les
+commandes. Les tests recréent le store avec un stockage simulé. Le transport
+de production et l’essai sur deux démarrages réels de Desktop restent à faire.
 
 ## Raccord des publications
 

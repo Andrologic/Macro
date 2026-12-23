@@ -1,3 +1,4 @@
+import { desktopRevocationStorage, persistentRevocations, type RevocationStorage } from '../services/operateRevocationJournal';
 import { localRevocation, operateMandates, type MandatePort, type RevocationJournal } from '../services/operateMandates';
 import { createStore } from 'zustand/vanilla';
 import {
@@ -40,10 +41,12 @@ function regresses(prior: Snapshot, next: Snapshot) {
   });
 }
 
-export function createOperateServerInboxStore(now = Date.now) {
+export function createOperateServerInboxStore(now = Date.now,
+  storage: RevocationStorage | null = desktopRevocationStorage() ?? null) {
   const inbox = createStore<OperateServerInbox>(() => ({ current: [], reads: [] }));
-  const journal: RevocationJournal = new Map();
+  const memory: RevocationJournal = new Map();
   let epoch = 0;
+  let lastWrite = Promise.resolve();
 
   function connect(port: OperateServerPort) {
     const binding = { ...port.binding };
@@ -57,7 +60,20 @@ export function createOperateServerInboxStore(now = Date.now) {
       }
       return true;
     };
-    const mandates = adapter && operateMandates(adapter, binding, active, journal, project);
+    const durable = storage && persistentRevocations(storage, binding, adapter?.contract);
+    const journal = durable ? durable.journal : memory;
+    async function save() {
+      try {
+        if (durable) {
+          lastWrite = durable.save();
+          await lastWrite;
+        }
+      } catch (error) {
+        close();
+        throw error;
+      }
+    }
+    const mandates = adapter && operateMandates(adapter, binding, active, journal, project, durable ? save : undefined);
     function projected(snapshot: Snapshot, online: boolean): OperateServerRead {
       if (!mandates && !journal.size) return { snapshot, online };
       return { online, relayCanRevoke: mandates?.canRevoke(), snapshot: { ...snapshot,
@@ -86,6 +102,13 @@ export function createOperateServerInboxStore(now = Date.now) {
       const request = lost();
       if (request !== epoch) return false;
       try {
+        if (durable) {
+          // A prior connection may still be committing its last receipt.
+          await lastWrite.catch(() => undefined);
+          if (!active() || request !== epoch) return false;
+          await durable.restore();
+          if (!active() || request !== epoch) return false;
+        }
         if (mandates) {
           await mandates.reconcile(() => active() && request === epoch);
           if (!active() || request !== epoch) return false;

@@ -9,8 +9,26 @@ import { selectOperateServerRows } from '../services/operateServerInbox';
 import type { MandatePort } from '../services/operateMandates';
 import { createOperateServerInboxStore } from './operateServerInboxStore';
 
-function setup() {
-  const store = createOperateServerInboxStore(() => observed);
+function database() {
+  const values = new Map<string, string>();
+  return {
+    values,
+    async dbGetAppSetting(key: string) {
+      const value_json = values.get(key);
+      return value_json === undefined ? null : { key, value_json, updated_at: '' };
+    },
+    async dbCompareAndSwapAppSetting({ key, expectedValueJson, valueJson }: {
+      key: string; expectedValueJson: string | null; valueJson: string;
+    }) {
+      const applied = (values.get(key) ?? null) === expectedValueJson;
+      if (applied) values.set(key, valueJson);
+      return { applied };
+    },
+  };
+}
+
+function setup(storage: ReturnType<typeof database> | null = null) {
+  const store = createOperateServerInboxStore(() => observed, storage);
   const { current: [binding], reads: [{ snapshot }] } = serverExample();
   const calls: Wire[] = [];
   const read = structuredClone(active);
@@ -225,4 +243,121 @@ it('keeps the journal scoped across reconnects and closes the stream on a revoke
   expect(rows()).toEqual([]);
   expect(store.inbox.getState().current).toEqual([]);
   expect(await revoked.refresh()).toBe(false);
+});
+
+it('restores a pending operation across Desktop sessions and persists its verified outcome', async () => {
+  const storage = database();
+  const { port, stream, calls, row } = setup(storage);
+  await stream.refresh();
+  const relay = port.mandates.relay;
+  let beforeSend = '';
+  port.mandates.relay = async request => {
+    beforeSend = [...storage.values.values()][0];
+    return relay(request);
+  };
+  await stream.revoke(row());
+  expect(beforeSend).toContain(calls[1].body.operation_id);
+  expect(beforeSend).toContain('unverified');
+  stream.close();
+  const snapshot = await port.read();
+  Object.assign(port.binding, { session_id: 'session-next', generation: 2 });
+  Object.assign(snapshot.rights, { session_id: 'session-next', generation: 2 });
+  const reopen = async () => {
+    const store = createOperateServerInboxStore(() => observed, storage);
+    const next = store.connect({ ...port, read: async () => snapshot });
+    expect(await next.refresh()).toBe(true);
+    expect(selectOperateServerRows(store.inbox.getState(), {}, observed)[0])
+      .toMatchObject({ mandate: 'revoked', canLaunch: false, canRevoke: false });
+    next.close();
+  };
+  await reopen();
+  await reopen();
+  expect(calls.slice(2).map(c => c.operation)).toEqual(['operation.read', 'mandate.read', 'mandate.read']);
+  expect(calls[2].body.operation_id).toBe(calls[1].body.operation_id);
+  expect(calls[2].rights_generation).toBe(2);
+});
+
+it('does not restore resend permission or downgrade an observed receipt to missing', async () => {
+  for (const observedReceipt of [false, true]) {
+    const storage = database();
+    const { port, stream, calls, row, relay } = setup(storage);
+    await stream.refresh();
+    relay.lose = relay.missing = !observedReceipt;
+    await stream.revoke(row());
+    stream.close();
+    const store = createOperateServerInboxStore(() => observed, storage);
+    const next = store.connect(port);
+    const deliver = port.mandates.relay;
+    port.mandates.relay = async () => { throw new Error('offline'); };
+    expect(await next.refresh()).toBe(true);
+    const restored = selectOperateServerRows(store.inbox.getState(), {}, observed)[0];
+    if (restored.kind !== 'deployment') throw new Error('Missing deployment');
+    expect(restored).toMatchObject({ mandate: 'pending', canLaunch: false, canRevoke: false });
+    expect(await next.resend(restored)).toBe(false);
+    port.mandates.relay = deliver;
+    relay.missing = true;
+    relay.lose = false;
+    expect(await next.receipt(restored)).toBe(false);
+    expect(await next.resend(restored)).toBe(!observedReceipt);
+    const submissions = calls.filter(c => c.operation === 'mandate.revoke');
+    expect(submissions).toHaveLength(observedReceipt ? 1 : 2);
+    expect(submissions.at(-1)?.body).toEqual(submissions[0].body);
+  }
+});
+
+it('isolates the journal by relay, account, instance and space and stores no extra credentials', async () => {
+  const storage = database();
+  const { port, calls } = setup(storage);
+  Object.assign(port.binding, { accessToken: 'secret-token' });
+  const store = createOperateServerInboxStore(() => observed, storage);
+  const stream = store.connect(port);
+  await stream.refresh();
+  const row = selectOperateServerRows(store.inbox.getState(), {}, observed)[0];
+  if (row.kind !== 'deployment') throw new Error('Missing deployment');
+  await stream.revoke(row);
+  stream.close();
+  expect(JSON.stringify([...storage.values])).not.toContain('secret-token');
+  for (const change of [{ origin: 'https://other.example' }, { account_id: 'other-account' },
+    { instance_id: 'other-instance' }, { space_id: 'other-space' }]) {
+    const next = store.connect({ ...port, binding: { ...port.binding, ...change } });
+    expect(await next.refresh()).toBe(false);
+  }
+  expect(calls.map(c => c.operation)).toEqual(['mandate.read', 'mandate.revoke']);
+});
+
+it('fails closed on a competing write or a corrupt journal before sending any mutation', async () => {
+  const storage = database();
+  const { stream, row, port, calls } = setup(storage);
+  await stream.refresh();
+  storage.dbCompareAndSwapAppSetting = async ({ key }) => {
+    storage.values.set(key, '{');
+    return { applied: false };
+  };
+  expect(await stream.revoke(row())).toBe(false);
+  const store = createOperateServerInboxStore(() => observed, storage);
+  expect(await store.connect(port).refresh()).toBe(false);
+  expect(store.inbox.getState().reads).toEqual([]);
+  expect(calls.map(c => c.operation)).toEqual(['mandate.read']);
+});
+
+it('waits for the outgoing journal write on reconnect and never sends from a closed stream', async () => {
+  const storage = database();
+  const { port, stream, store, row, calls, relay } = setup(storage);
+  await stream.refresh();
+  const write = storage.dbCompareAndSwapAppSetting;
+  const delayed = Promise.withResolvers<void>();
+  storage.dbCompareAndSwapAppSetting = async params => {
+    await delayed.promise;
+    return write(params);
+  };
+  const submission = stream.revoke(row());
+  stream.close();
+  relay.missing = true;
+  const next = store.connect(port);
+  const refresh = next.refresh();
+  delayed.resolve();
+  expect(await submission).toBe(false);
+  expect(await refresh).toBe(true);
+  expect(row()).toMatchObject({ mandate: 'pending', canLaunch: false });
+  expect(calls.map(c => c.operation)).toEqual(['mandate.read', 'operation.read', 'mandate.read']);
 });
