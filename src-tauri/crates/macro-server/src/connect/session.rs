@@ -90,7 +90,7 @@ impl fmt::Debug for Secret {
     }
 }
 
-fn is_32_bytes(value: &str) -> bool {
+pub(super) fn is_32_bytes(value: &str) -> bool {
     decode_key(value).is_some_and(|bytes| bytes.len() == 32)
 }
 

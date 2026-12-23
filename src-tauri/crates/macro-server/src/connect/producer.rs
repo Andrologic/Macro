@@ -54,7 +54,7 @@ pub async fn register_offer(
     clock: &impl Clock,
     pending: &PendingOffer,
     space: &SigningKey,
-    sign_machine: impl FnOnce(&OfferSubject, &Challenge) -> Check<String>,
+    sign_machine: impl AsyncFnOnce(&OfferSubject, &Challenge) -> Check<String>,
 ) -> Check {
     let offer = pending.public_offer();
     let subject = pending.subject();
@@ -87,7 +87,7 @@ pub async fn register_offer(
         .await?;
     live()?;
     challenge.check(clock.now())?;
-    let machine_signature = sign_machine(&subject, &challenge)?;
+    let machine_signature = sign_machine(&subject, &challenge).await?;
     verify(
         text(&offer["machine"]["signing_public_key"]),
         &Statement::MachineOffer(subject.clone()).bytes(origin, &challenge)?,

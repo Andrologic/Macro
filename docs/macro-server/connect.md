@@ -130,6 +130,14 @@ celle de l’espace propriétaire et son état `associating`. Il vérifie la cl�
 locale contre la clé publique enregistrée et signe pour l’origine configurée.
 La clé privée reste dans le processus hôte. I2 ajoutera un domaine pour l’autorisation d’inviter.
 
+Le [client Unix de l’espace](../../src-tauri/crates/macro-server/src/connect/host_client.rs)
+vérifie l’UID de l’hôte avant tout envoi et rapproche chaque réponse de sa
+demande. `Owner::discover` ne retient que l’identité de l’espace propriétaire
+en attente d’association. `Owner::register` demande la signature à l’hôte
+sur le socket. Après confirmation authentifiée par le relais, `Owner::bind`
+inscrit le premier appareil et le reçu en base avant de demander la liaison à
+l’hôte. En cas de perte de réponse, réutiliser la même association.
+
 La fonction `register_offer` négocie le contrat, demande un défi et vérifie la
 signature fournie par l’hôte avant de joindre celle de l’espace. Elle utilise
 le [format de recette](../../dev/macro-server/relay/README.md) et contrôle
@@ -286,7 +294,7 @@ tout changement d’instance.
   appelle directement les opérations Auth de la bibliothèque AWS-LC. La
   dépendance `aws-lc-sys` est verrouillée uniquement pour les essais Linux.
   La qualification de cette version pour la production reste ouverte.
-- **C2.** Brancher le gestionnaire Unix de `machine.sign` au service d’écoute et au client de l’espace.
+- **C2.** Brancher le gestionnaire Unix de `machine.sign` au service d’écoute et appeler le client Unix au démarrage de l’espace.
 
 ## À décider avec le relais
 

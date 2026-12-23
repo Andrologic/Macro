@@ -278,7 +278,7 @@ async fn register_offer_against_bun_relay() {
             "signing_public_key": space.public_key(), "encryption_public_key": server.public_key()},
         "issued_at": timestamp(now).unwrap(), "expires_at": timestamp(now + 600_000).unwrap()
     }), Secret::generate().unwrap()).unwrap();
-    let wrong_key = register_offer(&client, &origin, &Wall, &offer, &machine, |_, _| {
+    let wrong_key = register_offer(&client, &origin, &Wall, &offer, &machine, async |_, _| {
         panic!("a different space must not request a machine proof")
     })
     .await;
@@ -289,7 +289,7 @@ async fn register_offer_against_bun_relay() {
         &Wall,
         &offer,
         &space,
-        |subject, challenge| {
+        async |subject, challenge| {
             machine.sign(
                 &Statement::SpaceOffer(subject.clone()),
                 &origin,
@@ -306,7 +306,7 @@ async fn register_offer_against_bun_relay() {
         &Wall,
         &offer,
         &space,
-        |subject, challenge| {
+        async |subject, challenge| {
             machine.sign(
                 &Statement::MachineOffer(subject.clone()),
                 &origin,

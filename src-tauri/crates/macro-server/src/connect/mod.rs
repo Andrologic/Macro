@@ -9,6 +9,8 @@ pub mod association;
 #[cfg(target_os = "linux")]
 pub mod association_store;
 pub mod canonical;
+#[cfg(target_os = "linux")]
+pub mod host_client;
 pub mod https;
 pub mod identity;
 pub mod mandate;
