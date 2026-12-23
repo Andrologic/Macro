@@ -1,7 +1,5 @@
 {
   "launch": {
-    "destinationProject": "Project in Operate (optional)",
-    "systemStays": "The blueprint stays in “{{project}}”.",
     "prepareVersion": "Prepare launch",
     "addNote": "Add a note",
     "jsonInput": "Launch input (JSON)",
@@ -189,7 +187,6 @@
     "versionLabel": "Version to launch",
     "summary": "Launch summary",
     "where": "Where",
-    "withoutProject": "No project",
     "folder": "Working folder",
     "automaticFolder": "Automatic folder",
     "automaticFolderHelp": "Macro creates a subfolder for each manual launch.",

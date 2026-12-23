@@ -3,10 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useVirtualList } from '../../hooks/useVirtualList';
 import { getServiceRuntimeCapabilities } from '../../services';
-import { getAllProjects, getProjectGroupByProjectId } from '../../services/globalProjects';
 import { ALL_PROJECTS_FILTER, resolveAvailableProjectFilter, type TaskQueueStatusFilter } from '../../services/viewFilterPreferences';
-import { useAppStore } from '../../stores/useAppStore';
 import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
+import { useArchitectLibraryStore } from '../../stores/useArchitectLibraryStore';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
 import { cn } from '../../utils/cn';
 import { TaskProjectFilter, type TaskProjectFilterOption } from '../tasks/TaskProjectFilter';
@@ -53,13 +52,11 @@ export function OperateQueue({ rows, activeFilters: scopeFilters, clearFilters, 
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(() => !!query);
   const [menuPosition, setMenuPosition] = useState<SidebarMenuPosition | null>(null);
-  const { isAppLoading, appLoadError, standaloneProjects, projectGroups, openProjectNavigator } = useAppStore(useShallow(state => ({
-    isAppLoading: state.isLoading,
-    appLoadError: state.lastError,
-    standaloneProjects: state.standaloneProjects ?? [],
-    projectGroups: state.projectGroups,
-    openProjectNavigator: state.openProjectNavigator,
-  })));
+  const library = useArchitectLibraryStore(state => state.projects);
+  useEffect(() => {
+    const { projects, refreshProjects } = useArchitectLibraryStore.getState();
+    if (projects.status === 'idle') void refreshProjects();
+  }, []);
   const { projectFilter, statusFilter, filtersHydrated, setProjectFilter, setStatusFilter, resetFilters } = useViewFilterStore(useShallow(state => ({
     projectFilter: state.implement.projectId,
     statusFilter: state.implement.status,
@@ -74,19 +71,14 @@ export function OperateQueue({ rows, activeFilters: scopeFilters, clearFilters, 
     : t('agsdl.launch.title', 'Launch a blueprint', { ns: 'agsdl' });
   const openLaunch = () => useArchitectLaunchStore.getState().open();
 
-  const projects = useMemo(() => getAllProjects(projectGroups, standaloneProjects), [projectGroups, standaloneProjects]);
-  const projectOptions = useMemo<TaskProjectFilterOption[]>(() => projects.map(project => ({
-    id: project.id,
-    name: project.name,
-    path: project.path,
-    groupName: getProjectGroupByProjectId(projectGroups, project.id)?.name ?? null,
-    taskCount: projectCounts.get(project.id) ?? 0,
-  })), [projects, projectGroups, projectCounts]);
+  const projectOptions = useMemo<TaskProjectFilterOption[]>(() => library.status !== 'ready' ? [] : library.value.map(({ id, name }) => ({
+    id, name, taskCount: projectCounts.get(id) ?? 0,
+  })), [library, projectCounts]);
   useEffect(() => {
-    if (!filtersHydrated || isAppLoading || appLoadError) return;
-    const available = resolveAvailableProjectFilter(projectFilter, projects.map(project => project.id));
+    if (!filtersHydrated || library.status !== 'ready') return;
+    const available = resolveAvailableProjectFilter(projectFilter, library.value.map(project => project.id));
     if (available !== projectFilter) setProjectFilter(available);
-  }, [appLoadError, filtersHydrated, isAppLoading, projectFilter, projects, setProjectFilter]);
+  }, [filtersHydrated, library, projectFilter, setProjectFilter]);
 
   const shown = useMemo(() => rows
     .filter(row => statusFilter === 'all' ? row.status !== 'snoozed' : row.status === statusFilter)
@@ -143,10 +135,6 @@ export function OperateQueue({ rows, activeFilters: scopeFilters, clearFilters, 
           onClick={() => { setMenuPosition(null); openLaunch(); }}
           className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50">
           <Icon name="plus" size={12} />{launchLabel}
-        </button>
-        <button role="menuitem" type="button" onClick={() => { setMenuPosition(null); openProjectNavigator(); }}
-          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent">
-          <Icon name="settings" size={12} />{t('implement.manageProjects', 'Manage projects')}
         </button>
       </SidebarMenu>}
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-4"

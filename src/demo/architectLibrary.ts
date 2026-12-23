@@ -286,7 +286,9 @@ export function createDemoArchitectLibrary() {
       return project;
     },
     forConversation: (id: string) => [...drafts.values()].find(record => record.conversationId === id),
-    blueprintName: (id: string) => draft(id).name, invoke(command: string, args: Record<string, unknown>) {
+    blueprintName: (id: string) => draft(id).name,
+    blueprintProject: (id: string) => projects.find(project => project.id === draft(id).projectId)!,
+    invoke(command: string, args: Record<string, unknown>) {
     const id = args.blueprintId as string;
     const key = args.key as VersionKey;
     switch (command) {

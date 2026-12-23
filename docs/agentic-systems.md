@@ -36,7 +36,7 @@ Le mode Implement disparaît : Operate le remplace.
 
 | Terme | Sens |
 | --- | --- |
-| Projet | Dossier d'Architect qui range des blueprints et leurs versions. Il n'est lié ni à un dépôt de code ni à un dossier choisi par l'utilisateur. |
+| Projet | Classeur d'Architect qui range des blueprints, leurs versions et leurs exécutions. Une exécution suit le projet de son blueprint : le lancement ne demande pas de projet. Il n'est lié ni à un dépôt de code ni à un dossier choisi par l'utilisateur. |
 | Blueprint | Un système agentique en cours de conception : un brouillon modifiable et la liste de ses versions. |
 | Brouillon | Un dossier de projet AgSDL (`agsdl-project-1`) rangé dans les données de Macro : le manifeste `agsdl.json` et les fichiers des agents, du flow, des skills et des serveurs MCP. |
 | Version | Un état figé et numéroté d'un blueprint (v1, v2…), avec une note facultative. Elle prend la forme d'une archive. |
@@ -178,11 +178,9 @@ utilisé.
 
 Dans Architect, « Lancer » ouvre la préparation sur la version choisie.
 L’éditeur reste visible pendant la préparation. Annuler laisse le système
-ouvert. Le projet d’exécution est facultatif et se choisit indépendamment
-du projet de la bibliothèque.
+ouvert. L’exécution rejoint le projet de son blueprint.
 Dans Operate, « Lancer un blueprint » propose la dernière version du système
-sélectionné. La préparation regroupe sur un écran le projet d’exécution éventuel,
-le message ou les champs requis et les problèmes à régler. Le récapitulatif
+sélectionné. La préparation regroupe sur un écran le message ou les champs requis et les problèmes à régler. Le récapitulatif
 dépliable donne accès à la version, au nom de l’exécution, au dossier et aux
 autres réglages disponibles. Les permissions demandent un accord explicite
 lorsqu’il est nécessaire.

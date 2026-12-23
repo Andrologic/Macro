@@ -19,6 +19,8 @@ import { useAppStore } from '../../stores/useAppStore';
 import OperateNavigator from './OperateNavigator';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import OperateRunPanel from './OperateRunPanel';
+import { useArchitectLibraryStore } from '../../stores/useArchitectLibraryStore';
+import { useViewFilterStore } from '../../stores/useViewFilterStore';
 
 function SelectedRunPanel() {
   const target = useSyncExternalStore(subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030);
@@ -36,6 +38,7 @@ afterEach(() => {
   window.localStorage.clear();
   configureWorkflowRunAccess030(undefined);
   openWorkflowRun030(null);
+  useArchitectLibraryStore.setState({ projects: { status: 'idle' } });
   useAppStore.setState(originalApp);
   useOperateInboxStore.setState(originalInbox);
 });
@@ -101,8 +104,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     do await settle(); while (!done() && Date.now() < deadline);
   };
   const refreshUntil = (done: () => boolean) => act(async () => { poll!(); await until(done); });
-  const project = { id: scope.owner.projectId, name: 'Project' } as typeof originalApp.standaloneProjects[number];
-  useAppStore.setState({ mode: 'Implement', standaloneProjects: [project], projectGroups: [] });
+  useAppStore.setState({ mode: 'Implement' });
   const attention = spyOn(notify, 'actionRequired').mockReturnValue('synthetic-attention');
   try {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -215,7 +217,6 @@ it('terminates only after confirmation and shows the native terminal status', as
   const owner = active.capture.source.owner;
   configureWorkflowRunAccess030(() => ({ access }));
   getWorkflowRunAccess030({ owner, conversationId: 'design-conversation' });
-  useAppStore.setState({ standaloneProjects: [{ id: owner.projectId, name: 'Project' } as typeof originalApp.standaloneProjects[number]], projectGroups: [] });
   const calls: unknown[] = [];
   installTauriRuntimeMock(async (command, input) => {
     if (command !== 'execution_stop') throw new Error(`Unexpected command ${command}`);
@@ -292,12 +293,13 @@ it('loads archive run threads from an empty registry without opening the graph',
   expect(access.getSnapshot().runs).toEqual({});
   expect(workflowRunAccessSnapshot030()).toEqual([]);
   configureWorkflowRunAccess030(() => ({ access }));
-  useAppStore.setState({ standaloneProjects: [], projectGroups: [] });
   installTauriRuntimeMock(async command => {
     if (command === 'architect_launch_run_systems') return [{
       owner, systemLabel: 'Archive system', systemStartId: fixture.scope.systemStartId,
       version: { blueprintId: owner.planId, number: 1 }, runName: 'Morning run',
+      projectId: 'operations', projectName: 'Operations',
     }];
+    if (command === 'architect_list_projects') return [{ id: 'operations', name: 'Operations' }, { id: 'studio', name: 'Studio' }];
     if (command === 'architect_execution_hidden_agents') return [];
     throw new Error('Unexpected command ' + command);
   });
@@ -322,8 +324,21 @@ it('loads archive run threads from an empty registry without opening the graph',
     expect(thread).toBeDefined();
     expect(thread.title).toContain('worker');
     expect(thread.title).toContain('Archive system');
+    expect(thread.title).toContain('Operations');
+    // The filter lists the library projects, and the run is in its blueprint's.
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-tour-id="implement-task-filters"]')!.click());
+    const pick = async (name: string) => {
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-tour-id="implement-project-filter"]')!.click());
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent?.includes(name))!;
+      await act(async () => option.click());
+    };
+    await pick('Studio');
+    expect(threadButtons()).toHaveLength(0);
+    await pick('Operations');
+    expect(threadButtons()).toHaveLength(1);
+    act(() => useViewFilterStore.getState().resetImplementFilters());
     expect(workflowRunTargetSnapshot030()).toBeNull();
-    await act(async () => thread.click());
+    await act(async () => threadButtons()[0].click());
     expect(workflowRunTargetSnapshot030()).toMatchObject({
       scope: { systemStartId: 'archive-run', source: { owner } },
       conversationId: owner.planId,

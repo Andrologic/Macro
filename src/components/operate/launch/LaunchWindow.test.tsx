@@ -119,22 +119,14 @@ it("persists the suggested run name when the launch form is left unchanged", asy
   expect(started()[0].name).toBe(suggested);
 });
 
-it("keeps the run name accessible when there are no destination projects", async () => {
-  const { standaloneProjects, projectGroups } = useAppStore.getState();
-  await act(async () => { useAppStore.setState({ standaloneProjects: [], projectGroups: [] }); });
-  try {
-    install(() => preview());
-    await show();
-    expect(dialog().textContent).not.toContain("Destination project");
-    await click(dialog().querySelector('section[aria-label="Launch summary"] button'));
-    const name = dialog().querySelector<HTMLInputElement>('section[aria-label="Launch summary"] input')!;
-    await fillField(name, "Independent run");
-    await click(primary());
-    expect(started()[0].name).toBe("Independent run");
-    expect(started()[0].configuration.projectId).toBeUndefined();
-  } finally {
-    await act(async () => { useAppStore.setState({ standaloneProjects, projectGroups }); });
-  }
+it("sends the name typed in the summary", async () => {
+  install(() => preview());
+  await show();
+  await click(dialog().querySelector('section[aria-label="Launch summary"] button'));
+  const name = dialog().querySelector<HTMLInputElement>('section[aria-label="Launch summary"] input')!;
+  await fillField(name, "Independent run");
+  await click(primary());
+  expect(started()[0].name).toBe("Independent run");
 });
 
 it("marks a version that is not the latest in the summary", async () => {
@@ -649,35 +641,28 @@ it("names the agents a flow does not reach when others do take part, and stays s
   expect(dialog().textContent).not.toContain("will not run");
 });
 
-it("keeps Architect visible until launch and does not inherit an unrelated Operate project", async () => {
-  const { standaloneProjects, selectedProjectId } = useAppStore.getState();
-  const unrelated = { id: "other", name: "Other project" } as typeof standaloneProjects[number];
-  try {
-    useAppStore.setState({ mode: "Architect", selectedProjectId: unrelated.id, standaloneProjects: [unrelated] });
-    useArchitectLaunchStore.getState().open(archive);
-    expect(useAppStore.getState().mode).toBe("Architect");
-    install(() => preview({ automaticWorkingFolder: "/home/me/Documents/Macro" }), command => {
-      if (command === "state_set_value") return { schemaVersion: 1, values: {} };
-      throw new Error(command);
-    });
-    await show();
-    expect(dialog().querySelector<HTMLSelectElement>("select")?.value).toBe("");
-    expect(dialog().textContent).toContain("Project in Operate");
-    expect(dialog().textContent).toContain("The blueprint stays in “Project”.");
-    expect(primary().textContent).toBe("Launch in Operate");
-    const summary = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-    expect(summary.textContent).not.toContain("Macro");
-    await click(summary);
-    expect(dialog().textContent).toContain("/home/me/Documents/Macro");
-    await click(primary());
-    await flush();
-    expect(started()[0].configuration.projectId).toBeUndefined();
-    expect(useAppStore.getState().mode).toBe("Implement");
-    expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
-    expect(actionRequired).not.toHaveBeenCalled();
-  } finally {
-    useAppStore.setState({ standaloneProjects, selectedProjectId });
-  }
+it("keeps Architect visible until launch and never asks for a project", async () => {
+  useAppStore.setState({ mode: "Architect" });
+  useArchitectLaunchStore.getState().open(archive);
+  expect(useAppStore.getState().mode).toBe("Architect");
+  install(() => preview({ automaticWorkingFolder: "/home/me/Documents/Macro" }), command => {
+    if (command === "state_set_value") return { schemaVersion: 1, values: {} };
+    throw new Error(command);
+  });
+  await show();
+  // The run goes into the project of its blueprint, so nothing asks for one.
+  expect(dialog().querySelector("select")).toBeNull();
+  expect(primary().textContent).toBe("Launch in Operate");
+  const summary = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+  expect(summary.textContent).not.toContain("Macro");
+  await click(summary);
+  expect(dialog().textContent).toContain("/home/me/Documents/Macro");
+  await click(primary());
+  await flush();
+  expect(started()[0].configuration).not.toHaveProperty("projectId");
+  expect(useAppStore.getState().mode).toBe("Implement");
+  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+  expect(actionRequired).not.toHaveBeenCalled();
 });
 
 it("keeps the editor and draft in place when preparation is cancelled", async () => {

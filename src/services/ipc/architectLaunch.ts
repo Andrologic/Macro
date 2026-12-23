@@ -7,7 +7,6 @@ export const ARCHIVE_RUN_PROJECT = "macro:architect-archive";
 
 export interface LaunchConfiguration {
   workingFolder: string | null;
-  projectId?: string;
   remoteMcp?: Record<string, Record<string, RemoteMcpSettings>>;
 }
 
@@ -89,7 +88,9 @@ export interface ArchiveRunRecord {
   systemStartId: string;
   version: VersionKey;
   runName: string | null;
-  projectId?: string | null;
+  /** The library project that holds the blueprint. */
+  projectId: string;
+  projectName: string;
 }
 
 interface AutomaticFolderSetting {

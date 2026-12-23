@@ -18,7 +18,6 @@ interface Scene {
   id: string;
   version: VersionKey;
   name: string | null;
-  projectId?: string;
   steps: Array<{ step: string; agent?: string; phase: 'done' | 'running' | 'waiting' | 'failed'; input?: string; note?: string }>;
   verdict?: RunVerdict030;
   paused?: boolean;
@@ -34,7 +33,7 @@ const supportDesk = { blueprintId: 'support-desk', number: 3 };
 const brokenMug = 'Bonjour, ma tasse de la commande MC-1043 est arrivée cassée. Que puis-je faire ?';
 const brokenMugCase = supportCase(brokenMug, JSON.stringify(orders));
 const scenes: Scene[] = [
-  { id: 'portal-approval', version: portal, projectId: 'demo-studio', name: 'Portail client 2.4',
+  { id: 'portal-approval', version: portal, name: 'Portail client 2.4',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
         note: 'Les contrôles porteront sur le parcours au clavier et les textes de navigation.' },
@@ -44,7 +43,7 @@ const scenes: Scene[] = [
       { step: 'report', agent: 'reporter', phase: 'done', note: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.' },
       { step: 'approve', phase: 'waiting' },
     ], request: { kind: 'approval', title: 'Valider le bilan', message: 'La navigation au clavier et les liens d’aide ont été vérifiés. Aucun point bloquant.\n\nApprouvez-vous le bilan de la version 2.4 du portail client ?', description: '', choices: ['approuver', 'refuser'] } },
-  { id: 'portal-running', version: portal, projectId: 'demo-studio', name: 'Portail client 2.5',
+  { id: 'portal-running', version: portal, name: 'Portail client 2.5',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
         note: 'Les contrôles porteront sur le parcours au clavier et les textes de navigation.' },
@@ -56,29 +55,29 @@ const scenes: Scene[] = [
       keyboard: { kind: 'question', question: 'Le parcours de connexion avec un code temporaire fait-il partie de la livraison ?', expectedResponse: '' },
       copy: { kind: 'question', question: 'Quel nom affiche-t-on dans le menu pour le nouvel espace client ?', expectedResponse: '' },
     } },
-  { id: 'brief-question', version: brief, projectId: 'demo-studio', name: 'Galerie client',
+  { id: 'brief-question', version: brief, name: 'Galerie client',
     steps: [{ step: 'write', agent: 'writer', phase: 'waiting', input: 'Galerie client — téléchargement groupé des photos et sélection des favoris' }],
     request: { kind: 'question', question: 'À qui s’adresse cette annonce ?', expectedResponse: '' } },
-  { id: 'brief-snoozed', version: brief, projectId: 'demo-studio', name: 'Lancement mobile',
+  { id: 'brief-snoozed', version: brief, name: 'Lancement mobile',
     snoozed: true, steps: [{ step: 'write', agent: 'writer', phase: 'waiting', input: 'Luma 2.6\nBêta-testeurs\nReprise de lecture hors ligne' }],
     request: { kind: 'question', question: 'Quelle date de mise à disposition faut-il annoncer ?', expectedResponse: '' } },
-  { id: 'catalogue-paused', version: catalogue, projectId: 'demo-operations', name: 'Collection maison',
+  { id: 'catalogue-paused', version: catalogue, name: 'Collection maison',
     paused: true, steps: [{ step: 'scan', agent: 'auditor', phase: 'running', input: 'Contrôler la collection maison avant son import.' }] },
-  { id: 'catalogue-done', version: catalogue, projectId: 'demo-operations', name: 'Catalogue printemps', verdict: 'succeeded',
+  { id: 'catalogue-done', version: catalogue, name: 'Catalogue printemps', verdict: 'succeeded',
     steps: [
       { step: 'scan', agent: 'auditor', phase: 'done', input: 'Contrôler le fichier fournisseur avant la mise en vente.', note: 'BAG-02 n’a pas de prix. MUG-01 apparaît deux fois.' },
       { step: 'summarize', agent: 'reviewer', phase: 'done', note: 'Import à suspendre. Demander le prix de BAG-02 (ligne 3) et comparer les lignes 2 et 4 de MUG-01 avant de supprimer le doublon.' },
     ] },
-  { id: 'catalogue-failed', version: catalogue, projectId: 'demo-operations', name: 'Catalogue accessoires', verdict: 'failed',
+  { id: 'catalogue-failed', version: catalogue, name: 'Catalogue accessoires', verdict: 'failed',
     steps: [{ step: 'scan', agent: 'auditor', phase: 'failed', input: 'Examiner le dernier export accessoires.', note: 'Contrôle interrompu avant la lecture du fichier. Aucun produit n’a été importé. Relancez le contrôle depuis Architect.' }] },
-  { id: 'service', version: supportDesk, projectId: 'demo-support', name: 'Tasse cassée MC-1043',
+  { id: 'service', version: supportDesk, name: 'Tasse cassée MC-1043',
     steps: [
       { step: 'sort', agent: 'triage', phase: 'done', input: brokenMug, note: brokenMugCase.triage },
       { step: 'returns', agent: 'returns', phase: 'done', input: 'Répondre sur le retour', note: brokenMugCase.reply },
       { step: 'validate', phase: 'waiting' },
     ], request: { kind: 'approval', title: 'Valider la réponse', message: brokenMugCase.reply + '\n\nValidez-vous cette réponse au client ?',
       description: '', choices: ['approuver', 'refuser'] } },
-  { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, projectId: 'demo-studio', name: 'Revue du prototype audio',
+  { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, name: 'Revue du prototype audio',
     steps: [
       { step: 'check', agent: 'transcriber', phase: 'done', note: 'Deux noms sont incertains à 04:12 et à 11:38.' },
       { step: 'clarify', agent: 'writer', phase: 'waiting' },
@@ -108,8 +107,8 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
       failedInstanceIds: [], stoppedByUser: false, threads: [] },
   };
   const document = JSON.parse(authoredSource);
-  const record: Omit<ArchiveRunRecord, 'systemLabel'> = { owner: source.owner, agentNames: version.project?.settings.agentNames,
-    systemStartId, version: scene.version, runName: scene.name, projectId: scene.projectId };
+  const record: Omit<ArchiveRunRecord, 'systemLabel' | 'projectId' | 'projectName'> = { owner: source.owner, agentNames: version.project?.settings.agentNames,
+    systemStartId, version: scene.version, runName: scene.name };
   const projection: RuntimeProjectionPage030 = { scope, flowInvocationId, revision, stopping: false,
     paused: summary.paused, verdict: summary.verdict, items: [], total: '0', nextPage: null };
   const humans: HumanPage030 = { scope: { systemStartId, source }, cursor: revision, total: '0', requests: [], nextPage: null };
@@ -454,7 +453,7 @@ function completeStage(run: DemoRun, playback: Playback, now: number, answer?: P
 }
 
 export function createDemoOperateExamples(
-  { version, blueprintName }: Pick<ReturnType<typeof createDemoArchitectLibrary>, 'version' | 'blueprintName'>,
+  { version, blueprintName, blueprintProject }: Pick<ReturnType<typeof createDemoArchitectLibrary>, 'version' | 'blueprintName' | 'blueprintProject'>,
   clock = Date.now,
 ) {
   const now = clock();
@@ -505,7 +504,7 @@ export function createDemoOperateExamples(
         const preview = checkedLaunch(launch, true);
         const snapshot = version(launch.version);
         const { flow } = JSON.parse(snapshot.document.source) as { flow?: DemoFlow };
-        const run = await createRun({ id: crypto.randomUUID(), version: launch.version, projectId: launch.configuration.projectId,
+        const run = await createRun({ id: crypto.randomUUID(), version: launch.version,
           name: launch.name?.trim() || `${blueprintName(launch.version.blueprintId)} · ${new Date(clock()).toISOString().slice(0, 16)}`, steps: [] },
           snapshot, clock(), -1);
         const { systemStartId, snapshotId } = run.summary;
@@ -527,7 +526,10 @@ export function createDemoOperateExamples(
           completeStage(run, playback, clock());
         }
         // The native archive joins the current blueprint name, even for adapted or renamed systems.
-        return records.map<ArchiveRunRecord>(({ record }) => ({ ...record, systemLabel: blueprintName(record.version.blueprintId) }));
+        return records.map<ArchiveRunRecord>(({ record }) => {
+          const project = blueprintProject(record.version.blueprintId);
+          return { ...record, systemLabel: blueprintName(record.version.blueprintId), projectId: project.id, projectName: project.name };
+        });
       }
       case 'execution_list_project_scopes030': return [];
       case 'architect_execution_hidden_agents': {

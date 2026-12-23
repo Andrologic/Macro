@@ -1,7 +1,5 @@
 {
   "launch": {
-    "destinationProject": "Operate 프로젝트(선택 사항)",
-    "systemStays": "블루프린트는 ‘{{project}}’에 그대로 유지됩니다.",
     "prepareVersion": "실행 준비",
     "addNote": "메모 추가",
     "jsonInput": "실행 입력(JSON)",
@@ -189,7 +187,6 @@
     "versionLabel": "버전",
     "summary": "실행 요약",
     "where": "위치",
-    "withoutProject": "프로젝트 없음",
     "folder": "작업 폴더",
     "automaticFolder": "자동 대상 폴더",
     "automaticFolderHelp": "Macro는 수동으로 실행할 때마다 하위 폴더를 만듭니다.",

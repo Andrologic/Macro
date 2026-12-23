@@ -13,6 +13,7 @@ the previous workflow.
 ### Changed
 
 - Replaced Implement with Operate. Architect now manages local projects, editable system drafts and read-only versions. Adapting a version preserves its origin.
+- An execution now belongs to the project of its blueprint. The launch window no longer asks for a project, and the Operate filter lists the Architect projects.
 - Adopted the AgSDL 0.5.0 contract and made Argentic the default agent harness.
 - Scoped Chat tool switches to each conversation. Files selected in a draft enter conversation context only when submission is accepted.
 

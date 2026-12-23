@@ -377,7 +377,7 @@ test('Architect and Operate share the demo projects and each run stays in its sy
   }
   const records = await invoke('architect_launch_run_systems', {}) as ArchiveRunRecord[];
   expect(records.length).toBeGreaterThan(0);
-  for (const record of records) expect(record.projectId).toBe(systemProject.get(record.version.blueprintId));
+  for (const record of records) expect(record.projectId).toBe(systemProject.get(record.version.blueprintId)!);
   expect(conversations.filter(conversation => conversation.scope_mode === 'Chat').every(conversation => conversation.project_id === null)).toBe(true);
   const created = await invoke('architect_create_project', { name: 'Atelier' }) as { id: string };
   const after = (await invoke('workspace_get_bootstrap', {}) as { standaloneProjects: Array<{ id: string; name: string }> }).standaloneProjects;

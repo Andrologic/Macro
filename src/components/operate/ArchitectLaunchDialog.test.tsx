@@ -58,23 +58,6 @@ function preview(patch: Partial<LaunchPreview> = {}): LaunchPreview {
   };
 }
 
-it("offers an Architect demo project without reloading the workspace", async () => {
-  const { createDemoRuntime } = await import("../../demo/runtime");
-  const { useAppStore } = await import("../../stores/useAppStore");
-  const { invoke } = createDemoRuntime(undefined);
-  const previous = useAppStore.getState().standaloneProjects;
-  try {
-    const created = await invoke("architect_create_project", { name: "Atelier" }) as { id: string };
-    install(() => preview());
-    await show(archive);
-    const option = dialog().querySelector<HTMLOptionElement>(`option[value="${created.id}"]`);
-    expect(option?.textContent).toBe("Atelier");
-    expect(option?.disabled).toBe(false);
-  } finally {
-    await act(async () => { useAppStore.setState({ standaloneProjects: previous }); });
-  }
-});
-
 it("requires an explicit version when the just-saved version disappeared", async () => {
   const prepared: unknown[] = [];
   install((command, input) => {

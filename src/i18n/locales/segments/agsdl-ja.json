@@ -1,7 +1,5 @@
 {
   "launch": {
-    "destinationProject": "Operate のプロジェクト（任意）",
-    "systemStays": "ブループリントは「{{project}}」に残ります。",
     "prepareVersion": "実行の準備",
     "addNote": "メモを追加",
     "jsonInput": "起動時の入力（JSON）",
@@ -189,7 +187,6 @@
     "versionLabel": "バージョン",
     "summary": "起動の概要",
     "where": "場所",
-    "withoutProject": "プロジェクトなし",
     "folder": "作業フォルダー",
     "automaticFolder": "自動作成先フォルダー",
     "automaticFolderHelp": "Macro は手動起動のたびにサブフォルダーを作成します。",

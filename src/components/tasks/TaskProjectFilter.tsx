@@ -3,13 +3,10 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../utils/cn';
 import { Icon } from '../ui/Icon';
-import { ProjectIcon } from '../project/ProjectIcon';
 
 export interface TaskProjectFilterOption {
   id: string;
   name: string;
-  path: string;
-  groupName: string | null;
   taskCount: number;
 }
 
@@ -45,21 +42,8 @@ export const TaskProjectFilter: React.FC<TaskProjectFilterProps> = ({
   const filteredProjects = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     if (!normalizedQuery) return projects;
-    return projects.filter((project) =>
-      [project.name, project.groupName, project.path]
-        .filter(Boolean)
-        .some((value) => value?.toLocaleLowerCase().includes(normalizedQuery))
-    );
+    return projects.filter((project) => project.name.toLocaleLowerCase().includes(normalizedQuery));
   }, [projects, query]);
-
-  const groupedProjects = useMemo(() => {
-    const groups = new Map<string, TaskProjectFilterOption[]>();
-    filteredProjects.forEach((project) => {
-      const key = project.groupName || t('implement.independentProjects', 'Independent projects');
-      groups.set(key, [...(groups.get(key) || []), project]);
-    });
-    return Array.from(groups.entries());
-  }, [filteredProjects, t]);
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current?.getBoundingClientRect();
@@ -158,10 +142,9 @@ export const TaskProjectFilter: React.FC<TaskProjectFilterProps> = ({
           'group flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
           isOpen && 'bg-accent'
         )}
-        title={selectedProject?.groupName || selectedProject?.name || t('implement.projectFilterAllDescription', '{{count}} active tasks', { count: totalTaskCount })}
+        title={selectedProject?.name || t('implement.projectFilterAllDescription', '{{count}} active tasks', { count: totalTaskCount })}
       >
-        {selectedProject ? <ProjectIcon project={selectedProject} size={14} />
-          : <Icon name="layers" size={14} className="shrink-0 text-muted-foreground" />}
+        <Icon name={selectedProject ? 'folder' : 'layers'} size={14} className="shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate">{selectedProject?.name || t('implement.projectFilterAll', 'All projects')}</span>
         <Icon name="chevron-down" size={16} className={cn('mr-0.5 shrink-0 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
       </button>
@@ -223,45 +206,29 @@ export const TaskProjectFilter: React.FC<TaskProjectFilterProps> = ({
               {selectedProjectId === null && <Icon name="check" size={14} className="text-primary" />}
             </button>
 
-            {groupedProjects.map(([groupName, groupProjects]) => (
-              <div key={groupName} className="mt-2">
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {groupName}
-                </div>
-                {groupProjects.map((project) => (
-                  <button
-                    key={project.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selectedProjectId === project.id}
-                    onClick={() => selectProject(project.id)}
-                    className={cn(
-                      'flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
-                      selectedProjectId === project.id
-                        ? 'border-primary/30 bg-primary/10'
-                        : 'border-transparent hover:border-border hover:bg-accent/60'
-                    )}
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                      <ProjectIcon
-                        project={project}
-                        fallbackIcon={'folder'}
-                        size={15}
-                      />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className="truncate text-sm font-medium text-foreground">{project.name}</span>
-                      </span>
-                      <span className="block truncate text-[11px] text-muted-foreground">{project.path}</span>
-                    </span>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground">
-                      {project.taskCount}
-                    </span>
-                    {selectedProjectId === project.id && <Icon name="check" size={14} className="text-primary" />}
-                  </button>
-                ))}
-              </div>
+            {filteredProjects.map((project) => (
+              <button
+                key={project.id}
+                type="button"
+                role="option"
+                aria-selected={selectedProjectId === project.id}
+                onClick={() => selectProject(project.id)}
+                className={cn(
+                  'flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
+                  selectedProjectId === project.id
+                    ? 'border-primary/30 bg-primary/10'
+                    : 'border-transparent hover:border-border hover:bg-accent/60'
+                )}
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                  <Icon name="folder" size={15} />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{project.name}</span>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+                  {project.taskCount}
+                </span>
+                {selectedProjectId === project.id && <Icon name="check" size={14} className="text-primary" />}
+              </button>
             ))}
 
             {filteredProjects.length === 0 && (

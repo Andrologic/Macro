@@ -1,7 +1,5 @@
 {
   "launch": {
-    "destinationProject": "Projekt in Operate (optional)",
-    "systemStays": "Der Blueprint bleibt in „{{project}}“.",
     "prepareVersion": "Start vorbereiten",
     "addNote": "Notiz hinzufügen",
     "jsonInput": "Starteingabe (JSON)",
@@ -189,7 +187,6 @@
     "versionLabel": "Zu startende Version",
     "summary": "Zusammenfassung des Starts",
     "where": "Wo",
-    "withoutProject": "Ohne Projekt",
     "folder": "Arbeitsordner",
     "automaticFolder": "Automatischer Ordner",
     "automaticFolderHelp": "Macro erstellt für jeden manuellen Start einen Unterordner.",

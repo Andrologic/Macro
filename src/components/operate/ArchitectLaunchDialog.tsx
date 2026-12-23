@@ -31,7 +31,6 @@ import { availableModelsForAgent, comboboxClass, failureCode, failureText, isFol
 interface SystemChoice {
   id: string;
   name: string;
-  sourceProject: string;
   /** Launchable versions, newest first. */
   versions: BlueprintVersionSummary[];
 }
@@ -39,10 +38,9 @@ interface SystemChoice {
 export async function loadLaunchSystems(): Promise<SystemChoice[]> {
   const projects = await architectLibrary.listProjects();
   const groups = await Promise.all(projects.map(project => architectLibrary.listBlueprints(project.id)));
-  return Promise.all(groups.flatMap((group, index) => group.map(async blueprint => ({
+  return Promise.all(groups.flatMap(group => group.map(async blueprint => ({
     id: blueprint.id,
     name: blueprint.name,
-    sourceProject: projects[index].name,
     versions: (await architectLibrary.listVersions(blueprint.id))
       .filter(version => version.storageState === "archive").sort((a, b) => b.number - a.number),
   }))));
@@ -101,13 +99,7 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
   const [configuration, setConfiguration] = useState<LaunchConfiguration>();
   const [message, setMessage] = useState("");
   const [fieldInputs, setFieldInputs] = useState(() => new Map<string, string>());
-  const standaloneProjects = useAppStore(state => state.standaloneProjects);
-  const projectGroups = useAppStore(state => state.projectGroups);
-  const projects = new Map([...projectGroups.flatMap(group => group.projects), ...standaloneProjects]
-    .map(project => [project.id, project.name]));
-  // A library project and the project last opened in Operate are independent.
   const [openedFrom] = useState(() => useAppStore.getState().mode);
-  const [projectId, setProjectId] = useState(() => openedFrom === "Architect" ? "" : useAppStore.getState().selectedProjectId ?? "");
   const [name, setName] = useState<string>();
   const [openedAt] = useState(() => new Date());
   const [checking, setChecking] = useState(false);
@@ -267,7 +259,7 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
     try {
       const launch = {
         version: current.version,
-        configuration: { ...current.configuration, projectId: projects.has(projectId) ? projectId : undefined },
+        configuration: current.configuration,
         startMessage: !fields && current.startMessageRequired ? message : null,
         ...(launchValues ? { launchValues } : {}),
         name: runName.trim() || suggestedName || null,
@@ -403,18 +395,6 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
           {usable.map(option => <option key={option.number} value={option.number}>{t("agsdl.library.version", { number: option.number })}</option>)}
         </Select>}
       </div>}
-      {selected && version && projects.size > 0 && <label className="block space-y-1">
-          <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-            <span className="font-medium">{t("agsdl.launch.destinationProject")}</span>
-            {openedFrom === "Architect" && selected.sourceProject &&
-              <span className="break-words text-[11px] text-muted-foreground">{t("agsdl.launch.systemStays", { project: selected.sourceProject })}</span>}
-          </span>
-          <Select className={`${selectClass} !h-8`} value={projects.has(projectId) ? projectId : ""} disabled={busy}
-            onChange={event => setProjectId(event.target.value)}>
-            <option value="">{t("agsdl.launch.withoutProject")}</option>
-            {[...projects].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </Select>
-      </label>}
       {fields && current && <LaunchFieldsForm schema={fields} hint={current.startMessageHint} values={fieldInputs} disabled={busy}
         onChange={(key, value) => setFieldInputs(previous => new Map(previous).set(key, value))} />}
       {!fields && current?.startMessageRequired && <div className="space-y-1">

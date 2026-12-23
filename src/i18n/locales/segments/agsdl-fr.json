@@ -1,7 +1,5 @@
 {
   "launch": {
-    "destinationProject": "Projet dans Operate (facultatif)",
-    "systemStays": "Le blueprint reste dans « {{project}} ».",
     "prepareVersion": "Préparer le lancement",
     "addNote": "Ajouter une note",
     "jsonInput": "Entrée de lancement (JSON)",
@@ -189,7 +187,6 @@
     "versionLabel": "Version à lancer",
     "summary": "Résumé du lancement",
     "where": "Où",
-    "withoutProject": "Sans projet",
     "folder": "Dossier de travail",
     "automaticFolder": "Dossier automatique",
     "automaticFolderHelp": "Macro crée un sous-dossier à chaque lancement manuel.",

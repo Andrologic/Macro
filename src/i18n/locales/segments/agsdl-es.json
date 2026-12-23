@@ -1,7 +1,5 @@
 {
   "launch": {
-    "destinationProject": "Proyecto en Operate (opcional)",
-    "systemStays": "El blueprint permanece en «{{project}}».",
     "prepareVersion": "Preparar el inicio",
     "addNote": "Añadir una nota",
     "jsonInput": "Entrada de inicio (JSON)",
@@ -189,7 +187,6 @@
     "versionLabel": "Versión a ejecutar",
     "summary": "Resumen de la ejecución",
     "where": "Dónde",
-    "withoutProject": "Sin proyecto",
     "folder": "Carpeta de trabajo",
     "automaticFolder": "Carpeta automática",
     "automaticFolderHelp": "Macro crea una subcarpeta para cada inicio manual.",

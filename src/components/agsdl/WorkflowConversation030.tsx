@@ -7,7 +7,6 @@ import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { ChatTextTurn } from '../chat/ChatTurn';
 import { messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
 import { operateMachine, openWorkflowRun030, setOperateGraphOpen, useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
-import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
 import { surfacedRequest } from '../../services/operateInboxModel';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';
 import { retainedRunValue030, type RunInspection030, type RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
@@ -64,7 +63,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const requestTitle = preferred && current?.requestTaskLabels?.get(preferred);
   const title = thread?.taskLabel || requestTitle || thread?.agentLabel || instance?.agent || agentName || name;
   const system = systemLabel || current?.systemLabel;
-  const project = current?.projectLabel || (current?.projectId === ARCHIVE_RUN_PROJECT ? t('agsdl.launch.withoutProject') : undefined);
+  const project = current?.projectLabel;
   const context = [thread?.taskLabel && thread.agentLabel, current?.location.kind === 'remote' && current.location.label,
     instance || agentName || requestTitle ? name : system && !name.startsWith(system + ' · ') && system,
     !instance && !agentName && !requestTitle && project]

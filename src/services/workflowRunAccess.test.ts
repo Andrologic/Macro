@@ -19,7 +19,8 @@ it('coalesces slow archive polls and publishes a fresh inventory after an explic
   const catalogStarted = createDeferred<void>();
   const catalog = createDeferred<void>();
   const owner = { projectId: ARCHIVE_RUN_PROJECT, planId: 'archive', branch: 'main' };
-  const old: ArchiveRunRecord = { owner, systemLabel: 'Archive', systemStartId: 'first', version: { blueprintId: 'archive', number: 1 }, runName: null };
+  const old: ArchiveRunRecord = { owner, systemLabel: 'Archive', systemStartId: 'first', version: { blueprintId: 'archive', number: 1 }, runName: null,
+    projectId: 'library', projectName: 'Library' };
   const newer = { ...old, systemStartId: 'newer' };
   const transport = mock(async (command: string) => {
     expect(command).toBe('architect_launch_run_systems');

@@ -270,7 +270,7 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
             start::LaunchRequest {
                 version: version.clone(),
                 configuration: LaunchConfiguration {
-                    project_id: Some("customer-portal".into()),
+                    former_project_id: Some("customer-portal".into()),
                     ..Default::default()
                 },
                 start_message: Some("Start".into()),
@@ -408,7 +408,24 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     let records = run_systems(&pool).await.unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].run_name.as_deref(), Some("Morning run"));
-    assert_eq!(records[0].project_id.as_deref(), Some("customer-portal"));
+    let (project, stored): (String, String) = sqlx::query_as(
+        "SELECT blueprint.project_id, launch.configuration_json
+         FROM architect_launch_runs launch JOIN architect_blueprints blueprint ON blueprint.id=launch.blueprint_id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // The run is in its blueprint's project, whatever an earlier launch chose.
+    assert_eq!(records[0].project_id, project);
+    assert!(!records[0].project_name.is_empty());
+    assert!(!stored.contains("customer-portal"));
+    assert_eq!(
+        serde_json::from_str::<LaunchConfiguration>(r#"{"workingFolder":null,"projectId":"old"}"#)
+            .unwrap()
+            .former_project_id
+            .as_deref(),
+        Some("old")
+    );
     let scope = ExecutionIntentScope {
         owner: owner(&version.blueprint_id),
         conversation_id: version.blueprint_id.clone(),

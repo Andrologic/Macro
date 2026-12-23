@@ -2,7 +2,6 @@ import { matchesOperateRun, operateMachine, setOperateGraphOpen } from '../servi
 import { create } from 'zustand';
 import { readDocument } from '../services/agsdl/document';
 import { architectLibrary } from '../services/ipc/architectLibrary';
-import { ARCHIVE_RUN_PROJECT } from '../services/ipc/architectLaunch';
 import type { RunHumanRequest030 } from '../types/agsdlRunUi030';
 import type { OperateInboxAction } from '../types/generated/ipc';
 import { retainedRunValue030, type RunInspection030 } from '../services/agsdl/runtimeProjection030';
@@ -22,7 +21,6 @@ import {
 } from '../services/workflowRunAccess';
 import { instanceOperatorState030, runOperatorAction030, threadOperatorAction030, type ObservedOperatorAction030 } from '../services/agsdl/operator030';
 import type { RunOperatorAction030 } from '../services/ipc/agsdlExecution030';
-import { useAppStore } from './useAppStore';
 import { useOperateTabsStore } from './useOperateTabsStore';
 import { runTerminalTaskId } from '../services/runTerminal';
 
@@ -90,7 +88,6 @@ function authoredTitle(inspection: RunInspection030 | null | undefined): string 
 
 function readRunInputs(
   registration: WorkflowRunRegistration030,
-  projects: ReadonlyMap<string, string>,
 ): OperateRunInput[] {
   const snapshot = registration.access.getSnapshot();
   const entries = new Map(retainedRunValue030(snapshot.history)?.map(entry => [entry.scope.systemStartId, entry]));
@@ -122,7 +119,7 @@ function readRunInputs(
     const systemLabel = registration.systemLabel ?? authoredTitle(inspection) ?? scope.source.owner.planId;
     const archiveRun = registration.archiveRuns?.get(id);
     const projectId = archiveRun?.projectId ?? scope.source.owner.projectId;
-    const projectLabel = projects.get(projectId);
+    const projectLabel = archiveRun?.projectName;
     const failures = new Set(facts?.failedInstanceIds);
     const labels = inspection && executionLabels(inspection, openRequests);
     return [{
@@ -181,11 +178,8 @@ function observeOperateInbox(): () => void {
   const pendingHidden = new Set<string>();
   let active = true;
   const publish = () => {
-    const { standaloneProjects, projectGroups } = useAppStore.getState();
-    const projects = new Map([...projectGroups.flatMap(group => group.projects), ...standaloneProjects].map(project => [project.id, project.name]));
-    const registrations = workflowRunAccessSnapshot030().filter(item => projects.has(item.scope.owner.projectId) ||
-      item.scope.owner.projectId === ARCHIVE_RUN_PROJECT || item.location?.kind === 'remote');
-    const runs = registrations.flatMap(item => readRunInputs(item, projects));
+    const registrations = workflowRunAccessSnapshot030();
+    const runs = registrations.flatMap(readRunInputs);
     const currentIds = new Set(runs.map(run => run.scope.systemStartId));
     for (const id of hiddenByExecution.keys()) {
       if (!currentIds.has(id)) hiddenByExecution.delete(id);
@@ -217,9 +211,6 @@ function observeOperateInbox(): () => void {
     publish();
   };
   const stopRegistry = subscribeWorkflowRunAccess030(follow);
-  const stopProjects = useAppStore.subscribe((next, previous) => {
-    if (next.standaloneProjects !== previous.standaloneProjects || next.projectGroups !== previous.projectGroups) publish();
-  });
   follow();
   let projectRefresh: Promise<void> | undefined;
   const refreshRuns = () => {
@@ -232,7 +223,7 @@ function observeOperateInbox(): () => void {
     clearInterval(archivePoll);
     active = false;
     useOperateInboxStore.getState().setHiddenAgents();
-    stopRegistry(); stopProjects();
+    stopRegistry();
     subscriptions.forEach(stop => stop());
     clearTimeout(wakeTimer);
   };
