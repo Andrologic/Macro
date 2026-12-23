@@ -31,8 +31,7 @@ async function receive(): Promise<string> {
 
 // Only the settings IPC is simulated. Reopen SQLite across service restarts.
 const directory = mkdtempSync(join(tmpdir(), 'macro-test-architect-'));
-const settingsDb = join(directory, 'desktop.db');
-const storage: RevocationStorage = {
+const openSettings = (settingsDb: string): RevocationStorage => ({
   async dbGetAppSetting(key) {
     const db = new Database(settingsDb);
     try {
@@ -51,7 +50,9 @@ const storage: RevocationStorage = {
       return { applied: result.changes === 1 };
     } finally { db.close(); }
   },
-};
+});
+const storage = openSettings(join(directory, 'desktop.db'));
+const freshStorage = openSettings(join(directory, 'fresh.db'));
 
 const relay = new TestRelay();
 try {
@@ -141,6 +142,7 @@ try {
     space_id: state.offer.space.space_id, generation: rights.generation };
   let connected = true;
   let revokes = 0;
+  let revocationStorage: RevocationStorage | undefined;
   const mandatePort: MandatePort = {
     contract: macroServerContract, permissions: rights.permissions,
     capabilities: capabilities.result.capabilities, isCurrent: () => true, sealed,
@@ -231,7 +233,8 @@ try {
     if (capabilities.result.capabilities.includes('macro-server-inventory-1')) {
       // Read from a fresh client without local receipts. Only the server can
       // supply the run, its result and the upcoming scheduled departure.
-      const inbox = createOperateServerInboxStore(Date.now, null);
+      revocationStorage = freshStorage;
+      const inbox = createOperateServerInboxStore(Date.now, freshStorage);
       const stream = inbox.connect({
         binding, mandates: { ...mandatePort, usage: capabilities.result.usage },
         async syncRevocations() { /* The producer synchronized at connection. */ },
@@ -247,11 +250,24 @@ try {
         || !run || run.runId !== runId || run.status !== 'succeeded' || run.reportSummary !== 'three orders' || run.offline) {
         throw new Error('inconsistent server inventory');
       }
+      stream.lost();
+      const deployment = () => selectOperateServerRows(inbox.inbox.getState(), {}, Date.now())
+        .find(row => row.kind === 'deployment');
+      const offline = deployment();
+      if (!offline?.offline || !offline.canRevoke || offline.canLaunch || offline.canSchedule) {
+        throw new Error('unexpected offline controls');
+      }
+      await stream.revoke(offline);
+      const pending = deployment();
+      if (!pending?.canReadRevocationReceipt || pending.canRevoke || pending.mandate !== 'pending'
+        || !await stream.receipt(pending) || deployment()?.mandate !== 'pending') {
+        throw new Error('revocation did not remain pending offline');
+      }
       stream.close();
     }
   }
-  await first.revoke(item);
-  const restored = persistentRevocations(storage, binding, macroServerContract);
+  if (!revocationStorage) await first.revoke(item);
+  const restored = persistentRevocations(revocationStorage ?? storage, binding, macroServerContract);
   await restored.restore();
   const operate = operateMandates(mandatePort, binding, () => true, restored.journal, () => {}, restored.save);
   const status = () => localRevocation(restored.journal, binding, item);

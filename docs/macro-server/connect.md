@@ -496,8 +496,12 @@ la demande d’inventaire. Un nouveau client Operate sans journal local
 lit l’inventaire et le mandat. Il vérifie la révision, le prochain départ,
 l’identifiant du travail, le verdict et le texte du rapport synthétique.
 
-Le relais enregistre la révocation, puis le banc perd la réponse. Operate retrouve
-le reçu en attente avec `operation.read`. Après reconnexion, une première
+Le banc signale ensuite la perte du flux de l’instance au store Operate.
+Le client ne propose plus de lancer ou de programmer le travail, mais il
+peut encore révoquer le mandat auprès du relais. Le relais enregistre la
+révocation, puis le banc perd la réponse. La lecture du reçu depuis la ligne
+hors ligne, puis depuis son propre journal SQLite rouvert, laisse la demande
+en attente. Le relais ne reçoit qu’une révocation. Après reconnexion, une première
 synchronisation applique la révocation en base. La suivante confirme le reçu
 au relais, sans renouvellement. Le banc rouvre le planificateur avant d’avancer
 l’horloge. À la première échéance, le planificateur
