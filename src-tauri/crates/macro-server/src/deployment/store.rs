@@ -86,21 +86,34 @@ async fn check_connect_id(db: &mut SqliteConnection, id: &str) -> Check {
 /// a conflict.
 pub(super) async fn receipt(db: &mut SqliteConnection, id: &str) -> Check<Option<Receipt>> {
     check_connect_id(db, id).await?;
-    let row =
-        sqlx::query("SELECT kind, receipt_json FROM server_operations WHERE operation_id = ?")
-            .bind(id)
-            .fetch_optional(db)
-            .await?;
+    let row = sqlx::query(
+        "SELECT o.kind, o.receipt_json, s.account_id, s.instance_id
+         FROM server_operations o CROSS JOIN server_space s
+         WHERE o.operation_id = ? AND s.singleton = 1",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?;
     let Some(row) = row else {
         return Ok(None);
     };
     let kind: &str = row.try_get("kind")?;
     check(kind.starts_with("publication."), "operation_conflict")?;
     let receipt: Option<&str> = row.try_get("receipt_json")?;
-    receipt
+    let receipt: Receipt = receipt
         .and_then(|text| serde_json::from_str(text).ok())
-        .map(Some)
-        .ok_or_else(unavailable)
+        .ok_or_else(unavailable)?;
+    // Restoration retains history. A former operation still reserves its ID,
+    // but its receipt cannot be read or replayed by the replacement instance.
+    let account: Option<&str> = row.try_get("account_id")?;
+    let instance: Option<&str> = row.try_get("instance_id")?;
+    check(
+        account == Some(receipt.actor.account_id.as_str())
+            && instance.is_some()
+            && instance == receipt.instance_id.as_deref(),
+        "operation_conflict",
+    )?;
+    Ok(Some(receipt))
 }
 
 pub(super) async fn record(

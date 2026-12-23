@@ -298,7 +298,7 @@ impl Server {
             "type": "request",
             "request_id": format!("request-{:04}", self.next.fetch_add(1, Relaxed)),
             "account_id": "account-alice",
-            "instance_id": "instance-alice",
+            "instance_id": self.binding.instance_id,
             "operation": operation,
             "rights_generation": self.rights.generation,
             "body": body,
@@ -638,6 +638,36 @@ async fn a_lost_receipt_is_found_again_without_a_second_effect() {
     // Reading follows the permission of the original operation.
     server.rights.permissions = vec![Permission::DeploymentsPublish];
     assert_eq!(server.send(&request).await, Err("forbidden"));
+}
+
+#[tokio::test]
+async fn reassociation_keeps_former_publication_receipts_out_of_the_new_instance() {
+    let mut server = Server::new().await;
+    let id = "operation-former";
+    let body = server.begin_body(id, json!({"kind": "new"}), 3, ARCHIVE);
+    server
+        .call("publication.begin", body.clone())
+        .await
+        .unwrap();
+    let service = server.service.as_ref().unwrap();
+    assert!(service.receipt(id).await.unwrap().is_some());
+
+    // A restore retains server_operations, but changes the bound instance.
+    let replacement = "instance-alice-new";
+    sqlx::query("UPDATE server_space SET instance_id = ?")
+        .bind(replacement)
+        .execute(server.store.pool())
+        .await
+        .unwrap();
+    server.binding.instance_id = replacement.into();
+    server.rights.instance_id = replacement.into();
+    assert!(service.receipt(id).await.unwrap().is_none());
+    let read = json!({"operation_id": id, "operation": "publication.begin"});
+    assert_eq!(server.call("operation.read", read).await, Err("not_found"));
+    assert_eq!(
+        server.call("publication.begin", body).await,
+        Err("operation_conflict")
+    );
 }
 
 #[tokio::test]
