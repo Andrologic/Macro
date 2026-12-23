@@ -90,7 +90,11 @@ impl ScheduleTransaction for Transaction<'_> {
     async fn mandate(&mut self, deployment_id: &str) -> Result<Option<Mandate>> {
         Ok(self.draft.mandates.get(deployment_id).cloned())
     }
-    async fn occupancy(&mut self, deployment_id: &str) -> Result<Occupancy> {
+    async fn occupancy(
+        &mut self,
+        deployment_id: &str,
+        except: Option<&Occurrence>,
+    ) -> Result<Occupancy> {
         let state = &self.draft;
         let busy = state
             .active
@@ -100,6 +104,7 @@ impl ScheduleTransaction for Transaction<'_> {
                 state
                     .reserved
                     .iter()
+                    .filter(|o| Some(*o) != except)
                     .map(|o| (&o.scope.deployment_id, None)),
             )
             .collect::<Vec<_>>();

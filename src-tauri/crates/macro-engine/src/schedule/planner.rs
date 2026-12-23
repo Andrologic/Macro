@@ -191,7 +191,7 @@ impl<S: ScheduleStore, L: DepartureLauncher> Planner<S, L> {
                 {
                     refusals.push(refused(first, previous, Refusal::Missed));
                 }
-                match check(&mut tx, &schedule, now, last_observed).await? {
+                match check(&mut tx, &schedule, now, last_observed, None).await? {
                     Some(refusal) => refusals.push(refused(last, last, refusal)),
                     None => reserved.push(Occurrence {
                         schedule_id: schedule.id.clone(),
@@ -236,15 +236,18 @@ async fn check(
     schedule: &Schedule,
     now: i64,
     last_observed: i64,
+    except: Option<&Occurrence>,
 ) -> Result<Option<Refusal>> {
     if let Err(refusal) = check_mandate(tx, schedule, now, last_observed).await? {
         return Ok(Some(Refusal::Mandate(refusal)));
     }
-    Ok(match tx.occupancy(&schedule.scope.deployment_id).await? {
-        Occupancy::Free => None,
-        Occupancy::Deployment { system_id } => Some(Refusal::DeploymentBusy { system_id }),
-        Occupancy::Space { system_id } => Some(Refusal::SpaceBusy { system_id }),
-    })
+    Ok(
+        match tx.occupancy(&schedule.scope.deployment_id, except).await? {
+            Occupancy::Free => None,
+            Occupancy::Deployment { system_id } => Some(Refusal::DeploymentBusy { system_id }),
+            Occupancy::Space { system_id } => Some(Refusal::SpaceBusy { system_id }),
+        },
+    )
 }
 
 async fn check_mandate(
@@ -288,7 +291,8 @@ pub async fn authorize_departure(
     if schedule.scope != occurrence.scope {
         return Err(refused("SCHEDULE_CHANGED"));
     }
-    check_mandate(tx, &schedule, now, last_observed)
-        .await?
-        .map_err(|refusal| refused(refusal.code()))
+    if let Some(reason) = check(tx, &schedule, now, last_observed, Some(occurrence)).await? {
+        return Err(refused(reason.code()));
+    }
+    Ok(())
 }

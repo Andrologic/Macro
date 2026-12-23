@@ -4803,6 +4803,12 @@ mod tests {
         crate::db::architect_library::remove_reference_schema(&mut db)
             .await
             .unwrap();
+        crate::db::migration_history::remove_server_schedules_reference_schema(&mut db)
+            .await
+            .unwrap();
+        crate::db::migration_history::remove_server_connect_reference_schema(&mut db)
+            .await
+            .unwrap();
         crate::db::migration_history::remove_server_space_reference_schema(&mut db)
             .await
             .unwrap();
@@ -5144,6 +5150,58 @@ mod tests {
             .await
             .expect_err("reject extra trigger");
         assert!(error.contains("schema objects do not match"));
+    }
+
+    #[tokio::test]
+    async fn server_connect_v56_archive_restores_and_v57_guards_are_compared() {
+        let (_temp, data, config) = profile().await;
+        let path = data.join("macro.db");
+        // Without one of its guards, a current archive is refused.
+        let mut db = connection(&path).await.unwrap();
+        let guard: String = sqlx::query_scalar(
+            "SELECT sql FROM sqlite_schema WHERE name = 'server_mandate_identity'",
+        )
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        sqlx::query("DROP TRIGGER server_mandate_identity")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        assert!(check_database(&path)
+            .await
+            .unwrap_err()
+            .contains("schema objects do not match"));
+        sqlx::raw_sql(sqlx::AssertSqlSafe(guard))
+            .execute(&mut db)
+            .await
+            .unwrap();
+        check_database(&path).await.unwrap();
+
+        crate::db::migration_history::remove_server_schedules_reference_schema(&mut db)
+            .await
+            .unwrap();
+        crate::db::migration_history::remove_server_connect_reference_schema(&mut db)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM schema_migrations WHERE version >= 57")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        db.close().await.unwrap();
+        let archive = capture(&data, &config, BTreeMap::new(), true)
+            .await
+            .unwrap();
+        queue_restore(&data, &archive);
+        process_startup(&data, &config).await.unwrap();
+        crate::db::create_pool(&path).await.unwrap().close().await;
+        check_database(&path).await.unwrap();
+        let mut db = connection(&path).await.unwrap();
+        let version: i64 = sqlx::query_scalar("SELECT max(version) FROM schema_migrations")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(version, crate::db::LATEST_SCHEMA_VERSION);
     }
 
     #[tokio::test]

@@ -85,6 +85,8 @@ pub const MIGRATIONS: &[Migration] = migrations! {
     54 "054_restored_copy_images" file!("054_restored_copy_images");
     55 "055_argentic_recovery" file!("055_argentic_recovery");
     56 "056_server_space" file!("056_server_space");
+    57 "057_server_connect" file!("057_server_connect");
+    58 "058_server_schedules" file!("058_server_schedules");
 };
 
 /// Create the two migration journals, with the text Desktop expects.

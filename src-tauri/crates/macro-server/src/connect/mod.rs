@@ -18,6 +18,8 @@ pub mod receipt;
 pub mod rights;
 pub mod sealed;
 pub mod session;
+#[cfg(target_os = "linux")]
+pub mod store;
 pub mod transport;
 
 use std::fmt;

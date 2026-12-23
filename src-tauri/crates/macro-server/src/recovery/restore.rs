@@ -406,6 +406,23 @@ async fn prepare(
         .execute(&mut *tx)
         .await?;
 
+    // A backup may predate the Connect migration. The old instance must
+    // retain neither a renewable mandate nor a device key after restoration.
+    let connect: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = 57)")
+            .fetch_one(&mut *tx)
+            .await?;
+    if connect {
+        let revoked =
+            crate::connect::canonical::timestamp(now).map_err(|_| SpaceError::InvalidStorage)?;
+        sqlx::query("UPDATE server_mandates SET revoked_at = ? WHERE revoked_at IS NULL")
+            .bind(revoked)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE server_devices SET generation = generation + 1,
+                     permissions_json = '[]', encryption_key = NULL WHERE encryption_key IS NOT NULL")
+            .execute(&mut *tx).await?;
+    }
     let interrupted_runs = interrupt_runs(&mut tx, now).await?;
     let uncertain_operations = super::startup::mark_uncertain(&mut tx, true).await?;
     move_working_folders(&mut tx, manifest.root(), space.context().root()).await?;

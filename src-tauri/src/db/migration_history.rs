@@ -78,6 +78,12 @@ fn canonical_name(version: i64) -> Option<&'static str> {
     if version == super::SERVER_SPACE_SCHEMA_VERSION {
         return Some(super::SERVER_SPACE_SCHEMA_NAME);
     }
+    if version == super::SERVER_CONNECT_SCHEMA_VERSION {
+        return Some(super::SERVER_CONNECT_SCHEMA_NAME);
+    }
+    if version == super::SERVER_SCHEDULES_SCHEMA_VERSION {
+        return Some(super::SERVER_SCHEDULES_SCHEMA_NAME);
+    }
     if version == architect_artifacts::VERSION {
         return Some(architect_artifacts::NAME);
     }
@@ -264,11 +270,43 @@ pub(crate) async fn remove_server_space_reference_schema(c: &mut SqliteConnectio
     Ok(())
 }
 
+pub(crate) async fn remove_server_schedules_reference_schema(
+    c: &mut SqliteConnection,
+) -> DbResult<()> {
+    sqlx::raw_sql(
+        "DROP TABLE IF EXISTS server_departures;
+         DROP TABLE IF EXISTS server_schedules;",
+    )
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn remove_server_connect_reference_schema(
+    c: &mut SqliteConnection,
+) -> DbResult<()> {
+    sqlx::raw_sql(
+        "DROP TABLE IF EXISTS server_mandates;
+         DROP TABLE IF EXISTS server_revocations;
+         DROP TABLE IF EXISTS server_connect_receipts;
+         DROP TABLE IF EXISTS server_devices;",
+    )
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
 /// Prune a disposable reference only, never an archive or live database.
 pub(crate) async fn remove_reference_schema(
     c: &mut SqliteConnection,
     versions: &[i64],
 ) -> DbResult<()> {
+    if !versions.contains(&super::SERVER_SCHEDULES_SCHEMA_VERSION) {
+        remove_server_schedules_reference_schema(c).await?;
+    }
+    if !versions.contains(&super::SERVER_CONNECT_SCHEMA_VERSION) {
+        remove_server_connect_reference_schema(c).await?;
+    }
     if !versions.contains(&super::SERVER_SPACE_SCHEMA_VERSION) {
         remove_server_space_reference_schema(c).await?;
     }

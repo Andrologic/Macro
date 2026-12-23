@@ -15,7 +15,7 @@ use crate::{
     lock::LockedSpace,
 };
 use serde::{Deserialize, Deserializer};
-use sqlx::{Sqlite, Transaction};
+use sqlx::{Connection, SqliteConnection};
 use std::{
     fmt,
     fs::{Metadata, OpenOptions},
@@ -273,17 +273,19 @@ impl PolicyGate {
     /// Takes the write lock of SQLite before it reads the policy, even if the
     /// transaction was not started with `BEGIN IMMEDIATE`. After a refusal, roll
     /// back. After the commit, call [`Admission::confirm`].
-    pub async fn admit(
-        &self,
-        tx: &mut Transaction<'_, Sqlite>,
-    ) -> Result<Admission<'_>, AdmissionError> {
+    pub async fn admit(&self, tx: &mut SqliteConnection) -> Result<Admission<'_>, AdmissionError> {
+        // The engine gives Admission::bind the connection of its transaction.
+        // Reject an autocommit connection before reading the policy.
+        if !tx.is_in_transaction() {
+            return Err(AdmissionError::PolicyUnavailable);
+        }
         // Changes nothing, but no other writer can now change the row before the
         // end of the transaction.
         let row: Option<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
             "UPDATE server_space SET hold = hold WHERE singleton = 1
              RETURNING space_id, hold, relay_origin, account_id",
         )
-        .fetch_optional(&mut **tx)
+        .fetch_optional(tx)
         .await?;
         let (space_id, hold, relay_origin, account_id) = row.ok_or(SpaceError::ForeignDatabase)?;
         if space_id != self.context.space_id().as_str() {

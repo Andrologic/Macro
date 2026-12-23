@@ -1291,6 +1291,13 @@ async fn restore_keeps_the_revision_but_retires_access_and_discards_transfers() 
     use macro_server::recovery;
     let mut server = Server::new().await;
     server.deploy().await;
+    assert_eq!(
+        server
+            .count("server_mandates WHERE revoked_at IS NULL")
+            .await,
+        1
+    );
+    server.execute("INSERT INTO server_devices VALUES ('old', 'session', 'device', 1, 1, '[1]', printf('%043d', 1))").await;
     let copy = server.copies().pop().unwrap();
     server
         .execute(
@@ -1320,6 +1327,11 @@ async fn restore_keeps_the_revision_but_retires_access_and_discards_transfers() 
     assert_eq!(fs::read(copy.join("version.agsdl")).unwrap(), ARCHIVE);
     let store = open_store(&root).await;
     assert!(recovery::reconcile(&store).await.unwrap().on_hold);
+    let retired: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM server_mandates WHERE revoked_at IS NOT NULL),
+                (SELECT count(*) FROM server_devices WHERE encryption_key IS NULL AND permissions_json = '[]')"
+    ).fetch_one(store.pool()).await.unwrap();
+    assert_eq!(retired, (1, 1));
     let state: (String, String, i64, i64) = sqlx::query_as(
         "SELECT mandate, (SELECT state FROM server_connections WHERE connection_id = 'connection-demo'),
          (SELECT next_at_ms FROM architect_launch_schedules WHERE id = 'schedule'),

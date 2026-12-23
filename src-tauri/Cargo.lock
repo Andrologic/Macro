@@ -3518,6 +3518,7 @@ dependencies = [
 name = "macro-server"
 version = "0.0.0"
 dependencies = [
+ "argentic-runtime",
  "base64 0.22.1",
  "jsonschema",
  "libc",

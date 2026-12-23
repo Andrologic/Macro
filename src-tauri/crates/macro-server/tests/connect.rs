@@ -10,3 +10,6 @@ mod producer;
 
 #[path = "connect/session.rs"]
 mod session;
+
+#[cfg(target_os = "linux")]
+mod support;

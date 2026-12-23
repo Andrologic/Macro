@@ -303,6 +303,11 @@ attachée en mode WAL ne garantirait pas cette atomicité après une panne.
 Le lanceur de migrations refuse toute version inconnue. Les tables ci-dessous
 forment donc une migration commune, vide et inactive dans Desktop. C’est la
 [version 56](../../src-tauri/src/db/migrations/056_server_space.sql).
+La [version 57](../../src-tauri/src/db/migrations/057_server_connect.sql)
+ajoute les appareils, reçus, révocations et mandats de Connect. La
+[version 58](../../src-tauri/src/db/migrations/058_server_schedules.sql)
+relie chaque horaire à son déploiement et conserve les réservations et leurs
+résultats, même après suppression de l’horaire. Desktop laisse ces tables vides.
 
 ### `host.db`
 

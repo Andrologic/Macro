@@ -1,0 +1,417 @@
+//! [`InstanceStore`] over the database of a space.
+//!
+//! Every method runs in one transaction that first checks that the space is
+//! still associated with the same instance. A space that was restored, or
+//! associated again, therefore answers nothing to an older producer.
+use super::{
+    identity::Binding,
+    mandate::Mandate,
+    producer::{Committed, DeviceRecord, InstanceStore, Revocation, RightsCommit, StoreError},
+    receipt::{Receipt, ReceiptState},
+    rights::{Device, Rights, RightsState},
+    session::RelayOrigin,
+};
+use crate::{error::SpaceError, store::SpaceStore};
+use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
+
+/// The rows and the scope are read from the same snapshot.
+const READ: &str = "BEGIN";
+/// Nothing changes between the checks and the writes.
+const WRITE: &str = "BEGIN IMMEDIATE";
+
+/// Durable state of the confirmed instance of a space. It keeps the space locked.
+#[derive(Debug, Clone)]
+pub struct SpaceInstanceStore {
+    pool: SqlitePool,
+    relay_origin: String,
+    account_id: String,
+    space_id: String,
+    instance_id: String,
+}
+
+impl SpaceInstanceStore {
+    /// Refuse a binding that is not the association recorded in the space, and a
+    /// space held after a restoration. This records no association.
+    pub async fn open(
+        space: &SpaceStore,
+        origin: &RelayOrigin,
+        binding: &Binding,
+    ) -> Result<Self, SpaceError> {
+        let store = Self {
+            pool: space.pool().clone(),
+            relay_origin: origin.as_str().to_owned(),
+            account_id: binding.account_id.clone(),
+            space_id: binding.space_id.clone(),
+            instance_id: binding.instance_id.clone(),
+        };
+        store.begin(READ).await?;
+        Ok(store)
+    }
+
+    async fn begin(
+        &self,
+        statement: &'static str,
+    ) -> Result<Transaction<'static, Sqlite>, SpaceError> {
+        let mut tx = self.pool.begin_with(statement).await?;
+        let associated: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM server_space
+             WHERE space_id = ? AND relay_origin = ? AND account_id = ? AND instance_id = ?
+               AND hold <> 'restore')",
+        )
+        .bind(&self.space_id)
+        .bind(&self.relay_origin)
+        .bind(&self.account_id)
+        .bind(&self.instance_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if associated {
+            Ok(tx)
+        } else {
+            Err(SpaceError::ForeignDatabase)
+        }
+    }
+
+    fn owns(&self, rights: &Rights) -> bool {
+        rights.account_id == self.account_id && rights.instance_id == self.instance_id
+    }
+
+    /// Whether the rights, the key and the receipt describe the same change.
+    fn accepts(&self, commit: &RightsCommit) -> bool {
+        let (rights, receipt) = (&commit.target.rights, &commit.receipt);
+        self.owns(rights)
+            && commit.actor.account_id == self.account_id
+            && commit.expected_generation.checked_add(1) == Some(rights.generation)
+            && rights.check().is_ok()
+            && (rights.state == RightsState::Granted) == commit.target.encryption_key.is_some()
+            && receipt.actor == commit.actor
+            && receipt.instance_id.as_ref() == Some(&self.instance_id)
+            && receipt.state == ReceiptState::Applied
+            && serde_json::to_value(rights).is_ok_and(|result| result == receipt.result)
+    }
+
+    async fn find_device(
+        &self,
+        connection: &mut SqliteConnection,
+        device: &Device,
+    ) -> Result<Option<DeviceRecord>, StoreError> {
+        if device.account_id != self.account_id {
+            return Ok(None);
+        }
+        let row: Option<(i64, String, Option<String>)> = sqlx::query_as(
+            "SELECT generation, permissions_json, encryption_key FROM server_devices
+             WHERE instance_id = ? AND session_id = ? AND device_id = ?",
+        )
+        .bind(&self.instance_id)
+        .bind(&device.session_id)
+        .bind(&device.device_id)
+        .fetch_optional(connection)
+        .await?;
+        row.map(|(generation, permissions, encryption_key)| {
+            Ok(DeviceRecord {
+                rights: self.rights(device.clone(), generation, &permissions)?,
+                encryption_key,
+            })
+        })
+        .transpose()
+    }
+
+    fn rights(
+        &self,
+        device: Device,
+        generation: i64,
+        permissions: &str,
+    ) -> Result<Rights, StoreError> {
+        let permissions: Vec<_> = serde_json::from_str(permissions)?;
+        Ok(Rights {
+            account_id: device.account_id,
+            session_id: device.session_id,
+            device_id: device.device_id,
+            instance_id: self.instance_id.clone(),
+            generation,
+            state: if permissions.is_empty() {
+                RightsState::Revoked
+            } else {
+                RightsState::Granted
+            },
+            permissions,
+        })
+    }
+
+    async fn find_receipt(
+        &self,
+        connection: &mut SqliteConnection,
+        operation_id: &str,
+    ) -> Result<Option<Receipt>, StoreError> {
+        let receipt: Option<String> = sqlx::query_scalar(
+            "SELECT receipt_json FROM server_connect_receipts
+             WHERE instance_id = ? AND operation_id = ?",
+        )
+        .bind(&self.instance_id)
+        .bind(operation_id)
+        .fetch_optional(connection)
+        .await?;
+        Ok(receipt
+            .map(|receipt| serde_json::from_str(&receipt))
+            .transpose()?)
+    }
+
+    async fn sequence(&self, connection: &mut SqliteConnection) -> Result<i64, StoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT coalesce(max(sequence), 0) FROM server_revocations WHERE instance_id = ?",
+        )
+        .bind(&self.instance_id)
+        .fetch_one(connection)
+        .await?)
+    }
+
+    async fn revoke(
+        &self,
+        connection: &mut SqliteConnection,
+        revocation: &Revocation,
+    ) -> Result<(), StoreError> {
+        // The schema refuses a gap in the sequence.
+        sqlx::query(
+            "INSERT INTO server_revocations (instance_id, sequence, operation_id, mandate_id,
+                 mandate_revision, deployment_id, revoked_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&self.instance_id)
+        .bind(revocation.sequence)
+        .bind(&revocation.operation_id)
+        .bind(&revocation.mandate_id)
+        .bind(revocation.mandate_revision)
+        .bind(&revocation.deployment_id)
+        .bind(&revocation.revoked_at)
+        .execute(&mut *connection)
+        .await?;
+        // Whatever its revision. The first revocation is final.
+        sqlx::query(
+            "UPDATE server_mandates SET revoked_at = ?, applied_through_sequence = ?
+             WHERE instance_id = ? AND mandate_id = ? AND revoked_at IS NULL",
+        )
+        .bind(&revocation.revoked_at)
+        .bind(revocation.sequence)
+        .bind(&self.instance_id)
+        .bind(&revocation.mandate_id)
+        .execute(&mut *connection)
+        .await?;
+        // A deployment authorized again under another mandate stays authorized.
+        sqlx::query(
+            "UPDATE server_deployments SET mandate = 'revoked'
+             WHERE mandate = 'active'
+               AND (deployment_id = ?2 OR deployment_id = (SELECT deployment_id
+                    FROM server_mandates WHERE instance_id = ?1 AND mandate_id = ?3))
+               AND NOT EXISTS (SELECT 1 FROM server_mandates AS other
+                    WHERE other.instance_id = ?1 AND other.revoked_at IS NULL
+                      AND other.deployment_id = server_deployments.deployment_id)",
+        )
+        .bind(&self.instance_id)
+        .bind(&revocation.deployment_id)
+        .bind(&revocation.mandate_id)
+        .execute(connection)
+        .await?;
+        Ok(())
+    }
+}
+
+impl InstanceStore for SpaceInstanceStore {
+    async fn device(&self, device: &Device) -> Result<Option<DeviceRecord>, StoreError> {
+        let mut tx = self.begin(READ).await?;
+        self.find_device(&mut tx, device).await
+    }
+
+    async fn receipt(&self, operation_id: &str) -> Result<Option<Receipt>, StoreError> {
+        let mut tx = self.begin(READ).await?;
+        self.find_receipt(&mut tx, operation_id).await
+    }
+
+    async fn commit_rights(&self, commit: RightsCommit) -> Result<Committed, StoreError> {
+        if !self.accepts(&commit) {
+            return Err(StoreError);
+        }
+        let RightsCommit {
+            actor,
+            actor_generation,
+            expected_generation,
+            target,
+            receipt,
+        } = commit;
+        let rights = &target.rights;
+        let device = Device {
+            account_id: rights.account_id.clone(),
+            session_id: rights.session_id.clone(),
+            device_id: rights.device_id.clone(),
+        };
+        let mut tx = self.begin(WRITE).await?;
+        if let Some(stored) = self.find_receipt(&mut tx, &receipt.operation_id).await? {
+            return Ok(Committed::Existing(Box::new(stored)));
+        }
+        let generation = |record: Option<DeviceRecord>| record.map(|it| it.rights.generation);
+        let acting = generation(self.find_device(&mut tx, &actor).await?);
+        let current = generation(self.find_device(&mut tx, &device).await?);
+        if acting != Some(actor_generation) || current.unwrap_or(0) != expected_generation {
+            return Ok(Committed::Stale);
+        }
+        // Without its publication, the new generation is pending for Connect.
+        sqlx::query(
+            "INSERT INTO server_devices (instance_id, session_id, device_id, generation,
+                 permissions_json, encryption_key)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (instance_id, session_id, device_id) DO UPDATE SET
+                 generation = excluded.generation,
+                 permissions_json = excluded.permissions_json,
+                 encryption_key = excluded.encryption_key",
+        )
+        .bind(&self.instance_id)
+        .bind(&rights.session_id)
+        .bind(&rights.device_id)
+        .bind(rights.generation)
+        .bind(serde_json::to_string(&rights.permissions)?)
+        .bind(&target.encryption_key)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO server_connect_receipts (instance_id, operation_id, receipt_json)
+             VALUES (?, ?, ?)",
+        )
+        .bind(&self.instance_id)
+        .bind(&receipt.operation_id)
+        .bind(serde_json::to_string(&receipt)?)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Committed::Applied)
+    }
+
+    /// Only the latest generation of each device, revocations first.
+    async fn unpublished_rights(&self) -> Result<Vec<Rights>, StoreError> {
+        let mut tx = self.begin(READ).await?;
+        let rows: Vec<(String, String, i64, String)> = sqlx::query_as(
+            "SELECT session_id, device_id, generation, permissions_json FROM server_devices
+             WHERE instance_id = ? AND published_generation < generation
+             ORDER BY encryption_key IS NOT NULL, session_id, device_id",
+        )
+        .bind(&self.instance_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        rows.into_iter()
+            .map(|(session_id, device_id, generation, permissions)| {
+                let device = Device {
+                    account_id: self.account_id.clone(),
+                    session_id,
+                    device_id,
+                };
+                self.rights(device, generation, &permissions)
+            })
+            .collect()
+    }
+
+    async fn rights_published(&self, rights: &Rights) -> Result<(), StoreError> {
+        if !self.owns(rights) {
+            return Err(StoreError);
+        }
+        let mut tx = self.begin(WRITE).await?;
+        // A generation always names the same rights.
+        sqlx::query(
+            "UPDATE server_devices SET published_generation = generation
+             WHERE instance_id = ? AND session_id = ? AND device_id = ? AND generation = ?",
+        )
+        .bind(&self.instance_id)
+        .bind(&rights.session_id)
+        .bind(&rights.device_id)
+        .bind(rights.generation)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn revocation_sequence(&self) -> Result<i64, StoreError> {
+        let mut tx = self.begin(READ).await?;
+        self.sequence(&mut tx).await
+    }
+
+    async fn apply_revocations(
+        &self,
+        after: i64,
+        revocations: Vec<Revocation>,
+    ) -> Result<(), StoreError> {
+        let mut tx = self.begin(WRITE).await?;
+        if self.sequence(&mut tx).await? != after {
+            return Err(StoreError);
+        }
+        for revocation in &revocations {
+            self.revoke(&mut tx, revocation).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn renew_mandate(&self, previous: &Mandate, renewed: &Mandate) -> Result<(), StoreError> {
+        // Only the validation may differ.
+        let expected = Mandate {
+            validated_at: renewed.validated_at.clone(),
+            expires_at: renewed.expires_at.clone(),
+            applied_through_sequence: renewed.applied_through_sequence,
+            ..previous.clone()
+        };
+        if *renewed != expected
+            || renewed.is_revoked()
+            || renewed.check().is_err()
+            || renewed.account_id != self.account_id
+            || renewed.space_id != self.space_id
+            || renewed.instance_id != self.instance_id
+        {
+            return Err(StoreError);
+        }
+        let mut tx = self.begin(WRITE).await?;
+        if self.sequence(&mut tx).await? != renewed.applied_through_sequence {
+            return Err(StoreError);
+        }
+        let updated = sqlx::query(
+            "UPDATE server_mandates
+             SET validated_at = ?, expires_at = ?, applied_through_sequence = ?
+             WHERE instance_id = ? AND mandate_id = ? AND revision = ? AND deployment_id = ?
+               AND deployment_revision = ? AND plan_sha256 = ? AND validated_at = ?
+               AND expires_at = ? AND applied_through_sequence = ? AND revoked_at IS NULL",
+        )
+        .bind(&renewed.validated_at)
+        .bind(&renewed.expires_at)
+        .bind(renewed.applied_through_sequence)
+        .bind(&self.instance_id)
+        .bind(&previous.mandate_id)
+        .bind(previous.revision)
+        .bind(&previous.deployment_id)
+        .bind(previous.deployment_revision)
+        .bind(&previous.plan_sha256)
+        .bind(&previous.validated_at)
+        .bind(&previous.expires_at)
+        .bind(previous.applied_through_sequence)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if updated != 1 {
+            return Err(StoreError);
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+impl From<SpaceError> for StoreError {
+    fn from(_: SpaceError) -> Self {
+        Self
+    }
+}
+
+impl From<sqlx::Error> for StoreError {
+    fn from(_: sqlx::Error) -> Self {
+        Self
+    }
+}
+
+impl From<serde_json::Error> for StoreError {
+    fn from(_: serde_json::Error) -> Self {
+        Self
+    }
+}

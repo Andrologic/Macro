@@ -1,7 +1,8 @@
 //! Producer against a relay, a store and a sealing suite held in memory.
 //!
 //! These doubles prove the order of the checks and the recovery of receipts.
-//! They prove neither HPKE, nor a network, nor SQLite, nor a real relay.
+//! They prove neither HPKE, nor a network, nor a real relay. The `store` module
+//! runs the same producer over the database of a synthetic space.
 use crate::{
     connect::{
         canonical::*,
@@ -31,6 +32,10 @@ use std::{
     },
     task::{Context, Poll, Waker},
 };
+
+#[cfg(target_os = "linux")]
+#[path = "store.rs"]
+mod store;
 
 /// The doubles never wait, so one poll is enough.
 fn run<T>(future: impl Future<Output = T>) -> T {
@@ -280,10 +285,10 @@ fn reply(status: u16, value: Value) -> RelayReply {
     RelayReply { status, body }
 }
 
-struct Bench {
-    producer: Producer<MemoryRelay, MemoryStore, ClearSuite, TestClock>,
+struct Bench<S = MemoryStore> {
+    producer: Producer<MemoryRelay, S, ClearSuite, TestClock>,
     relay: MemoryRelay,
-    store: MemoryStore,
+    store: S,
     clock: TestClock,
     binding: Binding,
     owner: Device,
@@ -293,22 +298,36 @@ fn device_key() -> String {
     encode_key(&[4; 32])
 }
 
-fn bench(enabled: &[Capability]) -> Bench {
+/// Association of the examples, with a new signing key and the first rights.
+fn association() -> (Binding, SigningKey, DeviceRecord) {
     let association = valid("response-association-confirm").value()["result"]["receipt"].clone();
     let (signing_key, _) = SigningKey::generate().unwrap();
     let mut binding: Binding = from(&association["result"]["binding"]);
     binding.instance_signing_public_key = signing_key.public_key();
-    let rights: Rights = from(&association["result"]["rights"]);
-    let owner = device(&json!(rights));
+    let record = DeviceRecord {
+        rights: from(&association["result"]["rights"]),
+        encryption_key: Some(device_key()),
+    };
+    (binding, signing_key, record)
+}
+
+fn bench(enabled: &[Capability]) -> Bench {
+    let (binding, signing_key, record) = association();
+    let owner = device(&json!(record.rights));
     let store = MemoryStore::default();
-    let encryption_key = Some(device_key());
-    store.0.lock().unwrap().devices.insert(
-        owner.clone(),
-        DeviceRecord {
-            rights,
-            encryption_key,
-        },
-    );
+    let mut state = store.0.lock().unwrap();
+    state.devices.insert(owner.clone(), record);
+    drop(state);
+    bench_on(store, enabled, binding, signing_key, owner)
+}
+
+fn bench_on<S: InstanceStore + Clone>(
+    store: S,
+    enabled: &[Capability],
+    binding: Binding,
+    signing_key: SigningKey,
+    owner: Device,
+) -> Bench<S> {
     let clock = TestClock(Arc::new(AtomicI64::new(now())));
     let relay_double = MemoryRelay(
         Arc::new(Mutex::new(RelayState {
@@ -355,7 +374,7 @@ const ALL: [Capability; 4] = [
     Capability::Receipts,
 ];
 
-impl Bench {
+impl<S> Bench<S> {
     /// Seal a request as the owner's device would, then queue it.
     fn deliver(&self, message: &Value, change: impl Fn(&mut Value)) {
         let mut envelope = json!({
@@ -383,10 +402,6 @@ impl Bench {
         self.relay.0.lock().unwrap().deliveries.push_back(delivery);
     }
 
-    fn step(&mut self) -> Check<Step> {
-        run(self.producer.step())
-    }
-
     /// Open the last answer as the owner's device would.
     fn opened(&self) -> Value {
         let answer = self.relay.0.lock().unwrap().answers.last().unwrap().clone();
@@ -398,6 +413,12 @@ impl Bench {
         let aad = sealed_associated_data(value).unwrap();
         let opened = clear_open(sender, &device_key(), &aad, &ciphertext).unwrap();
         Message::parse(&opened).unwrap().value().clone()
+    }
+}
+
+impl Bench {
+    fn step(&mut self) -> Check<Step> {
+        run(self.producer.step())
     }
 
     fn ask(&mut self, message: &Value) -> Value {

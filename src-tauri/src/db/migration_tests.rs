@@ -303,6 +303,14 @@ async fn accepts_develop_v9_with_historical_pilot_v5_stamp() {
             ),
             (ARGENTIC_SCHEMA_VERSION, ARGENTIC_SCHEMA_NAME.into()),
             (SERVER_SPACE_SCHEMA_VERSION, SERVER_SPACE_SCHEMA_NAME.into()),
+            (
+                SERVER_CONNECT_SCHEMA_VERSION,
+                SERVER_CONNECT_SCHEMA_NAME.into(),
+            ),
+            (
+                SERVER_SCHEDULES_SCHEMA_VERSION,
+                SERVER_SCHEDULES_SCHEMA_NAME.into(),
+            ),
         ]
     );
 }
@@ -440,6 +448,12 @@ async fn fixture(path: &Path, stamped: bool) -> SqliteConnection {
 }
 
 async fn drop_architect_library(c: &mut SqliteConnection) {
+    migration_history::remove_server_schedules_reference_schema(c)
+        .await
+        .unwrap();
+    migration_history::remove_server_connect_reference_schema(c)
+        .await
+        .unwrap();
     migration_history::remove_server_space_reference_schema(c)
         .await
         .unwrap();
@@ -452,7 +466,7 @@ async fn drop_architect_library(c: &mut SqliteConnection) {
     migration_history::remove_argentic_reference_schema(c)
         .await
         .unwrap();
-    sqlx::query("DELETE FROM schema_migrations WHERE version IN (46,47,48,52,54,55,56)")
+    sqlx::query("DELETE FROM schema_migrations WHERE version IN (46,47,48,52,54,55,56,57,58)")
         .execute(c)
         .await
         .unwrap();
@@ -537,7 +551,7 @@ pub(crate) async fn drop_human_public(c: &mut SqliteConnection) {
         .await
         .unwrap();
     sqlx::query(
-        "DELETE FROM schema_migrations WHERE version BETWEEN 29 AND 42 OR version IN (48,52,54,55,56)",
+        "DELETE FROM schema_migrations WHERE version BETWEEN 29 AND 42 OR version IN (48,52,54,55,56,57,58)",
     )
     .execute(c)
     .await
@@ -878,6 +892,14 @@ async fn desktop_open_upgrades_a_cut_over_c3_profile_for_archive_launch() {
                 ),
                 (ARGENTIC_SCHEMA_VERSION, ARGENTIC_SCHEMA_NAME.into()),
                 (SERVER_SPACE_SCHEMA_VERSION, SERVER_SPACE_SCHEMA_NAME.into()),
+                (
+                    SERVER_CONNECT_SCHEMA_VERSION,
+                    SERVER_CONNECT_SCHEMA_NAME.into(),
+                ),
+                (
+                    SERVER_SCHEDULES_SCHEMA_VERSION,
+                    SERVER_SCHEDULES_SCHEMA_NAME.into(),
+                ),
             ]
         );
         assert!(crate::architect_launch::run_systems(&pool)
@@ -1763,7 +1785,7 @@ async fn protocol017_upgrades_v16_without_rewriting_snapshots_and_rolls_back_fai
         .unwrap(),
         0
     );
-    assert_eq!(sqlx::query_as::<_, (i64,String,String)>("SELECT version,name,applied_at FROM schema_migrations WHERE version NOT BETWEEN 27 AND 42 AND version NOT IN (48,52,54,55,56) ORDER BY version").fetch_all(&upgraded).await.unwrap(), stamps);
+    assert_eq!(sqlx::query_as::<_, (i64,String,String)>("SELECT version,name,applied_at FROM schema_migrations WHERE version NOT BETWEEN 27 AND 42 AND version NOT IN (48,52,54,55,56,57,58) ORDER BY version").fetch_all(&upgraded).await.unwrap(), stamps);
     assert_eq!(
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM sqlite_schema WHERE name='engine_work_protocol030'"

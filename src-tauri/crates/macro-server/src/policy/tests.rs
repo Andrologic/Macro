@@ -265,6 +265,7 @@ async fn an_admission_keeps_other_writers_out_until_the_commit() {
     let (_machine, _host, _alice, store) = active_guest().await;
     let gate = gate(&store);
     let mut other = store.pool().acquire().await.unwrap();
+    assert_refused(gate.admit(&mut other).await, "PolicyUnavailable", CLOSED);
     sqlx::query("PRAGMA busy_timeout = 0")
         .execute(&mut *other)
         .await

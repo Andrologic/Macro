@@ -207,6 +207,16 @@ Version 56 installs the `server_*` tables of a Macro Server space, described in
 [the space contract](../../../../docs/macro-server/spaces.md). Desktop keeps them
 empty. Backup comparison removes them for archives that predate version 56.
 
+Version 57 adds the Connect state of a space: rights and key of each device,
+receipts, revocations and mandates, described in
+[the Connect document](../../../../docs/macro-server/connect.md#stockage). It
+requires version 56, and Desktop keeps its tables empty too. Backup comparison
+removes them before those of version 56.
+
+Version 58 links schedules to deployments and records reserved and refused
+departures. It requires version 57. Desktop applies it before the Architect library cutover, so it must not install
+triggers on tables created by that cutover.
+
 Macro Server creates its databases from
 [its own ordered list](../../../crates/macro-server/src/migrations.rs) of these
 same files. `server_schema_tests.rs` checks that both paths give the same schema.

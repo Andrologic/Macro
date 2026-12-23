@@ -30,6 +30,7 @@ impl Spaces {
         Self(path)
     }
 
+    #[allow(dead_code, reason = "not every test target needs the parent")]
     pub fn path(&self) -> &Path {
         &self.0
     }

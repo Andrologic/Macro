@@ -14,13 +14,13 @@ les preuves et les durées ci-dessous.**
 | Partie | État |
 | --- | --- |
 | Forme des messages, empreintes, droits, reçus, mandats | Implémentés et comparés à tous les exemples F3. Seule `inspectMandateValidation`, exécutée par Connect, n’est pas reprise. |
-| Lecture des capacités et des droits, `rights.set`, `operation.read` | Implémentés, avec un stockage et un relais en mémoire dans les tests. |
+| Lecture des capacités et des droits, `rights.set`, `operation.read` | Implémentés, avec un relais en mémoire dans les tests. |
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
 | Publication | Le [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) reçoit les segments et enregistre la révision confirmée avec son reçu. Le producteur ne lui transmet encore aucune opération. |
 | Association | Offre, preuve HMAC et contrôle de l’instance créée. Les échanges avec le relais ne sont pas implémentés. |
 | Chiffrement HPKE | **Absent.** Interface `SealedSuite` sans implémentation. |
 | Client HTTPS | **Absent.** Interface `RelayTransport` sans implémentation. |
-| Stockage SQLite | **Absent.** Interface `InstanceStore` à implémenter avec C3. |
+| Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
 
 Une capacité n’est annoncée que si le producteur l’implémente **et** si l’hôte
 l’active. La liste activée est vide par défaut. Les capacités des agents sont
@@ -39,9 +39,8 @@ et rattache l’horaire existant à la version confirmée. Un reçu déjà enreg
 reste consultable après redémarrage, même si les segments ont été purgés.
 
 Les tests d’activation utilisent des besoins simulés. L’inspecteur Argentic
-vérifie l’archive et refuse les historiques. Même une archive valide reste
-bloquée tant que les réglages, les entrées et les besoins réels du système
-ne sont pas vérifiables. Le raccordement au relais et la relecture des droits
+vérifie l’archive, les réglages et les entrées. Le plan reste bloqué tant que
+l’hôte ne peut pas résoudre les modèles, les connexions et les permissions. Le raccordement au relais et la relecture des droits
 avant chaque effet restent nécessaires.
 
 ## Routes proposées
@@ -116,14 +115,55 @@ Lire les révocations à chaque reconnexion, puis toutes les 30 secondes. Un
 mandat n’est renouvelé qu’après une lecture complète. L’appelant espace les
 nouvelles tentatives après une erreur.
 
+## Stockage
+
+`SpaceInstanceStore::open(espace, origine, association)` utilise la base ouverte
+par `SpaceStore` et garde le verrou de l’espace. La
+[migration 57](../../src-tauri/src/db/migrations/057_server_connect.sql), commune
+avec Desktop, ajoute quatre tables vides :
+
+| Table | Contenu |
+| --- | --- |
+| `server_devices` | Droits, clé de chiffrement et génération de chaque appareil. `published_generation` indique la dernière génération confirmée par Connect. |
+| `server_connect_receipts` | Reçus F3 complets, par instance et `operation_id`. |
+| `server_revocations` | Toutes les révocations lues. La plus grande séquence est la dernière appliquée. |
+| `server_mandates` | Dernière validation et révocation de chaque mandat. |
+
+- **Portée.** Chaque transaction vérifie l’espace, l’origine du relais, le compte et
+  l’instance dans `server_space`. Elle échoue avec `hold = 'restore'` ou après une
+  nouvelle association. Une nouvelle instance n’hérite d’aucune ligne.
+- **Droits.** Le reçu est relu en premier, puis les générations de l’acteur et de
+  la cible. Les droits, le reçu et la publication en attente sont écrits ensemble.
+  Une révocation garde la ligne et sa génération, mais efface la clé.
+- **Publication en attente.** Seule la dernière génération est transmise, les
+  révocations d’abord. Une confirmation tardive n’efface pas une génération plus
+  récente.
+- **Révocations.** Une page est appliquée entièrement ou pas du tout. Un trou dans
+  la séquence est refusé. Une révocation passe aussi `server_deployments.mandate` à
+  `revoked`, sauf si un autre mandat non révoqué couvre le déploiement. Un mandat
+  révoqué avant son enregistrement ne peut plus être enregistré comme actif.
+- **Renouvellement.** Il exige le mandat exact lu par l’appelant et une séquence
+  inchangée.
+
+Les reçus F3 restent séparés de `server_operations`, qui suit les opérations
+internes avec d’autres états. Après un échec de validation, l’appelant ne connaît
+pas le résultat : il doit relire le reçu.
+
+La confirmation de publication inscrit le mandat dans `server_mandates` avec
+la révision et le reçu local. Le planificateur y relit la dernière validation.
+Une restauration révoque les mandats et retire les droits et clés des appareils
+avant toute réassociation.
+
+**Reste à raccorder.** Aucune fonction n’écrit encore l’association dans
+`server_space`, ni les droits du premier appareil. Les tests
+créent ces lignes directement. Sans elles, le stockage ne s’ouvre pas ou refuse
+tout appareil.
+
 ## Demandes aux autres missions
 
-- **C3.** Le schéma de [l’espace](spaces.md#tables-ajoutées-à-macrodb) ne contient
-  pas encore les droits et la clé de chaque appareil, les droits à transmettre
-  à Connect, la séquence de révocation ni les mandats. `server_operations`
-  nomme ses états `accepted`, `succeeded` et `failed`. Les reçus F3 utilisent
-  `pending`, `applied` et `rejected`. `commit_rights` doit revérifier le reçu et
-  les deux générations, puis tout écrire dans une même transaction.
+- **Association (C4, avec C2).** Écrire dans une même transaction l’association, son
+  reçu, le premier appareil et sa clé. L’association doit correspondre à celle que
+  l’hôte a confirmée.
 - **F1.** Choisir une bibliothèque HPKE auditée. Aucune n’est verrouillée. `ring`
   fournit les primitives, mais pas HPKE, et ne conserve pas de clé X25519.
 - **C2.** Faire signer le défi typé par le service de l’hôte.
@@ -144,4 +184,6 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --test 
 ```
 
 Les doubles de test n’effectuent aucun chiffrement ni appel réseau. Ils vérifient
-l’ordre des contrôles, l’absence de second effet et la reprise des reçus.
+l’ordre des contrôles, l’absence de second effet et la reprise des reçus. Les tests
+du stockage utilisent la vraie base d’un espace synthétique, sous Linux. Ils la
+rouvrent dans le même processus et ne simulent pas de coupure de courant.

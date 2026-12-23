@@ -359,6 +359,28 @@ pub(super) async fn activate(
     .bind(json!(installed).to_string())
     .execute(&mut *db)
     .await?;
+    // Connect renewals and the planner share the current mandate. The issued
+    // copy remains immutable in the revision, including after a renewal.
+    let mandate: crate::connect::mandate::Mandate =
+        serde_json::from_value(installed.mandate.clone()).map_err(|_| unavailable())?;
+    mandate.check()?;
+    let result = sqlx::query(
+        "INSERT INTO server_mandates
+           (instance_id, mandate_id, revision, deployment_id, deployment_revision,
+            plan_sha256, validated_at, expires_at, applied_through_sequence)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(instance_id, mandate_id) DO UPDATE SET
+            revision = excluded.revision, deployment_revision = excluded.deployment_revision,
+            plan_sha256 = excluded.plan_sha256, validated_at = excluded.validated_at,
+            expires_at = excluded.expires_at, applied_through_sequence = excluded.applied_through_sequence
+         WHERE server_mandates.deployment_id = excluded.deployment_id
+           AND server_mandates.revision + 1 = excluded.revision
+           AND server_mandates.revoked_at IS NULL")
+        .bind(mandate.instance_id).bind(mandate.mandate_id).bind(mandate.revision)
+        .bind(mandate.deployment_id).bind(mandate.deployment_revision).bind(mandate.plan_sha256)
+        .bind(mandate.validated_at).bind(mandate.expires_at).bind(mandate.applied_through_sequence)
+        .execute(&mut *db).await?;
+    check(result.rows_affected() == 1, "mandate_revoked")?;
     for used in plan["connections"].as_array().into_iter().flatten() {
         let (component, id) = (used["component"].as_str(), used["connection_id"].as_str());
         // A component may use several connections. `@` is in neither name.

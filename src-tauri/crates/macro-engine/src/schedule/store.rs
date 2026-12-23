@@ -144,7 +144,12 @@ pub trait ScheduleTransaction: Send {
 
     /// Tell what prevents the deployment from starting, counting reservations
     /// not yet settled and runs waiting for a decision.
-    fn occupancy(&mut self, deployment_id: &str) -> impl Future<Output = Result<Occupancy>> + Send;
+    /// At launch, exclude only the reservation being admitted.
+    fn occupancy(
+        &mut self,
+        deployment_id: &str,
+        except: Option<&Occurrence>,
+    ) -> impl Future<Output = Result<Occupancy>> + Send;
 
     /// Record refused deadlines and mark them handled through the last one.
     fn refuse(&mut self, refused: &RefusedDepartures) -> impl Future<Output = Result<()>> + Send;

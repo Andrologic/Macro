@@ -125,8 +125,10 @@ cet état avec `clock_untrusted`.
   et une politique d’action adaptée à l’espace. `ArchiveActionPolicy030`,
   `web_fetch` et le transport MCP restent dans Desktop. Le serveur ne doit
   hériter ni des variables de profil ni du trousseau du poste.
-- Le planificateur autonome attend le stockage de C3 et un lanceur qui
-  revérifie le mandat dans la transaction de départ. Desktop conserve sa
+- Le [stockage SQLite du planificateur](../../src-tauri/crates/macro-server/src/schedule.rs)
+  conserve les échéances et vérifie le mandat et l’occupation de l’espace à la
+  réservation puis dans la transaction de départ. Le lanceur réel et la création
+  des horaires côté serveur restent à raccorder. Desktop conserve sa
   boucle Tauri, son fuseau local et ses règles de rattrapage.
 
 ## Limites et points à confirmer
