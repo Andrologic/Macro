@@ -966,3 +966,42 @@ async fn the_machine_signs_only_the_initial_offer_of_its_owner() {
         Err(HostError::Forbidden)
     ));
 }
+
+#[tokio::test]
+async fn the_local_socket_never_accepts_an_identity_from_the_message() {
+    use macro_server::connect::{producer::Clock, session::RelayOrigin};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::UnixStream,
+    };
+    struct Now;
+    impl Clock for Now {
+        fn now(&self) -> i64 {
+            1
+        }
+    }
+    let machine = Machine::new();
+    let mut host = machine.resumed(0).await;
+    let origin = RelayOrigin::parse("https://relay.example").unwrap();
+    let own = macro_server::identity::effective_uid() == OWNER_UID;
+    for (extra, expected) in [
+        ("", if own { None } else { Some("FORBIDDEN") }),
+        (",\"uid\":70000", Some("INVALID_REQUEST")),
+        (",\"path\":\"/tmp\"", Some("INVALID_REQUEST")),
+    ] {
+        let (mut client, server) = UnixStream::pair().unwrap();
+        let request = format!(
+            "{{\"v\":1,\"op\":\"space.self\",\"operationId\":\"operation-self\"{extra}}}\n"
+        );
+        client.write_all(request.as_bytes()).await.unwrap();
+        host.serve_association(server, &origin, &Now).await.unwrap();
+        let mut answer = String::new();
+        client.read_to_string(&mut answer).await.unwrap();
+        let response: serde_json::Value = serde_json::from_str(&answer).unwrap();
+        if let Some(code) = expected {
+            assert_eq!(response, serde_json::json!({"v":1,"code":code}));
+        } else {
+            assert_eq!(response["result"]["spaceId"], OWNER);
+        }
+    }
+}

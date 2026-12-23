@@ -82,7 +82,9 @@ profil privé. Le processus se déclare non traçable (`PR_SET_DUMPABLE=0`).
 
 ### Commandes locales vers l’hôte
 
-Le service écoute sur `/run/macro-server/host.sock`. Il identifie l’appelant par
+Le point d’écoute prévu est `/run/macro-server/host.sock`. Le
+[gestionnaire d’association](../../src-tauri/crates/macro-server/src/host/local.rs)
+traite une connexion Unix déjà acceptée. Il identifie l’appelant par
 `SO_PEERCRED`, puis retrouve l’espace par UID. Un message est une ligne JSON de
 64 Kio au plus, à champs fermés : `{"v":1,"op":…,"operationId":…,…}`. Aucun champ
 n’accepte de chemin, d’UID, d’unité ou de commande.
@@ -95,7 +97,14 @@ n’accepte de chemin, d’UID, d’unité ou de commande.
 | `space.suspend`, `space.resume` | Invités | Non | Oui |
 | `machine.sign` | Oui, défi typé et borné de C4 | Non | Non |
 
-Pour remplacer une instance révoquée, `space.bind` transmet aussi une
+Le gestionnaire accepte actuellement `space.self`, `machine.sign` et la première
+liaison `space.bind`. L’origine du relais vient de la configuration de l’hôte.
+Une connexion transporte une demande et une réponse. Le délai de trois secondes
+sur chaque lecture et écriture ne s’applique pas à la transaction de liaison.
+Une réussite renvoie `v`, `operationId` et `result`, un refus renvoie `v` et
+`code`. Le service d’écoute et les autres commandes restent à raccorder.
+
+Pour remplacer une instance révoquée, `space.bind` devra transmettre aussi une
 [preuve du relais](#remplacer-une-instance-révoquée).
 
 `invitation.accept` transmet l’acceptation vérifiée par le relais. Sa preuve est

@@ -274,7 +274,7 @@ tout changement d’instance.
   `space.bind` à `Host::replace_instance` pour les demandes de remplacement.
 - **F1.** Choisir une bibliothèque HPKE auditée. Aucune n’est verrouillée. `ring`
   fournit les primitives, mais pas HPKE, et ne conserve pas de clé X25519.
-- **C2.** Raccorder le transport local de `machine.sign` à `Host::sign_offer`.
+- **C2.** Brancher le gestionnaire Unix de `machine.sign` au service d’écoute et au client de l’espace.
 
 ## À décider avec le relais
 

@@ -14,6 +14,7 @@ mod error;
 mod files;
 mod invitations;
 mod lifecycle;
+mod local;
 mod system;
 mod ubuntu;
 
