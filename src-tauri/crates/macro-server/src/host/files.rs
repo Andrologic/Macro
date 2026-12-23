@@ -432,7 +432,7 @@ fn set_aside(policy: &Path, id: &ServerSpaceId) -> PathBuf {
 }
 
 /// Whether anything has this name, including a dangling link.
-fn exists(path: &Path) -> io::Result<bool> {
+pub(super) fn exists(path: &Path) -> io::Result<bool> {
     match path.symlink_metadata() {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
@@ -440,7 +440,7 @@ fn exists(path: &Path) -> io::Result<bool> {
     }
 }
 
-fn create_file(path: &Path) -> io::Result<File> {
+pub(super) fn create_file(path: &Path) -> io::Result<File> {
     OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -455,7 +455,7 @@ fn replace(new: &Path, path: &Path) -> Result<(), HostError> {
     Ok(sync_parent(path)?)
 }
 
-fn sync_parent(path: &Path) -> io::Result<()> {
+pub(super) fn sync_parent(path: &Path) -> io::Result<()> {
     let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
     File::open(parent)?.sync_all()
 }

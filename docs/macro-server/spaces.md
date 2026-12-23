@@ -4,9 +4,9 @@
 [cahier des charges](../macro-server.md) et le
 [plan de réalisation](../macro-server-implementation-plan.md). Le verrou, la base et le coffre d’un
 espace sont [réalisés par C3](#réalisation-c3). Le [module hôte](../../src-tauri/crates/macro-server/src/host/mod.rs) gère
-`host.db`, les invitations et les politiques avec des interfaces système et relais
-simulées dans les tests. La commande `space` contrôle la politique avant d’ouvrir
-le stockage. La commande de l’hôte et le contrôle de l’admission au départ
+`host.db`, les invitations et les politiques. Il agit sur la machine par
+[`UbuntuSystem`](#opérations-sur-ubuntu), essayé avec des outils simulés.
+La commande `space` contrôle la politique avant d’ouvrir le stockage. La commande de l’hôte et le contrôle de l’admission au départ
 restent à raccorder. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
 données synthétiques. Les messages échangés avec Connect relèvent de F3.
 
@@ -152,6 +152,40 @@ WantedBy=multi-user.target
   identité, une racine, une clé ou une base invalide, ou un refus de la politique.
   Ces codes empêchent tout redémarrage automatique. Le code `74` permet une
   nouvelle tentative après un échec de stockage potentiellement passager.
+
+### Opérations sur Ubuntu
+
+[`UbuntuSystem`](../../src-tauri/crates/macro-server/src/host/ubuntu.rs) réalise le
+trait `System` avec les outils du paquet, appelés par chemin absolu, sans shell
+intermédiaire et avec un environnement vidé. Chaque opération se répète après un arrêt.
+
+- **Compte.** Mêmes options que `macro-server-setup`. Un nom, un numéro, un dossier ou
+  un shell inattendu est refusé avant toute modification.
+- **Clé.** Elle passe à `systemd-creds` par un tube, puis est relue et comparée.
+- **Départ.** L’unité du propriétaire est activée après son démarrage réussi.
+  L’hôte désactive le démarrage automatique des unités invitées. Après un
+  redémarrage, seul `Host::resume` doit les relancer après contrôle du filtrage.
+- **Réseau d’un invité.** Avant le départ, l’hôte écrit
+  `/etc/systemd/system/macro-server@<SpaceId>.service.d/50-guest-network.conf`. Il
+  vérifie les limites chargées par systemd. Une unité temporaire prouve ensuite, une
+  fois par processus, que le noyau les applique : sans ce support, systemd démarre
+  l’unité sans filtre. Au moindre échec, l’unité est arrêtée et désactivée. Les
+  adresses non spécifiées et de multidiffusion sont aussi interdites.
+- **Arrêt.** L’unité est désactivée et arrêtée. Les processus restants sont tués.
+  L’opération réussit seulement si le groupe de contrôle est vide.
+
+**Limites**
+
+- `IPAddressAllow=127.0.0.53` autorise tous les ports de cette adresse. Un invité
+  peut donc joindre un service local qui écoute sur `0.0.0.0`. systemd ne sait pas
+  filtrer par port. À fermer avant d’accueillir des invités, par exemple avec un
+  pare-feu. Les adresses publiques de la machine ne sont pas interdites non plus.
+- Seul le résolveur `127.0.0.53` de `systemd-resolved` est admis. Avec un autre
+  résolveur, un invité n’a pas de DNS.
+- Tant que le service de l’hôte n’est pas raccordé, les invités restent à
+  l’arrêt après redémarrage.
+- Une exception ajoutée par l’administrateur à une tranche parente n’est pas détectée.
+- L’unité de `macro-server host` devra pouvoir écrire dans `/etc`.
 
 ## Racine privée
 
@@ -731,6 +765,8 @@ ce document et créé des bases avec des données fictives. Il a été supprimé
 
 **Reste à vérifier**
 
+- `UbuntuSystem` n’a modifié aucun compte ni aucune unité réels. Ses tests simulent
+  les outils et l’arrêt avant ou après chaque commande.
 - Aucun droit `root` n’était disponible. Les comptes Linux, `LoadCredentialEncrypted`,
   `ProtectSystem`, `IPAddressDeny` et l’isolation entre deux UID ne sont pas prouvés.
   C2 et Q4 les testent dans l’unité système finale, sur ARM64 et x86-64.

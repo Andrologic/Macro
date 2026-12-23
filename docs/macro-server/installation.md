@@ -101,8 +101,9 @@ reconnaître une réinstallation. Il ne permet pas de reconstruire une base perd
 
 Après cet import, `prepare` contrôle les fichiers existants. `start` rend 69
 pour éviter un démarrage indépendant de la politique de l’hôte. La commande
-`macro-server host` et les opérations sur les comptes et unités réels restent
-à raccorder. Les essais du module hôte utilisent des comptes simulés.
+`macro-server host` reste à raccorder aux
+[opérations sur Ubuntu](spaces.md#opérations-sur-ubuntu). Les essais du module hôte
+utilisent des comptes et des unités simulés.
 
 ## Construire et signer
 

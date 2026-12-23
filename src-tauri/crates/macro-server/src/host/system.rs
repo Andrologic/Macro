@@ -1,7 +1,8 @@
 //! What the host asks of the machine and of the relay.
 //!
-//! Neither trait has a working implementation here. The package has to provide
-//! [`System`], and the relay has not agreed on any invitation proof yet.
+//! [`super::UbuntuSystem`] implements [`System`] for the package. The relay has
+//! not agreed on any invitation proof yet, so [`RelayVerifier`] has no working
+//! implementation.
 use super::{Account, HostError, Kind};
 use crate::identity::ServerSpaceId;
 use std::{io, path::Path};
@@ -37,7 +38,8 @@ pub trait System {
     /// under the name `space-kek`. The clear key never reaches a file.
     fn seal_new_key(&mut self, path: &Path) -> io::Result<()>;
 
-    /// Enable and start the unit of a space. For a guest, first deny the
+    /// Start a space. Enable boot through systemd only for the owner.
+    /// A guest must restart through the host. First deny the
     /// loopback, private, shared and link-local networks, and fail without
     /// starting anything if that is not possible.
     fn start_unit(&mut self, space: &ServerSpaceId, kind: Kind) -> io::Result<()>;
