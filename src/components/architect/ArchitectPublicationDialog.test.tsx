@@ -209,3 +209,54 @@ it("requires both publish and activation rights before staging", () => {
     expect(useArchitectLaunchStore.getState().window).toBeNull();
   }
 });
+
+it("keeps a newer uncertain confirmation when the old reply arrives after reconnect", async () => {
+  const { transport, calls } = bind(ready, { ...recovered, result: { receipt: refused.result.receipt } }, ready, null);
+  const first = useArchitectLaunchStore.getState().publication!;
+  const values = new Map(prepare.body.configuration.inputs.map(input => [input.key, String(input.value)]));
+  const initial = await first.prepare(key, values);
+  if (initial.kind !== "ready") throw new Error("Expected a plan");
+  const exchange = transport.exchange;
+  let deliver!: (reply: Wire) => void;
+  transport.exchange = request => new Promise(resolve => {
+    calls.push(request);
+    deliver = resolve;
+  });
+  const late = first.confirm(key, initial.review, confirm.body.approvals);
+  expect(calls[1]).toEqual(confirm);
+
+  let id = 0;
+  store.bindPublication(null);
+  store.bindPublication({ ...transport, exchange, id: () => `reconnected-${++id}` });
+  const current = useArchitectLaunchStore.getState().publication!;
+  expect(await current.receipt(key)).toEqual({ kind: "rejected", code: "plan_changed" });
+  const next = await current.prepare(key, values);
+  if (next.kind !== "ready") throw new Error("Expected a new plan");
+  expect(await current.confirm(key, next.review, confirm.body.approvals)).toEqual({ kind: "unknown" });
+  expect(calls[4].body.operation_id).not.toBe(confirm.body.operation_id);
+  expect(current.pendingVersion(key)).toBe(key.number);
+
+  deliver({ ...refused, request_id: confirm.request_id });
+  await late;
+  expect(current.pendingVersion(key)).toBe(key.number);
+});
+
+it("ignores an earlier attempt's late refusal after an explicit resend", async () => {
+  const missing: Wire = { ...unknown, type: "error", code: "not_found", retryable: false };
+  delete missing.result;
+  const { transport } = bind(ready, missing, null);
+  const service = useArchitectLaunchStore.getState().publication!;
+  const values = new Map(prepare.body.configuration.inputs.map(input => [input.key, String(input.value)]));
+  const initial = await service.prepare(key, values);
+  if (initial.kind !== "ready") throw new Error("Expected a plan");
+  const exchange = transport.exchange;
+  let deliver!: (reply: Wire) => void;
+  transport.exchange = () => new Promise(resolve => { deliver = resolve; });
+  const late = service.confirm(key, initial.review, confirm.body.approvals);
+  transport.exchange = exchange;
+  expect(await service.receipt(key)).toEqual({ kind: "resend" });
+  expect(await service.resend(key)).toEqual({ kind: "unknown" });
+  deliver(refused);
+  expect(await late).toEqual({ kind: "unknown" });
+  expect(service.pendingVersion(key)).toBe(key.number);
+});

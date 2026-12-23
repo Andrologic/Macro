@@ -181,6 +181,10 @@ export class ArchitectPublication {
       const response = await this.send(initial ? request : this.request("operation.read", {
         operation: request.operation, operation_id: request.body.operation_id,
       }));
+      // Reconnection can replace the operation, and a resend replaces its request.
+      if (this.unresolved.get(key.blueprintId) !== original || original.request !== request) {
+        return { kind: "unknown" };
+      }
       if (response.type === "error") {
         if (!initial && response.code === "not_found" && this.canResend(original)) {
           original.missing = true;
