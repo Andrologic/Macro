@@ -1,15 +1,17 @@
 use std::process::Command;
 
 #[test]
-fn the_reserved_binary_reports_that_it_is_unavailable() {
-    for args in [&[][..], &["run"], &["--version"]] {
+fn no_command_claims_a_running_server() {
+    // The server itself exists only on Linux.
+    let expected = if cfg!(target_os = "linux") { 64 } else { 69 };
+    for args in [&[][..], &["run"], &["host"], &["space"], &["--version"]] {
         let output = Command::new(env!("CARGO_BIN_EXE_macro-server"))
             .args(args)
             .output()
             .unwrap();
-        assert_eq!(output.status.code(), Some(69));
+        assert_eq!(output.status.code(), Some(expected));
         assert!(output.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("not implemented"));
+        assert!(!output.stderr.is_empty());
     }
 }
 

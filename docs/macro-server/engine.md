@@ -11,7 +11,7 @@ aucun système. Voir le [cahier des charges](../macro-server.md) et le
 | --- | --- |
 | `macro` (`src-tauri/`) | Application Desktop, commandes IPC et adaptateur Tauri. |
 | [`macro-engine`](../../src-tauri/crates/macro-engine/src/lib.rs) | Frontière d’hôte, puis lancement commun après C1. Ne dépend ni de Tauri ni de `macro`. |
-| [`macro-server`](../../src-tauri/crates/macro-server/src/main.rs) | Cible réservée à C2. Elle quitte avec le code 69 et un message d’erreur, quels que soient ses arguments. |
+| [`macro-server`](../../src-tauri/crates/macro-server/src/main.rs) | Hôte Linux en cours de réalisation (C2). `space --space-id <id> --root <chemin>` vérifie l’identité et les dossiers de l’espace, puis quitte avec le code 69 tant que C1 et C3 ne sont pas raccordés. |
 
 Les trois paquets partagent `Cargo.lock` et la révision Argentic déclarée dans
 `[workspace.dependencies]`. Sans option `-p`, Cargo continue de cibler Desktop.
