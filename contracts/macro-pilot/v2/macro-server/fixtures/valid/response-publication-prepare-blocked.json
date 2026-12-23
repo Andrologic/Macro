@@ -1,0 +1,20 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-blocked-plan",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.prepare",
+  "result": {
+    "outcome": "blocked",
+    "publication_id": "publication-01",
+    "blockers": [
+      {
+        "code": "capability_unavailable",
+        "component": "agents/navigateur",
+        "capability": "browser_automation",
+        "connection_id": null
+      }
+    ]
+  }
+}

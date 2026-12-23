@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { validateMessage as validateV2 } from '../validate.mjs';
+import { OPERATIONS, LIMITS, associationTranscript, canonicalJson } from './rules.mjs';
+import { macroServerContract as contract, shape } from './validate.mjs';
+
+const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
+const manifest = read('fixtures/manifest.json');
+const valid = Object.fromEntries(files('fixtures/valid/').map(name => [name.slice(0, -5), read(`fixtures/valid/${name}`)]));
+const invalid = Object.fromEntries(files('fixtures/invalid/').map(name => [name.slice(0, -5), read(`fixtures/invalid/${name}`)]));
+
+for (const [name, message] of Object.entries(valid)) {
+  assert.deepEqual(contract.validateMessage(message), { valid: true, code: null }, name);
+}
+assert.deepEqual(Object.keys(manifest.invalid).sort(), Object.keys(invalid));
+for (const [name, message] of Object.entries(invalid)) {
+  const code = manifest.invalid[name];
+  assert.equal(shape(message), code !== 'invalid_shape', `shape ${name}`);
+  assert.deepEqual(contract.validateMessage(message), { valid: false, code }, name);
+}
+
+// Chaque requête a une réponse. Chaque opération a au moins un exemple dans les deux sens.
+for (const [request, response] of manifest.exchanges) {
+  assert.deepEqual(contract.validateExchange(valid[request], valid[response]), { valid: true, code: null }, `${request} / ${response}`);
+}
+const paired = new Set(manifest.exchanges.flat());
+for (const name of Object.keys(valid)) if (name !== 'sealed-request') assert.ok(paired.has(name), name);
+for (const type of ['request', 'response']) {
+  const covered = new Set(Object.values(valid).filter(message => message.type === type).map(message => message.operation));
+  assert.deepEqual([...covered].sort(), Object.keys(OPERATIONS).sort());
+}
+for (const [requestName] of manifest.exchanges) {
+  for (const [, responseName] of manifest.exchanges) {
+    if (valid[requestName].request_id !== valid[responseName].request_id) {
+      assert.equal(contract.validateExchange(valid[requestName], valid[responseName]).valid, false, `${requestName} / ${responseName}`);
+    }
+  }
+}
+
+const scenarios = read('fixtures/scenarios.json');
+for (const { name, check, args, expected } of scenarios) assert.deepEqual(contract[check](...args), expected, name);
+assert.equal(new Set(scenarios.map(item => item.name)).size, scenarios.length);
+
+// Le secret du lien authentifie la clé de l'appareil sans passer dans un message.
+const confirm = valid['request-association-confirm'];
+const response = valid['response-association-confirm'];
+const offer = valid['response-association-read'].result.offer;
+const binding = response.result.receipt.result.binding;
+const late = { offer, request: confirm, binding, now: Date.parse(offer.expires_at) + 60_000 };
+assert.equal(contract.validateAssociation(late).code, 'association_expired');
+assert.equal(contract.validateAssociation({ ...late, appliedResponse: response }).valid, true);
+const mismatch = { ...response, request_id: 'request-different' };
+assert.equal(contract.validateAssociation({ ...late, appliedResponse: mismatch }).code, 'result_correlation');
+const [owner, guest] = scenarios.find(s => s.check === 'validateBindings' && s.expected.valid).args[0];
+assert.equal(contract.validateBindings([owner, { ...guest, account_id: owner.account_id }]).code, 'account_space_exists');
+const rollback = structuredClone(valid['response-mandate-read-active']);
+rollback.result.observed_at = new Date(Date.parse(rollback.result.mandate.validated_at) - 1000).toISOString();
+assert.equal(contract.validateMessage(rollback).code, 'clock_untrusted');
+
+const hmac = request => createHmac('sha256', manifest.association_secret).update(associationTranscript(request)).digest('hex');
+assert.equal(hmac(confirm), confirm.body.confirmation_hmac);
+assert.notEqual(hmac({ ...confirm, account_id: 'account-bruno' }), confirm.body.confirmation_hmac);
+assert.notEqual(hmac({ ...confirm, body: { ...confirm.body, device_encryption_public_key: confirm.body.device_encryption_public_key.replace('B', 'C') } }), confirm.body.confirmation_hmac);
+
+// Bornes et domaine canonique.
+assert.equal(canonicalJson({ b: [1, null], a: 'é' }), '{"a":"é","b":[1,null]}');
+for (const value of [1.5, NaN, undefined, '\ud800', 2 ** 53]) assert.throws(() => canonicalJson(value), TypeError);
+const chunk = valid['request-publication-chunk-first'];
+const sized = async bytes => {
+  const data = Buffer.alloc(bytes, 7);
+  const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', data)).toString('hex');
+  return { ...chunk, body: { ...chunk.body, bytes, sha256, data: data.toString('base64') } };
+};
+assert.equal(contract.validateMessage(await sized(LIMITS.chunkBytes)).valid, true);
+assert.equal(contract.validateMessage(await sized(LIMITS.chunkBytes + 1)).valid, false);
+const sealed = valid['sealed-request'];
+const largest = Buffer.alloc(LIMITS.messageBytes + 16).toString('base64');
+assert.equal(contract.validateMessage({ ...sealed, ciphertext: largest }).valid, true);
+for (const value of [null, undefined, 1, {}, [], 'text']) assert.deepEqual(contract.validateMessage(value), { valid: false, code: 'invalid_shape' });
+
+// Cloisonnement : aucun message ne change de protocole, aucune capacité n'entre dans v2.
+for (const [name, message] of Object.entries(valid)) assert.equal(validateV2(message).valid, false, `v2 accepted ${name}`);
+let foreign = 0;
+for (const root of ['../fixtures/valid/', '../../v1/fixtures/valid/']) {
+  for (const name of files(root)) { assert.equal(contract.validateMessage(read(root + name)).valid, false, root + name); foreign++; }
+}
+assert.ok(foreign > 0);
+const active = readFileSync(new URL('../schema.json', import.meta.url), 'utf8') + readFileSync(new URL('../schema-set.json', import.meta.url), 'utf8');
+assert.ok(!active.includes('macro-server'));
+
+console.log(`Macro Server: ${Object.keys(valid).length} valid and ${Object.keys(invalid).length} rejected messages, ${manifest.exchanges.length} exchanges, ${scenarios.length} scenarios, ${foreign} v1/v2 messages kept separate.`);

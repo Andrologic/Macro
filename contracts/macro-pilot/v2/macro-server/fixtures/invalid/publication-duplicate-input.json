@@ -1,0 +1,33 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-0015",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.prepare",
+  "rights_generation": 1,
+  "body": {
+    "publication_id": "publication-01",
+    "configuration": {
+      "start_message": null,
+      "inputs": [
+        {
+          "key": "boutique",
+          "type": "text",
+          "value": "Démonstration"
+        },
+        {
+          "key": "boutique",
+          "type": "number",
+          "value": "12.5"
+        }
+      ],
+      "connections": [
+        {
+          "component": "agents/controleur",
+          "connection_id": "connection-catalogue"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,490 @@
+/** Règles portables de macro-server-1. Aucun accès réseau, fichier ou API Node.
+ * Les contextes viennent d'un état vérifié par l'appelant, jamais du message. */
+export const CONTRACT = 'macro-server-1';
+export const LIMITS = Object.freeze({
+  messageBytes: 184320, sealedBytes: 262144, chunkBytes: 98304,
+  offerMs: 15 * 60_000, capabilitiesMs: 5 * 60_000, mandateMs: 24 * 60 * 60_000,
+});
+
+const policy = (plane, permission, capability, principal = 'session') => Object.freeze({ plane, permission, capability, principal });
+const PUBLICATION = 'macro-server-publication-1';
+const MANDATES = 'macro-server-mandates-1';
+/** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
+export const OPERATIONS = Object.freeze({
+  'association.read': policy('connect', null, null),
+  'association.confirm': policy('connect', null, null),
+  'capabilities.read': policy('instance', 'server.read', null),
+  'rights.read': policy('instance', null, 'macro-server-rights-1'),
+  'rights.set': policy('instance', 'devices.manage', 'macro-server-rights-1'),
+  'rights.publish': policy('connect', null, 'macro-server-rights-1', 'instance'),
+  'publication.begin': policy('instance', 'deployments.publish', PUBLICATION),
+  'publication.chunk': policy('instance', 'deployments.publish', PUBLICATION),
+  'publication.status': policy('instance', 'deployments.publish', PUBLICATION),
+  'publication.prepare': policy('instance', 'deployments.publish', PUBLICATION),
+  'publication.confirm': policy('instance', 'deployments.activate', PUBLICATION),
+  'publication.abort': policy('instance', 'deployments.publish', PUBLICATION),
+  'mandate.read': policy('instance', 'deployments.read', MANDATES),
+  'mandate.revoke': policy('connect', 'mandates.revoke', MANDATES),
+  'mandate.sync': policy('connect', null, MANDATES, 'instance'),
+  'mandate.validate': policy('connect', null, MANDATES, 'instance'),
+  'operation.read': policy('instance', null, 'macro-server-receipts-1'),
+});
+
+/** La lecture d'un reçu suit le plan et le droit de l'opération d'origine. */
+export function operationPolicy(request) {
+  const own = OPERATIONS[request.operation];
+  if (request.operation !== 'operation.read') return own;
+  const target = OPERATIONS[request.body.operation];
+  return { ...own, plane: target.plane, permission: target.permission };
+}
+
+const encoder = new TextEncoder();
+const size = value => encoder.encode(value).length;
+const ms = value => Date.parse(value);
+const ok = (extra = {}) => ({ valid: true, code: null, ...extra });
+const fail = code => ({ valid: false, code });
+const same = (left, right, fields) => fields.every(field => left[field] === right[field]);
+const equal = (left, right) => canonicalJson(left) === canonicalJson(right);
+const distinct = values => new Set(values).size === values.length;
+
+/** JSON canonique : clés triées, entiers sûrs, texte Unicode valide, sans espace. */
+export function canonicalJson(value) {
+  if (value === null || typeof value === 'boolean') return JSON.stringify(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return JSON.stringify(value);
+  if (typeof value === 'string' && !/\p{Surrogate}/u.test(value)) return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map(key => `${canonicalJson(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  }
+  throw new TypeError('Value outside the canonical JSON domain');
+}
+
+/** Octets à authentifier avec le secret du lien d'association (HMAC-SHA256). */
+export function associationTranscript(request) {
+  const { confirmation_hmac: _proof, ...body } = request.body;
+  return encoder.encode(canonicalJson({ domain: `${CONTRACT}/association-confirm`, account_id: request.account_id, body }));
+}
+
+/** Données associées HPKE : toute l'enveloppe visible, hors clé encapsulée et contenu. */
+export function sealedAssociatedData(envelope) {
+  const { encapsulated_key: _key, ciphertext: _ciphertext, ...header } = envelope;
+  return encoder.encode(canonicalJson({ domain: `${CONTRACT}/sealed`, header }));
+}
+
+/** @param shape validateur compilé du schéma. @param sha256Hex SHA-256 d'octets, en hexadécimal. */
+export function createMacroServerContract({ shape, sha256Hex }) {
+  if (typeof shape !== 'function' || typeof sha256Hex !== 'function') throw new TypeError('Compiled schema and SHA-256 required');
+  const digest = (kind, value) => sha256Hex(encoder.encode(canonicalJson({ domain: `${CONTRACT}/${kind}`, value })));
+  const offerDigest = offer => digest('offer', offer);
+  const planDigest = plan => digest('plan', plan);
+  const configurationDigest = configuration => digest('configuration', configuration);
+  function parametersDigest(request) {
+    const { operation_id: _operationId, ...parameters } = request.body;
+    return digest('parameters', { account_id: request.account_id, instance_id: request.instance_id ?? null, operation: request.operation, parameters });
+  }
+
+  function checkRights(rights) {
+    return (rights.state === 'granted') === (rights.permissions.length > 0) ? null : 'rights_state';
+  }
+
+  function checkCapabilities(value) {
+    const lifetime = ms(value.expires_at) - ms(value.observed_at);
+    if (!(lifetime > 0 && lifetime <= LIMITS.capabilitiesMs)) return 'capabilities_lifetime';
+    if (!distinct(value.agent_capabilities.map(item => item.capability))) return 'duplicate_capability';
+    for (const { capability, state, reason } of value.agent_capabilities) {
+      if ((state === 'unavailable') !== (reason !== null)) return 'capability_reason';
+      if (capability === 'browser_automation' && state !== 'unavailable') return 'capability_forbidden';
+      if (!['custom_scripts', 'local_network'].includes(capability)) continue;
+      if (state === 'available') return 'approval_required';
+      if (value.usage === 'invited' && state !== 'unavailable') return 'capability_forbidden';
+    }
+    return null;
+  }
+
+  function checkTransfer(value) {
+    const parts = [value.archive, value.settings];
+    for (const part of parts) {
+      if (part.next_offset > part.bytes) return 'transfer_cursor';
+      const last = part.last_chunk;
+      if (last ? last.offset + last.bytes !== part.next_offset : part.next_offset !== 0) return 'transfer_cursor';
+    }
+    const complete = parts.every(part => part.next_offset === part.bytes);
+    if (value.state === 'receiving' ? complete : value.state !== 'aborted' && !complete) return 'transfer_state';
+    return null;
+  }
+
+  function checkPlan(plan) {
+    const { base_revision: base, next_revision: next } = plan.deployment;
+    if (next !== (base ?? 0) + 1) return 'plan_revision';
+    if (base === null && plan.changes.length) return 'plan_changes';
+    if (!(ms(plan.expires_at) > ms(plan.prepared_at))) return 'plan_lifetime';
+    const invited = plan.usage === 'invited';
+    if (plan.models.some(model => (model.provider === 'macro_ai') !== invited)) return 'provider_forbidden';
+    if (!distinct(plan.connections.map(item => canonicalJson([item.component, item.connection_id])))) return 'duplicate_connection';
+    const clear = item => !item.destination.startsWith('https://');
+    const localAccess = item => plan.permissions.some(grant => grant.capability === 'local_network' && same(grant, item, ['component', 'destination']));
+    if (invited && plan.models.some(clear)) return 'insecure_destination';
+    if (plan.connections.some(item => clear(item) && !localAccess(item))) return 'insecure_destination';
+    for (const item of plan.permissions) {
+      const sensitive = ['custom_scripts', 'local_network'].includes(item.capability);
+      if (sensitive && invited) return 'capability_forbidden';
+      if (sensitive !== (item.approval_id !== null)) return 'approval_required';
+      if ((item.capability === 'custom_scripts') !== (item.subject_sha256 !== null)) return 'permission_subject';
+      if (['models', 'remote_mcp', 'local_network'].includes(item.capability) !== (item.destination !== null)) return 'permission_destination';
+      const access = { models: ['call'], remote_mcp: ['call'], private_files: ['read', 'write'], custom_scripts: ['execute'], local_network: ['call'] };
+      if (!access[item.capability].includes(item.access)) return 'permission_access';
+      if (item.capability === 'models' && !plan.models.some(model => same(model, item, ['component', 'destination']))) return 'permission_destination';
+      if (item.capability === 'remote_mcp' && clear(item)) return 'insecure_destination';
+    }
+    const approvals = plan.permissions.flatMap(item => item.approval_id ?? []);
+    return distinct(approvals) ? null : 'duplicate_approval';
+  }
+
+  function checkMandate(mandate) {
+    const lifetime = ms(mandate.expires_at) - ms(mandate.validated_at);
+    if (!(lifetime > 0 && lifetime <= LIMITS.mandateMs)) return 'mandate_lifetime';
+    return (mandate.state === 'revoked') === (mandate.revoked_at !== null) ? null : 'mandate_state';
+  }
+
+  function checkReceipt(receipt) {
+    if (receipt.completed_at && ms(receipt.completed_at) < ms(receipt.recorded_at)) return 'receipt_time';
+    const association = receipt.operation === 'association.confirm';
+    if (receipt.state !== 'applied') return !association && receipt.instance_id === null ? 'receipt_scope' : null;
+    const result = receipt.result;
+    const accountId = receipt.actor.account_id;
+    const instanceId = receipt.instance_id;
+    if (instanceId === null) return 'receipt_scope';
+    if (association) {
+      const { binding, rights } = result;
+      if (binding.account_id !== accountId || binding.instance_id !== instanceId) return 'receipt_scope';
+      if (!same(rights, receipt.actor, ['account_id', 'session_id', 'device_id']) || rights.instance_id !== instanceId || rights.generation !== 1) return 'receipt_scope';
+      return checkBinding(binding) ?? (rights.state === 'granted' ? checkRights(rights) : 'rights_state');
+    }
+    if (receipt.operation === 'rights.set') {
+      return result.account_id === accountId && result.instance_id === instanceId ? checkRights(result) : 'receipt_scope';
+    }
+    if (receipt.operation === 'publication.begin') return checkTransfer(result);
+    if (receipt.operation === 'publication.confirm') {
+      const { deployment, mandate } = result;
+      if (mandate.account_id !== accountId || mandate.instance_id !== instanceId) return 'receipt_scope';
+      if (mandate.state !== 'active' || mandate.deployment_id !== deployment.deployment_id
+        || mandate.deployment_revision !== deployment.revision || mandate.plan_sha256 !== result.plan_sha256) return 'mandate_scope';
+      if (deployment.revision === 1 && (deployment.schedule !== 'none' || deployment.state !== 'active')) return 'activation_effect';
+      return checkMandate(mandate);
+    }
+    return null;
+  }
+
+  function checkBinding(binding) {
+    if (!distinct([binding.machine_id, binding.space_id, binding.instance_id])) return 'identity_reused';
+    return distinct([binding.machine_signing_public_key, binding.instance_signing_public_key, binding.instance_encryption_public_key]) ? null : 'key_reused';
+  }
+
+  function checkOffer({ offer, offer_sha256: expected }) {
+    const lifetime = ms(offer.expires_at) - ms(offer.issued_at);
+    if (!(lifetime > 0 && lifetime <= LIMITS.offerMs)) return 'offer_lifetime';
+    const { machine, space } = offer;
+    if (machine.machine_id === space.space_id) return 'identity_reused';
+    if (!distinct([machine.signing_public_key, space.signing_public_key, space.encryption_public_key])) return 'key_reused';
+    return offerDigest(offer) === expected ? null : 'integrity_failed';
+  }
+
+  /** Séquence continue par instance : un retrait manquant reste détectable. */
+  function checkSync(result) {
+    const ordered = result.revocations.every((item, index) => item.sequence === result.after_sequence + index + 1);
+    if (!ordered || result.through_sequence !== result.after_sequence + result.revocations.length) return 'revocation_order';
+    return result.complete || result.revocations.length ? null : 'revocation_order';
+  }
+
+  function checkRequest(message) {
+    const body = message.body;
+    switch (message.operation) {
+      case 'rights.set': return (body.permissions.length === 0) === (body.device_encryption_public_key === null) ? null : 'device_key';
+      case 'rights.publish':
+        return same(body.rights, message, ['account_id', 'instance_id']) ? checkRights(body.rights) : 'result_scope';
+      case 'publication.chunk': {
+        const bytes = decodeBase64(body.data);
+        if (!bytes) return 'chunk_encoding';
+        if (bytes.length !== body.bytes) return 'chunk_length';
+        return sha256Hex(bytes) === body.sha256 ? null : 'integrity_failed';
+      }
+      case 'publication.prepare': {
+        const { inputs, connections, start_message: start } = body.configuration;
+        if (!distinct(inputs.map(item => item.key))) return 'duplicate_input';
+        if (!distinct(connections.map(item => canonicalJson([item.component, item.connection_id])))) return 'duplicate_connection';
+        if (start !== null && (!start.trim() || size(start) > 16384)) return 'invalid_input';
+        const invalid = item => item.type === 'text' ? !item.value.trim() || size(item.value) > 4096
+          : item.type === 'number' && !validNumber(item.value);
+        return inputs.some(invalid) ? 'invalid_input' : null;
+      }
+      default: return null;
+    }
+  }
+
+  function checkResponse({ operation, account_id: accountId, instance_id: instanceId, result }) {
+    if (result.receipt) {
+      const receipt = result.receipt;
+      if (receipt.actor.account_id !== accountId || (instanceId !== undefined && receipt.instance_id !== instanceId)) return 'receipt_scope';
+      return checkReceipt(receipt);
+    }
+    switch (operation) {
+      case 'association.read': return checkOffer(result);
+      case 'capabilities.read': return result.instance_id === instanceId ? checkCapabilities(result) : 'result_scope';
+      case 'rights.read': return result.account_id === accountId && result.instance_id === instanceId ? checkRights(result) : 'result_scope';
+      case 'rights.publish': return same(result.rights, { account_id: accountId, instance_id: instanceId }, ['account_id', 'instance_id']) ? checkRights(result.rights) : 'result_scope';
+      case 'publication.chunk': case 'publication.status': return checkTransfer(result);
+      case 'publication.prepare': {
+        if (result.outcome === 'blocked') return null;
+        const plan = result.plan;
+        if (plan.account_id !== accountId || plan.instance_id !== instanceId) return 'result_scope';
+        return checkPlan(plan) ?? (planDigest(plan) === result.plan_sha256 ? null : 'integrity_failed');
+      }
+      case 'mandate.read': {
+        const mandate = result.mandate;
+        if (mandate.account_id !== accountId || mandate.instance_id !== instanceId) return 'result_scope';
+        if (mandate.state !== 'revoked' && ms(result.observed_at) < ms(mandate.validated_at)) return 'clock_untrusted';
+        const expected = mandate.state === 'revoked' ? 'revoked' : ms(result.observed_at) < ms(mandate.expires_at) ? 'allowed' : 'expired';
+        return checkMandate(mandate) ?? (result.departures === expected ? null : 'mandate_state');
+      }
+      case 'mandate.sync': return checkSync(result);
+      case 'mandate.validate': {
+        const lifetime = ms(result.expires_at) - ms(result.validated_at);
+        return lifetime > 0 && lifetime <= LIMITS.mandateMs ? null : 'mandate_lifetime';
+      }
+      default: return null;
+    }
+  }
+
+  /** Forme et invariants internes. Ne prouve ni l'acteur, ni ses droits, ni la fraîcheur. */
+  function validateMessage(message) {
+    try {
+      if (!shape(message)) return fail('invalid_shape');
+      const bytes = size(canonicalJson(message));
+      if (bytes > (message.type === 'sealed' ? LIMITS.sealedBytes : LIMITS.messageBytes)) return fail('message_too_large');
+      let code = null;
+      if (message.type === 'request') code = checkRequest(message);
+      if (message.type === 'response') code = checkResponse(message);
+      if (message.type === 'error') {
+        if (message.retryable !== ['instance_offline', 'unavailable'].includes(message.code)) code = 'error_retry';
+        else if ((message.code === 'capability_unavailable') !== ('capability' in message)) code = 'error_capability';
+        else if (message.operation.startsWith('association.') === ('instance_id' in message)) code = 'error_scope';
+      }
+      if (message.type === 'sealed') {
+        if (OPERATIONS[message.operation].plane !== 'instance') code = 'sealed_operation';
+        else if (message.sender_public_key === message.recipient_public_key) code = 'key_reused';
+        else if (!decodeBase64(message.ciphertext)) code = 'sealed_encoding';
+      }
+      return code ? fail(code) : ok();
+    } catch { return fail('invalid_shape'); }
+  }
+
+  /** Corrélation d'une réponse avec la requête effectivement envoyée. */
+  function validateExchange(request, response) {
+    for (const message of [request, response]) {
+      const checked = validateMessage(message);
+      if (!checked.valid) return checked;
+    }
+    if (request.type !== 'request' || !['response', 'error'].includes(response.type)) return fail('exchange_type');
+    if (!same(request, response, ['request_id', 'account_id', 'instance_id', 'operation'])) return fail('exchange_correlation');
+    if (response.type === 'error') return ok();
+    const body = request.body;
+    const result = response.result;
+    const mismatch = fail('result_correlation');
+    const receipt = result.receipt;
+    if (request.operation === 'operation.read') return same(body, receipt, ['operation_id', 'operation']) ? ok() : mismatch;
+    if (receipt) {
+      if (receipt.operation_id !== body.operation_id || receipt.parameters_sha256 !== parametersDigest(request)) return mismatch;
+      return receipt.state !== 'applied' || matchesMutation(request, receipt.result) ? ok() : mismatch;
+    }
+    const matches = {
+      'association.read': () => result.offer.association_id === body.association_id,
+      'rights.publish': () => equal(result.rights, body.rights),
+      'publication.chunk': () => {
+        const cursor = result[body.part];
+        return result.publication_id === body.publication_id && cursor.next_offset === body.offset + body.bytes && cursor.last_chunk?.sha256 === body.sha256;
+      },
+      'publication.status': () => result.publication_id === body.publication_id,
+      'publication.prepare': () => result.outcome === 'blocked' ? result.publication_id === body.publication_id
+        : result.plan.publication_id === body.publication_id && result.plan.configuration_sha256 === configurationDigest(body.configuration),
+      'mandate.read': () => result.mandate.deployment_id === body.deployment_id,
+      'mandate.sync': () => result.after_sequence === body.after_sequence,
+      'mandate.validate': () => same(result, body, Object.keys(body)),
+    }[request.operation];
+    return !matches || matches() ? ok() : mismatch;
+  }
+
+  function matchesMutation(request, result) {
+    const body = request.body;
+    switch (request.operation) {
+      case 'association.confirm': return same(result.binding, body, ['association_id', 'offer_sha256']);
+      case 'rights.set': return same(result, body, ['session_id', 'device_id']) && result.generation === body.expected_generation + 1
+        && equal([...result.permissions].sort(), [...body.permissions].sort());
+      case 'publication.begin': return result.state === 'receiving' && ['archive', 'settings'].every(part => same(result[part], body[part], ['bytes', 'sha256']) && result[part].next_offset === 0);
+      case 'publication.confirm': return same(result, body, ['publication_id', 'plan_sha256'])
+        && result.deployment.deployment_id === body.deployment_id && result.deployment.revision === (body.expected_revision ?? 0) + 1;
+      case 'publication.abort': return result.publication_id === body.publication_id;
+      case 'mandate.revoke': return same(result, body, ['mandate_id', 'mandate_revision', 'deployment_id']);
+      default: return false;
+    }
+  }
+
+  /** Compare l'instance créée à l'offre dont le lien a fourni l'empreinte. */
+  function validateAssociation({ offer, request, binding, now, appliedResponse }) {
+    if (offerDigest(offer) !== request.body.offer_sha256 || offer.association_id !== request.body.association_id) return fail('integrity_failed');
+    let confirmedAt = now;
+    if (appliedResponse !== undefined) {
+      if (request.operation !== 'association.confirm' || !validateExchange(request, appliedResponse).valid
+        || appliedResponse.type !== 'response' || appliedResponse.result.receipt.state !== 'applied'
+        || !equal(binding, appliedResponse.result.receipt.result.binding)) return fail('result_correlation');
+      confirmedAt = ms(appliedResponse.result.receipt.recorded_at);
+    }
+    if (!(confirmedAt >= ms(offer.issued_at) && confirmedAt < ms(offer.expires_at) && now >= confirmedAt)) return fail('association_expired');
+    if (binding.account_id !== request.account_id || !same(binding, request.body, ['association_id', 'offer_sha256'])) return fail('result_correlation');
+    if (binding.machine_id !== offer.machine.machine_id || binding.space_id !== offer.space.space_id || binding.usage !== offer.space.usage
+      || binding.machine_signing_public_key !== offer.machine.signing_public_key
+      || binding.instance_signing_public_key !== offer.space.signing_public_key
+      || binding.instance_encryption_public_key !== offer.space.encryption_public_key) return fail('identity_mismatch');
+    const code = checkBinding(binding);
+    return code ? fail(code) : ok();
+  }
+
+  /** Une instance par espace. Une machine peut porter les espaces de plusieurs comptes. */
+  function validateBindings(bindings) {
+    for (const binding of bindings) { const code = checkBinding(binding); if (code) return fail(code); }
+    const ids = bindings.flatMap(item => [item.space_id, item.instance_id]).concat([...new Set(bindings.map(item => item.machine_id))]);
+    if (!distinct(ids)) return fail('identity_reused');
+    const machineKeys = new Map();
+    for (const item of bindings) {
+      if ((machineKeys.get(item.machine_id) ?? item.machine_signing_public_key) !== item.machine_signing_public_key) return fail('identity_mismatch');
+      machineKeys.set(item.machine_id, item.machine_signing_public_key);
+    }
+    const keys = bindings.flatMap(item => [item.instance_signing_public_key, item.instance_encryption_public_key]);
+    if (!distinct([...keys, ...machineKeys.values()])) return fail('key_reused');
+    const personal = bindings.filter(item => item.usage === 'personal').map(item => item.machine_id);
+    if (!distinct(personal)) return fail('personal_space_exists');
+    const accounts = bindings.map(item => JSON.stringify([item.machine_id, item.account_id]));
+    return distinct(accounts) ? ok() : fail('account_space_exists');
+  }
+
+  /** Contrôle au moment de l'effet, avec l'acteur authentifié et l'état courant de la cible. */
+  function authorizeRequest(request, { actor, binding, rights, capabilities }) {
+    const checked = validateMessage(request);
+    if (!checked.valid || request.type !== 'request') return fail('validation_failed');
+    const required = operationPolicy(request);
+    if (actor.active !== true) return fail('unauthorized');
+    if (actor.kind !== required.principal) return fail('forbidden');
+    if (request.operation.startsWith('association.')) return actor.account_id === request.account_id ? ok() : fail('not_found');
+    if (actor.account_id !== request.account_id || binding.account_id !== request.account_id || binding.instance_id !== request.instance_id) return fail('not_found');
+    if (actor.kind === 'instance') {
+      if (actor.instance_id !== request.instance_id) return fail('not_found');
+    } else {
+      if (!rights || !same(rights, actor, ['account_id', 'session_id', 'device_id']) || rights.instance_id !== request.instance_id || rights.state !== 'granted') return fail('forbidden');
+      if (request.rights_generation !== undefined && request.rights_generation !== rights.generation) return fail('stale_rights');
+      if (required.permission && !rights.permissions.includes(required.permission)) return fail('forbidden');
+      if (request.operation === 'rights.set') {
+        const wanted = request.body.permissions;
+        if (wanted.some(item => !rights.permissions.includes(item))) return fail('forbidden');
+        if (binding.usage === 'invited' && wanted.some(item => ['providers.manage', 'invitations.manage'].includes(item))) return fail('forbidden');
+      }
+    }
+    return !required.capability || capabilities.includes(required.capability) ? ok() : fail('capability_unavailable');
+  }
+
+  /** `stored` est null, ou le reçu durable trouvé pour ce compte, cette instance et cet identifiant. */
+  function inspectRetry(stored, request, actor) {
+    if (!stored) return ok({ action: 'execute' });
+    if (stored.operation_id !== request.body.operation_id || stored.operation !== request.operation
+      || !same(stored.actor, actor, ['account_id', 'session_id', 'device_id'])
+      || stored.parameters_sha256 !== parametersDigest(request)) return fail('operation_conflict');
+    return ok({ action: 'replay' });
+  }
+
+  /** À appeler avant d'écrire. Le curseur avance avec les octets dans une même validation durable. */
+  function inspectChunk(transfer, request, now) {
+    if (!validateMessage(request).valid || request.operation !== 'publication.chunk') return fail('validation_failed');
+    const chunk = request.body;
+    if (transfer.publication_id !== chunk.publication_id) return fail('not_found');
+    if (!(now < ms(transfer.expires_at)) || transfer.state === 'aborted') return fail('transfer_expired');
+    const part = transfer[chunk.part];
+    if (part.last_chunk && same(part.last_chunk, chunk, ['offset', 'bytes', 'sha256'])) return ok({ action: 'replay' });
+    if (transfer.state !== 'receiving' || chunk.offset !== part.next_offset) return fail('stale_revision');
+    return chunk.offset + chunk.bytes <= part.bytes ? ok({ action: 'append' }) : fail('resource_limit');
+  }
+
+  /** `plan` est relu sur la cible. `currentRevision` vaut null si le déploiement n'existe pas. */
+  function inspectConfirmation(request, { plan, currentRevision, now }) {
+    if (!validateMessage(request).valid || request.operation !== 'publication.confirm') return fail('validation_failed');
+    const body = request.body;
+    if (plan.account_id !== request.account_id || plan.instance_id !== request.instance_id || plan.publication_id !== body.publication_id) return fail('not_found');
+    if (checkPlan(plan)) return fail('validation_failed');
+    if (plan.plan_id !== body.plan_id || plan.deployment.deployment_id !== body.deployment_id || planDigest(plan) !== body.plan_sha256) return fail('plan_changed');
+    if (!(now >= ms(plan.prepared_at) && now < ms(plan.expires_at))) return fail('plan_expired');
+    if (body.expected_revision !== plan.deployment.base_revision || currentRevision !== body.expected_revision) return fail('stale_revision');
+    const required = plan.permissions.flatMap(item => item.approval_id ?? []).sort();
+    return equal(required, [...body.approvals].sort()) ? ok() : fail('forbidden');
+  }
+
+  /** `lastObservedAt` est la plus grande heure durable déjà vue par l'instance. */
+  function evaluateDeparture(mandate, { scope, now, lastObservedAt }) {
+    if (checkMandate(mandate)) return fail('mandate_invalid');
+    if (!same(mandate, scope, ['account_id', 'instance_id', 'space_id', 'deployment_id', 'deployment_revision', 'plan_sha256'])) return fail('mandate_scope');
+    if (mandate.state === 'revoked') return fail('mandate_revoked');
+    if (!Number.isFinite(now) || !Number.isFinite(lastObservedAt) || now < lastObservedAt || now < ms(mandate.validated_at)) return fail('clock_untrusted');
+    return now < ms(mandate.expires_at) ? ok() : fail('mandate_expired');
+  }
+
+  /** Côté Connect. Refuse la validation tant qu'une révocation connue n'est pas appliquée. */
+  function inspectMandateValidation(request, { authorized, revoked, revocationSequence }) {
+    if (!validateMessage(request).valid || request.operation !== 'mandate.validate') return fail('validation_failed');
+    if (authorized !== true) return fail('forbidden');
+    if (request.body.applied_through_sequence !== revocationSequence) return fail('revocations_pending');
+    return revoked ? fail('mandate_revoked') : ok();
+  }
+
+  /** Côté instance. Le délai part de l'envoi : une réponse lente ne donne aucun temps. */
+  function admitMandateValidation(mandate, request, response, { requestStartedAt, now, appliedThroughSequence }) {
+    const exchange = validateExchange(request, response);
+    if (!exchange.valid || response.type !== 'response' || request.operation !== 'mandate.validate') return fail('validation_failed');
+    const result = response.result;
+    if (mandate.account_id !== request.account_id || mandate.instance_id !== request.instance_id || mandate.revision !== result.mandate_revision
+      || !same(mandate, result, ['mandate_id', 'deployment_id', 'deployment_revision', 'plan_sha256'])) return fail('mandate_scope');
+    if (mandate.state === 'revoked') return fail('mandate_revoked');
+    if (result.applied_through_sequence !== appliedThroughSequence || appliedThroughSequence < mandate.applied_through_sequence) return fail('revocations_pending');
+    if (ms(result.validated_at) < ms(mandate.validated_at)) return fail('stale_revision');
+    const deadline = Math.min(ms(result.expires_at), requestStartedAt + (ms(result.expires_at) - ms(result.validated_at)));
+    if (!(now >= requestStartedAt && now < deadline && deadline > ms(result.validated_at))) return fail('clock_untrusted');
+    return ok({ mandate: { ...mandate, validated_at: result.validated_at, expires_at: new Date(deadline).toISOString(), applied_through_sequence: appliedThroughSequence } });
+  }
+
+  /** Après déchiffrement HPKE. `keys` contient les clés confirmées, pas celles annoncées par le relais. */
+  function validateOpened(envelope, message, { actor, binding, deviceEncryptionPublicKey, now }) {
+    if (!validateMessage(envelope).valid || envelope.type !== 'sealed' || !validateMessage(message).valid) return fail('validation_failed');
+    const request = envelope.direction === 'request';
+    if (request !== (message.type === 'request')) return fail('exchange_type');
+    if (message.type === 'request' && operationPolicy(message).plane !== 'instance') return fail('sealed_operation');
+    if (!same(envelope, message, ['request_id', 'account_id', 'instance_id', 'operation'])
+      || !same(envelope, actor, ['account_id', 'session_id', 'device_id'])
+      || envelope.account_id !== binding.account_id || envelope.instance_id !== binding.instance_id) return fail('exchange_correlation');
+    const [sender, recipient] = request ? [deviceEncryptionPublicKey, binding.instance_encryption_public_key] : [binding.instance_encryption_public_key, deviceEncryptionPublicKey];
+    if (envelope.sender_public_key !== sender || envelope.recipient_public_key !== recipient) return fail('identity_mismatch');
+    return now < ms(envelope.expires_at) ? ok() : fail('message_expired');
+  }
+
+  return {
+    validateMessage, validateExchange, validateAssociation, validateBindings, authorizeRequest, inspectRetry, inspectChunk,
+    inspectConfirmation, evaluateDeparture, inspectMandateValidation, admitMandateValidation, validateOpened,
+    offerDigest, planDigest, configurationDigest, parametersDigest,
+  };
+}
+
+function validNumber(text) {
+  const value = Number(text);
+  return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value));
+}
+
+function decodeBase64(text) {
+  try {
+    const binary = atob(text);
+    return btoa(binary) === text ? Uint8Array.from(binary, char => char.charCodeAt(0)) : null;
+  } catch { return null; }
+}

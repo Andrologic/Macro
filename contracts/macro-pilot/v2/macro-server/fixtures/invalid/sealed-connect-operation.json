@@ -1,0 +1,17 @@
+{
+  "contract": "macro-server-1",
+  "type": "sealed",
+  "direction": "request",
+  "request_id": "request-0016",
+  "account_id": "account-alice",
+  "session_id": "session-alice-01",
+  "device_id": "device-alice-01",
+  "instance_id": "instance-alice-01",
+  "operation": "mandate.revoke",
+  "expires_at": "2026-01-10T07:01:00Z",
+  "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+  "sender_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+  "recipient_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+  "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+  "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ="
+}

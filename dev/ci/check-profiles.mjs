@@ -12,6 +12,7 @@ const architectureCheck = step('Check domain import boundaries', 'bun', ['run', 
 const copilotTypecheck = step('Typecheck Copilot bridge', 'bun', ['run', 'typecheck:copilot']);
 
 const frontendChecks = [
+  step('Validate Macro Server Connect contract', 'bun', ['contracts/macro-pilot/v2/macro-server/test.mjs']),
   architectureCheck,
   step('Check embedded Connect identities', 'bun', ['dev/generate-connect-transfer-identities.mjs', '--check']),
   step('Typecheck frontend', 'bun', ['run', 'typecheck']),

@@ -1,0 +1,33 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-0014",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.status",
+  "result": {
+    "publication_id": "publication-01",
+    "state": "complete",
+    "archive": {
+      "bytes": 23,
+      "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+      "next_offset": 23,
+      "last_chunk": {
+        "offset": 12,
+        "bytes": 11,
+        "sha256": "518bee844eb43786b401952b449f4d2aef2239528bb10f81c8336a33a7af8092"
+      }
+    },
+    "settings": {
+      "bytes": 18,
+      "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+      "next_offset": 18,
+      "last_chunk": {
+        "offset": 0,
+        "bytes": 18,
+        "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+      }
+    },
+    "expires_at": "2026-01-10T08:00:00Z"
+  }
+}

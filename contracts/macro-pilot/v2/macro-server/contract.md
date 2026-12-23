@@ -1,0 +1,200 @@
+# Contrat Connect de Macro Server · `macro-server-1`
+
+Ce contrat définit les échanges entre Macro Desktop, Macro Connect et une
+instance Macro Server. **Il est inactif.** Aucun client, serveur ou relais ne
+l’annonce, et les protocoles v1 et v2 restent inchangés. Il couvre
+l’association, les capacités, les droits, les mandats, la publication et les reçus.
+Le comportement attendu vient du [cahier des charges](../../../../docs/macro-server.md).
+
+| Fichier | Usage |
+| --- | --- |
+| `schema-set.json`, `schema.json` | Formes fermées, JSON Schema 2020-12. Charger les ressources du registre, puis compiler `root` avec les formats activés. |
+| `rules.mjs` | Règles portables sans API Node. Desktop fournit le schéma compilé et SHA-256. |
+| `validate.mjs` | Validateur prêt à l’emploi pour Bun et Node. |
+| `fixtures/valid`, `fixtures/invalid` | Messages synthétiques acceptés et refusés. |
+| `fixtures/manifest.json` | Paires requête/réponse, code attendu de chaque refus et secret d’association factice. |
+| `fixtures/scenarios.json` | Décisions qui dépendent d’un état. `check` nomme la fonction, `args` ses arguments et `expected` son résultat. |
+
+```sh
+bun contracts/macro-pilot/v2/macro-server/test.mjs
+```
+
+Une forme valide ne prouve ni l’identité de l’acteur, ni ses droits, ni la
+fraîcheur d’un message. Les fonctions qui reçoivent un contexte attendent un
+état authentifié par l’appelant. Il ne doit jamais provenir du message.
+
+## Identités
+
+| Identité | Portée |
+| --- | --- |
+| `machine_id` et clé de signature | La machine Linux. Elle peut porter plusieurs espaces. |
+| `space_id` | Un espace privé, rattaché à un seul compte. |
+| `instance_id`, clés de signature et de chiffrement | L’instance Connect de cet espace. |
+
+Un espace correspond à **une seule instance**, et inversement. Les identifiants
+et les clés de la machine ne servent jamais à l’instance. Une machine a au plus
+un espace personnel. `validateBindings` contrôle ces règles sur l’ensemble des
+associations connues. Cette liste reste côté Connect ou administration et
+n’est pas envoyée aux utilisateurs.
+
+La liste des associations actives est limitée à un espace par compte et
+par machine pour chaque relais. Les identifiants opaques des exemples
+servent aux échanges simulés. Pour un serveur réel, vérifier le lien avec
+les [identités locales](../../../../docs/macro-server/spaces.md#identités)
+avant tout accès. Aucun identifiant reçu ne devient directement un chemin.
+
+L’origine du relais complète ces identités dans les clés de stockage du client.
+Elle vient de sa configuration, pas d’un message.
+
+## Deux niveaux de confidentialité
+
+| Niveau | Opérations |
+| --- | --- |
+| Connect, lisible par le relais | `association.*`, `rights.publish`, `mandate.revoke`, `mandate.sync`, `mandate.validate` et lecture du reçu de `mandate.revoke` |
+| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `mandate.read` et lecture des autres reçus |
+
+Les messages du premier niveau ne contiennent que des identifiants, des clés
+publiques, des empreintes, des dates et le nom de la machine. Les autres
+voyagent dans une enveloppe `sealed` qui n’expose que le routage.
+
+La suite est HPKE ([RFC 9180](https://www.rfc-editor.org/rfc/rfc9180)) en mode
+Auth avec X25519, HKDF-SHA256 et ChaCha20-Poly1305. Chaque message utilise une
+nouvelle encapsulation, `info` vaut `macro-server-1/sealed` en UTF-8 et les
+données associées viennent de `sealedAssociatedData`. Après ouverture,
+`validateOpened` compare le contenu à l’enveloppe et aux clés confirmées.
+Le relais ne peut donc ni lire une archive ni changer l’opération annoncée.
+
+## Association
+
+1. L’installation crée la machine, l’espace et leurs clés. Elle enregistre une
+   offre de 15 minutes au plus auprès de Connect. Le lien contient l’adresse du
+   relais, `association_id`, `offer_sha256` et un secret aléatoire de 256 bits.
+   Le secret et l’empreinte restent dans le fragment de l’URL.
+2. Desktop lit l’offre avec `association.read`. Il compare son empreinte à celle
+   du lien, puis affiche la machine à confirmer.
+3. `association.confirm` transmet la clé publique de l’appareil et un
+   HMAC-SHA256 calculé avec le secret sur `associationTranscript`. Le compte
+   est inclus dans ce calcul. Le serveur vérifie la preuve avant que Connect
+   crée l’instance. Le secret ne figure dans aucun message ni journal.
+4. Le reçu contient l’association et les droits de l’appareil. Desktop le
+   compare à l’offre avec `validateAssociation`.
+
+L’offre est à usage unique. Après une réponse perdue, renvoyer la même
+confirmation retrouve la même instance. Pour relire un reçu après expiration,
+fournir à `validateAssociation` la réponse authentifiée `appliedResponse`.
+La demande doit avoir été enregistrée pendant la validité de l’offre.
+La relecture ne crée aucun droit et ne dispense pas de contrôler les droits actuels. Cette opération n’a pas de lecture de
+reçu séparée, car `instance_id` n’est pas encore connu.
+
+## Capacités et droits
+
+`capabilities.read` donne les fonctions distantes de l’instance et l’état des
+[capacités des agents](../../../../docs/macro-server.md#capacités-des-agents),
+valables cinq minutes au plus. L’absence d’une fonction masque l’action.
+Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque effet.
+
+| Opération | Droit exigé |
+| --- | --- |
+| `capabilities.read` | `server.read` |
+| `publication.begin`, `chunk`, `status`, `prepare`, `abort` | `deployments.publish` |
+| `publication.confirm` | `deployments.activate` |
+| `mandate.read` | `deployments.read` |
+| `mandate.revoke` | `mandates.revoke` |
+| `rights.set` | `devices.manage` |
+| `operation.read` | Celui de l’opération d’origine |
+| `rights.read` | Une session associée |
+| `rights.publish`, `mandate.sync`, `mandate.validate` | L’identité de l’instance, jamais un appareil |
+
+Les droits portent sur un appareil et une instance. Aucun n’en implique un
+autre. `rights_generation` doit égaler la génération courante. `rights.set`
+ne peut accorder que des droits détenus par l’acteur. Une liste vide révoque
+l’appareil. L’instance transmet ensuite l’état à Connect avec `rights.publish`,
+pour les contrôles faits par le relais. Connect refuse toute génération
+antérieure à celle qu’il connaît. Une référence d’un autre compte donne
+`not_found`, sans confirmer son existence.
+
+Les droits `runs.*`, `decisions.respond`, `tools.approve`, `schedules.manage`,
+`connections.manage`, `providers.manage` et `invitations.manage` sont nommés
+pour séparer les pouvoirs dès l’association. Leurs opérations restent à définir.
+
+## Publication
+
+1. `publication.begin` déclare l’origine, l’installation à créer ou à mettre à
+   jour, puis les tailles et empreintes de l’archive et de `macro-settings.json`.
+   Limites : 512 Mio pour l’archive, comme l’import local, et 1 Mio pour les réglages.
+2. `publication.chunk` envoie au plus 96 Kio, un segment à la fois par fichier.
+   La cible enregistre ensemble les octets et le curseur avant de répondre.
+   Le dernier segment peut être renvoyé sans effet. `publication.status`
+   donne la position de reprise. L’état `complete` exige la vérification des
+   empreintes des deux fichiers entiers.
+3. `publication.prepare` transmet la configuration séparément et renvoie un
+   plan ou des blocages nommant le composant et la capacité. Un secret n’y
+   figure jamais. Seuls la référence de connexion et le nom du secret apparaissent.
+4. `publication.confirm` cite l’empreinte du plan, la révision attendue et
+   chaque accord requis pour un script ou le réseau local.
+   `inspectConfirmation` refuse un plan modifié, expiré ou fondé sur une
+   ancienne révision.
+
+La confirmation active la version sans lancer de travail ni créer d’horaire.
+Une mise à jour garde l’identité, l’horaire et la suspension. Dans un espace
+invité, le plan utilise uniquement Macro AI et refuse les scripts et le réseau
+local. La cible doit classer elle-même les destinations. Une adresse HTTPS du
+réseau local exige aussi une permission `local_network`.
+
+## Mandats
+
+Un mandat lie le compte, l’instance, l’espace, le déploiement, sa révision et
+l’empreinte du plan. Il expire **24 heures après la dernière validation par
+Connect**. L’expiration est exclue : à 24 heures pile, le départ est refusé.
+Le premier délai part de la vérification des droits faite par Connect pour
+`publication.confirm`.
+
+- **Départ.** `evaluateDeparture` contrôle la portée, l’état et l’heure. Elle
+  exige la plus grande heure déjà enregistrée par l’instance. Un redémarrage
+  ou une horloge reculée ne prolonge donc pas le délai.
+- **Reconnexion.** L’instance lit `mandate.sync` jusqu’à `complete`, applique
+  les révocations dans SQLite, puis appelle `mandate.validate` avec la dernière
+  séquence appliquée. La séquence est continue et propre à l’instance. Connect
+  refuse la validation avec `revocations_pending` s’il en connaît une autre.
+- **Réponse lente.** `admitMandateValidation` compte le délai depuis l’envoi
+  de la requête. Une révocation appliquée entre-temps annule la réponse.
+- **Révocation.** Elle vaut pour toutes les révisions du mandat et reste
+  définitive. Reprendre les départs demande un nouvel accord et un nouvel
+  identifiant. Dissocier un appareil ne révoque pas le mandat.
+
+Connect ajoute chaque révocation à la séquence de l’instance, qui la lit par
+`mandate.sync`, même sans coupure. Le reçu de `mandate.revoke` reste `pending`
+jusqu’à l’application par la cible, confirmée par `applied_through_sequence`.
+Desktop l’affiche comme une révocation en attente. C4 fixe le rythme de lecture.
+
+## Reçus et répétitions
+
+| État | Lecture dans Desktop |
+| --- | --- |
+| `pending` | Demande enregistrée, effet non confirmé. |
+| `applied` | Effet confirmé par la cible, avec son résultat. |
+| `rejected` | Refus définitif, avec un code sans diagnostic privé. |
+| `unknown` | Effet incertain. Vérifier avant toute nouvelle demande. |
+
+La cible conserve le reçu avec l’effet dans la même transaction. La clé est le
+compte, l’instance et `operation_id`. `inspectRetry` rend le reçu si l’acteur,
+l’opération et l’empreinte des paramètres sont identiques. Sinon, elle répond
+`operation_conflict`. Une nouvelle tentative utilise un nouveau `request_id`.
+Un autre appareil autorisé, ou le même après reconnexion du compte, lit le reçu
+avec `operation.read` au lieu de renvoyer la commande.
+
+Les empreintes sont des SHA-256 de `canonicalJson({domain, value})`. Ce JSON a
+des clés triées et n’accepte que des entiers sûrs. Les nombres saisis voyagent
+donc en texte. Les empreintes de fichiers portent sur les octets bruts.
+
+## Travaux d’intégration
+
+- **C4.** Définir la session de service, le défi de signature machine, les routes et la négociation avec le relais, implémenter
+  HPKE et la preuve de possession des clés, puis transporter ces messages
+  sans élargir les énumérations v2.
+- **C5.** Conserver l’heure maximale observée et contrôler le mandat avant de
+  réserver une échéance.
+- **C6, C7 et I5.** Développer sur `fixtures`. Une simulation ne valide aucun
+  parcours distant.
+- **I2.** Ajouter les invitations, leur preuve d’acceptation et le retrait d’un compte. Ici, `invited` ne
+  sert qu’aux règles des capacités, des droits et des plans.

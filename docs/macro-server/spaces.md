@@ -88,10 +88,10 @@ n’accepte de chemin, d’UID, d’unité ou de commande.
 | `invitation.create`, `.cancel`, `.accept`, `.list` | Oui, si la machine est autorisée | Non | `.cancel`, `.list` |
 | `space.retire` | Invités et lui-même | Lui-même | Oui |
 | `space.suspend`, `space.resume` | Invités | Non | Oui |
-| `machine.sign` | Oui, défi typé et borné de F3 | Non | Non |
+| `machine.sign` | Oui, défi typé et borné de C4 | Non | Non |
 
 `invitation.accept` transmet l’acceptation vérifiée par le relais. Sa preuve est
-définie par F3. L’hôte revérifie dans `host.db` le compte, l’échéance et
+à définir en I2. L’hôte revérifie dans `host.db` le compte, l’échéance et
 l’autorisation de la machine. Une réponse ne contient jamais de titre, d’entrée,
 de résultat ou de secret d’un espace.
 
@@ -592,6 +592,6 @@ ce document et créé des bases avec des données fictives. Il a été supprimé
   n’a été fait.
 - C3 essaie la migration complète, y compris une base Desktop existante et les
   [sauvegardes](../local-profile-backup.md), qui comparent le schéma.
-- F3 définit la preuve d’acceptation, la session de service de l’instance et la
-  signature de machine. C2 choisit la plage d’UID. La durée avant purge d’un espace
+- C4 définit la session de service et le défi de signature de machine.
+  I2 définit la preuve d’acceptation des invitations. C2 choisit la plage d’UID. La durée avant purge d’un espace
   retiré reste une décision produit.

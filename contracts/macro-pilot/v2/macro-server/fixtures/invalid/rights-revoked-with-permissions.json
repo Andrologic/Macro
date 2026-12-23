@@ -1,0 +1,32 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-0006",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "rights.read",
+  "result": {
+    "account_id": "account-alice",
+    "session_id": "session-alice-01",
+    "device_id": "device-alice-01",
+    "instance_id": "instance-alice-01",
+    "generation": 1,
+    "state": "revoked",
+    "permissions": [
+      "server.read",
+      "deployments.read",
+      "deployments.publish",
+      "deployments.activate",
+      "mandates.revoke",
+      "runs.read",
+      "runs.launch",
+      "runs.stop",
+      "decisions.respond",
+      "tools.approve",
+      "schedules.manage",
+      "connections.manage",
+      "providers.manage",
+      "devices.manage"
+    ]
+  }
+}

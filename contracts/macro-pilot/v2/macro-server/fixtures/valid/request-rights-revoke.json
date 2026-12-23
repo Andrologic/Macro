@@ -1,0 +1,17 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-0008",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "rights.set",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-rights-002",
+    "session_id": "session-alice-02",
+    "device_id": "device-alice-02",
+    "expected_generation": 1,
+    "permissions": [],
+    "device_encryption_public_key": null
+  }
+}

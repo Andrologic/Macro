@@ -1,0 +1,29 @@
+{
+  "contract": "macro-server-1",
+  "type": "sealed",
+  "direction": "request",
+  "request_id": "request-0016",
+  "account_id": "account-alice",
+  "session_id": "session-alice-01",
+  "device_id": "device-alice-01",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.confirm",
+  "expires_at": "2026-01-10T07:01:00Z",
+  "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+  "sender_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+  "recipient_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+  "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+  "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ=",
+  "body": {
+    "operation_id": "operation-activate-1",
+    "publication_id": "publication-01",
+    "plan_id": "plan-0001",
+    "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+    "deployment_id": "deployment-01",
+    "expected_revision": null,
+    "approvals": [
+      "approval-script-01"
+    ],
+    "confirmation": "activate_deployment"
+  }
+}

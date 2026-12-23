@@ -1,0 +1,38 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-0007",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "rights.set",
+  "result": {
+    "receipt": {
+      "operation_id": "operation-rights-001",
+      "operation": "rights.set",
+      "actor": {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      },
+      "instance_id": "instance-alice-01",
+      "parameters_sha256": "6ac208c624c6f5d0c54416675aab84e61b16662f10d908263f1fb2b5f707fadc",
+      "state": "applied",
+      "recorded_at": "2026-01-10T07:00:10Z",
+      "completed_at": "2026-01-10T07:00:11Z",
+      "result": {
+        "account_id": "account-alice",
+        "session_id": "session-alice-02",
+        "device_id": "device-alice-02",
+        "instance_id": "instance-alice-01",
+        "generation": 1,
+        "state": "granted",
+        "permissions": [
+          "server.read",
+          "runs.read"
+        ]
+      },
+      "failure": null
+    },
+    "replayed": false
+  }
+}

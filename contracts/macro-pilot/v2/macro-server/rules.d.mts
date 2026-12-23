@@ -1,0 +1,38 @@
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Checked<T = object> = ({ valid: true; code: null } & T) | { valid: false; code: string };
+/** Objet JSON déjà contrôlé par validateMessage, ou état durable de même forme. */
+export type Wire = { [key: string]: any };
+export type Plane = 'connect' | 'instance';
+export type Principal = 'session' | 'instance';
+export interface OperationPolicy { readonly plane: Plane; readonly permission: string | null; readonly capability: string | null; readonly principal: Principal }
+export interface SessionActor { kind: 'session'; active: boolean; account_id: string; session_id: string; device_id: string }
+export interface InstanceActor { kind: 'instance'; active: boolean; account_id: string; instance_id: string }
+type Device = Pick<SessionActor, 'account_id' | 'session_id' | 'device_id'>;
+
+export const CONTRACT: 'macro-server-1';
+export const LIMITS: Readonly<Record<'messageBytes' | 'sealedBytes' | 'chunkBytes' | 'offerMs' | 'capabilitiesMs' | 'mandateMs', number>>;
+export const OPERATIONS: Readonly<Record<string, OperationPolicy>>;
+export function operationPolicy(request: Wire): OperationPolicy;
+export function canonicalJson(value: unknown): string;
+export function associationTranscript(request: Wire): Uint8Array;
+export function sealedAssociatedData(envelope: Wire): Uint8Array;
+
+export interface MacroServerContract {
+  validateMessage(message: unknown): Checked;
+  validateExchange(request: unknown, response: unknown): Checked;
+  validateAssociation(input: { offer: Wire; request: Wire; binding: Wire; now: number; appliedResponse?: Wire }): Checked;
+  validateBindings(bindings: Wire[]): Checked;
+  authorizeRequest(request: unknown, context: { actor: SessionActor | InstanceActor; binding: Wire; rights: Wire | null; capabilities: readonly string[] }): Checked;
+  inspectRetry(stored: Wire | null, request: Wire, actor: Device): Checked<{ action: 'execute' | 'replay' }>;
+  inspectChunk(transfer: Wire, request: unknown, now: number): Checked<{ action: 'append' | 'replay' }>;
+  inspectConfirmation(request: unknown, state: { plan: Wire; currentRevision: number | null; now: number }): Checked;
+  evaluateDeparture(mandate: Wire, context: { scope: Wire; now: number; lastObservedAt: number }): Checked;
+  inspectMandateValidation(request: unknown, state: { authorized: boolean; revoked: boolean; revocationSequence: number }): Checked;
+  admitMandateValidation(mandate: Wire, request: unknown, response: unknown, state: { requestStartedAt: number; now: number; appliedThroughSequence: number }): Checked<{ mandate: Wire }>;
+  validateOpened(envelope: unknown, message: unknown, context: { actor: Device; binding: Wire; deviceEncryptionPublicKey: string; now: number }): Checked;
+  offerDigest(offer: Wire): string;
+  planDigest(plan: Wire): string;
+  configurationDigest(configuration: Wire): string;
+  parametersDigest(request: Wire): string;
+}
+export function createMacroServerContract(dependencies: { shape: (value: unknown) => unknown; sha256Hex: (bytes: Uint8Array) => string }): MacroServerContract;

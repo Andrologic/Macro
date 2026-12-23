@@ -1,0 +1,21 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-update-confirm",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.confirm",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-activate-2",
+    "publication_id": "publication-02",
+    "plan_id": "plan-0002",
+    "plan_sha256": "73ca0d658f52151ae9cd7e6f76072c12f3ad9c4e34ca0a82e209fd06f987a916",
+    "deployment_id": "deployment-01",
+    "expected_revision": 1,
+    "approvals": [
+      "approval-script-01"
+    ],
+    "confirmation": "activate_deployment"
+  }
+}

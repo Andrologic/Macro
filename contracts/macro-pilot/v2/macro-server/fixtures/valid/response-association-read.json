@@ -1,0 +1,28 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-0001",
+  "account_id": "account-alice",
+  "operation": "association.read",
+  "result": {
+    "offer": {
+      "association_id": "association-01",
+      "machine": {
+        "machine_id": "machine-atelier",
+        "label": "Serveur atelier",
+        "signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "platform": "ubuntu-24.04",
+        "architecture": "aarch64"
+      },
+      "space": {
+        "space_id": "space-alice-01",
+        "usage": "personal",
+        "signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+      },
+      "issued_at": "2026-01-10T06:55:00Z",
+      "expires_at": "2026-01-10T07:05:00Z"
+    },
+    "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14"
+  }
+}

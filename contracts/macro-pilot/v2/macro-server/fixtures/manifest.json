@@ -1,0 +1,198 @@
+{
+  "association_secret": "synthetic-association-secret-not-for-use",
+  "exchanges": [
+    [
+      "request-association-read",
+      "response-association-read"
+    ],
+    [
+      "request-association-confirm",
+      "response-association-confirm"
+    ],
+    [
+      "request-capabilities-personal",
+      "response-capabilities-personal"
+    ],
+    [
+      "request-capabilities-invited",
+      "response-capabilities-invited"
+    ],
+    [
+      "request-capabilities-without-publication",
+      "response-capabilities-without-publication"
+    ],
+    [
+      "request-rights-read",
+      "response-rights-read"
+    ],
+    [
+      "request-rights-grant",
+      "response-rights-grant"
+    ],
+    [
+      "request-rights-revoke",
+      "response-rights-revoke"
+    ],
+    [
+      "request-rights-publish",
+      "response-rights-publish"
+    ],
+    [
+      "request-publication-begin",
+      "response-publication-begin"
+    ],
+    [
+      "request-publication-chunk-first",
+      "response-publication-chunk-first"
+    ],
+    [
+      "request-publication-chunk-last",
+      "response-publication-chunk-last"
+    ],
+    [
+      "request-publication-chunk-settings",
+      "response-publication-chunk-settings"
+    ],
+    [
+      "request-publication-status",
+      "response-publication-status"
+    ],
+    [
+      "request-publication-prepare-ready",
+      "response-publication-prepare-ready"
+    ],
+    [
+      "request-publication-prepare-invited",
+      "response-publication-prepare-invited"
+    ],
+    [
+      "request-publication-prepare-blocked",
+      "response-publication-prepare-blocked"
+    ],
+    [
+      "request-publication-confirm",
+      "response-publication-confirm"
+    ],
+    [
+      "request-publication-confirm-replayed",
+      "response-publication-confirm-replayed"
+    ],
+    [
+      "request-publication-confirm-rejected",
+      "response-publication-confirm-rejected"
+    ],
+    [
+      "request-publication-update-suspended",
+      "response-publication-update-suspended"
+    ],
+    [
+      "request-publication-abort",
+      "response-publication-abort"
+    ],
+    [
+      "request-operation-read-applied",
+      "response-operation-read-applied"
+    ],
+    [
+      "request-operation-read-unknown",
+      "response-operation-read-unknown"
+    ],
+    [
+      "request-mandate-read-active",
+      "response-mandate-read-active"
+    ],
+    [
+      "request-mandate-read-expired",
+      "response-mandate-read-expired"
+    ],
+    [
+      "request-mandate-revoke-pending",
+      "response-mandate-revoke-pending"
+    ],
+    [
+      "request-mandate-revoke-applied",
+      "response-mandate-revoke-applied"
+    ],
+    [
+      "request-mandate-sync",
+      "response-mandate-sync"
+    ],
+    [
+      "request-mandate-validate",
+      "response-mandate-validate"
+    ],
+    [
+      "request-publication-begin",
+      "error-capability-absent"
+    ],
+    [
+      "request-publication-confirm",
+      "error-operation-conflict"
+    ],
+    [
+      "request-publication-prepare-ready",
+      "error-instance-offline"
+    ],
+    [
+      "request-association-confirm",
+      "error-association-expired"
+    ],
+    [
+      "request-mandate-validate",
+      "error-revocations-pending"
+    ]
+  ],
+  "invalid": {
+    "unknown-contract": "invalid_shape",
+    "v2-version-injected": "invalid_shape",
+    "unknown-operation": "invalid_shape",
+    "actor-self-declared": "invalid_shape",
+    "association-secret-exposed": "invalid_shape",
+    "association-invited-offer": "invalid_shape",
+    "association-offer-tampered": "integrity_failed",
+    "association-offer-too-long": "offer_lifetime",
+    "association-machine-key-as-instance-key": "key_reused",
+    "association-machine-id-as-instance-id": "identity_reused",
+    "association-other-account": "receipt_scope",
+    "capability-unknown": "invalid_shape",
+    "capability-browser-announced": "capability_forbidden",
+    "capability-script-without-approval": "approval_required",
+    "capability-invited-local-network": "capability_forbidden",
+    "capability-stale-window": "capabilities_lifetime",
+    "rights-unknown-permission": "invalid_shape",
+    "rights-revoked-with-permissions": "rights_state",
+    "rights-other-instance": "result_scope",
+    "rights-device-without-key": "device_key",
+    "publication-local-path": "invalid_shape",
+    "publication-archive-too-large": "invalid_shape",
+    "publication-chunk-wrong-hash": "integrity_failed",
+    "publication-chunk-wrong-length": "chunk_length",
+    "publication-chunk-noncanonical-base64": "chunk_encoding",
+    "publication-incomplete-marked-complete": "transfer_state",
+    "publication-secret-in-configuration": "invalid_shape",
+    "publication-duplicate-input": "duplicate_input",
+    "plan-tampered": "integrity_failed",
+    "plan-invited-owner-provider": "provider_forbidden",
+    "plan-invited-script": "capability_forbidden",
+    "plan-script-without-approval": "approval_required",
+    "plan-local-mcp-without-approval": "insecure_destination",
+    "plan-skipped-revision": "plan_revision",
+    "confirmation-missing": "invalid_shape",
+    "confirmation-starts-run": "invalid_shape",
+    "confirmation-creates-schedule": "activation_effect",
+    "mandate-over-24-hours": "mandate_lifetime",
+    "mandate-expired-announced-allowed": "mandate_state",
+    "mandate-other-deployment": "mandate_scope",
+    "mandate-revoked-without-date": "mandate_state",
+    "mandate-sync-gap": "revocation_order",
+    "receipt-pending-with-result": "invalid_shape",
+    "receipt-applied-without-result": "invalid_shape",
+    "receipt-private-diagnostic": "invalid_shape",
+    "receipt-other-instance": "receipt_scope",
+    "receipt-finished-before-recorded": "receipt_time",
+    "error-retryable-conflict": "error_retry",
+    "error-capability-unnamed": "error_capability",
+    "sealed-connect-operation": "sealed_operation",
+    "sealed-with-clear-content": "invalid_shape"
+  }
+}
