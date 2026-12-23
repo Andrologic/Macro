@@ -1,4 +1,4 @@
-mod hpke;
+use crate::connect::test_hpke as hpke;
 #[path = "../../../tests/support/provider.rs"]
 mod provider;
 

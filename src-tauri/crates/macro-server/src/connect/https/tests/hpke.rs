@@ -41,12 +41,12 @@ impl Drop for Context {
     }
 }
 
-pub(super) struct Suite {
+pub(crate) struct Suite {
     key: Key,
     public: String,
 }
 impl Suite {
-    pub(super) fn generate() -> Check<Self> {
+    pub(crate) fn generate() -> Check<Self> {
         // SAFETY: fresh allocation, owned by Key on every return path.
         unsafe {
             let key = Key(NonNull::new(lc::EVP_HPKE_KEY_new()).ok_or(FAILED)?);
@@ -58,7 +58,7 @@ impl Suite {
         }
     }
 
-    pub(super) fn export(&self) -> Check<zeroize::Zeroizing<[u8; 32]>> {
+    pub(crate) fn export(&self) -> Check<zeroize::Zeroizing<[u8; 32]>> {
         let mut private = zeroize::Zeroizing::new([0; 32]);
         let mut len = 0;
         // SAFETY: the live key writes at most the supplied buffer size.
@@ -76,7 +76,7 @@ impl Suite {
         Ok(private)
     }
 
-    pub(super) fn import(private: &[u8; 32]) -> Check<Self> {
+    pub(crate) fn import(private: &[u8; 32]) -> Check<Self> {
         // SAFETY: AWS-LC copies the supplied bytes into the owned allocation.
         unsafe {
             let key = Key(NonNull::new(lc::EVP_HPKE_KEY_new()).ok_or(FAILED)?);

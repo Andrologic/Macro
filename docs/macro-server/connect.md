@@ -413,6 +413,10 @@ premier appareil avec sa clé, puis le reçu de Connect sans le modifier.
 - **Départs.** L’enregistrement retire la retenue `association` de la base, mais
   l’admission reste fermée par la politique jusqu’à `space.bind`.
 - **Restauration.** `record_association` refuse toujours `hold = 'restore'`.
+  Quand la restauration des fichiers est terminée et que l’espace reste
+  sans instance, il peut créer une nouvelle paire de clés dans son coffre
+  et la relire après redémarrage pour préparer l’offre. Cette étape ne lève
+  pas la retenue. Une restauration inachevée bloque la création des clés.
   Sur la même machine, appeler d’abord
   [`Host::replace_instance`](spaces.md#remplacer-une-instance-révoquée) avec
   la preuve du relais. La retenue bloque les départs pendant le remplacement.

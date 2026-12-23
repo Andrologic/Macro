@@ -2,6 +2,7 @@
 use super::{identity::Binding, sealed::SealedSuite, session::SigningKey, Check};
 use crate::{
     error::SpaceError,
+    recovery::can_prepare_association,
     store::{ConnectSecret, SpaceStore},
 };
 use zeroize::Zeroizing;
@@ -14,12 +15,7 @@ pub async fn initialize(
     space: &SpaceStore,
     encryption: &[u8; 32],
 ) -> Result<SigningKey, SpaceError> {
-    let unbound: bool = sqlx::query_scalar(
-        "SELECT instance_id IS NULL AND hold <> 'restore' FROM server_space WHERE singleton = 1",
-    )
-    .fetch_one(space.pool())
-    .await?;
-    if !unbound {
+    if !can_prepare_association(space).await? {
         return Err(SpaceError::GenerationConflict);
     }
     let (signing, pkcs8) = SigningKey::generate().map_err(|_| SpaceError::VaultUnavailable)?;
@@ -39,12 +35,15 @@ pub async fn load<H: SealedSuite>(
     binding: Option<&Binding>,
     import: impl FnOnce(&[u8; 32]) -> Check<H>,
 ) -> Result<(SigningKey, H), SpaceError> {
-    let matches: bool = sqlx::query_scalar(
-        "SELECT instance_id IS ? AND hold <> 'restore' FROM server_space WHERE singleton = 1",
-    )
-    .bind(binding.map(|b| b.instance_id.as_str()))
-    .fetch_one(space.pool())
-    .await?;
+    let matches = match binding {
+        None => can_prepare_association(space).await?,
+        Some(binding) => sqlx::query_scalar(
+            "SELECT instance_id IS ? AND hold <> 'restore' FROM server_space WHERE singleton = 1",
+        )
+        .bind(&binding.instance_id)
+        .fetch_one(space.pool())
+        .await?,
+    };
     if !matches {
         return Err(SpaceError::ForeignDatabase);
     }

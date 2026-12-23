@@ -119,6 +119,27 @@ une heure passée pendant le seul appel à `revokeInstance`.
 bun test ./dev/macro-server/relay/relay.test.ts
 ```
 
+### Restauration entre deux espaces
+
+Le [test Rust](../../../src-tauri/crates/macro-server/src/recovery/tests/relay.rs)
+restaure la sauvegarde d’un espace dans un autre répertoire avec une
+nouvelle identité. Le relais confirme les deux instances du même compte.
+Tant que la première reste active ou que sa révocation date de moins de
+24 heures, la seconde ne peut démarrer aucun travail. À 24 heures exactement,
+elle peut lever la retenue. Les mandats restent révoqués et les connexions
+doivent être réautorisées.
+
+Depuis la racine du dépôt sous Linux, avec Bun, les dépendances du projet
+et OpenSSL disponibles, lancer ce scénario avec la commande suivante.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib recovery::tests::relay -- --ignored
+```
+
+Les espaces partagent la même machine de test. L’ancien serveur n’exécute
+aucun travail pendant l’essai. Seule l’horloge du relais avance. Le banc
+simule la politique d’hôte lors de l’enregistrement de la nouvelle association.
+
 ## Limites
 
 - **Hôte installé sans réseau.** Son unité impose `PrivateNetwork=yes`. Il ne peut pas

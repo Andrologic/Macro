@@ -37,12 +37,7 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-#[allow(
-    clippy::duplicate_mod,
-    reason = "one test suite, never linked elsewhere"
-)]
-#[path = "../https/tests/hpke.rs"]
-mod hpke;
+use crate::connect::test_hpke as hpke;
 #[allow(
     dead_code,
     clippy::duplicate_mod,

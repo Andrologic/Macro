@@ -4,14 +4,17 @@ use super::*;
 use crate::{
     connect::{
         association::{Associated, PendingOffer},
-        association_store::tests::restart_owner,
+        association_store::tests::{restart, restart_owner},
         canonical::{millis, timestamp},
+        keys,
         producer::{register_offer, Clock},
+        sealed::SealedSuite,
         session::{
             RelayOrigin, Secret, ServiceSession, SessionGrant, SessionSubject, SigningKey,
             Statement,
         },
         store::SpaceInstanceStore,
+        test_hpke::Suite,
         transport::{
             decode, Credential, Method, RelayReply, RelayRequest, RelayTransport, Route,
             TransportError, BODY_BYTES, PREFIX,
@@ -281,11 +284,15 @@ struct Server {
 }
 
 impl Server {
-    /// The keys are synthetic: `keys::initialize` refuses a restored space.
-    async fn associate(relay: &mut Relay, https: &Https, space_id: &str, name: &str) -> Self {
+    async fn associate(
+        relay: &mut Relay,
+        https: &Https,
+        space_id: &str,
+        name: &str,
+        identity: (SigningKey, Suite),
+    ) -> Self {
         let (machine, _) = SigningKey::generate().unwrap();
-        let (key, _) = SigningKey::generate().unwrap();
-        let encryption = Secret::generate().unwrap();
+        let (key, encryption) = identity;
         let now = now_ms();
         let offer = json!({
             "association_id": format!("association-{name}"),
@@ -297,7 +304,7 @@ impl Server {
             "space": {
                 "space_id": space_id, "usage": "personal",
                 "signing_public_key": key.public_key(),
-                "encryption_public_key": encryption.expose(),
+                "encryption_public_key": encryption.public_key(),
             },
             "issued_at": timestamp(now).unwrap(),
             "expires_at": timestamp(now + 600_000).unwrap(),
@@ -346,7 +353,17 @@ async fn another_server_waits_for_the_clock_of_the_relay() {
     // The former server works in space B, with a mandate valid for 24 hours.
     let spaces = Spaces::new();
     let b = spaces.create(B);
-    let former = Server::associate(&mut relay, &https, B, "former").await;
+    let former = Server::associate(
+        &mut relay,
+        &https,
+        B,
+        "former",
+        (
+            SigningKey::generate().unwrap().0,
+            Suite::generate().unwrap(),
+        ),
+    )
+    .await;
     let binding = former.associated.binding();
     populate(B, &b).await;
     let store = open(B, &b).await;
@@ -395,11 +412,32 @@ async fn another_server_waits_for_the_clock_of_the_relay() {
     );
     assert_detached(A, &a).await;
 
-    let new = Server::associate(&mut relay, &https, A, "restored").await;
+    // A new key pair survives a restart even while admission is still closed.
+    let store = open(A, &a).await;
+    let suite = Suite::generate().unwrap();
+    let signing = keys::initialize(&store, &suite.export().unwrap())
+        .await
+        .unwrap();
+    let public = (signing.public_key(), suite.public_key().to_owned());
+    drop((signing, suite));
+    let store = restart(store).await;
+    let identity = keys::load(&store, None, Suite::import).await.unwrap();
+    assert_eq!(
+        public,
+        (identity.0.public_key(), identity.1.public_key().to_owned())
+    );
+    assert!(
+        keys::initialize(&store, &Suite::generate().unwrap().export().unwrap())
+            .await
+            .is_err()
+    );
+    let new = Server::associate(&mut relay, &https, A, "restored", identity).await;
     let created = new.associated.binding();
     assert_eq!(created.account_id, binding.account_id);
     assert_ne!(created.instance_id, binding.instance_id);
-    let store = open(A, &a).await;
+    assert!(keys::load(&store, Some(created), Suite::import)
+        .await
+        .is_err());
     let former = &report.former_instances;
 
     let session = https.session(&new).await;
@@ -448,6 +486,10 @@ async fn another_server_waits_for_the_clock_of_the_relay() {
         .await
         .unwrap();
     assert_eq!(&recorded, created);
+    keys::load(&store, Some(&recorded), Suite::import)
+        .await
+        .unwrap();
+    assert!(keys::load(&store, None, Suite::import).await.is_err());
     let gate = PolicyGate::for_local_owner(&store, &https.origin, &created.account_id);
     let mut tx = store.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
     let admitted = gate.admit(&mut tx).await.unwrap();

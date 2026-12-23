@@ -192,6 +192,30 @@ async fn with_database<T>(
     Ok(value)
 }
 
+/// A restored space needs a new identity before it can prove reassociation.
+/// This checks only preparation of an offer. It never opens admission.
+pub(crate) async fn can_prepare_association(
+    store: &crate::store::SpaceStore,
+) -> Result<bool, SpaceError> {
+    let mut tx = store.pool().begin().await?;
+    let (unbound, restoring): (bool, bool) = sqlx::query_as(
+        "SELECT instance_id IS NULL, hold = 'restore' FROM server_space WHERE singleton = 1",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let ready = unbound
+        && (!restoring
+            || last_restore(&mut tx)
+                .await
+                .map_err(|error| match error {
+                    RecoveryError::Space(space) => space,
+                    _ => SpaceError::InvalidStorage,
+                })?
+                .is_some_and(|last| last.finished));
+    tx.commit().await?;
+    Ok(ready)
+}
+
 /// Latest restoration recorded in a database.
 struct LastRestore {
     operation_id: String,

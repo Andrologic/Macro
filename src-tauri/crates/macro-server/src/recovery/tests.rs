@@ -922,6 +922,11 @@ async fn an_unfinished_restoration_keeps_the_hold_and_can_start_again() {
 
     // Even if the caller forgot to resume it.
     let store = open(B, &b).await;
+    assert!(!can_prepare_association(&store).await.unwrap());
+    assert!(matches!(
+        crate::connect::keys::initialize(&store, &[7; 32]).await,
+        Err(SpaceError::GenerationConflict)
+    ));
     assert_eq!(admission(&store).await, "SPACE_ADMISSION_CLOSED");
     let stops = [stopped("instance_old", MANDATE_MS)];
     let refused = release_hold(&store, &association("instance_new"), &stops).await;

@@ -40,6 +40,9 @@ pub mod sealed;
 pub mod session;
 #[cfg(target_os = "linux")]
 pub mod store;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "https/tests/hpke.rs"]
+pub(crate) mod test_hpke;
 pub mod transport;
 
 use std::fmt;
