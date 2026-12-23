@@ -14,6 +14,7 @@
 //! - stop the loop when the host closes the admission. Departures and schedules
 //!   read the policy each time, but the host must stop the process.
 use super::{
+    controls::SpaceControls,
     ensure,
     identity::Usage,
     inventory::SpaceInventory,
@@ -124,7 +125,7 @@ impl From<Code> for ReopenError {
     }
 }
 
-/// Producer with the four services of a personal space.
+/// Producer with the services of a personal space.
 type PersonalProducer<T, H, C> = Producer<
     T,
     SpaceInstanceStore,
@@ -134,6 +135,7 @@ type PersonalProducer<T, H, C> = Producer<
     SpaceSchedules<PersonalModels, C>,
     SpaceLaunches<PersonalModels, C>,
     SpaceInventory<C>,
+    SpaceControls<PersonalModels, C>,
 >;
 
 /// Associated personal space, ready to run. Nothing was sent to the relay yet.
@@ -231,7 +233,8 @@ where
             Launches::open_under(policy, store, models, clock, host.qualified).await?;
         let producer = producer
             .with_launches(SpaceLaunches::new(launches.clone(), instance.clone()))?
-            .with_schedules(SpaceSchedules::new(launches.clone(), instance))?;
+            .with_schedules(SpaceSchedules::new(launches.clone(), instance.clone()))?
+            .with_controls(SpaceControls::new(launches.clone(), instance))?;
         Ok((Self { producer, launches }, report))
     }
 

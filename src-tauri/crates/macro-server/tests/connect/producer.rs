@@ -19,7 +19,7 @@ use crate::{
         transport::*,
         Check, Code,
     },
-    examples::{code, device, from, inventory, launch, schedule, valid},
+    examples::{code, control, device, from, inventory, launch, schedule, valid},
     session::{challenge, now, relay},
 };
 use serde_json::{json, Value};
@@ -316,9 +316,15 @@ fn reply(status: u16, value: Value) -> RelayReply {
     RelayReply { status, body }
 }
 
-struct Bench<S = MemoryStore, P = NoPublications, G = NoSchedules, L = NoLaunches, I = NoInventory>
-{
-    producer: Producer<MemoryRelay, S, ClearSuite, TestClock, P, G, L, I>,
+struct Bench<
+    S = MemoryStore,
+    P = NoPublications,
+    G = NoSchedules,
+    L = NoLaunches,
+    I = NoInventory,
+    D = NoControls,
+> {
+    producer: Producer<MemoryRelay, S, ClearSuite, TestClock, P, G, L, I, D>,
     relay: MemoryRelay,
     store: S,
     clock: TestClock,
@@ -401,7 +407,9 @@ fn bench_on<S: InstanceStore + Clone>(
     }
 }
 
-const ALL: [Capability; 7] = [
+const ALL: [Capability; 9] = [
+    Capability::Stop,
+    Capability::Decisions,
     Capability::Inventory,
     Capability::Launch,
     Capability::Schedules,
@@ -411,7 +419,7 @@ const ALL: [Capability; 7] = [
     Capability::Receipts,
 ];
 
-impl<S, P, G, L, I> Bench<S, P, G, L, I> {
+impl<S, P, G, L, I, D> Bench<S, P, G, L, I, D> {
     /// Seal a request as the owner's device would, then queue it.
     fn deliver(&self, message: &Value, change: impl Fn(&mut Value)) {
         let mut envelope = json!({
@@ -788,6 +796,130 @@ fn the_inventory_needs_the_service_the_host_and_a_personal_space() {
     let refused = bench(&ALL).producer.with_inventory(Reading(false, EXAMPLE));
     assert_eq!(code(refused), Some("identity_mismatch"));
     assert!(!NoInventory.serves(&relay(), &alone.binding));
+}
+
+/// Service that answers with the examples, once the relay authorized an effect.
+struct Controlling(bool);
+
+impl ControlService for Controlling {
+    fn serves(&self, _: &RelayOrigin, _: &Binding) -> bool {
+        self.0
+    }
+    async fn handle(
+        &self,
+        request: &Message,
+        _: Scope<'_>,
+        authority: &impl DeliveryAuthority,
+    ) -> Check<Message> {
+        let example = match request.operation() {
+            Operation::RunStop => "response-run-stop-pending",
+            Operation::QuestionAnswer => "response-question-answer",
+            Operation::ApprovalResolve => "response-approval-accept",
+            _ => "response-operation-read-stop",
+        };
+        if request.operation() != Operation::OperationRead {
+            authority.authorize().await?;
+        }
+        Message::response(request, control(example).value()["result"].clone())
+    }
+}
+
+fn ask_controlling(
+    enabled: &[Capability],
+    usage: Usage,
+    status: u16,
+    request: &Value,
+) -> (Value, Vec<String>) {
+    let (mut binding, signing_key, record) = association();
+    binding.usage = usage;
+    let owner = device(&json!(record.rights));
+    let store = MemoryStore::default();
+    let mut state = store.0.lock().unwrap();
+    state.devices.insert(owner.clone(), record);
+    drop(state);
+    let bench = bench_on(store, enabled, binding, signing_key, owner);
+    bench.relay.0.lock().unwrap().authorize_status = status;
+    bench.deliver(request, |_| {});
+    // The order of the services does not matter, and none replaces another.
+    let producer = bench.producer.with_controls(Controlling(true)).unwrap();
+    let mut producer = producer.with_launches(Launching(true)).unwrap();
+    assert_eq!(run(producer.step()), Ok(Step::Answered));
+    let authorized = bench.relay.0.lock().unwrap().authorized.clone();
+    let bench = Bench {
+        producer,
+        relay: bench.relay,
+        store: bench.store,
+        clock: bench.clock,
+        binding: bench.binding,
+        owner: bench.owner,
+    };
+    (bench.opened(), authorized)
+}
+
+#[test]
+fn stops_and_answers_need_the_service_the_host_and_a_personal_space() {
+    use Capability::{Decisions, Receipts, Stop};
+    let announced = |enabled: &[Capability], usage| {
+        let (announced, _) = ask_controlling(enabled, usage, 200, &capabilities_request());
+        let found: Vec<Capability> = from(&announced["result"]["capabilities"]);
+        [Stop, Decisions].map(|capability| found.contains(&capability))
+    };
+    assert_eq!(announced(&ALL, Usage::Personal), [true, true]);
+    assert_eq!(announced(&ALL, Usage::Invited), [false, false]);
+    assert_eq!(announced(&[Stop], Usage::Personal), [true, false]);
+    assert_eq!(announced(&[Decisions], Usage::Personal), [false, true]);
+    assert_eq!(announced(&[], Usage::Personal), [false, false]);
+
+    for (request, response, name, capability) in [
+        (
+            "request-run-stop",
+            "response-run-stop-pending",
+            "macro-server-stop-1",
+            Stop,
+        ),
+        (
+            "request-question-answer",
+            "response-question-answer",
+            "macro-server-decisions-1",
+            Decisions,
+        ),
+        (
+            "request-approval-accept",
+            "response-approval-accept",
+            "macro-server-decisions-1",
+            Decisions,
+        ),
+    ] {
+        let request = control(request);
+        let (answer, authorized) = ask_controlling(&ALL, Usage::Personal, 200, request.value());
+        assert_eq!(answer["result"], control(response).value()["result"]);
+        assert_eq!(authorized, ["delivery-01"]);
+        let others: Vec<_> = ALL.into_iter().filter(|it| *it != capability).collect();
+        for (enabled, usage) in [(&ALL[..], Usage::Invited), (&others, Usage::Personal)] {
+            let (answer, authorized) = ask_controlling(enabled, usage, 200, request.value());
+            assert_eq!(answer["code"], "capability_unavailable");
+            assert_eq!(answer["capability"], name);
+            assert!(authorized.is_empty());
+        }
+        let (refused, _) = ask_controlling(&ALL, Usage::Personal, 403, request.value());
+        assert_eq!(refused["code"], "forbidden");
+        // Enabled without a service.
+        assert_eq!(bench(&ALL).ask(request.value())["capability"], name);
+    }
+
+    // The service answers the reads of its receipts. Otherwise the store does.
+    let read = control("request-operation-read-stop");
+    let (answer, authorized) = ask_controlling(&ALL, Usage::Personal, 200, read.value());
+    let example = control("response-operation-read-stop");
+    assert_eq!(answer["result"], example.value()["result"]);
+    assert!(authorized.is_empty());
+    let (answer, _) = ask_controlling(&[Receipts, Decisions], Usage::Personal, 200, read.value());
+    assert_eq!(answer["code"], "not_found");
+
+    let bench = bench(&ALL);
+    assert!(!NoControls.serves(&relay(), &bench.binding));
+    let refused = bench.producer.with_controls(Controlling(false));
+    assert_eq!(code(refused), Some("identity_mismatch"));
 }
 
 #[test]

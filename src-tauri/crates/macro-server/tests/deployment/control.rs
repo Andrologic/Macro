@@ -1,0 +1,686 @@
+//! `run.stop`, `question.answer` and `approval.resolve` over the real launches,
+//! engine, rights and SQLite of a synthetic space. The relay and the model provider
+//! are doubles. The engine opens no human request for the versions that a server
+//! accepts, so each one is written by hand with the ticket of its clock. The real
+//! engine then opens it and arbitrates its answer.
+use super::{remote::*, *};
+use macro_server::connect::{
+    canonical::parameters_digest,
+    controls::SpaceControls,
+    producer::{ControlService, DeliveryAuthority, InstanceStore},
+};
+use Permission::{DecisionsRespond, RunsStop, ToolsApprove};
+
+const SALT: &str = "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU";
+const STALE: &str = "stale_revision";
+
+impl Fixture {
+    /// Space with a run whose model never answers, and a device with these rights.
+    async fn controlled(provider: &Provider, permissions: &[Permission]) -> (Self, String) {
+        let (mut fixture, deployment) =
+            Self::remote_for(provider, Capability::Stop, RunsStop).await;
+        fixture.server.capabilities.insert(Capability::Decisions);
+        fixture.allow(permissions).await;
+        let run = fixture.launch("operation-run", &deployment).await.unwrap();
+        wait_for_requests(provider, 1).await;
+        (fixture, run.system_id)
+    }
+
+    async fn allow(&mut self, permissions: &[Permission]) {
+        let rights = &mut self.server.rights;
+        rights.permissions = permissions.to_vec();
+        rights.generation += 1;
+        sqlx::query("UPDATE server_devices SET generation = ?, permissions_json = ?")
+            .bind(rights.generation)
+            .bind(json!(permissions).to_string())
+            .execute(self.server.store.pool())
+            .await
+            .unwrap();
+    }
+
+    async fn control(
+        &self,
+        request: &Message,
+        relay: &impl DeliveryAuthority,
+    ) -> Result<Value, String> {
+        let service = SpaceControls::new(self.launches.clone().unwrap(), self.instance().await);
+        let rights = &self.server.rights;
+        let actor = Actor::Session {
+            device: Device {
+                account_id: rights.account_id.clone(),
+                session_id: rights.session_id.clone(),
+                device_id: rights.device_id.clone(),
+            },
+            active: true,
+        };
+        let scope = Scope {
+            actor: &actor,
+            binding: &self.server.binding,
+            rights: Some(rights),
+            capabilities: &self.server.capabilities,
+        };
+        match service.handle(request, scope, relay).await {
+            Ok(answer) => {
+                request.validate_exchange(&answer).unwrap();
+                Ok(answer.value()["result"].clone())
+            }
+            Err(code) => {
+                let refusal = Message::refusal(request, code).unwrap();
+                Err(id(&refusal.value()["code"]))
+            }
+        }
+    }
+
+    async fn send_control(&self, request: &Message) -> Result<Value, String> {
+        self.control(request, &Relay::open()).await
+    }
+
+    fn stop(&self, operation: &str, run: &str) -> Message {
+        let body = json!({ "operation_id": operation, "run_id": run });
+        self.server.request("run.stop", body)
+    }
+
+    fn reply(&self, kind: &str, operation: &str, asked: &Asked, answer: Value) -> Message {
+        let body = json!({
+            "operation_id": operation, "run_id": asked.run, "thread_id": asked.thread,
+            "request_id": asked.request, "answer_salt": SALT, "answer": answer,
+        });
+        self.server.request(kind, body)
+    }
+
+    fn resolve(&self, operation: &str, asked: &Asked, answer: &str) -> Message {
+        self.reply(
+            "approval.resolve",
+            operation,
+            asked,
+            json!({ "kind": answer }),
+        )
+    }
+
+    /// `operation.read`, which never asks the relay.
+    async fn receipt(&self, kind: &str, operation: &str) -> Result<Value, String> {
+        let body = json!({ "operation_id": operation, "operation": kind });
+        let request = self.server.request("operation.read", body);
+        let offline = Relay::new(Err(Code("unavailable")));
+        let read = self.control(&request, &offline).await;
+        assert_eq!(offline.asked.load(Relaxed), 0);
+        read.map(|result| result["receipt"].clone())
+    }
+
+    /// Repetition while the relay is offline: the receipt, without any effect.
+    async fn repeat(&self, request: &Message) -> Value {
+        let offline = Relay::new(Err(Code("unavailable")));
+        let result = self.control(request, &offline).await.unwrap();
+        assert_eq!(offline.asked.load(Relaxed), 0);
+        assert_eq!(result["replayed"], true);
+        result["receipt"].clone()
+    }
+
+    async fn controls(&self) -> i64 {
+        let kinds = "server_operations WHERE kind IN
+            ('run.stop', 'question.answer', 'approval.resolve')";
+        self.server.count(kinds).await
+    }
+
+    async fn submissions(&self) -> i64 {
+        self.server.count("engine_flow030_human_submissions").await
+    }
+
+    /// Open a request in the engine, as its executor would.
+    async fn open_request(
+        &self,
+        run: &str,
+        request: &str,
+        kind: &str,
+        payload: Value,
+        timeout: Option<&str>,
+    ) -> Asked {
+        let pool = self.server.store.pool();
+        let state = self.state().await;
+        let activation = id(&state["activations"][0]["id"]);
+        let thread = sha256_hex(id(&state["activations"][0]["instanceId"]).as_bytes());
+        for _ in 0..1000 {
+            let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+            let busy: bool = sqlx::query_scalar(
+                "SELECT count(*) = 0 OR count(*) <> count(output_json)
+                 FROM engine_flow030_clock_events WHERE system_id = ?",
+            )
+            .bind(run)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            if busy {
+                drop(tx);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                continue;
+            }
+            let ticket: String = sqlx::query_scalar(
+                "SELECT ticket_json FROM engine_flow030_clock_events WHERE system_id = ? LIMIT 1",
+            )
+            .bind(run)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            let (invocation, revision, head): (String, String, String) = sqlx::query_as(
+                "SELECT invocation_id, revision, state_json FROM engine_flow030_clock
+                 WHERE system_id = ?",
+            )
+            .bind(run)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            let now: String = sqlx::query_scalar(
+                "SELECT CAST(CAST(unixepoch('subsec') * 1000 AS INTEGER) AS TEXT)",
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO engine_flow030_human_requests (system_id, invocation_id, request_id,
+                     kind, work_ids_json, payload_json, opened_ms, deadline_json)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(run)
+            .bind(&invocation)
+            .bind(request)
+            .bind(kind)
+            .bind(json!([activation]).to_string())
+            .bind(payload.to_string())
+            .bind(&now)
+            .bind(json!({ "openedAtMs": now, "timeoutMs": timeout }).to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            let event = format!("event-{request}");
+            let owner = serde_json::from_str::<Value>(&ticket).unwrap()["owner"].clone();
+            let event_json = json!({ "owner": owner, "eventId": event, "nowMs": now, "event": {
+                "kind": "open", "requestId": request, "requestKind": kind,
+                "reviewer": "person", "workIds": [activation],
+            }});
+            // The engine compares these bytes, so the fields keep its order.
+            let (identity, _) = ticket.split_once("\"eventId\":").unwrap();
+            let text = |value: &str| json!(value).to_string();
+            let ticket = format!(
+                "{identity}\"eventId\":{},\"expectedRevision\":{},\"stateJson\":{},\
+                 \"eventJson\":{},\"optionsJson\":{}}}",
+                text(&event),
+                text(&revision),
+                text(&head),
+                text(&event_json.to_string()),
+                text(r#"{"maxSliceMs":2147483647}"#),
+            );
+            sqlx::query(
+                "INSERT INTO engine_flow030_clock_events
+                 (system_id, invocation_id, event_id, ticket_json) VALUES (?, ?, ?, ?)",
+            )
+            .bind(run)
+            .bind(&invocation)
+            .bind(&event)
+            .bind(ticket)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            for _ in 0..1000 {
+                let opened = format!(
+                    "engine_flow030_clock_events
+                     WHERE event_id = '{event}' AND output_json IS NOT NULL"
+                );
+                if self.server.count(&opened).await == 1 {
+                    return Asked {
+                        run: run.into(),
+                        thread: format!("thread-{thread}"),
+                        request: request.into(),
+                    };
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!(
+                "the engine did not open the request: {}",
+                self.state().await
+            );
+        }
+        panic!("the clock of the engine never settled");
+    }
+
+    /// Record an operation as a process that stopped before its receipt.
+    async fn abandoned(&self, request: &Message) {
+        let body = &request.value()["body"];
+        let mut target = json!({ "instance_id": self.server.binding.instance_id });
+        for field in ["run_id", "thread_id", "request_id"] {
+            if !body[field].is_null() {
+                target[field] = body[field].clone();
+            }
+        }
+        let rights = &self.server.rights;
+        let actor = json!({ "account_id": rights.account_id, "session_id": rights.session_id,
+            "device_id": rights.device_id });
+        sqlx::query(
+            "INSERT INTO server_operations
+             (operation_id, actor_id, kind, target_id, params_sha256, created_at_ms)
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(body["operation_id"].as_str())
+        .bind(actor.to_string())
+        .bind(request.value()["operation"].as_str())
+        .bind(target.to_string())
+        .bind(parameters_digest(request.value()).unwrap())
+        .bind(START)
+        .execute(self.server.store.pool())
+        .await
+        .unwrap();
+    }
+}
+
+struct Asked {
+    run: String,
+    thread: String,
+    request: String,
+}
+
+#[tokio::test]
+async fn a_stop_is_applied_once_the_engine_proves_the_end() {
+    if !is_child("control::a_stop_is_applied_once_the_engine_proves_the_end") {
+        return;
+    }
+    let provider = Provider::start(|_| None);
+    let (mut fixture, run) = Fixture::controlled(&provider, &[RunsStop]).await;
+    // A stop stays possible without a mandate nor an active deployment.
+    fixture
+        .server
+        .execute("UPDATE server_deployments SET state = 'suspended', mandate = 'revoked'")
+        .await;
+
+    // Neither a refusal of the relay nor rights changed meanwhile leave a trace.
+    let request = fixture.stop("operation-stop-1", &run);
+    let refused = Relay::new(Err(Code("forbidden")));
+    assert_eq!(
+        fixture.control(&request, &refused).await.unwrap_err(),
+        "forbidden"
+    );
+    let late = Relay::new(Ok(START));
+    assert_eq!(
+        fixture.control(&request, &late).await.unwrap_err(),
+        "unavailable"
+    );
+    let database = Database(fixture.server.root.join("data/macro.db"));
+    let changed = Relay::open();
+    *changed.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        database.change("UPDATE server_devices SET generation = generation + 1")
+    }));
+    assert_eq!(
+        fixture.control(&request, &changed).await.unwrap_err(),
+        "stale_rights"
+    );
+    fixture.server.rights.generation += 1;
+    let request = fixture.stop("operation-stop-1", &run);
+    let unknown = fixture.stop("operation-stop-1", "run-unknown");
+    assert_eq!(
+        fixture.send_control(&unknown).await.unwrap_err(),
+        "not_found"
+    );
+    assert_eq!(
+        fixture
+            .receipt("run.stop", "operation-stop-1")
+            .await
+            .unwrap_err(),
+        "not_found"
+    );
+    assert_eq!(fixture.controls().await, 0);
+    assert_eq!(
+        fixture
+            .server
+            .count("engine_flow030_system_stop_requests")
+            .await,
+        0
+    );
+
+    let first = fixture.send_control(&request).await.unwrap();
+    assert_eq!(first["replayed"], false);
+    let mut receipt = first["receipt"].clone();
+    for _ in 0..1000 {
+        if receipt["state"] != "pending" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        receipt = fixture
+            .receipt("run.stop", "operation-stop-1")
+            .await
+            .unwrap();
+    }
+    assert_eq!(receipt["state"], "applied", "{receipt}");
+    assert_eq!(receipt["result"], json!({ "run_id": run }));
+    let state = fixture.state().await;
+    assert_eq!(state["verdict"], "cancelled");
+    assert!(state["activations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|it| it["physical"] == false));
+
+    // The same operation gives its receipt, and no other one stops the run again.
+    assert_eq!(fixture.repeat(&request).await, receipt);
+    let again = fixture.stop("operation-stop-2", &run);
+    assert_eq!(fixture.send_control(&again).await.unwrap_err(), STALE);
+    let other = fixture.stop("operation-stop-1", "run-unknown");
+    assert_eq!(
+        fixture.send_control(&other).await.unwrap_err(),
+        "operation_conflict"
+    );
+    let taken = fixture.stop("operation-run", &run);
+    assert_eq!(
+        fixture.send_control(&taken).await.unwrap_err(),
+        "operation_conflict"
+    );
+    assert_eq!(
+        fixture
+            .server
+            .count("engine_flow030_system_stop_requests")
+            .await,
+        1
+    );
+
+    // The receipt needs the right of its own operation, whatever name is asked.
+    fixture.allow(&[ToolsApprove, DecisionsRespond]).await;
+    let read = fixture.receipt("run.stop", "operation-stop-1").await;
+    assert_eq!(read.unwrap_err(), "forbidden");
+    let read = fixture
+        .receipt("approval.resolve", "operation-stop-1")
+        .await;
+    assert_eq!(read.unwrap_err(), "not_found");
+    let denied = fixture.stop("operation-stop-3", &run);
+    assert_eq!(
+        fixture.send_control(&denied).await.unwrap_err(),
+        "forbidden"
+    );
+    fixture.allow(&[RunsStop]).await;
+
+    // Another process reads the same receipt.
+    fixture.launches = None;
+    fixture.server.restart().await;
+    fixture.open(&provider).await;
+    assert_eq!(
+        fixture
+            .receipt("run.stop", "operation-stop-1")
+            .await
+            .unwrap(),
+        receipt
+    );
+    let stored = fixture.instance().await.receipt("operation-stop-1").await;
+    assert_eq!(json!(stored.unwrap()), receipt);
+    fixture.server.binding.instance_id = "instance-other".into();
+    fixture.server.rights.instance_id = "instance-other".into();
+    fixture
+        .server
+        .execute("UPDATE server_space SET instance_id = 'instance-other'")
+        .await;
+    let read = fixture.receipt("run.stop", "operation-stop-1").await;
+    assert_eq!(read.unwrap_err(), "not_found");
+}
+
+#[tokio::test]
+async fn the_engine_retains_one_answer_and_no_secret_leaves_it() {
+    if !is_child("control::the_engine_retains_one_answer_and_no_secret_leaves_it") {
+        return;
+    }
+    let provider = Provider::start(|_| None);
+    let (mut fixture, run) =
+        Fixture::controlled(&provider, &[ToolsApprove, DecisionsRespond]).await;
+    let send = json!({ "title": "Envoyer le rapport ?" });
+    let asked = fixture
+        .open_request(&run, "request-ask-1", "ask", send.clone(), None)
+        .await;
+
+    // What is asked, where and how must match before anything is recorded.
+    let elsewhere = Asked {
+        thread: "thread-other".into(),
+        request: asked.request.clone(),
+        run: run.clone(),
+    };
+    let missing = Asked {
+        request: "request-other".into(),
+        thread: asked.thread.clone(),
+        run: run.clone(),
+    };
+    for wrong in [&elsewhere, &missing] {
+        let request = fixture.resolve("operation-1", wrong, "accept");
+        assert_eq!(
+            fixture.send_control(&request).await.unwrap_err(),
+            "not_found"
+        );
+    }
+    let question = fixture.reply(
+        "question.answer",
+        "operation-1",
+        &asked,
+        json!({ "kind": "decline" }),
+    );
+    assert_eq!(
+        fixture.send_control(&question).await.unwrap_err(),
+        "forbidden"
+    );
+    assert_eq!(fixture.controls().await, 0);
+    assert_eq!(fixture.submissions().await, 0);
+
+    // The refused operation may be used again. The engine arbitrates it.
+    let request = fixture.resolve("operation-1", &asked, "accept");
+    let applied = fixture.send_control(&request).await.unwrap();
+    let receipt = applied["receipt"].clone();
+    assert_eq!(receipt["state"], "applied", "{receipt}");
+    assert_eq!(
+        receipt["result"],
+        json!({ "run_id": run, "thread_id": asked.thread, "request_id": asked.request })
+    );
+    let resolution: String = sqlx::query_scalar(
+        "SELECT resolution_json ->> '$.answer.decision' FROM engine_flow030_human_requests",
+    )
+    .fetch_one(fixture.server.store.pool())
+    .await
+    .unwrap();
+    assert_eq!(resolution, "yes");
+    assert_eq!(fixture.repeat(&request).await, receipt);
+    assert_eq!(
+        fixture
+            .receipt("approval.resolve", "operation-1")
+            .await
+            .unwrap(),
+        receipt
+    );
+    let opposite = fixture.resolve("operation-1", &asked, "refuse");
+    assert_eq!(
+        fixture.send_control(&opposite).await.unwrap_err(),
+        "operation_conflict"
+    );
+    let second = fixture.resolve("operation-2", &asked, "refuse");
+    assert_eq!(fixture.send_control(&second).await.unwrap_err(), STALE);
+    assert_eq!(fixture.submissions().await, 1);
+
+    // An action whose title was hidden can only be refused.
+    let hidden = json!({ "title": "Lire /home/alice/notes.md" });
+    let asked = fixture
+        .open_request(&run, "request-ask-2", "ask", hidden, None)
+        .await;
+    let accept = fixture.resolve("operation-3", &asked, "accept");
+    assert_eq!(
+        fixture.send_control(&accept).await.unwrap_err(),
+        "validation_failed"
+    );
+    let refuse = fixture.resolve("operation-3", &asked, "refuse");
+    let refused = fixture.send_control(&refuse).await.unwrap();
+    assert_eq!(refused["receipt"]["state"], "applied");
+
+    // A plan needs its whole content, even to be refused.
+    let plan = json!({ "planId": "plan", "text": "Tout le plan" });
+    let asked = fixture
+        .open_request(&run, "request-plan-1", "plan", plan, None)
+        .await;
+    let refuse = fixture.resolve("operation-4", &asked, "refuse");
+    assert_eq!(
+        fixture.send_control(&refuse).await.unwrap_err(),
+        "validation_failed"
+    );
+
+    // The deadline is over. The engine closes the request itself.
+    let asked = fixture
+        .open_request(&run, "request-ask-3", "ask", send.clone(), None)
+        .await;
+    fixture
+        .server
+        .execute(
+            "UPDATE engine_flow030_human_requests SET deadline_json = '{\"timeoutMs\":\"0\"}'
+             WHERE request_id = 'request-ask-3'",
+        )
+        .await;
+    let expired = fixture.resolve("operation-5", &asked, "accept");
+    assert_eq!(fixture.send_control(&expired).await.unwrap_err(), STALE);
+
+    // This question has no protocol to validate it: the engine refuses the answer,
+    // which it never received. The operation is closed and says so.
+    let form = json!({ "question": "Quel jour ?", "schema": { "properties": { "content": {
+        "type": "object", "properties": { "day": { "type": "string" } } } } } });
+    let asked = fixture
+        .open_request(&run, "question-1", "question", form, None)
+        .await;
+    let before = fixture.submissions().await;
+    let secret = "synthetic-private-answer";
+    let text = json!({ "kind": "text", "text": secret });
+    let request = fixture.reply("question.answer", "operation-6", &asked, text);
+    let rejected = fixture.send_control(&request).await.unwrap()["receipt"].clone();
+    assert_eq!(rejected["state"], "rejected", "{rejected}");
+    assert_eq!(rejected["failure"], "validation_failed");
+    assert_eq!(fixture.repeat(&request).await, rejected);
+    assert_eq!(fixture.submissions().await, before);
+
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT operation_id || actor_id || kind || target_id || params_sha256 || state
+             || coalesce(receipt_json, '') FROM server_operations",
+    )
+    .fetch_all(fixture.server.store.pool())
+    .await
+    .unwrap();
+    for private in [secret, SALT, "accept", "refuse", "\"yes\"", "Envoyer"] {
+        assert!(rows.iter().all(|row| !row.contains(private)), "{private}");
+    }
+
+    // An operator suspended the turn. Last, because the engine would react to a
+    // state that it did not write itself.
+    let asked = fixture
+        .open_request(&run, "request-ask-4", "ask", send, None)
+        .await;
+    let database = Database(fixture.server.root.join("data/macro.db"));
+    let held = Relay::open();
+    *held.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        database.change(
+            "UPDATE engine_flow030_runs SET state_json = json_set(state_json, '$.operatorHolds',
+                 json_object(json_extract(state_json, '$.activations[0].id'), json('{}')))",
+        )
+    }));
+    let request = fixture.resolve("operation-7", &asked, "accept");
+    let refused = fixture.control(&request, &held).await;
+    assert_eq!(refused.unwrap_err(), "validation_failed");
+    assert_eq!(
+        fixture
+            .receipt("approval.resolve", "operation-7")
+            .await
+            .unwrap_err(),
+        "not_found"
+    );
+
+    // Each right only covers its own operation.
+    fixture.allow(&[DecisionsRespond]).await;
+    let request = fixture.resolve("operation-7", &asked, "accept");
+    assert_eq!(
+        fixture.send_control(&request).await.unwrap_err(),
+        "forbidden"
+    );
+    let read = fixture.receipt("approval.resolve", "operation-1").await;
+    assert_eq!(read.unwrap_err(), "forbidden");
+}
+
+#[tokio::test]
+async fn a_restart_reads_the_engine_and_never_answers_again() {
+    if !is_child("control::a_restart_reads_the_engine_and_never_answers_again") {
+        return;
+    }
+    let provider = Provider::start(|_| None);
+    let (mut fixture, run) = Fixture::controlled(&provider, &[ToolsApprove, RunsStop]).await;
+    let title = json!({ "title": "Envoyer le rapport ?" });
+    let sent = fixture
+        .open_request(&run, "request-ask-1", "ask", title.clone(), None)
+        .await;
+    let unsent = fixture
+        .open_request(&run, "request-ask-2", "ask", title, None)
+        .await;
+
+    // One process ends after the engine received an answer that it did not judge
+    // yet, before it received another one, and before a stop.
+    let received = fixture.resolve("operation-received", &sent, "accept");
+    let lost = fixture.resolve("operation-lost", &unsent, "accept");
+    let stop = fixture.stop("operation-stop", &run);
+    for request in [&received, &lost, &stop] {
+        fixture.abandoned(request).await;
+    }
+    // Before the restart, no attempt is in progress: the lost ones are closed.
+    let closed = fixture
+        .receipt("approval.resolve", "operation-lost")
+        .await
+        .unwrap();
+    assert_eq!(
+        (&closed["state"], &closed["failure"]),
+        (&json!("rejected"), &json!("validation_failed"))
+    );
+    fixture
+        .server
+        .execute(
+            "INSERT INTO engine_flow030_human_submissions (system_id, invocation_id, receipt_id,
+                 request_id, received_ms, origin, answer_json)
+             SELECT system_id, invocation_id, 'receipt-1', request_id, opened_ms, 'person', '{}'
+             FROM engine_flow030_human_requests WHERE request_id = 'request-ask-1'",
+        )
+        .await;
+    sqlx::query(
+        "INSERT INTO engine_human_answer_ids
+         SELECT system_id, invocation_id, 'operation-received', ?, 'receipt-1'
+         FROM engine_flow030_human_requests WHERE request_id = 'request-ask-1'",
+    )
+    .bind("0".repeat(64))
+    .execute(fixture.server.store.pool())
+    .await
+    .unwrap();
+    let pending = fixture.repeat(&received).await;
+    assert_eq!(
+        (&pending["state"], &pending["completed_at"]),
+        (&json!("pending"), &Value::Null)
+    );
+
+    // The next process interrupts the run, which still holds the space here.
+    let report = fixture.open(&provider).await;
+    assert_eq!(
+        report.uncertain_operations,
+        ["operation-received", "operation-stop"]
+    );
+    for request in [&received, &stop] {
+        let receipt = fixture.repeat(request).await;
+        assert_eq!(receipt["state"], "unknown", "{receipt}");
+        assert_eq!(receipt["failure"], Value::Null);
+    }
+    assert_eq!(fixture.repeat(&lost).await, closed);
+    // Nothing was sent, and a run that is over accepts nothing.
+    assert_eq!(fixture.submissions().await, 1);
+    assert_eq!(
+        fixture
+            .server
+            .count("engine_flow030_system_stop_requests")
+            .await,
+        0
+    );
+    let late = fixture.resolve("operation-late", &unsent, "refuse");
+    assert_eq!(fixture.send_control(&late).await.unwrap_err(), STALE);
+
+    // The proof may come later. It still decides.
+    fixture
+        .server
+        .execute("UPDATE engine_flow030_human_submissions SET accepted = 1")
+        .await;
+    assert_eq!(fixture.repeat(&received).await["state"], "applied");
+}

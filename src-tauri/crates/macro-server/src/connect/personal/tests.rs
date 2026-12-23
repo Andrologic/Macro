@@ -316,6 +316,8 @@ impl Site {
                 Capability::Schedules,
                 Capability::Launch,
                 Capability::Inventory,
+                Capability::Stop,
+                Capability::Decisions,
             ]
             .into(),
             qualified: [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
@@ -437,6 +439,15 @@ async fn a_restarted_space_serves_every_function_and_its_schedules_until_the_sto
         });
         let refused = desktop.call("run.launch", launch).await;
         assert_eq!(refused.unwrap_err(), "stale_revision");
+        let missing = desktop
+            .call(
+                "run.stop",
+                json!({
+                    "operation_id": "operation-stop", "run_id": "run-missing"
+                }),
+            )
+            .await;
+        assert_eq!(missing.unwrap_err(), "not_found");
         let inventory = desktop.call("inventory.read", json!({})).await.unwrap();
         assert_eq!(inventory["server_label"], LABEL);
         assert_eq!(inventory["deployments"][0]["schedule"]["next_at_ms"], due);

@@ -332,6 +332,10 @@ impl Message {
                 result["deployment_id"] == body["deployment_id"]
                     && result["deployment_revision"] == body["expected_revision"]
             }
+            Operation::RunStop => result["run_id"] == body["run_id"],
+            Operation::QuestionAnswer | Operation::ApprovalResolve => {
+                same(result, body, &["run_id", "thread_id", "request_id"])
+            }
             _ => false,
         })
     }
@@ -403,6 +407,10 @@ fn check_request(operation: Operation, message: &Value) -> Check {
             ensure(body["sha256"] == sha256_hex(&bytes), "integrity_failed")
         }
         Operation::PublicationPrepare => check_configuration(&body["configuration"]),
+        Operation::QuestionAnswer => ensure(
+            body["answer"]["kind"] != "text" || filled(text(&body["answer"]["text"]), 16_384),
+            "invalid_input",
+        ),
         Operation::ScheduleCreate => {
             let timing = &body["timing"];
             let longest = (SCHEDULE_END_MS - integer(&timing["first_at_ms"])?) / 3_600_000;
@@ -426,7 +434,6 @@ fn check_configuration(configuration: &Value) -> Check {
         connections_distinct(&configuration["connections"]),
         "duplicate_connection",
     )?;
-    let filled = |value: &str, limit| !blank(value) && value.len() <= limit;
     let start = &configuration["start_message"];
     ensure(
         start.is_null() || filled(text(start), 16_384),
@@ -438,6 +445,10 @@ fn check_configuration(configuration: &Value) -> Check {
         _ => true,
     });
     ensure(valid, "invalid_input")
+}
+
+fn filled(value: &str, limit: usize) -> bool {
+    !blank(value) && value.len() <= limit
 }
 
 /// Same definition of white space as JavaScript's `trim`.

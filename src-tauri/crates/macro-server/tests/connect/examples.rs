@@ -1,7 +1,7 @@
 //! Replays the examples and scenarios that `contracts/…/test.mjs` replays.
 use crate::connect::{
-    canonical::*, identity::*, mandate::*, message::Message, operation::*, publication::*,
-    receipt::*, rights::*, sealed::*, Check, Code, *,
+    canonical::*, control::*, identity::*, mandate::*, message::Message, operation::*,
+    publication::*, receipt::*, rights::*, sealed::*, Check, Code, *,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -28,9 +28,9 @@ pub fn valid(name: &str) -> Message {
         .unwrap_or_else(|code| panic!("{name}: {code}"))
 }
 
-/// Folders replayed together, as in `test.mjs`. Schedules, launches and the inventory
-/// have their own.
-const ROOTS: [&str; 4] = ["", "schedule/", "launch/", "inventory/"];
+/// Folders replayed together, as in `test.mjs`. Schedules, launches, the inventory,
+/// stops and answers have their own.
+const ROOTS: [&str; 5] = ["", "schedule/", "launch/", "inventory/", "control/"];
 
 /// Valid example of the schedule folder.
 pub fn schedule(name: &str) -> Message {
@@ -45,6 +45,11 @@ pub fn launch(name: &str) -> Message {
 /// Valid example of the inventory folder.
 pub fn inventory(name: &str) -> Message {
     valid(&format!("../inventory/valid/{name}"))
+}
+
+/// Valid example of the folder of stops and answers.
+pub fn control(name: &str) -> Message {
+    valid(&format!("../control/valid/{name}"))
 }
 
 /// Examples of every folder, without a repeated name.
@@ -220,6 +225,19 @@ fn run(check: &str, args: &[Value]) -> Option<Check<Value>> {
                 now.as_i64().unwrap(),
             ))
         }
+        "inspectStop" => {
+            let run: Option<Run> = from(&args[1]["run"]);
+            done(inspect_stop(&message(&args[0]), run.as_ref()))
+        }
+        "inspectAnswer" => {
+            let run: Option<Run> = from(&args[1]["run"]);
+            let pending: Option<Pending> = from(&args[1]["pending"]);
+            done(inspect_answer(
+                &message(&args[0]),
+                run.as_ref(),
+                pending.as_ref(),
+            ))
+        }
         "evaluateDeparture" => done(evaluate_departure(
             &from(&args[0]),
             &from(&args[1]["scope"]),
@@ -323,6 +341,8 @@ fn each_permission_and_capability_is_required_alone() {
         Capability::Schedules,
         Capability::Launch,
         Capability::Inventory,
+        Capability::Stop,
+        Capability::Decisions,
     ]
     .into();
     let mut checked = 0;

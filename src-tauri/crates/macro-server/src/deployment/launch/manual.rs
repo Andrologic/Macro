@@ -87,22 +87,22 @@ impl Remote {
     }
 }
 
-/// Remote launches that this process received and has not answered yet. Before
-/// the commit, nothing else tells that a run may still appear.
+/// Remote operations that this process has not finished yet. Before the commit of
+/// a launch, nothing else tells that a run may still appear.
 #[derive(Default, Clone)]
 pub(super) struct Launching(Arc<Mutex<BTreeMap<String, usize>>>);
 
 /// Registration of one attempt, until it is dropped.
-struct Attempting(Launching, String);
+pub(super) struct Attempting(Launching, String);
 
 impl Launching {
-    fn enter(&self, id: &str) -> Attempting {
+    pub fn enter(&self, id: &str) -> Attempting {
         *self.map().entry(id.to_owned()).or_default() += 1;
         Attempting(self.clone(), id.to_owned())
     }
 
     /// Whether more attempts than those of the caller are in progress.
-    fn exceeds(&self, id: &str, own: usize) -> bool {
+    pub fn exceeds(&self, id: &str, own: usize) -> bool {
         self.map().get(id).is_some_and(|count| *count > own)
     }
 
@@ -277,7 +277,7 @@ where
     }
 }
 
-fn replay(request: &Message, receipt: &Receipt, device: &Device) -> Check<Message> {
+pub(super) fn replay(request: &Message, receipt: &Receipt, device: &Device) -> Check<Message> {
     // With a receipt, the only decisions are a replay and a conflict.
     inspect_retry(Some(receipt), request, device)?;
     Message::response(request, json!({ "receipt": receipt, "replayed": true }))

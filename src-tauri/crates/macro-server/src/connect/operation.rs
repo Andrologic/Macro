@@ -38,11 +38,23 @@ pub enum Capability {
     /// Never served by a guest space.
     #[serde(rename = "macro-server-inventory-1")]
     Inventory,
+    /// Never served by a guest space.
+    #[serde(rename = "macro-server-stop-1")]
+    Stop,
+    /// Never served by a guest space.
+    #[serde(rename = "macro-server-decisions-1")]
+    Decisions,
 }
 
 impl Capability {
     /// Functions that only a personal space may announce or serve.
-    pub(super) const PERSONAL: [Self; 3] = [Self::Schedules, Self::Launch, Self::Inventory];
+    pub(super) const PERSONAL: [Self; 5] = [
+        Self::Schedules,
+        Self::Launch,
+        Self::Inventory,
+        Self::Stop,
+        Self::Decisions,
+    ];
 }
 
 /// Rights of a device on one instance. None implies another.
@@ -118,6 +130,12 @@ pub enum Operation {
     ScheduleCreate,
     #[serde(rename = "run.launch")]
     RunLaunch,
+    #[serde(rename = "run.stop")]
+    RunStop,
+    #[serde(rename = "question.answer")]
+    QuestionAnswer,
+    #[serde(rename = "approval.resolve")]
+    ApprovalResolve,
     #[serde(rename = "inventory.read")]
     InventoryRead,
     #[serde(rename = "operation.read")]
@@ -169,6 +187,9 @@ impl Operation {
             Self::MandateSync | Self::MandateValidate => (Connect, None, Some(C::Mandates)),
             Self::ScheduleCreate => (Instance, Some(P::SchedulesManage), Some(C::Schedules)),
             Self::RunLaunch => (Instance, Some(P::RunsLaunch), Some(C::Launch)),
+            Self::RunStop => (Instance, Some(P::RunsStop), Some(C::Stop)),
+            Self::QuestionAnswer => (Instance, Some(P::DecisionsRespond), Some(C::Decisions)),
+            Self::ApprovalResolve => (Instance, Some(P::ToolsApprove), Some(C::Decisions)),
             Self::InventoryRead => (Instance, Some(P::ServerRead), Some(C::Inventory)),
             Self::OperationRead => (Instance, None, Some(C::Receipts)),
         };

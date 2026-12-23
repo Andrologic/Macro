@@ -13,7 +13,7 @@ use super::{
     Check, Code,
 };
 use crate::{
-    deployment::{recorded_launch, RecordedLaunch},
+    deployment::{recorded_control, recorded_launch, RecordedLaunch},
     error::SpaceError,
     store::SpaceStore,
 };
@@ -249,7 +249,15 @@ impl SpaceInstanceStore {
             return Ok(Some(serde_json::from_str(&receipt)?));
         }
         match recorded_launch(connection, operation_id).await {
-            Ok(None) | Err(Code("operation_conflict")) => Ok(None),
+            Ok(None) => Ok(None),
+            // As for a launch, only its service follows an open operation.
+            Err(Code("operation_conflict")) => {
+                match recorded_control(connection, operation_id).await {
+                    Ok(found) => Ok(found.map(|found| found.receipt)),
+                    Err(Code("operation_conflict")) => Ok(None),
+                    Err(_) => Err(StoreError),
+                }
+            }
             Ok(Some(RecordedLaunch::Settled(receipt))) => Ok(Some(receipt)),
             // Only the service of the launches knows whether the start is over.
             Ok(Some(RecordedLaunch::Started { pending, .. })) => Ok(Some(pending)),

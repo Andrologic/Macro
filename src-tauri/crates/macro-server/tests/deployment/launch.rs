@@ -206,6 +206,8 @@ fn open_policy() -> String {
     .to_string()
 }
 
+#[path = "control.rs"]
+mod control;
 #[path = "inventory.rs"]
 mod inventory;
 #[path = "manual.rs"]

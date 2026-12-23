@@ -6,14 +6,15 @@
 //! that give these deadlines.
 //!
 //! **Not connected.** No command builds [`Launches`]. The Connect producer only
-//! reaches [`Launches::handle_schedule`] and [`Launches::handle_launch`] through
-//! services that no host injects, nothing runs its planner, and no production host
-//! supplies its [`ModelAccess`]. It covers personal spaces and the versions that
-//! `HostInspector` qualifies.
+//! reaches [`Launches::handle_schedule`], [`Launches::handle_launch`] and
+//! [`Launches::handle_control`] through services that no host injects, nothing runs
+//! its planner, and no production host supplies its [`ModelAccess`]. It covers
+//! personal spaces and the versions that `HostInspector` qualifies.
 //!
 //! The run, its operation and its links are written in the transaction of the
 //! engine, after every check of `docs/macro-server/spaces.md`. The host policy is
 //! read once more after the commit, before the engine creates any worker.
+mod control;
 mod departures;
 mod host;
 mod manual;
@@ -21,6 +22,7 @@ mod receipt;
 mod remote;
 mod rows;
 
+pub(crate) use control::recorded_control;
 pub use departures::{ScheduleRequest, Scheduled};
 pub(crate) use receipt::{recorded_launch, RecordedLaunch};
 
@@ -189,6 +191,8 @@ pub struct Launches<M, C> {
     /// One launch at a time, so that a repetition waits for the first answer.
     starting: tokio::sync::Mutex<()>,
     launching: Launching,
+    /// Stops and answers that the engine has not finished handling.
+    controlling: Launching,
 }
 
 impl<M, C> Launches<M, C>
@@ -226,7 +230,10 @@ where
             .engine_space()
             .map_err(|_| refusal("unavailable", "space"))?;
         api::interrupt_previous_runs(store.pool()).await?;
-        let report = reconcile(&store)
+        // A stop recorded before the end of the process may be proven now.
+        let engine = Engine::new();
+        engine.recover_pending_stops(store.pool()).await?;
+        let mut report = reconcile(&store)
             .await
             .map_err(|error| refusal(error.code(), "space"))?;
         let mut db = store.pool().acquire().await?;
@@ -237,7 +244,7 @@ where
         let launches = Self {
             store,
             space,
-            engine: Engine::new(),
+            engine,
             tasks: StreamTasks::default(),
             gate: Arc::new(gate),
             models,
@@ -245,7 +252,12 @@ where
             qualified,
             starting: tokio::sync::Mutex::new(()),
             launching: Launching::default(),
+            controlling: Launching::default(),
         };
+        let settled = launches.settle_controls().await.map_err(refused)?;
+        report
+            .uncertain_operations
+            .retain(|operation| !settled.contains(operation));
         Ok((Arc::new(launches), report))
     }
 

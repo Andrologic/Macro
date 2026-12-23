@@ -254,7 +254,7 @@ impl<C: Clock + Send + Sync> Inventory<C> {
         .bind(run)
         .fetch_optional(db)
         .await?;
-        Ok(report.and_then(|report| self.excerpt(&report)))
+        Ok(report.and_then(|report| excerpt(&self.root(), &report)))
     }
 
     /// Open requests of a run in progress, once per thread. An answer that the
@@ -283,6 +283,7 @@ impl<C: Clock + Send + Sync> Inventory<C> {
         .bind(invocation)
         .fetch_all(db)
         .await?;
+        let root = self.root();
         let mut requests = Vec::new();
         for row in rows {
             // Every request waits in a work of the run.
@@ -296,7 +297,7 @@ impl<C: Clock + Send + Sync> Inventory<C> {
                 "request_id": row.try_get::<&str, _>("request_id")?,
                 "thread_id": thread_id(thread.unwrap_or(activation)),
                 "kind": kind,
-                "title": title.and_then(|title| self.excerpt(title)),
+                "title": title.and_then(|title| excerpt(&root, title)),
             });
             // Two works may belong to the same thread.
             if !requests.contains(&request) {
@@ -307,30 +308,6 @@ impl<C: Clock + Send + Sync> Inventory<C> {
             return Err(Code("resource_limit"));
         }
         Ok(requests)
-    }
-
-    /// One line, or `None` if nothing can be shown. A text whose start holds
-    /// a path of the server or a secret is left out, never partly hidden.
-    fn excerpt(&self, text: &str) -> Option<String> {
-        let mut line = String::new();
-        let mut length = 0;
-        let words = text.split(|c: char| c.is_whitespace() || c.is_control());
-        'words: for word in words.filter(|word| !word.is_empty()) {
-            let space = (length > 0).then_some(' ');
-            for c in space.into_iter().chain(word.chars()) {
-                if length == CHECKED_CHARS {
-                    break 'words;
-                }
-                line.push(c);
-                length += 1;
-            }
-        }
-        let root = self.store.space().context().root().to_string_lossy();
-        let safe = !line.is_empty() && is_safe_text(&line) && !line.contains(&*root);
-        safe.then(|| {
-            let shown: String = line.chars().take(EXCERPT_CHARS).collect();
-            shown.trim_end().to_owned()
-        })
     }
 }
 
@@ -346,6 +323,69 @@ impl<C> Inventory<C> {
     pub fn space_id(&self) -> &str {
         self.store.space().context().space_id().as_str()
     }
+
+    fn root(&self) -> String {
+        private_root(&self.store)
+    }
+}
+
+/// Path of the space, which no excerpt may show.
+pub(super) fn private_root(store: &SpaceStore) -> String {
+    store
+        .space()
+        .context()
+        .root()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// One line, or `None` if nothing can be shown. A text whose start holds a path of
+/// the server, under `root` or not, or a secret is left out, never partly hidden.
+pub(super) fn excerpt(root: &str, text: &str) -> Option<String> {
+    let mut line = String::new();
+    let mut length = 0;
+    let words = text.split(|c: char| c.is_whitespace() || c.is_control());
+    'words: for word in words.filter(|word| !word.is_empty()) {
+        let space = (length > 0).then_some(' ');
+        for c in space.into_iter().chain(word.chars()) {
+            if length == CHECKED_CHARS {
+                break 'words;
+            }
+            line.push(c);
+            length += 1;
+        }
+    }
+    let safe = !line.is_empty() && is_safe_text(&line) && !line.contains(root);
+    safe.then(|| {
+        let shown: String = line.chars().take(EXCERPT_CHARS).collect();
+        shown.trim_end().to_owned()
+    })
+}
+
+/// Invocation and status of one run of this instance, as the inventory shows it.
+pub(super) async fn run_status(
+    db: &mut SqliteConnection,
+    instance: &str,
+    run: &str,
+) -> Check<Option<(String, &'static str)>> {
+    let row = sqlx::query(concat!(
+        "SELECT e.invocation_id, ",
+        facts!(),
+        " FROM server_runs l JOIN server_deployment_revisions r
+           ON r.deployment_id = l.deployment_id AND r.revision = l.revision ",
+        journal!(),
+        " WHERE l.system_id = ?
+            AND json_extract(r.configuration_json, '$.mandate.instance_id') = ?"
+    ))
+    .bind(run)
+    .bind(instance)
+    .fetch_optional(db)
+    .await?;
+    row.map(|row| {
+        let (status, _) = status(&row)?;
+        Ok((row.try_get("invocation_id")?, status))
+    })
+    .transpose()
 }
 
 /// Status with the rules of Operate, and whether the run is in progress. A run
@@ -510,7 +550,10 @@ async fn last_result(
 
 /// Kind of a request, and the text that the engine shows to a person. A plan has
 /// no short one.
-fn attested<'a>(kind: &str, payload: &'a Value) -> Check<(&'static str, Option<&'a str>)> {
+pub(super) fn attested<'a>(
+    kind: &str,
+    payload: &'a Value,
+) -> Check<(&'static str, Option<&'a str>)> {
     let title = payload["title"].as_str();
     Ok(match kind {
         "question" => ("question", payload["question"].as_str()),
@@ -526,7 +569,7 @@ fn attested<'a>(kind: &str, payload: &'a Value) -> Check<(&'static str, Option<&
 
 /// Stable identifier of a thread. Those of the engine are JSON, which the
 /// contract does not accept as an identifier.
-fn thread_id(engine_id: &str) -> String {
+pub(super) fn thread_id(engine_id: &str) -> String {
     format!("thread-{}", sha256_hex(engine_id.as_bytes()))
 }
 
