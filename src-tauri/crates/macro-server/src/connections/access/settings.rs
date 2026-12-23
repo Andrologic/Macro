@@ -93,6 +93,19 @@ impl PersonalSettings {
         if kind != Kind::Owner {
             return Err(ProviderError::Forbidden);
         }
+        let settings = Self::following(expected, providers, default_model)?;
+        settings
+            .replace_previous(&mut *store.pool().acquire().await?)
+            .await?;
+        Ok(settings)
+    }
+
+    /// Validated settings that may only replace those of the `expected` generation.
+    pub(super) fn following(
+        expected: i64,
+        providers: Vec<PersonalProvider>,
+        default_model: Option<String>,
+    ) -> Result<Self, ProviderError> {
         let settings = Self {
             generation: expected
                 .checked_add(1)
@@ -101,8 +114,20 @@ impl PersonalSettings {
             default_model,
         };
         settings.validate()?;
-        let raw =
-            serde_json::to_string(&settings).map_err(|_| ProviderError::InvalidDeclaration)?;
+        Ok(settings)
+    }
+
+    pub(super) fn providers(&self) -> &[PersonalProvider] {
+        &self.providers
+    }
+
+    /// Write these settings, in the transaction of the caller if it has one.
+    pub(super) async fn replace_previous(
+        &self,
+        connection: &mut sqlx::SqliteConnection,
+    ) -> Result<(), ProviderError> {
+        let expected = self.generation - 1;
+        let raw = serde_json::to_string(self).map_err(|_| ProviderError::InvalidDeclaration)?;
         let result = if expected == 0 {
             sqlx::query(
                 "INSERT INTO app_settings(key, value_json, updated_at)
@@ -110,7 +135,7 @@ impl PersonalSettings {
             )
             .bind(KEY)
             .bind(raw)
-            .execute(store.pool())
+            .execute(connection)
             .await?
         } else {
             sqlx::query(
@@ -120,13 +145,13 @@ impl PersonalSettings {
             .bind(raw)
             .bind(KEY)
             .bind(expected)
-            .execute(store.pool())
+            .execute(connection)
             .await?
         };
         if result.rows_affected() != 1 {
             return Err(SpaceError::GenerationConflict.into());
         }
-        Ok(settings)
+        Ok(())
     }
 }
 

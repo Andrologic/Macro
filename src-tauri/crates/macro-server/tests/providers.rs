@@ -4,6 +4,8 @@
 #[allow(dead_code, reason = "shared by every test target")]
 #[path = "support/installation.rs"]
 mod installation;
+#[path = "providers/restart.rs"]
+mod restart;
 #[allow(dead_code, reason = "shared by every test target")]
 mod support;
 

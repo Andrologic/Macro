@@ -1,0 +1,86 @@
+# Configurer les fournisseurs personnels
+
+Cette page décrit la configuration, côté serveur, des fournisseurs d’un espace
+personnel : déclarations, clés et modèle par défaut. Le code est dans
+[`connections::access::setup`](../../src-tauri/crates/macro-server/src/connections/access/setup.rs).
+Il coordonne les [réglages et l’accès aux modèles](providers.md) avec le
+[coffre](spaces.md#coffre), sans second stockage.
+
+**Aucune commande et aucune opération Connect n’appelle encore ce module.**
+
+## Interface
+
+`PersonalSetup::open(store, instance, clock)` relit la politique de l’hôte, puis
+restaure les réglages enregistrés. L’appelant partage une seule valeur par espace.
+`models()` fournit les modèles à donner à `Launches`. Ils suivent les changements
+sans redémarrage.
+
+| Méthode | Effet |
+| --- | --- |
+| `state(author)` | Réglages et connexions de modèles, avec leurs générations. Aucune clé. |
+| `configure(author, …)` | Enregistre les clés fournies, puis remplace ensemble les déclarations et le modèle par défaut. |
+| `renew(author, …)` | Remplace la clé d’une connexion active. |
+| `revoke(author, …)` | Rend une clé inutilisable. Le modèle par défaut ne change pas. |
+
+Dans `configure`, un fournisseur sans clé garde sa connexion, même révoquée. La
+connexion du modèle par défaut doit être active. Après une révocation, seule une
+nouvelle clé donnée à `configure` rétablit la connexion.
+
+Un fournisseur retiré de la liste n’est plus proposé, mais sa clé reste dans le
+coffre. `state` montre encore sa connexion et `revoke` l’accepte.
+
+## Droits
+
+Chaque appel relit l’état actuel. `configure` le relit aussi dans la transaction
+qui enregistre les réglages.
+
+| Condition | `state`, `revoke` | `configure`, `renew` | Code du refus |
+| --- | --- | --- | --- |
+| Espace du propriétaire | Exigé | Exigé | `provider_forbidden` |
+| Même compte dans la politique et dans l’espace | Exigé | Exigé | `SPACE_IDENTITY_MISMATCH` |
+| Appareil associé avec le droit `providers.manage` | Exigé | Exigé | `forbidden` |
+| Admission ouverte, sans retenue | Non | Exigé | `SPACE_ADMISSION_CLOSED` |
+| Droits validés depuis moins de 24 heures | Non | Exigé | `rights_expired` |
+
+La révocation reste donc possible pendant une suspension. L’appelant doit
+authentifier la session de l’appareil et fournir des déclarations qualifiées par
+l’hôte, jamais le contenu brut d’une demande.
+
+## Concurrence et reçus
+
+- `configure` attend la génération des réglages et celle de chaque connexion dont
+  il remplace la clé. `renew` attend celle de la connexion. Une valeur dépassée
+  donne `GENERATION_CONFLICT`. `configure` compare tout avant d’écrire la première clé.
+- `revoke` n’attend aucune génération : une révocation l’emporte toujours.
+- Répéter une opération rend son premier reçu. Le même identifiant avec d’autres
+  paramètres donne `OPERATION_CONFLICT`.
+- Les reçus et les empreintes ne contiennent ni clé ni empreinte de clé. Une
+  répétition avec une autre clé rend donc le premier reçu, sans changer la clé.
+
+## Interruption
+
+Les réglages changent en dernier, dans la transaction qui vérifie les connexions
+et enregistre le reçu. Un appelant qui n’attend plus la réponse n’arrête pas
+l’opération.
+
+| Arrêt | Après le redémarrage |
+| --- | --- |
+| Avant l’écriture d’une clé dans le coffre | Cette opération reste refusée avec `VAULT_UNAVAILABLE`. Relire `state` et employer un nouvel identifiant. |
+| Après une ou plusieurs clés | Les anciens réglages restent en vigueur. Répéter la même demande avec les mêmes clés la termine, sans réécrire les clés déjà enregistrées. |
+| Après la transaction finale | La configuration est restaurée. Une répétition rend le reçu. |
+
+Si une clé remplace celle d’un fournisseur déjà déclaré, elle sert dès son
+enregistrement, même si la suite de `configure` échoue.
+
+## Limites
+
+- Les droits sont relus juste avant chaque écriture d’un appel, mais pas dans la
+  transaction du coffre. Un droit retiré entre les deux peut laisser une clé
+  enregistrée. Les réglages de `configure` sont alors refusés. `state` montre la
+  connexion.
+- Le [catalogue des publications](providers.md#limites) doit toujours être rouvert
+  après un changement.
+- Les [tests du module](../../src-tauri/crates/macro-server/src/connections/access/setup/tests.rs)
+  et l’[essai avec deux processus](../../src-tauri/crates/macro-server/tests/providers/restart.rs)
+  utilisent des clés fictives. Ils n’appellent aucun fournisseur et ne valident pas
+  le service installé.

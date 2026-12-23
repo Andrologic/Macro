@@ -121,8 +121,9 @@ Une exécution déjà admise garde le modèle approuvé.
 - Le plan ne signale pas qu’un modèle vient du choix par défaut, ni l’effort
   qu’Argentic applique quand la version n’en précise aucun.
 - La [reprise de l’espace](connect.md#reprise-dun-espace-personnel) appelle
-  `PersonalModels::restore`. Le parcours de création d’une connexion reste à
-  intégrer et le service continu n’est pas encore activé dans le paquet.
+  `PersonalModels::restore`. Le module de [configuration personnelle](providers-setup.md)
+  permet de créer une connexion, de renouveler sa clé et de la révoquer.
+  Il reste à l’exposer à l’utilisateur et à activer le service continu dans le paquet.
 - L’unité systemd de chaque espace retire `HTTP_PROXY`, `HTTPS_PROXY`,
   `ALL_PROXY`, `NO_PROXY` et leurs variantes en minuscules de l’environnement.
   Les lancements directs hors systemd ne bénéficient pas de ce réglage.

@@ -339,6 +339,7 @@ fn check(providers: &[PersonalProvider]) -> Result<(), ProviderError> {
 }
 
 mod settings;
+pub mod setup;
 pub use settings::PersonalSettings;
 
 #[cfg(test)]
