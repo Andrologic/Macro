@@ -1,13 +1,12 @@
 #!/bin/bash
-# Installs a real package in a disposable Ubuntu 24.04 ARM64 virtual machine.
+# Installs a real package in a disposable Ubuntu 24.04 ARM64 or x86-64 virtual machine.
 # Needs KVM, not root. See docs/macro-server/installation.md.
 set -euo pipefail
 export LC_ALL=C
 
-[ "$#" -eq 2 ] || { echo "usage: run.sh <package.deb> <noble-server-cloudimg-arm64.img>" >&2; exit 64; }
+[ "$#" -eq 2 ] || { echo "usage: run.sh <package.deb> <noble-server-cloudimg-ARCH.img>" >&2; exit 64; }
 package=$(realpath -- "$1") image=$(realpath -- "$2")
 sources=$(dirname -- "$(realpath -- "$0")")
-[ "$(uname -m)" = aarch64 ] || { echo "run.sh: only ARM64 is supported" >&2; exit 1; }
 [ -w /dev/kvm ] || { echo "run.sh: /dev/kvm is not accessible" >&2; exit 1; }
 
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/macro-q4-vm.XXXXXX")
@@ -45,17 +44,24 @@ xorriso -as mkisofs -quiet -V CIDATA -J -r -o "$work/seed.iso" "$work/seed" 2>/d
 qemu-img create -q -f qcow2 -F qcow2 -b "$image" "$work/disk.qcow2" 8G
 
 port=$((20000 + RANDOM % 10000))
+case $(uname -m) in
+aarch64)
 # One kind of core only: KVM cannot move a virtual CPU between different ones.
 midr=/sys/devices/system/cpu/cpu%d/regs/identification/midr_el1
 kind=$(cat "$(printf "$midr" 0)")
 cores=$(for n in $(seq 0 $(($(nproc --all) - 1))); do
     [ "$(cat "$(printf "$midr" "$n")")" != "$kind" ] || echo "$n"
 done | paste -sd, | cut -d, -f1-4)
+    emulator=(taskset -c "$cores" nice qemu-system-aarch64 -machine virt,accel=kvm,gic-version=host
+        -bios /usr/share/qemu-efi-aarch64/QEMU_EFI.fd)
+    ;;
+x86_64) emulator=(nice qemu-system-x86_64 -machine q35,accel=kvm) ;;
+*) echo "run.sh: unsupported architecture" >&2; exit 1 ;;
+esac
 
 boot() {
     # SSH only listens on the loopback of the host.
-    taskset -c "$cores" nice qemu-system-aarch64 -machine virt,accel=kvm,gic-version=host -cpu host \
-        -smp 2 -m 3072 -bios /usr/share/qemu-efi-aarch64/QEMU_EFI.fd \
+    "${emulator[@]}" -cpu host -smp 2 -m "${VM_RAM_MB:-3072}" \
         -drive "if=virtio,format=qcow2,file=$work/disk.qcow2" \
         -drive "if=virtio,format=raw,readonly=on,file=$work/seed.iso" \
         -netdev "user,id=net,hostfwd=tcp:127.0.0.1:$port-:22" -device virtio-net-pci,netdev=net,romfile= \

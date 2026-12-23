@@ -156,18 +156,19 @@ propriétaire sont simulés. `systemd-creds` est réel, mais utilise sa clé nul
 ### Recette système (Q4)
 
 [`run.sh`](../../dev/macro-server/system-test/run.sh) installe le vrai paquet dans une
-machine virtuelle jetable Ubuntu 24.04 ARM64, puis la supprime. Il demande KVM, QEMU,
-`qemu-efi-aarch64` et `xorriso`, mais pas `root`. Il signe le paquet avec une clé
+machine virtuelle jetable Ubuntu 24.04 de la même architecture que l’hôte.
+Il demande KVM, QEMU, `xorriso` et, sur ARM64, `qemu-efi-aarch64`. Il signe le paquet avec une clé
 créée pour l’essai. SSH n’écoute que sur la boucle locale. La machine virtuelle a
 2 processeurs et 3 Gio de mémoire, et télécharge ses dépendances chez Ubuntu.
 
 ```sh
-image=noble-server-cloudimg-arm64.img
+arch=$(dpkg --print-architecture)
+image=noble-server-cloudimg-$arch.img
 url=https://cloud-images.ubuntu.com/noble/current
 curl -fO "$url/$image" -fO "$url/SHA256SUMS" -fO "$url/SHA256SUMS.gpg"
 gpgv --keyring /usr/share/keyrings/ubuntu-cloudimage-keyring.gpg SHA256SUMS.gpg SHA256SUMS &&
   grep "$image\$" SHA256SUMS | sha256sum -c &&
-  bash dev/macro-server/system-test/run.sh dist/macro-server/macro-server_*_arm64.deb "$image"
+  bash dev/macro-server/system-test/run.sh dist/macro-server/macro-server_*_"$arch".deb "$image"
 ```
 
 `TMPDIR=/dev/shm` évite un disque chargé (environ 1 Gio). `KEEP=1` conserve le disque
@@ -205,7 +206,7 @@ Le même jour, les 28 tests sous Bubblewrap ont réussi avec ce binaire, sur tmp
 `--timeout=30000`. Un premier passage sur le disque très chargé avait dépassé le délai
 par défaut de 5 secondes dans 14 tests.
 
-### Recette partielle x86-64
+### Recette x86-64
 
 Une autre VM KVM Ubuntu 24.04.5, noyau 6.8.0-155 et systemd 255, a reçu le
 paquet amd64 0.1.8 issu de `ff788c05` (profil release sans optimisation).
@@ -219,10 +220,15 @@ compte dédié confirme les limites de 4 CPU, 1 392 850 304 octets et 4 096 tâc
 Après redémarrage de la VM, l’unité reste désactivée et inactive. La réouverture
 manuelle retrouve la clé et la politique puis rend de nouveau 69.
 
+La première sonde ne détaillait pas ses essais Bubblewrap. Un second passage
+avec le même paquet et les six phases de `guest.sh` a réussi **115 contrôles
+en 195 secondes** avec `VM_RAM_MB=1536`. Il couvre les refus entre comptes,
+Bubblewrap dans les unités témoins, le redémarrage, la coupure de la VM et
+la réinstallation. Les limites du témoin ARM64 s’appliquent aussi sur x86-64.
+
 **Reste à vérifier**
 
-- Rejouer les contrôles ARM64 sur x86-64, notamment Bubblewrap dont les journaux
-  de la sonde ne détaillent pas les contrôles, puis avec un serveur qui reste actif.
+- Rejouer les deux recettes avec un serveur qui reste actif et ses propres outils.
 - Le service n’envoie pas encore `READY=1`. L’unité, de type `notify`, l’exige.
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement et les mentions de licence des dépendances Rust du binaire.
