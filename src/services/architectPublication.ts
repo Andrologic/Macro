@@ -1,3 +1,4 @@
+import { hasCapability, publicationRequest } from "./architectPublicationTransfer";
 import { serverAccess, type ServerAccessPort } from "./macroPilot/serverAccess";
 import type { MacroServerContract, Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
 import type { VersionKey } from "./ipc/architectLibrary";
@@ -77,13 +78,9 @@ export class ArchitectPublication {
 
   available(capability = "macro-server-publication-1") {
     const t = this.transport;
-    const c = t.capabilities;
     if (!t.permissions.includes("deployments.activate")
       || (capability === "macro-server-publication-1" && !t.permissions.includes("deployments.publish"))) return false;
-    return t.contract.validateMessage(c).valid && c.type === "response" && c.operation === "capabilities.read"
-      && c.account_id === t.account_id && c.instance_id === t.instance_id
-      && Date.parse(c.result.observed_at) <= t.now() && t.now() < Date.parse(c.result.expires_at)
-      && c.result.capabilities.includes(capability);
+    return hasCapability(t, capability);
   }
 
   connections() {
@@ -99,9 +96,7 @@ export class ArchitectPublication {
   }
 
   private request(operation: string, body: Wire) {
-    const t = this.transport;
-    return { contract: "macro-server-1", type: "request", account_id: t.account_id, instance_id: t.instance_id,
-      request_id: t.id(), rights_generation: t.rights_generation, operation, body };
+    return publicationRequest(this.transport, operation, body);
   }
 
   private async send(request: Wire) {
