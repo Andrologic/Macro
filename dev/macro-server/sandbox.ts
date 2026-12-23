@@ -46,6 +46,7 @@ exec real-systemd-creds "$command" "$@" 2>/dev/null
 `,
   systemctl: `#!/bin/bash
 echo "systemctl $*" >>/run/test/calls
+if [ -d /run/test/live ]; then . /run/test/live.sh; fi
 space=$(cat /run/test/start-status)
 case "$*" in
   "start macro-server-host.service") exit "$(cat /run/test/host-status 2>/dev/null || echo 0)" ;;
@@ -66,9 +67,46 @@ case $1 in
     done ;;
 esac
 `,
+  // Only used without its options: no other UID exists here.
+  setpriv: `#!/bin/bash
+echo "setpriv \${*//$'\\n'/ }" >>/run/test/calls
+while [ "$1" != -- ]; do shift; done
+exec "\${@:2}"
+`,
   'aa-enabled': '#!/bin/sh\nexit 0\n',
-  apparmor_parser: '#!/bin/sh\necho "apparmor_parser $*" >>/run/test/calls\n',
+  apparmor_parser: '#!/bin/sh\necho "apparmor_parser $*" >>/run/test/calls\n[ ! -e /run/test/fail-apparmor ]\n',
 };
+
+// A systemd and a host that remember what runs, once `Sandbox.live` was called. Each
+// file of `live` is an active unit. As the real one, the host starts every space of
+// `hosted` and writes its policy again.
+const live = `
+cd /run/test/live
+policies=/var/lib/macro-server/policy
+event() { if [ "$(cat /run/test/kill-at 2>/dev/null)" = "$*" ]; then rm /run/test/kill-at; kill -KILL $PPID; exit 1; fi; }
+# The parent is a script of the package, and its own parent is dpkg.
+if [ "$(cat /run/test/kill-dpkg-at 2>/dev/null)" = "$1" ] && grep -q /var/lib/dpkg "/proc/$PPID/cmdline"; then
+  rm /run/test/kill-dpkg-at; kill -KILL "$(awk '/^PPid/ { print $2 }' "/proc/$PPID/status")"; exit 1
+fi
+case $1 in
+  list-units) for unit in *; do [ ! -e "$unit" ] || echo "$unit loaded $(cat "$unit") x"; done ;;
+  is-active) [ -e "$3" ]; exit ;;
+  stop) [ "$2" != macro-server-host.socket ] || [ ! -e /run/test/on-host-stop ] || bash /run/test/on-host-stop
+    rm -f "\${@:2}"; event "$*" ;;
+  start) [ "$2" = macro-server-host.service ] || exit 99
+    event "$*"
+    [ ! -e /run/test/host-status ] || exit "$(cat /run/test/host-status)"
+    echo active >macro-server-host.socket; echo active >macro-server-host.service
+    for path in /run/test/hosted/*; do
+      id=\${path##*/}
+      cp "$path" "$policies/$id.json"; rm -f "$policies/.closed-$id"
+      [ -e "/run/test/broken-$id" ] || echo active >"macro-server@$id.service"
+    done ;;
+  daemon-reload | reset-failed) ;;
+  *) exit 99 ;;
+esac
+exit 0
+`;
 
 /** Whether this machine can run the tests at all. */
 export function sandboxProblem(): string | null {
@@ -129,6 +167,16 @@ export class Sandbox {
   /** Exit status of the simulated service. */
   startStatus(status: number) {
     this.write('run/test/start-status', `${status}\n`);
+  }
+
+  /** Run the host and these spaces, given with their policies. */
+  live(spaces: Record<string, string>) {
+    for (const name of ['live', 'hosted']) mkdirSync(join(this.path, 'run/test', name), { recursive: true });
+    this.write('run/test/live.sh', live);
+    for (const [id, policy] of Object.entries(spaces)) this.write(`run/test/hosted/${id}`, policy);
+    for (const unit of ['macro-server-host.socket', 'macro-server-host.service', ...Object.keys(spaces).map((id) => `macro-server@${id}.service`)]) {
+      this.write(`run/test/live/${unit}`, 'active\n');
+    }
   }
 
   write(path: string, content: string | Uint8Array, mode = 0o644) {

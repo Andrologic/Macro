@@ -25,8 +25,9 @@ sudo sh install.sh --package "macro-server_${version}_${arch}.deb" \
 2. Vérifier la signature avec `gpgv`, fourni avec Ubuntu. Il faut une signature
    unique, d’une clé du trousseau indiqué, ni expirée ni révoquée. L’empreinte de la
    clé est affichée.
-3. Vérifier le nom et l’architecture du paquet. Refuser si l’hôte ou un espace fonctionne.
-   La mise à jour d’un service actif relève du lot 4.
+3. Vérifier le nom et l’architecture du paquet. Si l’hôte fonctionne, suivre la
+   [mise à jour d’un service actif](#mettre-à-jour-un-service-actif) à la place des
+   étapes 4 et 5.
 4. Installer avec `apt-get`, qui ajoute les dépendances et refuse une version antérieure.
 5. Préparer l’espace, puis démarrer le service de l’hôte, qui importe l’espace et
    démarre son unité. Activer les unités au démarrage de la machine **seulement si
@@ -39,12 +40,48 @@ fournir la clé officielle avec la commande d’installation.
 
 | Code | Sens |
 | --- | --- |
-| `0` | L’hôte et l’espace fonctionnent et démarreront avec la machine. |
+| `0` | Installation : l’hôte et l’espace fonctionnent et démarreront avec la machine. Mise à jour : l’hôte fonctionne, avec les espaces actifs auparavant. |
 | `1` | Refus ou échec, expliqué sur la sortie d’erreur. |
 | `64` | Options incorrectes. |
 | `69` | L’espace est prêt, mais cette version du serveur ne peut pas le servir. |
 
 `apt-get` peut aussi renvoyer son propre code, par exemple `100`.
+
+### Mettre à jour un service actif
+
+La commande est la même. L’hôte et ses espaces s’arrêtent pendant le remplacement du
+paquet. **Un travail en cours fait refuser la mise à jour**, car le serveur
+interrompt une exécution quand il s’arrête et ne la reprend jamais.
+
+1. **Contrôler sans rien arrêter.** Refuser si une unité démarre ou s’arrête, si un
+   espace fonctionne sans l’hôte ou que celui-ci ne le relancerait pas d’après
+   `host.db`, si `host.json` manque ou si `apt-get` refuserait le
+   paquet. Télécharger les dépendances. Refuser si un espace actif a une exécution
+   non terminée, une opération sans reçu ou une échéance réservée. Une base
+   illisible entraîne aussi un refus.
+2. **Fermer les admissions.** Noter les espaces actifs dans `host/upgrade`, arrêter
+   l’hôte, puis mettre chaque politique de côté sous le nom `.closed-<SpaceId>`,
+   comme le fait l’hôte. Sans politique, un espace n’admet aucun départ.
+3. **Contrôler de nouveau.** Un travail admis entre-temps annule la mise à jour.
+   L’hôte redémarre et les espaces n’ont pas été arrêtés.
+4. Arrêter les espaces, vérifier qu’aucune unité ne reste active, puis installer.
+5. **Démarrer l’hôte seul.** Il réécrit les politiques depuis `host.db` et démarre les
+   espaces. Un espace suspendu le reste. L’activation des unités au démarrage de la
+   machine n’est pas modifiée par l’installateur.
+
+La base est lue avec le compte de l’espace et sans aucune capacité, par `python3`.
+S’il manque, un espace actif ne peut pas être mis à jour.
+
+| Interruption ou échec | Résultat |
+| --- | --- |
+| `apt-get` échoue, paquet encore complet | La version installée redémarre avec les mêmes espaces. |
+| Paquet installé en partie | Tout reste arrêté. Corriger l’erreur, puis relancer l’installation. |
+| Installateur tué | Relancer l’installation. Elle retrouve les espaces dans `host/upgrade`. |
+| Coupure de la machine | L’hôte activé redémarre avec la version présente. Relancer l’installation. |
+| Un espace ne redémarre pas | Code `1`. L’hôte et les autres espaces continuent. |
+
+Le paquet refuse d’être remplacé par `apt` ou `dpkg` seuls tant qu’une unité
+fonctionne. Il n’y a pas de retour à une version antérieure.
 
 ### Configuration de l’hôte
 
@@ -183,7 +220,7 @@ gpg --export <empreinte> > macro-server.gpg
 ## Tests
 
 ```sh
-MACRO_SERVER_REQUIRE_SANDBOX=1 bun test ./dev/macro-server/package.test.ts
+TMPDIR=/dev/shm MACRO_SERVER_REQUIRE_SANDBOX=1 bun test --timeout=30000 ./dev/macro-server/package.test.ts
 ```
 
 Exécuter `bun install` d’abord. Les tests demandent Ubuntu 24.04 et Bubblewrap. Sans eux, ils sont ignorés, sauf avec
@@ -234,7 +271,7 @@ virtuelle : Ubuntu 24.04.5, noyau 6.8.0-155, systemd 255.4.
 
 | Sujet | Avec le vrai serveur | Avec le témoin |
 | --- | --- | --- |
-| Installation | Paquet modifié et autre clé refusés sans rien installer. Code 69, unité désactivée, même identifiant et même clé à la répétition. | `start` rend 0 et active l’unité. Une installation est refusée tant qu’un espace fonctionne. |
+| Installation | Paquet modifié et autre clé refusés sans rien installer. Code 69, unité désactivée, même identifiant et même clé à la répétition. | `start` rend 0 et active l’unité. Une installation était alors refusée tant qu’un espace fonctionnait. |
 | systemd | La clé fournie par `LoadCredentialEncrypted` ouvre la base et le coffre. Codes 69 et 73 sans redémarrage automatique. | Limites de mémoire, tâches et CPU appliquées, cgroup délégué au compte. Relance après `SIGKILL`. Code 74 relancé, puis abandonné après 5 démarrages en 300 secondes. |
 | Propriétaires | UID 70000 et 70001. Aucun ne lit la racine, la base ou la politique de l’autre, ni `host/`, ni une clé, même la sienne. Ouvrir l’espace de l’autre rend 78. | Même refus depuis l’unité. `/etc` et `/var/lib/macro-server` en lecture seule, aucune capacité. |
 | Verrou | Code 73 si un autre processus du compte le tient, sans effet sur l’autre espace. Libéré par `SIGKILL`. | Code 73 pour un vrai serveur lancé en parallèle. |
@@ -279,6 +316,36 @@ de ses symboles. L’hôte est le vrai programme. L’espace qui reste actif est
   scellent une clé et prouvent le filtrage réseau. Un script remplace ici l’hôte :
   aucun invité n’a été créé par le vrai programme.
 
+### Recette de la mise à jour en activité
+
+**Résultat du 23 décembre 2026 : 181 contrôles réussis, aucun échec, en 260 secondes**,
+dans la même VM ARM64. Le paquet vient de `b10c9cc3` avec les scripts de cette mise à
+jour, et un binaire compilé en mode debug puis allégé de ses symboles. La nouvelle version
+contient le même programme sous un numéro supérieur. L’hôte est le vrai programme. Le
+propriétaire actif et l’invité suspendu sont des témoins, et l’invité est inscrit à la main
+dans `host.db`.
+
+- `dpkg` seul, une version antérieure, un travail en cours et un espace inconnu de
+  l’hôte sont refusés. Les processus, les politiques et `host.db` restent identiques.
+- Un travail ajouté après l’arrêt de l’hôte annule la mise à jour sans arrêter les espaces.
+- Une mise à jour réussie garde identités, clés, politiques, suspension et association.
+  Chaque espace démarre une seule fois.
+- Installateur tué avant `apt-get`, puis coupure de la VM : l’hôte relance les deux espaces,
+  l’invité reste suspendu et la mise à jour suivante aboutit.
+
+Les tests sous Bubblewrap ajoutent un arrêt forcé de l’installateur à quatre étapes, un arrêt
+forcé de `dpkg` et les échecs d’`apt-get`, de l’hôte ou d’un espace.
+
+**Ce que cette recette ne prouve pas**
+
+- Le vrai espace rend 69 et n’est donc jamais actif. Les travaux en cours sont des lignes
+  ajoutées à sa base, sans moteur ni planificateur.
+- Aucune migration de `macro.db` ou `host.db` entre deux versions n’est essayée. Un échec
+  après une migration ne permettrait pas de revenir à l’ancien programme.
+- Une échéance qui tombe pendant l’arrêt n’est pas rattrapée, selon la règle du
+  planificateur. L’installateur ne prévient pas si elle est proche.
+- La VM n’est pas coupée pendant l’écriture des fichiers par `dpkg`.
+
 ### Recette x86-64
 
 Une autre VM KVM Ubuntu 24.04.5, noyau 6.8.0-155 et systemd 255, a reçu le
@@ -302,7 +369,7 @@ la réinstallation. Les limites du témoin ARM64 s’appliquent aussi sur x86-64
 **Reste à vérifier**
 
 - Rejouer les deux recettes avec un espace qui reste actif et ses propres outils.
-- Rejouer la recette de l’hôte sur x86-64.
+- Rejouer les recettes de l’hôte et de la mise à jour sur x86-64.
 - L’espace n’envoie pas encore `READY=1`. L’unité, de type `notify`, l’exige.
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement et les mentions de licence des dépendances Rust du binaire.

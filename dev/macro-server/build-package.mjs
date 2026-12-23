@@ -130,7 +130,7 @@ export function buildPackage({ binary, output, version, epoch }) {
     }
     install(join(sources, 'apparmor'), 'etc/apparmor.d/macro-server');
     install(join(repository, 'LICENSE'), 'usr/share/doc/macro-server/copyright');
-    for (const script of ['postinst', 'prerm', 'postrm']) install(join(sources, script), `DEBIAN/${script}`, 0o755);
+    for (const script of ['preinst', 'postinst', 'prerm', 'postrm']) install(join(sources, script), `DEBIAN/${script}`, 0o755);
     write('/etc/apparmor.d/macro-server\n', 'DEBIAN/conffiles');
     const installedSize = Math.ceil(statSync(binary).size / 1024) + 64;
     write(controlFile({

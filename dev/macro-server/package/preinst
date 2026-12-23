@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+# install.sh checks the work in progress and stops the units first. Refuse any other
+# way to replace the program of a running service, before anything is unpacked.
+if [ -d /run/systemd/system ]; then
+    running=$(systemctl list-units --plain --no-legend \
+        --state=active,activating,reloading,deactivating \
+        'macro-server@*.service' macro-server-host.service macro-server-host.socket)
+    if [ -n "$running" ]; then
+        echo "macro-server: the host service or a space is running. Update it with install.sh." >&2
+        exit 1
+    fi
+fi

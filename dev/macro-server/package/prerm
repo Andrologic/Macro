@@ -15,4 +15,6 @@ if [ "$1" = remove ]; then
             systemctl disable "${link##*/}"
         fi
     done
+    # The units are stopped on purpose: no update is left to finish.
+    rm -f /var/lib/macro-server/host/upgrade
 fi

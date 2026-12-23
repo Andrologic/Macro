@@ -27,7 +27,13 @@ for name in trusted other; do
     gpg --batch --quiet --output "$work/input/$name.gpg" --export "=$name"
 done
 cp -- "$package" "$work/input/server.deb"
-gpg --batch --quiet --local-user '=trusted' --output "$work/input/server.sig" --detach-sign "$work/input/server.deb"
+# The same content under a later version, for the updates.
+dpkg-deb --raw-extract "$package" "$work/newer"
+sed -i 's/^Version: .*/&+q4/' "$work/newer/DEBIAN/control"
+dpkg-deb --root-owner-group -Zgzip --build "$work/newer" "$work/input/newer.deb" >/dev/null
+for name in server newer; do
+    gpg --batch --quiet --local-user '=trusted' --output "$work/input/$name.sig" --detach-sign "$work/input/$name.deb"
+done
 cp -- "$sources/../install.sh" "$sources/guest.sh" "$sources/witness.py" "$sources/ask.py" "$work/input/"
 
 ssh-keygen -q -t ed25519 -N '' -f "$work/ssh"
@@ -91,7 +97,7 @@ phase() { echo "== $1 (${SECONDS} s)"; guest sudo bash /opt/q4/guest.sh "$1" || 
 boot 1
 wait_boot none
 scp -q "${options[@]}" -P "$port" "$work"/input/* ubuntu@127.0.0.1:/tmp/
-guest 'sudo mkdir /opt/q4 && cd /tmp && sudo install -m 755 -t /opt/q4 install.sh guest.sh witness.py ask.py server.deb server.sig trusted.gpg other.gpg'
+guest 'sudo mkdir /opt/q4 && cd /tmp && sudo install -m 755 -t /opt/q4 install.sh guest.sh witness.py ask.py server.deb server.sig newer.deb newer.sig trusted.gpg other.gpg'
 phase install
 phase isolation
 phase service
@@ -102,10 +108,16 @@ wait_boot "$before"
 phase reboot
 
 # Power cut: the machine gets no chance to stop its services.
-before=$(boot_id)
-kill -KILL "$vm"; wait "$vm" 2>/dev/null || true
-boot 2
-wait_boot "$before"
+power_cut() {
+    before=$(boot_id)
+    kill -KILL "$vm"; wait "$vm" 2>/dev/null || true
+    boot "$1"
+    wait_boot "$before"
+}
+power_cut 2
 phase power-cut
+phase update
+power_cut 3
+phase update-cut
 phase removal
 [ "$failed" = 0 ] && echo "All phases passed (${SECONDS} s)." || { echo "Some checks failed." >&2; exit 1; }

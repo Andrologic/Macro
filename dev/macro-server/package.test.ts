@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -56,6 +57,7 @@ function signingKey(name: string, time: string[] = []) {
     fingerprint,
     sign(path: string) {
       const signature = `${path}.${fingerprint}.sig`;
+      rmSync(signature, { force: true });
       gpg(...time, '--local-user', fingerprint, '--output', signature, '--detach-sign', path);
       return signature;
     },
@@ -264,8 +266,10 @@ supported('installation', () => {
 
     const id = spaceId(sandbox);
     const unit = `macro-server@${id}.service`;
+    // Once by install.sh, once by the package itself.
+    const list = 'systemctl list-units --plain --no-legend --state=active,activating,reloading,deactivating macro-server@*.service macro-server-host.service macro-server-host.socket';
     expect(sandbox.calls('systemctl')).toEqual([
-      "systemctl list-units --plain --no-legend --state=active,activating,reloading,deactivating macro-server@*.service macro-server-host.service macro-server-host.socket",
+      list, list,
       'systemctl daemon-reload', 'systemctl is-active --quiet macro-server-host.service', 'systemctl start macro-server-host.service',
       `systemctl is-active --quiet ${unit}`, `systemctl show --property=ExecMainStatus --value ${unit}`,
       `systemctl stop ${hostUnits}`, `systemctl disable ${hostUnits}`, `systemctl stop ${unit}`, `systemctl disable ${unit}`,
@@ -382,13 +386,14 @@ supported('installation', () => {
     expect(readdirSync(join(sandbox.path, 'var/lib/macro-server/spaces'))).toEqual([id]);
   });
 
-  test('an older version or an update of a running space is refused', () => {
+  test('an older version or an update of a space without its host is refused', () => {
     const sandbox = newSandbox();
     install(sandbox, build());
     const status = sandbox.read('var/lib/dpkg/status');
     expect(install(sandbox, build({ version: '1.2.2' })).status).not.toBe(0);
-    sandbox.write('run/test/running', 'macro-server@x.service loaded active running x\n');
-    expect(install(sandbox, build({ version: '1.2.4' })).output).toContain('a space is running');
+    // A space without its host: what should run again is unknown.
+    sandbox.write('run/test/running', `macro-server@${spaceId(sandbox)}.service loaded active running x\n`);
+    expect(install(sandbox, build({ version: '1.2.4' })).output).toContain('only a part of the host service');
     expect(sandbox.read('var/lib/dpkg/status')).toBe(status);
   });
 
@@ -411,6 +416,239 @@ supported('installation', () => {
     expect(sandbox.exists('etc/apparmor.d/macro-server')).toBe(false);
     expect(sandbox.exists(`var/lib/macro-server/keys/${id}.cred`)).toBe(true);
     expect(sandbox.exists(`var/lib/macro-server/spaces/${id}/data`)).toBe(true);
+  });
+});
+
+supported('update of a running service', () => {
+  const guest = 'k3v7q2mzt5xw4hbn6rjc2ydfap';
+  const stopHost = `stop ${hostUnits}`;
+  const startHost = 'start macro-server-host.service';
+  const migrations = ['056_server_space', '058_server_schedules'].map((name) => readFileSync(join(import.meta.dir, `../../src-tauri/src/db/migrations/${name}.sql`), 'utf8'));
+  const hostSchema = readFileSync(join(import.meta.dir, '../../docs/macro-server/spaces.md'), 'utf8').match(/```sql host\n([^]+?)```/)![1];
+  const digest = '0'.repeat(64);
+  const work = {
+    run: "INSERT INTO server_runs VALUES ('system-1', 'deployment-1', 1, NULL, 1, NULL)",
+    operation: `INSERT INTO server_operations VALUES ('operation-1', 'actor-1', 'launch', 'target-1', '${digest}', 'accepted', NULL, 1)`,
+    departure: "INSERT INTO server_departures VALUES ('schedule-1', 1, 1, 'deployment-1', 1, 'account-1', 'instance-1', 'space-1', 'reserved', NULL, NULL)",
+  };
+
+  /** An associated owner and a suspended guest, both running and idle. */
+  function running() {
+    const sandbox = newSandbox();
+    install(sandbox, build());
+    const owner = spaceId(sandbox);
+    const state = join(sandbox.path, 'var/lib/macro-server');
+    renameSync(join(state, 'host/owner-space'), join(state, 'host/owner-imported'));
+    const policy = (id: string, kind: string, reason: string | null) => `${JSON.stringify({
+      v: 1, spaceId: id, revision: 7, kind, account: { relayOrigin: 'https://relay.example', accountId: `account-${kind}` },
+      admission: reason ? 'closed' : 'open', reason,
+    })}\n`;
+    const policies = { [owner]: policy(owner, 'owner', null), [guest]: policy(guest, 'guest', 'suspended') };
+    mkdirSync(join(state, 'spaces', guest, 'data'), { recursive: true });
+    for (const [id, content] of Object.entries(policies)) {
+      writeFileSync(join(state, 'policy', `${id}.json`), content);
+      const db = new Database(join(state, 'spaces', id, 'data/macro.db'));
+      db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;');
+      for (const migration of migrations) db.exec(migration);
+      db.exec(`INSERT INTO server_space (singleton, space_id) VALUES (1, '${id}')`);
+      db.close();
+    }
+    const host = new Database(join(state, 'host/host.db'));
+    host.exec(hostSchema);
+    [owner, guest].forEach((id, index) => {
+      const kind = index ? 'guest' : 'owner';
+      host.exec(`INSERT INTO host_spaces (space_id, kind, uid, relay_origin, account_id, instance_id, created_at_ms)
+        VALUES ('${id}', '${kind}', ${70000 + index}, 'https://relay.example', 'account-${kind}', 'instance-${kind}', 1)`);
+      for (const step of ['associating', 'active', ...(index ? ['suspended'] : [])]) host.exec(`UPDATE host_spaces SET state = '${step}' WHERE space_id = '${id}'`);
+    });
+    host.close();
+    sandbox.live(policies);
+    sandbox.write('run/test/calls', '');
+    const execute = (id: string, sql: string) => {
+      const db = new Database(join(state, 'spaces', id, 'data/macro.db'));
+      db.exec(`PRAGMA foreign_keys = OFF; ${sql}`);
+      db.close();
+    };
+    return {
+      sandbox, owner, execute, policies,
+      version: () => sandbox.read('var/lib/dpkg/status').match(/Package: macro-server\n[^]*?\nVersion: (.+)/)![1],
+      units: () => readdirSync(join(sandbox.path, 'run/test/live')).sort(),
+      actions: () => sandbox.calls('systemctl').map((call) => call.replace('systemctl ', '')).filter((call) => /^(start|stop|enable|disable) /.test(call)),
+      onDisk: () => Object.fromEntries(readdirSync(join(state, 'policy')).map((name) => [name.replace('.json', ''), readFileSync(join(state, 'policy', name), 'utf8')])),
+      hostFiles: () => readdirSync(join(state, 'host')).sort(),
+    };
+  }
+  type Running = ReturnType<typeof running>;
+  const allUnits = ({ owner }: Running) => ['macro-server-host.service', 'macro-server-host.socket', ...[owner, guest].map((id) => `macro-server@${id}.service`)].sort();
+
+  function expectUntouched(service: Running) {
+    expect(service.version()).toBe('1.2.3');
+    expect(service.actions()).toEqual([]);
+    expect(service.units()).toEqual(allUnits(service));
+    expect(service.onDisk()).toEqual(service.policies);
+    expect(service.hostFiles()).toEqual(['host.db', 'owner-imported']);
+  }
+
+  function expectRunning(service: Running, version: string) {
+    expect(service.version()).toBe(version);
+    expect(service.units()).toEqual(allUnits(service));
+    expect(service.onDisk()).toEqual(service.policies);
+    expect(service.hostFiles()).toEqual(['host.db', 'owner-imported']);
+    // Two starts of a space can only come from two owners of its start.
+    expect(service.actions().filter((action) => action.startsWith('start macro-server@'))).toEqual([]);
+    expect(service.actions().filter((action) => /^(enable|disable) /.test(action))).toEqual([]);
+  }
+
+  test('idle spaces stop after their host, and only the host starts them again', () => {
+    const service = running();
+    const result = install(service.sandbox, build({ version: '1.2.4' }));
+    expect(result).toMatchObject({ status: 0, output: expect.stringContaining('was updated') });
+    expectRunning(service, '1.2.4');
+    expect(service.actions()[0]).toBe(stopHost);
+    expect(service.actions().slice(1, 3).sort()).toEqual([service.owner, guest].map((id) => `stop macro-server@${id}.service`).sort());
+    expect(service.actions().slice(3)).toEqual([startHost]);
+    // Never opened by root.
+    const reads = service.sandbox.calls('setpriv');
+    expect(reads).toHaveLength(4);
+    for (const read of reads) expect(read).toMatch(/--reuid ms-([a-z2-7]{26}) --regid ms-\1 --clear-groups --no-new-privs .*\/spaces\/\1\/data\/macro\.db$/);
+  });
+
+  test('work in progress, or that cannot be checked, is refused before any change', () => {
+    for (const [sql, message] of [
+      ...Object.values(work).map((sql) => [sql, 'has work in progress']),
+      ['DROP TABLE server_departures', 'cannot be checked'],
+      ['DELETE FROM server_space', 'cannot be checked'],
+    ]) {
+      const service = running();
+      service.execute(guest, sql);
+      const result = install(service.sandbox, build({ version: '1.2.4' }));
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(message);
+      expect(result.output).toContain('Nothing was installed');
+      expectUntouched(service);
+    }
+  });
+
+  test('a running space that the host would not start again is refused before any change', () => {
+    for (const sql of [`UPDATE host_spaces SET state = 'retiring' WHERE space_id = '${guest}'`, 'DROP TABLE host_spaces']) {
+      const service = running();
+      const db = new Database(join(service.sandbox.path, 'var/lib/macro-server/host/host.db'));
+      db.exec(sql);
+      db.close();
+      const result = install(service.sandbox, build({ version: '1.2.4' }));
+      expect(result.status).toBe(1);
+      expect(result.output).toMatch(/would not start it again|cannot be read/);
+      expectUntouched(service);
+    }
+  });
+
+  test('an older version, a missing configuration or a changing unit is refused before any change', () => {
+    const older = running();
+    expect(install(older.sandbox, build({ version: '1.2.2' })).status).not.toBe(0);
+    expectUntouched(older);
+    const unconfigured = running();
+    rmSync(join(unconfigured.sandbox.path, 'etc/macro-server/host.json'));
+    expect(install(unconfigured.sandbox, build({ version: '1.2.4' })).output).toContain('host.json is missing');
+    expectUntouched(unconfigured);
+    const changing = running();
+    changing.sandbox.write(`run/test/live/macro-server@${guest}.service`, 'activating\n');
+    expect(install(changing.sandbox, build({ version: '1.2.4' })).output).toContain('Try again later');
+    expectUntouched(changing);
+  });
+
+  test('work that starts during the update stops it, and the spaces never stop', () => {
+    const service = running();
+    const { sandbox, owner } = service;
+    sandbox.write('run/test/on-host-stop', `python3 -I - <<'END'
+import sqlite3
+db = sqlite3.connect("/var/lib/macro-server/spaces/${owner}/data/macro.db")
+db.execute("""${work.run}""")
+db.commit()
+END
+`);
+    const result = install(sandbox, build({ version: '1.2.4' }));
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('has work in progress');
+    expect(result.output).toContain('is running again with the same spaces');
+    expect(service.actions()).toEqual([stopHost, startHost]);
+    expectRunning(service, '1.2.3');
+  });
+
+  test('an update cut at any step is finished by the next one', () => {
+    for (const step of [stopHost, 'stop macro-server@OWNER.service', `stop macro-server@${guest}.service`, startHost]) {
+      const service = running();
+      service.sandbox.write('run/test/kill-at', step.replace('OWNER', service.owner));
+      const deb = build({ version: '1.2.4' });
+      expect(install(service.sandbox, deb).status).not.toBe(0);
+      expect(service.hostFiles()).toEqual(['host.db', 'owner-imported', 'upgrade']);
+      expect(service.units()).not.toContain('macro-server-host.service');
+      const result = install(service.sandbox, deb);
+      expect(result).toMatchObject({ status: 0, output: expect.stringContaining('Finishing the interrupted update') });
+      expectRunning(service, '1.2.4');
+    }
+  });
+
+  test('when apt fails, the installed version runs again, unless it is incomplete', () => {
+    const refused = running();
+    refused.sandbox.write('etc/apt/apt.conf.d/fail', 'DPkg::Pre-Invoke {"exit 1";};\n');
+    const result = install(refused.sandbox, build({ version: '1.2.4' }));
+    expect(result.status).toBe(100);
+    expect(result.output).toContain('is running again with the same spaces');
+    expectRunning(refused, '1.2.3');
+
+    const partial = running();
+    partial.sandbox.write('run/test/fail-apparmor', '');
+    const deb = build({ version: '1.2.4' });
+    const failure = install(partial.sandbox, deb);
+    expect(failure.status).toBe(100);
+    expect(failure.output).toContain('only partly installed');
+    expect(partial.units()).toEqual([]);
+    rmSync(join(partial.sandbox.path, 'run/test/fail-apparmor'));
+    expect(install(partial.sandbox, deb)).toMatchObject({ status: 0 });
+    expectRunning(partial, '1.2.4');
+  });
+
+  test('an update during which dpkg itself is killed is finished by the next one', () => {
+    // Just before the new files are unpacked, then while the package is configured.
+    for (const step of ['list-units', 'daemon-reload']) {
+      const service = running();
+      service.sandbox.write('run/test/kill-dpkg-at', step);
+      const deb = build({ version: '1.2.4' });
+      const failure = install(service.sandbox, deb);
+      expect(failure.status).toBe(100);
+      expect(failure.output).toContain('only partly installed');
+      expect(service.units()).toEqual([]);
+      expect(install(service.sandbox, deb)).toMatchObject({ status: 0 });
+      expectRunning(service, '1.2.4');
+    }
+  });
+
+  test('a host or a space that does not start is reported, and the host is never disabled', () => {
+    const space = running();
+    space.sandbox.write(`run/test/broken-${guest}`, '');
+    const result = install(space.sandbox, build({ version: '1.2.4' }));
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`did not start: macro-server@${guest}.service`);
+    expect(space.units()).toEqual(allUnits(space).filter((unit) => !unit.includes(guest)));
+    expect(space.actions().filter((action) => /^disable/.test(action))).toEqual([]);
+
+    const host = running();
+    host.sandbox.write('run/test/host-status', '1\n');
+    const deb = build({ version: '1.2.4' });
+    expect(install(host.sandbox, deb).output).toContain('macro-server-host.service did not start');
+    rmSync(join(host.sandbox.path, 'run/test/host-status'));
+    expect(install(host.sandbox, deb).status).toBe(0);
+    expectRunning(host, '1.2.4');
+  });
+
+  test('apt or dpkg alone cannot replace the program of a running service', () => {
+    const service = running();
+    const { sandbox } = service;
+    copyFileSync(build({ version: '1.2.4' }), join(sandbox.path, 'input/new.deb'));
+    const result = sandbox.run(['dpkg', '--install', '/input/new.deb']);
+    expect(result.status).not.toBe(0);
+    expect(result.output).toContain('Update it with install.sh');
+    expectUntouched(service);
   });
 });
 

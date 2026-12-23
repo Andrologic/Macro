@@ -19,6 +19,22 @@ access() { if as "$@" >/dev/null 2>&1; then echo allowed; else echo denied; fi; 
 serve() { as "$1" "$server" space --space-id "$2" --root "$state/spaces/$2"; }
 witness() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$state/spaces/$1/logs/witness.json" "$2" 2>/dev/null; }
 install_package() { sh install.sh --package "${1:-server.deb}" --signature server.sig --keyring "${2:-trusted.gpg}"; }
+update() { sh "${1:-install.sh}" --package "${2:-newer}.deb" --signature "${2:-newer}.sig" --keyring trusted.gpg; }
+version() { dpkg-query --show --showformat='${Version} ${db:Status-Status}' macro-server; }
+# sql DATABASE STATEMENT...: print the rows of the last one.
+cat >sql.py <<'PYTHON'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+for statement in sys.argv[2:]:
+    rows = db.execute(statement).fetchall()
+db.commit()
+print(rows)
+PYTHON
+# What an update must keep, then what tells one process from another.
+kept() { { sha256sum $state/keys/* $state/policy/*; ls -A $state/host $state/policy; python3 -I sql.py $state/host/host.db 'SELECT * FROM host_spaces ORDER BY uid'; } | sha256sum | cut -c1-16; }
+processes() { echo "$(host_prop MainPID) $(prop "$a" MainPID) $(prop "$b" MainPID)"; }
+starts() { journalctl -u "macro-server@$1.service" -o cat | grep -c '^Started '; }
+policy() { python3 -c 'import json,sys; p = json.load(open(sys.argv[1])); print(p["kind"], p["admission"], p["reason"])' "$state/policy/$1.json"; }
 fingerprint() { sha256sum "$state/keys/$1.cred" "$state/policy/$1.json" "$state/host/owner-imported" | sha256sum | cut -c1-16; }
 host_prop() { systemctl show --property="$1" --value macro-server-host.service; }
 units() { echo "$(systemctl is-active macro-server-host.socket macro-server-host.service | paste -sd' ') $(systemctl is-enabled macro-server-host.socket macro-server-host.service 2>/dev/null | paste -sd' ')"; }
@@ -138,7 +154,9 @@ service)
     is "delegated cgroup owner" "$(id -u "ms-$a")" "$(stat -c %u "$group/host")"
     is "environment of the other process" denied "$(access "$b" cat "/proc/$(prop "$a" MainPID)/environ")"
     is "real server while the witness runs" 73 "$(code serve "$a" "$a")"
-    is "installation over a running space" 1 "$(code install_package)"; sed 's/^/     | /' last.log | tail -n 1
+    # Its own host does not know the second space, created by hand.
+    is "update beside a space unknown to the host" 1 "$(code install_package)"; sed 's/^/     | /' last.log | tail -n 1
+    is "nothing stopped" "active active" "$(systemctl is-active "macro-server@$a" "macro-server@$b" | paste -sd' ')"
 
     echo "-- local commands to the host"
     owner=$(id -u "ms-$a") other=$(id -u "ms-$b")
@@ -212,6 +230,69 @@ power-cut)
     is "host without a working space" "$a active instance-q4" "$(ask "$(id -u "ms-$a")" space.self)"
     is "same identifier, key and policy" "$(cat fingerprint)" "$(fingerprint "$a")"
     real_start "$b" 69
+    ;;
+update)
+    is "update beside spaces that cannot run" 0 "$(code update)"; sed 's/^/     | /' last.log | tail -n 1
+    is "version" "$(dpkg-deb --field newer.deb Version) installed" "$(version)"
+    is "host units" "active active enabled enabled" "$(units)"
+
+    echo "-- a working owner and a suspended guest, entered by hand in host.db"
+    stop_host; use_witness
+    python3 -I sql.py $state/host/host.db "INSERT INTO host_spaces (space_id, kind, uid, relay_origin, account_id, instance_id, created_at_ms)
+        VALUES ('$b', 'guest', $(id -u "ms-$b"), 'https://relay.example', 'account-guest', 'instance-guest', 1)" \
+        "UPDATE host_spaces SET state = 'associating' WHERE space_id = '$b'" "UPDATE host_spaces SET state = 'active' WHERE space_id = '$b'" \
+        "UPDATE host_spaces SET state = 'suspended' WHERE space_id = '$b'" >/dev/null
+    systemctl reset-failed 'macro-server*'; systemctl start macro-server-host.service
+    is "spaces" "active active" "$(systemctl is-active "macro-server@$a" "macro-server@$b" | paste -sd' ')"
+    is "policies" "owner open None, guest closed suspended" "$(policy "$a"), $(policy "$b")"
+    before=$(kept) pids=$(processes)
+    unchanged() { is "nothing changed" "$before $pids" "$(kept) $(processes)"; }
+
+    is "dpkg alone" 1 "$(code dpkg --install newer.deb)"; grep '^macro-server:' last.log | sed 's/^/     | /'
+    unchanged
+    is "older version" 100 "$(code update install.sh server)"; unchanged
+    database=$state/spaces/$a/data/macro.db
+    work="INSERT INTO server_runs VALUES ('system-q4', 'deployment-q4', 1, NULL, 1, NULL)"
+    as "$a" python3 -I sql.py "$database" "$work" >/dev/null
+    is "work in progress" 1 "$(code update)"; sed 's/^/     | /' last.log | tail -n 1
+    unchanged
+    is "database files owned by the space" "" "$(find $state/spaces/$a ! -user "ms-$a")"
+
+    # The work starts once the host is stopped: only the second check sees it.
+    as "$a" python3 -I sql.py "$database" "DELETE FROM server_runs" >/dev/null
+    echo "setpriv --reuid ms-$a --regid ms-$a --clear-groups python3 -I /opt/q4/sql.py '$database' \"$work\"" >late.sh
+    sed 's|^close_admission$|&; sh /opt/q4/late.sh|' install.sh >install-late.sh
+    is "work found at the last moment" 1 "$(code update install-late.sh)"; sed 's/^/     | /' last.log | tail -n 2
+    is "same spaces, never stopped" "$before ${pids#* }" "$(kept) $(prop "$a" MainPID) $(prop "$b" MainPID)"
+    is "host units" "active active enabled enabled" "$(units)"
+    as "$a" python3 -I sql.py "$database" "DELETE FROM server_runs" >/dev/null
+
+    pids=$(processes) count="$(starts "$a") $(starts "$b")"
+    is "update of idle spaces" 0 "$(code update)"; sed 's/^/     | /' last.log | tail -n 1
+    is "identities, keys, policies and host.db" "$before" "$(kept)"
+    is "new processes" 3 "$(comm -13 <(tr ' ' '\n' <<<"$pids" | sort) <(processes | tr ' ' '\n' | sort) | wc -l)"
+    for id in "$a" "$b"; do
+        is "one start" "$(($(cut -d' ' -f1 <<<"$count") + 1))" "$(starts "$id")"; count=${count#* }
+        is "one process, no restart" "1 0" "$(pgrep -c -U "ms-$id") $(prop "$id" NRestarts)"
+    done
+    is "enabled" "enabled disabled" "$(systemctl is-enabled "macro-server@$a" "macro-server@$b" | paste -sd' ')"
+    is "association" "$a active instance-q4" "$(ask "$(id -u "ms-$a")" space.self)"
+
+    echo "-- installer killed just before apt, then a power cut"
+    kept >kept
+    sed 's/^install_package$/kill -KILL $$/' install.sh >install-cut.sh
+    is "installer killed" 137 "$(code update install-cut.sh)"
+    is "everything stopped" "inactive inactive inactive inactive" "$(systemctl is-active macro-server-host.socket macro-server-host.service "macro-server@$a" "macro-server@$b" | paste -sd' ')"
+    is "admissions closed" ".closed-$a .closed-$b" "$(cd $state/policy && for id in "$a" "$b"; do ls -A | grep "$id"; done | paste -sd' ')"
+    sync
+    ;;
+update-cut)
+    is "spaces started again by the host" "active active" "$(systemctl is-active "macro-server@$a" "macro-server@$b" | paste -sd' ')"
+    is "policies" "owner open None, guest closed suspended" "$(policy "$a"), $(policy "$b")"
+    is "next update" 0 "$(code update)"; sed 's/^/     | /' last.log | tail -n 1
+    is "identities, keys, policies and host.db" "$(cat kept)" "$(kept)"
+    for id in "$a" "$b"; do is "one process" 1 "$(pgrep -c -U "ms-$id")"; done
+    use_server
     ;;
 removal)
     is "remove" 0 "$(code apt-get remove --yes macro-server)"
