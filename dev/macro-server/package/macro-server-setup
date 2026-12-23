@@ -7,6 +7,7 @@ export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 state=/var/lib/macro-server
 record=$state/host/owner-space
+imported=$state/host/owner-imported
 # Above the 16-bit and systemd ranges, below the first subordinate UID (100000).
 first_uid=70000
 last_uid=79999
@@ -135,7 +136,15 @@ prepare() {
     directory "$state/policy" 711
     directory "$state/spaces" 711
 
-    if [ ! -e "$record" ] && [ ! -L "$record" ]; then
+    if [ -e "$imported" ] || [ -L "$imported" ]; then
+        require 'regular file' "$state/host/host.db" 0:0:600
+        [ ! -e "$record" ] && [ ! -L "$record" ] || fail "conflicting owner records"
+        record=$imported
+        read_record
+        [ "$phase" = prepared ] || fail "invalid imported owner record"
+    elif [ -e "$state/host/host.db" ] && [ ! -e "$record" ]; then
+        fail "host database exists without its owner record"
+    elif [ ! -e "$record" ] && [ ! -L "$record" ]; then
         [ -z "$(ls -A -- "$state/keys" "$state/policy" "$state/spaces" | grep -v -e '^$' -e ':$')" ] ||
             fail "spaces exist, but $record is missing"
         write_record provisioning "$(head -c 17 /dev/urandom | base32 | tr A-Z a-z | cut -c1-26)"
@@ -155,12 +164,22 @@ prepare() {
         require directory "$root/$name" "$uid:$uid:700"
     done
     require 'regular file' "$key" 0:0:600
-    require 'regular file' "$policy" "0:$uid:640"
+    if [ "$record" = "$imported" ] && [ ! -e "$policy" ] && [ ! -L "$policy" ]; then
+        # The host may have put the policy aside to close admission.
+        require 'regular file' "$state/policy/.closed-$id" "0:$uid:640"
+    else
+        require 'regular file' "$policy" "0:$uid:640"
+    fi
     [ "$phase" = prepared ] || write_record prepared "$id"
     echo "The private space $id is ready."
 }
 
 start() {
+    # Never start an imported space independently of the host's admission state.
+    if [ -e "$imported" ] || [ -L "$imported" ] || [ -e "$state/host/host.db" ]; then
+        echo "macro-server-setup: the host manages this space. Host startup is not available yet." >&2
+        exit 69
+    fi
     read_record
     [ "$phase" = prepared ] || fail "the space is not prepared"
     unit=macro-server@$id.service

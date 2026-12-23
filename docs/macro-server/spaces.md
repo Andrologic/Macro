@@ -3,8 +3,10 @@
 **Livrable F2, version 1.** Ce contrat précise pour F1, C2 et C3 le
 [cahier des charges](../macro-server.md) et le
 [plan de réalisation](../macro-server-implementation-plan.md). Le verrou, la base et le coffre d’un
-espace sont [réalisés par C3](#réalisation-c3). `host.db`, la politique et l’admission
-restent à implémenter. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
+espace sont [réalisés par C3](#réalisation-c3). Le [module hôte](../../src-tauri/crates/macro-server/src/host/mod.rs) gère
+`host.db`, les invitations et les politiques avec des interfaces système et relais
+simulées dans les tests. La commande de service et le contrôle de l’admission
+au départ restent à raccorder. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
 données synthétiques. Les messages échangés avec Connect relèvent de F3.
 
 [Identités](#identités) · [Processus](#processus-et-privilèges) ·

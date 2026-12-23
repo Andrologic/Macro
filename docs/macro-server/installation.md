@@ -92,12 +92,15 @@ restent, même avec `apt purge`.
 
 ### Reprise par le service de l’hôte
 
-`macro-server host` et `host.db` n’existent pas encore. `macro-server-setup` ne
-remplace que la création de l’espace du propriétaire. Le futur service devra :
+Le [module hôte](../../src-tauri/crates/macro-server/src/host/mod.rs) importe
+l’identifiant et l’UID dans `host.db`. Après validation de la transaction, il
+renomme `host/owner-space` en `host/owner-imported`. Ce justificatif sert à
+reconnaître une réinstallation. Il ne permet pas de reconstruire une base perdue.
 
-- importer l’identifiant et l’UID, puis supprimer `host/owner-space` ;
-- empêcher la réattribution d’un UID après une purge ;
-- prendre en charge les invités, dont `IPAddressDeny`, la suspension et le retrait.
+Après cet import, `prepare` contrôle les fichiers existants. `start` rend 69
+pour éviter un démarrage indépendant de la politique de l’hôte. La commande
+`macro-server host` et les opérations sur les comptes et unités réels restent
+à raccorder. Les essais du module hôte utilisent des comptes simulés.
 
 ## Construire et signer
 

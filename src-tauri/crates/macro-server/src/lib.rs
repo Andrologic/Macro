@@ -1,5 +1,6 @@
 //! Private side of a Macro Server space: its identity, its root and what the
-//! root stores. The contract is `docs/macro-server/spaces.md`.
+//! root stores. `host` administers the spaces of a machine from outside their
+//! roots. The contract is `docs/macro-server/spaces.md`.
 pub mod connect;
 
 #[cfg(target_os = "linux")]
@@ -8,6 +9,8 @@ pub mod connections;
 mod database;
 #[cfg(target_os = "linux")]
 pub mod error;
+#[cfg(target_os = "linux")]
+pub mod host;
 #[cfg(target_os = "linux")]
 pub mod identity;
 #[cfg(target_os = "linux")]

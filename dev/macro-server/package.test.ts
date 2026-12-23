@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPackage, debianVersion, inspectBinary } from './build-package.mjs';
@@ -366,6 +366,25 @@ supported('preparation', () => {
     expect(setup(sandbox, 'prepare')).toEqual({ status: 0, output: `The private space ${id} is ready.\n` });
     expect(sandbox.read('var/lib/macro-server/host/owner-space')).toBe(`prepared ${id}\n`);
     expect(sandbox.read('etc/passwd').match(/^ms-/gm)).toHaveLength(1);
+  });
+
+  test('setup recognises the imported owner without starting it or recreating a lost database', () => {
+    const { sandbox, id } = installed();
+    const host = join(sandbox.path, 'var/lib/macro-server/host');
+    renameSync(join(host, 'owner-space'), join(host, 'owner-imported'));
+    sandbox.write('var/lib/macro-server/host/host.db', 'synthetic database', 0o600);
+    expect(setup(sandbox, 'prepare').status).toBe(0);
+    const policy = join(host, '../policy', id + '.json');
+    renameSync(policy, join(host, '../policy', '.closed-' + id));
+    expect(setup(sandbox, 'prepare').status).toBe(0);
+    expect(readdirSync(join(host, '../policy'))).toEqual(['.closed-' + id]);
+    const calls = sandbox.calls('systemctl');
+    expect(setup(sandbox, 'start').status).toBe(69);
+    expect(sandbox.calls('systemctl')).toEqual(calls);
+    rmSync(join(host, 'host.db'));
+    expect(setup(sandbox, 'prepare').status).toBe(1);
+    expect(readdirSync(join(host, '../spaces'))).toEqual([id]);
+    expect(readdirSync(host)).toEqual(['owner-imported']);
   });
 
   test('a lost key, policy, root or record is reported and never recreated', () => {
