@@ -59,6 +59,15 @@
       "$ref": "#/$defs/request_run.launch"
     },
     {
+      "$ref": "#/$defs/request_run.stop"
+    },
+    {
+      "$ref": "#/$defs/request_question.answer"
+    },
+    {
+      "$ref": "#/$defs/request_approval.resolve"
+    },
+    {
       "$ref": "#/$defs/request_inventory.read"
     },
     {
@@ -117,6 +126,15 @@
     },
     {
       "$ref": "#/$defs/response_run.launch"
+    },
+    {
+      "$ref": "#/$defs/response_run.stop"
+    },
+    {
+      "$ref": "#/$defs/response_question.answer"
+    },
+    {
+      "$ref": "#/$defs/response_approval.resolve"
     },
     {
       "$ref": "#/$defs/response_inventory.read"
@@ -209,7 +227,9 @@
         "macro-server-receipts-1",
         "macro-server-schedules-1",
         "macro-server-launch-1",
-        "macro-server-inventory-1"
+        "macro-server-inventory-1",
+        "macro-server-stop-1",
+        "macro-server-decisions-1"
       ]
     },
     "agentCapability": {
@@ -442,7 +462,7 @@
         "capabilities": {
           "type": "array",
           "minItems": 0,
-          "maxItems": 7,
+          "maxItems": 9,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/capability"
@@ -1342,6 +1362,95 @@
         }
       }
     },
+    "stoppedRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/id",
+          "description": "Plus aucun travail de cette exécution ne tourne. Les effets externes déjà produits subsistent."
+        }
+      }
+    },
+    "answeredRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "thread_id",
+        "request_id"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/id"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/id"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "description": "Demande dont la réponse est retenue. La réponse elle-même n’y figure jamais."
+    },
+    "answerSalt": {
+      "type": "string",
+      "description": "32 octets aléatoires, base64url canonique sans padding. Propres à une opération, ils empêchent de deviner la réponse depuis parameters_sha256.",
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "questionAnswer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "text"
+          ],
+          "properties": {
+            "kind": {
+              "const": "text"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16384
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "decline"
+            }
+          }
+        }
+      ]
+    },
+    "approvalAnswer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "accept",
+            "refuse"
+          ]
+        }
+      },
+      "description": "Deux valeurs de même longueur : la taille du message scellé ne révèle pas la décision."
+    },
     "excerpt": {
       "type": "string",
       "description": "Extrait lisible sur une ligne, sans caractère de contrôle.",
@@ -1636,6 +1745,9 @@
         "mandate.validate",
         "schedule.create",
         "run.launch",
+        "run.stop",
+        "question.answer",
+        "approval.resolve",
         "inventory.read",
         "operation.read"
       ]
@@ -4664,6 +4776,704 @@
         }
       }
     },
+    "receipt_run.stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "operation",
+        "actor",
+        "instance_id",
+        "parameters_sha256",
+        "state",
+        "recorded_at",
+        "completed_at",
+        "result",
+        "failure"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "run.stop"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "applied",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/time"
+        },
+        "completed_at": true,
+        "result": true,
+        "failure": true
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "pending"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "applied"
+            },
+            "result": {
+              "$ref": "#/$defs/stoppedRun"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "rejected"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "$ref": "#/$defs/errorCode"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "request_run.stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "run.stop"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "run_id"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "run_id": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        }
+      }
+    },
+    "response_run.stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "run.stop"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "receipt",
+            "replayed"
+          ],
+          "properties": {
+            "receipt": {
+              "$ref": "#/$defs/receipt_run.stop"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "receipt_question.answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "operation",
+        "actor",
+        "instance_id",
+        "parameters_sha256",
+        "state",
+        "recorded_at",
+        "completed_at",
+        "result",
+        "failure"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "question.answer"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "applied",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/time"
+        },
+        "completed_at": true,
+        "result": true,
+        "failure": true
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "pending"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "applied"
+            },
+            "result": {
+              "$ref": "#/$defs/answeredRequest"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "rejected"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "$ref": "#/$defs/errorCode"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "request_question.answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "question.answer"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "run_id",
+            "thread_id",
+            "request_id",
+            "answer_salt",
+            "answer"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "run_id": {
+              "$ref": "#/$defs/id"
+            },
+            "thread_id": {
+              "$ref": "#/$defs/id"
+            },
+            "request_id": {
+              "$ref": "#/$defs/id"
+            },
+            "answer_salt": {
+              "$ref": "#/$defs/answerSalt"
+            },
+            "answer": {
+              "$ref": "#/$defs/questionAnswer"
+            }
+          }
+        }
+      }
+    },
+    "response_question.answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "question.answer"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "receipt",
+            "replayed"
+          ],
+          "properties": {
+            "receipt": {
+              "$ref": "#/$defs/receipt_question.answer"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "receipt_approval.resolve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "operation",
+        "actor",
+        "instance_id",
+        "parameters_sha256",
+        "state",
+        "recorded_at",
+        "completed_at",
+        "result",
+        "failure"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "approval.resolve"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "applied",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/time"
+        },
+        "completed_at": true,
+        "result": true,
+        "failure": true
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "pending"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "applied"
+            },
+            "result": {
+              "$ref": "#/$defs/answeredRequest"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "rejected"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "$ref": "#/$defs/errorCode"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "request_approval.resolve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "approval.resolve"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "run_id",
+            "thread_id",
+            "request_id",
+            "answer_salt",
+            "answer"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "run_id": {
+              "$ref": "#/$defs/id"
+            },
+            "thread_id": {
+              "$ref": "#/$defs/id"
+            },
+            "request_id": {
+              "$ref": "#/$defs/id"
+            },
+            "answer_salt": {
+              "$ref": "#/$defs/answerSalt"
+            },
+            "answer": {
+              "$ref": "#/$defs/approvalAnswer"
+            }
+          }
+        }
+      }
+    },
+    "response_approval.resolve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "approval.resolve"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "receipt",
+            "replayed"
+          ],
+          "properties": {
+            "receipt": {
+              "$ref": "#/$defs/receipt_approval.resolve"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
     "request_inventory.read": {
       "type": "object",
       "additionalProperties": false,
@@ -4797,7 +5607,10 @@
                 "publication.abort",
                 "mandate.revoke",
                 "schedule.create",
-                "run.launch"
+                "run.launch",
+                "run.stop",
+                "question.answer",
+                "approval.resolve"
               ]
             }
           }
@@ -4864,6 +5677,15 @@
                 },
                 {
                   "$ref": "#/$defs/receipt_run.launch"
+                },
+                {
+                  "$ref": "#/$defs/receipt_run.stop"
+                },
+                {
+                  "$ref": "#/$defs/receipt_question.answer"
+                },
+                {
+                  "$ref": "#/$defs/receipt_approval.resolve"
                 }
               ]
             }

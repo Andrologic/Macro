@@ -1,0 +1,10 @@
+{
+  "contract": "macro-server-1",
+  "type": "error",
+  "request_id": "request-control-02",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "question.answer",
+  "code": "validation_failed",
+  "retryable": false
+}

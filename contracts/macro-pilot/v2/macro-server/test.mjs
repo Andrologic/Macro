@@ -7,8 +7,8 @@ import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
-// Horaires, lancements et inventaire ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
-const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/'];
+// Horaires, lancements, inventaire et pilotage ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
+const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/'];
 const manifests = roots.map(root => read(`${root}manifest.json`));
 const manifest = { ...manifests[0], exchanges: manifests.flatMap(item => item.exchanges), invalid: Object.assign({}, ...manifests.map(item => item.invalid)) };
 const examples = kind => {
@@ -115,6 +115,36 @@ assert.equal(contract.validateMessage(listed(128, '😀'.repeat(200))).code, 'me
 assert.equal(contract.validateMessage(listed(129, null)).code, 'invalid_shape');
 for (const text of ['', 'a'.repeat(201), 'deux\nlignes']) assert.equal(contract.validateMessage(listed(1, text)).code, 'invalid_shape');
 assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: 'inventory.read' }).valid, true);
+
+// Pilotage : une répétition garde l'empreinte, et chaque paramètre y compte, réponse et sel compris.
+const [stop, answer, approval] = ['request-run-stop', 'request-question-answer', 'request-approval-accept'].map(name => valid[name]);
+const altered = (request, change) => ({ ...request, body: { ...request.body, ...change } });
+const salt = Buffer.alloc(32, 9).toString('base64url');
+const other = { run_id: 'run-0002', thread_id: 'thread-other-01', request_id: 'human-request-99', answer_salt: salt };
+const changes = Object.entries(other).map(([key, value]) => ({ [key]: value }));
+for (const [request, variants] of [[stop, changes.slice(0, 1)], [answer, [...changes, { answer: { kind: 'decline' } }]], [approval, [...changes, { answer: { kind: 'refuse' } }]]]) {
+  assert.equal(contract.parametersDigest({ ...request, request_id: 'request-retry-01', rights_generation: 2 }), contract.parametersDigest(request));
+  const all = [{}, ...variants].map(change => contract.parametersDigest(altered(request, change)));
+  assert.equal(new Set(all).size, all.length);
+  assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: request.operation }).valid, true);
+}
+// Accepter et refuser ont la même taille : l'enveloppe scellée ne trahit pas la décision.
+assert.equal(canonicalJson(approval).length, canonicalJson(altered(approval, { answer: { kind: 'refuse' } })).length);
+// La borne d'une réponse compte les octets, pas les caractères.
+const text = value => contract.validateMessage(altered(answer, { answer: { kind: 'text', text: value } }));
+assert.equal(text('a'.repeat(16384)).valid, true);
+assert.equal(text('é'.repeat(8193)).code, 'invalid_input');
+// Ni réponse, ni décision, ni sel dans un reçu, quel que soit son état.
+for (const message of Object.values(valid)) {
+  const receipt = message.result?.receipt;
+  if (!['question.answer', 'approval.resolve'].includes(receipt?.operation)) continue;
+  const stored = canonicalJson(receipt);
+  for (const secret of [answer.body.answer.text, answer.body.answer_salt, approval.body.answer_salt, '"answer"', 'accept', 'refuse', 'decline']) assert.ok(!stored.includes(secret));
+  for (const leak of [{ answer: { kind: 'refuse' } }, { answer_salt: salt }, { comment: 'texte' }]) {
+    assert.equal(shape({ ...message, result: { ...message.result, receipt: { ...receipt, ...leak } } }), false);
+    if (receipt.result) assert.equal(shape({ ...message, result: { ...message.result, receipt: { ...receipt, result: { ...receipt.result, ...leak } } } }), false);
+  }
+}
 
 // Bornes et domaine canonique.
 assert.equal(canonicalJson({ b: [1, null], a: 'é' }), '{"a":"é","b":[1,null]}');

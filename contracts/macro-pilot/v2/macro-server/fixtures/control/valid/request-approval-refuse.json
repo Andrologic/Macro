@@ -1,0 +1,19 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-control-08",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "approval.resolve",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-approve-02",
+    "run_id": "run-0001",
+    "thread_id": "thread-analyst-01",
+    "request_id": "human-request-04",
+    "answer_salt": "GBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBg",
+    "answer": {
+      "kind": "refuse"
+    }
+  }
+}

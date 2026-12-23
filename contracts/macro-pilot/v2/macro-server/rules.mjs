@@ -13,8 +13,10 @@ const MANDATES = 'macro-server-mandates-1';
 const SCHEDULES = 'macro-server-schedules-1';
 const LAUNCH = 'macro-server-launch-1';
 const INVENTORY = 'macro-server-inventory-1';
+const STOP = 'macro-server-stop-1';
+const DECISIONS = 'macro-server-decisions-1';
 /** Capacités réservées à un espace personnel. */
-const PERSONAL = [SCHEDULES, LAUNCH, INVENTORY];
+const PERSONAL = [SCHEDULES, LAUNCH, INVENTORY, STOP, DECISIONS];
 /** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
 export const OPERATIONS = Object.freeze({
   'association.read': policy('connect', null, null),
@@ -35,6 +37,9 @@ export const OPERATIONS = Object.freeze({
   'mandate.validate': policy('connect', null, MANDATES, 'instance'),
   'schedule.create': policy('instance', 'schedules.manage', SCHEDULES),
   'run.launch': policy('instance', 'runs.launch', LAUNCH),
+  'run.stop': policy('instance', 'runs.stop', STOP),
+  'question.answer': policy('instance', 'decisions.respond', DECISIONS),
+  'approval.resolve': policy('instance', 'tools.approve', DECISIONS),
   'inventory.read': policy('instance', 'server.read', INVENTORY),
   'operation.read': policy('instance', null, 'macro-server-receipts-1'),
 });
@@ -235,6 +240,8 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         const { first_at_ms: first, repeat } = body.timing;
         return repeat.kind !== 'hourly' || repeat.hours <= Math.floor((LIMITS.scheduleEndMs - first) / 3_600_000) ? null : 'schedule_interval';
       }
+      case 'question.answer':
+        return body.answer.kind === 'text' && (!body.answer.text.trim() || size(body.answer.text) > 16384) ? 'invalid_input' : null;
       case 'rights.set': return (body.permissions.length === 0) === (body.device_encryption_public_key === null) ? null : 'device_key';
       case 'rights.publish':
         return same(body.rights, message, ['account_id', 'instance_id']) ? checkRights(body.rights) : 'result_scope';
@@ -366,6 +373,8 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       case 'schedule.create': return result.deployment_id === body.deployment_id && result.deployment_revision === body.expected_revision
         && result.first_at_ms <= body.timing.first_at_ms;
       case 'run.launch': return result.deployment_id === body.deployment_id && result.deployment_revision === body.expected_revision;
+      case 'run.stop': return result.run_id === body.run_id;
+      case 'question.answer': case 'approval.resolve': return same(result, body, ['run_id', 'thread_id', 'request_id']);
       case 'mandate.revoke': return same(result, body, ['mandate_id', 'mandate_revision', 'deployment_id']);
       default: return false;
     }
@@ -504,6 +513,34 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     return occupied === false ? ok() : fail('deployment_busy');
   }
 
+  /** `run` est relu sur la cible, ou null s'il n'existe pas. Une exécution finie ou en cours d'arrêt n'accepte plus rien. */
+  function inspectRun(request, run) {
+    if (!run || !same(run, request, ['account_id', 'instance_id']) || run.run_id !== request.body.run_id) return fail('not_found');
+    return ['active', 'paused'].includes(run.status) ? ok() : fail('stale_revision');
+  }
+
+  /** Avant d'enregistrer l'arrêt, après `inspectRetry`. */
+  function inspectStop(request, { run }) {
+    if (!validateMessage(request).valid || request.operation !== 'run.stop') return fail('validation_failed');
+    return inspectRun(request, run);
+  }
+
+  /** Avant de transmettre la réponse au moteur, après `inspectRetry`. `pending` est la requête relue dans le journal du moteur,
+   * échéances appliquées, ou null. `accepts` liste les réponses que la cible sait lui traduire. */
+  function inspectAnswer(request, { run, pending }) {
+    if (!validateMessage(request).valid || !['question.answer', 'approval.resolve'].includes(request.operation)) return fail('validation_failed');
+    const { body } = request;
+    const found = inspectRun(request, run);
+    if (found.code === 'not_found') return found;
+    if (!pending || !same(pending, body, ['run_id', 'request_id']) || !pending.thread_ids.includes(body.thread_id)) return fail('not_found');
+    // Répondre à une question ne vaut pas approbation, et inversement.
+    if (pending.kind !== (request.operation === 'question.answer' ? 'question' : 'approval')) return fail('forbidden');
+    if (!found.valid) return found;
+    if (pending.open !== true) return fail('stale_revision');
+    if (pending.held !== false) return fail('request_held');
+    return pending.accepts.includes(body.answer.kind) ? ok() : fail('answer_unsupported');
+  }
+
   /** Côté client, avant de créer un autre `operation_id` pour ce déploiement. `attempts` contient chaque envoi de
    * l'opération précédente et chaque lecture de son reçu, avec `response: null` si aucune réponse n'est arrivée. */
   function inspectRelaunch(attempts) {
@@ -567,7 +604,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
 
   return {
     validateMessage, validateExchange, validateAssociation, validateBindings, authorizeRequest, inspectRetry, inspectChunk,
-    inspectConfirmation, inspectSchedule, inspectLaunch, inspectRelaunch, evaluateDeparture, inspectMandateValidation, admitMandateValidation, validateOpened,
+    inspectConfirmation, inspectSchedule, inspectLaunch, inspectStop, inspectAnswer, inspectRelaunch, evaluateDeparture, inspectMandateValidation, admitMandateValidation, validateOpened,
     offerDigest, planDigest, configurationDigest, parametersDigest,
   };
 }

@@ -17,6 +17,13 @@ export function canonicalJson(value: unknown): string;
 export function associationTranscript(request: Wire): Uint8Array;
 export function sealedAssociatedData(envelope: Wire): Uint8Array;
 
+/** État relu par la cible, jamais tiré du message. */
+export interface RunState { account_id: string; instance_id: string; run_id: string; status: 'active' | 'paused' | 'stopping' | 'succeeded' | 'terminated' | 'failed' | 'interrupted' }
+export interface PendingRequest {
+  run_id: string; request_id: string; thread_ids: readonly string[]; kind: 'question' | 'approval';
+  open: boolean; held: boolean; accepts: readonly ('text' | 'decline' | 'accept' | 'refuse')[];
+}
+
 export interface MacroServerContract {
   validateMessage(message: unknown): Checked;
   validateExchange(request: unknown, response: unknown): Checked;
@@ -28,6 +35,8 @@ export interface MacroServerContract {
   inspectConfirmation(request: unknown, state: { plan: Wire; currentRevision: number | null; now: number }): Checked;
   inspectSchedule(request: unknown, state: { deployment: Wire | null; mandate: Wire | null; now: number; lastObservedAt: number }): Checked;
   inspectLaunch(request: unknown, state: { deployment: Wire | null; mandate: Wire | null; occupied: boolean; now: number; lastObservedAt: number }): Checked;
+  inspectStop(request: unknown, state: { run: RunState | null }): Checked;
+  inspectAnswer(request: unknown, state: { run: RunState | null; pending: PendingRequest | null }): Checked;
   inspectRelaunch(attempts: readonly { request: Wire; response: Wire | null }[]): Checked;
   evaluateDeparture(mandate: Wire, context: { scope: Wire; now: number; lastObservedAt: number }): Checked;
   inspectMandateValidation(request: unknown, state: { authorized: boolean; revoked: boolean; revocationSequence: number }): Checked;

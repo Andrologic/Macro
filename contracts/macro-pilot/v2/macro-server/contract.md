@@ -4,7 +4,8 @@ Ce contrat définit les échanges entre Macro Desktop, Macro Connect et une
 instance Macro Server. **Il est inactif.** Aucun client, serveur ou relais ne
 l’annonce, et les protocoles v1 et v2 restent inchangés. Il couvre
 l’association, les capacités, les droits, les mandats, la publication, la création
-d’un horaire, le lancement manuel, la lecture de l’inventaire et les reçus.
+d’un horaire, le lancement manuel, l’arrêt d’une exécution, la réponse aux
+questions et approbations, la lecture de l’inventaire et les reçus.
 Le comportement attendu vient du [cahier des charges](../../../../docs/macro-server.md).
 
 | Fichier | Usage |
@@ -18,6 +19,7 @@ Le comportement attendu vient du [cahier des charges](../../../../docs/macro-ser
 | `fixtures/schedule` | Même organisation, pour les [horaires](#horaires). Un hôte rejoue ce lot quand il intègre `schedule.create`. |
 | `fixtures/launch` | Même organisation, pour le [lancement manuel](#lancement-manuel) et `run.launch`. |
 | `fixtures/inventory` | Même organisation, pour l’[inventaire](#inventaire) et `inventory.read`. |
+| `fixtures/control` | Même organisation, pour l’[arrêt et les réponses](#arrêt-et-réponses). |
 
 ```sh
 bun contracts/macro-pilot/v2/macro-server/test.mjs
@@ -55,7 +57,7 @@ Elle vient de sa configuration, pas d’un message.
 | Niveau | Opérations |
 | --- | --- |
 | Connect, lisible par le relais | `association.*`, `rights.publish`, `mandate.revoke`, `mandate.sync`, `mandate.validate` et lecture du reçu de `mandate.revoke` |
-| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `inventory.read`, `mandate.read` et lecture des autres reçus |
+| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `run.stop`, `question.answer`, `approval.resolve`, `inventory.read`, `mandate.read` et lecture des autres reçus |
 
 Les messages du premier niveau ne contiennent que des identifiants, des clés
 publiques, des empreintes, des dates et le nom de la machine. Les autres
@@ -106,6 +108,9 @@ Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque ef
 | `mandate.revoke` | `mandates.revoke` |
 | `schedule.create` | `schedules.manage` |
 | `run.launch` | `runs.launch` |
+| `run.stop` | `runs.stop` |
+| `question.answer` | `decisions.respond` |
+| `approval.resolve` | `tools.approve` |
 | `inventory.read` | `server.read`, puis un droit par [section](#inventaire) |
 | `rights.set` | `devices.manage` |
 | `operation.read` | Celui de l’opération d’origine |
@@ -120,9 +125,9 @@ pour les contrôles faits par le relais. Connect refuse toute génération
 antérieure à celle qu’il connaît. Une référence d’un autre compte donne
 `not_found`, sans confirmer son existence.
 
-Les droits `runs.stop`, `decisions.respond`, `tools.approve`, `connections.manage`,
-`providers.manage` et `invitations.manage` sont nommés pour séparer
-les pouvoirs dès l’association. Leurs opérations restent à définir.
+Les droits `connections.manage`, `providers.manage` et `invitations.manage`
+sont nommés pour séparer les pouvoirs dès l’association. Leurs opérations
+restent à définir.
 
 ## Publication
 
@@ -194,8 +199,8 @@ demande ou lire le reçu avec `operation.read`.
 
 `run.launch` lance une fois la révision en vigueur d’un déploiement personnel
 confirmé. Elle ne déplace aucun horaire et ne prolonge aucun mandat. L’état
-d’une exécution se lit dans l’[inventaire](#inventaire). L’arrêter ou ouvrir ses
-fils reste à définir.
+d’une exécution se lit dans l’[inventaire](#inventaire) et son arrêt suit
+[`run.stop`](#arrêt-et-réponses). Ouvrir ses fils reste à définir.
 
 L’opération exige `runs.launch` et la capacité `macro-server-launch-1`. Les règles
 des [horaires](#horaires) sur les espaces invités et les clients antérieurs
@@ -268,6 +273,130 @@ Pendant la préparation, avant toute écriture, une lecture répond
 démarrage. Un échec enregistré donne `rejected`. Si le résultat de la
 transaction est incertain, le serveur relit les lignes sous verrou d’écriture.
 Une erreur de lecture laisse le résultat incertain pour le client.
+
+## Arrêt et réponses
+
+`run.stop` arrête une exécution entière. `question.answer` répond à une question
+ouverte et `approval.resolve` accepte ou refuse une action. Ces opérations
+restent possibles si le déploiement est suspendu ou son mandat révoqué.
+
+| Opération | Droit | Capacité | `body`, avec `operation_id` | Résultat |
+| --- | --- | --- | --- | --- |
+| `run.stop` | `runs.stop` | `macro-server-stop-1` | `run_id` | `run_id` |
+| `question.answer` | `decisions.respond` | `macro-server-decisions-1` | `run_id`, `thread_id`, `request_id`, `answer_salt`, `answer` | `run_id`, `thread_id`, `request_id` |
+| `approval.resolve` | `tools.approve` | `macro-server-decisions-1` | Comme `question.answer` | Comme `question.answer` |
+
+Aucun de ces droits n’en implique un autre. Lire le reçu exige aussi le droit de
+l’opération d’origine. Les règles des [horaires](#horaires) sur les espaces
+invités et les clients antérieurs s’appliquent aux deux capacités. Comme pour le
+lancement, Desktop exige également `macro-server-receipts-1`.
+
+### Demande visée
+
+Desktop recopie `run_id`, `thread_id` et `request_id` de l’inventaire. `thread_id`
+vaut `thread-` suivi du SHA-256, en hexadécimal minuscule, de l’identifiant de fil
+du moteur. La cible recalcule cette valeur et ne cherche jamais à l’inverser.
+Une demande partagée par plusieurs fils se résout une seule fois, depuis l’un d’eux.
+
+L’inventaire ne donne pas la révision de la demande. Elle n’est pas nécessaire :
+dans le moteur, un `request_id` désigne un contenu fixe et la révision ne change
+qu’à la résolution. La cible transmet donc au moteur la révision qu’elle a relue
+sur la demande encore ouverte.
+
+### Réponses possibles
+
+L’inventaire ne transmet ni formulaire, ni choix, ni texte de plan, ni détail
+d’action. La cible n’accepte que ce que l’utilisateur a pu lire. Elle calcule
+`accepts` pour `inspectAnswer` :
+
+| Demande du moteur | Réponse acceptée | Traduction |
+| --- | --- | --- |
+| `question` | `decline` | `Question`, avec `{"action":"decline"}` |
+| `question` dont le formulaire a un seul champ, de type `string`, sans liste de valeurs, et dont le titre est affiché en entier | `text` | `Question`, avec `action: "accept"` et le texte dans ce champ. Le moteur vérifie le format. |
+| `ask` | `refuse` | `Decision`, `no`, commentaire vide |
+| `ask` dont le titre est affiché en entier | `accept` | `Decision`, `yes`, commentaire vide |
+| `approval`, étape à choix nommés | Aucune | |
+| `plan` | Aucune | |
+
+« Affiché en entier » signifie que `title` est identique au texte du moteur. Un
+titre absent, coupé à 200 caractères ou ramené sur une ligne ne convient pas.
+
+**Limites actuelles.** Ces réponses demandent une autre évolution, qui donnera à
+Desktop le contenu complet de la demande :
+
+- un formulaire de plusieurs champs, un nombre, un booléen ou une liste de valeurs ;
+- une étape à choix nommés ou un plan, même pour les refuser ;
+- l’accord sur une action au titre masqué, comme la lecture ou l’écriture d’un
+  fichier désigné par son chemin sur le serveur ;
+- un commentaire joint à une décision.
+
+L’inventaire ne distingue pas ces cas d’avance. La cible répond
+`validation_failed`, la demande reste ouverte et Operate doit l’indiquer.
+L’utilisateur peut alors refuser si c’est possible, ou arrêter l’exécution.
+
+### Traitement
+
+1. `authorizeRequest`, avec les droits et la capacité actuels.
+2. `inspectRetry`. Une répétition rend le reçu, même si la demande est résolue
+   ou l’exécution terminée.
+3. `inspectStop` ou `inspectAnswer`, sur l’état relu dans le journal du moteur
+   après application des échéances.
+4. L’écriture de l’opération, sans la réponse ni le sel. Elle est alors `pending`.
+5. L’appel au moteur avec `operation_id` comme clé : `request_id` de
+   `request_stop`, ou `answer_id` de `HumanSubmission`. Le moteur vérifie de
+   nouveau l’état dans sa transaction et retient la première réponse valide.
+6. Le reçu définitif.
+
+| Motif de `inspectStop` ou `inspectAnswer` | Code sur le réseau |
+| --- | --- |
+| Exécution, demande ou fil inconnu, ou d’un autre espace | `not_found` |
+| Exécution terminée ou en cours d’arrêt, demande résolue ou expirée | `stale_revision`. Relire l’inventaire. |
+| Réponse envoyée à une approbation, ou l’inverse | `forbidden` |
+| `request_held`, tour suspendu par un opérateur | `validation_failed` |
+| `answer_unsupported`, réponse absente de `accepts` | `validation_failed` |
+
+Ces refus arrivent dans `error`, sans reçu. Le même `operation_id` peut resservir.
+
+### Reçus
+
+| État | Arrêt | Réponse |
+| --- | --- | --- |
+| `pending` | Demandé. Du travail peut encore tourner. | Enregistrée, pas encore retenue par le moteur. |
+| `applied` | Le moteur confirme la fin de tout travail (`Confirmed`). Les effets externes déjà produits subsistent. | Retenue par le moteur. L’action acceptée peut encore échouer ou être refusée par les permissions. |
+| `rejected` | L’exécution s’est terminée avant l’arrêt. | Une autre réponse, l’échéance ou un arrêt est passé avant. |
+| `unknown` | La fin ne peut pas être prouvée (`Uncertain`, `OperatorAttested`). | Le moteur ne peut pas confirmer la réponse. |
+
+Dans les deux cas de `rejected` ci-dessus, `failure` vaut `stale_revision`.
+Operate n’annonce l’arrêt qu’avec `applied`. Après un redémarrage, la cible relit
+le moteur avec la même clé et ne lui renvoie jamais une réponse d’elle-même.
+
+Après une réponse perdue, renvoyer le même `body` ou lire le reçu. Un nouvel
+`operation_id` ne peut pas produire un second effet : le moteur n’arrête
+l’exécution qu’une fois et ne retient qu’une réponse. `inspectRelaunch` n’a donc
+pas d’équivalent ici. Un `stale_revision` ne dit pas quelle réponse a été retenue.
+Seul le reçu de l’opération le confirme.
+
+### Confidentialité des réponses
+
+Le reçu nomme la demande, jamais la réponse, la décision ou le sel. Une empreinte
+simple suffirait pourtant à deviner « accepter » ou un texte court. `answer_salt`
+contient donc 32 octets aléatoires, propres à chaque opération et compris dans
+`parameters_sha256`. Une répétition garde le même sel.
+
+- La cible ne conserve ni le sel ni la réponse avec l’opération, dans un journal
+  ou dans une erreur. Seul le moteur garde la réponse, dans l’historique privé de
+  l’exécution.
+- Desktop garde la réponse et le sel en mémoire seulement. Après un redémarrage,
+  il lit le reçu avec `operation.read`.
+- Le relais voit le nom de l’opération et la taille du message. `accept` et
+  `refuse` ont la même longueur. La taille d’un texte reste observable.
+
+### Raccordement restant
+
+Ce contrat est inactif. Le producteur Rust et Operate doivent encore l’implémenter,
+et aucune capacité ne doit être annoncée avant. Le premier sous-ensemble publié
+exclut les appels MCP et les étapes d’approbation, donc les scénarios de réponse
+sont simulés.
 
 ## Mandats
 
