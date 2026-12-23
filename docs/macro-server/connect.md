@@ -5,8 +5,8 @@
 échanges à valider avec le relais. Le [contrat F3](../../contracts/macro-pilot/v2/macro-server/contract.md)
 reste la référence des messages et des droits.
 
-Aucune commande de `macro-server` n’utilise ce module. Il n’ouvre aucune
-connexion et n’annonce aucune capacité. **Aucun relais n’a validé les routes,
+Aucune commande de `macro-server` ne démarre le producteur. Le binaire
+n’ouvre donc aucune connexion et n’annonce aucune capacité. **Aucun relais n’a validé les routes,
 les preuves et les durées ci-dessous.**
 
 ## État
@@ -19,7 +19,7 @@ les preuves et les durées ci-dessous.**
 | Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) si l’hôte lui [injecte un service](#raccord-des-publications). Aucune commande ne le fait. |
 | Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Les échanges avec le relais ne sont pas implémentés et aucune commande n’appelle cet enregistrement. |
 | Chiffrement HPKE | **Absent.** Interface `SealedSuite` sans implémentation. |
-| Client HTTPS | **Absent.** Interface `RelayTransport` sans implémentation. |
+| Client HTTPS | [`HttpsRelay`](../../src-tauri/crates/macro-server/src/connect/https.rs) implémente `RelayTransport`. Testé avec un relais TLS local éphémère. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
 
 Une capacité n’est annoncée que si le producteur l’implémente **et** si l’hôte
@@ -104,7 +104,12 @@ Le second cas concerne une enveloppe à laquelle l’instance ne peut pas se fie
 Desktop ne doit pas lire ce code comme une réponse authentifiée.
 
 Le client HTTPS vérifie le certificat, refuse les redirections et les proxys,
-ne renvoie rien de lui-même et ne journalise ni corps ni jeton.
+ne répète aucune requête et ne journalise ni corps ni jeton. Il est lié à une
+seule origine et limite les requêtes et réponses à 270 336 octets, y compris
+les réponses sans longueur annoncée. Le délai de connexion est de 10 secondes
+et la durée totale d’un échange est limitée à 35 secondes, attente comprise.
+Une réponse tronquée, trop grande ou redirigée laisse le résultat incertain.
+Le client ne choisit jamais de rejouer une mutation après cette erreur.
 
 ## Défi et preuves de possession
 
