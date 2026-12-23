@@ -1,0 +1,96 @@
+//! Connect side of a space, following the **inactive** `macro-server-1` contract
+//! (`contracts/macro-pilot/v2/macro-server/contract.md`).
+//!
+//! No command uses this module yet and nothing here opens a connection. The
+//! rules are those of the contract's `rules.mjs`, checked against the same
+//! examples. A valid message proves neither its author, nor a right, nor its
+//! freshness: contexts always come from verified state, never from the message.
+pub mod canonical;
+pub mod identity;
+pub mod mandate;
+pub mod message;
+pub mod operation;
+mod plan;
+pub mod rights;
+
+use std::fmt;
+
+/// Contract identifier carried by every message.
+pub const CONTRACT: &str = "macro-server-1";
+
+/// Largest clear message, in canonical bytes.
+pub const MESSAGE_BYTES: usize = 184_320;
+/// Largest sealed envelope, in canonical bytes.
+pub const SEALED_BYTES: usize = 262_144;
+/// Longest validity of an association offer.
+pub const OFFER_MS: i64 = 15 * 60_000;
+/// Longest validity of a capability announcement.
+pub const CAPABILITIES_MS: i64 = 5 * 60_000;
+/// Longest validity of a mandate after its last validation by Connect.
+pub const MANDATE_MS: i64 = 24 * 60 * 60_000;
+
+/// Stable refusal code of the contract. It never carries private data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Code(pub &'static str);
+
+/// Result of a contract check.
+pub type Check<T = ()> = Result<T, Code>;
+
+/// Codes that the `error` message accepts.
+const WIRE: [&str; 22] = [
+    "unsupported_version",
+    "unauthorized",
+    "session_revoked",
+    "forbidden",
+    "not_found",
+    "already_associated",
+    "association_expired",
+    "association_used",
+    "stale_rights",
+    "stale_revision",
+    "operation_conflict",
+    "capability_unavailable",
+    "plan_changed",
+    "plan_expired",
+    "mandate_revoked",
+    "revocations_pending",
+    "transfer_expired",
+    "integrity_failed",
+    "validation_failed",
+    "resource_limit",
+    "instance_offline",
+    "unavailable",
+];
+
+impl Code {
+    pub fn as_str(self) -> &'static str {
+        self.0
+    }
+
+    /// Code sent to a client. Internal reasons are not detailed.
+    pub fn wire(self) -> &'static str {
+        if WIRE.contains(&self.0) {
+            self.0
+        } else {
+            "validation_failed"
+        }
+    }
+
+    /// Whether the same request may succeed later.
+    pub fn retryable(self) -> bool {
+        matches!(self.0, "instance_offline" | "unavailable")
+    }
+}
+
+impl fmt::Display for Code {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for Code {}
+
+/// Return `Err(code)` unless the condition holds.
+fn ensure(condition: bool, code: &'static str) -> Check {
+    condition.then_some(()).ok_or(Code(code))
+}

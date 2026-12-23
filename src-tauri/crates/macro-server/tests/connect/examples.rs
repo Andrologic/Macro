@@ -1,0 +1,325 @@
+//! Replays the examples and scenarios that `contracts/…/test.mjs` replays.
+use crate::connect::{
+    canonical::*, identity::*, message::Message, operation::*, rights::*, Check, Code, *,
+};
+use serde::de::DeserializeOwned;
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::PathBuf,
+};
+
+fn directory() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../contracts/macro-pilot")
+}
+
+fn read(path: impl AsRef<std::path::Path>) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+pub fn fixture(name: &str) -> Value {
+    read(directory().join("v2/macro-server/fixtures").join(name))
+}
+
+pub fn valid(name: &str) -> Message {
+    Message::new(fixture(&format!("valid/{name}.json")))
+        .unwrap_or_else(|code| panic!("{name}: {code}"))
+}
+
+fn examples(path: &str) -> BTreeMap<String, Value> {
+    let files = fs::read_dir(directory().join(path)).unwrap();
+    let examples: BTreeMap<_, _> = files
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .map(|path| {
+            (
+                path.file_stem().unwrap().to_str().unwrap().to_owned(),
+                read(path),
+            )
+        })
+        .collect();
+    assert!(!examples.is_empty());
+    examples
+}
+
+pub fn from<T: DeserializeOwned>(value: &Value) -> T {
+    serde_json::from_value(value.clone()).unwrap_or_else(|error| panic!("{error}: {value}"))
+}
+
+pub fn code<T>(check: Check<T>) -> Option<&'static str> {
+    check.err().map(Code::as_str)
+}
+
+#[test]
+fn every_valid_example_is_accepted_with_its_answer() {
+    let messages: BTreeMap<_, _> = examples("v2/macro-server/fixtures/valid")
+        .into_iter()
+        .map(|(name, value)| {
+            let message =
+                Message::new(value.clone()).unwrap_or_else(|code| panic!("{name}: {code}"));
+            let reparsed = Message::parse(&message.to_bytes().unwrap()).unwrap();
+            assert_eq!(reparsed.value(), &value, "{name}");
+            (name, message)
+        })
+        .collect();
+    let manifest = fixture("manifest.json");
+    let exchanges: Vec<(String, String)> = from(&manifest["exchanges"]);
+    for (request, _) in &exchanges {
+        for (other, answer) in &exchanges {
+            let (left, right) = (&messages[request], &messages[answer]);
+            let result = left.validate_exchange(right);
+            if left.value()["request_id"] != right.value()["request_id"] {
+                assert!(result.is_err(), "{request} / {answer}");
+            } else if request == other {
+                assert_eq!(code(result), None, "{request} / {answer}");
+            }
+        }
+    }
+}
+
+#[test]
+fn every_invalid_example_is_refused_for_the_expected_reason() {
+    let expected: BTreeMap<String, String> = from(&fixture("manifest.json")["invalid"]);
+    let invalid = examples("v2/macro-server/fixtures/invalid");
+    assert!(expected.keys().eq(invalid.keys()));
+    for (name, value) in invalid {
+        assert_eq!(code(Message::new(value)), Some(&*expected[&name]), "{name}");
+    }
+}
+
+#[test]
+fn messages_of_the_active_protocols_are_refused() {
+    for path in ["v1/fixtures/valid", "v2/fixtures/valid"] {
+        for (name, value) in examples(path) {
+            assert_eq!(code(Message::new(value)), Some("invalid_shape"), "{name}");
+        }
+    }
+    for value in [json!(null), json!(1), json!({}), json!([]), json!("text")] {
+        assert_eq!(code(Message::new(value)), Some("invalid_shape"));
+    }
+}
+
+fn actor(value: &Value) -> Actor {
+    let field = |name: &str| value[name].as_str().unwrap().to_owned();
+    let active = value["active"] == true;
+    if value["kind"] == "instance" {
+        return Actor::Instance {
+            account_id: field("account_id"),
+            instance_id: field("instance_id"),
+            active,
+        };
+    }
+    Actor::Session {
+        device: device(value),
+        active,
+    }
+}
+
+pub fn device(value: &Value) -> Device {
+    let field = |name: &str| value[name].as_str().unwrap().to_owned();
+    Device {
+        account_id: field("account_id"),
+        session_id: field("session_id"),
+        device_id: field("device_id"),
+    }
+}
+
+fn message(value: &Value) -> Message {
+    Message::new(value.clone()).unwrap()
+}
+
+/// Run one scenario, or return `None` when its rule belongs to another mission.
+fn run(check: &str, args: &[Value]) -> Option<Check<Value>> {
+    let done = |check: Check| check.map(|()| json!({}));
+    Some(match check {
+        "validateAssociation" => {
+            let input = &args[0];
+            done(validate_association(
+                &input["offer"],
+                &message(&input["request"]),
+                &from(&input["binding"]),
+                input["now"].as_i64().unwrap(),
+                None,
+            ))
+        }
+        "validateBindings" => done(validate_bindings(&from::<Vec<Binding>>(&args[0]))),
+        "authorizeRequest" => {
+            let context = &args[1];
+            let rights: Option<Rights> = from(&context["rights"]);
+            let capabilities: BTreeSet<Capability> = from(&context["capabilities"]);
+            done(authorize(
+                &message(&args[0]),
+                Scope {
+                    actor: &actor(&context["actor"]),
+                    binding: &from(&context["binding"]),
+                    rights: rights.as_ref(),
+                    capabilities: &capabilities,
+                },
+            ))
+        }
+        "validateExchange" => done(message(&args[0]).validate_exchange(&message(&args[1]))),
+        _ => return None,
+    })
+}
+
+#[test]
+fn every_scenario_gives_the_expected_decision() {
+    let mut skipped = BTreeSet::new();
+    for scenario in from::<Vec<Value>>(&fixture("scenarios.json")) {
+        let check = scenario["check"].as_str().unwrap();
+        let Some(result) = run(check, scenario["args"].as_array().unwrap()) else {
+            skipped.insert(check.to_owned());
+            continue;
+        };
+        let decision = match result {
+            Ok(mut extra) => {
+                extra["valid"] = true.into();
+                extra["code"] = Value::Null;
+                extra
+            }
+            Err(code) => json!({ "valid": false, "code": code.as_str() }),
+        };
+        assert_eq!(decision, scenario["expected"], "{}", scenario["name"]);
+    }
+    let known = [
+        "admitMandateValidation",
+        "evaluateDeparture",
+        "inspectChunk",
+        "inspectConfirmation",
+        "inspectMandateValidation",
+        "inspectRetry",
+        "validateOpened",
+    ];
+    assert!(skipped.iter().eq(known), "{skipped:?}");
+}
+
+#[test]
+fn an_applied_association_stays_readable_after_the_offer_expires() {
+    let offer = valid("response-association-read").value()["result"]["offer"].clone();
+    let request = valid("request-association-confirm");
+    let response = valid("response-association-confirm");
+    let binding = from(&response.value()["result"]["receipt"]["result"]["binding"]);
+    let late = millis(offer["expires_at"].as_str().unwrap()).unwrap() + 60_000;
+    let check = |applied| {
+        code(validate_association(
+            &offer, &request, &binding, late, applied,
+        ))
+    };
+    assert_eq!(check(None), Some("association_expired"));
+    assert_eq!(check(Some(&response)), None);
+    let mut other = response.value().clone();
+    other["request_id"] = "request-different".into();
+    assert_eq!(check(Some(&message(&other))), Some("result_correlation"));
+}
+
+/// Each operation needs its own permission and capability, and no other.
+#[test]
+fn each_permission_and_capability_is_required_alone() {
+    let binding: Binding = from(
+        &valid("response-association-confirm").value()["result"]["receipt"]["result"]["binding"],
+    );
+    let full: Rights = from(valid("response-rights-read").value().get("result").unwrap());
+    let everything: BTreeSet<_> = [
+        Capability::Rights,
+        Capability::Publication,
+        Capability::Mandates,
+        Capability::Receipts,
+    ]
+    .into();
+    let mut checked = 0;
+    for (name, value) in examples("v2/macro-server/fixtures/valid") {
+        let request = message(&value);
+        let session = request.operation().policy().principal == Principal::Session;
+        if !request.is_request()
+            || !session
+            || request.operation().is_association()
+            || request.instance_id() != Some(&binding.instance_id)
+        {
+            continue;
+        }
+        let actor = Actor::Session {
+            device: device(&json!(full)),
+            active: true,
+        };
+        let decide = |rights: &Rights, capabilities: &BTreeSet<_>| {
+            code(authorize(
+                &request,
+                Scope {
+                    actor: &actor,
+                    binding: &binding,
+                    rights: Some(rights),
+                    capabilities,
+                },
+            ))
+        };
+        assert_eq!(decide(&full, &everything), None, "{name}");
+        if let Some(capability) = request.operation().policy().capability {
+            let mut others = everything.clone();
+            others.remove(&capability);
+            assert_eq!(
+                decide(&full, &others),
+                Some("capability_unavailable"),
+                "{name}"
+            );
+        }
+        // `operation.read` follows the permission of the original operation.
+        let target = &value["body"]["operation"];
+        let source = if target.is_null() {
+            request.operation()
+        } else {
+            from(target)
+        };
+        if let Some(permission) = source.policy().permission {
+            let mut others = full.clone();
+            others.permissions.retain(|held| *held != permission);
+            assert_eq!(decide(&others, &everything), Some("forbidden"), "{name}");
+        }
+        let mut elsewhere = full.clone();
+        elsewhere.instance_id = "instance-other-01".into();
+        assert_eq!(decide(&elsewhere, &everything), Some("forbidden"), "{name}");
+        checked += 1;
+    }
+    assert!(checked > 10);
+}
+
+#[test]
+fn canonical_values_match_the_javascript_rules() {
+    let text = json!({ "b": [1, null], "a": "é\n\u{7f}\u{1}" });
+    assert_eq!(
+        canonical_json(&text).unwrap(),
+        "{\"a\":\"é\\n\u{7f}\\u0001\",\"b\":[1,null]}"
+    );
+    // U+10000 is encoded with surrogates, which sort before U+E000.
+    let keys = json!({ "\u{e000}": 1, "\u{10000}": 2 });
+    assert_eq!(
+        canonical_json(&keys).unwrap(),
+        "{\"\u{10000}\":2,\"\u{e000}\":1}"
+    );
+    for number in ["1.5", "9007199254740992", "1e400"] {
+        let value: Value = serde_json::from_str(number).unwrap();
+        assert!(canonical_json(&value).is_err(), "{number}");
+    }
+    let time = "2026-01-10T07:00:10.120Z";
+    assert_eq!(timestamp(millis(time).unwrap()).unwrap(), time);
+    assert!(millis("2026-02-30T07:00:10Z").is_err());
+}
+
+#[test]
+fn sizes_are_bounded_before_and_after_decoding() {
+    let chunk = |size: usize| {
+        let data = vec![7; size];
+        let mut value = valid("request-publication-chunk-first").value().clone();
+        value["body"]["bytes"] = size.into();
+        value["body"]["sha256"] = sha256_hex(&data).into();
+        value["body"]["data"] = encode_base64(&data).into();
+        code(Message::new(value))
+    };
+    assert_eq!(chunk(96 * 1024), None);
+    assert_eq!(chunk(96 * 1024 + 1), Some("invalid_shape"));
+    let oversized = vec![b' '; SEALED_BYTES + 1];
+    assert_eq!(code(Message::parse(&oversized)), Some("message_too_large"));
+}

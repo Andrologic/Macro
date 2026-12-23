@@ -3511,7 +3511,13 @@ dependencies = [
 name = "macro-server"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
+ "jsonschema",
  "macro-engine",
+ "ring",
+ "serde",
+ "serde_json",
+ "time",
 ]
 
 [[package]]

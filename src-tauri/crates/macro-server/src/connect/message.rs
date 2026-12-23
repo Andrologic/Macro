@@ -1,0 +1,566 @@
+//! Shape and internal rules of every message, then request/response matching.
+use super::{
+    canonical::{
+        canonical_json, configuration_digest, date, decode_base64, distinct, integer, items,
+        parameters_digest, plan_digest, same, sha256_hex, text, typed,
+    },
+    ensure,
+    identity::{check_offer, Binding},
+    mandate::Mandate,
+    operation::{Operation, Plane},
+    plan::{check_plan, check_transfer, connections_distinct, sensitive},
+    rights::{Device, Rights, RightsState},
+    Check, Code, CAPABILITIES_MS, CONTRACT, MANDATE_MS, MESSAGE_BYTES, SEALED_BYTES,
+};
+use jsonschema::{Registry, Validator};
+use serde_json::{json, Value};
+use std::sync::LazyLock;
+
+const COMMON_ID: &str = "https://schemas.macro.andrologic.ai/macro-pilot/v1/common.schema.json";
+const COMMON: &str = include_str!("../../../../../contracts/macro-pilot/v1/common.schema.json");
+const SCHEMA: &str =
+    include_str!("../../../../../contracts/macro-pilot/v2/macro-server/schema.json");
+
+/// The schemas are part of the binary. No reference is ever fetched.
+static SHAPE: LazyLock<Validator> = LazyLock::new(|| {
+    let parse = |text| serde_json::from_str::<Value>(text).expect("embedded schema");
+    let registry = Registry::new()
+        .add(COMMON_ID, parse(COMMON))
+        .and_then(|registry| registry.prepare())
+        .expect("embedded schema registry");
+    jsonschema::options()
+        .with_registry(&registry)
+        .should_validate_formats(true)
+        .build(&parse(SCHEMA))
+        .expect("embedded schema")
+});
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Request,
+    Response,
+    Error,
+    Sealed,
+}
+
+/// A message that passed every check that needs no context.
+///
+/// It proves neither its author, nor a right, nor its freshness. It has no
+/// `Debug` output, because a configuration may hold private text.
+#[derive(Clone, PartialEq)]
+pub struct Message {
+    value: Value,
+    kind: Kind,
+    operation: Operation,
+}
+
+impl Message {
+    /// Decode and check received bytes. The size is checked before decoding.
+    pub fn parse(bytes: &[u8]) -> Check<Self> {
+        ensure(bytes.len() <= SEALED_BYTES, "message_too_large")?;
+        Self::new(serde_json::from_slice(bytes).map_err(|_| Code("invalid_shape"))?)
+    }
+
+    pub fn new(value: Value) -> Check<Self> {
+        ensure(SHAPE.is_valid(&value), "invalid_shape")?;
+        let size = canonical_json(&value)?.len();
+        let (kind, limit) = match text(&value["type"]) {
+            "request" => (Kind::Request, MESSAGE_BYTES),
+            "response" => (Kind::Response, MESSAGE_BYTES),
+            "error" => (Kind::Error, MESSAGE_BYTES),
+            "sealed" => (Kind::Sealed, SEALED_BYTES),
+            _ => return Err(Code("invalid_shape")),
+        };
+        ensure(size <= limit, "message_too_large")?;
+        let operation = Operation::of(&value["operation"]).ok_or(Code("invalid_shape"))?;
+        match kind {
+            Kind::Request => check_request(operation, &value)?,
+            Kind::Response => check_response(operation, &value)?,
+            Kind::Error => check_error(operation, &value)?,
+            Kind::Sealed => check_sealed(operation, &value)?,
+        }
+        Ok(Self {
+            value,
+            kind,
+            operation,
+        })
+    }
+
+    /// Answer to `request` with a result, checked like a received message.
+    pub fn response(request: &Self, result: Value) -> Check<Self> {
+        let mut value = request.answer("response")?;
+        value["result"] = result;
+        let response = Self::new(value)?;
+        request.validate_exchange(&response)?;
+        Ok(response)
+    }
+
+    /// Refusal of `request`. Internal reasons become `validation_failed`.
+    pub fn refusal(request: &Self, code: Code) -> Check<Self> {
+        let mut value = request.answer("error")?;
+        value["code"] = code.wire().into();
+        value["retryable"] = Code(code.wire()).retryable().into();
+        if code.as_str() == "capability_unavailable" {
+            value["capability"] = json!(request.operation.policy().capability);
+        }
+        let error = Self::new(value)?;
+        request.validate_exchange(&error)?;
+        Ok(error)
+    }
+
+    fn answer(&self, kind: &str) -> Check<Value> {
+        let request = self.request()?;
+        let mut value = json!({ "contract": CONTRACT, "type": kind });
+        for field in ["request_id", "account_id", "instance_id", "operation"] {
+            if let Some(content) = request.get(field) {
+                value[field] = content.clone();
+            }
+        }
+        Ok(value)
+    }
+
+    pub fn value(&self) -> &Value {
+        &self.value
+    }
+
+    pub fn operation(&self) -> Operation {
+        self.operation
+    }
+
+    pub fn account_id(&self) -> &str {
+        text(&self.value["account_id"])
+    }
+
+    pub fn instance_id(&self) -> Option<&str> {
+        self.value["instance_id"].as_str()
+    }
+
+    pub fn is_request(&self) -> bool {
+        self.kind == Kind::Request
+    }
+
+    pub fn is_response(&self) -> bool {
+        self.kind == Kind::Response
+    }
+
+    pub fn is_sealed(&self) -> bool {
+        self.kind == Kind::Sealed
+    }
+
+    /// Body of a request, `null` for any other message.
+    pub(super) fn body(&self) -> &Value {
+        &self.value["body"]
+    }
+
+    /// Result of a response, `null` for any other message.
+    pub(super) fn result(&self) -> &Value {
+        &self.value["result"]
+    }
+
+    pub(super) fn request(&self) -> Check<&Value> {
+        ensure(self.is_request(), "validation_failed")?;
+        Ok(&self.value)
+    }
+
+    /// Canonical bytes, as sent or sealed.
+    pub fn to_bytes(&self) -> Check<Vec<u8>> {
+        canonical_json(&self.value).map(String::into_bytes)
+    }
+
+    /// Match an answer with the request that was really sent.
+    pub fn validate_exchange(&self, answer: &Self) -> Check {
+        ensure(
+            self.is_request() && matches!(answer.kind, Kind::Response | Kind::Error),
+            "exchange_type",
+        )?;
+        ensure(
+            same(
+                &self.value,
+                &answer.value,
+                &["request_id", "account_id", "instance_id", "operation"],
+            ),
+            "exchange_correlation",
+        )?;
+        let matches = answer.kind == Kind::Error || self.matches_result(answer.result())?;
+        ensure(matches, "result_correlation")
+    }
+
+    fn matches_result(&self, result: &Value) -> Check<bool> {
+        let body = self.body();
+        let receipt = &result["receipt"];
+        if self.operation == Operation::OperationRead {
+            return Ok(same(body, receipt, &["operation_id", "operation"]));
+        }
+        if !receipt.is_null() {
+            return Ok(receipt["operation_id"] == body["operation_id"]
+                && receipt["parameters_sha256"] == parameters_digest(&self.value)?
+                && (receipt["state"] != "applied" || self.matches_effect(&receipt["result"])?));
+        }
+        Ok(match self.operation {
+            Operation::AssociationRead => {
+                result["offer"]["association_id"] == body["association_id"]
+            }
+            Operation::RightsPublish => {
+                canonical_json(&result["rights"])? == canonical_json(&body["rights"])?
+            }
+            Operation::PublicationChunk => {
+                let part = &result[text(&body["part"])];
+                result["publication_id"] == body["publication_id"]
+                    && integer(&part["next_offset"])?
+                        == integer(&body["offset"])? + integer(&body["bytes"])?
+                    && part["last_chunk"]["sha256"] == body["sha256"]
+            }
+            Operation::PublicationStatus => result["publication_id"] == body["publication_id"],
+            Operation::PublicationPrepare if result["outcome"] == "blocked" => {
+                result["publication_id"] == body["publication_id"]
+            }
+            Operation::PublicationPrepare => {
+                result["plan"]["publication_id"] == body["publication_id"]
+                    && result["plan"]["configuration_sha256"]
+                        == configuration_digest(&body["configuration"])?
+            }
+            Operation::MandateRead => result["mandate"]["deployment_id"] == body["deployment_id"],
+            Operation::MandateSync => result["after_sequence"] == body["after_sequence"],
+            Operation::MandateValidate => body
+                .as_object()
+                .is_some_and(|body| body.iter().all(|(key, value)| result[key] == *value)),
+            _ => true,
+        })
+    }
+
+    /// Whether an applied receipt describes the requested effect.
+    fn matches_effect(&self, result: &Value) -> Check<bool> {
+        let body = self.body();
+        Ok(match self.operation {
+            Operation::AssociationConfirm => same(
+                &result["binding"],
+                body,
+                &["association_id", "offer_sha256"],
+            ),
+            Operation::RightsSet => {
+                let sorted = |value: &Value| {
+                    let mut names: Vec<_> =
+                        items(value).iter().map(text).map(String::from).collect();
+                    names.sort();
+                    names
+                };
+                same(result, body, &["session_id", "device_id"])
+                    && integer(&result["generation"])? == integer(&body["expected_generation"])? + 1
+                    && sorted(&result["permissions"]) == sorted(&body["permissions"])
+            }
+            Operation::PublicationBegin => {
+                result["state"] == "receiving"
+                    && ["archive", "settings"].iter().all(|part| {
+                        same(&result[part], &body[part], &["bytes", "sha256"])
+                            && result[part]["next_offset"] == 0
+                    })
+            }
+            Operation::PublicationConfirm => {
+                let expected = &body["expected_revision"];
+                let expected = if expected.is_null() {
+                    0
+                } else {
+                    integer(expected)?
+                };
+                same(result, body, &["publication_id", "plan_sha256"])
+                    && result["deployment"]["deployment_id"] == body["deployment_id"]
+                    && integer(&result["deployment"]["revision"])? == expected + 1
+            }
+            Operation::PublicationAbort => result["publication_id"] == body["publication_id"],
+            Operation::MandateRevoke => same(
+                result,
+                body,
+                &["mandate_id", "mandate_revision", "deployment_id"],
+            ),
+            _ => false,
+        })
+    }
+}
+
+fn check_error(operation: Operation, value: &Value) -> Check {
+    let code = Code(
+        super::WIRE
+            .into_iter()
+            .find(|code| value["code"] == *code)
+            .ok_or(Code("invalid_shape"))?,
+    );
+    ensure(value["retryable"] == code.retryable(), "error_retry")?;
+    ensure(
+        (code.as_str() == "capability_unavailable") == value.get("capability").is_some(),
+        "error_capability",
+    )?;
+    ensure(
+        operation.is_association() != value.get("instance_id").is_some(),
+        "error_scope",
+    )
+}
+
+fn check_sealed(operation: Operation, value: &Value) -> Check {
+    ensure(
+        operation.policy().plane == Plane::Instance,
+        "sealed_operation",
+    )?;
+    ensure(
+        value["sender_public_key"] != value["recipient_public_key"],
+        "key_reused",
+    )?;
+    ensure(
+        decode_base64(text(&value["ciphertext"])).is_some(),
+        "sealed_encoding",
+    )
+}
+
+fn check_request(operation: Operation, message: &Value) -> Check {
+    let body = &message["body"];
+    match operation {
+        Operation::RightsSet => ensure(
+            items(&body["permissions"]).is_empty()
+                == body["device_encryption_public_key"].is_null(),
+            "device_key",
+        ),
+        Operation::RightsPublish => {
+            ensure(
+                same(&body["rights"], message, &["account_id", "instance_id"]),
+                "result_scope",
+            )?;
+            typed::<Rights>(&body["rights"])?.check()
+        }
+        Operation::PublicationChunk => {
+            let bytes = decode_base64(text(&body["data"])).ok_or(Code("chunk_encoding"))?;
+            ensure(body["bytes"] == bytes.len(), "chunk_length")?;
+            ensure(body["sha256"] == sha256_hex(&bytes), "integrity_failed")
+        }
+        Operation::PublicationPrepare => check_configuration(&body["configuration"]),
+        _ => Ok(()),
+    }
+}
+
+fn check_configuration(configuration: &Value) -> Check {
+    let inputs = items(&configuration["inputs"]);
+    ensure(
+        distinct(inputs.iter().map(|item| text(&item["key"]))),
+        "duplicate_input",
+    )?;
+    ensure(
+        connections_distinct(&configuration["connections"]),
+        "duplicate_connection",
+    )?;
+    let filled = |value: &str, limit| !blank(value) && value.len() <= limit;
+    let start = &configuration["start_message"];
+    ensure(
+        start.is_null() || filled(text(start), 16_384),
+        "invalid_input",
+    )?;
+    let valid = inputs.iter().all(|item| match text(&item["type"]) {
+        "text" => filled(text(&item["value"]), 4_096),
+        "number" => valid_number(text(&item["value"])),
+        _ => true,
+    });
+    ensure(valid, "invalid_input")
+}
+
+/// Same definition of white space as JavaScript's `trim`.
+fn blank(value: &str) -> bool {
+    value
+        .chars()
+        .all(|c| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
+}
+
+/// Finite, and exact when it is an integer.
+fn valid_number(value: &str) -> bool {
+    value.parse::<f64>().is_ok_and(|number| {
+        number.is_finite() && (number.fract() != 0.0 || number.abs() < 9_007_199_254_740_992.0)
+    })
+}
+
+fn check_response(operation: Operation, message: &Value) -> Check {
+    let result = &message["result"];
+    let scoped = |value: &Value| same(value, message, &["account_id", "instance_id"]);
+    if let Some(receipt) = result.get("receipt") {
+        ensure(
+            receipt["actor"]["account_id"] == message["account_id"]
+                && message
+                    .get("instance_id")
+                    .is_none_or(|instance| receipt["instance_id"] == *instance),
+            "receipt_scope",
+        )?;
+        return check_receipt(receipt);
+    }
+    match operation {
+        Operation::AssociationRead => check_offer(&result["offer"], &result["offer_sha256"]),
+        Operation::CapabilitiesRead => {
+            ensure(
+                result["instance_id"] == message["instance_id"],
+                "result_scope",
+            )?;
+            check_capabilities(result)
+        }
+        Operation::RightsRead => {
+            ensure(scoped(result), "result_scope")?;
+            typed::<Rights>(result)?.check()
+        }
+        Operation::RightsPublish => {
+            ensure(scoped(&result["rights"]), "result_scope")?;
+            typed::<Rights>(&result["rights"])?.check()
+        }
+        Operation::PublicationChunk | Operation::PublicationStatus => check_transfer(result),
+        Operation::PublicationPrepare if result["outcome"] == "blocked" => Ok(()),
+        Operation::PublicationPrepare => {
+            let plan = &result["plan"];
+            ensure(scoped(plan), "result_scope")?;
+            check_plan(plan)?;
+            ensure(
+                result["plan_sha256"] == plan_digest(plan)?,
+                "integrity_failed",
+            )
+        }
+        Operation::MandateRead => check_mandate_read(message),
+        Operation::MandateSync => check_sync(result),
+        Operation::MandateValidate => {
+            let lifetime = date(&result["expires_at"])? - date(&result["validated_at"])?;
+            ensure(lifetime > 0 && lifetime <= MANDATE_MS, "mandate_lifetime")
+        }
+        _ => Ok(()),
+    }
+}
+
+fn check_capabilities(value: &Value) -> Check {
+    let lifetime = date(&value["expires_at"])? - date(&value["observed_at"])?;
+    ensure(
+        lifetime > 0 && lifetime <= CAPABILITIES_MS,
+        "capabilities_lifetime",
+    )?;
+    let agents = items(&value["agent_capabilities"]);
+    ensure(
+        distinct(agents.iter().map(|item| text(&item["capability"]))),
+        "duplicate_capability",
+    )?;
+    for item in agents {
+        let unavailable = item["state"] == "unavailable";
+        ensure(unavailable != item["reason"].is_null(), "capability_reason")?;
+        ensure(
+            item["capability"] != "browser_automation" || unavailable,
+            "capability_forbidden",
+        )?;
+        if sensitive(&item["capability"]) {
+            ensure(item["state"] != "available", "approval_required")?;
+            ensure(
+                value["usage"] != "invited" || unavailable,
+                "capability_forbidden",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn check_mandate_read(message: &Value) -> Check {
+    let result = &message["result"];
+    let mandate: Mandate = typed(&result["mandate"])?;
+    ensure(
+        same(&result["mandate"], message, &["account_id", "instance_id"]),
+        "result_scope",
+    )?;
+    let observed = date(&result["observed_at"])?;
+    let expected = if mandate.is_revoked() {
+        "revoked"
+    } else {
+        ensure(observed >= mandate.validated_ms()?, "clock_untrusted")?;
+        if observed < mandate.expires_ms()? {
+            "allowed"
+        } else {
+            "expired"
+        }
+    };
+    mandate.check()?;
+    ensure(result["departures"] == expected, "mandate_state")
+}
+
+/// The sequence has no gap, so a missing revocation is always detected.
+fn check_sync(result: &Value) -> Check {
+    let after = integer(&result["after_sequence"])?;
+    let revocations = items(&result["revocations"]);
+    let mut last = after;
+    for revocation in revocations {
+        ensure(
+            integer(&revocation["sequence"])? == last + 1,
+            "revocation_order",
+        )?;
+        last += 1;
+    }
+    ensure(
+        integer(&result["through_sequence"])? == last
+            && (result["complete"] == true || !revocations.is_empty()),
+        "revocation_order",
+    )
+}
+
+/// Internal rules of a receipt, whether received or about to be stored.
+pub(super) fn check_receipt(receipt: &Value) -> Check {
+    if !receipt["completed_at"].is_null() {
+        ensure(
+            date(&receipt["completed_at"])? >= date(&receipt["recorded_at"])?,
+            "receipt_time",
+        )?;
+    }
+    let operation = Operation::of(&receipt["operation"]).ok_or(Code("invalid_shape"))?;
+    let association = operation == Operation::AssociationConfirm;
+    if receipt["state"] != "applied" {
+        return ensure(
+            association || !receipt["instance_id"].is_null(),
+            "receipt_scope",
+        );
+    }
+    let instance = receipt["instance_id"]
+        .as_str()
+        .ok_or(Code("receipt_scope"))?;
+    let actor: Device = typed(&receipt["actor"])?;
+    let result = &receipt["result"];
+    match operation {
+        Operation::AssociationConfirm => {
+            let binding: Binding = typed(&result["binding"])?;
+            let rights: Rights = typed(&result["rights"])?;
+            ensure(
+                binding.account_id == actor.account_id
+                    && binding.instance_id == instance
+                    && rights.belongs_to(&actor)
+                    && rights.instance_id == instance
+                    && rights.generation == 1,
+                "receipt_scope",
+            )?;
+            binding.check()?;
+            ensure(rights.state == RightsState::Granted, "rights_state")?;
+            rights.check()
+        }
+        Operation::RightsSet => {
+            let rights: Rights = typed(result)?;
+            ensure(
+                rights.account_id == actor.account_id && rights.instance_id == instance,
+                "receipt_scope",
+            )?;
+            rights.check()
+        }
+        Operation::PublicationBegin => check_transfer(result),
+        Operation::PublicationConfirm => {
+            let mandate: Mandate = typed(&result["mandate"])?;
+            let deployment = &result["deployment"];
+            ensure(
+                mandate.account_id == actor.account_id && mandate.instance_id == instance,
+                "receipt_scope",
+            )?;
+            ensure(
+                !mandate.is_revoked()
+                    && deployment["deployment_id"] == *mandate.deployment_id
+                    && deployment["revision"] == mandate.deployment_revision
+                    && result["plan_sha256"] == *mandate.plan_sha256,
+                "mandate_scope",
+            )?;
+            ensure(
+                deployment["revision"] != 1
+                    || (deployment["schedule"] == "none" && deployment["state"] == "active"),
+                "activation_effect",
+            )?;
+            mandate.check()
+        }
+        _ => Ok(()),
+    }
+}
