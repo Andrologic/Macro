@@ -34,6 +34,13 @@ un horaire quotidien avant de révoquer le mandat. Il perd la réponse puis
 relit le reçu une seule fois. Une exécution avec un serveur qui n’annonce pas
 cette capacité ne valide pas la création de l’horaire.
 
+Si la cible annonce `macro-server-launch-1`, Operate demande un lancement
+manuel. Le banc intercepte la réponse, puis compare l’identifiant d’exécution
+au reçu relu après cette perte simulée. Il exige un seul envoi et une seule
+lecture. Le test du relais seul vérifie le transport des deux enveloppes
+après reconnexion. Pour qualifier le lancement, la cible Rust doit annoncer
+la capacité et vérifier le nombre d’exécutions dans SQLite.
+
 ## Utilisation
 
 ```ts

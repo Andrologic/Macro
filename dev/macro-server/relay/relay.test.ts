@@ -298,6 +298,30 @@ test('a delivery stays opaque and gets one answer', async () => {
   expect((await send(`${path}/authorize`, { contract }, token)).status).toBe(404);
 });
 
+test('a lost manual launch reply leaves only a receipt lookup after reconnection', async () => {
+  const target = await associate();
+  const generation = id('generation');
+  const first = await open(target, generation);
+  const launch = envelope(target, { operation: 'run.launch' });
+  const result = relay.submit(target.device.session_id, launch);
+  const { body } = await poll(target, first);
+  expect(body.message).toEqual(launch);
+  const path = target.path + '/deliveries/' + body.delivery_id;
+  expect((await send(path + '/authorize', { contract }, first)).status).toBe(200);
+  expect((await send(path + '/result', { contract, outcome: 'answered', message: sealedAnswer(launch) }, first)).status).toBe(204);
+  await result; // The device discards the reply before recording it.
+  const second = await open(target, generation);
+  const read = envelope(target, { operation: 'operation.read' });
+  const lookup = relay.submit(target.device.session_id, read);
+  const next = await poll(target, second);
+  expect(next.body.message).toEqual(read);
+  const answer = sealedAnswer(read);
+  expect((await send(target.path + '/deliveries/' + next.body.delivery_id + '/result',
+    { contract, outcome: 'answered', message: answer }, second)).status).toBe(204);
+  expect(await lookup).toEqual({ outcome: 'answered', message: answer });
+  expect((await poll(target, second)).status).toBe(204);
+});
+
 test('a refused delivery is reported as unauthenticated, with a known code', async () => {
   const target = await associate();
   const token = await open(target);

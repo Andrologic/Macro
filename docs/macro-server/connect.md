@@ -73,6 +73,20 @@ le journal. À la réouverture, Operate consulte les reçus sans renvoyer les
 commandes. Les tests recréent le store avec un stockage simulé. Le transport
 de production et l’essai sur deux démarrages réels de Desktop restent à faire.
 
+## Lancement manuel dans Operate
+
+Sur une instance personnelle compatible, la commande vise la révision
+affichée et vérifie le mandat avant l’envoi. Le [journal de lancement](../../src/services/operateLaunchJournal.ts)
+enregistre l’opération avant le premier appel. Si la réponse se perd,
+[Operate](../../src/services/operateLaunches.ts) consulte le reçu sans
+réémettre le lancement. Un reçu introuvable, en attente ou incertain
+bloque une nouvelle demande, y compris après reconnexion. Un reçu appliqué
+confirme l’enregistrement de l’exécution. Son résultat reste à consulter.
+Le lien vers l’exécution exige le droit `runs.read`.
+
+Les essais Desktop utilisent un adaptateur injecté. Le relais de test
+vérifie séparément le transport des enveloppes de lancement et de lecture.
+
 ## Horaire quotidien dans Operate
 
 Le [client des horaires](../../src/services/operateSchedules.ts) exige un

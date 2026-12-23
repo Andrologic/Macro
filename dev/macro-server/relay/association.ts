@@ -8,6 +8,7 @@ import { ServerAssociation } from '../../../src/services/macroPilot/serverAssoci
 import { ArchitectPublication } from '../../../src/services/architectPublication';
 import { withPublicationTransfer } from '../../../src/services/architectPublicationTransfer';
 import { localRevocation, operateMandates } from '../../../src/services/operateMandates';
+import { operateLaunches } from '../../../src/services/operateLaunches';
 import { operateSchedules } from '../../../src/services/operateSchedules';
 import { TestRelay } from './relay';
 
@@ -132,6 +133,30 @@ try {
     const result = await schedules.createDaily(item, { firstAtMs, timeZone });
     if (submissions !== 1 || lookups !== 1 || !result?.scheduleId
       || result.nextAtMs !== firstAtMs || result.timeZone !== timeZone) throw new Error('schedule receipt mismatch');
+  }
+  if (capabilities.result.capabilities.includes('macro-server-launch-1')) {
+    let submissions = 0;
+    let lookups = 0;
+    let runId: string | undefined;
+    const launches = operateLaunches({
+      contract: macroServerContract, permissions: rights.permissions,
+      capabilities: capabilities.result.capabilities, usage: capabilities.result.usage, isCurrent: () => true,
+      async relay() { throw new Error('manual launch requires a sealed message'); },
+      async sealed(message) {
+        const response = await sealed(message);
+        if (message.operation === 'run.launch') {
+          submissions++;
+          runId = response.result?.receipt?.result?.run_id;
+          throw new Error('simulated lost launch reply');
+        }
+        if (message.operation === 'operation.read') lookups++;
+        return response;
+      },
+    }, binding, () => true, new Map(), () => {}, Date.now);
+    const recovered = await launches.launch(item, () => true, () => true);
+    if (!recovered || submissions !== 1 || lookups !== 1 || !runId || launches.status(item)?.runId !== runId) {
+      throw new Error('launch receipt mismatch');
+    }
   }
   const status = () => localRevocation(revocations, binding, item);
   if (item.mandateRead.departures !== 'allowed' || !await operate.revoke(item) || status() !== 'pending') {
