@@ -131,7 +131,7 @@ gpg --export <empreinte> > macro-server.gpg
 MACRO_SERVER_REQUIRE_SANDBOX=1 bun test ./dev/macro-server/package.test.ts
 ```
 
-Les tests demandent Ubuntu 24.04 et Bubblewrap. Sans eux, ils sont ignorés, sauf avec
+Exécuter `bun install` d’abord. Les tests demandent Ubuntu 24.04 et Bubblewrap. Sans eux, ils sont ignorés, sauf avec
 la variable ci-dessus. Ils ne demandent ni `root` ni réseau.
 `MACRO_SERVER_TEST_BINARY=<programme>` ajoute l’ouverture de l’espace préparé par un
 vrai serveur. Le compilateur `cc` sert à construire une
@@ -152,14 +152,76 @@ propriétaire sont simulés. `systemd-creds` est réel, mais utilise sa clé nul
 - Paquet ARM64 construit avec le vrai binaire. Deux ouvertures successives
   de la même base et du même coffre aboutissent au code 69 attendu.
 
+### Recette système (Q4)
+
+[`run.sh`](../../dev/macro-server/system-test/run.sh) installe le vrai paquet dans une
+machine virtuelle jetable Ubuntu 24.04 ARM64, puis la supprime. Il demande KVM, QEMU,
+`qemu-efi-aarch64` et `xorriso`, mais pas `root`. Il signe le paquet avec une clé
+créée pour l’essai. SSH n’écoute que sur la boucle locale. La machine virtuelle a
+2 processeurs et 3 Gio de mémoire, et télécharge ses dépendances chez Ubuntu.
+
+```sh
+image=noble-server-cloudimg-arm64.img
+url=https://cloud-images.ubuntu.com/noble/current
+curl -fO "$url/$image" -fO "$url/SHA256SUMS" -fO "$url/SHA256SUMS.gpg"
+gpgv --keyring /usr/share/keyrings/ubuntu-cloudimage-keyring.gpg SHA256SUMS.gpg SHA256SUMS &&
+  grep "$image\$" SHA256SUMS | sha256sum -c &&
+  bash dev/macro-server/system-test/run.sh dist/macro-server/macro-server_*_arm64.deb "$image"
+```
+
+`TMPDIR=/dev/shm` évite un disque chargé (environ 1 Gio). `KEEP=1` conserve le disque
+et la console de la machine virtuelle.
+
+**Résultat du 23 décembre 2026 : 115 contrôles réussis, aucun échec, en 133 secondes.**
+Paquet `0.1.8` compilé en mode release depuis `ff788c05`, sur DGX ARM64. Machine
+virtuelle : Ubuntu 24.04.5, noyau 6.8.0-155, systemd 255.4.
+
+| Sujet | Avec le vrai serveur | Avec le témoin |
+| --- | --- | --- |
+| Installation | Paquet modifié et autre clé refusés sans rien installer. Code 69, unité désactivée, même identifiant et même clé à la répétition. | `start` rend 0 et active l’unité. Une installation est refusée tant qu’un espace fonctionne. |
+| systemd | La clé fournie par `LoadCredentialEncrypted` ouvre la base et le coffre. Codes 69 et 73 sans redémarrage automatique. | Limites de mémoire, tâches et CPU appliquées, cgroup délégué au compte. Relance après `SIGKILL`. Code 74 relancé, puis abandonné après 5 démarrages en 300 secondes. |
+| Propriétaires | UID 70000 et 70001. Aucun ne lit la racine, la base ou la politique de l’autre, ni `host/`, ni une clé, même la sienne. Ouvrir l’espace de l’autre rend 78. | Même refus depuis l’unité. `/etc` et `/var/lib/macro-server` en lecture seule, aucune capacité. |
+| Verrou | Code 73 si un autre processus du compte le tient, sans effet sur l’autre espace. Libéré par `SIGKILL`. | Code 73 pour un vrai serveur lancé en parallèle. |
+| AppArmor | Profil chargé, restriction globale active. | Bubblewrap démarre dans l’unité. Sans le profil, il échoue avec `Failed RTM_NEWADDR: Operation not permitted`. |
+| Redémarrage | Base et coffre rouverts. Après une coupure brutale, l’unité activée démarre seule et rend 69. | L’unité activée revient seule, l’autre reste arrêtée. |
+| Désinstallation | `remove` et `purge` gardent données, clés et comptes. Une réinstallation les reprend. | |
+
+**Ce que la recette ne prouve pas**
+
+- **Le vrai serveur ne reste pas actif.** Un [témoin](../../dev/macro-server/system-test/witness.py),
+  monté à sa place, tient le verrou et envoie `READY=1`. Il valide l’unité et
+  l’installateur, pas l’arrêt propre du serveur ni le confinement de ses outils.
+- Le second espace vient de `macro-server-setup`, dont l’essai lève le refus
+  d’en créer un deuxième. Le service de l’hôte n’est pas testé.
+- La coupure tue la machine virtuelle au repos. La perte de blocs sur le disque et une
+  coupure pendant une écriture ne sont pas couvertes.
+- La machine virtuelle n’a pas de TPM. `systemd-creds` y signale que sa clé
+  (`/var/lib/systemd/credential.secret`) est sur un support non chiffré. Une copie
+  complète du disque permet donc de déchiffrer la clé du coffre.
+- Une unité activée qui rend 69 laisse la machine à l’état `degraded` au démarrage.
+
+Le même jour, les 28 tests sous Bubblewrap ont réussi avec ce binaire, sur tmpfs et avec
+`--timeout=30000`. Un premier passage sur le disque très chargé avait dépassé le délai
+par défaut de 5 secondes dans 14 tests.
+
+### Recette partielle x86-64
+
+Une autre VM KVM Ubuntu 24.04.5, noyau 6.8.0-155 et systemd 255, a reçu le
+paquet amd64 0.1.8 issu de `ff788c05` (profil release sans optimisation).
+Le contrôle indépendant de l’archive et des journaux confirme le binaire
+ELF x86-64 et l’empreinte SHA-256 du paquet
+`b8a60b7036ea38a91e954f55b33d8da68f91a3bed1f75173780a45c981bb43e6`.
+
+L’installation a vérifié une signature de test. La clé jetable et la signature
+ne sont plus disponibles pour une seconde vérification. La sonde sous le
+compte dédié confirme les limites de 4 CPU, 1 392 850 304 octets et 4 096 tâches.
+Après redémarrage de la VM, l’unité reste désactivée et inactive. La réouverture
+manuelle retrouve la clé et la politique puis rend de nouveau 69.
+
 **Reste à vérifier**
 
-- Aucune installation réelle n’a eu lieu. Le démarrage par systemd,
-  `LoadCredentialEncrypted`, les limites, la séparation entre UID, le redémarrage de
-  la machine et l’effet du profil AppArmor sur Bubblewrap relèvent de Q4, sur les deux
-  architectures.
-- Le binaire x86-64 n’a pas été compilé. Seul l’empaquetage a été essayé, avec un
-  en-tête ELF factice.
+- Rejouer les contrôles ARM64 sur x86-64, notamment Bubblewrap dont les journaux
+  de la sonde ne détaillent pas les contrôles, puis avec un serveur qui reste actif.
 - Le service n’envoie pas encore `READY=1`. L’unité, de type `notify`, l’exige.
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement et les mentions de licence des dépendances Rust du binaire.
