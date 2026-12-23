@@ -16,7 +16,7 @@ n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, l
 | Lecture des capacités et des droits, `rights.set`, `operation.read` | Implémentés, avec un relais en mémoire dans les tests. |
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
 | Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) si l’hôte lui [injecte un service](#raccord-des-publications). Aucune commande ne le fait. |
-| Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Le dépôt de l’offre fonctionne avec le relais de recette. La transmission de la confirmation et du reçu reste à raccorder. |
+| Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Dépôt HTTPS et session vérifiés avec le relais de recette. La confirmation et le reçu passent par des tubes locaux dans ce test. |
 | Chiffrement HPKE | **Absent.** Interface `SealedSuite` sans implémentation. |
 | Client HTTPS | [`HttpsRelay`](../../src-tauri/crates/macro-server/src/connect/https.rs) implémente `RelayTransport`. Testé avec un relais TLS local éphémère. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
@@ -293,10 +293,16 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --test 
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- association_store policy::tests
 ```
 
-Pour tester le dépôt HTTPS entre Rust et Bun sous Linux, installer les dépendances
+Pour tester l’association entre Rust et Bun sous Linux, installer les dépendances
 avec `bun install --frozen-lockfile` et disposer de `openssl`. Le test démarre un
 relais local temporaire et ne fait confiance qu’à son certificat. Il emploie
-deux clés de signature éphémères et une clé de chiffrement fictive.
+deux clés de signature éphémères et des clés de chiffrement fictives.
+Le service Desktop `ServerAssociation` lit l’offre, vérifie le reçu et retrouve
+la même instance que Rust. La préparation du HMAC et la transmission de la
+confirmation sont propres au test. Le fragment passe par l’entrée standard
+du processus qui simule l’appareil, hors des routes HTTP du relais. Rust ouvre
+ensuite une session HTTPS signée. Desktop reste hors ligne tant qu’il ne peut
+pas lire les droits par une enveloppe HPKE.
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib register_offer_against_bun_relay -- --ignored

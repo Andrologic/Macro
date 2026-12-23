@@ -240,24 +240,14 @@ async fn register_offer_against_bun_relay() {
             env!("CARGO_MANIFEST_DIR"),
             "/../../../dev/macro-server/relay"
         ))
-        .args([
-            "-e",
-            r#"
-            import { TestRelay } from './relay.ts';
-            const relay = new TestRelay();
-            console.log(JSON.stringify([relay.origin, relay.certificate]));
-            await Bun.stdin.text();
-            await relay.stop();
-        "#,
-        ])
+        .arg("association.ts")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut next = || lines.next().unwrap().unwrap();
+    let line = next();
     let (url, pem): (String, String) = serde_json::from_str(&line).unwrap();
     let origin = RelayOrigin::parse(&url).unwrap();
     let builder = Client::builder()
@@ -267,7 +257,7 @@ async fn register_offer_against_bun_relay() {
     let (machine, _) = SigningKey::generate().unwrap();
     let (space, _) = SigningKey::generate().unwrap();
     let now = Wall.now();
-    let offer = PendingOffer::new(json!({
+    let mut offer = PendingOffer::new(json!({
         "association_id": "association-local",
         "machine": {"machine_id": "machine-local", "label": "Synthetic server",
             "signing_public_key": machine.public_key(), "platform": "ubuntu-24.04", "architecture": "aarch64"},
@@ -313,7 +303,28 @@ async fn register_offer_against_bun_relay() {
         },
     )
     .await;
+    result.unwrap();
+    use crate::connect::{message::Message, producer::open_session};
+    let pipe = child.stdin.as_mut().unwrap();
+    writeln!(pipe, "{}", offer.fragment()).unwrap();
+    let request = Message::parse(next().as_bytes()).unwrap();
+    offer.confirm(&request, Wall.now()).unwrap();
+    writeln!(pipe, "accepted").unwrap();
+    let response = Message::parse(next().as_bytes()).unwrap();
+    let associated = offer.complete(&response, Wall.now()).unwrap();
+    assert_eq!(next(), associated.binding().instance_id);
+    let session = open_session(
+        &client,
+        &origin,
+        &Wall,
+        associated.binding(),
+        &space,
+        "generation-local",
+    )
+    .await
+    .unwrap();
+    assert!(!session.needs_renewal(Wall.now()));
+    writeln!(pipe, "stop").unwrap();
     drop(client);
     assert!(child.wait().unwrap().success());
-    result.unwrap();
 }

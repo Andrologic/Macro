@@ -122,6 +122,51 @@ pub async fn register_offer(
     live()
 }
 
+/// Service-session handshake, independent of message encryption.
+pub(super) async fn open_session(
+    transport: &(impl RelayTransport + Sync),
+    origin: &RelayOrigin,
+    clock: &impl Clock,
+    binding: &Binding,
+    key: &SigningKey,
+    generation: &str,
+) -> Check<ServiceSession> {
+    let link = Link {
+        transport,
+        origin,
+        session_refused: &AtomicBool::new(false),
+    };
+    negotiate(&link.send(Route::Support, None, &[]).await?)?;
+    let instance = binding.instance_id.as_str();
+    let body = json!({ "contract": CONTRACT });
+    let challenge: Challenge = link
+        .exchange(Route::SessionChallenge { instance }, None, &body)
+        .await?;
+    let subject = SessionSubject {
+        account_id: binding.account_id.clone(),
+        instance_id: binding.instance_id.clone(),
+        space_id: binding.space_id.clone(),
+        producer_generation: generation.to_owned(),
+    };
+    let started = clock.now();
+    let signature = key.sign(
+        &Statement::Session(subject.clone()),
+        origin,
+        &challenge,
+        started,
+    )?;
+    let body = json!({
+        "contract": CONTRACT,
+        "challenge_id": challenge.challenge_id,
+        "subject": subject,
+        "signature": signature,
+    });
+    let grant: SessionGrant = link
+        .exchange(Route::SessionOpen { instance }, None, &body)
+        .await?;
+    ServiceSession::admit(&grant, &subject, started, clock.now())
+}
+
 /// Durable state of a device on this instance.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceRecord {
@@ -378,36 +423,15 @@ where
     /// relay receives no proof.
     pub async fn connect(&mut self) -> Check {
         self.session = None;
-        negotiate(&self.send(Route::Support, None, &[]).await?)?;
-        let binding = &self.instance.binding;
-        let instance = binding.instance_id.as_str();
-        let body = json!({ "contract": CONTRACT });
-        let challenge: Challenge = self
-            .exchange(Route::SessionChallenge { instance }, None, &body)
-            .await?;
-        let subject = SessionSubject {
-            account_id: binding.account_id.clone(),
-            instance_id: binding.instance_id.clone(),
-            space_id: binding.space_id.clone(),
-            producer_generation: self.instance.producer_generation.clone(),
-        };
-        let started = self.clock.now();
-        let signature = self.instance.signing_key.sign(
-            &Statement::Session(subject.clone()),
+        let session = open_session(
+            &self.transport,
             &self.instance.origin,
-            &challenge,
-            started,
-        )?;
-        let body = json!({
-            "contract": CONTRACT,
-            "challenge_id": challenge.challenge_id,
-            "subject": subject,
-            "signature": signature,
-        });
-        let grant: SessionGrant = self
-            .exchange(Route::SessionOpen { instance }, None, &body)
-            .await?;
-        let session = ServiceSession::admit(&grant, &subject, started, self.clock.now())?;
+            &self.clock,
+            &self.instance.binding,
+            &self.instance.signing_key,
+            &self.instance.producer_generation,
+        )
+        .await?;
         self.session = Some(session);
         *self.session_refused.get_mut() = false;
         Ok(())
