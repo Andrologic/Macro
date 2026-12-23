@@ -728,27 +728,65 @@ async fn a_policy_replaced_before_start_sends_nothing() {
 }
 
 #[tokio::test]
-async fn closing_the_policy_interrupts_a_long_poll_without_waiting_for_connect() {
+async fn retirement_interrupts_a_long_poll_without_waiting_for_connect() {
     let mut site = Site::new().await;
     let waiting = Arc::new(tokio::sync::Notify::new());
     site.desktop.relay.waiting = Some(waiting.clone());
     let space = site.started().await;
     let (_stop, receiver) = watch::channel(false);
     let resident = space.run(receiver, |_| {}, |_| {});
-    let suspend = async {
+    let retire = async {
         waiting.notified().await;
         let mut policy: Value =
             serde_json::from_slice(&std::fs::read(site.policy_file()).unwrap()).unwrap();
         policy["admission"] = "closed".into();
-        policy["reason"] = "suspended".into();
+        policy["reason"] = "retired".into();
+        policy["revision"] = 3.into();
         std::fs::write(site.policy_file(), policy.to_string()).unwrap();
     };
     let (result, ()) = tokio::time::timeout(Duration::from_secs(10), async {
-        tokio::join!(resident, suspend)
+        tokio::join!(resident, retire)
     })
     .await
     .unwrap();
     assert_eq!(result, Err(Code("forbidden")));
     assert_eq!(site.desktop.relay.generations.lock().unwrap().len(), 1);
+    assert_eq!(site.count("SELECT count(*) FROM server_runs").await, 0);
+}
+
+#[tokio::test]
+async fn suspension_keeps_controls_open_but_a_different_account_ends_the_session() {
+    let mut site = Site::new().await;
+    let space = site.started().await;
+    let path = site.policy_file();
+    let mut policy: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let (_stop, receiver) = watch::channel(false);
+    let resident = space.run(receiver, |_| {}, |_| {});
+    let desktop = &mut site.desktop;
+    let client = async {
+        let activated = desktop.publish().await;
+        policy["admission"] = "closed".into();
+        policy["reason"] = "suspended".into();
+        policy["revision"] = 3.into();
+        std::fs::write(&path, policy.to_string()).unwrap();
+        let inventory = desktop.call("inventory.read", json!({})).await.unwrap();
+        assert_eq!(inventory["server_label"], LABEL);
+        let deployment = &activated["deployment"];
+        let launch = json!({
+            "operation_id": "operation-suspended",
+            "deployment_id": deployment["deployment_id"],
+            "expected_revision": deployment["revision"],
+        });
+        let result = desktop.call("run.launch", launch).await;
+        assert!(result.is_err(), "{result:?}");
+        policy["account"]["accountId"] = "account-bruno".into();
+        std::fs::write(&path, policy.to_string()).unwrap();
+    };
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::join!(resident, client)
+    })
+    .await
+    .unwrap();
+    assert_eq!(result, Err(Code("forbidden")));
     assert_eq!(site.count("SELECT count(*) FROM server_runs").await, 0);
 }

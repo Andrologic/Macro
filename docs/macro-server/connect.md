@@ -484,10 +484,13 @@ L’appelant fournit aussi le transport et l’importateur de `SealedSuite`. Le 
 d’une bibliothèque HPKE de production reste ouvert.
 
 La boucle compare la politique locale à celle du démarrage avant chaque envoi,
-au retour du relais et chaque seconde pendant les attentes. Si le fichier est
-illisible, fermé ou remplacé par une autre révision, elle interrompt l’attente
-réseau, écarte la réponse et se termine avec `forbidden`. L’hôte doit rouvrir
-l’espace pour reprendre. Ce contrôle ne remplace ni la vérification à chaque
+au retour du relais et chaque seconde pendant les attentes. Une suspension
+du même propriétaire à la révision suivante laisse le travail en cours se
+terminer. Le propriétaire peut encore consulter l’inventaire et répondre à une
+approbation. Tout nouveau départ est refusé. Si la politique devient illisible,
+si le compte est retiré ou si la révision change autrement, la boucle interrompt
+l’attente réseau, écarte la réponse et se termine avec `forbidden`. L’hôte doit
+rouvrir l’espace pour reprendre. Ce contrôle ne remplace ni la vérification à chaque
 départ ni l’arrêt du processus par l’hôte.
 
 Une fois la boucle et le planificateur arrêtés, l’espace demande à Argentic

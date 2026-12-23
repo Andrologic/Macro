@@ -34,7 +34,7 @@ use crate::{
     deployment::{HostInspector, Launches, ModelAccess, Publications, Qualified},
     error::SpaceError,
     host::Kind,
-    policy::{AdmissionError, Policy, PolicyGate},
+    policy::{AdmissionError, ClosedReason, Policy, PolicyGate},
     recovery::StartupReport,
     store::SpaceStore,
 };
@@ -134,11 +134,16 @@ impl AdmissionWatch {
         if *self.closed.borrow() {
             return false;
         }
-        if self
-            .gate
-            .storage()
-            .is_ok_and(|policy| policy == self.admitted)
-        {
+        // Suspension closes departures, not the controls of existing work.
+        // Accept only the direct suspension of this exact owner. A change of
+        // account or an intervening replacement requires a fresh admission.
+        if self.gate.storage().is_ok_and(|policy| {
+            policy == self.admitted
+                || (policy.closed() == Some(ClosedReason::Suspended)
+                    && policy.kind() == self.admitted.kind()
+                    && policy.account() == self.admitted.account()
+                    && self.admitted.revision().checked_add(1) == Some(policy.revision()))
+        }) {
             return true;
         }
         self.closed.send_replace(true);
@@ -317,7 +322,7 @@ where
     /// then stop the engine and wait for its workers.
     ///
     /// See [`Producer::run_with_launches`] for the start without the relay. An
-    /// initial refusal or failed sync prevents startup. A later policy change
+    /// initial refusal or failed sync prevents startup. A later withdrawal
     /// stops the loop with `forbidden`, even during a long poll.
     /// Neither callback proves that the space is ready.
     pub async fn run(

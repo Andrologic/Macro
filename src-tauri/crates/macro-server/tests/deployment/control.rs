@@ -327,6 +327,15 @@ async fn a_published_approval_controls_the_report() {
             thread: id(&request["thread_id"]),
             request: id(&request["request_id"]),
         };
+        // A suspension must still allow the owner to finish an already
+        // admitted run. It cannot authorize the next run.
+        if answer == "accept" {
+            let mut policy: Value = serde_json::from_str(&open_policy()).unwrap();
+            policy["revision"] = 3.into();
+            policy["admission"] = "closed".into();
+            policy["reason"] = "suspended".into();
+            fixture.installation.write_policy(A, &policy.to_string());
+        }
         let operation = format!("operation-resolve-{index}");
         let message = fixture.resolve(&operation, &asked, answer);
         assert_eq!(
@@ -356,6 +365,11 @@ async fn a_published_approval_controls_the_report() {
             json!([])
         );
     }
+    let blocked = fixture
+        .launch("operation-after-suspension", &deployment)
+        .await;
+    assert_eq!(blocked.unwrap_err(), "SPACE_ADMISSION_CLOSED");
+    assert_eq!(provider.requests().len(), 2);
 }
 
 #[tokio::test]
