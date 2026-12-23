@@ -355,6 +355,13 @@ async fn open_requests_are_those_the_engine_attested() {
         "report_summary": null, "requests": [] });
     assert_eq!(read["runs"], json!([run]));
 
+    // The process is lost, and its journal still says that the run is active. An
+    // engine at work would read the states written below, which are not its own, and
+    // interrupt the run at any time.
+    fixture.launches = None;
+    fixture.server.restart().await;
+    assert_eq!(fixture.inventory().await["runs"], json!([run]));
+
     let state = fixture.state().await;
     let activation = id(&state["activations"][0]["id"]);
     let thread = sha256_hex(id(&state["activations"][0]["instanceId"]).as_bytes());

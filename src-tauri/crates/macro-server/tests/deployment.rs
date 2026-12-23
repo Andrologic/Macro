@@ -23,7 +23,7 @@ use macro_server::{
     },
     connections::{ConnectionClass, ConnectionRef, Operation, WriteReason},
     deployment::*,
-    identity::{effective_uid, ServerSpaceId, SpaceContext},
+    identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
     store::SpaceStore,
     vault::SpaceKey,
 };
@@ -38,6 +38,7 @@ use std::{
         atomic::{AtomicI64, AtomicU32, Ordering::Relaxed},
         Arc, Mutex,
     },
+    time::Duration,
 };
 use support::*;
 
@@ -113,16 +114,24 @@ struct Server {
 }
 
 async fn open_store(root: &Path) -> Arc<SpaceStore> {
+    // After a restart the old engine holds the lock until its next pass
+    // observes the closed database. Keep the lock we acquire for the new store.
+    let id = ServerSpaceId::parse(A).unwrap();
+    let space = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let context = SpaceContext::open(id.clone(), root.to_owned(), effective_uid()).unwrap();
+            match context.lock() {
+                Err(ContextError::Locked) => tokio::time::sleep(Duration::from_millis(10)).await,
+                other => break other.unwrap(),
+            }
+        }
+    })
+    .await
+    .expect("the space is still locked");
     let credentials = root.parent().unwrap();
     create_key(credentials);
     let key = SpaceKey::from_credentials(credentials).unwrap();
-    let id = ServerSpaceId::parse(A).unwrap();
-    let context = SpaceContext::open(id, root.to_owned(), effective_uid()).unwrap();
-    Arc::new(
-        SpaceStore::open(context.lock().unwrap(), key)
-            .await
-            .unwrap(),
-    )
+    Arc::new(SpaceStore::open(space, key).await.unwrap())
 }
 
 fn requirements() -> Requirements {

@@ -110,6 +110,24 @@ impl Fixture {
         read.map(|result| result["receipt"].clone())
     }
 
+    /// Final receipt of a new operation. The controls stop waiting for the engine
+    /// after two seconds, and then give a receipt that is still pending.
+    async fn settled(&self, kind: &str, request: &Message) -> Value {
+        let sent = self.send_control(request).await.unwrap();
+        assert_eq!(sent["replayed"], false);
+        let mut receipt = sent["receipt"].clone();
+        let operation = id(&receipt["operation_id"]);
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while receipt["state"] == "pending" {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                receipt = self.receipt(kind, &operation).await.unwrap();
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("the operation did not settle: {receipt}"));
+        receipt
+    }
+
     /// Repetition while the relay is offline: the receipt, without any effect.
     async fn repeat(&self, request: &Message) -> Value {
         let offline = Relay::new(Err(Code("unavailable")));
@@ -629,8 +647,7 @@ async fn the_engine_retains_one_answer_and_no_secret_leaves_it() {
 
     // The refused operation may be used again. The engine arbitrates it.
     let request = fixture.resolve("operation-1", &asked, "accept");
-    let applied = fixture.send_control(&request).await.unwrap();
-    let receipt = applied["receipt"].clone();
+    let receipt = fixture.settled("approval.resolve", &request).await;
     assert_eq!(receipt["state"], "applied", "{receipt}");
     assert_eq!(
         receipt["result"],
@@ -671,8 +688,8 @@ async fn the_engine_retains_one_answer_and_no_secret_leaves_it() {
         "validation_failed"
     );
     let refuse = fixture.resolve("operation-3", &asked, "refuse");
-    let refused = fixture.send_control(&refuse).await.unwrap();
-    assert_eq!(refused["receipt"]["state"], "applied");
+    let refused = fixture.settled("approval.resolve", &refuse).await;
+    assert_eq!(refused["state"], "applied", "{refused}");
 
     // A plan needs its whole content, even to be refused.
     let plan = json!({ "planId": "plan", "text": "Tout le plan" });
@@ -710,7 +727,7 @@ async fn the_engine_retains_one_answer_and_no_secret_leaves_it() {
     let secret = "synthetic-private-answer";
     let text = json!({ "kind": "text", "text": secret });
     let request = fixture.reply("question.answer", "operation-6", &asked, text);
-    let rejected = fixture.send_control(&request).await.unwrap()["receipt"].clone();
+    let rejected = fixture.settled("question.answer", &request).await;
     assert_eq!(rejected["state"], "rejected", "{rejected}");
     assert_eq!(rejected["failure"], "validation_failed");
     assert_eq!(fixture.repeat(&request).await, rejected);
@@ -727,8 +744,9 @@ async fn the_engine_retains_one_answer_and_no_secret_leaves_it() {
         assert!(rows.iter().all(|row| !row.contains(private)), "{private}");
     }
 
-    // An operator suspended the turn. Last, because the engine would react to a
-    // state that it did not write itself.
+    // An operator suspended the turn. The engine reads its state again at any time
+    // and interrupts a run whose state it cannot decode: the hold has its real form.
+    // Last, because the engine then suspends the agent.
     let asked = fixture
         .open_request(&run, "request-ask-4", "ask", send, None)
         .await;
@@ -737,7 +755,7 @@ async fn the_engine_retains_one_answer_and_no_secret_leaves_it() {
     *held.meanwhile.lock().unwrap() = Some(Box::new(move || {
         database.change(
             "UPDATE engine_flow030_runs SET state_json = json_set(state_json, '$.operatorHolds',
-                 json_object(json_extract(state_json, '$.activations[0].id'), json('{}')))",
+                 json_object(json_extract(state_json, '$.activations[0].id'), json('{\"id\":\"hold-1\",\"ready\":false}')))",
         )
     }));
     let request = fixture.resolve("operation-7", &asked, "accept");
