@@ -396,8 +396,8 @@ where
         // Also after a refusal, which only wrote the time it was based on.
         // Setting the clock back must not renew the limit.
         tx.commit().await?;
-        let connection = match admitted? {
-            Admitted::New(connection) => connection,
+        let (connection, unit) = match admitted? {
+            Admitted::New(connection, unit) => (connection, unit),
             Admitted::Known(state) => return Ok(CallOutcome::Replayed(state)),
         };
         // The policy again, then the exact generation read by the admission.
@@ -420,6 +420,8 @@ where
             call_id: &request.call_id,
             system_id: &request.system_id,
             body: &request.body,
+            maximum_units: request.maximum_units,
+            unit: &unit,
         };
         let result = self.service.call(&access, call).await;
         drop(access);
@@ -472,8 +474,8 @@ where
         if !access::refresh(tx, &mut connection).await? {
             return Err(MacroAiError::AccessRequired);
         }
-        ledger::reserve(tx, request, now).await?;
-        Ok(Admitted::New(connection))
+        let unit = ledger::reserve(tx, request, now).await?;
+        Ok(Admitted::New(connection, unit))
     }
 
     async fn settle(&self, call_id: &str, ended: CallState) -> Result<()> {
@@ -528,7 +530,7 @@ where
 }
 
 enum Admitted {
-    New(ConnectionRef),
+    New(ConnectionRef, String),
     Known(CallState),
 }
 

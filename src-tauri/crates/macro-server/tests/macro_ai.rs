@@ -1,9 +1,11 @@
 //! Macro AI access and limits of two synthetic guests, with real roots, vaults,
-//! host policies and SQLite. The service is simulated: no network, no real access.
+//! host policies and SQLite. The optional HTTPS fixture uses only loopback.
 //!
 //! The policies must belong to `root`. Each test therefore runs again in a child
 //! process that loads `support/owners.c`, like the tests of the launches.
 #![cfg(target_os = "linux")]
+#[path = "macro_ai/https.rs"]
+mod https;
 #[path = "support/installation.rs"]
 #[allow(dead_code, reason = "shared by every test target")]
 mod installation;
@@ -54,7 +56,7 @@ fn is_child(test: &str) -> bool {
     }
     let mut command = Process::new(std::env::current_exe().unwrap());
     command
-        .args(["--exact", test, "--nocapture"])
+        .args(["--exact", test, "--include-ignored", "--nocapture"])
         .env(CHILD, "1");
     // The child records its owners below its own installation.
     let output = with_owners(command, Path::new("/synthetic/spaces/root"))

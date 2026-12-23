@@ -95,7 +95,7 @@ function verifyProof(key: string, bytes: Uint8Array, signature: unknown) {
 }
 
 /** Self-signed certificate of one day. The key never reaches the disk. */
-function ephemeralCertificate() {
+export function ephemeralCertificate() {
   const { status, stdout, stderr, error } = spawnSync('openssl', [
     'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1',
     '-subj', '/CN=macro-server-test-relay', '-addext', 'subjectAltName=IP:127.0.0.1',

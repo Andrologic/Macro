@@ -5,8 +5,9 @@
 service d’un espace invité et son plafond quotidien, selon le
 [cahier des charges](../macro-server.md#limites-et-coûts).
 
-**Rien n’est encore raccordé.** Aucune exécution n’appelle ce module et aucun
-adaptateur vers le vrai service n’existe. Les tests utilisent un service simulé.
+Aucune exécution n’appelle encore ce module et aucun adaptateur vers le vrai
+service n’existe. Les tests utilisent un service simulé, en mémoire ou sur
+la boucle locale en HTTPS.
 
 [Règles](#règles) · [Accès](#accès-de-service) · [Appels](#appels-et-plafond) ·
 [Interface](#interface) · [Limites](#limites) · [Décisions attendues](#décisions-attendues)
@@ -52,7 +53,9 @@ la base de l’espace et ne concerne donc que cet invité.
 
 Avant l’envoi, une transaction `BEGIN IMMEDIATE` vérifie la politique, la retenue, le
 compte, le retrait, l’exécution active, l’accès et le plafond. Elle **réserve la
-consommation maximale** annoncée par l’appelant. Des appels simultanés ne peuvent donc
+consommation maximale** annoncée par l’appelant. L’adaptateur reçoit ce
+maximum et l’unité de la révision utilisée pour la réservation. Le service
+doit faire respecter cette borne. Des appels simultanés ne peuvent donc
 pas dépasser ensemble le plafond. Un appel dont le maximum dépasse le reste est refusé,
 même si une partie du plafond est encore libre.
 
@@ -113,6 +116,21 @@ L’appelant vérifie leur auteur. Elles ne doivent jamais être exposées à l�
 | `MACRO_AI_MEASURE_CONFLICT` | Appel en cours ou déjà conclu autrement. |
 | `MACRO_AI_OUTCOME_UNKNOWN` | Réponse perdue, maximum décompté. |
 | `RUN_NOT_ACTIVE` | Exécution absente de l’espace ou terminée. |
+
+## Recette HTTPS locale
+
+Sous Linux, avec Bun, OpenSSL et les dépendances du dépôt, lancer depuis la racine
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml -p macro-server --test macro_ai -- --include-ignored
+```
+
+Le [service temporaire](../../dev/macro-server/relay/macroAi.ts) écoute sur
+`127.0.0.1` avec un certificat éphémère. Deux invités envoient le même
+identifiant d’appel. Chacun reçoit la réponse de son espace. Le premier
+rejoue sa demande puis perd son accès. Le second continue jusqu’au plafond.
+Les unités sont fictives. Ce test ne vérifie ni la facturation, ni la preuve
+d’autorisation de la machine, ni la journalisation du service réel.
 
 ## Limites
 

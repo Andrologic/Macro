@@ -34,6 +34,9 @@ pub struct ServiceCall<'a> {
     pub call_id: &'a str,
     /// The only run that this content belongs to.
     pub system_id: &'a str,
+    /// Maximum already reserved in this exact unit. Enforce it at the service.
+    pub maximum_units: u64,
+    pub unit: &'a str,
     pub body: &'a [u8],
 }
 

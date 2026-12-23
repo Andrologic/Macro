@@ -267,7 +267,7 @@ pub(super) async fn reserve(
     tx: &mut SqliteConnection,
     request: &CallRequest,
     now: i64,
-) -> Result<()> {
+) -> Result<String> {
     let window = window(tx, now).await?.ok_or(MacroAiError::LimitUnset)?;
     let used = consumption(tx, &window).await?;
     if request.maximum_units > used.remaining_units {
@@ -289,7 +289,7 @@ pub(super) async fn reserve(
     .bind(now)
     .execute(tx)
     .await?;
-    Ok(())
+    Ok(window.unit)
 }
 
 /// Record how a call ended. A final state never changes.
