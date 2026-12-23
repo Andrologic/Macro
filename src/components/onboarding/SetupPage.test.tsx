@@ -45,8 +45,6 @@ const button = (label: string) => {
 };
 const click = async (label: string) => { act(() => button(label).click()); await settle(); };
 const scene = () => page()!.querySelector<HTMLElement>('.sc-root')!;
-const stage = (id: string) => scene().querySelector<HTMLElement>(`.sc-stage[data-scene="${id}"]`)!;
-const node = (id: string) => stage('ai').querySelector<HTMLElement>(`.sc-card[data-id="${id}"]`)!;
 const sendOff = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 700)); });
 const type = (selector: string, value: string) => act(() => {
   const field = page()!.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
@@ -105,15 +103,15 @@ describe('SetupPage', () => {
     expect(title()).toBe(titleOf(texts.steps.welcome));
   });
 
-  it('asks one question per page, without a dialog, and opens Architect by default', async () => {
+  it('asks one question per page, without a dialog, and opens Architect at the end', async () => {
     await render();
     const steps = Object.values(texts.steps);
-    expect(steps).toHaveLength(3);
+    expect(steps).toHaveLength(2);
     for (const [index, step] of steps.entries()) {
       expect(title()).toBe(titleOf(step));
-      expect(page()?.textContent).toContain(`Étape ${index + 1} sur 3`);
+      expect(page()?.textContent).toContain(`Étape ${index + 1} sur 2`);
       expect(document.querySelector('[role="dialog"]')).toBeNull();
-      if (index === 2) {
+      if (index === 1) {
         await click(texts.start);
         expect(scene().dataset.leaving).toBe('true');
         await sendOff();
@@ -124,43 +122,13 @@ describe('SetupPage', () => {
     expect((await saved())?.completedAt).toBeTruthy();
   });
 
-  it('opens the space chosen on the last step', async () => {
-    await render();
-    await goToStep(2);
-    const choices = () => [...page()!.querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(choices().map((item) => item.textContent)).toEqual([
-      `Architect${texts.modes.architect}`, `Operate${texts.modes.operate}`, `Chat${texts.modes.chat}`,
-    ]);
-    expect(choices().map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
-    act(() => choices()[1].click());
-    expect(choices().map((item) => item.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
-    act(() => choices()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
-    expect(choices()[2].getAttribute('aria-checked')).toBe('true');
-    expect(document.activeElement).toBe(choices()[2]);
-    await click(texts.start);
-    await sendOff();
-    expect(useAppStore.getState().mode).toBe('Chat');
-  });
-
-  it('draws the chosen space in the last diagram, without anything that looks like a run', async () => {
-    await render();
-    await goToStep(2);
-    const lit = () => [...stage('start').querySelectorAll('.sc-card[data-on="true"]')].map((item) => item.getAttribute('data-id'));
-    expect(lit()).toEqual(['you', 'architect', 'blueprint']);
-    act(() => page()!.querySelectorAll<HTMLElement>('[role="radio"]')[1].click());
-    expect(lit()).toEqual(['blueprint', 'operate', 'result']);
-    expect(stage('start').querySelector('.sc-status, .sc-bar, [role="progressbar"]')).toBeNull();
-  });
-
   it('resumes an interrupted setup and goes back', async () => {
-    await savePreference(PREF_KEYS.ONBOARDING_STATE, { ...finished, completedAt: null, lastStepId: 'start' });
+    await savePreference(PREF_KEYS.ONBOARDING_STATE, { ...finished, completedAt: null, lastStepId: 'ai' });
     await render();
-    expect(title()).toBe(titleOf(texts.steps.start));
-    await click(fr.common.previous);
     expect(title()).toBe(titleOf(texts.steps.ai));
-    expect(await saved()).toMatchObject({ completedAt: null, lastStepId: 'ai' });
     await click(fr.common.previous);
     expect(title()).toBe(titleOf(texts.steps.welcome));
+    expect(await saved()).toMatchObject({ completedAt: null, lastStepId: 'welcome' });
   });
 
   it('starts from the beginning when the saved step no longer exists', async () => {
@@ -234,29 +202,22 @@ describe('SetupPage', () => {
     expect(scene().closest('[aria-hidden="true"]')).toBe(scene());
   });
 
-  it('mirrors the connected providers in the diagram and highlights the one under the pointer', async () => {
-    useProviderStore.setState({
-      providerConfigs: [provider({}), provider({ id: 'chatgpt', name: 'ChatGPT', providerType: 'chatgpt', authStatus: 'authenticated' })],
-    });
+  it('names on the agent blocks the pointed AI, then the connected one, without playing a run', async () => {
+    const anthropic = provider({ id: 'anthropic', name: 'Anthropic' });
+    const names = () => new Set([...scene().querySelectorAll('.sc-ai')].map((item) => item.textContent));
+    useProviderStore.setState({ providerConfigs: [provider({}), anthropic] });
     await render();
+    expect(names().size).toBe(0);
     await goToStep(1);
-    expect(['chatgpt', 'openai'].map((id) => node(id).dataset.on)).toEqual(['true', 'false']);
-    expect(node('openai').dataset.hot).toBe('false');
-    const row = [...page()!.querySelectorAll('ul > li')].find((item) => item.textContent?.startsWith('OpenAI'))!;
-    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); (row as HTMLElement).focus(); row.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
-    expect(node('openai').dataset.hot).toBe('true');
-    expect(node('chatgpt').dataset.hot).toBe('false');
-    act(() => useProviderStore.setState({ providerConfigs: [provider({ hasStoredApiKey: true }), provider({ id: 'chatgpt', name: 'ChatGPT', providerType: 'chatgpt', authStatus: 'authenticated' })] }));
-    expect(node('openai').dataset.on).toBe('true');
-    expect(stage('ai').textContent).toContain('OpenAI');
-  });
-
-  it('keeps the hub with empty slots when there is no provider', async () => {
-    useProviderStore.setState({ providerConfigs: [] });
-    await render();
-    await goToStep(1);
-    expect(stage('ai').querySelectorAll('.sc-card[data-ghost="true"]').length).toBeGreaterThan(0);
-    expect(stage('ai').querySelector('.sc-hub')).not.toBeNull();
-    expect(stage('ai').querySelector('.sc-hub')?.getAttribute('data-on')).toBe('false');
+    expect(scene().dataset.lit).toBe('false');
+    expect(names()).toEqual(new Set([texts.scene.noAi]));
+    const row = [...page()!.querySelectorAll('ul > li')].find((item) => item.textContent?.startsWith('Anthropic'))!;
+    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
+    expect(names()).toEqual(new Set(['Anthropic']));
+    expect(scene().dataset.lit).toBe('false');
+    act(() => { row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+    act(() => useProviderStore.setState({ providerConfigs: [provider({ hasStoredApiKey: true }), anthropic] }));
+    expect(names()).toEqual(new Set(['OpenAI']));
+    expect(scene().dataset.lit).toBe('true');
   });
 });

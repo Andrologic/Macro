@@ -323,10 +323,6 @@
       "ai": {
         "title": "KI verbinden.",
         "body": "Macro arbeitet mit der KI Ihrer Wahl."
-      },
-      "start": {
-        "title": "Womit beginnen?",
-        "body": "Sie können jederzeit wechseln."
       }
     },
     "welcome": {
@@ -344,6 +340,7 @@
       "more": "Weitere Anbieter und lokale KI"
     },
     "scene": {
+      "noAi": "Noch keine KI",
       "request": {
         "title": "Neue Anfrage",
         "sub": "Eine Kundennachricht"
@@ -372,19 +369,6 @@
         "title": "Geliefert",
         "sub": "An den Kunden gesendet"
       }
-    },
-    "modes": {
-      "architect": "Beschreiben Sie, was Sie möchten, und Macro zeichnet den Blueprint.",
-      "operate": "Starten Sie Blueprints, verfolgen Sie ihre Ausführungen und geben Sie Ihre Freigabe.",
-      "chat": "Stellen Sie Fragen oder diskutieren Sie frei."
-    },
-    "map": {
-      "you": "Sie",
-      "architect": "Entwirft den Blueprint",
-      "blueprint": "Blueprint",
-      "operate": "Führt den Blueprint aus",
-      "result": "Ergebnis",
-      "chat": "Direkter Austausch"
     }
   },
   "footer": {

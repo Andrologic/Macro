@@ -323,10 +323,6 @@
       "ai": {
         "title": "Connect an AI.",
         "body": "Macro works with the one you choose."
-      },
-      "start": {
-        "title": "Where to start?",
-        "body": "You can switch at any time."
       }
     },
     "welcome": {
@@ -344,6 +340,7 @@
       "more": "Other providers and local AI"
     },
     "scene": {
+      "noAi": "No AI yet",
       "request": {
         "title": "New request",
         "sub": "A customer message"
@@ -372,19 +369,6 @@
         "title": "Delivered",
         "sub": "Sent to the customer"
       }
-    },
-    "modes": {
-      "architect": "Describe what you want and Macro draws the blueprint.",
-      "operate": "Launch blueprints, follow their executions and give your approval.",
-      "chat": "Ask questions or discuss freely."
-    },
-    "map": {
-      "you": "You",
-      "architect": "Draws the blueprint",
-      "blueprint": "Blueprint",
-      "operate": "Runs the blueprint",
-      "result": "Result",
-      "chat": "Direct exchange"
     }
   },
   "footer": {

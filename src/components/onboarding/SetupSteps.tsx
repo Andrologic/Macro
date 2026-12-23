@@ -5,12 +5,12 @@ import { SUPPORTED_LANGUAGE_METADATA } from '../../i18n/languages';
 import { isLinkedProviderType, providerHasUsableCredentials } from '../../services/providerCredentials';
 import { useAppStore } from '../../stores/useAppStore';
 import { useProviderStore } from '../../stores/useProviderStore';
-import type { AppMode, ProviderConfig } from '../../types';
+import type { ProviderConfig } from '../../types';
 import { cn } from '../../utils/cn';
 import { ThemeCardGrid } from '../settings/views/ThemeCardGrid';
 import { useThemeCatalog } from '../theme/useThemeCatalog';
 import { Button } from '../ui/Button';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon } from '../ui/Icon';
 import { Input } from '../ui/Input';
 
 const errorMessage = (error: unknown): string => {
@@ -90,7 +90,9 @@ export const WelcomeStep: React.FC = () => {
   );
 };
 
-const ProviderRow: React.FC<{ provider: ProviderConfig; onConfigure: () => void; onHover: (id: string | null) => void }> = ({ provider, onConfigure, onHover }) => {
+type OnPoint = (provider: ProviderConfig | null) => void;
+
+const ProviderRow: React.FC<{ provider: ProviderConfig; onConfigure: () => void; onPoint: OnPoint }> = ({ provider, onConfigure, onPoint }) => {
   const { t } = useTranslation();
   const startChatGptAuth = useProviderStore((state) => state.startChatGptAuth);
   const updateProviderConfig = useProviderStore((state) => state.updateProviderConfig);
@@ -149,10 +151,10 @@ const ProviderRow: React.FC<{ provider: ProviderConfig; onConfigure: () => void;
   return (
     <li
       className="space-y-2 py-2.5"
-      onMouseEnter={() => onHover(provider.id)}
-      onMouseLeave={() => onHover(null)}
-      onFocus={() => onHover(provider.id)}
-      onBlur={() => onHover(null)}
+      onMouseEnter={() => onPoint(provider)}
+      onMouseLeave={() => onPoint(null)}
+      onFocus={() => onPoint(provider)}
+      onBlur={() => onPoint(null)}
     >
       <div className="flex min-h-8 items-center justify-between gap-3">
         <span className="min-w-0 truncate text-sm text-foreground">{provider.name}</span>
@@ -178,18 +180,26 @@ const ProviderRow: React.FC<{ provider: ProviderConfig; onConfigure: () => void;
   );
 };
 
-interface AiStepProps { providers: ProviderConfig[]; onHover: (id: string | null) => void }
+// The settings hold the complete list: this page only shows the usual choices.
+const LISTED_PROVIDERS = 5;
 
-export const AiStep: React.FC<AiStepProps> = ({ providers, onHover }) => {
+/** `onPoint` tells which provider is under the pointer or focused, so the diagram can name it. */
+export const AiStep: React.FC<{ onPoint: OnPoint }> = ({ onPoint }) => {
   const { t } = useTranslation();
+  const providers = useProviderStore((state) => state.providerConfigs);
   const openSettings = useAppStore((state) => state.openSettings);
   const configure = () => openSettings('providers');
+  // Local servers count as usable before anything runs: they are set up in the settings.
+  const listed = providers
+    .filter((provider) => !provider.isLocal)
+    .sort((a, b) => Number(isLinkedProviderType(b.providerType)) - Number(isLinkedProviderType(a.providerType)))
+    .filter((provider, index) => index < LISTED_PROVIDERS || providerHasUsableCredentials(provider));
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      {providers.length > 0 && (
+      {listed.length > 0 && (
         <ul className="divide-y divide-border/60 border-b border-border/60">
-          {providers.map((provider) => <ProviderRow key={provider.id} provider={provider} onConfigure={configure} onHover={onHover} />)}
+          {listed.map((provider) => <ProviderRow key={provider.id} provider={provider} onConfigure={configure} onPoint={onPoint} />)}
         </ul>
       )}
       <button
@@ -201,62 +211,6 @@ export const AiStep: React.FC<AiStepProps> = ({ providers, onHover }) => {
         <span className="min-w-0 flex-1">{t('onboarding.ai.more')}</span>
         <Icon name="chevron-right" size={12} className="shrink-0" />
       </button>
-    </div>
-  );
-};
-
-const START_MODES: Array<{ mode: AppMode; icon: IconName; label: string; key: string }> = [
-  { mode: 'Architect', icon: 'compass', label: 'Architect', key: 'architect' },
-  { mode: 'Implement', icon: 'workflow', label: 'Operate', key: 'operate' },
-  { mode: 'Chat', icon: 'message-circle', label: 'Chat', key: 'chat' },
-];
-
-export const StartStep: React.FC<{ mode: AppMode; labelledBy: string; onChange: (mode: AppMode) => void }> = ({ mode, labelledBy, onChange }) => {
-  const { t } = useTranslation();
-  const rows = useRef<Array<HTMLButtonElement | null>>([]);
-
-  const move = (event: React.KeyboardEvent, index: number) => {
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-    const target = event.key === 'Home' ? 0 : event.key === 'End' ? START_MODES.length - 1
-      : step === undefined ? null : (index + step + START_MODES.length) % START_MODES.length;
-    if (target === null) return;
-    event.preventDefault();
-    onChange(START_MODES[target].mode);
-    rows.current[target]?.focus();
-  };
-
-  return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-1">
-      {START_MODES.map((item, index) => {
-        const selected = item.mode === mode;
-        return (
-          <button
-            key={item.mode}
-            ref={(node) => { rows.current[index] = node; }}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(item.mode)}
-            onKeyDown={(event) => move(event, index)}
-            className={cn(
-              'flex items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              selected ? 'border-primary bg-primary/10' : 'border-muted-foreground/30 bg-card hover:border-muted-foreground/50',
-            )}
-          >
-            <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg', selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
-              <Icon name={item.icon} size={18} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-foreground">{item.label}</span>
-              <span className="mt-0.5 block text-sm text-muted-foreground">{t(`onboarding.modes.${item.key}`)}</span>
-            </span>
-            <span className={cn('grid size-4 shrink-0 place-items-center rounded-full border', selected ? 'border-primary' : 'border-muted-foreground/50')} aria-hidden="true">
-              {selected && <span className="size-2 rounded-full bg-primary" />}
-            </span>
-          </button>
-        );
-      })}
     </div>
   );
 };
