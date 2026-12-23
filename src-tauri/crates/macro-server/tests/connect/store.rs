@@ -12,15 +12,17 @@ use macro_server::{
 };
 use std::path::{Path, PathBuf};
 
-async fn open(root: &Path) -> SpaceStore {
+#[path = "publications.rs"]
+mod publications;
+
+async fn open(root: &Path) -> Arc<SpaceStore> {
     let credentials = root.parent().unwrap();
     create_key(credentials);
     let key = SpaceKey::from_credentials(credentials).unwrap();
     let id = ServerSpaceId::parse(A).unwrap();
     let context = SpaceContext::open(id, root.to_owned(), effective_uid()).unwrap();
-    SpaceStore::open(context.lock().unwrap(), key)
-        .await
-        .unwrap()
+    let space = SpaceStore::open(context.lock().unwrap(), key).await;
+    Arc::new(space.unwrap())
 }
 
 async fn sql(space: &SpaceStore, statement: &str) -> Result<(), sqlx::Error> {
@@ -43,7 +45,7 @@ async fn text(space: &SpaceStore, query: &str) -> String {
 struct Associated {
     _spaces: Spaces,
     root: PathBuf,
-    space: SpaceStore,
+    space: Arc<SpaceStore>,
     store: SpaceInstanceStore,
     binding: Binding,
     owner: Device,
@@ -93,8 +95,8 @@ impl Associated {
 
     /// Stop everything, then open the same root again.
     async fn restart(mut self) -> Self {
-        self.space.close().await;
-        drop(self.store);
+        self.space.pool().close().await;
+        drop((self.space, self.store));
         self.space = open(&self.root).await;
         self.store = SpaceInstanceStore::open(&self.space, &relay(), &self.binding)
             .await

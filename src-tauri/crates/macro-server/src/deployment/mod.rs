@@ -1,9 +1,9 @@
 //! Publication of a version and activation of a deployment revision, following
 //! `contracts/macro-pilot/v2/macro-server/contract.md`.
 //!
-//! **Not connected.** The producer does not serve these operations and announces
-//! no publication capability. The host must first supply a [`VersionInspector`]
-//! and a [`Gate`]. [`ArchiveInspector`] blocks every plan. [`HostInspector`] qualifies
+//! The Connect producer serves these operations only when the host enables
+//! publication and injects [`crate::connect::publications::SpacePublications`].
+//! No command does so yet. [`ArchiveInspector`] blocks every plan. [`HostInspector`] qualifies
 //! a first personal subset with the models declared by the host.
 //!
 //! Files hold a reception and SQLite holds every decision. A confirmation writes

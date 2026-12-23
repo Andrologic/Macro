@@ -123,7 +123,7 @@ impl Operation {
         matches!(self, Self::AssociationRead | Self::AssociationConfirm)
     }
 
-    /// Policy of the operation itself. For `operation.read`, use [`policy_of`].
+    /// Policy of the operation itself. For `operation.read`, use `policy_of`.
     pub fn policy(self) -> Policy {
         use Capability as C;
         use Permission as P;

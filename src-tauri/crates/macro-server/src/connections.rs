@@ -1,7 +1,7 @@
 //! Lifecycle of the secret of a connection, across SQLite and the vault.
 //!
 //! A write reserves the next generation in SQLite, adds the entry to the vault,
-//! activates it in SQLite, then removes the previous entry. [`settle`] completes
+//! activates it in SQLite, then removes the previous entry. `settle` completes
 //! or cancels whatever a stop left between two of these steps. The caller holds
 //! the vault for the whole operation, so two writes never overlap.
 use crate::{

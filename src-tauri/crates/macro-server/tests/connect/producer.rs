@@ -25,7 +25,7 @@ use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     future::Future,
-    pin::pin,
+    pin::{pin, Pin},
     sync::{
         atomic::{AtomicI64, Ordering},
         Arc, Mutex,
@@ -193,6 +193,10 @@ struct RelayState {
     expire_session: bool,
     /// Time that passes while the relay handles a message.
     latency: i64,
+    /// Deliveries for which an authorization was asked.
+    authorized: Vec<String>,
+    /// What happens in the space while the relay answers the next authorization.
+    meanwhile: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
 }
 
 #[derive(Clone)]
@@ -211,6 +215,16 @@ impl MemoryRelay {
 
 impl RelayTransport for MemoryRelay {
     async fn send(&self, request: RelayRequest<'_>) -> Result<RelayReply, TransportError> {
+        if let Route::Authorize { delivery, .. } = request.route {
+            let meanwhile = {
+                let mut state = self.0.lock().unwrap();
+                state.authorized.push(delivery.to_owned());
+                state.meanwhile.take()
+            };
+            if let Some(meanwhile) = meanwhile {
+                meanwhile.await;
+            }
+        }
         let mut state = self.0.lock().unwrap();
         let path = request.route.path().unwrap();
         assert_eq!(request.origin, &relay());
@@ -285,8 +299,8 @@ fn reply(status: u16, value: Value) -> RelayReply {
     RelayReply { status, body }
 }
 
-struct Bench<S = MemoryStore> {
-    producer: Producer<MemoryRelay, S, ClearSuite, TestClock>,
+struct Bench<S = MemoryStore, P = NoPublications> {
+    producer: Producer<MemoryRelay, S, ClearSuite, TestClock, P>,
     relay: MemoryRelay,
     store: S,
     clock: TestClock,
@@ -344,6 +358,8 @@ fn bench_on<S: InstanceStore + Clone>(
             grant_instance: binding.instance_id.clone(),
             expire_session: false,
             latency: 0,
+            authorized: vec![],
+            meanwhile: None,
         })),
         clock.clone(),
     );
@@ -374,7 +390,7 @@ const ALL: [Capability; 4] = [
     Capability::Receipts,
 ];
 
-impl<S> Bench<S> {
+impl<S, P> Bench<S, P> {
     /// Seal a request as the owner's device would, then queue it.
     fn deliver(&self, message: &Value, change: impl Fn(&mut Value)) {
         let mut envelope = json!({

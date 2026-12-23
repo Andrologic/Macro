@@ -16,15 +16,16 @@ les preuves et les durées ci-dessous.**
 | Forme des messages, empreintes, droits, reçus, mandats | Implémentés et comparés à tous les exemples F3. Seule `inspectMandateValidation`, exécutée par Connect, n’est pas reprise. |
 | Lecture des capacités et des droits, `rights.set`, `operation.read` | Implémentés, avec un relais en mémoire dans les tests. |
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
-| Publication | Le [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) reçoit les segments et enregistre la révision confirmée avec son reçu. Le producteur ne lui transmet encore aucune opération. |
+| Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) si l’hôte lui [injecte un service](#raccord-des-publications). Aucune commande ne le fait. |
 | Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Les échanges avec le relais ne sont pas implémentés et aucune commande n’appelle cet enregistrement. |
 | Chiffrement HPKE | **Absent.** Interface `SealedSuite` sans implémentation. |
 | Client HTTPS | **Absent.** Interface `RelayTransport` sans implémentation. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
 
 Une capacité n’est annoncée que si le producteur l’implémente **et** si l’hôte
-l’active. La liste activée est vide par défaut. Les capacités des agents sont
-toutes annoncées comme indisponibles.
+l’active. La liste activée est vide par défaut. La publication exige en plus un
+service injecté. Les
+capacités des agents sont toutes annoncées comme indisponibles.
 
 ## Déploiement hors ligne
 
@@ -44,8 +45,40 @@ La plupart des tests d’activation utilisent des besoins simulés. Un test publ
 et active une archive réelle avec un catalogue de modèles synthétique. Par
 défaut, le plan reste bloqué. `HostInspector` qualifie un
 [premier sous-ensemble personnel](engine.md#inspection-dune-publication) à partir
-des modèles déclarés par l’hôte. Le raccordement au relais et la relecture des
-droits avant chaque effet restent nécessaires.
+des modèles déclarés par l’hôte.
+
+## Raccord des publications
+
+`Producer::new` ne sert aucune publication. `Producer::with_publications` reçoit
+un `PublicationService` et refuse celui d’une autre association (relais, compte,
+espace ou instance) avec `identity_mismatch`.
+[`SpacePublications`](../../src-tauri/crates/macro-server/src/connect/publications.rs)
+relie les `Publications` d’un espace à son `SpaceInstanceStore`. L’hôte garde sa
+référence aux `Publications` pour appeler `purge` à intervalles réguliers.
+
+Le producteur contrôle chaque effet de `begin`, `chunk`, `prepare`, `confirm` et `abort`.
+
+1. **Relais.** Une autorisation est demandée pour cette livraison précise. Elle ne
+   sert à aucune autre. Un 401 vise la session de service et devient `unavailable`.
+2. **Relecture.** Sur la connexion de l’effet, l’instance vérifie de nouveau l’espace,
+   le relais, le compte et l’instance, puis compare l’appareil aux droits qui ont
+   autorisé la demande (génération, état et permissions). Une différence renvoie
+   `stale_rights`.
+3. **Révocations.** La dernière séquence appliquée est lue au même endroit et inscrite
+   dans le mandat créé.
+4. **Échéance.** L’heure doit précéder `execute_before`.
+
+Une lecture d’état, un reçu ou un segment déjà enregistré ne demandent pas
+d’autorisation au relais, car ils n’ont pas d’effet.
+
+**Limites.** Pour `begin`, `confirm` et `abort`, la relecture et l’écriture partagent
+une transaction `BEGIN IMMEDIATE`. Les effets de `chunk` et de `prepare` sont des
+fichiers. La relecture les précède immédiatement, sans transaction commune. Un
+changement de droits dans cet intervalle n’annule pas le segment, mais la
+confirmation relit tout. `confirm` copie la version avant de demander
+l’autorisation. Après un refus, cette copie n’est liée à aucune version et `purge`
+la supprime à l’expiration de la réception. L’appelant doit exécuter `sync_revocations` pour
+actualiser la séquence locale avant de traiter les publications.
 
 ## Routes proposées
 
@@ -252,7 +285,8 @@ Les doubles de test n’effectuent aucun chiffrement ni appel réseau. Ils véri
 l’ordre des contrôles, l’absence de second effet et la reprise des reçus. Les tests
 du stockage utilisent la vraie base d’un espace synthétique, sous Linux. Ils la
 rouvrent dans le même processus et ne simulent pas de coupure de courant. Les essais
-d’association couvrent une vraie restauration. Un test du propriétaire lit la
-politique écrite par l’hôte et vérifie que les départs restent interdits jusqu’à
-`space.bind`. Il simule le propriétaire Linux des fichiers. Les autres cas
+d’association couvrent une vraie restauration. Ceux des publications passent par le
+producteur, avec les vrais fichiers et la vraie base, mais un lecteur d’archive
+simulé. Un test du propriétaire lit la politique écrite par l’hôte et vérifie que
+les départs restent interdits jusqu’à `space.bind`. Il simule le propriétaire Linux des fichiers. Les autres cas
 fournissent directement la politique.

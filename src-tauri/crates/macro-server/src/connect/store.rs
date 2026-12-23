@@ -53,6 +53,12 @@ impl SpaceInstanceStore {
         statement: &'static str,
     ) -> Result<Transaction<'static, Sqlite>, SpaceError> {
         let mut tx = self.pool.begin_with(statement).await?;
+        self.check_scope(&mut tx).await?;
+        Ok(tx)
+    }
+
+    /// The space still has this exact association, and no restoration holds it.
+    async fn check_scope(&self, connection: &mut SqliteConnection) -> Result<(), SpaceError> {
         let associated: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM server_space
              WHERE space_id = ? AND relay_origin = ? AND account_id = ? AND instance_id = ?
@@ -62,13 +68,33 @@ impl SpaceInstanceStore {
         .bind(&self.relay_origin)
         .bind(&self.account_id)
         .bind(&self.instance_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(connection)
         .await?;
         if associated {
-            Ok(tx)
+            Ok(())
         } else {
             Err(SpaceError::ForeignDatabase)
         }
+    }
+
+    pub(super) fn serves(&self, origin: &RelayOrigin, binding: &Binding) -> bool {
+        self.relay_origin == origin.as_str()
+            && self.account_id == binding.account_id
+            && self.space_id == binding.space_id
+            && self.instance_id == binding.instance_id
+    }
+
+    /// Read the association, the device and the revocations again on the
+    /// connection of an effect, so in its transaction when it has one. Return
+    /// the device and the last revocation applied.
+    pub(super) async fn reread(
+        &self,
+        connection: &mut SqliteConnection,
+        device: &Device,
+    ) -> Result<(Option<DeviceRecord>, i64), StoreError> {
+        self.check_scope(connection).await?;
+        let record = self.find_device(connection, device).await?;
+        Ok((record, self.sequence(connection).await?))
     }
 
     fn owns(&self, rights: &Rights) -> bool {

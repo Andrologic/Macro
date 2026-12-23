@@ -1,5 +1,5 @@
-//! Checks before a chunk is written or a plan is activated. I1 owns the effects,
-//! so no producer serves these operations yet.
+//! Checks before a chunk is written or a plan is activated. I1 owns the effects.
+//! A producer reaches them only through an injected service.
 use super::{
     canonical::{date, integer, plan_digest, same, text},
     ensure,

@@ -3,7 +3,8 @@
 //! window.
 //!
 //! It serves only the operations it implements **and** the host enables. The
-//! default is none, and nothing in Macro Server enables any today.
+//! default is none, and nothing in Macro Server enables any today. Publications
+//! also need a service, given with [`Producer::with_publications`].
 use super::{
     canonical::{decode_key, integer, items, millis, text, timestamp, typed, untyped},
     ensure,
@@ -31,8 +32,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-/// Functions whose effects exist in this module. Publication and mandates need
-/// the deployments of I1 and C5.
+/// Functions whose effects exist in this module. Publication needs an injected
+/// service, and mandates need C5.
 const IMPLEMENTED: [Capability; 2] = [Capability::Rights, Capability::Receipts];
 /// Pages of revocations read in one call.
 const SYNC_PAGES: usize = 64;
@@ -142,6 +143,48 @@ impl From<StoreError> for Code {
     }
 }
 
+/// Last check of the relay for one delivery. The producer builds one for each
+/// delivery, so an authorization never serves another request.
+pub trait DeliveryAuthority: Send + Sync {
+    /// Ask the relay to check the session and the rights once more, just before
+    /// an effect. Return the time before which the effect must be committed.
+    fn authorize(&self) -> impl Future<Output = Check<i64>> + Send;
+}
+
+/// Effects of the publication operations, supplied by the host.
+pub trait PublicationService {
+    /// Whether the service writes in the space of this exact association.
+    fn serves(&self, origin: &RelayOrigin, binding: &Binding) -> bool;
+
+    /// Answer one opened request. Every effect asks `authority` first, then
+    /// reads the instance, the rights and the revocations again.
+    fn handle(
+        &self,
+        request: &Message,
+        scope: Scope<'_>,
+        authority: &impl DeliveryAuthority,
+    ) -> impl Future<Output = Check<Message>> + Send;
+}
+
+/// Default of a producer: no publication is served, whatever the host enables.
+#[derive(Debug, Clone, Copy)]
+pub struct NoPublications;
+
+impl PublicationService for NoPublications {
+    fn serves(&self, _: &RelayOrigin, _: &Binding) -> bool {
+        false
+    }
+
+    async fn handle(
+        &self,
+        _: &Message,
+        _: Scope<'_>,
+        _: &impl DeliveryAuthority,
+    ) -> Check<Message> {
+        Err(Code("capability_unavailable"))
+    }
+}
+
 /// Outcome of one poll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -164,9 +207,10 @@ pub struct Instance<H> {
     pub enabled: BTreeSet<Capability>,
 }
 
-pub struct Producer<T, S, H, C> {
+pub struct Producer<T, S, H, C, P = NoPublications> {
     transport: T,
     store: S,
+    publications: P,
     clock: C,
     instance: Instance<H>,
     capabilities: BTreeSet<Capability>,
@@ -177,7 +221,7 @@ pub struct Producer<T, S, H, C> {
 
 impl<T, S, H, C> Producer<T, S, H, C>
 where
-    T: RelayTransport,
+    T: RelayTransport + Sync,
     S: InstanceStore,
     H: SealedSuite,
     C: Clock,
@@ -198,6 +242,7 @@ where
         Ok(Self {
             transport,
             store,
+            publications: NoPublications,
             clock,
             instance,
             capabilities,
@@ -206,6 +251,42 @@ where
         })
     }
 
+    /// Serve publications with this service. It is announced only if the host
+    /// enabled the function too. A service of another association is refused.
+    pub fn with_publications<P: PublicationService>(
+        self,
+        publications: P,
+    ) -> Check<Producer<T, S, H, C, P>> {
+        let instance = &self.instance;
+        ensure(
+            publications.serves(&instance.origin, &instance.binding),
+            "identity_mismatch",
+        )?;
+        let mut capabilities = self.capabilities;
+        if instance.enabled.contains(&Capability::Publication) {
+            capabilities.insert(Capability::Publication);
+        }
+        Ok(Producer {
+            transport: self.transport,
+            store: self.store,
+            publications,
+            clock: self.clock,
+            instance: self.instance,
+            capabilities,
+            session: self.session,
+            session_refused: self.session_refused,
+        })
+    }
+}
+
+impl<T, S, H, C, P> Producer<T, S, H, C, P>
+where
+    T: RelayTransport + Sync,
+    S: InstanceStore,
+    H: SealedSuite,
+    C: Clock,
+    P: PublicationService,
+{
     /// Functions announced and accepted by this producer.
     pub fn capabilities(&self) -> &BTreeSet<Capability> {
         &self.capabilities
@@ -332,15 +413,13 @@ where
             device: delivery.actor.clone(),
             active: true,
         };
-        authorize(
-            request,
-            Scope {
-                actor: &actor,
-                binding: &self.instance.binding,
-                rights: Some(rights),
-                capabilities: &self.capabilities,
-            },
-        )?;
+        let scope = Scope {
+            actor: &actor,
+            binding: &self.instance.binding,
+            rights: Some(rights),
+            capabilities: &self.capabilities,
+        };
+        authorize(request, scope)?;
         match request.operation() {
             Operation::CapabilitiesRead => Message::response(request, self.announce()?),
             Operation::RightsRead => Message::response(request, untyped(rights)?),
@@ -355,6 +434,15 @@ where
                 Message::response(request, json!({ "receipt": receipt }))
             }
             Operation::RightsSet => self.set_rights(request, delivery, rights).await,
+            Operation::PublicationBegin
+            | Operation::PublicationChunk
+            | Operation::PublicationStatus
+            | Operation::PublicationPrepare
+            | Operation::PublicationConfirm
+            | Operation::PublicationAbort => {
+                let authority = self.authority(&delivery.delivery_id);
+                self.publications.handle(request, scope, &authority).await
+            }
             _ => Err(Code("capability_unavailable")),
         }
     }
@@ -434,7 +522,7 @@ where
             },
             permissions,
         };
-        let deadline = self.authorize_effect(&delivery.delivery_id).await?;
+        let deadline = self.authority(&delivery.delivery_id).authorize().await?;
         let now = self.clock.now();
         ensure(now < deadline, "unavailable")?;
         let receipt = Receipt::applied(request, actor, now, untyped(&granted)?)?;
@@ -461,22 +549,21 @@ where
         }
     }
 
-    /// Ask the relay to check the session and the rights once more, just before
-    /// an effect. Return the latest time at which the effect may start.
-    async fn authorize_effect(&self, delivery: &str) -> Check<i64> {
-        let instance = self.instance.binding.instance_id.as_str();
-        let route = Route::Authorize { instance, delivery };
-        let body = json!({ "contract": CONTRACT });
-        let answer: Authorization = self
-            .exchange(route, self.session.as_ref(), &body)
-            .await
-            // A refused service session says nothing about the device.
-            .map_err(|code| match code {
-                Code("unauthorized") => Code("unavailable"),
-                other => other,
-            })?;
-        ensure(answer.contract == CONTRACT, "unsupported_version")?;
-        millis(&answer.execute_before).map_err(|_| Code("validation_failed"))
+    fn authority<'a>(&'a self, delivery: &'a str) -> RelayAuthority<'a, T> {
+        RelayAuthority {
+            link: self.link(),
+            session: self.session.as_ref(),
+            instance: &self.instance.binding.instance_id,
+            delivery,
+        }
+    }
+
+    fn link(&self) -> Link<'_, T> {
+        Link {
+            transport: &self.transport,
+            origin: &self.instance.origin,
+            session_refused: &self.session_refused,
+        }
     }
 
     /// Send to Connect the rights changed since the last call.
@@ -596,6 +683,33 @@ where
         session: Option<&ServiceSession>,
         body: &Value,
     ) -> Check<R> {
+        self.link().exchange(route, session, body).await
+    }
+
+    async fn send(
+        &self,
+        route: Route<'_>,
+        session: Option<&ServiceSession>,
+        body: &[u8],
+    ) -> Check<RelayReply> {
+        self.link().send(route, session, body).await
+    }
+}
+
+/// Exchanges with the configured relay, without the store or the private keys.
+struct Link<'a, T> {
+    transport: &'a T,
+    origin: &'a RelayOrigin,
+    session_refused: &'a AtomicBool,
+}
+
+impl<T: RelayTransport + Sync> Link<'_, T> {
+    async fn exchange<R: DeserializeOwned>(
+        &self,
+        route: Route<'_>,
+        session: Option<&ServiceSession>,
+        body: &Value,
+    ) -> Check<R> {
         decode(&self.send(route, session, &bytes(body)?).await?)
     }
 
@@ -610,7 +724,7 @@ where
             "unauthorized",
         )?;
         let request = RelayRequest {
-            origin: &self.instance.origin,
+            origin: self.origin,
             route,
             session,
             body,
@@ -624,6 +738,35 @@ where
             self.session_refused.store(true, Ordering::Relaxed);
         }
         Ok(reply)
+    }
+}
+
+/// Authorization of one delivery by the relay, in the current service session.
+struct RelayAuthority<'a, T> {
+    link: Link<'a, T>,
+    session: Option<&'a ServiceSession>,
+    instance: &'a str,
+    delivery: &'a str,
+}
+
+impl<T: RelayTransport + Sync> DeliveryAuthority for RelayAuthority<'_, T> {
+    async fn authorize(&self) -> Check<i64> {
+        let route = Route::Authorize {
+            instance: self.instance,
+            delivery: self.delivery,
+        };
+        let body = json!({ "contract": CONTRACT });
+        let answer: Authorization = self
+            .link
+            .exchange(route, self.session, &body)
+            .await
+            // A refused service session says nothing about the device.
+            .map_err(|code| match code {
+                Code("unauthorized") => Code("unavailable"),
+                other => other,
+            })?;
+        ensure(answer.contract == CONTRACT, "unsupported_version")?;
+        millis(&answer.execute_before).map_err(|_| Code("validation_failed"))
     }
 }
 
