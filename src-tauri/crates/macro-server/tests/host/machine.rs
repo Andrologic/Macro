@@ -174,6 +174,12 @@ impl RelayVerifier for Relay {
             .ok_or(HostError::ProofRefused)
     }
 
+    fn replacement(&self, claim: &ReplacementClaim, given: &[u8]) -> Result<(), HostError> {
+        (given == format!("{claim:?}").as_bytes())
+            .then_some(())
+            .ok_or(HostError::ProofRefused)
+    }
+
     fn guest_authorization(
         &self,
         _: &str,
@@ -487,6 +493,36 @@ pub async fn bind(
 ) -> Result<HostedSpace, HostError> {
     let account = space.account.clone().unwrap();
     host.bind_space(Peer(space.uid), &account, instance_id, 1)
+        .await
+}
+
+/// Proof that `former` is revoked and that `instance_id` follows it.
+pub fn replacement_proof(
+    host: &TestHost,
+    space: &HostedSpace,
+    former: &str,
+    instance_id: &str,
+) -> Vec<u8> {
+    let claim = ReplacementClaim {
+        machine_id: host.machine_id().to_owned(),
+        space_id: space.space_id.clone(),
+        account: space.account.clone().unwrap(),
+        revoked_instance_id: former.to_owned(),
+        instance_id: instance_id.to_owned(),
+    };
+    format!("{claim:?}").into_bytes()
+}
+
+/// Replace `former` with its valid proof.
+pub async fn replace(
+    host: &mut TestHost,
+    space: &HostedSpace,
+    former: &str,
+    instance_id: &str,
+) -> Result<HostedSpace, HostError> {
+    let proof = replacement_proof(host, space, former, instance_id);
+    let account = space.account.clone().unwrap();
+    host.replace_instance(Peer(space.uid), &account, instance_id, &proof, 1)
         .await
 }
 

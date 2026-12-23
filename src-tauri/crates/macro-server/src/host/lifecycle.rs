@@ -1,7 +1,7 @@
 //! Life of one space, from its creation to its purge.
 use super::{
     database, invitations, is_opaque_id, on_duplicate, Account, Authority, Host, HostError,
-    HostedSpace, Kind, Peer, RelayVerifier, State, System,
+    HostedSpace, Kind, Peer, RelayVerifier, ReplacementClaim, State, System,
 };
 use crate::{connect::session::RelayOrigin, identity::ServerSpaceId};
 use sqlx::Connection;
@@ -109,16 +109,7 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
         instance_id: &str,
         now: i64,
     ) -> Result<HostedSpace, HostError> {
-        let space = self.own_space(peer).await?;
-        if RelayOrigin::parse(&account.relay_origin).is_err()
-            || !is_opaque_id(&account.account_id)
-            || !is_opaque_id(instance_id)
-        {
-            return Err(HostError::InvalidRequest);
-        }
-        if space.account.as_ref().is_some_and(|known| known != account) {
-            return Err(HostError::IdentityMismatch);
-        }
+        let space = self.space_to_bind(peer, account, instance_id).await?;
         match space.state {
             State::Associating => {
                 sqlx::query(
@@ -138,6 +129,81 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
             _ => return Err(HostError::IdentityMismatch),
         }
         self.advance(&space.space_id, now).await
+    }
+
+    /// Replace the revoked instance of the calling space, for instance after a
+    /// restoration on the same machine. Repeating a successful call only applies
+    /// the recorded state again, and [`Self::bind_space`] then accepts the new
+    /// instance.
+    ///
+    /// The host does not read the space, so it relies on the relay for the
+    /// revocation. A suspended space stays suspended, and the hold of a restored
+    /// space still refuses every departure until the space itself ends it.
+    pub async fn replace_instance(
+        &mut self,
+        peer: Peer,
+        account: &Account,
+        instance_id: &str,
+        proof: &[u8],
+        now: i64,
+    ) -> Result<HostedSpace, HostError> {
+        let space = self.space_to_bind(peer, account, instance_id).await?;
+        let former = match (space.state, &space.instance_id) {
+            (State::Active | State::Suspended, Some(former)) => former.clone(),
+            _ => return Err(HostError::IdentityMismatch),
+        };
+        if former != instance_id {
+            let claim = ReplacementClaim {
+                machine_id: self.machine_id.clone(),
+                space_id: space.space_id.clone(),
+                account: account.clone(),
+                revoked_instance_id: former,
+                instance_id: instance_id.to_owned(),
+            };
+            self.relay.replacement(&claim, proof)?;
+            let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+            sqlx::query(
+                "UPDATE host_spaces SET instance_id = ?, revision = revision + 1
+                 WHERE space_id = ?",
+            )
+            .bind(instance_id)
+            .bind(space.space_id.as_str())
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| on_duplicate(error, HostError::IdentityMismatch))?;
+            // Close the admission before the commit. Otherwise, a stop just after
+            // it would leave the policy of the former instance open. A stop just
+            // before it changes nothing: `resume` applies the former state again.
+            let mut closed = database::find_space(&mut tx, &space.space_id)
+                .await?
+                .ok_or(HostError::InvalidState)?;
+            if closed.state == State::Active {
+                closed.state = State::Associating;
+            }
+            self.files.update_policy(&mut self.system, &closed, false)?;
+            tx.commit().await?;
+        }
+        self.advance(&space.space_id, now).await
+    }
+
+    /// Space of the caller, if this account may be bound to it.
+    async fn space_to_bind(
+        &mut self,
+        peer: Peer,
+        account: &Account,
+        instance_id: &str,
+    ) -> Result<HostedSpace, HostError> {
+        let space = self.own_space(peer).await?;
+        if RelayOrigin::parse(&account.relay_origin).is_err()
+            || !is_opaque_id(&account.account_id)
+            || !is_opaque_id(instance_id)
+        {
+            return Err(HostError::InvalidRequest);
+        }
+        if space.account.as_ref().is_some_and(|known| known != account) {
+            return Err(HostError::IdentityMismatch);
+        }
+        Ok(space)
     }
 
     /// Close the admission of a space and let its current work finish.

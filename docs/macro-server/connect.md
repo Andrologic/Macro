@@ -192,8 +192,12 @@ premier appareil avec sa clé, puis le reçu de Connect sans le modifier.
   droits accordés par Connect sont considérés comme déjà publiés.
 - **Départs.** L’enregistrement retire la retenue `association` de la base, mais
   l’admission reste fermée par la politique jusqu’à `space.bind`.
-- **Restauration.** `hold = 'restore'` est toujours refusé. `release_hold` doit
-  d’abord accepter la nouvelle instance avec les preuves d’arrêt des anciennes.
+- **Restauration.** `record_association` refuse toujours `hold = 'restore'`.
+  Sur la même machine, appeler d’abord
+  [`Host::replace_instance`](spaces.md#remplacer-une-instance-révoquée) avec
+  la preuve du relais. La retenue bloque les départs pendant le remplacement.
+  Ensuite, `release_hold` vérifie la nouvelle instance et les preuves d’arrêt
+  des anciennes.
   Un appel distinct à `record_association` vérifie que la génération des droits
   et la date du reçu correspondent à cette validation, puis ajoute l’appareil
   et le reçu. Entre les deux, aucun appareil n’est reconnu.
@@ -213,13 +217,14 @@ premier appareil avec sa clé, puis le reçu de Connect sans le modifier.
 
 **Limites.** L’offre reste en mémoire. Un arrêt après la création de l’instance, mais
 avant l’enregistrement local, impose de révoquer cette instance puis de créer une
-autre offre. Après une restauration sur la même machine, `space.bind` refuse encore
-une nouvelle instance pour un espace déjà actif. C2 doit définir ce remplacement.
+autre offre. Un simple `bind_space` ne remplace jamais l’instance enregistrée.
+Tant que le relais ne fournit pas de preuve vérifiable, `NoRelayProof` refuse
+tout changement d’instance.
 
 ## Demandes aux autres missions
 
-- **Association (C2).** Fournir l’identité de la machine pour l’offre, puis permettre
-  à `space.bind` de remplacer une instance révoquée après une restauration.
+- **Association (C2).** Fournir l’identité de la machine pour l’offre et raccorder
+  `space.bind` à `Host::replace_instance` pour les demandes de remplacement.
 - **F1.** Choisir une bibliothèque HPKE auditée. Aucune n’est verrouillée. `ring`
   fournit les primitives, mais pas HPKE, et ne conserve pas de clé X25519.
 - **C2.** Faire signer le défi typé par le service de l’hôte.
@@ -232,6 +237,9 @@ une nouvelle instance pour un espace déjà actif. C2 doit définir ce remplacem
 3. Durées du défi et de la session, limites de débit des routes libres.
 4. Fermeture de l’ancienne session quand la génération change.
 5. Contrôle de `actor`, des droits publiés et de `execute_before` à chaque effet.
+6. Format et durée de validité de la preuve de remplacement pour la machine,
+   l’espace, le compte, l’ancienne instance révoquée et la nouvelle instance
+   active. Le relais doit garantir qu’un identifiant révoqué ne sera jamais réattribué.
 
 ## Vérification
 

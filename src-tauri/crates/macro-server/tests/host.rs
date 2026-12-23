@@ -691,3 +691,203 @@ async fn a_late_withdrawal_does_not_extend_the_retention() {
         assert_eq!(purged.unwrap().state, State::Purged);
     }
 }
+
+#[tokio::test]
+async fn a_revoked_instance_is_replaced_once_and_never_comes_back() {
+    let machine = Machine::new();
+    let mut host = machine.ready().await;
+    let alice = machine.guest(&mut host, ALICE).await;
+    let others = machine.snapshot_without(&alice);
+    let (first, second, third) = ("instance-alice", "instance-alice-2", "instance-alice-3");
+
+    let replaced = replace(&mut host, &alice, first, second).await.unwrap();
+    assert_eq!(replaced.instance_id.as_deref(), Some(second));
+    assert_eq!(replaced.revision, alice.revision + 1);
+    assert_eq!(
+        (replaced.state, &replaced.space_id),
+        (State::Active, &alice.space_id)
+    );
+    machine.assert_live(&replaced, "open", None);
+
+    // The answer was lost: the same request, or a plain binding, changes nothing.
+    let before = machine.snapshot();
+    let again = replace(&mut host, &alice, first, second).await.unwrap();
+    assert_eq!(again, replaced);
+    assert_eq!(bind(&mut host, &alice, second).await.unwrap(), replaced);
+    host.close().await.unwrap();
+    let mut host = machine.resumed(2).await;
+    assert_eq!(bind(&mut host, &alice, second).await.unwrap(), replaced);
+    assert_same(&machine.snapshot(), &before);
+
+    // A late request of a former instance, with the proof it had.
+    let latest = replace(&mut host, &alice, second, third).await.unwrap();
+    for (former, instance) in [(first, second), (first, first), (second, first)] {
+        let late = replace(&mut host, &alice, former, instance).await;
+        assert_code(late, "PROOF_REFUSED");
+        let late = bind(&mut host, &alice, instance).await;
+        assert_code(late, "SPACE_IDENTITY_MISMATCH");
+    }
+    machine.assert_live(&latest, "open", None);
+    assert_same(&machine.snapshot_without(&alice), &others);
+}
+
+#[tokio::test]
+async fn a_replacement_without_every_guarantee_changes_nothing() {
+    let machine = Machine::new();
+    let mut host = machine.ready().await;
+    let alice = machine.guest(&mut host, ALICE).await;
+    let bob = machine.guest(&mut host, BOB).await;
+    let (former, new) = ("instance-alice", "instance-alice-2");
+    let valid = replacement_proof(&host, &alice, former, new);
+    let known = account(ALICE);
+    let peer = Peer(alice.uid);
+    let before = machine.snapshot();
+
+    // The proof of another instance, or of another space, is worth nothing.
+    for proof in [
+        Vec::new(),
+        replacement_proof(&host, &alice, former, "instance-alice-3"),
+        replacement_proof(&host, &alice, "instance-bob", new),
+        replacement_proof(&host, &bob, former, new),
+    ] {
+        let refused = host.replace_instance(peer, &known, new, &proof, 1).await;
+        assert_code(refused, "PROOF_REFUSED");
+    }
+    let mut elsewhere = account(ALICE);
+    elsewhere.relay_origin = "https://other.example".to_owned();
+    for (peer, account, instance, code) in [
+        (peer, &account(BOB), new, "SPACE_IDENTITY_MISMATCH"),
+        (peer, &elsewhere, new, "SPACE_IDENTITY_MISMATCH"),
+        (peer, &known, "short", "INVALID_REQUEST"),
+        (Peer(bob.uid), &known, new, "SPACE_IDENTITY_MISMATCH"),
+        (Peer(0), &known, new, "FORBIDDEN"),
+        (Peer(1000), &known, new, "FORBIDDEN"),
+    ] {
+        let refused = host
+            .replace_instance(peer, account, instance, &valid, 1)
+            .await;
+        assert_code(refused, code);
+    }
+    // Even attested, the instance of another space stays there.
+    let taken = replace(&mut host, &alice, former, "instance-bob").await;
+    assert_code(taken, "SPACE_IDENTITY_MISMATCH");
+    assert_same(&machine.snapshot(), &before);
+    assert_eq!(host.own_space(peer).await.unwrap(), alice);
+
+    // A first association goes through `bind_space` only.
+    invite(&mut host, "invite-carol", "acct_demo_carol")
+        .await
+        .unwrap();
+    let carol = accept(&mut host, "invite-carol", "acct_demo_carol", 1)
+        .await
+        .unwrap();
+    let refused = replace(&mut host, &carol, "instance-carol", "instance-carol-2").await;
+    assert_code(refused, "SPACE_IDENTITY_MISMATCH");
+    machine.assert_live(&carol, "closed", Some("associationRequired"));
+
+    host.retire_space(Peer(0), &alice.space_id, 2)
+        .await
+        .unwrap();
+    let refused = replace(&mut host, &alice, former, new).await;
+    assert_code(refused, "FORBIDDEN");
+    machine.assert_withdrawn(&alice);
+    host.close().await.unwrap();
+
+    // Until the relay has a format, every replacement is refused.
+    let mut host = Host::open(machine.base(), machine.system(), NoRelayProof, RETENTION, 3)
+        .await
+        .unwrap();
+    let refused = host
+        .replace_instance(Peer(bob.uid), &account(BOB), "instance-bob-2", b"", 3)
+        .await;
+    assert_code(refused, "PROOF_REFUSED");
+    machine.assert_live(&bob, "open", None);
+}
+
+#[tokio::test]
+async fn a_replacement_does_not_lift_another_closure() {
+    let machine = Machine::new();
+    let mut host = machine.ready().await;
+    let alice = machine.guest(&mut host, ALICE).await;
+    let bob = machine.guest(&mut host, BOB).await;
+    host.suspend_space(Peer(0), &alice.space_id, 1)
+        .await
+        .unwrap();
+    let suspended = replace(&mut host, &alice, "instance-alice", "instance-alice-2")
+        .await
+        .unwrap();
+    assert_eq!(suspended.state, State::Suspended);
+    machine.assert_live(&suspended, "closed", Some("suspended"));
+
+    host.update_guest_authorization(Peer(OWNER_UID), b"withdrawn")
+        .await
+        .unwrap();
+    let withdrawn = replace(&mut host, &bob, "instance-bob", "instance-bob-2")
+        .await
+        .unwrap();
+    machine.assert_live(&withdrawn, "closed", Some("machineAuthorizationWithdrawn"));
+}
+
+/// The policy may come from an older `host.db`, after a withdrawal.
+#[tokio::test]
+async fn a_replacement_never_creates_a_lost_resource_again() {
+    let machine = Machine::new();
+    let mut host = machine.ready().await;
+    let alice = machine.guest(&mut host, ALICE).await;
+    let bob = machine.guest(&mut host, BOB).await;
+    let policy = machine.policy_path(alice.space_id.as_str());
+    fs::remove_file(&policy).unwrap();
+    fs::remove_file(machine.key(bob.space_id.as_str())).unwrap();
+    for (space, former) in [(&alice, "instance-alice"), (&bob, "instance-bob")] {
+        let lost = replace(&mut host, space, former, "instance-next").await;
+        assert_code(lost, "SPACE_RESOURCE_LOST");
+        assert_eq!(host.own_space(Peer(space.uid)).await.unwrap(), *space);
+    }
+    assert!(!policy.exists());
+    assert_eq!(machine.policy(bob.space_id.as_str())["admission"], "closed");
+}
+
+/// Stop at every operation on the machine, before and after its effect.
+#[tokio::test]
+async fn a_replacement_stopped_anywhere_is_undone_or_completed() {
+    let (former, new) = ("instance-alice", "instance-alice-2");
+    let (mut undone, mut completed) = (0, 0);
+    for after in [false, true] {
+        for step in 0.. {
+            let machine = Machine::new();
+            let mut host = machine.ready().await;
+            let alice = machine.guest(&mut host, ALICE).await;
+            let others = machine.snapshot_without(&alice);
+            machine.fail_at(step, after);
+            let first = replace(&mut host, &alice, former, new).await;
+            if !machine.failed() {
+                first.unwrap();
+                break;
+            }
+            assert_code(first, "HOST_SYSTEM_FAILED");
+            // The policy of the former instance is never left open.
+            let id = alice.space_id.as_str();
+            if machine.policy_path(id).exists() && machine.policy(id)["admission"] == "open" {
+                assert_eq!(machine.policy(id)["revision"], alice.revision + 1);
+            }
+            // Not closed properly, as after a crash.
+            drop(host);
+
+            let mut host = machine.resumed(2).await;
+            let resumed = host.own_space(Peer(alice.uid)).await.unwrap();
+            machine.assert_live(&resumed, "open", None);
+            if resumed == alice {
+                undone += 1;
+            } else {
+                assert_eq!(resumed.instance_id.as_deref(), Some(new));
+                completed += 1;
+            }
+            let replaced = replace(&mut host, &alice, former, new).await.unwrap();
+            assert_eq!(replaced.revision, alice.revision + 1, "stop {step}");
+            assert_eq!(replaced.instance_id.as_deref(), Some(new));
+            machine.assert_live(&replaced, "open", None);
+            assert_same(&machine.snapshot_without(&alice), &others);
+        }
+    }
+    assert!(undone > 5 && completed > 5, "{undone} {completed}");
+}

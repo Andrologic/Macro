@@ -17,7 +17,9 @@ mod system;
 
 pub use error::HostError;
 pub use invitations::{Acceptance, Invitation, InvitationState};
-pub use system::{AcceptanceClaim, GuestAuthorization, NoRelayProof, RelayVerifier, System};
+pub use system::{
+    AcceptanceClaim, GuestAuthorization, NoRelayProof, RelayVerifier, ReplacementClaim, System,
+};
 
 use crate::identity::ServerSpaceId;
 use files::Files;

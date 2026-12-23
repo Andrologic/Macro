@@ -57,6 +57,20 @@ pub struct AcceptanceClaim {
     pub account: Account,
 }
 
+/// What must be attested before a space changes its Connect instance. The host
+/// builds it from its own state, so a proof only serves for the instance that is
+/// recorded now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplacementClaim {
+    pub machine_id: String,
+    pub space_id: ServerSpaceId,
+    pub account: Account,
+    /// Instance recorded by the host. It must be revoked for good.
+    pub revoked_instance_id: String,
+    /// Instance of the same account and space. It must be active.
+    pub instance_id: String,
+}
+
 /// Right of the machine to receive guests, granted by the operator of the relay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuestAuthorization {
@@ -69,6 +83,10 @@ pub enum GuestAuthorization {
 pub trait RelayVerifier {
     /// Accept only a proof of exactly this claim.
     fn acceptance(&self, claim: &AcceptanceClaim, proof: &[u8]) -> Result<(), HostError>;
+
+    /// Accept only a proof of exactly this claim. An older statement about the new
+    /// instance must be refused: it may have been revoked since.
+    fn replacement(&self, claim: &ReplacementClaim, proof: &[u8]) -> Result<(), HostError>;
 
     /// Read the current authorization of this machine. An older statement must
     /// be refused: it could cancel a withdrawal.
@@ -86,6 +104,10 @@ pub struct NoRelayProof;
 
 impl RelayVerifier for NoRelayProof {
     fn acceptance(&self, _: &AcceptanceClaim, _: &[u8]) -> Result<(), HostError> {
+        Err(HostError::ProofRefused)
+    }
+
+    fn replacement(&self, _: &ReplacementClaim, _: &[u8]) -> Result<(), HostError> {
         Err(HostError::ProofRefused)
     }
 

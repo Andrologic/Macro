@@ -95,6 +95,9 @@ n’accepte de chemin, d’UID, d’unité ou de commande.
 | `space.suspend`, `space.resume` | Invités | Non | Oui |
 | `machine.sign` | Oui, défi typé et borné de C4 | Non | Non |
 
+Pour remplacer une instance révoquée, `space.bind` transmet aussi une
+[preuve du relais](#remplacer-une-instance-révoquée).
+
 `invitation.accept` transmet l’acceptation vérifiée par le relais. Sa preuve est
 à définir en I2. L’hôte revérifie dans `host.db` le compte, l’échéance et
 l’autorisation de la machine. Une réponse ne contient jamais de titre, d’entrée,
@@ -246,6 +249,34 @@ il reprend l’étape inachevée. Chaque étape supporte la répétition.
   que l’ancien serveur ne démarrera plus le même travail.
 - **Restaurer `host.db`.** Suspendre tous les espaces. Ne recréer aucune politique ni
   aucune clé manquante avant une nouvelle décision du propriétaire.
+
+### Remplacer une instance révoquée
+
+Une restauration sur la même machine crée une nouvelle instance pour un espace
+que l’hôte connaît déjà. [`Host::replace_instance`](../../src-tauri/crates/macro-server/src/host/lifecycle.rs)
+fait ce remplacement avec les contrôles de `bind_space`. Sans preuve, `bind_space`
+refuse toujours une autre instance que celle enregistrée.
+
+L’hôte vérifie que la preuve porte sur la machine, l’espace, le compte,
+l’instance enregistrée désormais révoquée et la nouvelle instance active. La preuve d’un ancien
+remplacement ne permet donc pas de revenir en arrière. **Son format reste à définir
+avec le relais.** `NoRelayProof` refuse tout remplacement en attendant.
+
+1. Vérifier l’appelant, le compte, l’état `active` ou `suspended`, puis la preuve.
+2. Dans une transaction, enregistrer la nouvelle instance et augmenter la révision.
+   Fermer la politique avant de valider cette transaction.
+3. Écrire la politique correspondant à l’état enregistré. Une suspension ou le
+   retrait de l’autorisation de la machine reste en vigueur.
+
+Après un arrêt, `resume` rétablit l’ancienne instance si la transaction n’a pas été
+validée. Sinon, il termine avec la nouvelle. Répéter la demande donne le même
+résultat sans nouvelle révision. Un départ admis avant le remplacement échoue à
+`Admission::confirm`, car la révision a changé.
+
+L’hôte ne lit pas l’espace et ignore donc la restauration. **Remplacer l’instance
+avant d’appeler `release_hold`**. La retenue `restore` refuse les départs pendant
+toute l’opération. `release_hold` exige ensuite ses propres preuves d’arrêt. Les
+anciens mandats restent révoqués et les opérations incertaines ne sont pas relancées.
 
 ### Sauvegarde et reprise hors ligne (I4)
 
@@ -659,6 +690,7 @@ restent à exécuter par la mission indiquée.
 | S15 | Réinviter le compte de A | Nouvel espace vide et nouvel UID | Schéma, I2 |
 | S16 | Restaurer sur une seconde machine | Nouvelle identité, connexions et mandats à autoriser | I4 |
 | S17 | Redémarrer sans session graphique | Coffre, base et planificateur rouverts | C2, C3, Q4 |
+| S18 | Restaurer sur la même machine, puis remplacer l’instance révoquée, avec un arrêt à chaque étape | Ancienne ou nouvelle instance complète, aucun ancien départ relancé | I2, relais simulé |
 
 ## Preuves et limites
 
@@ -694,5 +726,7 @@ ce document et créé des bases avec des données fictives. Il a été supprimé
   Ces essais ne couvrent ni une coupure électrique ni un redémarrage de la
   machine par systemd.
 - C4 définit la session de service et le défi de signature de machine.
-  I2 définit la preuve d’acceptation des invitations. C2 choisit la plage d’UID. La durée avant purge d’un espace
+  I2 définit la preuve d’acceptation des invitations et, avec le relais, celle du
+  remplacement d’une instance. `host.db` ne garde que l’instance courante. Le
+  relais doit garantir qu’un identifiant révoqué n’est jamais réattribué. C2 choisit la plage d’UID. La durée avant purge d’un espace
   retiré reste une décision produit.

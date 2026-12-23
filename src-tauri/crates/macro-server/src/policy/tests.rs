@@ -1,7 +1,15 @@
 //! Admission under the policies that the real host code writes, with synthetic
 //! accounts below a temporary directory. No test needs a privilege.
 use super::*;
-use crate::{identity::effective_uid, store::SpaceStore, support, vault::SpaceKey};
+use crate::{
+    identity::effective_uid,
+    recovery::{
+        back_up, release_hold, restore, resume_and_open, FormerStop, Reassociation, StopProof,
+    },
+    store::SpaceStore,
+    support,
+    vault::SpaceKey,
+};
 use machine::*;
 use macro_server::host::{HostedSpace, Peer};
 use std::{
@@ -228,6 +236,132 @@ async fn a_decision_between_the_commit_and_the_launch_is_seen() {
             .await
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn a_departure_admitted_under_the_former_instance_does_not_start() {
+    let (_machine, mut host, alice, store) = active_guest().await;
+    let gate = gate(&store);
+    let mut tx = store.pool().begin().await.unwrap();
+    let admission = gate.admit(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    replace(&mut host, &alice, "instance-alice", "instance-alice-2")
+        .await
+        .unwrap();
+    assert_refused(admission.confirm(), "PolicyUnavailable", CLOSED);
+    try_admit(&gate, &store).await.unwrap();
+}
+
+/// Mandate of the only deployment, then state of its last departure.
+async fn former_departure(store: &SpaceStore) -> (String, String) {
+    sqlx::query_as(
+        "SELECT mandate, (SELECT state FROM server_operations WHERE operation_id = 'op-former')
+         FROM server_deployments",
+    )
+    .fetch_one(store.pool())
+    .await
+    .unwrap()
+}
+
+/// The backup, the restoration, the host and its policies are the real ones.
+#[tokio::test]
+async fn a_restored_space_changes_its_instance_without_its_former_departures() {
+    let (former, new) = ("instance-alice", "instance-alice-2");
+    let (machine, mut host, alice, store) = active_guest().await;
+    let id = alice.space_id.as_str();
+    let root = machine.root(id);
+    let hash = "a".repeat(64);
+    let artifact = "f".repeat(36);
+    let content = format!(
+        "BEGIN;
+         UPDATE server_space SET instance_id = '{former}';
+         INSERT INTO architect_projects (id, name) VALUES ('project', 'Synthetic');
+         INSERT INTO architect_blueprints (id, project_id, name, artifact_id, storage_state)
+             VALUES ('blueprint', 'project', 'Synthetic', '{artifact}', 'draft');
+         INSERT INTO architect_versions
+             (blueprint_id, number, revision, artifact_id, storage_state, archive_sha256)
+             VALUES ('blueprint', 1, 1, '{artifact}', 'archive', '{hash}');
+         INSERT INTO server_deployments VALUES ('deploy', 'system', 'enabled', 'active', 1);
+         INSERT INTO server_deployment_revisions
+             VALUES ('deploy', 1, 'blueprint', 1, '{hash}', '{{}}');
+         INSERT INTO server_operations VALUES
+             ('op-former', 'actor', 'run.start', 'deploy', '{hash}', 'accepted', NULL, 1);
+         COMMIT;"
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(content))
+        .execute(store.pool())
+        .await
+        .unwrap();
+    store.close().await;
+    let backup = machine.path("backup");
+    back_up(lock(id, &root), &backup).await.unwrap();
+    let report = restore(lock(id, &root), &backup).await.unwrap();
+    assert_eq!(report.former_instances[0].instance_id, former);
+    assert_eq!(report.uncertain_operations, ["op-former"]);
+
+    support::create_key(&machine.base());
+    let key = SpaceKey::from_credentials(&machine.base()).unwrap();
+    let store = resume_and_open(lock(id, &root), key).await.unwrap();
+    let gate = gate(&store);
+    let stopped = ("revoked".to_owned(), "unknown".to_owned());
+    // The host knows nothing of the restoration: its policy is still open.
+    assert_eq!(gate.storage().unwrap().closed(), None);
+    assert_refused(try_admit(&gate, &store).await, "Held", CLOSED);
+
+    // Stopped once the policy is closed, before the new instance is recorded.
+    assert_code(
+        bind(&mut host, &alice, new).await,
+        "SPACE_IDENTITY_MISMATCH",
+    );
+    machine.fail_at(2, false);
+    let interrupted = replace(&mut host, &alice, former, new).await;
+    assert!(machine.failed());
+    assert_code(interrupted, "HOST_SYSTEM_FAILED");
+    let required = "Closed(AssociationRequired)";
+    assert_refused(try_admit(&gate, &store).await, required, CLOSED);
+    drop(host);
+    let mut host = machine.resumed(2).await;
+    let known = host.own_space(Peer(alice.uid)).await.unwrap();
+    assert_eq!(known.instance_id.as_deref(), Some(former));
+
+    let replaced = replace(&mut host, &alice, former, new).await.unwrap();
+    machine.assert_live(&replaced, "open", None);
+    // The host alone reopens nothing.
+    assert_refused(try_admit(&gate, &store).await, "Held", CLOSED);
+    assert_eq!(former_departure(&store).await, stopped);
+
+    let association = |instance: &str| Reassociation {
+        relay_origin: RELAY.into(),
+        account_id: ALICE.into(),
+        instance_id: instance.into(),
+        rights_generation: 1,
+        rights_validated_at_ms: 1,
+    };
+    let stop = FormerStop {
+        relay_origin: RELAY.into(),
+        instance_id: former.into(),
+        proof: StopProof::Acknowledged,
+    };
+    let stops = [stop];
+    for (instance, stops) in [(new, &stops[..0]), (former, &stops[..])] {
+        let refused = release_hold(&store, &association(instance), stops).await;
+        assert_eq!(refused.unwrap_err().code(), "FORMER_SERVER_ACTIVE");
+        assert_refused(try_admit(&gate, &store).await, "Held", CLOSED);
+    }
+    release_hold(&store, &association(new), &stops)
+        .await
+        .unwrap();
+    // Only a new departure, under a new mandate, may now be admitted.
+    try_admit(&gate, &store).await.unwrap();
+    assert_eq!(former_departure(&store).await, stopped);
+    assert_eq!(
+        replace(&mut host, &alice, former, new).await.unwrap(),
+        replaced
+    );
+    assert_code(
+        bind(&mut host, &alice, former).await,
+        "SPACE_IDENTITY_MISMATCH",
+    );
 }
 
 #[tokio::test]
