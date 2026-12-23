@@ -1,0 +1,79 @@
+# Relais de recette local
+
+Ce relais jetable sert à tester le contrat `macro-server-1` sans Macro Connect.
+**Il ne valide pas le service réel.** Il applique les routes proposées dans
+[`connect.md`](../../../docs/macro-server/connect.md) et les règles du
+[contrat F3](../../../contracts/macro-pilot/v2/macro-server/contract.md).
+
+- Il écoute sur `127.0.0.1`, en TLS, sur un port libre. L'adresse n'est pas réglable.
+- Le certificat, les clés et l'état restent en mémoire et disparaissent avec `stop()`.
+- Il ne journalise rien et ne contacte aucun service.
+
+## Tests
+
+Depuis la racine du dépôt, avec Bun 1.3.14 et `openssl` :
+
+```bash
+bun install --frozen-lockfile
+bun test ./dev/macro-server/relay/relay.test.ts
+```
+
+Chaque test démarre puis arrête son relais. Aucun serveur ne reste actif.
+
+## Utilisation
+
+```ts
+const relay = new TestRelay();
+// relay.origin : https://127.0.0.1:<port>
+// relay.certificate : seul certificat à accepter
+await relay.stop();
+```
+
+Les options `now`, `pollMs` et `syncPage` servent à tester les expirations, l'attente
+et la pagination.
+
+### Routes HTTPS de l'instance
+
+Les neuf routes de `connect.md` sont servies sous `/pilot/v2/macro-server`.
+Les preuves Ed25519 sont vérifiées avec `node:crypto`.
+
+### Appels locaux
+
+Le contrat ne définit aucune route pour les appareils ni pour l'administration.
+Ces méthodes ne sont donc pas accessibles par le réseau.
+
+| Méthode | Rôle |
+| --- | --- |
+| `openDevice(compte)`, `closeDevice(session)` | Ouvrir ou fermer une session d'appareil synthétique. |
+| `confirm(session, demande, preuve)` | `association.confirm`. `preuve` remplace la vérification du HMAC par l'espace. |
+| `request(session, demande)` | `association.read`, `mandate.revoke` et lecture du reçu de cette révocation. |
+| `submit(session, enveloppe)` | Déposer une enveloppe scellée et attendre son unique résultat. |
+| `revokeInstance(instance)` | Révoquer une instance définitivement. |
+
+## Choix propres à ce relais
+
+`connect.md` laisse ces points ouverts. Ils sont à décider avec le vrai relais.
+
+| Sujet | Choix |
+| --- | --- |
+| `POST /offers` | Corps `{contract, challenge_id, offer, offer_sha256, machine_signature, space_signature}`, avec un seul défi pour les deux preuves. Réponse `{contract, association_id, offer_sha256}`. |
+| `POST /instances/{id}/sessions` | Corps `{contract, challenge_id, subject, signature}`, comme le producteur Rust. |
+| Refus HTTP | `{contract, code}` avec 400, 401, 403, 404, 409, 413, 429 ou 503. Une demande à `/messages` refusée par une règle reçoit un message `error` avec 200. |
+| Défi | Toute tentative le consomme. Une instance inconnue en reçoit aussi un. 256 défis en attente au plus. |
+| Session | Un renouvellement avec la même génération conserve l'ancienne session jusqu'à son expiration. |
+| Livraison | Remise une seule fois, 60 secondes au plus, 32 par instance. Une réponse perdue donne `unavailable`, jamais une seconde remise. |
+| `execute_before` | 5 secondes au plus. |
+| `rights.publish` | Une génération plus ancienne, ou la même avec un contenu différent, donne `stale_rights`. |
+
+## Limites
+
+- **HPKE.** Aucun chiffrement n'est exécuté. Les tests transportent des octets aléatoires.
+- **Mandats.** Le relais ne connaît pas les mandats créés dans une publication scellée.
+  `mandate.validate` accepte donc tout mandat non révoqué de l'instance.
+- **Reçu de révocation.** Il ne devient `applied` qu'avec le `applied_through_sequence`
+  d'un `mandate.validate`, selon F3. Si l'instance n'a plus aucun mandat à valider,
+  il reste `pending`.
+- **Producteur Rust.** Il n'a pas encore de client HTTPS. Les tests du dépôt utilisent
+  un client TypeScript.
+- Les invitations, le remplacement d'une instance, la persistance et la charge ne sont
+  pas couverts.
