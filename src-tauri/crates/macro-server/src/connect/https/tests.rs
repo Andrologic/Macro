@@ -379,6 +379,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         process::{Command, Stdio},
         time::{SystemTime, UNIX_EPOCH},
     };
+    #[derive(Clone)]
     struct Wall;
     impl Clock for Wall {
         fn now(&self) -> i64 {
@@ -889,8 +890,6 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
     assert_eq!(status, "revoked");
     writeln!(pipe, "read").unwrap();
     assert_eq!(next(), "pending");
-    assert_eq!(producer.sync_revocations().await.unwrap(), 1);
-    writeln!(pipe, "stop").unwrap();
     drop(producer);
     deadline.store(due, Ordering::Relaxed);
     let tick = planner.tick().await;
@@ -911,7 +910,79 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         .unwrap();
     assert_eq!(runs, if expects_default { 2 } else { 1 });
     drop(planner);
+    // The old producer applied the revocation but did not acknowledge it.
+    // Close every handle, then let a fresh producer confirm it over HTTPS.
+    use crate::connect::{
+        association_store::tests::restart,
+        personal::{HostSettings, PersonalSpace},
+    };
+    let store = Arc::new(restart(Arc::try_unwrap(store).ok().unwrap()).await);
+    let origin = RelayOrigin::parse(&url).unwrap();
+    let policy = crate::policy::PolicyGate::for_local_owner(&store, &origin, &binding.account_id);
+    let transport = HttpsRelay {
+        origin: origin.clone(),
+        client: state_client.clone(),
+    };
+    let settings = HostSettings {
+        origin,
+        instance_id: binding.instance_id.clone(),
+        server_label: "Synthetic server".into(),
+        enabled: [
+            Capability::Rights,
+            Capability::Mandates,
+            Capability::Receipts,
+            Capability::Inventory,
+            Capability::Launch,
+            Capability::Schedules,
+            Capability::Publication,
+            Capability::Stop,
+        ]
+        .into(),
+        qualified: [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
+    };
+    let enabled = settings.enabled.clone();
+    let (space, startup) = PersonalSpace::reopen_under(
+        policy,
+        store.clone(),
+        settings,
+        transport,
+        Wall,
+        hpke::Suite::import,
+    )
+    .await
+    .unwrap();
+    assert_eq!(space.capabilities(), &enabled);
+    assert!(
+        !startup.on_hold
+            && startup.interrupted_runs.is_empty()
+            && startup.uncertain_operations.is_empty()
+            && startup.started_operations.is_empty()
+    );
+    let (stop, receiver) = tokio::sync::watch::channel(false);
+    let run = space.run(
+        receiver,
+        |outcome| {
+            assert_eq!(outcome, Ok(Step::Idle));
+            stop.send(true).unwrap();
+        },
+        |tick| {
+            assert!(
+                tick.failures.is_empty() && tick.refused.is_empty() && tick.settled.is_empty(),
+                "{tick:?}"
+            )
+        },
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(30), run)
+        .await
+        .unwrap()
+        .unwrap();
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM server_runs")
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+    assert_eq!(after, runs);
     Arc::try_unwrap(store).ok().unwrap().close().await;
+    writeln!(pipe, "stop").unwrap();
     assert_eq!(next(), "accepted");
     let state = |kind| machine_state(&state_client, &url, &test_key, kind);
     let authorization = json!({"kind":"guest.authorization", "machine_id":binding.machine_id});

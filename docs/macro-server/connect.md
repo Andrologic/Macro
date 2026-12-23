@@ -587,10 +587,19 @@ Dans les deux cas, le relais enregistre la
 révocation, puis le banc perd la réponse. La lecture du reçu depuis la ligne
 hors ligne, puis depuis son propre journal SQLite rouvert, laisse la demande
 en attente. Le relais ne reçoit qu’une révocation. Après reconnexion, une première
-synchronisation applique la révocation en base. La suivante confirme le reçu
-au relais, sans renouvellement. À la prochaine échéance lue dans SQLite,
+synchronisation applique la révocation en base. Le producteur s’arrête avant
+de la confirmer au relais. À la prochaine échéance lue dans SQLite,
 le planificateur refuse le départ avec `mandate_revoked`. Un second passage
-ne le retente pas. Les essais en mémoire couvrent aussi l’expiration
+ne le retente pas.
+
+Le banc ferme la base et le coffre, libère le verrou puis rouvre l’espace
+dans le même processus avec `PersonalSpace`. Le nouveau producteur ouvre
+une session HTTPS et confirme la révocation déjà enregistrée. Le client
+retrouve le reçu appliqué. Le nombre d’exécutions ne change pas. Pour
+limiter l’attente après cette confirmation, le relais de test répond au bout
+d’une seconde quand aucune commande n’est disponible.
+
+Les essais en mémoire couvrent aussi l’expiration
 à la milliseconde prévue, le recul de l’horloge et la révocation.
 Les octets viennent du projet synthétique du test de lancement. Ce trajet
 ne couvre ni la lecture IPC réelle sur le poste, ni un appel à un fournisseur externe.

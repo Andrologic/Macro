@@ -177,7 +177,7 @@ where
 
     /// `policy` also admits every departure. Only the tests give another one than
     /// that of the installation, whose files belong to `root`.
-    async fn reopen_under(
+    pub(super) async fn reopen_under(
         policy: PolicyGate,
         store: Arc<SpaceStore>,
         host: HostSettings,

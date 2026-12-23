@@ -54,7 +54,8 @@ const openSettings = (settingsDb: string): RevocationStorage => ({
 const storage = openSettings(join(directory, 'desktop.db'));
 const freshStorage = openSettings(join(directory, 'fresh.db'));
 
-const relay = new TestRelay();
+// A restarted producer completes one empty poll after acknowledging the revocation.
+const relay = new TestRelay({ pollMs: 1_000 });
 try {
   console.log(JSON.stringify([relay.origin, relay.certificate]));
   const fragment = new URLSearchParams(await receive());
