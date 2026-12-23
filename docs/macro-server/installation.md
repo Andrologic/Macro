@@ -453,6 +453,28 @@ forcé de `dpkg` et les échecs d’`apt-get`, de l’hôte ou d’un espace.
 
 ### Recette x86-64
 
+Sur Ubuntu 24.04 sous KVM, les deux scénarios de `run.sh` ont réussi avec le
+paquet `macro-server_0.1.8_amd64.deb` de `7ceafdb7d`. La compilation en mode
+release a utilisé Rust 1.95.0 hors ligne et une archive locale d’Argentic
+`30bdfa2` pour les trois dépendances. Les VM utilisent le noyau
+`6.8.0-155-generic` avec QEMU 10.2.1.
+
+| Scénario | Contrôles réussis | Durée |
+| --- | ---: | ---: |
+| Installation, isolation, redémarrage, coupures, mise à jour et suppression | 214 | 343 s |
+| Transfert hors ligne entre deux VM et redémarrage de la cible | 59 | 193 s |
+
+Le filtrage IPv4 et IPv6 tient lors de l’ajout d’adresses à chaud et les
+règles nftables sont rétablies après l’arrêt forcé de l’invité. Après le
+transfert, le travail interrompu reste en quarantaine. Comme sur ARM64, ces
+scénarios utilisent des témoins pour les espaces actifs. Les 42 tests Bun
+réservés à Ubuntu 24.04 ont été ignorés sur l’hôte Ubuntu 26.04.
+
+Empreinte SHA-256 du paquet de recette
+`65a5f8f6c625e7bafa81c4cc71b110b937a354508da27892052244d5b219a0a0`.
+
+#### Recette antérieure
+
 Une autre VM KVM Ubuntu 24.04.5, noyau 6.8.0-155 et systemd 255, a reçu le
 paquet amd64 0.1.8 issu de `ff788c05` (profil release sans optimisation).
 Le contrôle indépendant de l’archive et des journaux confirme le binaire
@@ -471,10 +493,10 @@ en 195 secondes** avec `VM_RAM_MB=1536`. Il couvre les refus entre comptes,
 Bubblewrap dans les unités témoins, le redémarrage, la coupure de la VM et
 la réinstallation. Les limites du témoin ARM64 s’appliquent aussi sur x86-64.
 
-**Reste à vérifier**
+### Vérifications restantes
 
-- Rejouer les deux recettes avec un espace qui reste actif et ses propres outils.
-- Rejouer les recettes de l’hôte et de la mise à jour sur x86-64.
-- L’espace n’envoie pas encore `READY=1`. L’unité, de type `notify`, l’exige.
+- Rejouer sur x86-64 la [recette du service sous systemd](connect.md#recette-du-service-sous-systemd).
+- Rejouer la mise à jour avec un espace actif et ses propres outils. Seule
+  la composition de recette envoie actuellement `READY=1`.
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement et les mentions de licence des dépendances Rust du binaire.
