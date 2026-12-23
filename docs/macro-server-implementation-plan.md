@@ -2,26 +2,110 @@
 
 **État initial** — Les six lots sont à réaliser. Le [cahier des charges](macro-server.md)
 définit le comportement attendu et les [scénarios de recette](macro-server.md#ordre-de-réalisation-et-critères-de-recette).
-La première décision de poursuite intervient après la démonstration du lot 0.
+Les lots 0 à 5 sont des **jalons de validation**. Les quatre vagues ci-dessous
+organisent le travail en parallèle. Une tâche devient disponible dès que ses
+prérequis sont intégrés. Les autres tâches de sa vague peuvent encore être
+en cours. La première décision de poursuite reste la démonstration du lot 0.
 
 ## Répartition et ordre de travail
 
-Opus prend en charge le moteur Rust, le service Linux et la persistance.
-Astra prend en charge les contrats Connect, le pilotage Desktop et les
-intégrations distantes. Chaque lot se termine par un test commun. Le responsable
-de l’intégration vérifie les preuves et les régressions locales avant de passer
-au suivant. Cette répartition décrit le travail prévu.
+La répartition initiale vise environ **65 % de la charge d’implémentation
+pour Opus 5.6 et 35 % pour Astra 6.3**. Opus traite en priorité les problèmes
+de conception et de coordination entre services. Astra intervient sur les
+migrations à comportement constant, les interfaces et la vérification des
+régressions. Ce sont des hypothèses à vérifier sur Macro. La charge réelle
+et les résultats priment sur le nombre de tâches attribuées.
 
-| Lot | Opus | Astra | Condition de passage |
+Chaque ligne correspond à une mission indépendante. Les effectifs indiquent
+le parallélisme possible sous réserve des ressources disponibles. Si les
+places sont limitées, privilégier les tâches qui débloquent la prochaine
+preuve, puis celles dont dépendent le plus de travaux. Les identifiants
+restent attachés aux missions même si leur responsable change.
+
+### Vague 0 — Contrats et référence locale · 4 missions
+
+Les quatre analyses peuvent commencer ensemble sur la même révision.
+
+| Mission | Responsable | Livrable attendu |
+| --- | --- | --- |
+| F1 | Opus | Frontière du moteur commun, dépendances Tauri à isoler, types Rust de l’hôte et découpage Cargo (0B, 0C). |
+| F2 | Opus | Cycle de vie d’un espace, identité Linux, limites entre processus, schéma de stockage et contrat du coffre. |
+| F3 | Opus | Contrats Connect pour l’association, les capacités, les droits, les reçus et la publication (1B, 2A). Exemples utilisables par Desktop. |
+| F4 | Astra | Cartographie des appelants locaux et scénario AgSDL reproductible avec résultats de référence (0A). |
+
+Le responsable de l’intégration vérifie en priorité la cohérence de F1 et
+F2 sur l’identité d’espace, puis celle de F3 avec les types concernés.
+Publier les contrats validés au fil de l’eau avec leurs exemples. La preuve
+0D requiert uniquement le moteur extrait, un exécutable minimal et la référence
+locale. Elle peut donc avancer pendant la définition du protocole distant.
+
+### Vague 1 — Composants indépendants · 7 missions
+
+| Mission | Responsable | Prérequis | Périmètre et première preuve |
 | --- | --- | --- | --- |
-| 0. Fondations | Extraire un chemin d’exécution autonome. | Définir les échanges avec l’hôte et le scénario de référence Desktop. | Même résultat observable dans les deux hôtes, sans dépendance graphique côté serveur. |
-| 1. Serveur personnel | Installer le service et ouvrir le coffre de l’espace au démarrage. | Associer la machine et gérer les fournisseurs depuis Desktop. | Deux modèles utilisables après redémarrage sans session graphique. |
-| 2. Déploiement manuel | Recevoir, vérifier et activer une version, exécuter les commandes. | Publier depuis Architect, suivre et piloter depuis Operate. | Une publication et un lancement uniques malgré la perte des reçus. |
-| 3. Autonomie | Planifier et appliquer le mandat persistant. | Présenter les échéances, décisions et résultats après reconnexion. | Rapport du jour à 8 h, poste éteint. |
-| 4. Exploitation | Mettre à jour, sauvegarder, restaurer et purger. | Réconcilier droits, commandes et événements. | Aucun double départ après restauration ou reconnexion. |
-| 5. Invitations | Isoler les processus et appliquer les limites par espace. | Gérer les invitations, les accès Macro AI et leur retrait. | Deux comptes utilisent le même système sans accès croisé. |
+| C1 | Astra | F1, F4, contexte d’espace de F2 | Extraire le lancement commun, adapter Desktop et comparer le résultat local à F4. |
+| C2 | Opus | F1, F2 | Fournir d’abord le binaire minimal pour 0D, puis l’installation Linux et systemd (1A). |
+| C3 | Opus | F2 | Séparer SQLite, clés et coffre par espace. Vérifier la réouverture et le verrou exclusif (1A). |
+| C4 | Opus | F3, interface de F1 | Implémenter les échanges Connect, le producteur Rust et les contrôles par instance (1B). |
+| C5 | Opus | F1, F2, mandat de F3 | Détacher le planificateur et tester les échéances avec une horloge contrôlée (3A). |
+| C6 | Astra | Association de F3 | Construire les paramètres Desktop et le parcours d’association sur les réponses simulées de F3 (1C). |
+| C7 | Astra | Publication de F3 | Préparer la confirmation dans Architect et tester le refus d’une capacité absente (2C). |
 
-## Lot 0 — Première démonstration
+Dès que C1 et le binaire minimal de C2 sont disponibles, exécuter 0D.
+Si la preuve échoue, corriger le couplage avant de généraliser l’extraction.
+Les essais indépendants restent exploitables. Valider 1C avec C1 à C4, C6 et le parcours MCP d’I6
+sans attendre la programmation ou la fin du travail sur Architect.
+
+### Vague 2 — Intégrations fonctionnelles · 6 missions
+
+| Mission | Responsable | Prérequis | Périmètre et preuve |
+| --- | --- | --- | --- |
+| I1 | Opus | 0D, C3, C4 | Publier et exécuter une version côté serveur (2B). Avec C7 et I5, vérifier la perte d’un reçu. |
+| I2 | Opus | C2, C3, C4 | Isoler les processus invités, traiter les invitations et les retraits individuels (5A, 5B). |
+| I3 | Opus | C3, C4, contrat de service Macro AI | Gérer l’accès de service et les quotas persistants avec deux identités de test (5A, 5B). |
+| I4 | Opus | C3, C5 | Implémenter sauvegarde, reprise et restauration (4A). Rejouer les pannes avec I1 dès sa disponibilité. |
+| I5 | Astra | F3, F4 | Intégrer le catalogue AgSDL et Operate sur les exemples, puis raccorder C4, I1 et C5 (2C, 3B, 4B). |
+| I6 | Astra | C6, contrat du coffre de C3 | Intégrer les connexions MCP privées et l’administration des invitations. Vérifier le retrait avec I2 (1C, 5B). |
+
+I5 peut commencer sur des exemples pendant la vague 1. I2 et I3 peuvent
+progresser séparément jusqu’à la recette commune des invités. Les dépendances
+externes sont suivies dès F3. Une simulation ne valide aucun parcours distant.
+
+### Vague 3 — Qualification croisée · 4 missions
+
+| Mission | Responsable | Déclencheur et preuve |
+| --- | --- | --- |
+| Q1 | Astra | Dès le premier changement Rust critique d’Opus, vérifier les contrats, les contrôles d’accès, les reçus et les cas d’échec. |
+| Q2 | Opus | Dès C1, comparer les migrations d’Astra à la référence locale, puis relire les intégrations Desktop et leurs permissions. |
+| Q3 | Astra | Dès C6 ou C7, vérifier les parcours et régressions Desktop, puis rejouer les scénarios réels des lots 1 à 5. |
+| Q4 | Opus | Dès C2 et C3, tester les redémarrages et l’isolation sur les deux architectures, puis les pannes et restaurations avec I2 à I4. |
+
+Q3 et Q4 reviennent à des agents distincts des auteurs des composants testés.
+Pour chaque changement critique, Q1 ou Q2 assure la relecture par l’autre
+modèle avant intégration. Rejouer les preuves concernées après correction.
+
+## Coordination et intégration
+
+- Créer un worktree et une branche par agent d’implémentation à partir d’une
+  révision contenant ses prérequis. Préciser le périmètre de fichiers, les
+  contrats consommés, les tests attendus et les exclusions dans chaque mission.
+- Confier les manifestes Cargo, le verrou de dépendances et les types Rust
+  partagés à F1, les migrations SQLite à C3 et les schémas Connect à F3.
+  Toute évolution commune passe par le responsable concerné. Publier la
+  révision du contrat avant de mettre à jour ses consommateurs.
+- Pour chaque livraison, joindre le commit, les commandes de test, leurs
+  résultats et les limites observées. Le responsable de l’intégration examine
+  le diff, arbitre les interfaces, intègre les changements validés et rejoue
+  les tests communs sur la révision assemblée.
+- Dès la première vague, relever par mission le délai jusqu’à la première
+  preuve, les corrections après revue, les régressions, les écarts au contrat,
+  la qualité des tests et les ressources consommées lorsqu’elles sont mesurables.
+  Comparer des travaux de difficulté voisine en distinguant l’attente externe
+  du temps de réalisation. Réaffecter les tâches disponibles selon ces résultats.
+
+## Critères des six jalons
+
+### Lot 0 — Première démonstration
 
 1. **Astra · 0A.** Choisir un système AgSDL minimal avec des entrées synthétiques
    et une réponse déterministe. Sur le parcours local, relever les événements
@@ -30,7 +114,7 @@ au suivant. Cette répartition décrit le travail prévu.
 2. **Opus · 0B.** En parallèle, inventorier les dépendances du
    [lancement](../src-tauri/src/architect_launch/start.rs) et de
    [l’hôte Argentic](../src-tauri/src/agsdl_host.rs). Dans le
-   [workspace Cargo](../src-tauri/Cargo.toml), séparer le moteur commun et
+   [workspace Cargo](../src-tauri/Cargo.toml), définir comment séparer le moteur commun et
    le binaire serveur. Garder les commandes IPC dans l’adaptateur Desktop.
    Conserver la révision Argentic du dépôt pour comparer les résultats.
 3. **Ensemble · 0C.** Avant de modifier les appelants, convenir du contexte
@@ -49,14 +133,14 @@ au suivant. Cette répartition décrit le travail prévu.
 Si le moteur exige encore l’application graphique, localiser le couplage et
 le supprimer avant le lot 1. Ne pas dupliquer le moteur pour contourner ce point.
 
-## Lot 1 — Machine personnelle
+### Lot 1 — Machine personnelle
 
-- **1A · Opus, après 0D.** Produire un paquet signé par architecture pour
+- **1A · Opus.** Produire un paquet signé par architecture pour
   Ubuntu 24.04 LTS. Installer une unité systemd par espace avec une identité
   sans privilèges, une racine privée et un verrou exclusif. Séparer base,
   journaux, clés Connect et coffre. Vérifier le confinement avec les politiques
   système actives et refuser le démarrage d’un second processus sur le même espace.
-- **1B · Astra, en parallèle de 1A.** Étendre les [contrats v2](../contracts/macro-pilot/v2/)
+- **1B · Opus.** Étendre les [contrats v2](../contracts/macro-pilot/v2/)
   sans casser les clients existants. Prévoir des exemples acceptés et refusés
   par capacité. Découpler le [producteur Connect](../src-tauri/src/connect/runtime.rs)
   de Tauri et vérifier comment livrer le codec avec le service. Conserver une
@@ -66,14 +150,14 @@ le supprimer avant le lot 1. Ne pas dupliquer le moteur pour contourner ce point
   utiliser deux fournisseurs et lire un service MCP HTTP. Vérifier que le relais
   ne reçoit aucun contenu privé en clair. Le test vise un serveur personnel.
 
-Dès 1B, valider avec le relais externe les capacités, les reçus et les droits
+Dès F3, valider avec le relais externe les capacités, les reçus et les droits
 par instance. Préparer avec Macro AI l’autorisation de service du lot 5.
 Des simulations permettent de développer les adaptateurs, mais la validation
 de chaque lot distant exige un échange avec les services concernés.
 
-## Lot 2 — Déploiement et exécution
+### Lot 2 — Déploiement et exécution
 
-- **2A · Astra.** Définir la publication d’une version indépendamment du
+- **2A · Opus.** Définir la publication d’une version indépendamment du
   [transfert de conversations](../contracts/macro-pilot/v2/transfer-transit/contract.md).
   Partager entre les deux hôtes des exemples d’archive segmentée, d’identifiant
   d’opération, de plan vérifié, de révision et de reçu. Refuser la réutilisation
@@ -89,7 +173,7 @@ de chaque lot distant exige un échange avec les services concernés.
   réponse, approbation et arrêt. Tester une interruption à chaque étape et
   vérifier que la bibliothèque locale reste disponible.
 
-## Lot 3 — Rapport quotidien
+### Lot 3 — Rapport quotidien
 
 - **3A · Opus.** Détacher la boucle du [planificateur](../src-tauri/src/architect_launch/schedule.rs)
   de l’application. Injecter une horloge et utiliser le fuseau IANA enregistré
@@ -101,7 +185,7 @@ de chaque lot distant exige un échange avec les services concernés.
   24 heures de la dernière validation, puis révoquer avant reconnexion.
   Aucun renouvellement ne doit précéder le contrôle des révocations.
 
-## Lot 4 — Exploitation et reprise
+### Lot 4 — Exploitation et reprise
 
 - **4A · Opus.** Tester les mises à jour et l’arrêt brutal de part et d’autre
   de la validation SQLite. Rapprocher les reçus avant de relancer le planificateur.
@@ -113,9 +197,9 @@ de chaque lot distant exige un échange avec les services concernés.
   Avec Opus, restaurer sur une seconde machine, réassocier ses accès et
   vérifier que la première ne peut plus exécuter le même horaire.
 
-## Lot 5 — Bêta sur invitation
+### Lot 5 — Bêta sur invitation
 
-- **5A · Astra.** Distinguer autorisation de la machine, invitation nominative
+- **5A · Opus.** Distinguer autorisation de la machine, invitation nominative
   et accès de service Macro AI par instance. Garder ce dernier séparé de
   [l’activation Desktop](../src-tauri/src/ai/macro_ai.rs). Vérifier que la
   panne de Macro AI ne déclenche aucun recours aux fournisseurs du propriétaire.
