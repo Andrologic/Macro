@@ -158,14 +158,12 @@ pub async fn replay_schedule(
     }))
 }
 
-/// Record a schedule for the version of the active revision, with the receipt of
-/// its operation.
+/// Record a schedule for the version of the active revision.
 pub async fn insert_schedule(
     db: &mut SqliteConnection,
     request: &ScheduleRequest,
     id: &str,
     timing: &Timing,
-    now: i64,
 ) -> Result<()> {
     // The settings of the run are those of the deployment, not of the schedule.
     sqlx::query(
@@ -186,6 +184,16 @@ pub async fn insert_schedule(
         .bind(&request.deployment_id)
         .execute(&mut *db)
         .await?;
+    Ok(())
+}
+
+/// Receipt of a local command, in the same transaction as the schedule.
+pub async fn record_schedule(
+    db: &mut SqliteConnection,
+    request: &ScheduleRequest,
+    id: &str,
+    now: i64,
+) -> Result<()> {
     let receipt = json!({ "schedule_id": id, "code": null });
     request.operation()?.insert(db, Some(receipt), now).await
 }

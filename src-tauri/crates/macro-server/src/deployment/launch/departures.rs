@@ -95,10 +95,26 @@ where
         if let Some(scheduled) = rows::replay_schedule(&mut tx, request).await? {
             return Ok(scheduled);
         }
+        let (schedule_id, now) = self.insert_schedule(&mut tx, request).await?;
+        rows::record_schedule(&mut tx, request, &schedule_id, now).await?;
+        tx.commit().await?;
+        Ok(Scheduled {
+            schedule_id,
+            replayed: false,
+        })
+    }
+
+    /// Insert and read back the schedule within the caller's write transaction.
+    /// The caller checks replay first and records its receipt before committing.
+    pub(in crate::deployment) async fn insert_schedule(
+        &self,
+        db: &mut sqlx::SqliteConnection,
+        request: &ScheduleRequest,
+    ) -> Result<(String, i64)> {
         // Not confirmed after the commit, because no work starts here.
         let kind = self
             .gate
-            .admit(&mut tx)
+            .admit(db)
             .await
             .map_err(admission)?
             .policy()
@@ -107,18 +123,13 @@ where
             return Err(refusal("capability_unavailable", "usage"));
         }
         let now = self.clock.now();
-        let deployment = in_force(&mut tx, &request.deployment_id, request.revision).await?;
+        let deployment = in_force(db, &request.deployment_id, request.revision).await?;
         check_installed(&deployment.installed)?;
         let plan_sha256 = plan_digest(&deployment.installed.plan).map_err(refused)?;
-        let (scope, rights_validated) = rows::scope(
-            &mut tx,
-            &request.deployment_id,
-            request.revision,
-            &plan_sha256,
-        )
-        .await?;
+        let (scope, rights_validated) =
+            rows::scope(db, &request.deployment_id, request.revision, &plan_sha256).await?;
         let schedules = Schedules::new(self.store.clone(), kind);
-        check_mandate(&mut schedules.join(&mut tx).await?, &scope, now).await?;
+        check_mandate(&mut schedules.join(db).await?, &scope, now).await?;
         check_rights(rights_validated, now)?;
         let timing = request
             .timing
@@ -127,21 +138,13 @@ where
             .map_err(|error| refusal(error.code(), "timing"))?;
 
         let schedule_id = staging::uuid().map_err(refused)?;
-        rows::insert_schedule(&mut tx, request, &schedule_id, &timing, now).await?;
+        rows::insert_schedule(db, request, &schedule_id, &timing).await?;
         // The planner must read exactly what was agreed.
-        let stored = schedules
-            .join(&mut tx)
-            .await?
-            .schedule(&schedule_id)
-            .await?;
+        let stored = schedules.join(db).await?.schedule(&schedule_id).await?;
         if stored.is_none_or(|stored| stored.scope != scope || stored.timing != timing) {
             return Err(refusal("integrity_failed", "schedule"));
         }
-        tx.commit().await?;
-        Ok(Scheduled {
-            schedule_id,
-            replayed: false,
-        })
+        Ok((schedule_id, now))
     }
 
     /// Planner that starts the scheduled departures of this space. Create it
