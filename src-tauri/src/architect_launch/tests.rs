@@ -2451,3 +2451,84 @@ async fn recovery_reauthorizes_archive_source_and_current_policy() {
         .await
         .is_err());
 }
+
+#[tokio::test]
+async fn macro_server_reference() {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/macro-server/project");
+    let scenario: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/macro-server/scenario.json"
+    ))
+    .unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let (pool, version) = import_archive_fixture(data.path(), &project).await;
+    let manager = manager_for_test(data.path()).await;
+    observe_fixture(&manager);
+    let prepared = preview(&manager, &pool, data.path(), version.clone(), None).await;
+    assert!(
+        prepared.blockers.is_empty(),
+        "{:?}",
+        serde_json::to_value(&prepared.blockers).unwrap()
+    );
+    let host = HostState::new();
+    let agent = Arc::new(ScriptedAgent {
+        submission: Some(scenario["submission"].to_string()),
+        ..Default::default()
+    });
+    agent.install(&host);
+    let mut launch = request(version, prepared.consent_token);
+    launch.start_message = Some(scenario["input"].to_string());
+    let run = start::launch(runtime(&host, &manager, &pool, data.path()), launch)
+        .await
+        .unwrap();
+    let id = &run.capture.identity.system_start_id;
+    tokio::time::timeout(Duration::from_secs(10), agent.wait(&host, id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(agent.starts.load(Ordering::SeqCst), 1);
+
+    let query = api::RuntimeProjectionQuery030 {
+        system_start_id: id.clone(),
+        source: run.capture.source.clone(),
+        snapshot_id: Some(run.capture.identity.snapshot_id.clone()),
+    };
+    let projection = host
+        .runtime_projection(&pool, query.clone(), None)
+        .await
+        .unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let other_pool = crate::db::create_pool(&other.path().join("launch.db"))
+        .await
+        .unwrap();
+    api::interrupt_previous_runs(&other_pool).await.unwrap();
+    let denied = HostState::new()
+        .runtime_projection(&other_pool, query, None)
+        .await
+        .unwrap_err();
+
+    // Compare committed events in revision order, excluding generated identities.
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind.key, kind.value FROM engine_flow030_events AS e,
+                json_each(e.event_json, '$.kind') AS kind
+         WHERE e.system_id=? AND e.invocation_id=? AND e.receipt_json IS NOT NULL
+         ORDER BY CAST(json_extract(e.receipt_json,'$.revision') AS INTEGER)",
+    )
+    .bind(id)
+    .bind(&run.capture.identity.flow_invocation_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let expected = &scenario["expected"];
+    let kinds: Vec<_> = events.iter().map(|(kind, _)| kind).collect();
+    assert_eq!(json!(kinds), expected["events"]);
+    let entry: Value = serde_json::from_str(&events[0].1).unwrap();
+    let message: Value = serde_json::from_str(entry["message_json"].as_str().unwrap()).unwrap();
+    assert_eq!(message["resources"]["input"]["value"], scenario["input"]);
+    let work: Value = serde_json::from_str(&events[1].1).unwrap();
+    let output: Value =
+        serde_json::from_str(work["result"]["Completed"]["output_json"].as_str().unwrap()).unwrap();
+    assert_eq!(output["results"]["report"], expected["report"]);
+    assert_eq!(projection.verdict.unwrap(), expected["verdict"]);
+    assert_eq!(denied.code, expected["foreignRead"]);
+    remove_test_snapshot(&pool, &manager, id).await;
+}
