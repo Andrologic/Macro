@@ -17,6 +17,15 @@ prop() { systemctl show --property="$2" --value "macro-server@$1.service"; }
 as() { local account=ms-$1; shift; setpriv --reuid "$account" --regid "$account" --clear-groups -- "$@"; }
 access() { if as "$@" >/dev/null 2>&1; then echo allowed; else echo denied; fi; }
 serve() { as "$1" "$server" space --space-id "$2" --root "$state/spaces/$2"; }
+diagnose_space() {
+    local id=$1
+    systemd-run --quiet --pipe --wait --collect \
+        -p User="ms-$id" -p Group="ms-$id" \
+        -p LoadCredentialEncrypted="space-kek:$state/keys/$id.cred" \
+        -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p LimitCORE=0 \
+        -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes -p PrivateNetwork=yes \
+        "$server" diagnose --space-id "$id" --root "$state/spaces/$id"
+}
 witness() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$state/spaces/$1/logs/witness.json" "$2" 2>/dev/null; }
 install_package() { sh install.sh --package "${1:-server.deb}" --signature server.sig --keyring "${2:-trusted.gpg}"; }
 update() { sh "${1:-install.sh}" --package "${2:-newer}.deb" --signature "${2:-newer}.sig" --keyring trusted.gpg; }
@@ -81,6 +90,16 @@ install)
     is "server opened the storage" 1 "$(journalctl -u "macro-server@$a.service" -o cat | grep -c "storage of space $a is valid")"
     is "profile loaded" 1 "$(grep -c '^macro-server ' /sys/kernel/security/apparmor/profiles)"
     before=$(fingerprint "$a")
+    # The real service opened SQLite but did not yet associate or create secrets.
+    snapshot=$(sha256sum "$state/spaces/$a/data/macro.db")
+    is "diagnosis before association" 1 "$(code diagnose_space "$a")"
+    for check in identity policy sqlite.identity sqlite.history sqlite.integrity vault.files; do
+        is "diagnosis $check" ok "$(awk -v check="$check" '$2 == check {print $1}' last.log)"
+    done
+    is "diagnosis reads credential" 1 "$(grep -c 'a key is available, but no entry' last.log)"
+    is "diagnosis reports missing association" 1 "$(grep -c '^defect .*association .*space is not associated' last.log)"
+    is "diagnosis discloses no space ID" 0 "$(grep -Fc "$a" last.log)"
+    is "diagnosis leaves SQLite intact" yes "$([ "$snapshot" = "$(sha256sum "$state/spaces/$a/data/macro.db")" ] && echo yes || echo no)"
     is "second installation" 69 "$(code install_package)"
     is "same identifier, key and policy" "$before" "$(fingerprint "$a")"
     echo "$a" >spaces

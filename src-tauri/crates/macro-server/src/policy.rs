@@ -234,7 +234,20 @@ impl PolicyGate {
 
     /// Tests run without privileges, so they cannot create a file of `root`.
     fn with_owner(space: &LockedSpace, host_uid: u32, gid: u32) -> Result<Self, AdmissionError> {
-        let context = space.context().clone();
+        Self::from_context(space.context().clone(), host_uid, gid)
+    }
+
+    /// Inspect storage admission without taking the service lock. No gate
+    /// escapes this call, so the diagnostic cannot authorize a departure.
+    pub fn inspect(context: &SpaceContext) -> Result<Policy, AdmissionError> {
+        Self::from_context(context.clone(), HOST_UID, context.uid())?.storage()
+    }
+
+    fn from_context(
+        context: SpaceContext,
+        host_uid: u32,
+        gid: u32,
+    ) -> Result<Self, AdmissionError> {
         let state = context
             .root()
             .parent()

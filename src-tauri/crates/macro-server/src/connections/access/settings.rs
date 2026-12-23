@@ -44,10 +44,22 @@ impl PersonalSettings {
         if kind != Kind::Owner {
             return Err(ProviderError::Forbidden);
         }
+        let mut connection = store.pool().acquire().await?;
+        Self::read_from(&mut connection, kind).await
+    }
+
+    /// The diagnostic uses the same validation in its read-only SQLite snapshot.
+    pub async fn read_from(
+        connection: &mut sqlx::SqliteConnection,
+        kind: Kind,
+    ) -> Result<Self, ProviderError> {
+        if kind != Kind::Owner {
+            return Err(ProviderError::Forbidden);
+        }
         let row: Option<String> =
             sqlx::query_scalar("SELECT value_json FROM app_settings WHERE key = ?")
                 .bind(KEY)
-                .fetch_optional(store.pool())
+                .fetch_optional(connection)
                 .await?;
         let Some(raw) = row else {
             return Ok(Self::default());
@@ -56,6 +68,17 @@ impl PersonalSettings {
             serde_json::from_str(&raw).map_err(|_| ProviderError::InvalidDeclaration)?;
         settings.validate()?;
         Ok(settings)
+    }
+
+    /// Connections and destinations expected by the persisted declarations.
+    pub fn bindings(&self) -> impl Iterator<Item = (&str, String)> {
+        self.providers.iter().map(|provider| {
+            let declaration = &provider.declaration;
+            (
+                declaration.connection_id.as_str(),
+                declaration.binding_sha256(),
+            )
+        })
     }
 
     /// The caller supplies declarations qualified by the host, never a raw

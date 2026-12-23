@@ -196,6 +196,63 @@ les espaces.
   s’attendraient jusqu’au délai de démarrage. Pour la même raison, l’unité d’un
   espace ne doit jamais être ordonnée après celle de l’hôte.
 
+## Diagnostiquer un espace
+
+`macro-server diagnose` contrôle un espace sur la machine, même si son service
+fonctionne ou si Connect est en panne. Définir `id` avec l’identifiant de l’espace.
+
+```sh
+sudo systemd-run --quiet --pipe --wait --collect \
+  -p User="ms-$id" -p Group="ms-$id" \
+  -p LoadCredentialEncrypted="space-kek:/var/lib/macro-server/keys/$id.cred" \
+  -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p LimitCORE=0 \
+  -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes -p PrivateNetwork=yes \
+  /usr/lib/macro-server/macro-server diagnose \
+  --space-id "$id" --root "/var/lib/macro-server/spaces/$id"
+```
+
+Comme au démarrage, la commande refuse `root` et le compte d’un autre espace. `systemd-run` fournit la clé du coffre et rend le système de fichiers
+non modifiable. Sans clé, le reste du diagnostic fonctionne et `vault.key` reste
+`unverified`.
+
+**La commande ne modifie rien.** Elle ne crée, ne migre et ne répare aucun fichier,
+ne prend pas le verrou de l’espace et ne contacte ni l’hôte, ni Connect, ni un
+fournisseur. Elle n’affiche aucun chemin, identifiant, compte ou secret.
+
+| État | Sens |
+| --- | --- |
+| `ok` | Constaté pendant ce diagnostic. |
+| `defect` | Défaut constaté. |
+| `unverified` | Hors de portée de la commande, ou contrôle non tenté. La ligne donne la raison. |
+| `unknown` | Contrôle tenté sans conclusion, par exemple pendant une modification. |
+
+| Contrôle | Ce qu’il établit | Ce qu’il n’établit pas |
+| --- | --- | --- |
+| `policy` | Politique de l’hôte valide. Un refus laisse la base et le coffre fermés. | |
+| `sqlite.*` | Appartenance à l’espace, historique des migrations et `integrity_check`, limité à 10 secondes. | L’état d’un journal à récupérer. Seul un démarrage peut le faire. |
+| `vault.*` | Format des fichiers et déchiffrement de chaque entrée avec la clé. | La validité d’un secret chez son fournisseur. |
+| `association` | Même compte que chez l’hôte, droits de moins de 24 heures, clé d’instance enregistrée. | L’état du côté de Connect (`association.relay`). |
+| `models` | Déclarations personnelles et modèle par défaut valides, correspondance avec les destinations actives et les entrées du coffre, ou limite Macro AI d’un invité. | La réponse du fournisseur (`models.provider`). |
+| `service` | Le processus du service tient le verrou, d’après `/proc/locks`. | Son arrêt : un processus peut ne pas être visible. |
+| `confinement.service` | Le service n’a aucune capacité et ne peut pas en acquérir. | Les autres limites de l’unité. |
+| `confinement.sandbox` | Bubblewrap démarre depuis cette commande. | Son démarrage depuis le service. |
+| `confinement.tools` | Rien : toujours `unverified`. | Seccomp, Landlock et limites, qui demandent un outil lancé par le service. |
+
+| Code | Sens |
+| --- | --- |
+| `0` | Aucun défaut constaté. **Lire aussi les lignes `unverified`.** |
+| `1` | Au moins un défaut. Un espace pas encore associé rend ce code après sa première ouverture. |
+| `64` | Options incorrectes. |
+| `75` | Aucun défaut, mais au moins un résultat `unknown`. Relancer le diagnostic. `confinement.sandbox` peut le rester si les limites de la commande bloquent Bubblewrap, ce qui ne dit rien du service. |
+| `78` | Identité ou racine refusée, sans rapport. |
+
+Les [tests](../../src-tauri/crates/macro-server/tests/diagnose.rs) comparent toute
+l’installation avant et après chaque diagnostic, y compris pendant une écriture et
+avec les fichiers laissés par un arrêt forcé. Sur Ubuntu 24.04 ARM64 en VM, la commande `systemd-run` ci-dessus a lu la clé
+fournie par systemd avec le paquet installé. Avant association, elle a renvoyé
+le code 1 et signalé l’association manquante. L’empreinte de la base est restée
+identique. Le coffre vide ne permettait pas de confirmer la clé.
+
 ## Construire et signer
 
 Construire sur Ubuntu 24.04 pour l’architecture de la machine.

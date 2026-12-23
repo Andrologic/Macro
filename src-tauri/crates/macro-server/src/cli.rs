@@ -8,7 +8,14 @@ use macro_server::{
     recovery::{back_up, restore, resume_and_open, RecoveryError},
     vault::SpaceKey,
 };
-use std::{ffi::OsString, fmt, path::PathBuf, process::ExitCode};
+use std::{
+    ffi::{OsStr, OsString},
+    fmt,
+    path::PathBuf,
+    process::ExitCode,
+};
+
+mod diagnose;
 
 /// `EX_USAGE` from sysexits.h.
 const USAGE: u8 = 64;
@@ -21,12 +28,21 @@ const LOCKED_SPACE: u8 = 73;
 const INVALID_SPACE: u8 = 78;
 
 const HELP: &str = "usage: macro-server space --space-id <id> --root <path>
+       macro-server diagnose --space-id <id> --root <path>
        macro-server backup --space-id <id> --root <path> --to <directory>
        macro-server restore --space-id <id> --root <path> --from <directory>
        macro-server host --state <directory> --config <file>";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Action {
+    /// Reads only, beside a running service. It never takes the lock.
+    Diagnose,
+    Locked(LockedAction),
+}
+
+/// What needs the space for itself.
+#[derive(Debug, PartialEq, Eq)]
+enum LockedAction {
     Space,
     Backup(PathBuf),
     Restore(PathBuf),
@@ -61,9 +77,10 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute());
     let action = match command.to_str()? {
-        "space" => Action::Space,
-        "backup" => Action::Backup(directory?),
-        "restore" => Action::Restore(directory?),
+        "space" => Action::Locked(LockedAction::Space),
+        "diagnose" => Action::Diagnose,
+        "backup" => Action::Locked(LockedAction::Backup(directory?)),
+        "restore" => Action::Locked(LockedAction::Restore(directory?)),
         _ => return None,
     };
     Some(SpaceArgs {
@@ -118,14 +135,26 @@ impl fmt::Display for StartError {
     }
 }
 
-/// Open and close the storage before stopping the runtime.
-fn execute(args: SpaceArgs) -> Result<Option<ServerSpaceId>, StartError> {
-    let space_id = args
-        .space_id
+enum Done {
+    /// Exit code of the report.
+    Diagnosed(u8),
+    Offline,
+    Opened(ServerSpaceId),
+}
+
+/// Check the identity given to the process, before anything below the root.
+fn open_context(space_id: &OsStr, root: PathBuf) -> Result<SpaceContext, ContextError> {
+    let space_id = space_id
         .to_str()
         .ok_or(ContextError::InvalidId)
         .and_then(ServerSpaceId::parse)?;
-    let space = SpaceContext::open(space_id.clone(), args.root, effective_uid())?.lock()?;
+    SpaceContext::open(space_id, root, effective_uid())
+}
+
+/// Open and close the storage before stopping the runtime.
+fn execute(action: LockedAction, context: SpaceContext) -> Result<Done, StartError> {
+    let space_id = context.space_id().clone();
+    let space = context.lock()?;
     // Keep only a lock guard through runtime shutdown and the final diagnostic.
     std::mem::forget(space.retain_lock());
     // Before the key and the storage. It admits no departure.
@@ -138,26 +167,26 @@ fn execute(args: SpaceArgs) -> Result<Option<ServerSpaceId>, StartError> {
         .build()
         .map_err(sqlx::Error::Io)?
         .block_on(async {
-            match args.action {
-                Action::Space => {
+            match action {
+                LockedAction::Space => {
                     let credentials = std::env::var_os("CREDENTIALS_DIRECTORY")
                         .ok_or(SpaceError::VaultUnavailable)?;
                     let key = SpaceKey::from_credentials(credentials.as_ref())?;
                     resume_and_open(space, key).await?.close().await;
-                    Ok(Some(space_id))
+                    Ok(Done::Opened(space_id))
                 }
-                Action::Backup(destination) => {
+                LockedAction::Backup(destination) => {
                     let report = back_up(space, &destination).await?;
                     eprintln!("macro-server: backup complete, {} files, {} bytes, {} omitted",
                         report.files, report.bytes, report.omitted.len());
-                    Ok(None)
+                    Ok(Done::Offline)
                 }
-                Action::Restore(source) => {
+                LockedAction::Restore(source) => {
                     let report = restore(space, &source).await?;
                     eprintln!("macro-server: restored on hold, {} former instances, {} interrupted runs, {} uncertain operations, previous state read: {}",
                         report.former_instances.len(), report.interrupted_runs.len(),
                         report.uncertain_operations.len(), report.previous_state_read);
-                    Ok(None)
+                    Ok(Done::Offline)
                 }
             }
         })
@@ -178,9 +207,16 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
         eprintln!("{HELP}");
         return ExitCode::from(USAGE);
     };
-    match execute(args) {
-        Ok(None) => ExitCode::SUCCESS,
-        Ok(Some(space_id)) => {
+    let result = open_context(&args.space_id, args.root)
+        .map_err(StartError::from)
+        .and_then(|context| match args.action {
+            Action::Diagnose => Ok(Done::Diagnosed(diagnose::run(&context))),
+            Action::Locked(action) => execute(action, context),
+        });
+    match result {
+        Ok(Done::Diagnosed(code)) => ExitCode::from(code),
+        Ok(Done::Offline) => ExitCode::SUCCESS,
+        Ok(Done::Opened(space_id)) => {
             eprintln!(
                 "macro-server: the storage of space {} is valid, but the engine launch is not implemented.",
                 space_id.as_str()
@@ -205,7 +241,7 @@ mod tests {
     #[test]
     fn both_options_are_required_once_in_any_order() {
         let expected = SpaceArgs {
-            action: Action::Space,
+            action: Action::Locked(LockedAction::Space),
             space_id: "id".into(),
             root: "/root".into(),
         };

@@ -3,7 +3,7 @@
 //! generation is in use, see `connections`.
 use crate::{
     error::SpaceError,
-    identity::{check_private_directory, ServerSpaceId},
+    identity::{check_private_directory, ServerSpaceId, SpaceContext},
     lock::{is_private_file, LockedSpace},
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -120,6 +120,135 @@ struct Sealed {
 type EntryId = (String, i64);
 type Entries = BTreeMap<EntryId, Sealed>;
 
+fn check_directories(root: &Path, uid: u32) -> Result<(), SpaceError> {
+    for name in DIRECTORIES {
+        let path = root.join(name);
+        // A restored space has neither directory yet.
+        let missing = path
+            .symlink_metadata()
+            .is_err_and(|error| error.kind() == ErrorKind::NotFound);
+        if !missing {
+            check_private_directory(&path, uid)?;
+        }
+    }
+    Ok(())
+}
+
+fn additional_data(
+    space_id: &ServerSpaceId,
+    class: Class,
+    (id, generation): &EntryId,
+) -> Aad<Vec<u8>> {
+    let fields = (FORMAT, space_id.as_str(), class.as_str(), id, generation);
+    Aad::from(serde_json::to_vec(&fields).expect("strings and numbers always serialize"))
+}
+
+fn unseal_entry(
+    key: &SpaceKey,
+    space_id: &ServerSpaceId,
+    class: Class,
+    id: &EntryId,
+    sealed: &Sealed,
+) -> Result<SecretValue, SpaceError> {
+    let unseal = || {
+        let nonce = URL_SAFE_NO_PAD.decode(&sealed.nonce).ok()?;
+        let nonce = Nonce::try_assume_unique_for_key(&nonce).ok()?;
+        let mut buffer = Zeroizing::new(URL_SAFE_NO_PAD.decode(&sealed.ciphertext).ok()?);
+        let length = key
+            .0
+            .open_in_place(nonce, additional_data(space_id, class, id), &mut buffer)
+            .ok()?
+            .len();
+        buffer.truncate(length);
+        Some(SecretValue(buffer))
+    };
+    unseal().ok_or(SpaceError::VaultUnavailable)
+}
+
+fn load_entries(
+    root: &Path,
+    uid: u32,
+    space_id: &ServerSpaceId,
+    class: Class,
+) -> Result<Entries, SpaceError> {
+    let (directory, name) = class.file();
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(root.join(directory).join(name));
+    let file = match file {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Entries::new()),
+        Err(_) => return Err(SpaceError::VaultUnavailable),
+    };
+    let read = || {
+        let metadata = file.metadata().ok()?;
+        if !is_private_file(&metadata, uid) || metadata.len() > MAX_FILE {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        file.take(MAX_FILE).read_to_end(&mut bytes).ok()?;
+        let document: Document = serde_json::from_slice(&bytes).ok()?;
+        if document.format != FORMAT
+            || document.space_id != space_id.as_str()
+            || document.class != class.as_str()
+        {
+            return None;
+        }
+        document
+            .entries
+            .into_iter()
+            .map(|(id, sealed)| Some((parse_entry_id(&id)?, sealed)))
+            .collect()
+    };
+    read().ok_or(SpaceError::VaultUnavailable)
+}
+
+/// A diagnostic can check presence and authentication, never extract values
+/// or change the vault. The files are read once, without the service lock.
+pub struct VaultInventory {
+    space_id: ServerSpaceId,
+    entries: Vec<(Class, EntryId, Sealed)>,
+}
+
+impl VaultInventory {
+    pub fn read(context: &SpaceContext) -> Result<Self, SpaceError> {
+        check_directories(context.root(), context.uid())?;
+        let mut entries = Vec::new();
+        for class in Class::ALL {
+            let found = load_entries(context.root(), context.uid(), context.space_id(), class)?;
+            entries.extend(found.into_iter().map(|(id, sealed)| (class, id, sealed)));
+        }
+        Ok(Self {
+            space_id: context.space_id().clone(),
+            entries,
+        })
+    }
+
+    pub fn count(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn has_instance_key(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|(class, (id, _), _)| *class == Class::Connect && id == "instance-key")
+    }
+
+    pub fn has_model(&self, connection: &str, generation: i64) -> bool {
+        self.entries.iter().any(|(class, (id, current), _)| {
+            *class == Class::Model && id == connection && *current == generation
+        })
+    }
+
+    pub fn verify(&self, key: &SpaceKey) -> Result<(), SpaceError> {
+        for (class, id, sealed) in &self.entries {
+            unseal_entry(key, &self.space_id, *class, id, sealed)?;
+        }
+        Ok(())
+    }
+}
+
 pub(crate) struct Vault {
     key: SpaceKey,
     random: SystemRandom,
@@ -144,16 +273,7 @@ impl Vault {
             uid: context.uid(),
             unsynced: [true, true, true].map(AtomicBool::new),
         };
-        for name in DIRECTORIES {
-            let path = vault.root.join(name);
-            // A restored space has neither directory yet.
-            let missing = path
-                .symlink_metadata()
-                .is_err_and(|error| error.kind() == ErrorKind::NotFound);
-            if !missing {
-                check_private_directory(&path, vault.uid)?;
-            }
-        }
+        check_directories(&vault.root, vault.uid)?;
         for class in Class::ALL {
             for (id, sealed) in vault.load(class)? {
                 vault.unseal(class, &id, &sealed)?;
@@ -245,17 +365,6 @@ impl Vault {
         self.save(class, entries)
     }
 
-    fn additional_data(&self, class: Class, (id, generation): &EntryId) -> Aad<Vec<u8>> {
-        let fields = (
-            FORMAT,
-            self.space_id.as_str(),
-            class.as_str(),
-            id,
-            generation,
-        );
-        Aad::from(serde_json::to_vec(&fields).expect("strings and numbers always serialize"))
-    }
-
     fn seal(&self, class: Class, id: &EntryId, value: &[u8]) -> Result<Sealed, SpaceError> {
         let mut nonce = [0; NONCE_LEN];
         self.random
@@ -268,7 +377,7 @@ impl Vault {
             .0
             .seal_in_place_append_tag(
                 Nonce::assume_unique_for_key(nonce),
-                self.additional_data(class, id),
+                additional_data(&self.space_id, class, id),
                 &mut *buffer,
             )
             .map_err(|_| SpaceError::VaultUnavailable)?;
@@ -284,55 +393,12 @@ impl Vault {
         id: &EntryId,
         sealed: &Sealed,
     ) -> Result<SecretValue, SpaceError> {
-        let unseal = || {
-            let nonce = URL_SAFE_NO_PAD.decode(&sealed.nonce).ok()?;
-            let nonce = Nonce::try_assume_unique_for_key(&nonce).ok()?;
-            let mut buffer = Zeroizing::new(URL_SAFE_NO_PAD.decode(&sealed.ciphertext).ok()?);
-            let length = self
-                .key
-                .0
-                .open_in_place(nonce, self.additional_data(class, id), &mut buffer)
-                .ok()?
-                .len();
-            buffer.truncate(length);
-            Some(SecretValue(buffer))
-        };
-        unseal().ok_or(SpaceError::VaultUnavailable)
+        unseal_entry(&self.key, &self.space_id, class, id, sealed)
     }
 
     /// A missing file is an empty vault: a restored space has none.
     fn load(&self, class: Class) -> Result<Entries, SpaceError> {
-        let (directory, name) = class.file();
-        let file = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(self.root.join(directory).join(name));
-        let file = match file {
-            Ok(file) => file,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Entries::new()),
-            Err(_) => return Err(SpaceError::VaultUnavailable),
-        };
-        let read = || {
-            let metadata = file.metadata().ok()?;
-            if !is_private_file(&metadata, self.uid) || metadata.len() > MAX_FILE {
-                return None;
-            }
-            let mut bytes = Vec::new();
-            file.take(MAX_FILE).read_to_end(&mut bytes).ok()?;
-            let document: Document = serde_json::from_slice(&bytes).ok()?;
-            if document.format != FORMAT
-                || document.space_id != self.space_id.as_str()
-                || document.class != class.as_str()
-            {
-                return None;
-            }
-            document
-                .entries
-                .into_iter()
-                .map(|(id, sealed)| Some((parse_entry_id(&id)?, sealed)))
-                .collect()
-        };
-        read().ok_or(SpaceError::VaultUnavailable)
+        load_entries(&self.root, self.uid, &self.space_id, class)
     }
 
     /// Replace the file atomically and wait until the disk has it.
