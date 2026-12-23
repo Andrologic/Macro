@@ -300,6 +300,60 @@ async fn configure_owner_models(store: &crate::store::SpaceStore) {
     .unwrap();
 }
 
+// A test machine queries the relay directly over pinned TLS. The installed
+// host has no network access and cannot trust an answer forwarded by a space.
+async fn machine_state(
+    client: &Client,
+    origin: &str,
+    key: &ring::signature::Ed25519KeyPair,
+    subject: serde_json::Value,
+) -> serde_json::Value {
+    use crate::connect::{
+        canonical::{canonical_json, encode_key, millis, text},
+        session::Challenge,
+    };
+    let path = format!("{origin}{PREFIX}/machines/machine-local/state");
+    let post = |url: String, body: serde_json::Value| async move {
+        let response = client
+            .post(url)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body.to_string())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        serde_json::from_slice::<serde_json::Value>(&response.bytes().await.unwrap()).unwrap()
+    };
+    let challenge: Challenge = serde_json::from_value(
+        post(format!("{path}/challenges"), json!({"contract":CONTRACT})).await,
+    )
+    .unwrap();
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64
+    };
+    challenge.check(now()).unwrap();
+    let bytes = canonical_json(&json!({"domain":"macro-server-1/machine-state-proof",
+        "value":{"relay_origin":origin, "challenge":challenge,"subject":subject}}))
+    .unwrap();
+    let response = post(
+        path,
+        json!({"contract":CONTRACT, "challenge_id":challenge.challenge_id, "subject":subject,
+        "signature":encode_key(key.sign(bytes.as_bytes()).as_ref())}),
+    )
+    .await;
+    challenge.check(now()).unwrap();
+    assert_eq!(response.as_object().unwrap().len(), 5);
+    assert_eq!(response["contract"], CONTRACT);
+    assert_eq!(response["challenge_id"], challenge.challenge_id);
+    assert_eq!(response["subject"], subject);
+    let observed = millis(text(&response["observed_at"])).unwrap();
+    assert!((millis(&challenge.issued_at).unwrap()..=now()).contains(&observed));
+    response["result"].clone()
+}
+
 /// Exercise the two independent implementations over a real local TLS socket.
 #[tokio::test]
 #[ignore = "requires Bun, openssl and frontend dependencies"]
@@ -353,7 +407,10 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
         .tls_built_in_root_certs(false)
         .add_root_certificate(reqwest::Certificate::from_pem(pem.as_bytes()).unwrap());
     let client = HttpsRelay::build(origin.clone(), builder).unwrap();
-    let (machine, _) = SigningKey::generate().unwrap();
+    let (machine, document) = SigningKey::generate().unwrap();
+    let test_key = ring::signature::Ed25519KeyPair::from_pkcs8(&document).unwrap();
+    drop(document);
+    let state_client = client.client.clone();
     let now = Wall.now();
     use crate::connect::{
         association_store::tests::{installed_space, restart_owner},
@@ -819,6 +876,27 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool) {
     assert_eq!(runs, if expects_default { 2 } else { 1 });
     drop(planner);
     Arc::try_unwrap(store).ok().unwrap().close().await;
+    assert_eq!(next(), "accepted");
+    let state = |kind| machine_state(&state_client, &url, &test_key, kind);
+    let authorization = json!({"kind":"guest.authorization", "machine_id":binding.machine_id});
+    assert_eq!(
+        state(authorization.clone()).await,
+        json!({"authorization":"active"})
+    );
+    let invitation = state(
+        json!({"kind":"invitation.acceptance", "machine_id":binding.machine_id,
+        "account_id":"guest-local","invitation_id":"invitation-local"}),
+    )
+    .await;
+    assert_eq!(invitation.as_object().unwrap().len(), 1);
+    assert!(crate::connect::canonical::millis(text(&invitation["accepted_at"])).is_ok());
+    writeln!(pipe, "withdraw").unwrap();
+    assert_eq!(next(), "withdrawn");
+    assert_eq!(
+        state(authorization).await,
+        json!({"authorization":"withdrawn"})
+    );
+    writeln!(pipe, "done").unwrap();
     assert!(child.wait().unwrap().success());
 }
 

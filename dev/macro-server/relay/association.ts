@@ -283,6 +283,16 @@ try {
   console.log('pending');
   await receive();
   if (!await operate.resume(item) || status() !== 'applied') throw new Error('unconfirmed revocation');
+  const machine = state.offer.machine.machine_id;
+  relay.authorizeGuests(machine, true);
+  const guest = relay.openDevice('guest-local');
+  relay.invite(state.instance, 'invitation-local', guest.account_id, Date.now() + 60_000);
+  relay.acceptInvitation(guest.session_id, 'invitation-local');
+  console.log('accepted');
+  if (await receive() !== 'withdraw') throw new Error('expected withdrawal');
+  relay.authorizeGuests(machine, false);
+  console.log('withdrawn');
+  if (await receive() !== 'done') throw new Error('expected end of rehearsal');
 } finally {
   lines.close();
   rmSync(directory, { recursive: true, force: true });

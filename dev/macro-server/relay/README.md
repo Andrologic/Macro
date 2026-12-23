@@ -74,8 +74,9 @@ Les preuves Ed25519 sont vérifiées avec `node:crypto`.
 
 ### Appels locaux
 
-Le contrat ne définit aucune route pour les appareils ni pour l'administration.
-Ces méthodes ne sont donc pas accessibles par le réseau.
+Le contrat ne définit aucune route pour les appareils ni pour l’administration.
+Ces méthodes restent locales. Les [attestations de recette](attestations.md)
+exposent en HTTPS le résultat de certaines décisions à la machine concernée.
 
 | Méthode | Rôle |
 | --- | --- |
@@ -110,5 +111,6 @@ Ces méthodes ne sont donc pas accessibles par le réseau.
   d’un `mandate.validate` ou de la synchronisation suivante. Lire une page
   sans confirmer son application laisse son reçu en attente.
 - **Producteur Rust.** Le test croisé utilise le client HTTPS Rust. L’appareil et le relais sont dans le même processus Bun. Le producteur lit la confirmation par HTTPS.
-- Les invitations, le remplacement d'une instance, la persistance et la charge ne sont
-  pas couverts.
+- **Invitations et remplacement.** Le relais simule les attestations. Le test croisé
+  vérifie l’acceptation et le retrait de l’autorisation de la machine. L’admission
+  par le service installé, la persistance du relais et la charge restent à vérifier.

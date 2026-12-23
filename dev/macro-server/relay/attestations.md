@@ -1,6 +1,6 @@
 # Attestations d’état du relais de recette
 
-Ce protocole de test fournit au futur client Rust les réponses que demandent
+Ce protocole de test fournit au banc Rust les réponses que demandent
 [`RelayVerifier`](../../../src-tauri/crates/macro-server/src/host/system.rs) et
 [`release_hold`](../../../src-tauri/crates/macro-server/src/recovery/hold.rs).
 **Ce n’est pas un format convenu avec Macro Connect.**
@@ -123,13 +123,15 @@ bun test ./dev/macro-server/relay/relay.test.ts
 
 - **Hôte installé sans réseau.** Son unité impose `PrivateNetwork=yes`. Il ne peut pas
   interroger ces routes, et `proof: &[u8]` ne transporte pas l’authenticité de TLS. Le
-  vérificateur de test devra donc interroger le relais lui-même et ignorer `proof`.
+  banc Rust interroge donc le relais lui-même.
   Le service réel exige une décision, par exemple une attestation signée par le relais
   sur un défi créé par l’hôte.
 - **Signature de la machine.** `machine.sign` ne connaît pas encore le domaine
-  `machine-state-proof`. Le test Rust devra signer avec une clé synthétique.
+  `machine-state-proof`. Le test Rust signe avec une clé synthétique.
 - **Accusé.** Le relais prouve qui a confirmé l’arrêt, pas que l’arrêt a eu lieu.
 - **Invitations.** Ni leur annulation, ni leur lien avec l’association de l’espace
   invité ne sont simulés.
-- **Raccord.** Aucun client Rust n’utilise encore ces routes et `association.ts` ne les
-  appelle pas. L’état disparaît avec le relais.
+- **Raccord.** Le [test Rust](../../../src-tauri/crates/macro-server/src/connect/https/tests.rs)
+  lit l’autorisation active, vérifie l’acceptation d’une invitation et relit
+  l’autorisation après son retrait par `association.ts`. Cette lecture ne crée
+  aucun espace invité. L’état disparaît avec le relais.
