@@ -104,6 +104,32 @@ install)
     is "same identifier, key and policy" "$before" "$(fingerprint "$a")"
     echo "$a" >spaces
     ;;
+backup)
+    root=$state/spaces/$a
+    work=$(as "$a" mktemp -d /var/tmp/transfer.XXXXXXXX) || exit 1
+    as "$a" sh -c 'umask 077; echo synthetic >"$1/config/receipt"' sh "$root" || exit 1
+    is "offline backup" 0 "$(code as "$a" "$server" backup --space-id "$a" --root "$root" --to "$work/copy")"
+    as "$a" tar -C "$work" -cf - copy >backup.tar || exit 1
+    ;;
+restore)
+    # Stop before the first start. A database already opened by another
+    # installation would make this target ineligible for transfer.
+    is "prepare empty target without configuration" 1 "$(code install_package)"
+    read -r _ a <"$state/host/owner-space" || exit 1
+    echo "$a" >spaces
+    root=$state/spaces/$a
+    is "no target database yet" absent "$([ -e "$root/data/macro.db" ] && echo present || echo absent)"
+    work=$(as "$a" mktemp -d /var/tmp/transfer.XXXXXXXX) || exit 1
+    as "$a" tar -C "$work" -xf - <backup.tar || exit 1
+    key=$(sha256sum "$state/keys/$a.cred")
+    is "restore as target account" 0 "$(code as "$a" "$server" restore --space-id "$a" --root "$root" --from "$work/copy")"
+    is "configuration transferred" synthetic "$(as "$a" cat "$root/config/receipt")"
+    is "target credential retained" yes "$([ "$key" = "$(sha256sum "$state/keys/$a.cred")" ] && echo yes || echo no)"
+    real_start "$a" 69
+    is "diagnosis after reopening" 1 "$(code diagnose_space "$a")"
+    is "database bound to target" ok "$(awk '$2 == "sqlite.identity" {print $1}' last.log)"
+    is "restore hold after reopening" 1 "$(grep -c '^defect .*association .*restored space waits' last.log)"
+    ;;
 isolation)
     # Setup only creates the owner's space. Reuse its code for a second one.
     sed 's/fail "spaces exist, but .*/true/' /usr/sbin/macro-server-setup >setup-second

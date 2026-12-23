@@ -373,11 +373,35 @@ de ses symboles. L’hôte est le vrai programme. L’espace qui reste actif est
   scellent une clé et prouvent le filtrage réseau. Un script remplace ici l’hôte :
   aucun invité n’a été créé par le vrai programme.
 
+### Transfert hors ligne entre deux machines virtuelles
+
+Avec le paquet et l’image Ubuntu vérifiée de la recette Q4, exécuter
+
+```sh
+bash dev/macro-server/system-test/run.sh --recovery dist/macro-server/macro-server_*_"$arch".deb "$image"
+```
+
+Le 23 décembre 2026, les 39 contrôles ont réussi en 89 secondes sur ARM64
+avec le binaire de développement de `78c6ef165`. La première VM sauvegarde
+son espace sous le compte Linux du propriétaire puis s’éteint. La seconde
+démarre sur un disque vierge. Le banc vérifie que les identifiants des
+machines et des espaces diffèrent. Seule la sauvegarde passe de l’une à l’autre.
+
+Sur la cible, la restauration intervient après la préparation du compte,
+**avant la première ouverture de la base**. Le contrôle retrouve un fichier
+de configuration synthétique et vérifie que la clé de la cible reste identique.
+Le vrai service rouvre la base et rend 69. Le diagnostic confirme que la base
+appartient au nouvel espace et que la reprise attend une nouvelle association.
+
+Ces deux machines ne sont pas associées à Connect. La révocation de l’ancienne
+instance et le départ unique sont testés [séparément avec le relais local](../../dev/macro-server/relay/attestations.md#restauration-entre-deux-espaces).
+
 ### Recette de la mise à jour en activité
 
-**Résultat du 23 décembre 2026 : 181 contrôles réussis, aucun échec, en 260 secondes**,
-dans la même VM ARM64. Le paquet vient de `b10c9cc3` avec les scripts de cette mise à
-jour, et un binaire compilé en mode debug puis allégé de ses symboles. La nouvelle version
+Le 23 décembre 2026, **192 contrôles ont réussi en 184 secondes** dans une VM
+Ubuntu 24.04.5 ARM64, dont les 11 contrôles du diagnostic avant association.
+Le paquet vient de `78c6ef165`, avec un binaire compilé en mode debug puis
+allégé de ses symboles. La nouvelle version
 contient le même programme sous un numéro supérieur. L’hôte est le vrai programme. Le
 propriétaire actif et l’invité suspendu sont des témoins, et l’invité est inscrit à la main
 dans `host.db`.

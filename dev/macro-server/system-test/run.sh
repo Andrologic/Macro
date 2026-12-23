@@ -4,7 +4,9 @@
 set -euo pipefail
 export LC_ALL=C
 
-[ "$#" -eq 2 ] || { echo "usage: run.sh <package.deb> <noble-server-cloudimg-ARCH.img>" >&2; exit 64; }
+recovery=false
+if [ "${1:-}" = --recovery ]; then recovery=true; shift; fi
+[ "$#" -eq 2 ] || { echo "usage: run.sh [--recovery] <package.deb> <noble-server-cloudimg-ARCH.img>" >&2; exit 64; }
 package=$(realpath -- "$1") image=$(realpath -- "$2")
 sources=$(dirname -- "$(realpath -- "$0")")
 [ -w /dev/kvm ] || { echo "run.sh: /dev/kvm is not accessible" >&2; exit 1; }
@@ -94,11 +96,35 @@ wait_boot() {
 failed=0
 phase() { echo "== $1 (${SECONDS} s)"; guest sudo bash /opt/q4/guest.sh "$1" || failed=1; }
 
-boot 1
-wait_boot none
-scp -q "${options[@]}" -P "$port" "$work"/input/* ubuntu@127.0.0.1:/tmp/
-guest 'sudo mkdir /opt/q4 && cd /tmp && sudo install -m 755 -t /opt/q4 install.sh guest.sh witness.py ask.py server.deb server.sig newer.deb newer.sig trusted.gpg other.gpg'
+fresh_boot() {
+    boot "$1"
+    wait_boot none
+    scp -q "${options[@]}" -P "$port" "$work"/input/* ubuntu@127.0.0.1:/tmp/
+    guest 'sudo mkdir /opt/q4 && cd /tmp && sudo install -m 755 -t /opt/q4 install.sh guest.sh witness.py ask.py server.deb server.sig newer.deb newer.sig trusted.gpg other.gpg'
+}
+fresh_boot 1
 phase install
+if "$recovery"; then
+    phase backup
+    [ "$failed" = 0 ] || exit 1
+    guest 'sudo cat /opt/q4/backup.tar' >"$work/backup.tar"
+    source_machine=$(guest cat /etc/machine-id)
+    source_space=$(guest sudo cat /opt/q4/spaces)
+    guest sudo systemctl poweroff || true
+    wait "$vm"
+    vm=''
+    mv "$work/disk.qcow2" "$work/source.qcow2"
+    qemu-img create -q -f qcow2 -F qcow2 -b "$image" "$work/disk.qcow2" 8G
+    options+=(-o HostKeyAlias=macro-q4-target)
+    fresh_boot target
+    [ "$source_machine" != "$(guest cat /etc/machine-id)" ] || exit 1
+    guest 'sudo tee /opt/q4/backup.tar >/dev/null' <"$work/backup.tar"
+    phase restore
+    [ "$source_space" != "$(guest sudo cat /opt/q4/spaces)" ] || exit 1
+    [ "$failed" = 0 ] || exit 1
+    echo "Recovery between two machines passed (${SECONDS} s)."
+    exit 0
+fi
 phase isolation
 phase service
 
