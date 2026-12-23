@@ -68,6 +68,8 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
     binding = answer.result.receipt.result.binding;
     return binding.instance_id;
   },
+  /** What the association confirmed. Public identifiers and keys only. */
+  async confirmed() { return { binding, device }; },
   /** One sealed request of the owner's device, and the opened answer. */
   async call({ operation, body }) {
     const request = {

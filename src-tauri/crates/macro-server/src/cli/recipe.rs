@@ -23,17 +23,21 @@ use macro_server::connect::{
     transport::{Credential, Method, RelayReply, RelayRequest, RelayTransport, TransportError},
     Check, Code, CONTRACT,
 };
+use macro_server::store::SpaceStore;
 use reqwest::{redirect, Certificate, Client};
 use serde_json::{json, Value};
-use std::{fs, io::BufRead, time::Duration};
+use std::{fs, io::BufRead, sync::Arc, time::Duration};
 
 #[path = "../connect/https/tests/hpke.rs"]
 mod hpke;
+mod providers;
 
 /// Only set by the units of the recipe.
 const SPACE: &str = "MACRO_SERVER_RECIPE_SPACE";
 /// Certificate of the relay of the virtual machine.
 const CERTIFICATE: &str = "/opt/macro-recipe/relay.pem";
+/// Owner's device and binding, that the relay returned after the association.
+const CONFIRMED: &str = "/opt/macro-recipe/confirmed.json";
 const LABEL: &str = "Synthetic server";
 
 /// Identifier and root of the installed space, or `None` outside the recipe.
@@ -41,6 +45,24 @@ fn installed() -> Option<(OsString, PathBuf)> {
     let id = std::env::var_os(SPACE)?;
     let root = PathBuf::from("/var/lib/macro-server/spaces").join(&id);
     Some((id, root))
+}
+
+/// Open the installed space as its service does, with the credential of systemd,
+/// then run `steps`. The unit must be stopped.
+fn with_space(steps: impl AsyncFnOnce(SpaceStore)) {
+    let Some((id, root)) = installed() else {
+        return;
+    };
+    let space = open_context(&id, root).unwrap().lock().unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let credentials = std::env::var_os("CREDENTIALS_DIRECTORY").unwrap();
+        let key = SpaceKey::from_credentials(credentials.as_ref()).unwrap();
+        steps(resume_and_open(space, key).await.unwrap()).await;
+    });
 }
 
 /// Start of a line that the recipe reads. The test harness prints the others.
@@ -158,18 +180,7 @@ fn unit() {
 #[test]
 #[ignore = "started by systemd in the virtual machine of the recipe"]
 fn associate() {
-    let Some((id, root)) = installed() else {
-        return;
-    };
-    let space = open_context(&id, root).unwrap().lock().unwrap();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    runtime.block_on(async {
-        let credentials = std::env::var_os("CREDENTIALS_DIRECTORY").unwrap();
-        let key = SpaceKey::from_credentials(credentials.as_ref()).unwrap();
-        let store = resume_and_open(space, key).await.unwrap();
+    with_space(async |store| {
         let space_id = store.space().context().space_id().clone();
         let owner = Owner::discover(&space_id).await.unwrap();
         let relay = LocalRelay::new(owner.origin());
@@ -207,6 +218,39 @@ fn associate() {
             Err(error) => say(error.code()),
         }
     });
+}
+
+/// Configure two providers and an MCP server, which no command does yet. Runs as
+/// `associate`, with the device that confirmed the association.
+#[test]
+#[ignore = "started by systemd in the virtual machine of the recipe"]
+fn configure() {
+    with_space(async |store| {
+        let (store, origin, confirmed) = associated(store).await;
+        providers::configure(store.clone(), &origin, &confirmed, SystemClock).await;
+        store.pool().close().await;
+        say("configured");
+    });
+}
+
+/// Find again what `configure` stored, after any number of restarts.
+#[test]
+#[ignore = "started by systemd in the virtual machine of the recipe"]
+fn restored() {
+    with_space(async |store| {
+        let (store, origin, confirmed) = associated(store).await;
+        providers::restored(store.clone(), &origin, &confirmed, SystemClock).await;
+        store.pool().close().await;
+        say("restored");
+    });
+}
+
+/// The host gives the origin of the associated space, as to its service.
+async fn associated(store: SpaceStore) -> (Arc<SpaceStore>, RelayOrigin, providers::Confirmed) {
+    let space_id = store.space().context().space_id();
+    let owner = ActiveOwner::discover(space_id).await.unwrap();
+    let confirmed = serde_json::from_slice(&fs::read(CONFIRMED).unwrap()).unwrap();
+    (Arc::new(store), owner.origin().clone(), confirmed)
 }
 
 /// Encryption of the owner's device, for the process of the relay. Each line gives

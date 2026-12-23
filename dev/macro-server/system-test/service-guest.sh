@@ -44,6 +44,27 @@ local_only='Local storage open. Not connected to the relay.'
 connected='Connected to the relay.'
 offline='The relay does not answer. Trying again.'
 stopped() { is "clean stop" "inactive success 0 0" "$(prop ActiveState) $(prop Result) $(prop ExecMainStatus) $(prop NRestarts)"; }
+# Same account and sealed key as the unit: as_space [PROPERTY...] PROGRAM...
+as_space() {
+    systemd-run --quiet --pipe --wait --collect -p User="ms-$id" -p Group="ms-$id" \
+        -p LoadCredentialEncrypted="space-kek:$state/keys/$id.cred" -p Environment="MACRO_SERVER_RECIPE_SPACE=$id" \
+        -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p ProtectSystem=strict "$@"
+}
+recipe=(/opt/macro-recipe/recipe --ignored --nocapture --exact)
+# offline STEP: run a step of the recipe while the unit is stopped. Without any
+# network, it cannot reach a provider or an MCP server. The host has a Unix socket.
+offline() {
+    as_space -p PrivateNetwork=yes -p ReadWritePaths="$state/spaces/$id" "${recipe[@]}" "cli::recipe::$1" >"$1.log" 2>&1
+    is "$1 process" 0 $?
+    is "$1" "$2" "$(sed -n 's/^@//p' "$1.log")"
+    grep -q "^@$2\$" "$1.log" || sed 's/^/     | /' "$1.log"
+}
+# Nothing readable in the space or in the journal, once a declaration is found there.
+sealed() {
+    is "declarations stored" yes "$(grep -rqs conn_first "$state/spaces/$id" && echo yes || echo no)"
+    is "keys readable in the space" 0 "$(grep -rls synthetic-key "$state/spaces/$id" | wc -l)"
+    is "keys in the journal" 0 "$(journal | grep -c synthetic-key)"
+}
 if [ -e space ]; then id=$(cat space) unit=macro-server@$(cat space).service; fi
 rights='{"operation_id":"operation-rights-recipe","session_id":"session-second","device_id":"device-second","expected_generation":0,"permissions":["server.read"],"device_encryption_public_key":"BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU"}'
 
@@ -85,10 +106,7 @@ UNIT
     ;;
 associate)
     systemctl reset-failed "$unit"; mark
-    systemd-run --quiet --pipe --wait --collect -p User="ms-$id" -p Group="ms-$id" \
-        -p LoadCredentialEncrypted="space-kek:$state/keys/$id.cred" -p Environment="MACRO_SERVER_RECIPE_SPACE=$id" \
-        -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p ProtectSystem=strict -p ReadWritePaths="$state/spaces/$id" \
-        /opt/macro-recipe/recipe --exact cli::recipe::associate --ignored --nocapture >associate.log 2>&1 &
+    as_space -p ReadWritePaths="$state/spaces/$id" "${recipe[@]}" cli::recipe::associate >associate.log 2>&1 &
     process=$!
     wait_for 15 grep -q '^@association_id=' associate.log || cat associate.log
     fragment=$(sed -n 's/^@\(association_id=.*\)/\1/p' associate.log)
@@ -167,6 +185,29 @@ stop)
     sleep 6
     stopped
     ;;
+configure)
+    echo "-- two providers and an MCP server, configured with the device of the association"
+    is "unit stopped" inactive "$(prop ActiveState)"
+    command '{"do":"confirmed"}' >confirmed.json
+    offline configure configured
+    sealed
+
+    echo "-- the service starts again with these connections"
+    before=$(relay_state sessions)
+    start
+    is "ActiveState" active "$(prop ActiveState)"
+    becomes 15 StatusText "$connected"
+    is "new session" $((before + 1)) "$(relay_state sessions)"
+    is "inventory" "Synthetic server" "$(label)"
+    # The installed program, beside the service. It takes no lock and writes nothing.
+    as_space -p PrivateNetwork=yes "$server" diagnose --space-id "$id" --root "$state/spaces/$id" >diagnose.log 2>&1
+    finding() { sed -n "s/  *$1  */ /p" diagnose.log; }
+    is "sealed key" "ok" "$(finding vault.key | cut -d' ' -f1)"
+    is "installed diagnosis" "ok 2 active model connections, each with its secret" "$(finding models)"
+    is "stop" 0 "$(code systemctl stop "$unit")"
+    stopped
+    offline restored restored
+    ;;
 recover)
     echo "-- the host is absent"
     systemctl stop macro-server-host.socket macro-server-host.service
@@ -226,6 +267,10 @@ reboot)
     is "automatic restarts" 0 "$(prop NRestarts)"
     is "stop" 0 "$(code systemctl stop "$unit")"
     stopped
+
+    echo "-- providers and MCP server after the restart of the machine"
+    offline restored restored
+    sealed
 
     echo "-- installed server again"
     rm -r "$dropin"; systemctl daemon-reload

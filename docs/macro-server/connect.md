@@ -595,8 +595,8 @@ L’[image vérifiée](installation.md#recette-système-q4) et les outils sont c
 recette Q4, avec Bun et Cargo en plus. `TMPDIR=/dev/shm` évite un disque chargé et
 `KEEP=1` conserve la machine virtuelle.
 
-Le 23 décembre 2026, **74 contrôles ont réussi en 132 secondes** sur ARM64
-avec le paquet optimisé `0.1.8` et le programme de recette. La VM utilise
+Le 23 décembre 2026, **95 contrôles ont réussi en 162 secondes** sur ARM64
+avec le paquet optimisé `0.1.8` de `1c10e282d` et le programme de recette. La VM utilise
 Ubuntu 24.04.5, le noyau 6.8.0-155 et systemd 255.4.
 
 | Situation | Observé |
@@ -607,6 +607,8 @@ Ubuntu 24.04.5, le noyau 6.8.0-155 et systemd 255.4.
 | Démarrage par l’hôte | Unité active et activée, compte de l’espace, profil AppArmor, une session HTTPS. |
 | Échanges scellés | `capabilities.read`, `rights.read`, `inventory.read` et `rights.set` aboutissent. `run.stop`, non qualifié, est refusé. |
 | `systemctl stop` pendant une réponse retenue | L’unité reste en `stop-sigterm`, la réponse arrive, puis code 0 sans `SIGKILL`. |
+| Configuration personnelle | Deux fournisseurs fictifs, un modèle par défaut, une clé renouvelée et une déclaration MCP. Le diagnostic du paquet retrouve deux connexions actives avec leurs clés. |
+| Relecture après redémarrage du service puis de la VM | Le compte de l’espace retrouve les réglages, les générations et les trois clés avec le coffre déverrouillé par systemd. Le marqueur des clés fictives est absent des fichiers en clair et du journal de l’unité. |
 | Nouveau démarrage | Autre processus, seconde session. Le reçu précédent est relu et la même écriture n’est pas refaite. |
 | `SIGTERM` envoyé au processus | Code 0, aucun redémarrage automatique. |
 | Hôte absent | Prêt localement, sans contact avec le relais, puis connecté au retour de l’hôte. |
@@ -620,7 +622,10 @@ Ubuntu 24.04.5, le noyau 6.8.0-155 et systemd 255.4.
 - `HttpsRelay` n’est pas exercé ici, car il n’accepte que les autorités publiques. Il
   est testé avec le même relais dans `connect::https`.
 - Un processus de recette conduit l’association, avec le compte et la clé de l’espace.
-  Le service ne le fait pas.
+  Le service ne le fait pas. Le [processus de configuration](../../src-tauri/crates/macro-server/src/cli/recipe/providers.rs)
+  s’exécute hors réseau, unité arrêtée. Il utilise `PersonalSetup` pour les modèles
+  et écrit le secret MCP directement dans le coffre. Il ne consulte aucun
+  fournisseur et ne lit pas la liste des outils MCP.
 - Aucun modèle, outil, départ planifié ou travail en cours pendant l’arrêt.
 - Le script change lui-même la révision de la politique, à la place de l’hôte.
 - Le relais garde son état en mémoire. La reconnexion après un redémarrage de la machine

@@ -118,7 +118,7 @@ phase() { echo "== $1 (${SECONDS} s)"; guest sudo bash /opt/macro-recipe/service
 
 wait_boot none 'cloud-init status --wait >/dev/null'
 tar -C "$work/input" -cf - . | guest 'sudo install -d -m 755 /opt/macro-recipe && sudo tar -C /opt/macro-recipe --no-same-owner -xf -'
-for name in install associate exchange stop recover; do
+for name in install associate exchange stop configure recover; do
     phase "$name"
     # Without an association, nothing else can run. Later failures are all shown.
     case $name in install | associate) [ "$failed" = 0 ] || exit 1 ;; esac

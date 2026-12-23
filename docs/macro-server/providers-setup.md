@@ -91,4 +91,6 @@ enregistrement, même si la suite de `configure` échoue.
 - Les [tests du module](../../src-tauri/crates/macro-server/src/connections/access/setup/tests.rs)
   et l’[essai avec deux processus](../../src-tauri/crates/macro-server/tests/providers/restart.rs)
   utilisent des clés fictives. Ils n’appellent aucun fournisseur et ne valident pas
-  le service installé.
+  le service installé. La [recette sous systemd](connect.md#recette-du-service-sous-systemd)
+  vérifie séparément le diagnostic du paquet et la relecture des deux fournisseurs
+  après redémarrage de la VM, avec une clé scellée et un programme de test.
