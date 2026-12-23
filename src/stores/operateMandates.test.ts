@@ -4,28 +4,10 @@ import type { Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs
 import active from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-mandate-read-active.json';
 import pending from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-mandate-revoke-pending.json';
 import applied from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-mandate-revoke-applied.json';
-import { observed, serverExample } from '../services/operateServerInbox.testSupport';
+import { database, observed, serverExample } from '../services/operateServerInbox.testSupport';
 import { selectOperateServerRows } from '../services/operateServerInbox';
 import type { MandatePort } from '../services/operateMandates';
 import { createOperateServerInboxStore } from './operateServerInboxStore';
-
-function database() {
-  const values = new Map<string, string>();
-  return {
-    values,
-    async dbGetAppSetting(key: string) {
-      const value_json = values.get(key);
-      return value_json === undefined ? null : { key, value_json, updated_at: '' };
-    },
-    async dbCompareAndSwapAppSetting({ key, expectedValueJson, valueJson }: {
-      key: string; expectedValueJson: string | null; valueJson: string;
-    }) {
-      const applied = (values.get(key) ?? null) === expectedValueJson;
-      if (applied) values.set(key, valueJson);
-      return { applied };
-    },
-  };
-}
 
 function setup(storage: ReturnType<typeof database> | null = null) {
   const store = createOperateServerInboxStore(() => observed, storage);

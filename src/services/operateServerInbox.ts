@@ -36,6 +36,7 @@ export interface Deployment {
   };
   localRevocation?: 'pending' | 'applied';
   revocation?: 'pending' | 'applied';
+  schedulePending?: boolean;
   schedule?: { nextAtMs: number; timeZone: string };
   lastResult?: OperateRunStatus;
   activeRunId?: string;
@@ -58,6 +59,7 @@ export interface OperateServerInbox {
 export interface OperateServerRead {
   online: boolean;
   relayCanRevoke?: boolean;
+  instanceCanSchedule?: boolean;
   snapshot: {
     origin: string;
     space_id: string;
@@ -133,7 +135,7 @@ export function selectOperateServerRows(
       latest.set(current, read);
     }
   }
-  for (const [current, { online, relayCanRevoke, snapshot }] of latest) {
+  for (const [current, { online, relayCanRevoke, instanceCanSchedule, snapshot }] of latest) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
     const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);
@@ -152,7 +154,7 @@ export function selectOperateServerRows(
         version: item.version, state: item.state, mandate, schedule: item.schedule,
         lastResult: has('runs.read') ? item.lastResult : undefined,
         canLaunch: ready && !item.activeRunId && has('runs.launch'),
-        canSchedule: ready && has('schedules.manage'),
+        canSchedule: ready && !!instanceCanSchedule && !item.schedule && !item.schedulePending && has('schedules.manage'),
         canRevoke: (relayCanRevoke ?? online) && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });
     }
     if (!has('runs.read')) continue;

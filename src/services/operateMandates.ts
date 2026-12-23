@@ -3,6 +3,7 @@ import type { Binding, Deployment } from './operateServerInbox';
 
 // The authenticated adapter owns sealing, live grants and capability freshness.
 export interface MandatePort {
+  usage?: 'personal' | 'invited';
   contract: MacroServerContract;
   isCurrent(binding: Binding): boolean;
   permissions: readonly string[];

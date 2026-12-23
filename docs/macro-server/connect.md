@@ -73,6 +73,22 @@ le journal. À la réouverture, Operate consulte les reçus sans renvoyer les
 commandes. Les tests recréent le store avec un stockage simulé. Le transport
 de production et l’essai sur deux démarrages réels de Desktop restent à faire.
 
+## Horaire quotidien dans Operate
+
+Le [client des horaires](../../src/services/operateSchedules.ts) exige un
+espace personnel en ligne, le droit `schedules.manage`, les capacités
+d’horaire et de reçu et un mandat actif pour la révision confirmée. Un
+horaire existant ou une révocation en attente empêche une nouvelle création.
+Le client transmet l’heure du premier départ et le fuseau IANA du poste.
+Lors d’une heure répétée, il affiche le premier départ confirmé par le serveur.
+
+Le [journal local](../../src/services/operateScheduleJournal.ts) conserve
+la demande avant envoi. Si la réponse se perd, Operate lit le reçu par
+`operation.read` sous enveloppe scellée. Un renvoi explicite réutilise la
+même opération après un `not_found` vérifié dans la session courante. Une
+reconnexion ne renvoie jamais la commande automatiquement. Le service et le
+store sont testés par injection. La commande graphique reste à raccorder.
+
 ## Raccord des publications
 
 `Producer::new` ne sert aucune publication. `Producer::with_publications` reçoit

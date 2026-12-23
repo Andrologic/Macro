@@ -17,7 +17,7 @@ export function serverExample(permissions = rightsRead.result.permissions) {
   const rights = { ...identity, state: 'granted' as const, permissions };
   const binding = { ...identity, origin, space_id };
   const read: OperateServerRead = {
-    online: true,
+    online: true, instanceCanSchedule: true,
     snapshot: {
       origin, space_id, rights, observedAtMs: observed, serverLabel: 'Server A',
       deployments: [{ ...deployment, state: 'active', schedule: undefined, label: project.id,
@@ -33,4 +33,22 @@ export function serverExample(permissions = rightsRead.result.permissions) {
     },
   };
   return { current: [binding], reads: [read] };
+}
+
+export function database() {
+  const values = new Map<string, string>();
+  return {
+    values,
+    async dbGetAppSetting(key: string) {
+      const value_json = values.get(key);
+      return value_json === undefined ? null : { key, value_json, updated_at: '' };
+    },
+    async dbCompareAndSwapAppSetting({ key, expectedValueJson, valueJson }: {
+      key: string; expectedValueJson: string | null; valueJson: string;
+    }) {
+      const applied = (values.get(key) ?? null) === expectedValueJson;
+      if (applied) values.set(key, valueJson);
+      return { applied };
+    },
+  };
 }

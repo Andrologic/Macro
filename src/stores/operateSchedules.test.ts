@@ -1,0 +1,228 @@
+import { expect, it } from 'bun:test';
+import { macroServerContract as contract } from '../../contracts/macro-pilot/v2/macro-server/validate.mjs';
+import type { Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import active from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-mandate-read-active.json';
+import daily from '../../contracts/macro-pilot/v2/macro-server/fixtures/schedule/valid/request-schedule-create-daily.json';
+import applied from '../../contracts/macro-pilot/v2/macro-server/fixtures/schedule/valid/response-schedule-create-daily.json';
+import repeated from '../../contracts/macro-pilot/v2/macro-server/fixtures/schedule/valid/response-schedule-create-repeated-hour.json';
+import lookup from '../../contracts/macro-pilot/v2/macro-server/fixtures/schedule/valid/response-operation-read-schedule.json';
+import { database, serverExample } from '../services/operateServerInbox.testSupport';
+import { selectOperateServerRows } from '../services/operateServerInbox';
+import { localDailyTiming } from '../services/operateSchedules';
+import type { MandatePort } from '../services/operateMandates';
+import { createOperateServerInboxStore } from './operateServerInboxStore';
+
+const timing = { firstAtMs: daily.body.timing.first_at_ms, timeZone: daily.body.timing.time_zone };
+const now = Date.parse(applied.result.receipt.recorded_at);
+const expected = { scheduleId: 'schedule-0001', nextAtMs: timing.firstAtMs, timeZone: timing.timeZone };
+
+function setup(storage: ReturnType<typeof database> | null = null) {
+  const { current: [binding], reads: [{ snapshot }] } = serverExample();
+  snapshot.observedAtMs = now;
+  const item = snapshot.deployments[0];
+  const calls: Wire[] = [];
+  const server = { lose: false, missing: false, offline: false, result: applied.result.receipt.result,
+    alter: (_receipt: Wire) => {}, now };
+  let original: Wire;
+  const mandates: MandatePort = {
+    contract, usage: 'personal', permissions: snapshot.rights.permissions, isCurrent: () => true,
+    capabilities: ['macro-server-schedules-1', 'macro-server-receipts-1', 'macro-server-mandates-1'],
+    async relay() { throw new Error('unexpected relay call'); },
+    async sealed(request) {
+      if (request.operation === 'mandate.read') return { ...active, request_id: request.request_id,
+        result: { ...active.result, observed_at: new Date(now).toISOString() } };
+      calls.push(request);
+      const submit = request.operation === 'schedule.create';
+      if (submit) {
+        original = request;
+        if (server.lose) throw new Error('lost');
+      } else {
+        if (server.offline) throw new Error('offline');
+        if (server.missing) {
+          const { contract, account_id, instance_id, operation, request_id } = request;
+          return { contract, account_id, instance_id, operation, request_id, type: 'error', retryable: false, code: 'not_found' };
+        }
+      }
+      const response = structuredClone(submit ? applied : lookup);
+      const { receipt } = response.result;
+      receipt.operation_id = original.body.operation_id;
+      receipt.parameters_sha256 = contract.parametersDigest(original);
+      receipt.result = { ...server.result };
+      server.alter(receipt);
+      return { ...response, request_id: request.request_id };
+    },
+  };
+  const port = { binding, mandates, read: async () => structuredClone(snapshot),
+    async syncRevocations() {}, async launch() {} };
+  function open() {
+    const store = createOperateServerInboxStore(() => server.now, storage);
+    const stream = store.connect(port);
+    const row = () => {
+      const first = selectOperateServerRows(store.inbox.getState(), {}, server.now)[0];
+      if (first?.kind !== 'deployment') throw new Error('Missing deployment');
+      return first;
+    };
+    return { stream, row };
+  }
+  return { ...open(), open, server, calls, mandates, item, snapshot, binding };
+}
+
+it('uses the next local wall time and the workstation IANA name', () => {
+  const today = new Date(2026, 0, 10, 8, 0);
+  expect(localDailyTiming(8, 0, today.getTime())).toEqual({
+    firstAtMs: new Date(2026, 0, 11, 8, 0).getTime(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  expect(localDailyTiming(24, 0)).toBeUndefined();
+});
+
+it('seals one daily request for the displayed revision and never starts a run', async () => {
+  const { stream, row, calls } = setup();
+  await stream.refresh();
+  const old = row();
+  expect(old.canSchedule).toBe(true);
+  const first = stream.createDaily(old, timing);
+  expect(row().canSchedule).toBe(false);
+  expect(await stream.createDaily(old, timing)).toBeUndefined();
+  expect(await first).toEqual(expected);
+  expect(calls).toEqual([{ ...daily, request_id: expect.any(String),
+    body: { ...daily.body, operation_id: expect.any(String) } }]);
+  await stream.refresh();
+  expect(row()).toMatchObject({ schedule: expected, canSchedule: false, canLaunch: true });
+  expect(await stream.createDaily(row(), timing)).toBeUndefined();
+  expect(calls).toHaveLength(1);
+});
+
+it('uses the earlier confirmed instant for a repeated local hour after a lost response', async () => {
+  const { stream, server, row, calls } = setup();
+  server.lose = true;
+  server.result = repeated.result.receipt.result;
+  await stream.refresh();
+  const firstAtMs = server.result.first_at_ms + 3600000;
+  const result = await stream.createDaily(row(), { ...timing, firstAtMs });
+  expect(result?.nextAtMs).toBe(server.result.first_at_ms);
+  expect(row().schedule).toEqual(result);
+  expect(calls.map(c => c.operation)).toEqual(['schedule.create', 'operation.read']);
+  expect(calls[1].body).toEqual({ operation: 'schedule.create', operation_id: calls[0].body.operation_id });
+});
+
+it('requires a current personal capability, both permissions and eligible deployment', async () => {
+  for (const change of [
+    ({ mandates }: ReturnType<typeof setup>) => { mandates.usage = 'invited'; },
+    ({ mandates }: ReturnType<typeof setup>) => { delete mandates.usage; },
+    ({ mandates }: ReturnType<typeof setup>) => { mandates.capabilities = ['macro-server-mandates-1']; },
+    ({ mandates }: ReturnType<typeof setup>) => { mandates.permissions = ['deployments.read']; },
+    ({ snapshot }: ReturnType<typeof setup>) => { snapshot.rights.permissions = ['deployments.read']; },
+    ({ item }: ReturnType<typeof setup>) => { item.state = 'suspended'; },
+    ({ item }: ReturnType<typeof setup>) => { item.revocation = 'pending'; },
+    ({ item }: ReturnType<typeof setup>) => { item.schedule = expected; },
+    ({ server }: ReturnType<typeof setup>) => { server.now = Date.parse(active.result.mandate.expires_at); },
+  ]) {
+    const ctx = setup();
+    change(ctx);
+    await ctx.stream.refresh();
+    expect(ctx.row().canSchedule).toBe(false);
+    expect(await ctx.stream.createDaily(ctx.row(), { ...timing, firstAtMs: now + 86400000 })).toBeUndefined();
+    expect(ctx.calls).toEqual([]);
+  }
+});
+
+it('blocks invalid times, old revisions, offline writes and live capability loss', async () => {
+  const { stream, row, calls, mandates } = setup();
+  await stream.refresh();
+  const old = row();
+  for (const invalid of [{ firstAtMs: now }, { timeZone: 'Unknown/Zone' }, { timeZone: '+01:00' }]) {
+    expect(await stream.createDaily(old, { ...timing, ...invalid })).toBeUndefined();
+  }
+  expect(await stream.createDaily({ ...old, revision: 2 }, timing)).toBeUndefined();
+  mandates.capabilities = ['macro-server-receipts-1'];
+  expect(await stream.createDaily(old, timing)).toBeUndefined();
+  stream.lost();
+  expect(await stream.createDaily(old, timing)).toBeUndefined();
+  expect(calls).toEqual([]);
+});
+
+it('does not trust an unrelated receipt or repeat an uncertain mutation', async () => {
+  for (const change of [{ actor: { ...applied.result.receipt.actor, device_id: 'other-device' } },
+    { parameters_sha256: 'a'.repeat(64) }, { result: { ...applied.result.receipt.result, deployment_revision: 2 } },
+    { result: { ...applied.result.receipt.result, first_at_ms: timing.firstAtMs + 1 } }]) {
+    const { stream, server, row, calls } = setup();
+    server.lose = true;
+    server.alter = receipt => Object.assign(receipt, change);
+    await stream.refresh();
+    expect(await stream.createDaily(row(), timing)).toBeUndefined();
+    expect(row().schedule).toBeUndefined();
+    expect(await stream.resendSchedule(row())).toBeUndefined();
+    server.alter = () => {};
+    expect(await stream.scheduleReceipt(row())).toEqual(expected);
+    expect(calls.map(c => c.operation)).toEqual(['schedule.create', 'operation.read', 'operation.read']);
+  }
+});
+
+it('resends only after not_found with a fresh request and unchanged operation and timing', async () => {
+  const { stream, server, row, calls } = setup();
+  server.lose = server.missing = true;
+  await stream.refresh();
+  expect(await stream.createDaily(row(), timing)).toBeUndefined();
+  server.lose = false;
+  expect(await stream.resendSchedule(row())).toEqual(expected);
+  expect(calls[2].body).toEqual(calls[0].body);
+  expect(calls[2].request_id).not.toBe(calls[0].request_id);
+  expect(await stream.resendSchedule(row())).toBeUndefined();
+  expect(calls).toHaveLength(3);
+});
+
+it('restores by receipt under a new grant even after departure and retains the confirmation', async () => {
+  const { stream, server, row, calls, open, binding, snapshot } = setup(database());
+  server.lose = server.offline = true;
+  await stream.refresh();
+  await stream.createDaily(row(), timing);
+  stream.close();
+  server.offline = false;
+  server.now = timing.firstAtMs + 100000;
+  Object.assign(binding, { session_id: 'session-next', generation: 2 });
+  Object.assign(snapshot.rights, { session_id: binding.session_id, generation: 2 });
+  for (let i = 0; i < 2; i++) {
+    const next = open();
+    expect(await next.stream.refresh()).toBe(true);
+    expect(next.row().schedule).toEqual(expected);
+    next.stream.close();
+  }
+  expect(calls.map(c => c.operation)).toEqual(['schedule.create', 'operation.read', 'operation.read']);
+  expect(calls[2].rights_generation).toBe(2);
+});
+
+it('fences concurrent Desktop writers before delivery', async () => {
+  const { stream, row, calls, open } = setup(database());
+  const second = open();
+  await stream.refresh();
+  await second.stream.refresh();
+  expect(await stream.createDaily(row(), timing)).toEqual(expected);
+  expect(await second.stream.createDaily(second.row(), timing)).toBeUndefined();
+  expect(calls).toHaveLength(1);
+});
+
+it('skips a missing local time and chooses the first occurrence of a repeated hour', () => {
+  const prior = process.env.TZ;
+  try {
+    process.env.TZ = 'Europe/Paris';
+    expect(localDailyTiming(2, 30, Date.parse('2026-03-28T15:00:00Z'))).toEqual({
+      timeZone: 'Europe/Paris', firstAtMs: Date.parse('2026-03-30T00:30:00Z'),
+    });
+    expect(localDailyTiming(2, 30, Date.parse('2026-10-24T15:00:00Z'))).toEqual({
+      timeZone: 'Europe/Paris', firstAtMs: Date.parse('2026-10-25T00:30:00Z'),
+    });
+  } finally {
+    if (prior === undefined) delete process.env.TZ;
+    else process.env.TZ = prior;
+  }
+});
+
+it('does not send after disconnect during the durable write', async () => {
+  const storage = database();
+  const { stream, row, calls } = setup(storage);
+  await stream.refresh();
+  const pending = stream.createDaily(row(), timing);
+  stream.lost();
+  expect(await pending).toBeUndefined();
+  expect(calls).toEqual([]);
+});
