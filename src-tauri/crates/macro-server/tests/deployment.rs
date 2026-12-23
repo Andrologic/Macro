@@ -1285,3 +1285,45 @@ async fn only_new_guest_deployments_need_a_free_slot() {
     body["operation_id"] = json!("operation-limit-4");
     server.call("publication.begin", body).await.unwrap();
 }
+
+#[tokio::test]
+async fn restore_keeps_the_revision_but_retires_access_and_discards_transfers() {
+    use macro_server::recovery;
+    let mut server = Server::new().await;
+    server.deploy().await;
+    let copy = server.copies().pop().unwrap();
+    server
+        .execute(
+            "INSERT INTO architect_launch_schedules
+                 (id, blueprint_id, number, settings_json, timing_json, next_at_ms)
+             SELECT 'schedule', blueprint_id, number, '{}', '{}', 5 FROM architect_versions",
+        )
+        .await;
+    let root = server.root.clone();
+    let backup = server._spaces.path().join("backup");
+    server.service = None;
+    Arc::try_unwrap(server.store).ok().unwrap().close().await;
+    let lock = || {
+        SpaceContext::open(
+            ServerSpaceId::parse(A).unwrap(),
+            root.clone(),
+            effective_uid(),
+        )
+        .unwrap()
+        .lock()
+        .unwrap()
+    };
+    recovery::back_up(lock(), &backup).await.unwrap();
+    fs::write(root.join("staging/publications/later"), b"later").unwrap();
+    recovery::restore(lock(), &backup).await.unwrap();
+    assert!(!root.join("staging/publications").exists());
+    assert_eq!(fs::read(copy.join("version.agsdl")).unwrap(), ARCHIVE);
+    let store = open_store(&root).await;
+    assert!(recovery::reconcile(&store).await.unwrap().on_hold);
+    let state: (String, String, i64, i64) = sqlx::query_as(
+        "SELECT mandate, (SELECT state FROM server_connections WHERE connection_id = 'connection-demo'),
+         (SELECT next_at_ms FROM architect_launch_schedules WHERE id = 'schedule'),
+         (SELECT count(*) FROM server_runs) FROM server_deployments"
+    ).fetch_one(store.pool()).await.unwrap();
+    assert_eq!(state, ("revoked".into(), "reauth_required".into(), 5, 0));
+}

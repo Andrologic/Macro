@@ -4,7 +4,7 @@ use crate::UNAVAILABLE;
 use macro_server::{
     error::SpaceError,
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
-    store::SpaceStore,
+    recovery::{resume_and_open, RecoveryError},
     vault::SpaceKey,
 };
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};
@@ -52,7 +52,7 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
 }
 
 /// Open and close the storage before stopping the runtime.
-fn check_space(args: SpaceArgs) -> Result<ServerSpaceId, SpaceError> {
+fn check_space(args: SpaceArgs) -> Result<ServerSpaceId, RecoveryError> {
     let space_id = args
         .space_id
         .to_str()
@@ -61,7 +61,6 @@ fn check_space(args: SpaceArgs) -> Result<ServerSpaceId, SpaceError> {
     let space = SpaceContext::open(space_id.clone(), args.root, effective_uid())?.lock()?;
     // Keep only a lock guard through runtime shutdown and the final diagnostic.
     std::mem::forget(space.retain_lock());
-    space.engine_space()?;
     let credentials =
         std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(SpaceError::VaultUnavailable)?;
     forbid_tracing()?;
@@ -71,7 +70,7 @@ fn check_space(args: SpaceArgs) -> Result<ServerSpaceId, SpaceError> {
         .build()
         .map_err(sqlx::Error::Io)?
         .block_on(async {
-            SpaceStore::open(space, key).await?.close().await;
+            resume_and_open(space, key).await?.close().await;
             Ok(space_id)
         })
 }
@@ -102,8 +101,10 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
         Err(error) => {
             eprintln!("macro-server: {}: {error}", error.code());
             ExitCode::from(match error {
-                SpaceError::Context(ContextError::Locked) => LOCKED_SPACE,
-                SpaceError::Database(_) => STORAGE_FAILED,
+                RecoveryError::Space(SpaceError::Context(ContextError::Locked)) => LOCKED_SPACE,
+                RecoveryError::Space(SpaceError::Database(_)) | RecoveryError::Io(_) => {
+                    STORAGE_FAILED
+                }
                 _ => INVALID_SPACE,
             })
         }

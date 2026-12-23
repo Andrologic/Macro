@@ -245,6 +245,33 @@ il reprend l’étape inachevée. Chaque étape supporte la répétition.
 - **Restaurer `host.db`.** Suspendre tous les espaces. Ne recréer aucune politique ni
   aucune clé manquante avant une nouvelle décision du propriétaire.
 
+### Sauvegarde et reprise hors ligne (I4)
+
+La bibliothèque Rust travaille sous le verrou exclusif de l’espace arrêté.
+`back_up` copie les données et la configuration autorisée
+dans un répertoire privé. La copie de la base intègre les transactions validées du
+journal SQLite. Les empreintes détectent les dommages. La sauvegarde
+reste en clair et sans signature, à conserver sur un support de confiance.
+
+`restore` prépare les fichiers à part et échange les répertoires de données.
+La commande `space` appelle `resume_and_open` sous le même verrou avant
+d’ouvrir le coffre. Après une interruption, elle ne termine la restauration
+que si la préparation correspond à l’opération enregistrée dans la base.
+À défaut, l’espace reste bloqué et il faut restaurer de nouveau.
+Les réceptions temporaires sont supprimées. Les révisions et horaires sont
+conservés, mais la restauration ne lance aucun travail.
+
+Tant que la retenue persiste, les restaurations successives cumulent les
+instances à révoquer. Pour chaque instance susceptible de fonctionner ailleurs,
+il faut un accusé d’application ou 24 heures écoulées depuis sa révocation.
+Si la base remplacée est illisible, seules les instances connues de la sauvegarde
+sont identifiables. Les effets externes postérieurs à la copie restent à vérifier.
+
+Les commandes opérateur de sauvegarde et de restauration, les preuves
+authentifiées de Connect et l’appel à `reconcile` entre la reprise du moteur
+et le démarrage du planificateur restent à intégrer. Les essais locaux couvrent
+des interruptions de processus sur des espaces temporaires.
+
 ### Admission d’un départ
 
 Dans une même transaction `BEGIN IMMEDIATE`, vérifier la retenue, la validité des

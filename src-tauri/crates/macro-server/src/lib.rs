@@ -20,6 +20,8 @@ pub mod lock;
 #[cfg(target_os = "linux")]
 mod migrations;
 #[cfg(target_os = "linux")]
+pub mod recovery;
+#[cfg(target_os = "linux")]
 pub mod store;
 #[cfg(target_os = "linux")]
 pub mod vault;
