@@ -374,8 +374,8 @@ session. Tout écart donne `result_scope` et la réponse entière est rejetée.
 ### Correspondance avec `read()`
 
 Le port de [`operateServerInboxStore`](../../../../src/stores/operateServerInboxStore.ts)
-reçoit l’inventaire après ces contrôles. L’adaptateur, qui reste à écrire,
-convertit les noms et applique ces règles :
+reçoit l’inventaire après ces contrôles. L’[adaptateur Desktop](../../../../src/services/operateInventory.ts)
+convertit les noms selon les règles suivantes.
 
 | Contrat | Port |
 | --- | --- |
@@ -384,10 +384,10 @@ convertit les noms et applique ces règles :
 | Section `null` | Liste vide. `rights.permissions` indique que le droit manque. |
 | `schedule`, `last_result`, `active_run_id` ou `report_summary` à `null` | Champ absent |
 | `title` à `null` | Texte générique traduit, selon `kind` |
-| `runs_truncated` | Aucun champ. À ajouter pour signaler un historique partiel. |
+| `runs_truncated` | `runsTruncated` signale un historique partiel dans Operate. |
 
-Desktop remplace toute la lecture précédente. Une erreur garde le dernier état
-daté, hors ligne, sans le compléter. `mandate.read` arrive après l’inventaire :
+Desktop remplace toute la lecture précédente. Une erreur de transport garde le dernier état
+daté, hors ligne, tant que les droits le permettent. `mandate.read` arrive après l’inventaire :
 si la révision ou le plan ont changé entre-temps, recommencer la lecture entière.
 
 ## Reçus et répétitions

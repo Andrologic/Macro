@@ -12,6 +12,8 @@ export interface MandatePort {
   relay(request: Wire): Promise<Wire>;
 }
 
+export class DeploymentChanged extends Error {}
+
 type Entry = {
   request: Wire;
   actor: Binding;
@@ -54,9 +56,10 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
     const response = await send(request('mandate.read', { deployment_id: item.deployment_id }));
     if (response.type !== 'response') throw new Error('unavailable');
     const { mandate } = response.result;
-    if (mandate.space_id !== space_id || mandate.mandate_id !== item.mandate_id
+    if (mandate.space_id !== space_id) throw new Error('mandate_scope');
+    if (mandate.mandate_id !== item.mandate_id
       || mandate.deployment_revision !== item.revision || mandate.plan_sha256 !== item.plan_sha256) {
-      throw new Error('mandate_scope');
+      throw new DeploymentChanged('mandate_scope');
     }
     return { ...item, mandateRead: response.result };
   }

@@ -1,0 +1,159 @@
+import { expect, it } from 'bun:test';
+import { macroServerContract as contract } from '../../contracts/macro-pilot/v2/macro-server/validate.mjs';
+import type { Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import full from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read.json';
+import partial from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-truncated.json';
+import runs from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-runs.json';
+import deployments from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-deployments.json';
+import server from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-server.json';
+import unavailable from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/error-inventory-unavailable.json';
+import active from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-mandate-read-active.json';
+import { readOperateInventory } from '../services/operateInventory';
+import type { MandatePort } from '../services/operateMandates';
+import { observed, serverExample } from '../services/operateServerInbox.testSupport';
+import { createOperateServerInboxStore } from './operateServerInboxStore';
+
+function setup(example: Wire = partial) {
+  const binding = { ...serverExample().current[0], generation: example.result.rights.generation };
+  const inventory = structuredClone(example);
+  const mandate = structuredClone(active);
+  const calls: Wire[] = [];
+  const port: MandatePort = {
+    contract, usage: 'personal', permissions: [...example.result.rights.permissions].reverse(),
+    capabilities: ['macro-server-inventory-1', 'macro-server-mandates-1'],
+    isCurrent: () => true,
+    async sealed(request) {
+      calls.push(request);
+      return { ...(request.operation === 'inventory.read' ? inventory : mandate), request_id: request.request_id };
+    },
+    async relay() { throw new Error('Unexpected Connect request'); },
+  };
+  const { connect, inbox } = createOperateServerInboxStore(() => observed, null);
+  const stream = connect({ binding, mandates: port, async syncRevocations() {} });
+  return { binding, port, calls, inventory, mandate, stream, inbox };
+}
+
+it('maps the contract sections, omits absent fields and keeps attested titles separate from fallbacks', async () => {
+  for (const example of [full, runs, deployments, server]) {
+    const { port, binding, calls } = setup(example);
+    const read = await readOperateInventory(port, binding);
+    expect(calls[0]).toMatchObject({ operation: 'inventory.read', body: {}, rights_generation: binding.generation });
+    expect(read).toMatchObject({ origin: binding.origin, serverLabel: example.result.server_label,
+      observedAtMs: Date.parse(example.result.observed_at), runsTruncated: false });
+    expect(read.deployments).toHaveLength(example.result.deployments?.length ?? 0);
+    expect(read.runs).toHaveLength(example.result.runs?.length ?? 0);
+    if (read.deployments.length) {
+      expect(read.deployments[0].schedule).toEqual({ nextAtMs: 1768114800000, timeZone: 'Europe/Paris' });
+      expect(read.deployments[1]).not.toHaveProperty('schedule');
+      expect(read.deployments[1]).not.toHaveProperty('lastResult');
+      expect(read.deployments[1]).not.toHaveProperty('activeRunId');
+    }
+    if (read.runs.length) {
+      expect(read.runs[0]).not.toHaveProperty('reportSummary');
+      expect(read.runs[0].requests[1]).toEqual({ id: 'human-request-02', threadId: 'thread-analyst-01', kind: 'approval', title: null });
+      expect(read.runs[1].reportSummary).toBe(full.result.runs[1].report_summary ?? undefined);
+    }
+  }
+});
+
+it('requires a personal current grant and capability before sending and after awaiting the sealed answer', async () => {
+  for (const change of [{ usage: 'invited' }, { usage: undefined }, { isCurrent: () => false },
+    { capabilities: [] }, { permissions: ['runs.read'] }]) {
+    const { port, binding, calls } = setup();
+    const send = port.sealed;
+    port.sealed = request => {
+      Object.assign(port, change);
+      return send(request);
+    };
+    await expect(readOperateInventory(port, binding)).rejects.toThrow();
+    await expect(readOperateInventory(port, binding)).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+  }
+});
+
+it('rejects uncorrelated, inconsistent, overprivileged and unavailable responses as a whole', async () => {
+  const changes: ((response: Wire) => void)[] = [
+    response => { response.request_id = 'other-request'; },
+    response => { response.account_id = 'other-account'; },
+    response => { response.instance_id = 'other-instance'; },
+    response => { response.result.space_id = 'other-space'; },
+    response => { response.result.rights.session_id = 'other-session'; },
+    response => { response.result.rights.device_id = 'other-device'; },
+    response => { response.result.rights.generation++; },
+    response => { response.result.rights.permissions.pop(); },
+    response => { response.result.deployments = null; },
+    response => { response.result.runs = []; },
+    response => { response.result.runs.push(...response.result.runs); },
+  ];
+  for (const change of changes) {
+    const { port, binding } = setup();
+    port.sealed = async request => {
+      const response = { ...structuredClone(partial), request_id: request.request_id };
+      change(response);
+      return response;
+    };
+    await expect(readOperateInventory(port, binding)).rejects.toThrow();
+  }
+  const { port, binding } = setup();
+  port.sealed = async request => ({ ...unavailable, request_id: request.request_id });
+  await expect(readOperateInventory(port, binding)).rejects.toThrow();
+});
+
+it('restarts the entire read once on a concurrent deployment change and retains only the last coherent offline state', async () => {
+  const { stream, port, calls, mandate, inventory, inbox } = setup();
+  const send = port.sealed;
+  port.sealed = async request => {
+    const response = await send(request);
+    if (calls.length === 2) {
+      inventory.result.server_label = 'Updated';
+      const changed = structuredClone(response);
+      changed.result.mandate.deployment_revision++;
+      return changed;
+    }
+    return response;
+  };
+  expect(await stream.refresh()).toBe(true);
+  expect(calls.map(r => r.operation)).toEqual(['inventory.read', 'mandate.read', 'inventory.read', 'mandate.read']);
+  expect(new Set(calls.map(r => r.request_id)).size).toBe(4);
+  const read = inbox.getState().reads[0];
+  expect(read.snapshot).toMatchObject({ serverLabel: 'Updated', runsTruncated: true });
+  expect(read.snapshot.deployments[0]).toMatchObject({ activeRunId: 'run-0001', lastResult: 'succeeded' });
+  inventory.result.server_label = 'Stale';
+  mandate.result.mandate.plan_sha256 = 'a'.repeat(64);
+  expect(await stream.refresh()).toBe(false);
+  expect(calls).toHaveLength(8);
+  expect(inbox.getState().reads[0]).toEqual({ ...read, online: false });
+});
+
+it('drops a read if access changes while reading its mandate', async () => {
+  const { port, stream, inbox } = setup();
+  const send = port.sealed;
+  port.sealed = request => {
+    if (request.operation === 'mandate.read') port.permissions = ['server.read', 'deployments.read'];
+    return send(request);
+  };
+  expect(await stream.refresh()).toBe(false);
+  expect(inbox.getState().reads).toEqual([]);
+});
+
+it('rejects a mandate observation older than its inventory through the injected reader', async () => {
+  const { port, binding, mandate } = setup();
+  const { connect, inbox } = createOperateServerInboxStore(() => observed, null);
+  const stream = connect({ binding, mandates: port, async syncRevocations() {},
+    read: () => readOperateInventory(port, binding) });
+  mandate.result.observed_at = '2026-01-10T07:09:59Z';
+  expect(await stream.refresh()).toBe(false);
+  expect(inbox.getState().reads).toEqual([]);
+});
+
+it('clears the previous offline inventory when read permissions shrink during refresh', async () => {
+  const { port, stream, inbox } = setup();
+  expect(await stream.refresh()).toBe(true);
+  expect(inbox.getState().reads[0].snapshot.runs.length).toBeGreaterThan(0);
+  port.sealed = async () => {
+    port.permissions = ['server.read'];
+    throw new Error('disconnected');
+  };
+  expect(await stream.refresh()).toBe(false);
+  expect(inbox.getState()).toEqual({ current: [], reads: [] });
+});

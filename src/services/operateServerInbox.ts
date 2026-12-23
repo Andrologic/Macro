@@ -49,7 +49,7 @@ interface Run {
   label: string;
   status: OperateRunStatus;
   reportSummary?: string;
-  requests: readonly { id: string; threadId: string; kind: 'question' | 'approval'; title: string }[];
+  requests: readonly { id: string; threadId: string; kind: 'question' | 'approval'; title: string | null }[];
 }
 
 export interface OperateServerInbox {
@@ -75,6 +75,7 @@ export interface OperateServerRead {
     };
     deployments: readonly Deployment[];
     runs: readonly Run[];
+    runsTruncated?: boolean;
   };
 }
 
@@ -109,7 +110,7 @@ export type OperateServerRow = Summary & (
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
       canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean }
   | { kind: 'run'; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
-  | { kind: 'request'; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string;
+  | { kind: 'request'; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string | null;
       canRespond: boolean; canApprove: boolean }
 );
 
@@ -120,13 +121,7 @@ export function matchesServerSnapshot(binding: Binding, { origin, space_id, righ
     && binding.generation === rights.generation;
 }
 
-export function selectOperateServerRows(
-  inbox: OperateServerInbox, filter: OperateInboxFilter, now: number,
-): OperateServerRow[] {
-  // Local plan and execution filters cannot address an instance resource.
-  if (filter.systemId || filter.runKey) return [];
-  const rows = new Map<string, OperateServerRow>();
-  const query = searchKey(filter.query?.trim() ?? '');
+export function latestServerReads(inbox: OperateServerInbox) {
   // A read replaces the entire scoped snapshot. Filter only after replacement
   // so a removed item cannot reappear in search results or after revocation.
   const latest = new Map<Binding, OperateServerRead>();
@@ -140,7 +135,17 @@ export function selectOperateServerRows(
       latest.set(current, read);
     }
   }
-  for (const [current, { online, relayCanRevoke, instanceCanSchedule, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latest) {
+  return latest;
+}
+
+export function selectOperateServerRows(
+  inbox: OperateServerInbox, filter: OperateInboxFilter, now: number,
+): OperateServerRow[] {
+  // Local plan and execution filters cannot address an instance resource.
+  if (filter.systemId || filter.runKey) return [];
+  const rows = new Map<string, OperateServerRow>();
+  const query = searchKey(filter.query?.trim() ?? '');
+  for (const [current, { online, relayCanRevoke, instanceCanSchedule, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latestServerReads(inbox)) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
     const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);

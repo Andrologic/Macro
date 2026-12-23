@@ -1408,6 +1408,7 @@
       "unconfirmed": "예약 미확인",
       "checkReceipt": "영수증 확인",
       "launchNow": "지금 실행",
+      "partialHistory": "실행 기록의 일부만 표시됩니다",
       "launchReceipt": "실행 요청 수신 확인",
       "launchStatus": {
         "sending": "실행 요청 전송 중…",

@@ -3,7 +3,8 @@ import { persistentLaunches } from '../services/operateLaunchJournal';
 import { operateSchedules, type DailyTiming, type ScheduleJournal } from '../services/operateSchedules';
 import { persistentSchedules } from '../services/operateScheduleJournal';
 import { desktopRevocationStorage, persistentRevocations, type RevocationStorage } from '../services/operateRevocationJournal';
-import { localRevocation, operateMandates, type MandatePort, type RevocationJournal } from '../services/operateMandates';
+import { canReadOperateInventory, readOperateInventory, type OperateInventory } from '../services/operateInventory';
+import { DeploymentChanged, localRevocation, operateMandates, type MandatePort, type RevocationJournal } from '../services/operateMandates';
 import { createStore } from 'zustand/vanilla';
 import {
   matchesServerSnapshot, selectOperateServerRows,
@@ -20,10 +21,9 @@ interface Stream {
   syncRevocations(): Promise<void>;
 }
 
-type Inventory = Omit<Snapshot, 'deployments'> & { deployments: readonly Omit<Deployment, 'mandateRead'>[] };
 export type OperateServerPort = Stream & (
   | { mandates?: undefined; read(): Promise<Snapshot> }
-  | { mandates: MandatePort; read(): Promise<Inventory> }
+  | { mandates: MandatePort; read?(): Promise<OperateInventory> }
 );
 
 function regresses(prior: Snapshot, next: Snapshot) {
@@ -58,6 +58,13 @@ export function createOperateServerInboxStore(now = Date.now,
     const adapter = port.mandates;
     const active = () => {
       if (inbox.getState().current[0] !== binding) return false;
+      // A transport failure may retain an offline snapshot. A reduced grant
+      // must also retire the previously visible sections and report excerpts.
+      const prior = inbox.getState().reads[0]?.snapshot;
+      if (adapter && !port.read && prior?.rights.permissions.some(right => !adapter.permissions.includes(right))) {
+        close();
+        return false;
+      }
       if ((Object.keys(binding) as (keyof Binding)[]).some(field => binding[field] !== port.binding[field])
         || adapter !== port.mandates || (adapter && !adapter.isCurrent(binding))) {
         close();
@@ -126,7 +133,7 @@ export function createOperateServerInboxStore(now = Date.now,
 
     // Events invalidate the entire read. A gap, reconnect or late response must
     // never merge old requests or restore commands from an earlier session.
-    async function refresh() {
+    async function refresh(retry = true): Promise<boolean> {
       const request = lost();
       if (request !== epoch) return false;
       try {
@@ -147,7 +154,10 @@ export function createOperateServerInboxStore(now = Date.now,
         if (!active() || request !== epoch) return false;
         let snapshot: Snapshot;
         if (port.mandates && mandates) {
-          const inventory = await port.read();
+          const live = port.mandates;
+          // Existing injected readers can also supply snapshots without inventory.read.
+          const checkGrant = canReadOperateInventory(live, binding, live.permissions);
+          const inventory = await (port.read ? port.read() : readOperateInventory(live, binding));
           if (!active() || request !== epoch) return false;
           if (!matchesServerSnapshot(binding, inventory) || inventory.rights.state === 'revoked') {
             close();
@@ -158,6 +168,7 @@ export function createOperateServerInboxStore(now = Date.now,
             for (const item of inventory.deployments) {
               const deployment = await mandates.read(item);
               if (!active() || request !== epoch) return false;
+              if (checkGrant && Date.parse(deployment.mandateRead.observed_at) < inventory.observedAtMs) return false;
               if (schedules && inventory.rights.permissions.includes('schedules.manage')
                 && schedules.status(deployment) === 'pending') {
                 await schedules.resume(deployment);
@@ -170,6 +181,7 @@ export function createOperateServerInboxStore(now = Date.now,
               deployments.push(deployment);
             }
           }
+          if (checkGrant && !canReadOperateInventory(live, binding, inventory.rights.permissions)) return false;
           snapshot = { ...inventory, deployments };
         } else if (!port.mandates) snapshot = await port.read();
         else return false;
@@ -181,8 +193,9 @@ export function createOperateServerInboxStore(now = Date.now,
         if (!active() || request !== epoch) return false;
         inbox.setState({ reads: [next] });
         return true;
-      } catch {
-        active();
+      } catch (error) {
+        // A deployment may change between inventory.read and mandate.read.
+        if (active() && request === epoch && retry && error instanceof DeploymentChanged) return refresh(false);
         return false;
       }
     }
@@ -235,7 +248,7 @@ export function createOperateServerInboxStore(now = Date.now,
       ++epoch;
       inbox.setState({ current: [], reads: [] });
     }
-    return { lost, refresh, close,
+    return { lost, refresh: () => refresh(), close,
       launch: (row: DeploymentRow) => launch(row),
       launchReceipt: (row: DeploymentRow) => launch(row, true),
       createDaily: (row: DeploymentRow, timing: DailyTiming) => schedule(row, timing),

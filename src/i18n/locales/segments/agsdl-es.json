@@ -1408,6 +1408,7 @@
       "unconfirmed": "Horario sin confirmar",
       "checkReceipt": "Consultar recibo",
       "launchNow": "Iniciar ahora",
+      "partialHistory": "Historial de ejecuciones parcial",
       "launchReceipt": "Consultar el recibo de inicio",
       "launchStatus": {
         "sending": "Enviando la solicitud…",

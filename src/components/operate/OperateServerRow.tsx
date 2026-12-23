@@ -92,7 +92,8 @@ export function OperateServerRowView({ row, actions, focusRun }: {
       detail.push(`${t('agsdl.inbox.server.next')} ${next}`);
     }
   } else if (row.kind === 'request') {
-    detail.push(t(`agsdl.inbox.reason.${row.reason}`), row.title);
+    if (row.title === null) detail.push(t(`agsdl.inbox.untitled.${row.reason}`));
+    else detail.push(t(`agsdl.inbox.reason.${row.reason}`), row.title);
   } else {
     detail.push(t(`agsdl.inbox.status.${row.status}`), row.reportSummary);
   }

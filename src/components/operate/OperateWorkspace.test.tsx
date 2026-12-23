@@ -499,3 +499,29 @@ it('offers only a receipt check while a manual launch is uncertain and focuses a
     removeTauriRuntimeMock();
   }
 });
+
+it('shows translated missing titles and one partial history notice until a complete server read replaces it', async () => {
+  installTauriRuntimeMock();
+  const { inbox, connect } = createOperateServerInboxStore(() => observed, null);
+  const { current: [binding], reads: [{ snapshot }] } = serverExample();
+  snapshot.runsTruncated = true;
+  for (const request of snapshot.runs[1].requests) request.title = null;
+  const stream = connect({ binding, async syncRevocations() {}, async read() { return structuredClone(snapshot); } });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  try {
+    await stream.refresh();
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    const notice = i18n.t('agsdl.inbox.server.partialHistory', { ns: 'agsdl' });
+    expect(host.textContent?.split(notice)).toHaveLength(2);
+    for (const kind of ['question', 'approval']) {
+      expect(host.textContent).toContain(i18n.t(`agsdl.inbox.untitled.${kind}`, { ns: 'agsdl' }));
+    }
+    snapshot.runsTruncated = false;
+    await act(async () => { await stream.refresh(); });
+    expect(host.textContent).not.toContain(notice);
+  } finally {
+    removeTauriRuntimeMock();
+  }
+});

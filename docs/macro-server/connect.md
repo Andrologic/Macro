@@ -61,6 +61,21 @@ vérifié retire la demande du journal. Si deux sessions modifient la même
 entrée, la comparaison avec la valeur précédente empêche la seconde écriture
 et la session concernée cesse de proposer la publication.
 
+## Inventaire dans Operate
+
+Sur une instance personnelle qui annonce `macro-server-inventory-1`,
+[Operate](../../src/services/operateInventory.ts) demande un inventaire
+scellé. Le client vérifie la session, l’espace, l’instance, la génération
+et les droits de lecture avant d’afficher les résultats. Il indique quand
+l’historique des exécutions est partiel. Si le serveur ne fournit aucun
+titre, la requête porte un libellé générique traduit.
+
+Le [store](../../src/stores/operateServerInboxStore.ts) relit chaque mandat.
+Si le plan ou la révision change pendant cette étape, il recommence une
+fois la lecture complète. Une coupure laisse visible la dernière lecture
+cohérente hors ligne. Si le client constate une réduction des droits
+pendant la lecture scellée, il ferme le flux et efface cette copie.
+
 ## Mandats dans Operate
 
 Le [client Desktop](../../src/services/operateMandates.ts) utilise un adaptateur

@@ -9,7 +9,7 @@ import TaskQueue, { type WorkflowQueueRow } from '../tasks/TaskQueue';
 import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { architectSchedule, type ScheduledLaunch } from '../../services/ipc/architectSchedule';
 import type { VersionKey } from '../../services/ipc/architectLibrary';
-import { selectOperateServerRows, type OperateServerInbox } from '../../services/operateServerInbox';
+import { latestServerReads, selectOperateServerRows, type OperateServerInbox } from '../../services/operateServerInbox';
 import type { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
 import { OperateServerRowView, type ServerActions } from './OperateServerRow';
 import { OperateScheduleRow } from './OperateScheduleRow';
@@ -192,7 +192,14 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       <Icon name={filter.showHidden ? 'check-square' : 'square'} size={14} className={filter.showHidden ? 'text-primary' : 'text-muted-foreground'} />
     </button>}
   </>;
+  const partial = allProjects && serverInbox && !filter.systemId && !filter.runKey
+    ? [...latestServerReads(serverInbox).values()].filter(({ snapshot }) => snapshot.runsTruncated
+      && snapshot.rights.state === 'granted' && snapshot.rights.permissions.includes('runs.read')) : [];
   const summary = <>
+    {partial.map(({ snapshot }) => <div key={JSON.stringify([snapshot.origin, snapshot.rights.account_id,
+      snapshot.rights.instance_id, snapshot.space_id])} className="px-3 py-1 text-[11px] text-muted-foreground">
+      {snapshot.serverLabel} · {t('agsdl.inbox.server.partialHistory')}
+    </div>)}
     {readFailed && <div role="alert" className="m-2 rounded-md bg-destructive/10 px-2 py-1.5 text-[11px] text-foreground">{t('agsdl.run030.readFailed')}</div>}
     {selectedRun && <div className="shrink-0 px-2 pt-1">
       <OperateRunRowView key={selectedRun.key} run={selectedRun} nowMs={nowMs} />
