@@ -44,6 +44,8 @@ const button = (label: string) => {
   return found;
 };
 const click = async (label: string) => { act(() => button(label).click()); await settle(); };
+const scene = () => page()!.querySelector<HTMLElement>('.sc-root')!;
+const sendOff = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 700)); });
 const type = (selector: string, value: string) => act(() => {
   const field = page()!.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
   const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -109,7 +111,11 @@ describe('SetupPage', () => {
       expect(title()).toBe(titleOf(step));
       expect(page()?.textContent).toContain(`Étape ${index + 1} sur 2`);
       expect(document.querySelector('[role="dialog"]')).toBeNull();
-      await click(index === 1 ? texts.start : fr.common.next);
+      if (index === 1) {
+        await click(texts.start);
+        expect(scene().dataset.leaving).toBe('true');
+        await sendOff();
+      } else await click(fr.common.next);
     }
     expect(container.textContent).toBe('workspace');
     expect(useAppStore.getState().mode).toBe('Architect');
@@ -133,16 +139,13 @@ describe('SetupPage', () => {
 
   it('offers every bundled theme and applies the choices at once', async () => {
     await render();
-    expect([...page()!.querySelectorAll('[role="group"] button')].map((item) => item.textContent))
+    const group = page()!.querySelector(`[role="group"][aria-label="${texts.welcome.theme}"]`)!;
+    expect([...group.querySelectorAll('button .font-semibold')].map((item) => item.textContent))
       .toEqual(manifest.themes.map((theme) => theme.name));
-    await click('Tokyo Night');
-    expect(useAppStore.getState().activeThemeId).toBe('tokyo-night');
-    act(() => {
-      const select = page()!.querySelector('select')!;
-      select.value = 'es';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    act(() => [...group.querySelectorAll('button')].find((item) => item.textContent?.includes('Tokyo Night'))!.click());
     await settle();
+    expect(useAppStore.getState().activeThemeId).toBe('tokyo-night');
+    await click('Español');
     expect(i18n.resolvedLanguage).toBe('es');
     expect(title()).toStartWith('Bienvenido a Macro.');
   });
@@ -187,5 +190,28 @@ describe('SetupPage', () => {
     await click(texts.ai.more);
     expect(useAppStore.getState()).toMatchObject({ settingsOpen: true, activeSettingsTab: 'providers' });
     expect(title()).toBe(titleOf(texts.steps.ai));
+  });
+
+  it('has the agents greet in the chosen language', async () => {
+    await render();
+    expect(scene().dataset.greeting).toBe('Bonjour');
+    for (const [label, greeting] of [['Deutsch', 'Hallo'], ['日本語', 'こんにちは'], ['English', 'Hello']]) {
+      await click(label);
+      expect(scene().dataset.greeting).toBe(greeting);
+      expect(scene().textContent).toContain(greeting);
+    }
+    expect(scene().closest('[aria-hidden="true"]')).toBe(scene());
+  });
+
+  it('keeps the agents asleep until a provider is connected', async () => {
+    useProviderStore.setState({ providerConfigs: [provider({})] });
+    await render();
+    expect(scene().dataset.awake).toBe('true');
+    await goToStep(1);
+    expect(scene().dataset.awake).toBe('false');
+    expect(scene().dataset.working).toBe('false');
+    act(() => useProviderStore.setState({ providerConfigs: [provider({ hasStoredApiKey: true })] }));
+    expect(scene().dataset.awake).toBe('true');
+    expect(scene().dataset.working).toBe('true');
   });
 });
