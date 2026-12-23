@@ -5,6 +5,9 @@
 mod cli;
 #[cfg(target_os = "linux")]
 mod host_cli;
+// The HPKE binding of the tests names the library as its own crate.
+#[cfg(all(test, target_os = "linux"))]
+use macro_server::connect;
 
 #[cfg(all(target_os = "linux", feature = "reference"))]
 mod reference;

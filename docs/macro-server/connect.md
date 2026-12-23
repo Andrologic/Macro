@@ -457,7 +457,10 @@ premier appareil avec sa clé, puis le reçu de Connect sans le modifier.
    l’origine configurée. Aucun client ne le fait encore.
 3. L’heure est l’heure courante. Une heure trop avancée resterait dans
    `clock_floor_ms`.
-4. Après l’enregistrement, `space.bind` transmet le compte et l’instance à l’hôte,
+4. Après l’enregistrement, `Owner::bind` ferme SQLite et rend le verrou de
+   l’espace avant de contacter l’hôte. L’appelant ne doit garder aucune autre
+   référence au verrou. L’hôte démarre l’unité avant de répondre.
+   La commande `space.bind` transmet le compte et l’instance à l’hôte,
    qui contrôle leur unicité sur la machine. Après un arrêt entre les deux,
    reprendre ces valeurs dans `server_space`.
 
@@ -560,11 +563,68 @@ ou le refuse avec `78`.
 
 - L’arrêt n’interrompt pas l’attente d’une livraison. Elle dure 25 secondes et le
   client HTTPS la coupe après 35 secondes. `TimeoutStopSec=60` laisse le reste au
-  moteur. Cette durée n’a pas été mesurée avec un travail réel.
+  moteur. L’arrêt au début d’une attente a pris 24,3 secondes en machine virtuelle,
+  sans travail en cours. Cette durée n’a pas été mesurée avec un travail réel.
 - Un espace propriétaire à associer, suspendu ou retenu après une restauration
   s’arrête avec `78`. L’hôte démarre pourtant aussi l’unité dans ces états. Le
   service ne conduit pas l’association.
-- Aucun essai n’a eu lieu sous systemd, avec l’hôte réel ou avec Connect.
+- Aucun essai n’a eu lieu avec Connect. Sous systemd, seule la
+  [composition de recette](#recette-du-service-sous-systemd) a servi un espace.
+
+### Recette du service sous systemd
+
+[`service.sh`](../../dev/macro-server/system-test/service.sh) installe le vrai paquet
+dans une machine virtuelle Ubuntu 24.04 jetable, sans modifier la machine qui
+la lance. L’hôte, `macro-server-setup`, les unités, la clé scellée et la politique de
+`root` sont ceux du paquet. L’espace exécute le binaire de test de `macro-server`,
+monté à la place du programme dans son unité seulement.
+
+Sa [composition](../../src-tauri/crates/macro-server/src/cli/recipe.rs) n’existe que sous
+`cfg(test)`. Elle ajoute le raccord HPKE de test et un client HTTPS qui ne fait confiance
+qu’au certificat du relais local. Elle active les droits, les reçus et l’inventaire,
+rien d’autre. Le reste suit le code installé, de la lecture des arguments au code de
+sortie, avec la bibliothèque compilée sans ses doubles. Le script refuse un paquet qui
+contient le marqueur de la recette, et s’arrête si `aws-lc` entre dans les dépendances normales.
+
+```sh
+bun install --frozen-lockfile
+bash dev/macro-server/system-test/service.sh dist/macro-server/macro-server_*_"$arch".deb "$image"
+```
+
+L’[image vérifiée](installation.md#recette-système-q4) et les outils sont ceux de la
+recette Q4, avec Bun et Cargo en plus. `TMPDIR=/dev/shm` évite un disque chargé et
+`KEEP=1` conserve la machine virtuelle.
+
+Le 23 décembre 2026, **74 contrôles ont réussi en 132 secondes** sur ARM64
+avec le paquet optimisé `0.1.8` et le programme de recette. La VM utilise
+Ubuntu 24.04.5, le noyau 6.8.0-155 et systemd 255.4.
+
+| Situation | Observé |
+| --- | --- |
+| Paquet seul, avant et après la recette | Code 69, jamais prêt. À la fin, il rouvre la base écrite par la recette. |
+| Espace pas encore associé | Code 78, jamais prêt, aucune session. |
+| Association | Offre signée par l’hôte, confirmée par le relais local, politique ouverte, réponse confirmée dès le premier démarrage sans relancer l’hôte. |
+| Démarrage par l’hôte | Unité active et activée, compte de l’espace, profil AppArmor, une session HTTPS. |
+| Échanges scellés | `capabilities.read`, `rights.read`, `inventory.read` et `rights.set` aboutissent. `run.stop`, non qualifié, est refusé. |
+| `systemctl stop` pendant une réponse retenue | L’unité reste en `stop-sigterm`, la réponse arrive, puis code 0 sans `SIGKILL`. |
+| Nouveau démarrage | Autre processus, seconde session. Le reçu précédent est relu et la même écriture n’est pas refaite. |
+| `SIGTERM` envoyé au processus | Code 0, aucun redémarrage automatique. |
+| Hôte absent | Prêt localement, sans contact avec le relais, puis connecté au retour de l’hôte. |
+| Relais injoignable | L’unité reste active, `STATUS` l’indique, puis la connexion revient. |
+| `SIGKILL`, puis révision de la politique | Un redémarrage à chaque fois, avec le code 74 pour la politique. L’espace répond de nouveau. |
+| Redémarrage de la machine | Unité et hôte actifs. Le relais a disparu, et aucune connexion n’est annoncée. |
+
+**Ce que la recette ne prouve pas**
+
+- Le paquet ne sert toujours aucun espace. HPKE n’est pas qualifié pour la production.
+- `HttpsRelay` n’est pas exercé ici, car il n’accepte que les autorités publiques. Il
+  est testé avec le même relais dans `connect::https`.
+- Un processus de recette conduit l’association, avec le compte et la clé de l’espace.
+  Le service ne le fait pas.
+- Aucun modèle, outil, départ planifié ou travail en cours pendant l’arrêt.
+- Le script change lui-même la révision de la politique, à la place de l’hôte.
+- Le relais garde son état en mémoire. La reconnexion après un redémarrage de la machine
+  n’est donc pas couverte.
 
 ## Demandes aux autres missions
 
@@ -580,9 +640,9 @@ ou le refuse avec `78`.
   appelle directement les opérations Auth de la bibliothèque AWS-LC. La
   dépendance `aws-lc-sys` est verrouillée uniquement pour les essais Linux.
   La qualification de cette version pour la production reste ouverte.
-- **C2.** Rejouer le [service de l’espace](#service-de-lespace) sous systemd avec
-  l’[hôte](installation.md#service-de-lhôte) réel dès qu’une composition est
-  qualifiée. Décider du comportement de l’unité pour un espace à associer ou suspendu.
+- **C2.** Rejouer la [recette du service](#recette-du-service-sous-systemd) avec le
+  programme du paquet dès qu’une composition est qualifiée. Décider du comportement
+  de l’unité pour un espace à associer ou suspendu.
 
 ## À décider avec le relais
 

@@ -259,9 +259,11 @@ impl Owner {
 
     /// Only call after authenticating the confirmation from this relay. Persist
     /// the device and receipt before binding. Retrying uses the same instance.
+    /// Pass the sole owner of the storage: the host starts the unit before it
+    /// replies, and the unit must be able to lock the space immediately.
     pub async fn bind(
         &self,
-        store: &SpaceStore,
+        store: SpaceStore,
         associated: &Associated,
         clock: &impl Clock,
     ) -> Result<Outcome, AssociationError> {
@@ -272,7 +274,9 @@ impl Owner {
                 && binding.machine_signing_public_key == self.public_key,
             "identity_mismatch",
         )?;
-        let outcome = record_association(store, &self.origin, associated, clock.now()).await?;
+        let outcome = record_association(&store, &self.origin, associated, clock.now()).await;
+        store.close().await;
+        let outcome = outcome?;
         check_bound(&call(bind_request(binding)).await?, binding)?;
         Ok(outcome)
     }

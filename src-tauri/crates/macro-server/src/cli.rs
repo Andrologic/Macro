@@ -2,7 +2,7 @@
 //! systemd delivers. The identity and the root are always given explicitly.
 use crate::UNAVAILABLE;
 use macro_server::{
-    connect::service::{self, Event, Outlook, ServiceError, SystemClock},
+    connect::service::{self, Composition, Event, Outlook, ServiceError, SystemClock},
     error::SpaceError,
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
     policy::{AdmissionError, PolicyGate},
@@ -17,6 +17,8 @@ use std::{
 };
 
 mod diagnose;
+#[cfg(test)]
+mod recipe;
 
 /// `EX_USAGE` from sysexits.h.
 const USAGE: u8 = 64;
@@ -163,8 +165,13 @@ fn open_context(space_id: &OsStr, root: PathBuf) -> Result<SpaceContext, Context
     SpaceContext::open(space_id, root, effective_uid())
 }
 
-/// Open and close the storage before stopping the runtime.
-fn execute(action: LockedAction, context: SpaceContext) -> Result<Done, StartError> {
+/// Open and close the storage before stopping the runtime. Without a composition,
+/// `space` only validates its storage.
+fn execute(
+    action: LockedAction,
+    context: SpaceContext,
+    composition: Option<impl Composition>,
+) -> Result<Done, StartError> {
     let space_id = context.space_id().clone();
     let space = context.lock()?;
     // Keep only a lock guard through runtime shutdown and the final diagnostic.
@@ -185,7 +192,7 @@ fn execute(action: LockedAction, context: SpaceContext) -> Result<Done, StartErr
                         .ok_or(SpaceError::VaultUnavailable)?;
                     let key = SpaceKey::from_credentials(credentials.as_ref())?;
                     let store = resume_and_open(space, key).await?;
-                    let Some(composition) = service::qualified() else {
+                    let Some(composition) = composition else {
                         store.close().await;
                         return Ok(Done::Opened(space_id));
                     };
@@ -247,29 +254,35 @@ fn forbid_tracing() -> Result<(), SpaceError> {
 
 /// Offline operations can finish even when the ordinary service is unavailable.
 pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
+    ExitCode::from(status(args, service::qualified()))
+}
+
+/// Exit code of the command. Only the system recipe, compiled with the tests,
+/// gives another composition than the qualified one.
+fn status(args: impl Iterator<Item = OsString>, composition: Option<impl Composition>) -> u8 {
     let Some(args) = parse(args) else {
         eprintln!("{HELP}");
-        return ExitCode::from(USAGE);
+        return USAGE;
     };
     let result = open_context(&args.space_id, args.root)
         .map_err(StartError::from)
         .and_then(|context| match args.action {
             Action::Diagnose => Ok(Done::Diagnosed(diagnose::run(&context))),
-            Action::Locked(action) => execute(action, context),
+            Action::Locked(action) => execute(action, context, composition),
         });
     match result {
-        Ok(Done::Diagnosed(code)) => ExitCode::from(code),
-        Ok(Done::Offline | Done::Served) => ExitCode::SUCCESS,
+        Ok(Done::Diagnosed(code)) => code,
+        Ok(Done::Offline | Done::Served) => 0,
         Ok(Done::Opened(space_id)) => {
             eprintln!(
                 "macro-server: the storage of space {} is valid, but the engine launch is not implemented.",
                 space_id.as_str()
             );
-            ExitCode::from(UNAVAILABLE)
+            UNAVAILABLE
         }
         Err(error) => {
             eprintln!("macro-server: {}: {error}", error.code());
-            ExitCode::from(error.exit_code())
+            error.exit_code()
         }
     }
 }
