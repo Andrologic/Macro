@@ -300,10 +300,30 @@ il faut un accusé d’application ou 24 heures écoulées depuis sa révocation
 Si la base remplacée est illisible, seules les instances connues de la sauvegarde
 sont identifiables. Les effets externes postérieurs à la copie restent à vérifier.
 
-Les commandes opérateur de sauvegarde et de restauration, les preuves
-authentifiées de Connect et l’appel à `reconcile` entre la reprise du moteur
-et le démarrage du planificateur restent à intégrer. Les essais locaux couvrent
-des interruptions de processus sur des espaces temporaires.
+Arrêter le service de l’espace et exécuter les commandes avec son identité
+Linux, sous la politique de l’hôte. Utiliser des chemins absolus. Le dossier
+de destination doit être absent et son parent accessible hors de la racine.
+La clé du coffre n’est pas nécessaire.
+
+```bash
+macro-server backup --space-id "$space_id" --root "$root" --to "$backup"
+```
+
+Contrôler le nombre de fichiers omis. Ne restaurer qu’une copie de confiance.
+**La restauration remplace les données de l’espace cible**, efface le coffre
+et les clés Connect et bloque les départs. Conserver une copie distincte des
+données actuelles avant de les remplacer. Une sauvegarde issue d’un autre
+espace exige une cible vide.
+
+```bash
+macro-server restore --space-id "$space_id" --root "$root" --from "$backup"
+```
+
+Le code de sortie 0 confirme la fin de la commande hors ligne. Le code 73
+signale un verrou déjà pris. Le bilan de restauration indique le nombre
+d’instances antérieures, d’exécutions interrompues et d’opérations incertaines.
+La réassociation et les preuves authentifiées de Connect restent nécessaires
+avant toute reprise. Le lanceur appelle `reconcile` à son ouverture.
 
 ### Admission d’un départ
 

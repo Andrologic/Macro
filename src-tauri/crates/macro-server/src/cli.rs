@@ -5,7 +5,7 @@ use macro_server::{
     error::SpaceError,
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
     policy::{AdmissionError, PolicyGate},
-    recovery::{resume_and_open, RecoveryError},
+    recovery::{back_up, restore, resume_and_open, RecoveryError},
     vault::SpaceKey,
 };
 use std::{ffi::OsString, fmt, path::PathBuf, process::ExitCode};
@@ -20,11 +20,21 @@ const LOCKED_SPACE: u8 = 73;
 /// `EX_CONFIG` from sysexits.h, listed in the unit's `RestartPreventExitStatus`.
 const INVALID_SPACE: u8 = 78;
 
-const HELP: &str = "usage: macro-server space --space-id <id> --root <path>";
+const HELP: &str = "usage: macro-server space --space-id <id> --root <path>
+       macro-server backup --space-id <id> --root <path> --to <directory>
+       macro-server restore --space-id <id> --root <path> --from <directory>";
+
+#[derive(Debug, PartialEq, Eq)]
+enum Action {
+    Space,
+    Backup(PathBuf),
+    Restore(PathBuf),
+}
 
 /// Unchecked arguments of `space`.
 #[derive(Debug, PartialEq, Eq)]
 struct SpaceArgs {
+    action: Action,
     space_id: OsString,
     root: PathBuf,
 }
@@ -32,21 +42,31 @@ struct SpaceArgs {
 /// Require each option exactly once, so that no value is ever guessed. The
 /// arguments are never echoed.
 fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
-    if args.next()? != "space" {
-        return None;
-    }
-    let (mut space_id, mut root) = (None, None);
+    let command = args.next()?;
+    let (mut space_id, mut root, mut directory) = (None, None, None);
     while let Some(option) = args.next() {
         let slot = match option.to_str()? {
             "--space-id" => &mut space_id,
             "--root" => &mut root,
+            "--to" if command == "backup" => &mut directory,
+            "--from" if command == "restore" => &mut directory,
             _ => return None,
         };
         if slot.replace(args.next()?).is_some() {
             return None;
         }
     }
+    let directory = directory
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute());
+    let action = match command.to_str()? {
+        "space" => Action::Space,
+        "backup" => Action::Backup(directory?),
+        "restore" => Action::Restore(directory?),
+        _ => return None,
+    };
     Some(SpaceArgs {
+        action,
         space_id: space_id?,
         root: root?.into(),
     })
@@ -98,7 +118,7 @@ impl fmt::Display for StartError {
 }
 
 /// Open and close the storage before stopping the runtime.
-fn check_space(args: SpaceArgs) -> Result<ServerSpaceId, StartError> {
+fn execute(args: SpaceArgs) -> Result<Option<ServerSpaceId>, StartError> {
     let space_id = args
         .space_id
         .to_str()
@@ -111,17 +131,34 @@ fn check_space(args: SpaceArgs) -> Result<ServerSpaceId, StartError> {
     PolicyGate::new(&space)
         .and_then(|gate| gate.storage())
         .map_err(StartError::Policy)?;
-    let credentials =
-        std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(SpaceError::VaultUnavailable)?;
     forbid_tracing()?;
-    let key = SpaceKey::from_credentials(credentials.as_ref())?;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(sqlx::Error::Io)?
         .block_on(async {
-            resume_and_open(space, key).await?.close().await;
-            Ok(space_id)
+            match args.action {
+                Action::Space => {
+                    let credentials = std::env::var_os("CREDENTIALS_DIRECTORY")
+                        .ok_or(SpaceError::VaultUnavailable)?;
+                    let key = SpaceKey::from_credentials(credentials.as_ref())?;
+                    resume_and_open(space, key).await?.close().await;
+                    Ok(Some(space_id))
+                }
+                Action::Backup(destination) => {
+                    let report = back_up(space, &destination).await?;
+                    eprintln!("macro-server: backup complete, {} files, {} bytes, {} omitted",
+                        report.files, report.bytes, report.omitted.len());
+                    Ok(None)
+                }
+                Action::Restore(source) => {
+                    let report = restore(space, &source).await?;
+                    eprintln!("macro-server: restored on hold, {} former instances, {} interrupted runs, {} uncertain operations, previous state read: {}",
+                        report.former_instances.len(), report.interrupted_runs.len(),
+                        report.uncertain_operations.len(), report.previous_state_read);
+                    Ok(None)
+                }
+            }
         })
 }
 
@@ -134,14 +171,15 @@ fn forbid_tracing() -> Result<(), SpaceError> {
         .ok_or(SpaceError::VaultUnavailable)
 }
 
-/// Run the command. No outcome is a success until a space can really be served.
+/// Offline operations can finish even when the ordinary service is unavailable.
 pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
     let Some(args) = parse(args) else {
         eprintln!("{HELP}");
         return ExitCode::from(USAGE);
     };
-    match check_space(args) {
-        Ok(space_id) => {
+    match execute(args) {
+        Ok(None) => ExitCode::SUCCESS,
+        Ok(Some(space_id)) => {
             eprintln!(
                 "macro-server: the storage of space {} is valid, but the engine launch is not implemented.",
                 space_id.as_str()
@@ -166,6 +204,7 @@ mod tests {
     #[test]
     fn both_options_are_required_once_in_any_order() {
         let expected = SpaceArgs {
+            action: Action::Space,
             space_id: "id".into(),
             root: "/root".into(),
         };
@@ -182,6 +221,34 @@ mod tests {
         for words in [
             &[][..],
             &["host"],
+            &["backup", "--space-id", "id", "--root", "/root"],
+            &[
+                "restore",
+                "--space-id",
+                "id",
+                "--root",
+                "/root",
+                "--to",
+                "/backup",
+            ],
+            &[
+                "restore",
+                "--space-id",
+                "id",
+                "--root",
+                "/root",
+                "--from",
+                "relative",
+            ],
+            &[
+                "space",
+                "--space-id",
+                "id",
+                "--root",
+                "/root",
+                "--from",
+                "/backup",
+            ],
             &["--version"],
             &["space"],
             &["space", "--space-id", "id"],

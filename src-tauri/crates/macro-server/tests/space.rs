@@ -322,3 +322,60 @@ fn the_lock_is_held_until_the_diagnostic_is_written() {
     assert!(output.contains("the storage of space"));
     assert_eq!(run(A, &a).0, Some(69));
 }
+
+#[test]
+fn offline_backup_and_restore_need_the_lock_and_leave_departures_on_hold() {
+    let spaces = Installation::new();
+    let root = spaces.create(A);
+    assert_eq!(run(A, &root).0, Some(69));
+    let backup = spaces.path("offline-copy");
+    let offline = |action: &str, option: &str| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_macro-server"));
+        command
+            .env_clear()
+            .args([action, "--space-id", A, "--root"])
+            .arg(&root)
+            .arg(option)
+            .arg(&backup);
+        finish(with_owners(command, &root))
+    };
+    let lock = SpaceContext::open(
+        ServerSpaceId::parse(A).unwrap(),
+        root.clone(),
+        effective_uid(),
+    )
+    .unwrap()
+    .lock()
+    .unwrap();
+    assert_eq!(offline("backup", "--to").0, Some(73));
+    assert!(!backup.exists());
+    drop(lock);
+    let (status, message) = offline("backup", "--to");
+    assert_eq!(status, Some(0), "{message}");
+    assert!(!backup.join("vault").exists());
+    assert!(!backup.join("connect").exists());
+    assert_ne!(offline("backup", "--to").0, Some(0));
+    let (status, message) = offline("restore", "--from");
+    assert_eq!(status, Some(0), "{message}");
+    assert!(message.contains("restored on hold"));
+    assert!(!message.contains("offline-copy"));
+    assert_eq!(run(A, &root).0, Some(69));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        use sqlx::ConnectOptions;
+        let mut db = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(root.join("data/macro.db"))
+            .read_only(true)
+            .connect()
+            .await
+            .unwrap();
+        let hold: String = sqlx::query_scalar("SELECT hold FROM server_space")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(hold, "restore");
+    });
+}
