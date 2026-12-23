@@ -1,8 +1,26 @@
-//! As in tests/deployment/control.rs, open a request on the live engine clock.
-//! No MCP host has registered a validator, so Argentic must reject the answer.
+//! Two questions for Operate. The seeded one is opened on the live engine clock, as
+//! in tests/deployment/control.rs: without a validator, Argentic must reject its
+//! answer. The other one comes from an MCP server and has its real validator.
+use super::elicitation::{QuestionRun, QuestionServer};
+use crate::{
+    connect::{
+        canonical::{canonical_json, parameters_digest, text},
+        identity::Binding,
+        message::Message,
+        operation::Operation,
+        producer::{ControlService, DeliveryAuthority},
+        rights::{authorize, Actor, Scope},
+        session::RelayOrigin,
+        Check, Code,
+    },
+    store::SpaceStore,
+};
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
-use std::time::Duration;
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 pub(super) async fn open(pool: &SqlitePool) {
     tokio::time::timeout(Duration::from_secs(15), open_on_clock(pool))
@@ -114,4 +132,91 @@ pub(super) async fn check_rejection(pool: &SqlitePool) {
             .await
             .unwrap();
     assert_eq!(submissions, 0);
+}
+
+/// Controls of the space, completed for the run of an MCP question.
+///
+/// `SpaceControls` only reaches the engine of `Launches`, which refuses MCP calls.
+/// For this run only, the double records the operation as
+/// `SpaceControls` does, then gives the answer to the engine that holds the
+/// validator. `SpaceControls` still derives and returns every receipt.
+pub(super) struct Controls<S> {
+    pub inner: S,
+    pub store: Arc<SpaceStore>,
+    pub run: Arc<OnceLock<QuestionRun>>,
+}
+
+impl<S: ControlService + Sync> ControlService for Controls<S> {
+    fn serves(&self, origin: &RelayOrigin, binding: &Binding) -> bool {
+        self.inner.serves(origin, binding)
+    }
+
+    async fn handle(
+        &self,
+        request: &Message,
+        scope: Scope<'_>,
+        authority: &impl DeliveryAuthority,
+    ) -> Check<Message> {
+        let body = &request.value()["body"];
+        let run = self.run.get().filter(|run| {
+            request.operation() == Operation::QuestionAnswer && body["run_id"] == run.system_id
+        });
+        if let Some(run) = run {
+            authorize(request, scope)?;
+            let Actor::Session { device, .. } = scope.actor else {
+                return Err(Code("forbidden"));
+            };
+            authority.authorize().await?;
+            let id = text(&body["operation_id"]);
+            let target = json!({
+                "instance_id": scope.binding.instance_id, "run_id": body["run_id"],
+                "thread_id": body["thread_id"], "request_id": body["request_id"],
+            });
+            // A repetition would break the primary key, hence fail the test.
+            sqlx::query(
+                "INSERT INTO server_operations
+                 (operation_id, actor_id, kind, target_id, params_sha256, created_at_ms)
+                 VALUES (?, ?, 'question.answer', ?, ?,
+                         CAST(unixepoch('subsec') * 1000 AS INTEGER))",
+            )
+            .bind(id)
+            .bind(canonical_json(&json!(device))?)
+            .bind(canonical_json(&target)?)
+            .bind(parameters_digest(request.value())?)
+            .execute(self.store.pool())
+            .await?;
+            assert_eq!(body["answer"]["kind"], "text");
+            run.answer(id, text(&body["answer"]["text"])).await.unwrap();
+        }
+        self.inner.handle(request, scope, authority).await
+    }
+}
+
+/// Start the MCP run of the only deployment and check its validator.
+pub(super) async fn elicit(pool: &SqlitePool, server: &QuestionServer) -> QuestionRun {
+    let deployment: String = sqlx::query_scalar("SELECT deployment_id FROM server_deployments")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let run = QuestionRun::open(pool, &deployment, server).await;
+    run.refuse_invalid().await;
+    run
+}
+
+/// Operate had its answer accepted once, by the engine and by the MCP server.
+pub(super) async fn check_acceptance(
+    pool: &SqlitePool,
+    run: &QuestionRun,
+    server: &QuestionServer,
+) {
+    run.check_accepted(server, "Lundi").await;
+    let operations: Vec<(String, String)> = sqlx::query_as(
+        "SELECT o.state, o.receipt_json ->> '$.state' FROM server_operations o
+         JOIN engine_human_answer_ids k ON k.answer_id = o.operation_id
+         WHERE o.kind = 'question.answer'",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(operations, [("succeeded".into(), "applied".into())]);
 }

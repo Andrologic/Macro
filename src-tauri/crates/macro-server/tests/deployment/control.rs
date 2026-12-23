@@ -10,6 +10,10 @@ use macro_server::connect::{
 };
 use Permission::{DecisionsRespond, RunsStop, ToolsApprove};
 
+#[path = "../support/elicitation.rs"]
+mod elicitation;
+use elicitation::{QuestionRun, QuestionServer, QUESTION};
+
 const SALT: &str = "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU";
 const STALE: &str = "stale_revision";
 
@@ -370,6 +374,73 @@ async fn a_published_approval_controls_the_report() {
         .await;
     assert_eq!(blocked.unwrap_err(), "SPACE_ADMISSION_CLOSED");
     assert_eq!(provider.requests().len(), 2);
+}
+
+/// The question, its validator and its answer are those of Argentic and of an MCP
+/// server. `Launches` cannot own such a run yet, so the test hands the answer to
+/// the engine that does. The receipt still comes from the real controls.
+#[tokio::test]
+async fn an_mcp_question_accepts_a_valid_answer() {
+    if !is_child("control::an_mcp_question_accepts_a_valid_answer") {
+        return;
+    }
+    let provider = Provider::working();
+    let (mut fixture, deployment) =
+        Fixture::remote_for(&provider, Capability::Inventory, Permission::RunsRead).await;
+    fixture.server.capabilities.insert(Capability::Decisions);
+    fixture
+        .allow(&[
+            Permission::ServerRead,
+            Permission::RunsRead,
+            DecisionsRespond,
+        ])
+        .await;
+    let server = QuestionServer::start();
+    let pool = fixture.server.store.pool();
+    let run = QuestionRun::open(pool, &id(&deployment["deployment_id"]), &server).await;
+
+    let shown = fixture.inventory().await["runs"][0].clone();
+    assert_eq!(shown["run_id"], run.system_id);
+    let request = &shown["requests"][0];
+    assert_eq!(
+        (&request["kind"], &request["title"]),
+        (&json!("question"), &json!(QUESTION))
+    );
+    let asked = Asked {
+        run: run.system_id.clone(),
+        thread: id(&request["thread_id"]),
+        request: id(&request["request_id"]),
+    };
+    run.refuse_invalid().await;
+    let answer = |operation| {
+        let text = json!({ "kind": "text", "text": "Lundi" });
+        fixture.reply("question.answer", operation, &asked, text)
+    };
+
+    // Missing link: the engine of `Launches` does not own this run, so the same
+    // valid answer has no effect when it goes through the controls alone.
+    let alone = fixture.send_control(&answer("operation-alone")).await;
+    let alone = alone.unwrap()["receipt"].clone();
+    assert_eq!(
+        (&alone["state"], &alone["failure"]),
+        (&json!("rejected"), &json!("validation_failed"))
+    );
+    assert_eq!(run.submissions().await, 0);
+    assert!(server.answers().is_empty());
+
+    let accepted = answer("operation-accepted");
+    fixture.abandoned(&accepted).await;
+    run.answer("operation-accepted", "Lundi").await.unwrap();
+    let receipt = fixture.repeat(&accepted).await;
+    assert_eq!(receipt["state"], "applied", "{receipt}");
+    let read = fixture.receipt("question.answer", "operation-accepted");
+    assert_eq!(read.await.unwrap(), receipt);
+    run.check_accepted(&server, "Lundi").await;
+    fixture.finish().await;
+    let ended = fixture.inventory().await["runs"][0].clone();
+    assert_eq!(ended["status"], "succeeded");
+    assert_eq!(ended["requests"], json!([]));
+    run.close().await;
 }
 
 #[tokio::test]

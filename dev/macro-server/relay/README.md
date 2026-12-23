@@ -61,12 +61,33 @@ Operate lit la question dans l’inventaire, envoie une seule fois
 `question.answer` et perd la réponse. Il relit le reçu une seule fois par
 `operation.read`, actualise l’inventaire puis arrête l’exécution.
 
-La version publiée dans ce banc ne dispose pas d’un hôte MCP capable
-d’ouvrir une question par `elicitation/create` et d’enregistrer le validateur
-de schéma auprès d’Argentic. Sans ce validateur, le reçu attendu est
-`rejected` avec `validation_failed`. Le test vérifie qu’aucune réponse humaine
-n’est enregistrée par le moteur. Il ne couvre ni l’ouverture par MCP ni
-l’acceptation d’une réponse valide.
+Cette question n’a pas de validateur. Le reçu attendu est donc `rejected` avec
+`validation_failed`, et le moteur n’enregistre aucune réponse humaine.
+
+Avec `--elicitation`, la question vient d’un
+[serveur MCP jetable](../../../src-tauri/crates/macro-server/tests/support/elicitation.rs)
+sur la boucle locale. Après le rapport publié, le test Rust démarre une seconde
+exécution avec les interfaces publiques d’Argentic, sans modifier son journal.
+Le serveur envoie `elicitation/create`. Argentic ouvre la question et compile
+son schéma. Le test Rust vérifie d’abord que ce validateur refuse un texte trop
+court. Operate répond ensuite « Lundi », perd la réponse du relais et relit un
+reçu `applied`. Le serveur MCP doit recevoir cette valeur une seule fois et
+l’exécution doit réussir.
+
+**Ce scénario ne prouve pas qu’une version publiée peut poser une question MCP.**
+Le banc tient compte de trois limites de Macro Server.
+
+- `HostInspector` refuse les étapes `call` et les serveurs MCP.
+- `Launches` impose une politique en lecture seule, avec laquelle Argentic
+  refuse tout appel, et ne fournit pas d’autorisation MCP (`with_mcp_http`).
+- le moteur de `Launches` est privé. Le validateur reste en mémoire dans le
+  moteur qui a ouvert la question, et lui seul peut accepter la réponse.
+
+L’exécution MCP est donc rattachée au déploiement par le test. Une doublure
+enregistre l’opération et transmet le texte au moteur du test. L’inventaire,
+les droits, la lecture des reçus et leur état `applied` viennent du code de
+Macro Server. L’enregistrement et la traduction de la réponse par
+`SpaceControls` ne sont pas couverts pour une réponse acceptée.
 
 Une fois le flux Operate coupé, le client signale `offline` au banc Rust par
 le tube de test et attend `revoke`. Dans le scénario avec modèle par défaut,

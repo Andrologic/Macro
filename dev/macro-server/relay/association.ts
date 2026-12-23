@@ -243,7 +243,10 @@ try {
       // supply the run, its result and the upcoming scheduled departure.
       revocationStorage = freshStorage;
       const cancel = process.argv.includes('--stop-run');
-      const question = process.argv.includes('--question');
+      // The first question has no validator. The second one comes from an MCP server.
+      const elicitation = process.argv.includes('--elicitation');
+      const question = elicitation || process.argv.includes('--question');
+      const expected = elicitation ? 'applied' : 'rejected';
       let questionOperationId: string | undefined;
       let questionReads = 0;
       let questionSubmissions = 0;
@@ -263,8 +266,8 @@ try {
             }
             if (request.operation === 'operation.read' && request.body.operation === 'question.answer') {
               const receipt = answer.result.receipt;
-              if (request.body.operation_id !== questionOperationId || receipt.state !== 'rejected'
-                || receipt.failure !== 'validation_failed') throw new Error('unexpected question receipt');
+              if (request.body.operation_id !== questionOperationId || receipt.state !== expected
+                || receipt.failure !== (elicitation ? null : 'validation_failed')) throw new Error('unexpected question receipt');
               questionReads++;
             }
             if (request.operation === control) {
@@ -281,27 +284,34 @@ try {
       const state = inbox.inbox.getState();
       const rows = selectOperateServerRows(state, {}, Date.now());
       const deployed = rows.find(row => row.kind === 'deployment');
-      let run = rows.find(row => row.kind === 'run');
-      if (rows.length !== (approval || question ? 3 : 2) || state.reads[0].snapshot.runsTruncated !== false
+      let run = rows.find(row => row.kind === 'run' && row.runId === runId);
+      if (rows.length !== (elicitation ? 4 : approval || question ? 3 : 2) || state.reads[0].snapshot.runsTruncated !== false
         || !deployed || deployed.deploymentId !== item.deployment_id || deployed.revision !== item.revision
-        || deployed.schedule?.nextAtMs !== scheduledAt || !run || run.runId !== runId || run.offline) {
+        || deployed.schedule?.nextAtMs !== scheduledAt || run?.kind !== 'run' || run.offline) {
         throw new Error('inconsistent server inventory');
       }
       if (question) {
         const request = rows.find(row => row.kind === 'request');
-        if (!request?.canRespond || request.runId !== runId || request.title !== 'Quel jour ?'
-          || await stream.answer(request, { kind: 'text', text: 'Lundi' })) {
-          throw new Error('expected a rejected answer without an MCP validator');
+        if (!request?.canRespond || (request.runId === runId) === elicitation || request.title !== 'Quel jour ?'
+          || await stream.answer(request, { kind: 'text', text: 'Lundi' }) !== elicitation) {
+          throw new Error('unexpected outcome of the answer');
         }
+        if (questionSubmissions !== 1 || questionReads !== 1) throw new Error('question receipt mismatch');
+        // Operate refreshes by itself only after a rejection.
+        if (elicitation && !await stream.refresh()) throw new Error('inventory refresh failed after the answer');
         const refreshed = selectOperateServerRows(inbox.inbox.getState(), {}, Date.now());
-        const rejected = refreshed.find(row => row.kind === 'request' && row.key === request.key);
-        if (rejected?.kind !== 'request' || rejected.control?.state !== 'rejected'
-          || rejected.control.operation_id !== questionOperationId
-          || questionSubmissions !== 1 || questionReads !== 1 || rejected.canRespond) {
+        const settled = refreshed.find(row => row.kind === 'request' && row.key === request.key);
+        if (elicitation) {
+          const answered = refreshed.find(row => row.kind === 'run' && row.runId === request.runId);
+          if (settled || answered?.kind !== 'run' || answered.status !== 'succeeded') {
+            throw new Error('the MCP run did not end after the answer');
+          }
+        } else if (settled?.kind !== 'request' || settled.control?.state !== 'rejected'
+          || settled.control.operation_id !== questionOperationId || settled.canRespond) {
           throw new Error('question receipt mismatch');
         }
-        run = refreshed.find(row => row.kind === 'run');
-        if (!run || run.runId !== runId) throw new Error('missing run after question');
+        run = refreshed.find(row => row.kind === 'run' && row.runId === runId);
+        if (run?.kind !== 'run') throw new Error('missing run after question');
       }
       if (cancel) {
         if (run.status !== 'active' || !run.canStop || !await stream.stop(run) || submissions !== 1 || controlReads !== 1) {

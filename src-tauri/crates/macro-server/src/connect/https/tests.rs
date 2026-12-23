@@ -1,4 +1,6 @@
 use crate::connect::test_hpke as hpke;
+#[path = "../../../tests/support/elicitation.rs"]
+mod elicitation;
 #[path = "../../../tests/support/provider.rs"]
 mod provider;
 mod question;
@@ -370,6 +372,7 @@ async fn register_offer_against_bun_relay() {
         Report::Cancelled,
         Report::Reviewed,
         Report::Questioned,
+        Report::Elicited,
         Report::Scheduled,
     ] {
         exercise_publication(case).await;
@@ -381,12 +384,14 @@ enum Report {
     Cancelled,
     Reviewed,
     Questioned,
+    Elicited,
     Scheduled,
 }
 
 async fn exercise_publication(case: Report) {
     let expects_default = matches!(case, Report::Scheduled);
     let question = matches!(case, Report::Questioned);
+    let elicitation = matches!(case, Report::Elicited);
     let cancel = matches!(case, Report::Cancelled) || question;
     let approval = matches!(case, Report::Reviewed);
     let archive = match case {
@@ -425,6 +430,7 @@ async fn exercise_publication(case: Report) {
         .args(expects_default.then_some("--space-rights"))
         .args(cancel.then_some("--stop-run"))
         .args(question.then_some("--question"))
+        .args(elicitation.then_some("--elicitation"))
         .args(approval.then_some("--approval"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -632,6 +638,13 @@ async fn exercise_publication(case: Report) {
         crate::connect::launches::SpaceLaunches::new(launches.clone(), instance_store.clone());
     let controls =
         crate::connect::controls::SpaceControls::new(launches.clone(), instance_store.clone());
+    let calendar = elicitation.then(elicitation::QuestionServer::start);
+    let elicited = Arc::new(std::sync::OnceLock::new());
+    let controls = question::Controls {
+        inner: controls,
+        store: store.clone(),
+        run: elicited.clone(),
+    };
     let schedules = SpaceSchedules::new(launches.clone(), instance_store.clone());
     let publications = Publications::open(
         store.clone(),
@@ -713,6 +726,14 @@ async fn exercise_publication(case: Report) {
     ];
     if question {
         // Operate refreshes the inventory after reading a rejected receipt.
+        operations.extend([
+            "question.answer",
+            "operation.read",
+            "inventory.read",
+            "mandate.read",
+        ]);
+    }
+    if elicitation {
         operations.extend([
             "question.answer",
             "operation.read",
@@ -802,6 +823,12 @@ async fn exercise_publication(case: Report) {
                 })
                 .await
                 .unwrap();
+                // The published report is over. The next inventory waits for the
+                // end of this run, hence for the answer.
+                if let Some(server) = calendar.as_ref().filter(|_| elicited.get().is_none()) {
+                    let run = question::elicit(store.pool(), server).await;
+                    assert!(elicited.set(run).is_ok());
+                }
             }
             await_end = matches!(operation, "run.stop" | "approval.resolve");
             let request = Message::parse(next().as_bytes()).unwrap();
@@ -860,7 +887,7 @@ async fn exercise_publication(case: Report) {
     .fetch_one(store.pool())
     .await
     .unwrap();
-    assert_eq!(counts, (1, 1, 1));
+    assert_eq!(counts, (1, if elicitation { 2 } else { 1 }, 1));
     let applied: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM server_operations o JOIN server_runs r
          ON r.operation_id = o.operation_id AND r.system_id = json_extract(o.receipt_json, '$.result.run_id')
@@ -875,6 +902,10 @@ async fn exercise_publication(case: Report) {
     if question {
         question::check_rejection(store.pool()).await;
     }
+    if let (Some(run), Some(server)) = (elicited.get(), &calendar) {
+        question::check_acceptance(store.pool(), run, server).await;
+        run.close().await;
+    }
     if cancel {
         assert_eq!(verdicts, ["cancelled"]);
         assert_eq!(provider.requests().len(), 1);
@@ -885,7 +916,8 @@ async fn exercise_publication(case: Report) {
                 .unwrap();
         assert_eq!(stops, 1);
     } else {
-        assert_eq!(verdicts, ["succeeded"]);
+        let runs = if elicitation { 2 } else { 1 };
+        assert_eq!(verdicts, vec!["succeeded"; runs]);
         assert_eq!(provider.requests().len(), 2);
     }
     // A new HTTPS session renews the active mandate only through validation.
@@ -1017,8 +1049,9 @@ async fn exercise_publication(case: Report) {
         .fetch_one(store.pool())
         .await
         .unwrap();
-    assert_eq!(runs, if expects_default { 2 } else { 1 });
-    drop(planner);
+    let expected = if expects_default || elicitation { 2 } else { 1 };
+    assert_eq!(runs, expected);
+    drop((planner, elicited));
     // The old producer applied the revocation but did not acknowledge it.
     // Close every handle, then let a fresh producer confirm it over HTTPS.
     use crate::connect::{
