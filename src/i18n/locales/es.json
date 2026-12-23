@@ -323,6 +323,10 @@
       "ai": {
         "title": "Conecte una IA.",
         "body": "Macro trabaja con la que elija."
+      },
+      "start": {
+        "title": "¿Por dónde empezar?",
+        "body": "Puede cambiar en cualquier momento."
       }
     },
     "welcome": {
@@ -368,6 +372,19 @@
         "title": "Entregado",
         "sub": "Enviado al cliente"
       }
+    },
+    "modes": {
+      "architect": "Describa lo que quiere y Macro dibuja el blueprint.",
+      "operate": "Lance blueprints, siga sus ejecuciones y dé su aprobación.",
+      "chat": "Haga preguntas o converse libremente."
+    },
+    "map": {
+      "you": "Usted",
+      "architect": "Dibuja el blueprint",
+      "blueprint": "Blueprint",
+      "operate": "Ejecuta el blueprint",
+      "result": "Resultado",
+      "chat": "Intercambio directo"
     }
   },
   "footer": {

@@ -1,17 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { resolveSupportedLanguage } from '../../i18n';
 import { PREF_KEYS, savePreference } from '../../services/preferences';
 import { providerHasUsableCredentials } from '../../services/providerCredentials';
 import { useAppStore } from '../../stores/useAppStore';
-import { useProviderStore } from '../../stores/useProviderStore';
+import type { AppMode } from '../../types';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/Button';
 import { SetupScene, prefersReducedMotion } from './SetupScene';
-import { AiStep, WelcomeStep } from './SetupSteps';
+import { AiStep, StartStep, WelcomeStep } from './SetupSteps';
+import { useListedProviders } from './useListedProviders';
 import { ONBOARDING_VERSION, type OnboardingPreferenceState } from './onboardingPreference';
 
-const STEP_IDS = ['welcome', 'ai'] as const;
+const STEP_IDS = ['welcome', 'ai', 'start'] as const;
 const SEND_OFF_MS = 600;
 
 const saveProgress = (lastStepId: string, completedAt: string | null = null) =>
@@ -27,26 +28,33 @@ export const SetupPage: React.FC<{ initialStepId?: string | null; onFinish: () =
   const { t, i18n } = useTranslation();
   const setMode = useAppStore((state) => state.setMode);
   const themeId = useAppStore((state) => state.activeThemeId);
-  const connected = useProviderStore((state) => state.providerConfigs.some((item) => !item.isLocal && providerHasUsableCredentials(item)));
+  const providers = useListedProviders();
+  const nodes = useMemo(
+    () => providers.map((provider) => ({ id: provider.id, name: provider.name, connected: providerHasUsableCredentials(provider) })),
+    [providers],
+  );
+  const [hotProviderId, setHotProviderId] = useState<string | null>(null);
+  const [mode, setChosenMode] = useState<AppMode>('Architect');
+  const titleId = useId();
   const [stepIndex, setStepIndex] = useState(() => Math.max(0, STEP_IDS.findIndex((id) => id === initialStepId)));
   const [leaving, setLeaving] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stepId = STEP_IDS[stepIndex];
   const isLast = stepIndex === STEP_IDS.length - 1;
-  const awake = stepId !== 'ai' || connected;
 
   useEffect(() => { titleRef.current?.focus({ preventScroll: true }); }, [stepIndex]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const goTo = (index: number) => {
     setStepIndex(index);
+    setHotProviderId(null);
     void saveProgress(STEP_IDS[index]);
   };
   const finish = () => {
     if (leaving) return;
     void saveProgress(stepId, new Date().toISOString());
-    const done = () => { setMode('Architect'); onFinish(); };
+    const done = () => { setMode(mode); onFinish(); };
     if (prefersReducedMotion()) return done();
     setLeaving(true);
     timer.current = setTimeout(done, SEND_OFF_MS);
@@ -64,13 +72,14 @@ export const SetupPage: React.FC<{ initialStepId?: string | null; onFinish: () =
           <span className="sr-only">{t('onboarding.progress', { current: stepIndex + 1, total: STEP_IDS.length })}</span>
 
           {/* The headline keeps one height so nothing below it moves from one step to the next. */}
-          <h1 ref={titleRef} tabIndex={-1} className="mb-6 mt-8 min-h-[7rem] shrink-0 text-3xl font-semibold leading-tight tracking-tight outline-none min-[1100px]:min-h-[4.75rem]">
+          <h1 id={titleId} ref={titleRef} tabIndex={-1} className="mb-6 mt-8 min-h-[7rem] shrink-0 text-3xl font-semibold leading-tight tracking-tight outline-none min-[1100px]:min-h-[4.75rem]">
             <span className="block">{t(`onboarding.steps.${stepId}.title`)}</span>{' '}
             <span className="block text-muted-foreground">{t(`onboarding.steps.${stepId}.body`)}</span>
           </h1>
 
           {stepId === 'welcome' && <WelcomeStep />}
-          {stepId === 'ai' && <AiStep />}
+          {stepId === 'ai' && <AiStep providers={providers} onHover={setHotProviderId} />}
+          {stepId === 'start' && <StartStep mode={mode} labelledBy={titleId} onChange={setChosenMode} />}
 
           <footer className="mt-5 flex shrink-0 items-center justify-end gap-2 border-t border-border/60 pt-4">
             {stepIndex > 0 && (
@@ -92,8 +101,10 @@ export const SetupPage: React.FC<{ initialStepId?: string | null; onFinish: () =
       >
         <div className="h-full w-full px-6 py-8">
           <SetupScene
-            awake={awake}
-            working={stepId === 'ai' && connected}
+            step={stepId}
+            providers={nodes}
+            hotProviderId={hotProviderId}
+            mode={mode}
             language={resolveSupportedLanguage(i18n.resolvedLanguage || i18n.language)}
             themeId={themeId}
             leaving={leaving}

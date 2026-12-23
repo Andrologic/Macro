@@ -2,7 +2,7 @@
 
 Cet exercice crée un blueprint dans Architect. Il prend une courte note et en tire trois actions. Vous enregistrerez une première version, puis vous pourrez la consulter ou en tirer un autre blueprint.
 
-Au premier lancement, une page de mise en route permet déjà de choisir la langue et le thème, puis de connecter une IA. Elle ne revient plus une fois terminée. Ces choix restent modifiables dans les **Paramètres**.
+Au premier lancement, une page de mise en route permet déjà de choisir la langue et le thème, de connecter une IA, puis de choisir l’espace par lequel commencer : Architect, Operate ou Chat. Chaque étape s’accompagne d’un schéma ; celui de la connexion reflète les fournisseurs listés. La page ne revient plus une fois terminée. Ces choix restent modifiables dans les **Paramètres** et par le sélecteur de mode.
 
 ## 1. Vérifier la connexion à l'IA
 

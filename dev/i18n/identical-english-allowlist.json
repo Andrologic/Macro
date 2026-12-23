@@ -188,7 +188,8 @@
     "agsdl.library.title": "Blueprints",
     "agsdl.system": "Blueprint",
     "agsdl.chatSystem": "Blueprint",
-    "agsdl.architect.tree.title": "Blueprints"
+    "agsdl.architect.tree.title": "Blueprints",
+    "onboarding.map.blueprint": "Blueprint"
   },
   "de": {
     "agsdl.launch.fields.types.text": "Text",
@@ -327,7 +328,8 @@
     "agsdl.architect.views.transport.remote": "remote",
     "agsdl.launch.system": "Blueprint",
     "agsdl.library.title": "Blueprints",
-    "agsdl.architect.tree.title": "Blueprints"
+    "agsdl.architect.tree.title": "Blueprints",
+    "onboarding.map.blueprint": "Blueprint"
   },
   "es": {
     "settings.zoom_override": "Manual",
@@ -414,7 +416,8 @@
     "agsdl.system": "Blueprint",
     "agsdl.chatSystem": "Blueprint",
     "agsdl.inbox.chipSystem": "Blueprint: {{name}}",
-    "agsdl.architect.tree.title": "Blueprints"
+    "agsdl.architect.tree.title": "Blueprints",
+    "onboarding.map.blueprint": "Blueprint"
   },
   "ja": {
     "header.architect": "Architect",
