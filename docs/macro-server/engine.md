@@ -148,9 +148,14 @@ publie une version, rouvre le stockage et vérifie le verdict du moteur. Il simu
 le fournisseur HTTP et la propriété des fichiers de politique. La publication
 seule ne déclenche aucun travail.
 
-Le service ordinaire ne construit pas encore l’adaptateur `ModelAccess`. Aucune
-commande ni demande distante ne déclenche ce lancement, et aucun processus ne fait
-tourner le planificateur décrit ci-dessous. Il reste à renouveler les droits avant
+Le [producteur résident](../../src-tauri/crates/macro-server/src/connect/producer/resident.rs)
+lance le planificateur après la synchronisation initiale des révocations. Si
+Connect est inaccessible dès le départ, les mandats locaux restent utilisables
+jusqu’à leur expiration. Un refus ou une synchronisation incomplète bloque le
+démarrage. Le test hors ligne vérifie un départ unique puis l’arrêt de la boucle.
+
+Le service ordinaire ne construit pas encore l’adaptateur `ModelAccess` et
+n’appelle pas cette boucle. Il reste à renouveler les droits avant
 leur expiration à 24 heures et à gérer l’arrêt et le nettoyage des copies
 d’archives retenues par le moteur.
 

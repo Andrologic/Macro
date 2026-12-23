@@ -87,4 +87,13 @@ normales et de compilation du serveur.
 cargo tree --locked --offline --manifest-path src-tauri/Cargo.toml -p macro-server -e normal,build,features
 ```
 
-La qualification x86-64 reste à faire.
+## Résultat serveur sur Ubuntu 24.04.5 LTS x86-64
+
+Sur la révision `91dea074`, avec Rust 1.95.0 dans un conteneur Ubuntu, le
+scénario serveur passe en 6,16 secondes. Le départ unique, les événements,
+le verdict, le rapport et le refus depuis l’autre espace correspondent à la
+référence ARM64. Le contrôle des dépendances ne trouve ni Tauri ni WebView.
+Les deux compilations Desktop ont été interrompues avant le test. Même
+avec un seul processus et sans informations de débogage, le conteneur a
+atteint ses 2 200 Mio de mémoire et utilisé 894 Mio de swap. Ce résultat
+porte uniquement sur le serveur et précède la nouvelle révision d’Argentic.
