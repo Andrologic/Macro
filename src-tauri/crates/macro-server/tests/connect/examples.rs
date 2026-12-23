@@ -28,9 +28,15 @@ pub fn valid(name: &str) -> Message {
         .unwrap_or_else(|code| panic!("{name}: {code}"))
 }
 
-/// Folders replayed together, as in `test.mjs`. Schedules, launches, the inventory,
-/// stops and answers have their own.
-const ROOTS: [&str; 5] = ["", "schedule/", "launch/", "inventory/", "control/"];
+/// Folders replayed together, as in `test.mjs`.
+const ROOTS: [&str; 6] = [
+    "",
+    "schedule/",
+    "launch/",
+    "inventory/",
+    "control/",
+    "space-rights/",
+];
 
 /// Valid example of the schedule folder.
 pub fn schedule(name: &str) -> Message {
@@ -116,6 +122,28 @@ fn every_valid_example_is_accepted_with_its_answer() {
                 assert_eq!(code(result), None, "{request} / {answer}");
             }
         }
+    }
+}
+
+#[test]
+fn space_rights_proof_matches_only_the_requested_space_and_generation() {
+    let example = |kind: &str| {
+        fixture(&format!(
+            "space-rights/valid/{kind}-mandate-validate-space-rights.json"
+        ))
+    };
+    let request = message(&example("request"));
+    for (field, value) in [
+        ("space_id", json!("space-bruno-01")),
+        ("rights_generation", json!(2)),
+    ] {
+        let mut response = example("response");
+        response["result"]["space_rights"][field] = value;
+        assert_eq!(
+            code(request.validate_exchange(&message(&response))),
+            Some("result_correlation"),
+            "{field}"
+        );
     }
 }
 
@@ -244,6 +272,25 @@ fn run(check: &str, args: &[Value]) -> Option<Check<Value>> {
             args[1]["now"].as_i64().unwrap(),
             args[1]["lastObservedAt"].as_i64().unwrap(),
         )),
+        "inspectSpaceRightsValidation" => {
+            done(inspect_space_rights(&message(&args[0]), &from(&args[1])))
+        }
+        "admitSpaceRightsValidation" => {
+            let at = |name: &str| args[3][name].as_i64().unwrap();
+            admit_space_rights(
+                &from(&args[0]),
+                &message(&args[1]),
+                &message(&args[2]),
+                &SpaceRightsContext {
+                    relay_origin: args[3]["relayOrigin"].as_str().unwrap(),
+                    started: at("requestStartedAt"),
+                    now: at("now"),
+                    last_observed: at("lastObservedAt"),
+                    applied_through: at("appliedThroughSequence"),
+                },
+            )
+            .map(|validated| json!({ "rights_validated_at_ms": validated }))
+        }
         "admitMandateValidation" => {
             let at = |name: &str| args[3][name].as_i64().unwrap();
             admit_validation(

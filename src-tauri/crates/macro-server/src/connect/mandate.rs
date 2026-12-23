@@ -2,6 +2,7 @@
 use super::{
     canonical::{date, millis, text, timestamp},
     ensure,
+    identity::Binding,
     message::Message,
     operation::Operation,
     Check, Code, MANDATE_MS,
@@ -105,12 +106,7 @@ pub fn admit_validation(
     now: i64,
     applied_through: i64,
 ) -> Check<Mandate> {
-    ensure(
-        request.operation() == Operation::MandateValidate
-            && response.is_response()
-            && request.validate_exchange(response).is_ok(),
-        "validation_failed",
-    )?;
+    check_validation(request, response)?;
     let result = response.result();
     ensure(
         mandate.account_id == request.account_id()
@@ -142,4 +138,116 @@ pub fn admit_validation(
         applied_through_sequence: applied_through,
         ..mandate.clone()
     })
+}
+
+fn check_validation(request: &Message, response: &Message) -> Check {
+    ensure(
+        request.operation() == Operation::MandateValidate
+            && response.is_response()
+            && request.validate_exchange(response).is_ok(),
+        "validation_failed",
+    )
+}
+
+/// Current Connect state, read alongside the mandate.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceRightsAuthority {
+    pub authority: bool,
+    pub account_active: bool,
+    pub instance_active: bool,
+    pub binding: Binding,
+    pub rights_generation: i64,
+    pub revocation_sequence: i64,
+}
+
+/// Check whether Connect can attest the requested rights.
+pub fn inspect_space_rights(request: &Message, state: &SpaceRightsAuthority) -> Check {
+    ensure(
+        request.is_request() && request.operation() == Operation::MandateValidate,
+        "validation_failed",
+    )?;
+    let body = request.body();
+    let asked = body.get("space_rights").ok_or(Code("validation_failed"))?;
+    let binding = &state.binding;
+    ensure(
+        request.account_id() == binding.account_id
+            && request.instance_id() == Some(binding.instance_id.as_str())
+            && asked["space_id"] == binding.space_id,
+        "not_found",
+    )?;
+    ensure(
+        state.authority && state.account_active && state.instance_active,
+        "forbidden",
+    )?;
+    ensure(
+        asked["rights_generation"] == state.rights_generation,
+        "stale_rights",
+    )?;
+    ensure(
+        body["applied_through_sequence"] == state.revocation_sequence,
+        "revocations_pending",
+    )
+}
+
+/// Space read again in the write transaction.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SpaceRights {
+    pub relay_origin: String,
+    pub account_id: String,
+    pub instance_id: String,
+    pub space_id: String,
+    pub rights_generation: i64,
+    pub rights_validated_at_ms: i64,
+}
+
+pub struct SpaceRightsContext<'a> {
+    /// Origin of the TLS connection, never taken from a message.
+    pub relay_origin: &'a str,
+    pub started: i64,
+    pub now: i64,
+    /// Persistent clock floor of the space.
+    pub last_observed: i64,
+    pub applied_through: i64,
+}
+
+/// Return the validation time to persist alongside the renewed mandate.
+pub fn admit_space_rights(
+    space: &SpaceRights,
+    request: &Message,
+    response: &Message,
+    context: &SpaceRightsContext<'_>,
+) -> Check<i64> {
+    check_validation(request, response)?;
+    let proof = response
+        .result()
+        .get("space_rights")
+        .ok_or(Code("space_rights_missing"))?;
+    ensure(
+        context.relay_origin == space.relay_origin,
+        "relay_untrusted",
+    )?;
+    ensure(
+        proof["account_id"] == space.account_id
+            && proof["instance_id"] == space.instance_id
+            && proof["space_id"] == space.space_id,
+        "space_rights_scope",
+    )?;
+    ensure(
+        proof["rights_generation"] == space.rights_generation,
+        "stale_rights",
+    )?;
+    ensure(
+        proof["applied_through_sequence"] == context.applied_through,
+        "revocations_pending",
+    )?;
+    let validated = date(&proof["validated_at"])?.min(context.started);
+    ensure(
+        context.now >= context.started
+            && context.now >= context.last_observed
+            && context.now < validated + MANDATE_MS,
+        "clock_untrusted",
+    )?;
+    ensure(validated >= space.rights_validated_at_ms, "stale_revision")?;
+    Ok(validated)
 }

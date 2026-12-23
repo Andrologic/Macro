@@ -488,57 +488,21 @@ ne donne donc aucun délai. Elle refuse une date antérieure à celle enregistr�
 Une session, `mandate.sync`, `rights.publish` ou un mandat renouvelé sans preuve
 ne modifient jamais cette date.
 
-#### Interface Rust attendue
+#### Application par le producteur Rust
 
-**Rien n’est encore raccordé.** Rust accepte la forme, car il compile ce schéma, mais
-n’envoie pas la demande et ignore la preuve. L’intégration doit prévoir :
+Le [producteur](../../../../src-tauri/crates/macro-server/src/connect/producer.rs)
+relit les extensions à chaque ouverture de session. Après synchronisation des
+révocations, il joint la demande si la session le permet. Il vérifie la réponse
+avec `admit_validation` et, si la preuve est demandée, `admit_space_rights`.
+Une preuve absente ou incohérente fait échouer tout l’échange.
 
-```rust
-/// `server_space`, relu dans la transaction d’écriture.
-pub struct SpaceRights {
-    pub relay_origin: String,
-    pub account_id: String,
-    pub instance_id: String,
-    pub space_id: String,
-    pub rights_generation: i64,
-    pub rights_validated_at_ms: i64,
-}
-
-pub struct SpaceRightsContext<'a> {
-    /// Origine de la connexion TLS, jamais lue dans un message.
-    pub relay_origin: &'a str,
-    pub started: i64,
-    pub now: i64,
-    /// `server_space.clock_floor_ms`.
-    pub last_observed: i64,
-    pub applied_through: i64,
-}
-
-/// Rend la valeur à écrire dans `rights_validated_at_ms`.
-pub fn admit_space_rights(
-    space: &SpaceRights,
-    request: &Message,
-    response: &Message,
-    context: &SpaceRightsContext<'_>,
-) -> Check<i64>;
-```
-
-1. **Négociation.** `transport::Support` lit `extensions`, avec une liste vide par
-   défaut. Garder le résultat avec la session et le relire à chaque reconnexion.
-2. **Messages.** `matches_result` compare aujourd’hui chaque champ de `body` à
-   l’identique. Traiter `space_rights` à part, comme `validateExchange`, et
-   ajouter les contrôles `result_scope` et `space_rights_mismatch`.
-3. **Renouvellement.** `Producer::renew_mandate` joint la demande si l’extension est
-   annoncée, après `sync_revocations`. Il appelle `admit_validation`, puis
-   `admit_space_rights`.
-4. **Écriture.** Étendre `renew_mandate` du stockage pour écrire le mandat et
-   `rights_validated_at_ms` dans la même transaction `BEGIN IMMEDIATE`. Exiger
-   `hold = 'none'`, l’origine, le compte, l’instance, l’espace, la génération et
-   l’ancienne date inchangés, ainsi que la même séquence. Si un contrôle échoue,
-   ne rien écrire. Ne modifier ni `rights_generation` ni `server_devices`.
-5. **Départ.** Garder `check_rights` et le contrôle du mandat. Aucun ne remplace l’autre.
-6. **Tests.** Ajouter `space-rights/` à `ROOTS` et les deux fonctions au rejeu
-   des scénarios.
+Le [stockage](../../../../src-tauri/crates/macro-server/src/connect/store.rs)
+relit l’espace et vérifie les deux autorisations sous `BEGIN IMMEDIATE`.
+Il exige `hold = 'none'`, la même origine, le même compte, la même instance,
+le même espace, la même génération, l’ancienne date et la même séquence de
+révocations. Il compare aussi l’heure à la dernière observation durable.
+Si le mandat a changé entre-temps, la nouvelle date des droits est annulée
+avec le reste de la transaction. La génération et les appareils restent inchangés.
 
 **Limite.** La preuve accompagne un mandat. Un espace sans mandat à renouveler
 pendant 24 heures ne peut pas dater ses droits de cette façon. Ce cas reste à définir.

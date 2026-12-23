@@ -271,9 +271,20 @@ impl Message {
             }
             Operation::MandateRead => result["mandate"]["deployment_id"] == body["deployment_id"],
             Operation::MandateSync => result["after_sequence"] == body["after_sequence"],
-            Operation::MandateValidate => body
-                .as_object()
-                .is_some_and(|body| body.iter().all(|(key, value)| result[key] == *value)),
+            Operation::MandateValidate => {
+                let rights_match = match (body.get("space_rights"), result.get("space_rights")) {
+                    (None, None) => true,
+                    (Some(asked), Some(proof)) => {
+                        same(asked, proof, &["space_id", "rights_generation"])
+                    }
+                    _ => false,
+                };
+                rights_match
+                    && body.as_object().is_some_and(|body| {
+                        body.iter()
+                            .all(|(key, value)| key == "space_rights" || result[key] == *value)
+                    })
+            }
             _ => true,
         })
     }
@@ -514,7 +525,15 @@ fn check_response(operation: Operation, message: &Value) -> Check {
         Operation::MandateSync => check_sync(result),
         Operation::MandateValidate => {
             let lifetime = date(&result["expires_at"])? - date(&result["validated_at"])?;
-            ensure(lifetime > 0 && lifetime <= MANDATE_MS, "mandate_lifetime")
+            ensure(lifetime > 0 && lifetime <= MANDATE_MS, "mandate_lifetime")?;
+            if let Some(proof) = result.get("space_rights") {
+                ensure(scoped(proof), "result_scope")?;
+                ensure(
+                    same(proof, result, &["validated_at", "applied_through_sequence"]),
+                    "space_rights_mismatch",
+                )?;
+            }
+            Ok(())
         }
         _ => Ok(()),
     }

@@ -5,8 +5,10 @@
 //! associated again, therefore answers nothing to an older producer.
 use super::{
     identity::Binding,
-    mandate::Mandate,
-    producer::{Committed, DeviceRecord, InstanceStore, Revocation, RightsCommit, StoreError},
+    mandate::{admit_space_rights, admit_validation, Mandate, SpaceRights},
+    producer::{
+        Committed, DeviceRecord, InstanceStore, Revocation, RightsCommit, SpaceProof, StoreError,
+    },
     receipt::{Receipt, ReceiptState},
     rights::{Device, Rights, RightsState},
     session::RelayOrigin,
@@ -558,6 +560,57 @@ impl InstanceStore for SpaceInstanceStore {
     }
 
     async fn renew_mandate(&self, previous: &Mandate, renewed: &Mandate) -> Result<(), StoreError> {
+        self.write_renewal(previous, renewed, None).await
+    }
+
+    async fn space_rights(&self) -> Result<SpaceRights, StoreError> {
+        let mut tx = self.begin(READ).await?;
+        let (space, _) = self.read_rights(&mut tx).await?;
+        tx.commit().await?;
+        Ok(space)
+    }
+
+    async fn renew_with_rights(
+        &self,
+        previous: &Mandate,
+        renewed: &Mandate,
+        proof: SpaceProof<'_>,
+    ) -> Result<(), StoreError> {
+        self.write_renewal(previous, renewed, Some(proof)).await
+    }
+}
+
+impl SpaceInstanceStore {
+    // begin() already checked the complete association in this transaction.
+    async fn read_rights(
+        &self,
+        connection: &mut SqliteConnection,
+    ) -> Result<(SpaceRights, i64), StoreError> {
+        let (rights_generation, rights_validated_at_ms, floor) = sqlx::query_as(
+            "SELECT rights_generation, rights_validated_at_ms, clock_floor_ms
+             FROM server_space WHERE singleton = 1 AND hold = 'none'",
+        )
+        .fetch_one(connection)
+        .await?;
+        Ok((
+            SpaceRights {
+                relay_origin: self.relay_origin.clone(),
+                account_id: self.account_id.clone(),
+                instance_id: self.instance_id.clone(),
+                space_id: self.space_id.clone(),
+                rights_generation,
+                rights_validated_at_ms,
+            },
+            floor,
+        ))
+    }
+
+    async fn write_renewal(
+        &self,
+        previous: &Mandate,
+        renewed: &Mandate,
+        proof: Option<SpaceProof<'_>>,
+    ) -> Result<(), StoreError> {
         // Only the validation may differ.
         let expected = Mandate {
             validated_at: renewed.validated_at.clone(),
@@ -577,6 +630,37 @@ impl InstanceStore for SpaceInstanceStore {
         let mut tx = self.begin(WRITE).await?;
         if self.sequence(&mut tx).await? != renewed.applied_through_sequence {
             return Err(StoreError);
+        }
+        if let Some(SpaceProof {
+            previous: expected_space,
+            request,
+            response,
+            mut context,
+        }) = proof
+        {
+            let (space, floor) = self.read_rights(&mut tx).await?;
+            context.last_observed = context.last_observed.max(floor);
+            if &space != expected_space
+                || context.applied_through != renewed.applied_through_sequence
+                || admit_validation(
+                    previous,
+                    request,
+                    response,
+                    context.started,
+                    context.now,
+                    context.applied_through,
+                )
+                .map_err(|_| StoreError)?
+                    != *renewed
+            {
+                return Err(StoreError);
+            }
+            let validated =
+                admit_space_rights(&space, request, response, &context).map_err(|_| StoreError)?;
+            sqlx::query("UPDATE server_space SET rights_validated_at_ms = ? WHERE singleton = 1")
+                .bind(validated)
+                .execute(&mut *tx)
+                .await?;
         }
         let updated = sqlx::query(
             "UPDATE server_mandates

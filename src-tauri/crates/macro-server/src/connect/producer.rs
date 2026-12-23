@@ -14,7 +14,7 @@ use super::{
     control::is_control,
     ensure,
     identity::{Binding, Usage},
-    mandate::{admit_validation, Mandate},
+    mandate::{admit_validation, Mandate, SpaceRights, SpaceRightsContext},
     message::Message,
     operation::{Capability, Operation},
     receipt::{inspect_retry, Attempt, Receipt},
@@ -216,7 +216,8 @@ pub(super) async fn open_session(
         origin,
         session_refused: &AtomicBool::new(false),
     };
-    negotiate(&link.send(Route::Support, None, &[]).await?)?;
+    let space_rights =
+        super::transport::supports_space_rights(&link.send(Route::Support, None, &[]).await?)?;
     let instance = binding.instance_id.as_str();
     let body = json!({ "contract": CONTRACT });
     let challenge: Challenge = link
@@ -244,7 +245,9 @@ pub(super) async fn open_session(
     let grant: SessionGrant = link
         .exchange(Route::SessionOpen { instance }, None, &body)
         .await?;
-    ServiceSession::admit(&grant, &subject, started, clock.now())
+    let mut session = ServiceSession::admit(&grant, &subject, started, clock.now())?;
+    session.space_rights = space_rights;
+    Ok(session)
 }
 
 /// Durable state of a device on this instance.
@@ -290,6 +293,14 @@ pub struct Revocation {
     pub mandate_revision: i64,
     pub deployment_id: String,
     pub revoked_at: String,
+}
+
+/// Evidence checked against the same space again under the write lock.
+pub struct SpaceProof<'a> {
+    pub previous: &'a SpaceRights,
+    pub request: &'a Message,
+    pub response: &'a Message,
+    pub context: SpaceRightsContext<'a>,
 }
 
 /// Durable state of the instance, implemented over the space database (C3).
@@ -347,6 +358,20 @@ pub trait InstanceStore {
 
     /// Read the durable revocation history, including previous connections.
     fn mandate_revoked(&self, id: &str) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
+    /// Unsupported stores must never silently discard a required proof.
+    fn space_rights(&self) -> impl Future<Output = Result<SpaceRights, StoreError>> + Send {
+        async { Err(StoreError) }
+    }
+
+    fn renew_with_rights(
+        &self,
+        _previous: &Mandate,
+        _renewed: &Mandate,
+        _proof: SpaceProof<'_>,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send {
+        async { Err(StoreError) }
+    }
 
     /// Replace `previous` with `renewed`. Fail without writing when the stored
     /// mandate or the revocation sequence changed.
@@ -1193,8 +1218,8 @@ where
     /// checked here, before any exchange. A clock behind the latest recorded time
     /// asks for nothing.
     ///
-    /// Only the mandate is extended. The answer dates neither the rights of the
-    /// space nor those of a device, so their own expiry does not move.
+    /// Only a separate, negotiated proof can also refresh the space.
+    /// Device rights always retain their own expiry.
     pub async fn renew_mandate(&mut self, mandate: &Mandate) -> Check<Mandate> {
         let binding = &self.instance.binding;
         ensure(
@@ -1210,11 +1235,17 @@ where
             !self.store.mandate_revoked(&mandate.mandate_id).await?,
             "mandate_revoked",
         )?;
+        self.ensure_session().await?;
+        let rights = if self.session.as_ref().is_some_and(|s| s.space_rights) {
+            Some(self.store.space_rights().await?)
+        } else {
+            None
+        };
         // Read the floor first: the planner may raise it at any time.
         let floor = self.store.clock_floor().await?;
         let started = self.clock.now();
         ensure(started >= floor, "clock_untrusted")?;
-        let body = json!({
+        let mut body = json!({
             "mandate_id": mandate.mandate_id,
             "mandate_revision": mandate.revision,
             "deployment_id": mandate.deployment_id,
@@ -1222,11 +1253,39 @@ where
             "plan_sha256": mandate.plan_sha256,
             "applied_through_sequence": applied,
         });
-        let (request, response) = self.request(Operation::MandateValidate, body).await?;
+        if let Some(space) = &rights {
+            body["space_rights"] = json!({
+                "space_id": space.space_id, "rights_generation": space.rights_generation,
+            });
+        }
+        // Never renegotiate between choosing the request shape and sending it.
+        let result = self.send_message(Operation::MandateValidate, body).await;
+        self.forget_refused_session(&result);
+        let (request, response) = result?;
         let sequence = self.store.revocation_sequence().await?;
         let now = self.clock.now();
         let renewed = admit_validation(mandate, &request, &response, started, now, sequence)?;
-        self.store.renew_mandate(mandate, &renewed).await?;
+        if let Some(previous) = &rights {
+            let context = SpaceRightsContext {
+                relay_origin: self.instance.origin.as_str(),
+                started,
+                now,
+                last_observed: floor,
+                applied_through: sequence,
+            };
+            super::mandate::admit_space_rights(previous, &request, &response, &context)?;
+            let proof = SpaceProof {
+                previous,
+                request: &request,
+                response: &response,
+                context,
+            };
+            self.store
+                .renew_with_rights(mandate, &renewed, proof)
+                .await?;
+        } else {
+            self.store.renew_mandate(mandate, &renewed).await?;
+        }
         Ok(renewed)
     }
 

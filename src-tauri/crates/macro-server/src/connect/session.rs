@@ -273,6 +273,7 @@ pub struct SessionGrant {
 /// no user right and no access to Macro AI.
 #[derive(Debug, Clone)]
 pub struct ServiceSession {
+    pub(super) space_rights: bool,
     token: Secret,
     deadline: i64,
 }
@@ -298,6 +299,7 @@ impl ServiceSession {
         let deadline = started + lifetime;
         ensure(now >= started && now < deadline, "clock_untrusted")?;
         Ok(Self {
+            space_rights: false,
             token: Secret::parse(&grant.session_token)?,
             deadline,
         })

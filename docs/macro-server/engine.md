@@ -166,7 +166,8 @@ démarrage. Le test hors ligne vérifie un départ unique puis l’arrêt de la 
 `ModelAccess` et appelle cette boucle, mais le service ordinaire ne l’utilise pas
 encore. La boucle renouvelle les mandats. Le contrôle distinct des droits de
 l’espace bloque encore les départs après 24 heures sans nouvelle validation.
-Il reste à raccorder cette preuve et à gérer l’arrêt et le nettoyage des copies
+Le relais de test fournit cette preuve sur demande. Il reste à la vérifier avec
+Connect et à gérer l’arrêt et le nettoyage des copies
 d’archives retenues par le moteur.
 
 ### Reprise d’un arrêt

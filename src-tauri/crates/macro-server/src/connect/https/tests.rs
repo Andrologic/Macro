@@ -303,6 +303,7 @@ async fn configure_owner_models(store: &crate::store::SpaceStore) {
 // A test machine queries the relay directly over pinned TLS. The installed
 // host has no network access and cannot trust an answer forwarded by a space.
 async fn machine_state(
+    elapsed: i64,
     client: &Client,
     origin: &str,
     key: &ring::signature::Ed25519KeyPair,
@@ -333,6 +334,7 @@ async fn machine_state(
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_millis() as i64
+            + elapsed
     };
     challenge.check(now()).unwrap();
     let bytes = canonical_json(&json!({"domain":"macro-server-1/machine-state-proof",
@@ -396,6 +398,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
             "/../../../dev/macro-server/relay"
         ))
         .arg("association.ts")
+        .args(expects_default.then_some("--space-rights"))
         .args(cancel.then_some("--stop-run"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -534,8 +537,10 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         .unwrap()
         .with_default_model(settings.default_model())
         .inspector();
-    // Advance only the planner's clock, never the relay's session or TLS clocks.
+    // The relay and producer advance together. The planner then runs offline.
+    // TLS still uses real time.
     use std::sync::atomic::{AtomicI64, Ordering};
+    #[derive(Clone)]
     struct PlannerClock(Arc<AtomicI64>);
     impl Clock for PlannerClock {
         fn now(&self) -> i64 {
@@ -616,10 +621,18 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         "Synthetic server",
     )
     .unwrap();
+    #[derive(Clone)]
+    struct RelayClock(Arc<AtomicI64>);
+    impl Clock for RelayClock {
+        fn now(&self) -> i64 {
+            Wall.now() + self.0.load(Ordering::Relaxed)
+        }
+    }
+    let elapsed = Arc::new(AtomicI64::new(0));
     let producer = Producer::new(
         client,
         instance_store,
-        Wall,
+        RelayClock(elapsed.clone()),
         Instance {
             origin,
             binding: binding.clone(),
@@ -821,6 +834,12 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         ).fetch_one(store.pool()).await.unwrap()
     };
     let before = validation().await;
+    const HOUR: i64 = 3_600_000;
+    if expects_default {
+        writeln!(pipe, "advance").unwrap();
+        assert_eq!(next(), "advanced");
+        elapsed.store(23 * HOUR, Ordering::Relaxed);
+    }
     producer.connect().await.unwrap();
     assert_eq!(validation().await, before);
     let (end, receiver) = tokio::sync::watch::channel(false);
@@ -833,7 +852,11 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         .unwrap();
     let after_renewal = validation().await;
     assert!(after_renewal.0 > before.0);
-    assert_eq!(after_renewal.1, before.1);
+    if expects_default {
+        assert!(after_renewal.1 >= before.1 + 23 * HOUR);
+    } else {
+        assert_eq!(after_renewal.1, before.1);
+    }
 
     // The resident planner stopped. Reopen it before advancing to the deadline.
     let mut planner = launches.planner().unwrap();
@@ -855,6 +878,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
     // The other scenario revokes before the first deadline.
     let mut due = receipts[0];
     if expects_default {
+        assert!(due > before.1 + 24 * HOUR && due < after_renewal.1 + 24 * HOUR);
         deadline.store(due, Ordering::Relaxed);
         let tick = planner.tick().await;
         assert!(
@@ -969,7 +993,7 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
         store.clone(),
         settings,
         transport,
-        Wall,
+        RelayClock(elapsed.clone()),
         hpke::Suite::import,
     )
     .await
@@ -1007,7 +1031,15 @@ async fn exercise_publication(archive: Vec<u8>, expects_default: bool, cancel: b
     Arc::try_unwrap(store).ok().unwrap().close().await;
     writeln!(pipe, "stop").unwrap();
     assert_eq!(next(), "accepted");
-    let state = |kind| machine_state(&state_client, &url, &test_key, kind);
+    let state = |kind| {
+        machine_state(
+            elapsed.load(Ordering::Relaxed),
+            &state_client,
+            &url,
+            &test_key,
+            kind,
+        )
+    };
     let authorization = json!({"kind":"guest.authorization", "machine_id":binding.machine_id});
     assert_eq!(
         state(authorization.clone()).await,

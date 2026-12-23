@@ -342,6 +342,12 @@ Une panne commune reporte toutes les validations de cinq minutes.
 Le producteur signale `Step::NotRenewed` et poursuit les livraisons.
 Une validation en cours peut retarder la prochaine livraison.
 
+Si le relais annonce `macro-server-space-rights-1` à l’ouverture de la session,
+le producteur demande aussi une [preuve des droits de l’espace](../../contracts/macro-pilot/v2/macro-server/contract.md#droits-de-lespace).
+Le stockage vérifie à nouveau l’association, la génération, la date et les
+révocations avant de valider les deux écritures ensemble. Si la preuve demandée
+manque, aucune date ne change. Les droits des appareils restent indépendants.
+
 Après une erreur de transport, la boucle attend une seconde et double le
 délai à chaque échec consécutif, jusqu’à 30 secondes. Un arrêt interrompt ce délai et laisse
 une livraison en cours se terminer. La boucle est exercée avec le relais
@@ -474,10 +480,9 @@ d’une bibliothèque HPKE de production reste ouvert.
 
 **Limites.**
 
-- Le renouvellement d’un mandat ne modifie pas la date de validation des
-  droits de l’espace. Faute de nouvelle preuve de Connect, les départs restent
-  bloqués 24 heures après la validation de ces droits, même avec un mandat
-  renouvelé.
+- Sans mandat actif ou sans relais capable de fournir la preuve, les droits de
+  l’espace expirent après 24 heures. Le relais de test propose cette extension
+  sur demande. Son déploiement dans Connect reste à vérifier.
 - `run` n’interrompt pas les exécutions en cours. Elles gardent l’espace verrouillé
   jusqu’à leur fin ou celle du processus. Le démarrage suivant les marque interrompues.
 - Un changement de modèle ou de connexion exige une nouvelle reprise, car le
@@ -591,12 +596,14 @@ la présence d’une seule demande d’arrêt dans le journal du moteur.
 Quand Operate perd le flux de l’instance, le banc rouvre une session HTTPS
 du producteur avant la révocation. Il vérifie dans SQLite que la session
 seule ne prolonge rien, puis que `mandate.validate` renouvelle le mandat
-sans modifier la date des droits de l’espace.
+sans modifier la date des droits de l’espace si le relais ne propose pas l’extension.
 Le client ne propose plus de lancer ou de programmer le travail, mais il
 peut encore révoquer le mandat auprès du relais. Le producteur s’arrête.
 Avec le modèle explicite, le client révoque le mandat avant le premier départ.
-Avec le modèle par défaut, le banc avance d’abord l’horloge du planificateur
-jusqu’à la première échéance. Le mandat local autorise le départ hors ligne.
+Avec le modèle par défaut, le relais et le serveur avancent de 23 heures
+avant le renouvellement. Le relais fournit la preuve distincte. Le planificateur
+avance ensuite seul jusqu’à la première échéance, plus de 24 heures après
+l’association. Les deux autorisations locales permettent le départ hors ligne.
 Le banc attend la fin du second rapport et vérifie que les passages successifs
 du planificateur ne créent aucun doublon. Le client révoque alors le mandat.
 

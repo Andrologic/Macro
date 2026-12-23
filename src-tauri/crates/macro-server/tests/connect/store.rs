@@ -706,3 +706,95 @@ async fn a_publication_id_cannot_be_reused_to_change_rights() {
     );
     assert_eq!(it.generation(&it.other()).await, 0);
 }
+
+#[tokio::test]
+async fn the_space_proof_and_the_mandate_commit_together_or_not_at_all() {
+    use crate::connect::mandate::SpaceRightsContext;
+    let (it, _) = Associated::new().await;
+    let mandate = it.add_mandate("mandate-0001", "deployment-01").await;
+    let next = renewed(&mandate, 0);
+    let now = millis(&next.validated_at).unwrap();
+    sql(
+        &it.space,
+        "UPDATE server_space SET hold='none', rights_generation=1, rights_validated_at_ms=1",
+    )
+    .await
+    .unwrap();
+    let previous = it.store.space_rights().await.unwrap();
+    let mut request = valid("request-mandate-validate").value().clone();
+    request["body"]["space_rights"] = json!({"space_id": A, "rights_generation": 1});
+    let request = Message::new(request).unwrap();
+    let mut response = valid("response-mandate-validate").value().clone();
+    response["result"]["space_rights"] = json!({
+        "account_id": mandate.account_id, "instance_id": mandate.instance_id,
+        "space_id": A, "rights_generation": 1, "validated_at": next.validated_at,
+        "applied_through_sequence": 0,
+    });
+    let response = Message::new(response).unwrap();
+    let next =
+        crate::connect::mandate::admit_validation(&mandate, &request, &response, now, now, 0)
+            .unwrap();
+    let origin = relay();
+    let proof = || SpaceProof {
+        previous: &previous,
+        request: &request,
+        response: &response,
+        context: SpaceRightsContext {
+            relay_origin: origin.as_str(),
+            started: now,
+            now,
+            last_observed: 0,
+            applied_through: 0,
+        },
+    };
+    // A concurrent rights update must survive a late reply.
+    sql(
+        &it.space,
+        "UPDATE server_space SET rights_validated_at_ms=2",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        it.store.renew_with_rights(&mandate, &next, proof()).await,
+        Err(StoreError)
+    );
+    assert_eq!(
+        text(&it.space, "SELECT validated_at FROM server_mandates").await,
+        mandate.validated_at
+    );
+    assert_eq!(
+        it.store
+            .space_rights()
+            .await
+            .unwrap()
+            .rights_validated_at_ms,
+        2
+    );
+    sql(
+        &it.space,
+        "UPDATE server_space SET rights_validated_at_ms=1",
+    )
+    .await
+    .unwrap();
+    // The mandate CAS fails after the rights write. The transaction must roll it back.
+    let mut stale = mandate.clone();
+    stale.expires_at = "2026-01-11T18:30:00Z".into();
+    assert_eq!(
+        it.store.renew_with_rights(&stale, &next, proof()).await,
+        Err(StoreError)
+    );
+    assert_eq!(it.store.space_rights().await.unwrap(), previous);
+    it.store
+        .renew_with_rights(&mandate, &next, proof())
+        .await
+        .unwrap();
+    assert_eq!(
+        it.store
+            .space_rights()
+            .await
+            .unwrap()
+            .rights_validated_at_ms,
+        now
+    );
+    assert_eq!(it.generation(&it.owner).await, 1);
+}

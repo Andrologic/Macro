@@ -55,7 +55,10 @@ const storage = openSettings(join(directory, 'desktop.db'));
 const freshStorage = openSettings(join(directory, 'fresh.db'));
 
 // A restarted producer completes one empty poll after acknowledging the revocation.
-const relay = new TestRelay({ pollMs: 1_000 });
+const spaceRights = process.argv.includes('--space-rights');
+let elapsed = 0;
+const relayNow = () => Date.now() + elapsed;
+const relay = new TestRelay({ pollMs: 1_000, spaceRights, now: relayNow });
 try {
   console.log(JSON.stringify([relay.origin, relay.certificate]));
   const fragment = new URLSearchParams(await receive());
@@ -186,9 +189,9 @@ try {
     const saved = persistentSchedules(storage, binding, schedulePort);
     await saved.restore();
     const schedules = operateSchedules(schedulePort, binding, () => live, saved.journal, () => {}, Date.now, saved.save);
-    // Choose 06:00 or 18:00 UTC, within the grant and outside repeated hours in Paris.
+    // Choose 06:00 or 18:00 UTC, outside repeated hours in Paris. Only a fresh grant can cover tomorrow.
     const hour = 3_600_000;
-    const firstAtMs = (Math.ceil((Date.now() / hour + 1 - 6) / 12) * 12 + 6) * hour;
+    const firstAtMs = (spaceRights ? 24 * hour : 0) + (Math.ceil((Date.now() / hour + 1 - 6) / 12) * 12 + 6) * hour;
     const timeZone = 'Europe/Paris';
     await schedules.createDaily(item, { firstAtMs, timeZone });
     const reopened = persistentSchedules(storage, binding, schedulePort);
@@ -281,6 +284,11 @@ try {
       }
       // Leave the planner alone with its local grant before the device revokes.
       console.log('offline');
+      if (spaceRights) {
+        if (await receive() !== 'advance') throw new Error('expected clock advance');
+        elapsed = 23 * 3_600_000;
+        console.log('advanced');
+      }
       if (await receive() !== 'revoke') throw new Error('unexpected offline transition');
       await stream.revoke(offline);
       const pending = deployment();
@@ -308,7 +316,7 @@ try {
   const machine = state.offer.machine.machine_id;
   relay.authorizeGuests(machine, true);
   const guest = relay.openDevice('guest-local');
-  relay.invite(state.instance, 'invitation-local', guest.account_id, Date.now() + 60_000);
+  relay.invite(state.instance, 'invitation-local', guest.account_id, relayNow() + 60_000);
   relay.acceptInvitation(guest.session_id, 'invitation-local');
   console.log('accepted');
   if (await receive() !== 'withdraw') throw new Error('expected withdrawal');

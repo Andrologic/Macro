@@ -188,15 +188,28 @@ pub trait RelayTransport {
 #[derive(Deserialize)]
 struct Support {
     contracts: Vec<String>,
+    #[serde(default)]
+    extensions: Vec<String>,
 }
 
 /// Require this exact contract. An older relay answers 404 or another list.
 pub fn negotiate(reply: &RelayReply) -> Check {
+    supports_space_rights(reply).map(|_| ())
+}
+
+pub(super) fn supports_space_rights(reply: &RelayReply) -> Check<bool> {
     ensure(reply.status != 503 && reply.status != 429, "unavailable")?;
-    let supported = reply.status == 200
-        && serde_json::from_slice::<Support>(&reply.body)
-            .is_ok_and(|support| support.contracts.iter().any(|name| name == CONTRACT));
-    ensure(supported, "unsupported_version")
+    ensure(reply.status == 200, "unsupported_version")?;
+    let support: Support =
+        serde_json::from_slice(&reply.body).map_err(|_| Code("unsupported_version"))?;
+    ensure(
+        support.contracts.iter().any(|name| name == CONTRACT),
+        "unsupported_version",
+    )?;
+    Ok(support
+        .extensions
+        .iter()
+        .any(|name| name == "macro-server-space-rights-1"))
 }
 
 /// Decode a successful answer, or map its status to a contract code.
