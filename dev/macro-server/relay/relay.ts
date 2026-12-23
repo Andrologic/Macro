@@ -320,6 +320,9 @@ export class TestRelay {
     const sequence = instance.revocations.length;
     if (request.operation === 'mandate.sync') {
       ensure(body.after_sequence <= sequence, 'validation_failed');
+      if (body.applied_through_sequence !== undefined) {
+        this.confirmRevocations(instance, body.applied_through_sequence, this.now());
+      }
       const revocations = instance.revocations.slice(body.after_sequence, body.after_sequence + this.syncPage);
       const through = body.after_sequence + revocations.length;
       return { after_sequence: body.after_sequence, through_sequence: through, complete: through === sequence, revocations };

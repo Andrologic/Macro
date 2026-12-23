@@ -425,6 +425,13 @@ test('revocations are ordered, paged and confirmed by the instance', async () =>
 
   const receipt = () => relay.request(session_id, connectRequest(target, 'operation.read', { operation_id: first.body.operation_id, operation: 'mandate.revoke' }, { rights_generation: 1 })).result.receipt;
   expect(receipt().state).toBe('pending');
+  const ack = { after_sequence: 2, applied_through_sequence: 2 };
+  expect((await message(target, token, 'mandate.sync', ack)).result.through_sequence).toBe(3);
+  const applied = receipt();
+  expect(applied.state).toBe('applied');
+  await message(target, token, 'mandate.sync', ack);
+  expect(receipt()).toEqual(applied);
+  expect(relay.request(session_id, requests[2]).result.receipt.state).toBe('pending');
   expect((await validate(3)).type).toBe('response');
   expect(receipt()).toMatchObject({ state: 'applied', result: { mandate_id: 'mandate-0001', revocation_sequence: 1 } });
   expect((await validate(3, { mandate_id: 'mandate-0001' })).code).toBe('mandate_revoked');

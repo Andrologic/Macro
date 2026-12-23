@@ -77,8 +77,8 @@ Ces méthodes ne sont donc pas accessibles par le réseau.
 - **Mandats.** Le relais ne connaît pas les mandats créés dans une publication scellée.
   `mandate.validate` accepte donc tout mandat non révoqué de l'instance.
 - **Reçu de révocation.** Il ne devient `applied` qu'avec le `applied_through_sequence`
-  d'un `mandate.validate`, selon F3. Si l'instance n'a plus aucun mandat à valider,
-  il reste `pending`.
+  d’un `mandate.validate` ou de la synchronisation suivante. Lire une page
+  sans confirmer son application laisse son reçu en attente.
 - **Producteur Rust.** Le test croisé utilise le client HTTPS Rust. Le canal de confirmation de l’appareil passe par des tubes locaux.
 - Les invitations, le remplacement d'une instance, la persistance et la charge ne sont
   pas couverts.

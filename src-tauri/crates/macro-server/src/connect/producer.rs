@@ -734,7 +734,9 @@ where
     pub async fn sync_revocations(&mut self) -> Check<i64> {
         for _ in 0..SYNC_PAGES {
             let after = self.store.revocation_sequence().await?;
-            let body = json!({ "after_sequence": after });
+            // Only acknowledge the durable prefix. A page received but not
+            // committed must remain pending at the relay.
+            let body = json!({ "after_sequence": after, "applied_through_sequence": after });
             let (_, response) = self.request(Operation::MandateSync, body).await?;
             let result = response.result();
             let revocations: Vec<Revocation> = items(&result["revocations"])

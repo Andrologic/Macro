@@ -3554,6 +3554,9 @@
           "properties": {
             "after_sequence": {
               "$ref": "#/$defs/count"
+            },
+            "applied_through_sequence": {
+              "$ref": "#/$defs/count"
             }
           }
         }

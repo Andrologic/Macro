@@ -324,6 +324,11 @@ fn check_sealed(operation: Operation, value: &Value) -> Check {
 fn check_request(operation: Operation, message: &Value) -> Check {
     let body = &message["body"];
     match operation {
+        Operation::MandateSync => ensure(
+            body.get("applied_through_sequence")
+                .is_none_or(|ack| ack == &body["after_sequence"]),
+            "revocation_order",
+        ),
         Operation::RightsSet => ensure(
             items(&body["permissions"]).is_empty()
                 == body["device_encryption_public_key"].is_null(),

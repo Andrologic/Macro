@@ -143,6 +143,7 @@
     ]
   ],
   "invalid": {
+    "mandate-sync-ack-ahead": "revocation_order",
     "unknown-contract": "invalid_shape",
     "v2-version-injected": "invalid_shape",
     "unknown-operation": "invalid_shape",

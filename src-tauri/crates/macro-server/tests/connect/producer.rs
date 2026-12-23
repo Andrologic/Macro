@@ -763,6 +763,14 @@ fn a_mandate_is_renewed_only_after_every_revocation() {
     }
     let renewed = run(bench.producer.renew_mandate(&mandate)).unwrap();
     let state = bench.relay.0.lock().unwrap();
+    assert_eq!(
+        state.received[0].value()["body"]["applied_through_sequence"],
+        0
+    );
+    assert_eq!(
+        state.received[1].value()["body"]["applied_through_sequence"],
+        2
+    );
     let operations: Vec<_> = state
         .received
         .iter()

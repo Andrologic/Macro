@@ -101,8 +101,21 @@ try {
   if (!macroServerContract.validateExchange(request, mandate).valid || mandate.result?.departures !== 'allowed'
     || mandate.result.mandate.plan_sha256 !== prepared.review.plan_sha256
     || mandate.result.mandate.space_id !== state.offer.space.space_id) throw new Error('mandate mismatch');
+  const { mandate_id, revision, deployment_id } = mandate.result.mandate;
+  const operation_id = crypto.randomUUID();
+  const revoke = { ...request, operation: 'mandate.revoke', request_id: crypto.randomUUID(),
+    body: { operation_id, mandate_id, mandate_revision: revision, deployment_id } };
+  const pending = relay.request(device.session_id, revoke);
+  if (pending.result.receipt.state !== 'pending') throw new Error('premature revocation');
   console.log(state.instance);
+  const receipt = () => relay.request(device.session_id, { ...request, operation: 'operation.read',
+    request_id: crypto.randomUUID(), body: { operation_id, operation: 'mandate.revoke' } }).result.receipt;
   await receive();
+  if (receipt().state !== 'pending') throw new Error('reading a page is not an acknowledgement');
+  console.log('pending');
+  await receive();
+  const confirmed = receipt();
+  if (confirmed.state !== 'applied' || confirmed.result.mandate_id !== mandate_id) throw new Error('unconfirmed revocation');
 } finally {
   lines.close();
   await relay.stop();

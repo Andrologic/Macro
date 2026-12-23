@@ -470,10 +470,8 @@ async fn register_offer_against_bun_relay() {
             writeln!(pipe, "{}", answer.value()).unwrap();
         }
         assert_eq!(next(), binding.instance_id);
-        writeln!(pipe, "stop").unwrap();
     };
     tokio::join!(resident, desktop);
-    drop(producer);
     let counts: (i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM server_deployments WHERE state='enabled'),
                 (SELECT count(*) FROM server_runs),
@@ -483,6 +481,19 @@ async fn register_offer_against_bun_relay() {
     .await
     .unwrap();
     assert_eq!(counts, (1, 0, 0));
+    // The device revoked the only mandate while the producer was stopped.
+    producer.connect().await.unwrap();
+    assert_eq!(producer.sync_revocations().await.unwrap(), 1);
+    let status: String = sqlx::query_scalar("SELECT mandate FROM server_deployments")
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+    assert_eq!(status, "revoked");
+    writeln!(pipe, "read").unwrap();
+    assert_eq!(next(), "pending");
+    assert_eq!(producer.sync_revocations().await.unwrap(), 1);
+    writeln!(pipe, "stop").unwrap();
+    drop(producer);
     Arc::try_unwrap(store).ok().unwrap().close().await;
     assert!(child.wait().unwrap().success());
 }

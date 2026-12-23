@@ -199,6 +199,9 @@ export function createMacroServerContract({ shape, sha256Hex }) {
   function checkRequest(message) {
     const body = message.body;
     switch (message.operation) {
+      case 'mandate.sync':
+        return body.applied_through_sequence === undefined || body.applied_through_sequence === body.after_sequence
+          ? null : 'revocation_order';
       case 'rights.set': return (body.permissions.length === 0) === (body.device_encryption_public_key === null) ? null : 'device_key';
       case 'rights.publish':
         return same(body.rights, message, ['account_id', 'instance_id']) ? checkRights(body.rights) : 'result_scope';

@@ -165,6 +165,11 @@ Le premier délai part de la vérification des droits faite par Connect pour
 Connect ajoute chaque révocation à la séquence de l’instance, qui la lit par
 `mandate.sync`, même sans coupure. Le reçu de `mandate.revoke` reste `pending`
 jusqu’à l’application par la cible, confirmée par `applied_through_sequence`.
+Dans `mandate.sync`, le champ facultatif `applied_through_sequence` doit être
+égal à `after_sequence`. L’instance l’envoie uniquement pour la séquence
+déjà inscrite en base. Une lecture sans ce champ ne confirme rien. Ainsi,
+la synchronisation suivante confirme aussi la révocation du dernier mandat
+sans demander son renouvellement. Tant que la confirmation manque,
 Desktop l’affiche comme une révocation en attente. C4 fixe le rythme de lecture.
 
 ## Reçus et répétitions
