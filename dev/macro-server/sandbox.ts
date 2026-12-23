@@ -46,13 +46,24 @@ exec real-systemd-creds "$command" "$@" 2>/dev/null
 `,
   systemctl: `#!/bin/bash
 echo "systemctl $*" >>/run/test/calls
+space=$(cat /run/test/start-status)
+case "$*" in
+  "start macro-server-host.service") exit "$(cat /run/test/host-status 2>/dev/null || echo 0)" ;;
+  "is-active --quiet macro-server-host.service") [ -e /run/test/host-running ]; exit ;;
+esac
 case $1 in
-  start) exit "$(cat /run/test/start-status)" ;;
-  show) cat /run/test/start-status ;;
+  start) exit "$space" ;;
+  is-active) [ "$space" = 0 ]; exit ;;
+  show) echo "$space" ;;
   list-units) cat /run/test/running 2>/dev/null || true ;;
-  enable) mkdir -p /etc/systemd/system/multi-user.target.wants
-    ln -sf /usr/lib/systemd/system/macro-server@.service "/etc/systemd/system/multi-user.target.wants/$2" ;;
-  disable) rm -f "/etc/systemd/system/multi-user.target.wants/$2" ;;
+  enable) mkdir -p /etc/systemd/system/multi-user.target.wants /etc/systemd/system/sockets.target.wants
+    for unit in "\${@:2}"; do case $unit in
+      *.socket) ln -sf "/usr/lib/systemd/system/$unit" "/etc/systemd/system/sockets.target.wants/$unit" ;;
+      *) ln -sf /usr/lib/systemd/system/macro-server@.service "/etc/systemd/system/multi-user.target.wants/$unit" ;;
+    esac; done ;;
+  disable) for unit in "\${@:2}"; do
+      rm -f "/etc/systemd/system/multi-user.target.wants/$unit" "/etc/systemd/system/sockets.target.wants/$unit"
+    done ;;
 esac
 `,
   'aa-enabled': '#!/bin/sh\nexit 0\n',
@@ -77,7 +88,7 @@ export class Sandbox {
   constructor() {
     chmodSync(this.path, 0o755);
     for (const directory of [
-      'etc/alternatives', 'etc/apt/apt.conf.d', 'etc/apparmor.d', 'run/systemd/system', 'run/test/owners', 'tmp', 'input',
+      'etc/alternatives', 'etc/macro-server', 'etc/apt/apt.conf.d', 'etc/apparmor.d', 'run/systemd/system', 'run/test/owners', 'tmp', 'input',
       'usr/bin', 'usr/sbin', 'usr/lib/systemd', 'usr/share', 'var/tmp', 'var/lib/dpkg/info', 'var/lib/dpkg/updates',
       'var/lib/apt/lists/partial', 'var/cache/apt/archives/partial', 'var/log/apt',
     ]) mkdirSync(join(this.path, directory), { recursive: true, mode: 0o755 });
@@ -100,6 +111,7 @@ export class Sandbox {
     symlinkSync(`${HOST}/bin/mawk`, join(this.path, 'etc/alternatives/awk'));
 
     this.write('etc/os-release', 'ID=ubuntu\nVERSION_ID="24.04"\n');
+    this.write('etc/macro-server/host.json', '{"v":1,"relayOrigin":"https://relay.example","retentionDays":30}\n');
     this.write('etc/nsswitch.conf', 'passwd: files\ngroup: files\nshadow: files\ngshadow: files\n');
     this.write('etc/passwd', 'root:x:0:0:root:/root:/bin/sh\n');
     this.write('etc/group', 'root:x:0:\n');
@@ -144,10 +156,10 @@ export class Sandbox {
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
   }
 
-  /** Run the real server as the account of a space. Its files and those of root
-   * have the same owner here, so a test library reports the owners that `chown`
-   * recorded. What setup created without `chown` belongs to root. */
-  runAsSpace(command: string[], uid: number, env: Record<string, string>) {
+  /** Files of a space and of root have the same owner here, so a test library
+   * reports the owners that `chown` recorded, and records those that the host
+   * changes. What setup created without `chown` belongs to root. */
+  ownersLibrary(): Record<string, string> {
     const library = join(this.path, 'run/test/owners.so');
     const compiled = spawnSync('cc', ['-shared', '-fPIC', '-o', library, OWNERS_SOURCE], { encoding: 'utf8' });
     if (compiled.status !== 0) throw new Error(`cc: ${compiled.error ?? compiled.stderr}`);
@@ -157,9 +169,12 @@ export class Sandbox {
       const record = `run/test/owners/${statSync(join(state, path)).ino}`;
       if (!this.exists(record)) this.write(record, '0:0\n');
     }
-    return this.run(command, {
-      uid, env: { ...env, LD_PRELOAD: '/run/test/owners.so', MACRO_SERVER_TEST_OWNERS: '/run/test/owners' },
-    });
+    return { LD_PRELOAD: '/run/test/owners.so', MACRO_SERVER_TEST_OWNERS: '/run/test/owners' };
+  }
+
+  /** Run the real server as the account of a space. */
+  runAsSpace(command: string[], uid: number, env: Record<string, string>) {
+    return this.run(command, { uid, env: { ...env, ...this.ownersLibrary() } });
   }
 
   remove() {

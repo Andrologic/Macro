@@ -288,14 +288,16 @@ tout changement d’instance.
 
 ## Demandes aux autres missions
 
-- **Association (C2).** Fournir l’identité de la machine pour l’offre et raccorder
+- **Association (C2).** Raccorder
   `space.bind` à `Host::replace_instance` pour les demandes de remplacement.
 - **F1.** Qualifier une bibliothèque HPKE auditée pour le service et Desktop.
   Le [raccord de test](../../src-tauri/crates/macro-server/src/connect/https/tests/hpke.rs)
   appelle directement les opérations Auth de la bibliothèque AWS-LC. La
   dépendance `aws-lc-sys` est verrouillée uniquement pour les essais Linux.
   La qualification de cette version pour la production reste ouverte.
-- **C2.** Brancher le gestionnaire Unix de `machine.sign` au service d’écoute et appeler le client Unix au démarrage de l’espace.
+- **C2.** Appeler le client Unix au démarrage de l’espace. L’[hôte](installation.md#service-de-lhôte)
+  reçoit déjà les demandes sur le socket systemd. L’espace doit signaler
+  sa disponibilité locale avant de lui adresser sa première demande.
 
 ## À décider avec le relais
 

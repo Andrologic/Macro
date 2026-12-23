@@ -43,6 +43,18 @@ async fn the_owner_record_is_imported_once() {
 }
 
 #[tokio::test]
+async fn a_host_started_before_the_installation_leaves_nothing() {
+    let machine = Machine::new();
+    fs::remove_file(machine.path("host/owner-space")).unwrap();
+    let error = machine.open(0).await.unwrap_err();
+    assert_eq!(error.code(), "OWNER_NOT_PREPARED");
+    // Otherwise, the installation would refuse to continue.
+    assert_eq!(fs::read_dir(machine.path("host")).unwrap().count(), 0);
+    machine.record_owner("prepared");
+    machine.open(0).await.unwrap();
+}
+
+#[tokio::test]
 async fn an_unfinished_damaged_or_incomplete_installation_is_not_imported() {
     for (phase, code) in [
         ("provisioning", "OWNER_NOT_PREPARED"),

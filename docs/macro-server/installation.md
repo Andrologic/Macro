@@ -4,14 +4,15 @@
 signature et la préparation de l’espace du propriétaire. Il applique le
 [contrat des espaces](spaces.md).
 
-> **Le service ne peut pas encore être utilisé.** Le binaire vérifie l’espace, puis
-> quitte avec le code 69. L’installation prépare donc l’espace, constate cet arrêt
-> et se termine aussi avec le code 69. Elle n’active pas l’unité et n’affiche aucun
-> lien d’association. Aucun paquet ni aucune clé de signature ne sont publiés.
+> **Le serveur ne peut pas encore être utilisé.** Le service de l’hôte reste actif,
+> mais le processus d’un espace vérifie son stockage, puis quitte avec le code 69.
+> L’installation prépare donc l’espace, constate cet arrêt, arrête l’hôte et se
+> termine aussi avec le code 69. Elle n’active aucune unité et n’affiche aucun lien
+> d’association. Aucun paquet ni aucune clé de signature ne sont publiés.
 
 ## Installer
 
-Sur Ubuntu 24.04, définir `version` et `arch` (`arm64` ou `amd64`) selon le nom du paquet.
+Créer d’abord la [configuration de l’hôte](#configuration-de-lhôte). Sur Ubuntu 24.04, définir `version` et `arch` (`arm64` ou `amd64`) selon le nom du paquet.
 
 ```sh
 sudo sh install.sh --package "macro-server_${version}_${arch}.deb" \
@@ -24,12 +25,13 @@ sudo sh install.sh --package "macro-server_${version}_${arch}.deb" \
 2. Vérifier la signature avec `gpgv`, fourni avec Ubuntu. Il faut une signature
    unique, d’une clé du trousseau indiqué, ni expirée ni révoquée. L’empreinte de la
    clé est affichée.
-3. Vérifier le nom et l’architecture du paquet. Refuser si un espace fonctionne.
+3. Vérifier le nom et l’architecture du paquet. Refuser si l’hôte ou un espace fonctionne.
    La mise à jour d’un service actif relève du lot 4.
 4. Installer avec `apt-get`, qui ajoute les dépendances et refuse une version antérieure.
-5. Préparer l’espace, démarrer l’unité, puis l’activer au démarrage de la machine
-   **seulement si elle s’est déclarée prête**. En cas d’échec du démarrage,
-   arrêter et désactiver l’unité, même si elle était activée auparavant.
+5. Préparer l’espace, puis démarrer le service de l’hôte, qui importe l’espace et
+   démarre son unité. Activer les unités au démarrage de la machine **seulement si
+   l’hôte et l’espace se sont déclarés prêts**. Sinon, les arrêter et les désactiver,
+   même si elles étaient activées auparavant.
 
 Un refus aux étapes 1 à 3 ne modifie pas la machine. **Le trousseau désigne la clé
 de confiance.** Il doit venir d’une autre source que le paquet. La publication devra
@@ -37,20 +39,37 @@ fournir la clé officielle avec la commande d’installation.
 
 | Code | Sens |
 | --- | --- |
-| `0` | L’unité fonctionne et démarrera avec la machine. |
+| `0` | L’hôte et l’espace fonctionnent et démarreront avec la machine. |
 | `1` | Refus ou échec, expliqué sur la sortie d’erreur. |
 | `64` | Options incorrectes. |
 | `69` | L’espace est prêt, mais cette version du serveur ne peut pas le servir. |
 
 `apt-get` peut aussi renvoyer son propre code, par exemple `100`.
 
+### Configuration de l’hôte
+
+`/etc/macro-server/host.json` contient deux décisions sans valeur par défaut.
+Le paquet ne la fournit pas.
+
+```json
+{ "v": 1, "relayOrigin": "https://relay.example", "retentionDays": 30 }
+```
+
+- `relayOrigin` : origine HTTPS du relais, en minuscules et sans barre finale.
+- `retentionDays` : durée de conservation des données d’un espace retiré, de 1 à 65535.
+
+Le fichier doit appartenir à `root`, qui seul peut le modifier (par exemple `0644`).
+S’il manque, l’espace est préparé, rien n’est démarré et l’installation rend `1`.
+Créer le fichier, puis exécuter `macro-server-setup start`.
+
 ## Contenu du paquet
 
 | Fichier | Rôle |
 | --- | --- |
 | `/usr/lib/macro-server/macro-server` | Serveur |
-| `/usr/sbin/macro-server-setup` | Préparation (`prepare`) et démarrage (`start`) de l’espace du propriétaire |
+| `/usr/sbin/macro-server-setup` | Préparation (`prepare`) de l’espace du propriétaire et démarrage (`start`) de l’hôte |
 | `/usr/lib/systemd/system/macro-server@.service` | [Unité](../../dev/macro-server/package/macro-server@.service), une instance par espace |
+| `/usr/lib/systemd/system/macro-server-host.socket` et `.service` | [Point d’écoute](../../dev/macro-server/package/macro-server-host.socket) et [service](../../dev/macro-server/package/macro-server-host.service) de l’hôte |
 | `/etc/apparmor.d/macro-server` | Autorise ce seul programme à créer les espaces de noms requis par Bubblewrap. La restriction globale d’Ubuntu reste active. |
 
 L’unité reprend les propriétés du contrat et ajoute :
@@ -99,11 +118,46 @@ l’identifiant et l’UID dans `host.db`. Après validation de la transaction, 
 renomme `host/owner-space` en `host/owner-imported`. Ce justificatif sert à
 reconnaître une réinstallation. Il ne permet pas de reconstruire une base perdue.
 
-Après cet import, `prepare` contrôle les fichiers existants. `start` rend 69
-pour éviter un démarrage indépendant de la politique de l’hôte. La commande
-`macro-server host` reste à raccorder aux
-[opérations sur Ubuntu](spaces.md#opérations-sur-ubuntu). Les essais du module hôte
-utilisent des comptes et des unités simulés.
+Après cet import, `prepare` contrôle les fichiers existants. `start` passe toujours
+par l’hôte et ne démarre jamais un espace lui-même. `prepare` est refusé tant que
+l’hôte fonctionne, car il tient le même verrou.
+
+## Service de l’hôte
+
+systemd ouvre `/run/macro-server/host.sock` et transmet l’écoute à
+`macro-server host`. Le programme refuse de démarrer sans ce descripteur. Il vérifie
+`LISTEN_PID`, `LISTEN_FDS=1` et le type du socket, puis lit la configuration avant
+d’ouvrir `host.db`. Il reprend ensuite les transitions enregistrées, démarre les
+espaces et envoie `READY=1`.
+
+| Code | Sens | Redémarrage automatique |
+| --- | --- | --- |
+| `64` | Options incorrectes | Non |
+| `73` | Dossier d’état tenu par l’installation ou un autre hôte | Oui |
+| `74` | Échec du système ou de `host.db` | Oui |
+| `78` | Socket, configuration, installation ou état absent ou invalide | Non |
+
+Une connexion en attente sur le socket peut relancer un service sorti en `78`.
+`StartLimitBurst` arrête ces essais après 5 démarrages en 300 secondes. Corriger la cause, puis exécuter
+`systemctl reset-failed macro-server-host.socket macro-server-host.service` et
+`macro-server-setup start`.
+
+**Reprise.** Les connexions reçues pendant un redémarrage du service attendent dans
+le socket. Une demande interrompue peut être répétée. Un espace en échec est signalé
+dans le journal sans arrêter l’hôte ni les autres. L’arrêt de l’hôte n’arrête pas
+les espaces.
+
+**Blocages évités**
+
+- Un client a trois secondes pour envoyer sa demande et trois pour lire la réponse.
+  Ces attentes n’occupent pas l’hôte. Un UID a au plus quatre connexions ouvertes,
+  puis reçoit `HOST_BUSY`. Un UID inconnu reçoit `FORBIDDEN` sans être lu.
+- L’hôte traite une demande à la fois. Un démarrage ou un arrêt d’unité retarde donc
+  les autres demandes, jusqu’au délai de cette unité.
+- **Un espace doit envoyer `READY=1` avant sa première demande à l’hôte.** L’hôte
+  attend cette notification quand il démarre l’unité. Dans l’ordre inverse, les deux
+  s’attendraient jusqu’au délai de démarrage. Pour la même raison, l’unité d’un
+  espace ne doit jamais être ordonnée après celle de l’hôte.
 
 ## Construire et signer
 
@@ -194,7 +248,7 @@ virtuelle : Ubuntu 24.04.5, noyau 6.8.0-155, systemd 255.4.
   monté à sa place, tient le verrou et envoie `READY=1`. Il valide l’unité et
   l’installateur, pas l’arrêt propre du serveur ni le confinement de ses outils.
 - Le second espace vient de `macro-server-setup`, dont l’essai lève le refus
-  d’en créer un deuxième. Le service de l’hôte n’est pas testé.
+  d’en créer un deuxième. L’hôte ne le connaît pas.
 - La coupure tue la machine virtuelle au repos. La perte de blocs sur le disque et une
   coupure pendant une écriture ne sont pas couvertes.
 - La machine virtuelle n’a pas de TPM. `systemd-creds` y signale que sa clé
@@ -205,6 +259,25 @@ virtuelle : Ubuntu 24.04.5, noyau 6.8.0-155, systemd 255.4.
 Le même jour, les 28 tests sous Bubblewrap ont réussi avec ce binaire, sur tmpfs et avec
 `--timeout=30000`. Un premier passage sur le disque très chargé avait dépassé le délai
 par défaut de 5 secondes dans 14 tests.
+
+### Recette du service de l’hôte
+
+**Résultat du 23 décembre 2026 : 147 contrôles réussis, aucun échec, en 177 secondes**,
+dans la même VM ARM64. Le paquet contient un binaire compilé en mode debug, puis allégé
+de ses symboles. L’hôte est le vrai programme. L’espace qui reste actif est le témoin.
+
+- Sans configuration, l’installation prépare l’espace et ne démarre rien.
+- L’hôte importe l’espace, écrit sa politique, démarre et active son unité.
+- `space.self` et `space.bind` répondent au compte du propriétaire. `root`, un autre
+  espace et un utilisateur ordinaire sont refusés.
+- La réponse arrive en moins de 1,5 seconde à côté de trois clients silencieux du même compte.
+- Après `SIGKILL` de l’hôte, une demande envoyée pendant son redémarrage aboutit, et
+  l’espace continue sans redémarrer.
+- Après redémarrage puis coupure de la VM, l’hôte revient seul et conserve
+  l’association. Il répond même si l’espace rend 69.
+- Dans les limites de l’unité de l’hôte, les outils créent et suppriment un compte,
+  scellent une clé et prouvent le filtrage réseau. Un script remplace ici l’hôte :
+  aucun invité n’a été créé par le vrai programme.
 
 ### Recette x86-64
 
@@ -228,7 +301,8 @@ la réinstallation. Les limites du témoin ARM64 s’appliquent aussi sur x86-64
 
 **Reste à vérifier**
 
-- Rejouer les deux recettes avec un serveur qui reste actif et ses propres outils.
-- Le service n’envoie pas encore `READY=1`. L’unité, de type `notify`, l’exige.
+- Rejouer les deux recettes avec un espace qui reste actif et ses propres outils.
+- Rejouer la recette de l’hôte sur x86-64.
+- L’espace n’envoie pas encore `READY=1`. L’unité, de type `notify`, l’exige.
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement et les mentions de licence des dépendances Rust du binaire.

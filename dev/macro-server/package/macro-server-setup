@@ -1,6 +1,6 @@
 #!/bin/sh
-# Creates the owner's space and starts it. This is the installation part of the
-# host service described in docs/macro-server/spaces.md, which does not exist yet.
+# Creates the owner's space, then starts the host service, which takes it over. See
+# docs/macro-server/spaces.md.
 set -eu
 umask 077
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -8,6 +8,8 @@ export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 state=/var/lib/macro-server
 record=$state/host/owner-space
 imported=$state/host/owner-imported
+config=/etc/macro-server/host.json
+host=macro-server-host
 # Above the 16-bit and systemd ranges, below the first subordinate UID (100000).
 first_uid=70000
 last_uid=79999
@@ -131,7 +133,7 @@ prepare() {
     directory "$state" 711
     directory "$state/host" 700
     exec 9<"$state/host"
-    flock -n 9 || fail "another setup is running"
+    flock -n 9 || fail "the host service or another setup is running"
     directory "$state/keys" 700
     directory "$state/policy" 711
     directory "$state/spaces" 711
@@ -174,29 +176,47 @@ prepare() {
     echo "The private space $id is ready."
 }
 
+# The host imports the space, writes its policy and starts its unit. This script
+# never starts a space itself: the host may have closed or withdrawn it.
 start() {
-    # Never start an imported space independently of the host's admission state.
-    if [ -e "$imported" ] || [ -L "$imported" ] || [ -e "$state/host/host.db" ]; then
-        echo "macro-server-setup: the host manages this space. Host startup is not available yet." >&2
-        exit 69
+    if [ -e "$imported" ] || [ -L "$imported" ]; then
+        record=$imported
     fi
     read_record
     [ "$phase" = prepared ] || fail "the space is not prepared"
+    [ -e "$config" ] ||
+        fail "$config is missing. Create it as described in docs/macro-server/installation.md, then run: macro-server-setup start"
     unit=macro-server@$id.service
-    if systemctl start "$unit"; then
-        systemctl enable "$unit"
-        echo "$unit is running and will start with the machine."
-        echo "It is not associated with an account: this version provides no association link."
-        return 0
+    was_running=
+    if systemctl is-active --quiet "$host.service"; then
+        was_running=1
     fi
-    status=$(systemctl show --property=ExecMainStatus --value "$unit")
+    # Returns once the host has tried to start every space.
+    if systemctl start "$host.service"; then
+        if systemctl is-active --quiet "$unit"; then
+            systemctl enable "$host.socket" "$host.service"
+            echo "$host.service and $unit are running and will start with the machine."
+            echo "This version provides no association link."
+            return 0
+        fi
+        status=$(systemctl show --property=ExecMainStatus --value "$unit")
+        failed=$unit
+    else
+        status=
+        failed=$host.service
+    fi
+    # Leave nothing half started, but never stop a host that already served others.
+    if [ -z "$was_running" ]; then
+        systemctl stop "$host.socket" "$host.service"
+        systemctl disable "$host.socket" "$host.service"
+    fi
     systemctl stop "$unit"
     systemctl disable "$unit"
     if [ "$status" = 69 ]; then
         echo "macro-server-setup: this version of Macro Server cannot serve a space yet. The space is kept, $unit is stopped and there is no association link." >&2
         exit 69
     fi
-    fail "$unit did not start. See: journalctl --unit=$unit"
+    fail "$failed did not start. See: journalctl --unit=$failed"
 }
 
 [ "$(id -u)" -eq 0 ] || fail "run this command as root"

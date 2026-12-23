@@ -67,10 +67,11 @@ echo "Package signed by $fingerprint."
     fail "this package is for another architecture than $architecture. Nothing was installed"
 
 running=$(systemctl list-units --plain --no-legend \
-    --state=active,activating,reloading,deactivating 'macro-server@*.service') ||
+    --state=active,activating,reloading,deactivating \
+    'macro-server@*.service' macro-server-host.service macro-server-host.socket) ||
     fail "the state of the service is unknown. Nothing was installed"
 [ -z "$running" ] ||
-    fail "a space is running. Updating a running service is not supported yet. Nothing was installed"
+    fail "the host service or a space is running. Updating a running service is not supported yet. Nothing was installed"
 
 # Other packages may be installed too. Do not impose a private umask on them.
 umask 022

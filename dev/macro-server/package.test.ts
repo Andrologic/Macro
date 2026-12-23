@@ -87,6 +87,11 @@ function install(sandbox: Sandbox, deb: string, signature = trustedKey().sign(de
 
 const spaceId = (sandbox: Sandbox) => sandbox.read('var/lib/macro-server/host/owner-space').match(/ ([a-z2-7]{26})\n$/)![1];
 const mode = (sandbox: Sandbox, path: string) => (statSync(join(sandbox.path, 'var/lib/macro-server', path)).mode & 0o7777).toString(8);
+const hostUnits = 'macro-server-host.socket macro-server-host.service';
+const wanted = (sandbox: Sandbox) => ['sockets', 'multi-user'].flatMap((target) => {
+  const path = `etc/systemd/system/${target}.target.wants`;
+  return sandbox.exists(path) ? readdirSync(join(sandbox.path, path)) : [];
+});
 const setup = (sandbox: Sandbox, step: string) => sandbox.run(['macro-server-setup', step]);
 
 function expectNothingInstalled(sandbox: Sandbox) {
@@ -122,6 +127,8 @@ supported('package', () => {
     expect(files.filter(([permissions]) => !permissions.startsWith('d')).map(([permissions, , , , , path]) => `${permissions} ${path}`)).toEqual([
       '-rw-r--r-- ./etc/apparmor.d/macro-server',
       '-rwxr-xr-x ./usr/lib/macro-server/macro-server',
+      '-rw-r--r-- ./usr/lib/systemd/system/macro-server-host.service',
+      '-rw-r--r-- ./usr/lib/systemd/system/macro-server-host.socket',
       '-rw-r--r-- ./usr/lib/systemd/system/macro-server@.service',
       '-rwxr-xr-x ./usr/sbin/macro-server-setup',
       '-rw-r--r-- ./usr/share/doc/macro-server/copyright',
@@ -147,14 +154,20 @@ supported('package', () => {
     );
   });
 
-  test('systemd accepts the unit and AppArmor the profile', () => {
+  test('systemd accepts the units and AppArmor the profile', () => {
     const root = join(work, 'verify');
     command('dpkg-deb', ['--extract', build(), root]);
     // Give systemd-analyze an executable with the right name.
-    const unit = readFileSync(join(import.meta.dir, 'package/macro-server@.service'), 'utf8');
-    const path = join(root, 'macro-server@k3v7q2mzt5xw4hbn6rjc2ydfap.service');
-    writeFileSync(path, unit.replace('/usr/lib/macro-server/macro-server', join(root, 'usr/lib/macro-server/macro-server')));
-    const result = spawnSync('systemd-analyze', ['verify', '--man=no', '--recursive-errors=no', path], { encoding: 'utf8' });
+    const paths = [
+      ['macro-server@.service', 'macro-server@k3v7q2mzt5xw4hbn6rjc2ydfap.service'],
+      ['macro-server-host.service', 'macro-server-host.service'],
+      ['macro-server-host.socket', 'macro-server-host.socket'],
+    ].map(([name, instance]) => {
+      const unit = readFileSync(join(root, 'usr/lib/systemd/system', name), 'utf8');
+      writeFileSync(join(root, instance), unit.replace('/usr/lib/macro-server/macro-server', join(root, 'usr/lib/macro-server/macro-server')));
+      return join(root, instance);
+    });
+    const result = spawnSync('systemd-analyze', ['verify', '--man=no', '--recursive-errors=no', ...paths], { encoding: 'utf8' });
     expect({ status: result.status, output: result.stderr }).toEqual({ status: 0, output: '' });
     command('apparmor_parser', ['--skip-kernel-load', '--skip-cache', join(root, 'etc/apparmor.d/macro-server')]);
   });
@@ -168,6 +181,19 @@ supported('package', () => {
     }
     expect(unit).toContain('RestartPreventExitStatus=64 69 73 78');
     expect(unit).toContain('Environment=HOME=/var/lib/macro-server/spaces/%i/home');
+  });
+
+  test('the host keeps its contract and cannot wait for a space that waits for it', () => {
+    const lines = (name: string) => readFileSync(join(import.meta.dir, 'package', name), 'utf8').split('\n');
+    const [service, socket, space] = ['macro-server-host.service', 'macro-server-host.socket', 'macro-server@.service'].map(lines);
+    for (const line of [
+      'Type=notify', 'PrivateNetwork=yes', 'Requires=macro-server-host.socket', 'After=macro-server-host.socket',
+      'ReadWritePaths=/etc /var/lib/macro-server', 'RestartPreventExitStatus=64 78', 'WantedBy=multi-user.target',
+    ]) expect(service).toContain(line);
+    for (const line of ['ListenStream=/run/macro-server/host.sock', 'SocketMode=0666', 'WantedBy=sockets.target']) expect(socket).toContain(line);
+    // The host starts these units before it is ready.
+    expect(space.filter((line) => line.includes('macro-server-host'))).toEqual([]);
+    expect([...service, ...socket].filter((line) => /^(Before|After|Requires|Wants|BindsTo|PartOf)=.*macro-server@/.test(line))).toEqual([]);
   });
 });
 
@@ -239,9 +265,10 @@ supported('installation', () => {
     const id = spaceId(sandbox);
     const unit = `macro-server@${id}.service`;
     expect(sandbox.calls('systemctl')).toEqual([
-      "systemctl list-units --plain --no-legend --state=active,activating,reloading,deactivating macro-server@*.service",
-      'systemctl daemon-reload', `systemctl start ${unit}`,
-      `systemctl show --property=ExecMainStatus --value ${unit}`, `systemctl stop ${unit}`, `systemctl disable ${unit}`,
+      "systemctl list-units --plain --no-legend --state=active,activating,reloading,deactivating macro-server@*.service macro-server-host.service macro-server-host.socket",
+      'systemctl daemon-reload', 'systemctl is-active --quiet macro-server-host.service', 'systemctl start macro-server-host.service',
+      `systemctl is-active --quiet ${unit}`, `systemctl show --property=ExecMainStatus --value ${unit}`,
+      `systemctl stop ${hostUnits}`, `systemctl disable ${hostUnits}`, `systemctl stop ${unit}`, `systemctl disable ${unit}`,
     ]);
     expect(sandbox.calls('apparmor_parser')).toHaveLength(1);
     expect(sandbox.exists('etc/systemd/system/multi-user.target.wants')).toBe(false);
@@ -276,17 +303,53 @@ supported('installation', () => {
     expect(sandbox.read('run/test/calls')).not.toContain(key);
   });
 
-  test('a working service is started, then enabled, without inventing an association link', () => {
+  test('without its configuration, the host is not started and the installation can continue later', () => {
+    const sandbox = newSandbox();
+    rmSync(join(sandbox.path, 'etc/macro-server/host.json'));
+    sandbox.startStatus(0);
+    const result = install(sandbox, build());
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('/etc/macro-server/host.json is missing');
+    expect(sandbox.calls('systemctl').slice(-1)).toEqual(['systemctl daemon-reload']);
+    const id = spaceId(sandbox);
+    sandbox.write('etc/macro-server/host.json', '{}');
+    expect(setup(sandbox, 'start').status).toBe(0);
+    expect(spaceId(sandbox)).toBe(id);
+  });
+
+  test('a host that does not start is stopped with its socket', () => {
+    const sandbox = newSandbox();
+    sandbox.startStatus(0);
+    sandbox.write('run/test/host-status', '1\n');
+    const result = install(sandbox, build());
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('macro-server-host.service did not start');
+    expect(sandbox.calls('systemctl')).toContain(`systemctl stop ${hostUnits}`);
+    expect(wanted(sandbox)).toEqual([]);
+  });
+
+  test('a host that already serves other spaces is not stopped by a failure', () => {
+    const sandbox = newSandbox();
+    sandbox.write('run/test/host-running', '');
+    expect(install(sandbox, build()).status).toBe(69);
+    expect(sandbox.calls('systemctl stop')).toEqual([`systemctl stop macro-server@${spaceId(sandbox)}.service`]);
+  });
+
+  test('a working host is started, then enabled, without inventing an association link', () => {
     const sandbox = newSandbox();
     sandbox.startStatus(0);
     const result = install(sandbox, build());
     expect(result.status).toBe(0);
     expect(result.output).toContain('no association link');
+    // Only the host starts and enables the unit of the space.
     const unit = `macro-server@${spaceId(sandbox)}.service`;
-    expect(sandbox.calls('systemctl').slice(-2)).toEqual([`systemctl start ${unit}`, `systemctl enable ${unit}`]);
+    expect(sandbox.calls('systemctl').slice(-3)).toEqual([
+      'systemctl start macro-server-host.service', `systemctl is-active --quiet ${unit}`, `systemctl enable ${hostUnits}`,
+    ]);
+    expect(wanted(sandbox)).toEqual(['macro-server-host.socket', 'macro-server-host.service']);
   });
 
-  test('a failed upgrade disables a previously enabled unit', () => {
+  test('a failed upgrade disables the units that were enabled', () => {
     const sandbox = newSandbox();
     sandbox.startStatus(0);
     expect(install(sandbox, build()).status).toBe(0);
@@ -294,7 +357,7 @@ supported('installation', () => {
     sandbox.startStatus(69);
     expect(install(sandbox, build({ version: '1.2.4' })).status).toBe(69);
     expect(sandbox.calls('systemctl').slice(-2)).toEqual([`systemctl stop ${unit}`, `systemctl disable ${unit}`]);
-    expect(readdirSync(join(sandbox.path, 'etc/systemd/system/multi-user.target.wants'))).not.toContain(unit);
+    expect(wanted(sandbox)).toEqual([]);
   });
 
   test('another failure leaves the unit disabled', () => {
@@ -334,10 +397,14 @@ supported('installation', () => {
     sandbox.startStatus(0);
     install(sandbox, build());
     const id = spaceId(sandbox);
+    // As the host does once the space is ready.
+    sandbox.run(['systemctl', 'enable', `macro-server@${id}.service`]);
     expect(sandbox.run(['dpkg', '--remove', 'macro-server']).status).toBe(0);
-    expect(sandbox.calls('systemctl').slice(-3)).toEqual([
-      'systemctl stop macro-server@*.service', `systemctl disable macro-server@${id}.service`, 'systemctl daemon-reload',
+    expect(sandbox.calls('systemctl').slice(-6)).toEqual([
+      `systemctl stop ${hostUnits}`, 'systemctl stop macro-server@*.service', 'systemctl disable macro-server-host.socket',
+      'systemctl disable macro-server-host.service', `systemctl disable macro-server@${id}.service`, 'systemctl daemon-reload',
     ]);
+    expect(wanted(sandbox)).toEqual([]);
     const purge = sandbox.run(['dpkg', '--purge', 'macro-server']);
     expect(purge.status).toBe(0);
     expect(purge.output).toContain('are kept');
@@ -368,7 +435,7 @@ supported('preparation', () => {
     expect(sandbox.read('etc/passwd').match(/^ms-/gm)).toHaveLength(1);
   });
 
-  test('setup recognises the imported owner without starting it or recreating a lost database', () => {
+  test('setup leaves the imported owner to the host and never recreates a lost database', () => {
     const { sandbox, id } = installed();
     const host = join(sandbox.path, 'var/lib/macro-server/host');
     renameSync(join(host, 'owner-space'), join(host, 'owner-imported'));
@@ -378,9 +445,8 @@ supported('preparation', () => {
     renameSync(policy, join(host, '../policy', '.closed-' + id));
     expect(setup(sandbox, 'prepare').status).toBe(0);
     expect(readdirSync(join(host, '../policy'))).toEqual(['.closed-' + id]);
-    const calls = sandbox.calls('systemctl');
     expect(setup(sandbox, 'start').status).toBe(69);
-    expect(sandbox.calls('systemctl')).toEqual(calls);
+    expect(sandbox.calls('systemctl start').every((call) => call === 'systemctl start macro-server-host.service')).toBe(true);
     rmSync(join(host, 'host.db'));
     expect(setup(sandbox, 'prepare').status).toBe(1);
     expect(readdirSync(join(host, '../spaces'))).toEqual([id]);
@@ -477,4 +543,30 @@ supported('preparation', () => {
     expect(setup(sandbox, 'prepare').status).toBe(0);
     expect(open()).toEqual(result);
   }, 120_000); // Packaging a debug build takes a while.
+
+  test.skipIf(!process.env.MACRO_SERVER_TEST_BINARY)('the real host takes over the prepared space, answers on the socket of systemd and stops cleanly', () => {
+    const sandbox = newSandbox();
+    install(sandbox, build({ binary: process.env.MACRO_SERVER_TEST_BINARY! }));
+    const id = spaceId(sandbox);
+    sandbox.startStatus(0);
+    copyFileSync(join(import.meta.dir, 'activate.py'), join(sandbox.path, 'input/activate.py'));
+    const library = Object.entries(sandbox.ownersLibrary()).map(([name, value]) => `${name}=${value}`);
+    const activate = () => sandbox.run(['python3', '-I', '/input/activate.py', ...library]);
+    for (let start = 0; start < 2; start++) {
+      const calls = sandbox.calls('systemctl').length;
+      // Root administers the machine, but has no space of its own.
+      expect(activate()).toEqual({ status: 0, output: 'READY=1 {"code":"FORBIDDEN","v":1} STOPPING=1 0\n' });
+      expect(sandbox.calls('systemctl').slice(calls)).toEqual([
+        `systemctl start macro-server@${id}.service`, `systemctl enable macro-server@${id}.service`,
+      ]);
+      expect(readdirSync(join(sandbox.path, 'var/lib/macro-server/host')).sort()).toEqual(['host.db', 'machine.key', 'owner-imported']);
+      expect(setup(sandbox, 'prepare').status).toBe(0);
+    }
+    // A space that does not start is reported, and the host still answers.
+    sandbox.startStatus(69);
+    const degraded = activate();
+    expect(degraded.status).toBe(0);
+    expect(degraded.output).toContain(`space ${id} needs attention: HOST_SYSTEM_FAILED`);
+    expect(degraded.output).toContain('{"code":"FORBIDDEN","v":1} STOPPING=1 0');
+  }, 120_000);
 });

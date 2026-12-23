@@ -1,6 +1,9 @@
 //! One local association request on an already accepted Linux socket.
 //! The listener belongs to the service manager. No path, UID or origin is
 //! selected by an incoming message.
+//!
+//! Reading and answering do not borrow the host, so that a slow client of
+//! [`Host::serve_requests`] only delays itself.
 use super::{is_opaque_id, Account, Host, HostError, Peer, RelayVerifier, System};
 use crate::connect::{
     producer::Clock,
@@ -56,6 +59,39 @@ fn parse(line: &[u8]) -> Result<Request, HostError> {
     }
 }
 
+/// Request read from a connection, with the identity that the kernel gives.
+pub(super) struct Received {
+    peer: Peer,
+    request: Result<Request, HostError>,
+}
+
+/// Read one line. The deadline covers the whole request.
+pub(super) async fn receive(stream: &mut UnixStream) -> io::Result<Received> {
+    let peer = Peer(stream.peer_cred()?.uid());
+    let mut line = Vec::new();
+    let mut reader = BufReader::new(stream.take(MAX_LINE));
+    timeout(IO_TIMEOUT, reader.read_until(b'\n', &mut line)).await??;
+    Ok(Received {
+        peer,
+        request: parse(&line),
+    })
+}
+
+/// Answer without the host. The client may already be gone.
+pub(super) async fn respond(stream: &mut UnixStream, response: &Value) -> io::Result<()> {
+    let mut bytes = serde_json::to_vec(response)?;
+    bytes.push(b'\n');
+    if bytes.len() > MAX_LINE as usize {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    timeout(IO_TIMEOUT, stream.write_all(&bytes)).await??;
+    Ok(())
+}
+
+pub(super) fn refusal(code: &str) -> Value {
+    json!({"v":1, "code":code})
+}
+
 impl<S: System, V: RelayVerifier> Host<S, V> {
     /// One request and one response per connection. Never cancel a mutation
     /// because the peer went away. Only socket IO has a deadline.
@@ -65,28 +101,25 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
         origin: &RelayOrigin,
         clock: &impl Clock,
     ) -> io::Result<()> {
-        let peer = Peer(stream.peer_cred()?.uid());
-        let mut line = Vec::new();
-        let mut reader = BufReader::new((&mut stream).take(MAX_LINE));
-        timeout(IO_TIMEOUT, reader.read_until(b'\n', &mut line)).await??;
-        let result = match parse(&line) {
+        let received = receive(&mut stream).await?;
+        let response = self.answer(received, origin, clock).await;
+        respond(&mut stream, &response).await
+    }
+
+    pub(super) async fn answer(
+        &mut self,
+        received: Received,
+        origin: &RelayOrigin,
+        clock: &impl Clock,
+    ) -> Value {
+        let result = match received.request {
             Ok(request) => {
-                self.association_request(peer, origin, request, clock.now())
+                self.association_request(received.peer, origin, request, clock.now())
                     .await
             }
             Err(error) => Err(error),
         };
-        let response = match result {
-            Ok(value) => value,
-            Err(error) => json!({"v":1, "code":error.code()}),
-        };
-        let mut bytes = serde_json::to_vec(&response)?;
-        bytes.push(b'\n');
-        if bytes.len() > MAX_LINE as usize {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        timeout(IO_TIMEOUT, stream.write_all(&bytes)).await??;
-        Ok(())
+        result.unwrap_or_else(|error| refusal(error.code()))
     }
 
     async fn association_request(

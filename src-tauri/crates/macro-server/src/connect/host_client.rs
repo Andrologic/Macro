@@ -61,7 +61,7 @@ async fn exchange(socket: &Path, uid: u32, mut request: Value) -> Check<Value> {
             match error["code"].as_str() {
                 Some("FORBIDDEN") => Code("forbidden"),
                 Some("SPACE_IDENTITY_MISMATCH") => Code("identity_mismatch"),
-                Some("HOST_SYSTEM_FAILED" | "HOST_STORAGE_FAILED") => OFFLINE,
+                Some("HOST_BUSY" | "HOST_SYSTEM_FAILED" | "HOST_STORAGE_FAILED") => OFFLINE,
                 _ => INVALID,
             }
         })?;
@@ -223,7 +223,12 @@ mod tests {
         let (mut rejected, _) = listener.accept().await.unwrap();
         assert_eq!(rejected.read(&mut [0]).await.unwrap(), 0);
 
-        for expected in [Ok(json!({"ok":true})), Err(INVALID), Err(Code("forbidden"))] {
+        for expected in [
+            Ok(json!({"ok":true})),
+            Err(INVALID),
+            Err(OFFLINE),
+            Err(Code("forbidden")),
+        ] {
             let serve = async {
                 let (stream, _) = listener.accept().await.unwrap();
                 let mut reader = BufReader::new(stream);
@@ -235,6 +240,7 @@ mod tests {
                 let response = match &expected {
                     Ok(value) => json!({"v":1,"operationId":message["operationId"],"result":value}),
                     Err(INVALID) => json!({"v":1,"operationId":"other-one","result":{}}),
+                    Err(OFFLINE) => json!({"v":1,"code":"HOST_BUSY"}),
                     _ => json!({"v":1,"code":"FORBIDDEN"}),
                 };
                 reader

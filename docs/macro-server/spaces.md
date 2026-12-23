@@ -6,8 +6,9 @@
 espace sont [réalisés par C3](#réalisation-c3). Le [module hôte](../../src-tauri/crates/macro-server/src/host/mod.rs) gère
 `host.db`, les invitations et les politiques. Il agit sur la machine par
 [`UbuntuSystem`](#opérations-sur-ubuntu), essayé avec des outils simulés.
-La commande `space` contrôle la politique avant d’ouvrir le stockage. La commande de l’hôte et le contrôle de l’admission au départ
-restent à raccorder. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
+La commande `space` contrôle la politique avant d’ouvrir le stockage. La commande
+[`host`](installation.md#service-de-lhôte) sert le socket local. Le contrôle de
+l’admission au départ reste à raccorder. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
 données synthétiques. Les messages échangés avec Connect relèvent de F3.
 
 [Identités](#identités) · [Processus](#processus-et-privilèges) ·
@@ -82,7 +83,7 @@ profil privé. Le processus se déclare non traçable (`PR_SET_DUMPABLE=0`).
 
 ### Commandes locales vers l’hôte
 
-Le point d’écoute prévu est `/run/macro-server/host.sock`. Le
+Le point d’écoute est `/run/macro-server/host.sock`, ouvert par systemd. Le
 [gestionnaire d’association](../../src-tauri/crates/macro-server/src/host/local.rs)
 traite une connexion Unix déjà acceptée. Il identifie l’appelant par
 `SO_PEERCRED`, puis retrouve l’espace par UID. Un message est une ligne JSON de
@@ -102,7 +103,10 @@ liaison `space.bind`. L’origine du relais vient de la configuration de l’hô
 Une connexion transporte une demande et une réponse. Le délai de trois secondes
 sur chaque lecture et écriture ne s’applique pas à la transaction de liaison.
 Une réussite renvoie `v`, `operationId` et `result`, un refus renvoie `v` et
-`code`. Le service d’écoute et les autres commandes restent à raccorder.
+`code`. Les autres commandes restent à raccorder. Le
+[service d’écoute](installation.md#service-de-lhôte) limite les connexions par UID
+et ajoute le refus `HOST_BUSY`. Un espace doit s’être déclaré prêt auprès de systemd
+avant sa première demande.
 
 Pour remplacer une instance révoquée, `space.bind` devra transmettre aussi une
 [preuve du relais](#remplacer-une-instance-révoquée).
@@ -191,10 +195,9 @@ intermédiaire et avec un environnement vidé. Chaque opération se répète apr
   pare-feu. Les adresses publiques de la machine ne sont pas interdites non plus.
 - Seul le résolveur `127.0.0.53` de `systemd-resolved` est admis. Avec un autre
   résolveur, un invité n’a pas de DNS.
-- Tant que le service de l’hôte n’est pas raccordé, les invités restent à
-  l’arrêt après redémarrage.
 - Une exception ajoutée par l’administrateur à une tranche parente n’est pas détectée.
-- L’unité de `macro-server host` devra pouvoir écrire dans `/etc`.
+- L’unité de `macro-server host` peut écrire dans tout `/etc`, car `useradd` y
+  remplace des fichiers et l’hôte y pose les limites des invités.
 
 ## Racine privée
 
@@ -778,7 +781,8 @@ ce document et créé des bases avec des données fictives. Il a été supprimé
 
 **Reste à vérifier**
 
-- `UbuntuSystem` n’a modifié aucun compte ni aucune unité réels. Ses tests simulent
+- Dans la [VM de recette](installation.md#recette-du-service-de-lhôte), `UbuntuSystem`
+  démarre et active l’unité du propriétaire. Il n’y a créé aucun invité. Ses tests simulent
   les outils et l’arrêt avant ou après chaque commande.
 - Aucun droit `root` n’était disponible. Les comptes Linux, `LoadCredentialEncrypted`,
   `ProtectSystem`, `IPAddressDeny` et l’isolation entre deux UID ne sont pas prouvés.

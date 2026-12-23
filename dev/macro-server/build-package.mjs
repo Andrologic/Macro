@@ -125,7 +125,9 @@ export function buildPackage({ binary, output, version, epoch }) {
     };
     install(binary, 'usr/lib/macro-server/macro-server', 0o755);
     install(join(sources, 'macro-server-setup'), 'usr/sbin/macro-server-setup', 0o755);
-    install(join(sources, 'macro-server@.service'), 'usr/lib/systemd/system/macro-server@.service');
+    for (const unit of ['macro-server@.service', 'macro-server-host.service', 'macro-server-host.socket']) {
+      install(join(sources, unit), `usr/lib/systemd/system/${unit}`);
+    }
     install(join(sources, 'apparmor'), 'etc/apparmor.d/macro-server');
     install(join(repository, 'LICENSE'), 'usr/share/doc/macro-server/copyright');
     for (const script of ['postinst', 'prerm', 'postrm']) install(join(sources, script), `DEBIAN/${script}`, 0o755);

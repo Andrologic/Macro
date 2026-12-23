@@ -19,7 +19,12 @@ access() { if as "$@" >/dev/null 2>&1; then echo allowed; else echo denied; fi; 
 serve() { as "$1" "$server" space --space-id "$2" --root "$state/spaces/$2"; }
 witness() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$state/spaces/$1/logs/witness.json" "$2" 2>/dev/null; }
 install_package() { sh install.sh --package "${1:-server.deb}" --signature server.sig --keyring "${2:-trusted.gpg}"; }
-fingerprint() { sha256sum "$state/keys/$1.cred" "$state/policy/$1.json" "$state/host/owner-space" | sha256sum | cut -c1-16; }
+fingerprint() { sha256sum "$state/keys/$1.cred" "$state/policy/$1.json" "$state/host/owner-imported" | sha256sum | cut -c1-16; }
+host_prop() { systemctl show --property="$1" --value macro-server-host.service; }
+units() { echo "$(systemctl is-active macro-server-host.socket macro-server-host.service | paste -sd' ') $(systemctl is-enabled macro-server-host.socket macro-server-host.service 2>/dev/null | paste -sd' ')"; }
+stop_host() { systemctl stop macro-server-host.socket macro-server-host.service; }
+# ask UID OPERATION [FIELD=VALUE...]: a local command, as this user.
+ask() { local uid=$1; shift; setpriv --reuid "$uid" --regid "$uid" --clear-groups -- python3 -I ask.py "$@" 2>&1 | tail -n 1; }
 # wait_for SECONDS COMMAND...
 wait_for() { local n=$1; shift; for _ in $(seq "$n"); do "$@" && return; sleep 1; done; return 1; }
 use_witness() {
@@ -45,9 +50,15 @@ install)
     is "altered package" 1 "$(code install_package altered.deb)"
     is "other key" 1 "$(code install_package server.deb other.gpg)"
     is "nothing installed" "absent absent" "$(dpkg -s macro-server >/dev/null 2>&1 && echo present || echo absent) $([ -e $state ] && echo present || echo absent)"
+    is "installation without a configuration" 1 "$(code install_package)"; sed 's/^/     | /' last.log | tail -n 1
+    is "host units" "inactive inactive disabled disabled" "$(units)"
+    install -d -m 755 /etc/macro-server
+    echo '{"v":1,"relayOrigin":"https://relay.example","retentionDays":30}' >/etc/macro-server/host.json
     is "installation" 69 "$(code install_package)"; sed 's/^/     | /' last.log | tail -n 5
     is "package" "install ok installed" "$(dpkg-query -W -f '${Status}' macro-server)"
-    read -r _ a <$state/host/owner-space
+    is "host units after the failure" "inactive inactive disabled disabled" "$(units)"
+    is "owner taken over by the host" "host.db machine.key owner-imported" "$(ls $state/host | paste -sd' ')"
+    read -r _ a <$state/host/owner-imported
     is "unit enabled" disabled "$(systemctl is-enabled "macro-server@$a.service")"
     is "unit status" 69 "$(prop "$a" ExecMainStatus)"
     is "automatic restarts" 0 "$(prop "$a" NRestarts)"
@@ -61,10 +72,10 @@ install)
 isolation)
     # Setup only creates the owner's space. Reuse its code for a second one.
     sed 's/fail "spaces exist, but .*/true/' /usr/sbin/macro-server-setup >setup-second
-    mv $state/host/owner-space owner-a
+    mv $state/host host-a
     is "second space" 0 "$(code sh setup-second prepare)"
     read -r _ b <$state/host/owner-space
-    mv $state/host/owner-space owner-b; cp -p owner-a $state/host/owner-space
+    mv $state/host host-b; mv host-a $state/host
     echo "$a $b" >spaces
     real_start "$b" 69
     is "UIDs" "70000 70001" "$(id -u "ms-$a") $(id -u "ms-$b")"
@@ -108,6 +119,7 @@ service)
     systemctl reset-failed 'macro-server@*'
     is "setup start" 0 "$(code macro-server-setup start)"
     is "unit" "active enabled" "$(systemctl is-active "macro-server@$a") $(systemctl is-enabled "macro-server@$a" 2>/dev/null)"
+    is "host units" "active active enabled enabled" "$(units)"
     systemctl start "macro-server@$b"
     is "second unit" active "$(systemctl is-active "macro-server@$b")"
     for id in "$a" "$b"; do
@@ -128,6 +140,40 @@ service)
     is "real server while the witness runs" 73 "$(code serve "$a" "$a")"
     is "installation over a running space" 1 "$(code install_package)"; sed 's/^/     | /' last.log | tail -n 1
 
+    echo "-- local commands to the host"
+    owner=$(id -u "ms-$a") other=$(id -u "ms-$b")
+    is "socket" "root:root 666 root:root 755" "$(stat -c '%U:%G %a' /run/macro-server/host.sock /run/macro-server | paste -sd' ')"
+    is "owner's space" "$a associating" "$(ask "$owner" space.self)"
+    # The host does not know the second space, created by hand.
+    for uid in "$other" 1000 0; do is "UID $uid" FORBIDDEN "$(ask "$uid" space.self)"; done
+    is "UID in the request" INVALID_REQUEST "$(ask "$owner" space.self uid=0)"
+    for _ in 1 2; do is "binding" "$a instance-q4" "$(ask "$owner" space.bind accountId=account-q4 instanceId=instance-q4)"; done
+    is "admission" open "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["admission"])' $state/policy/$a.json)"
+    is "another instance" SPACE_IDENTITY_MISMATCH "$(ask "$owner" space.bind accountId=account-q4 instanceId=instance-other)"
+    silent=(); for _ in 1 2 3; do setpriv --reuid "$owner" --regid "$owner" --clear-groups -- python3 -I ask.py silent & silent+=($!); done
+    sleep 0.5; started=$(date +%s%N)
+    is "answer beside silent clients" "$a active instance-q4" "$(ask "$owner" space.self)"
+    is "answered at once" yes "$([ $((($(date +%s%N) - started) / 1000000)) -lt 1500 ] && echo yes || echo no)"
+    wait "${silent[@]}"
+    is "setup beside the host" 1 "$(code macro-server-setup prepare)"
+    host=$(host_prop MainPID); kill -KILL "$host"
+    is "request during the restart of the host" "$a active instance-q4" "$(ask "$owner" space.self)"
+    is "host restarted" yes "$([ "$(host_prop MainPID)" != "$host" ] && echo yes || echo no)"
+    is "space kept through the restart" "active 0" "$(systemctl is-active "macro-server@$a") $(prop "$a" NRestarts)"
+    host=$(host_prop MainPID)
+    flags=$(for fd in /proc/$host/fd/*; do [ "$(readlink "$fd")" = "$(readlink /proc/$host/fd/3)" ] && awk '/^flags/ { print $2 }' "/proc/$host/fdinfo/${fd##*/}"; done)
+    is "listener closed in the tools" yes "$([ $((8#${flags:-0} & 8#2000000)) -ne 0 ] && echo yes || echo no)"
+    is "network of the host" "" "$(nsenter --net="/proc/$host/ns/net" ip -oneline link show up | grep -v ' lo:')"
+
+    echo "-- tools for guests, inside the limits of the host unit"
+    sed -e 's/^Type=.*/Type=oneshot/' -e 's/^Restart=.*//' -e '/^Requires=/d' -e '/^After=/d' -e '/^WantedBy=/d' -e '/^\[Install\]/d' \
+        -e 's#^ExecStart=.*#ExecStart=/bin/bash /opt/q4/guest.sh tools#' /usr/lib/systemd/system/macro-server-host.service \
+        >/run/systemd/system/macro-q4-tools.service
+    systemctl daemon-reload
+    is "accounts, keys and units" 0 "$(code systemctl start macro-q4-tools.service)"
+    [ "$(systemctl show --property=ExecMainStatus --value macro-q4-tools.service)" = 0 ] || journalctl -u macro-q4-tools.service -o cat | tail -n 20
+    is "nothing left" "" "$(getent passwd ms-q4tools; ls -d /etc/systemd/system/macro-q4.service.d 2>/dev/null)"
+
     echo "-- crash, then repeated failure"
     pid=$(prop "$a" MainPID); kill -KILL "$pid"
     restarted() { [ "$(systemctl is-active "macro-server@$a")" = active ] && [ "$(prop "$a" MainPID)" != "$pid" ]; }
@@ -143,8 +189,12 @@ service)
 reboot)
     is "enabled unit started with the machine" "active enabled" "$(systemctl is-active "macro-server@$a") $(systemctl is-enabled "macro-server@$a")"
     is "unit that was not enabled" inactive "$(systemctl is-active "macro-server@$b")"
+    is "host units" "active active enabled enabled" "$(units)"
+    is "association after the restart" "$a active instance-q4" "$(ask "$(id -u "ms-$a")" space.self)"
     is "key delivered after the restart" 32 "$(witness "$a" key)"
     is "Bubblewrap after the restart" 0 "$(witness "$a" bwrap)"
+    stop_host
+    is "space without the host" active "$(systemctl is-active "macro-server@$a")"
     systemctl stop "macro-server@$a"; use_server
     is "same identifier, key and policy" "$(cat fingerprint)" "$(fingerprint "$a")"
     is "prepare" 0 "$(code macro-server-setup prepare)"
@@ -155,17 +205,40 @@ reboot)
     ;;
 power-cut)
     is "real server at startup" "69 0" "$(prop "$a" ExecMainStatus) $(prop "$a" NRestarts)"
-    is "storage opened during this boot" 1 "$(journalctl -b -u "macro-server@$a.service" -o cat | grep -c "storage of space $a is valid")"
+    # Once by itself, and perhaps once more by the host.
+    is "storage opened during this boot" yes "$([ "$(journalctl -b -u "macro-server@$a.service" -o cat | grep -c "storage of space $a is valid")" -ge 1 ] && echo yes || echo no)"
+    is "host units" "active active enabled enabled" "$(units)"
+    is "space reported by the host" 1 "$(journalctl -b -u macro-server-host.service -o cat | grep -c "space $a needs attention: HOST_SYSTEM_FAILED")"
+    is "host without a working space" "$a active instance-q4" "$(ask "$(id -u "ms-$a")" space.self)"
     is "same identifier, key and policy" "$(cat fingerprint)" "$(fingerprint "$a")"
     real_start "$b" 69
     ;;
 removal)
     is "remove" 0 "$(code apt-get remove --yes macro-server)"
     is "unit link removed" absent "$([ -L "/etc/systemd/system/multi-user.target.wants/macro-server@$a.service" ] && echo present || echo absent)"
+    is "host links and socket removed" "" "$(ls /etc/systemd/system/*.wants/macro-server-host.* /run/macro-server/host.sock 2>/dev/null)"
     is "purge" 0 "$(code apt-get purge --yes macro-server)"; grep kept last.log | sed 's/^/     | /'
     is "data and accounts kept" "$(cat fingerprint) 70000 70001" "$(fingerprint "$a") $(id -u "ms-$a") $(id -u "ms-$b")"
     is "installation after a purge" 69 "$(code install_package)"
     is "same identifier, key and policy" "$(cat fingerprint)" "$(fingerprint "$a")"
+    ;;
+tools)
+    # What UbuntuSystem runs for a guest. Executed by the unit made in `service`.
+    set -e
+    groupadd --gid 79999 ms-q4tools
+    useradd --system --uid 79999 --gid 79999 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin ms-q4tools
+    directory=$(mktemp -d $state/keys/q4.XXXXXX)
+    head -c 32 /dev/urandom | systemd-creds encrypt --name=space-kek - "$directory/key"
+    [ "$(systemd-creds decrypt --name=space-kek "$directory/key" - | wc -c)" = 32 ]
+    touch "$directory/root"; chown -h 79999:79999 "$directory/root"
+    unlink "$directory/key"; unlink "$directory/root"; rmdir "$directory"
+    mkdir /etc/systemd/system/macro-q4.service.d; rmdir /etc/systemd/system/macro-q4.service.d
+    systemctl daemon-reload
+    systemd-run --quiet --collect --wait --pipe --property=RuntimeMaxSec=10 --property=IPAddressDeny=127.0.0.0/8 \
+        --property=IPAddressAllow=127.0.0.53/32 /usr/bin/bash -c 'printf x >/dev/udp/127.0.0.53/9 || exit 2; printf x >/dev/udp/127.0.0.1/9 && exit 3; exit 0'
+    userdel ms-q4tools
+    [ ! -e /sys/fs/cgroup/cgroup.controllers ] && exit 1
+    exit 0
     ;;
 *) exit 64 ;;
 esac

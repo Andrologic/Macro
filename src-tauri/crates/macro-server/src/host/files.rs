@@ -13,6 +13,8 @@ use std::{
 };
 
 const OWNER_RECORD: &str = "owner-space";
+const OWNER_RECEIPT: &str = "owner-imported";
+const DATABASE: &str = "host.db";
 const MACHINE_KEY: &str = "machine.key";
 /// Same directories as `macro-server-setup`.
 const ROOT_DIRECTORIES: [&str; 7] = [
@@ -113,12 +115,23 @@ impl Files {
         self.base.join("policy").join(name)
     }
 
+    /// Require a trace of the owner's space. Without one, a new `host.db` would
+    /// make `macro-server-setup` refuse to finish an interrupted installation.
+    pub(super) fn require_installation(&self) -> Result<(), HostError> {
+        for name in [OWNER_RECORD, OWNER_RECEIPT, DATABASE] {
+            if exists(&self.host(name))? {
+                return Ok(());
+            }
+        }
+        Err(HostError::OwnerNotPrepared)
+    }
+
     /// Path of `host.db`, created empty if it is missing.
     pub(super) fn database(&self) -> Result<PathBuf, HostError> {
-        let path = self.host("host.db");
+        let path = self.host(DATABASE);
         match path.symlink_metadata() {
             Err(error) if error.kind() == ErrorKind::NotFound => {
-                if self.read_private("owner-imported", 64)?.is_some() {
+                if self.read_private(OWNER_RECEIPT, 64)?.is_some() {
                     return Err(HostError::InvalidState);
                 }
                 create_file(&path)?;
@@ -171,7 +184,7 @@ impl Files {
 
     pub(super) fn mark_imported(&self) -> Result<(), HostError> {
         // Keep a receipt for setup, never a source for reconstructing host.db.
-        let receipt = self.host("owner-imported");
+        let receipt = self.host(OWNER_RECEIPT);
         fs::rename(self.host(OWNER_RECORD), &receipt)?;
         sync_parent(&receipt)?;
         Ok(())

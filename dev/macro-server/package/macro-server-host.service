@@ -1,0 +1,45 @@
+# The only privileged process of Macro Server. See docs/macro-server/spaces.md.
+#
+# It starts the units of the spaces while it starts itself. Never order those units
+# after this one: each would wait for the other.
+[Unit]
+Description=Macro Server host
+Documentation=https://github.com/Andrologic/Macro/tree/main/docs/macro-server
+Requires=macro-server-host.socket
+After=macro-server-host.socket
+AssertPathExists=/etc/macro-server/host.json
+AssertPathExists=/var/lib/macro-server/host
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=notify
+UMask=0077
+ExecStart=/usr/lib/macro-server/macro-server host --state /var/lib/macro-server --config /etc/macro-server/host.json
+# Ready once every space was started or reported. Each start has its own limit.
+TimeoutStartSec=infinity
+# Long enough to start or stop one space.
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=5
+# 64 usage, 78 configuration or state: a restart cannot help. 73 is not listed, as
+# an installation only holds the state directory for a moment.
+RestartPreventExitStatus=64 78
+
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+# The accounts of the spaces and the network limits of the guests are in /etc.
+ReadWritePaths=/etc /var/lib/macro-server
+ProtectHome=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectClock=yes
+LimitCORE=0
+# Do not add PrivateDevices: systemd-creds may need the TPM to seal a key.
+
+[Install]
+WantedBy=multi-user.target

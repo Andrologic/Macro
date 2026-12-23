@@ -28,7 +28,7 @@ for name in trusted other; do
 done
 cp -- "$package" "$work/input/server.deb"
 gpg --batch --quiet --local-user '=trusted' --output "$work/input/server.sig" --detach-sign "$work/input/server.deb"
-cp -- "$sources/../install.sh" "$sources/guest.sh" "$sources/witness.py" "$work/input/"
+cp -- "$sources/../install.sh" "$sources/guest.sh" "$sources/witness.py" "$sources/ask.py" "$work/input/"
 
 ssh-keygen -q -t ed25519 -N '' -f "$work/ssh"
 mkdir "$work/seed"
@@ -91,7 +91,7 @@ phase() { echo "== $1 (${SECONDS} s)"; guest sudo bash /opt/q4/guest.sh "$1" || 
 boot 1
 wait_boot none
 scp -q "${options[@]}" -P "$port" "$work"/input/* ubuntu@127.0.0.1:/tmp/
-guest 'sudo mkdir /opt/q4 && cd /tmp && sudo install -m 755 -t /opt/q4 install.sh guest.sh witness.py server.deb server.sig trusted.gpg other.gpg'
+guest 'sudo mkdir /opt/q4 && cd /tmp && sudo install -m 755 -t /opt/q4 install.sh guest.sh witness.py ask.py server.deb server.sig trusted.gpg other.gpg'
 phase install
 phase isolation
 phase service

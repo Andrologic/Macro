@@ -72,6 +72,15 @@ impl FakeSystem {
     }
 }
 
+impl FakeSystem {
+    /// Declare an account whose UID the host would not have chosen.
+    #[allow(dead_code, reason = "used by the tests of the service")]
+    pub fn adopt(&self, space: &ServerSpaceId, uid: u32) {
+        let mut world = self.0.borrow_mut();
+        world.accounts.insert(space.as_str().to_owned(), uid);
+    }
+}
+
 /// Space named in a path of the state directory.
 fn space_in(path: &Path) -> String {
     path.components()

@@ -6,8 +6,9 @@
 //! stop, [`Host::resume`] finishes what was recorded. A space is always handled
 //! alone: a failure in one never stops or changes another.
 //!
-//! **No command starts this service yet.** It opens no socket. The caller gives
-//! the UID that the kernel reported for its peer, and the current time.
+//! `macro-server host` runs it, see [`Host::serve_requests`]. It opens no socket
+//! itself: systemd gives it the listener. The UID of a caller is the one that the
+//! kernel reports for its peer.
 mod association;
 mod database;
 mod error;
@@ -15,6 +16,7 @@ mod files;
 mod invitations;
 mod lifecycle;
 mod local;
+mod service;
 mod system;
 mod ubuntu;
 
@@ -140,6 +142,7 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
             return Err(HostError::InvalidRequest);
         }
         let files = Files::open(directory)?;
+        files.require_installation()?;
         let (db, machine_id) = database::open(&files).await?;
         let mut host = Self {
             db,

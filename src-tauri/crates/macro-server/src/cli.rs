@@ -22,7 +22,8 @@ const INVALID_SPACE: u8 = 78;
 
 const HELP: &str = "usage: macro-server space --space-id <id> --root <path>
        macro-server backup --space-id <id> --root <path> --to <directory>
-       macro-server restore --space-id <id> --root <path> --from <directory>";
+       macro-server restore --space-id <id> --root <path> --from <directory>
+       macro-server host --state <directory> --config <file>";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Action {
