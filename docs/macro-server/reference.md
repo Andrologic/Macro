@@ -87,6 +87,10 @@ normales et de compilation du serveur.
 cargo tree --locked --offline --manifest-path src-tauri/Cargo.toml -p macro-server -e normal,build,features
 ```
 
+Les deux scénarios ARM64 passent aussi sur la branche locale qui utilise
+Argentic `30bdfa2`. La comparaison porte toujours sur le même rapport
+synthétique. Elle ne sollicite aucun fournisseur externe.
+
 ## Résultat serveur sur Ubuntu 24.04.5 LTS x86-64
 
 Sur la révision `91dea074`, avec Rust 1.95.0 dans un conteneur Ubuntu, le

@@ -276,7 +276,7 @@ async fn register_offer_against_bun_relay() {
     let (machine, _) = SigningKey::generate().unwrap();
     let now = Wall.now();
     use crate::connect::{
-        association_store::tests::{new_space, restart_owner},
+        association_store::tests::{installed_space, restart_owner},
         canonical::{decode_base64, encode_base64, sealed_associated_data, text},
         keys,
         message::Message,
@@ -287,7 +287,7 @@ async fn register_offer_against_bun_relay() {
     };
     let device = hpke::Suite::generate().unwrap();
     let server = hpke::Suite::generate().unwrap();
-    let (_spaces, _, store) = new_space().await;
+    let (_spaces, store) = installed_space().await;
     let space = keys::initialize(&store, &server.export().unwrap())
         .await
         .unwrap();
@@ -372,6 +372,13 @@ async fn register_offer_against_bun_relay() {
         deployment::{AgentCapability, HostInspector, HostModel, Publications},
     };
     let store = Arc::new(store);
+    let policy = crate::policy::PolicyGate::for_local_owner(&store, &origin, &binding.account_id);
+    {
+        let mut tx = store.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let admission = policy.admit(&mut tx).await.unwrap();
+        tx.commit().await.unwrap();
+        admission.confirm().unwrap();
+    }
     let inspector = HostInspector::new(vec![HostModel {
         name: "demo/model".into(),
         provider_id: "provider-demo".into(),

@@ -46,6 +46,30 @@ fn gate(store: &SpaceStore) -> PolicyGate {
     PolicyGate::with_owner(store.space(), effective_uid(), gid).unwrap()
 }
 
+impl PolicyGate {
+    /// A synthetic host for the local HTTPS session, with a real policy file.
+    pub(crate) fn for_local_owner(
+        store: &SpaceStore,
+        origin: &RelayOrigin,
+        account_id: &str,
+    ) -> Self {
+        let gate = gate(store);
+        let id = store.space().context().space_id();
+        let file = gate
+            .state
+            .join("policy")
+            .join(format!("{}.json", id.as_str()));
+        let policy = serde_json::json!({
+            "v": 1, "spaceId": id.as_str(), "revision": 2, "kind": "owner",
+            "account": { "relayOrigin": origin.as_str(), "accountId": account_id },
+            "admission": "open", "reason": null
+        });
+        fs::write(&file, policy.to_string()).unwrap();
+        set_mode(&file, 0o640);
+        gate
+    }
+}
+
 /// What the association will record in the space.
 async fn associate(store: &SpaceStore, origin: &str, account_id: &str, hold: &str) {
     sqlx::query(

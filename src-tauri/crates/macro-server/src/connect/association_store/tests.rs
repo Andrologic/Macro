@@ -65,6 +65,22 @@ pub(crate) async fn new_space() -> (Spaces, PathBuf, SpaceStore) {
     (spaces, root, store)
 }
 
+/// Layout of an installation, with the account running this test as the host.
+pub(crate) async fn installed_space() -> (Spaces, SpaceStore) {
+    use crate::support::set_mode;
+    let state = Spaces::new();
+    let spaces = state.path().join("spaces");
+    let policy = state.path().join("policy");
+    std::fs::create_dir(&spaces).unwrap();
+    std::fs::create_dir(&policy).unwrap();
+    set_mode(state.path(), 0o711);
+    set_mode(&policy, 0o711);
+    let root = spaces.join(A);
+    std::fs::rename(state.create(A), &root).unwrap();
+    let store = SpaceStore::open(lock(A, &root), key(&root)).await.unwrap();
+    (state, store)
+}
+
 /// Persist a real receipt from the local TLS relay under a synthetic host policy.
 pub(crate) async fn restart_owner(
     store: SpaceStore,

@@ -392,7 +392,10 @@ service Desktop et le relais. Les demandes de Desktop passent par un tube
 jusqu’au chiffrement, puis seules les enveloppes arrivent à `TestRelay.submit`.
 Cela vérifie le contrat des messages et leur transport, sans démontrer
 l’isolation entre deux machines ni l’intégration des clés dans Desktop.
-La politique d’association de l’hôte reste simulée.
+La politique d’association de l’hôte reste simulée. Après la réouverture,
+le banc écrit un fichier de politique pour le compte associé. Il contrôle
+l’admission dans une transaction SQLite puis la confirme. Seul le propriétaire
+attendu des fichiers est adapté à l’utilisateur du test.
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib register_offer_against_bun_relay -- --ignored
