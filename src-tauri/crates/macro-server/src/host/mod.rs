@@ -8,6 +8,7 @@
 //!
 //! **No command starts this service yet.** It opens no socket. The caller gives
 //! the UID that the kernel reported for its peer, and the current time.
+mod association;
 mod database;
 mod error;
 mod files;

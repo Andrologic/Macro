@@ -891,3 +891,78 @@ async fn a_replacement_stopped_anywhere_is_undone_or_completed() {
     }
     assert!(undone > 5 && completed > 5, "{undone} {completed}");
 }
+
+#[tokio::test]
+async fn the_machine_signs_only_the_initial_offer_of_its_owner() {
+    use macro_server::connect::{
+        canonical::{encode_key, timestamp},
+        session::{verify, Challenge, OfferSubject, RelayOrigin, Statement},
+    };
+    let machine = Machine::new();
+    let mut host = machine.resumed(0).await;
+    let owner = Peer(OWNER_UID);
+    let origin = RelayOrigin::parse("https://relay.example").unwrap();
+    let challenge = Challenge {
+        contract: "macro-server-1".into(),
+        nonce: encode_key(&[7; 32]),
+        challenge_id: "challenge-local".into(),
+        issued_at: timestamp(0).unwrap(),
+        expires_at: timestamp(60_000).unwrap(),
+    };
+    let subject = OfferSubject {
+        association_id: "association-local".into(),
+        offer_sha256: "ab".repeat(32),
+        machine_id: host.machine_id().into(),
+        space_id: OWNER.into(),
+    };
+    let public = host.machine_public_key().await.unwrap();
+    let signature = host
+        .sign_offer(owner, &origin, &subject, &challenge, 1)
+        .await
+        .unwrap();
+    let statement = Statement::MachineOffer(subject.clone());
+    verify(
+        &public,
+        &statement.bytes(&origin, &challenge).unwrap(),
+        &signature,
+    )
+    .unwrap();
+    for peer in [Peer(0), Peer(OWNER_UID + 1)] {
+        assert!(matches!(
+            host.sign_offer(peer, &origin, &subject, &challenge, 1)
+                .await,
+            Err(HostError::Forbidden)
+        ));
+    }
+    for invalid in [
+        OfferSubject {
+            space_id: support::B.into(),
+            ..subject.clone()
+        },
+        OfferSubject {
+            machine_id: "another-machine".into(),
+            ..subject.clone()
+        },
+        OfferSubject {
+            offer_sha256: "x".repeat(64),
+            ..subject.clone()
+        },
+    ] {
+        assert!(host
+            .sign_offer(owner, &origin, &invalid, &challenge, 1)
+            .await
+            .is_err());
+    }
+    assert!(host
+        .sign_offer(owner, &origin, &subject, &challenge, 60_000)
+        .await
+        .is_err());
+    host.bind_space(owner, &account(OLIVE), "instance-olive", 1)
+        .await
+        .unwrap();
+    assert!(matches!(
+        host.sign_offer(owner, &origin, &subject, &challenge, 2)
+            .await,
+        Err(HostError::Forbidden)
+    ));
+}

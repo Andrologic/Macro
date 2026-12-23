@@ -124,9 +124,11 @@ et `subject`.
 | `space-offer-proof` | Signature de l’espace | Les mêmes champs |
 | `service-session-proof` | Signature de l’instance | `account_id`, `instance_id`, `space_id`, `producer_generation` |
 
-Pour `machine.sign`, l’hôte (C2) reçoit le défi et le sujet typés, jamais des
-octets à signer. Il compare le `machine_id` et l’espace appelant à son état avant
-de signer. I2 ajoutera un domaine pour l’autorisation d’inviter.
+Pour la première association, [`Host::sign_offer`](../../src-tauri/crates/macro-server/src/host/association.rs)
+reçoit le défi et le sujet typés. L’hôte contrôle l’identité de la machine,
+celle de l’espace propriétaire et son état `associating`. Il vérifie la clé
+locale contre la clé publique enregistrée et signe pour l’origine configurée.
+La clé privée reste dans le processus hôte. I2 ajoutera un domaine pour l’autorisation d’inviter.
 
 La fonction `register_offer` négocie le contrat, demande un défi et vérifie la
 signature fournie par l’hôte avant de joindre celle de l’espace. Elle utilise
@@ -272,7 +274,7 @@ tout changement d’instance.
   `space.bind` à `Host::replace_instance` pour les demandes de remplacement.
 - **F1.** Choisir une bibliothèque HPKE auditée. Aucune n’est verrouillée. `ring`
   fournit les primitives, mais pas HPKE, et ne conserve pas de clé X25519.
-- **C2.** Faire signer le défi typé par le service de l’hôte.
+- **C2.** Raccorder le transport local de `machine.sign` à `Host::sign_offer`.
 
 ## À décider avec le relais
 
