@@ -514,3 +514,214 @@ fn an_ambiguous_or_misleading_catalogue_is_refused() {
     .is_ok());
     assert_eq!(VALIDATION, Code("validation_failed"));
 }
+
+fn chain(count: usize) -> Value {
+    let mut doc = project();
+    doc["agents"] = json!({});
+    doc["flow"]["entry"] = json!("s0");
+    doc["flow"]["steps"] = json!({});
+    for i in 0..count {
+        let id = format!("reader{i}");
+        doc["agents"][&id] = json!({
+            "harness": "argentic", "permissions": "read-only", "model": {"name": "demo/model"}
+        });
+        let mut step = json!({"type": "agent", "agent": id});
+        if i + 1 < count {
+            step["next"] = json!(format!("s{}", i + 1));
+        }
+        doc["flow"]["steps"][format!("s{i}")] = step;
+    }
+    doc
+}
+
+#[tokio::test]
+async fn v2_capacity_counts_components_even_when_they_share_a_model() {
+    let Inspection::Ready(needs) = inspect_with(&host(), &chain(128), &settings(), Usage::Personal)
+        .await
+        .unwrap()
+    else {
+        panic!("128 models and 256 permissions fit the plan");
+    };
+    assert_eq!(needs.models.len(), 128);
+    assert_eq!(needs.permissions.len(), 256);
+    for i in 0..128 {
+        let component = format!("agents/reader{i}");
+        assert_eq!(
+            needs
+                .models
+                .iter()
+                .filter(|m| m.component == component)
+                .count(),
+            1
+        );
+        for capability in [AgentCapability::Models, AgentCapability::PrivateFiles] {
+            assert_eq!(
+                needs
+                    .permissions
+                    .iter()
+                    .filter(|p| p.component == component && p.capability == capability)
+                    .count(),
+                1
+            );
+        }
+    }
+    assert_eq!(
+        blockers(&host(), &chain(129)).await,
+        [blocker(
+            "limit_reached",
+            Some(AgentCapability::Models),
+            None
+        )]
+    );
+}
+
+#[tokio::test]
+async fn forwarded_parameters_resolve_each_binding_once_and_check_its_own_effort() {
+    let mut doc = project();
+    doc["agents"]["writer"] = json!({
+        "harness":"argentic", "permissions":"read-only", "model":{"name":"demo/writer","effort":"high"}
+    });
+    doc["compositions"] = json!({
+        "outer": {
+            "parameters":["author"], "entry":"delegate", "outputs":["done"],
+            "steps":{"delegate":{
+                "type":"compose", "composition":"inner", "agents":{"worker":{"parameter":"author"}},
+                "next":{"done":{"output":"done"}}
+            }}
+        },
+        "inner": {
+            "parameters":["worker"], "entry":"run", "outputs":["done"],
+            "steps":{"run":{"type":"agent","agent":{"parameter":"worker"},"next":{"output":"done"}}}
+        }
+    });
+    doc["flow"]["steps"]["summarize"]["next"] = json!("first");
+    doc["flow"]["steps"]["first"] = json!({
+        "type":"compose","composition":"outer","agents":{"author":"analyst"},"next":{"done":"second"}
+    });
+    doc["flow"]["steps"]["second"] = json!({
+        "type":"compose","composition":"outer","agents":{"author":"writer"},"next":{"done":[]}
+    });
+    let writer = HostModel {
+        name: "demo/writer".into(),
+        provider_id: "provider-writer".into(),
+        model_id: "writer-v1".into(),
+        destination: "https://writer.example.test".into(),
+        efforts: vec!["high".into()],
+        local_network: false,
+    };
+    let inspector = HostInspector::new(vec![writer.clone(), model()]).unwrap();
+    let mut options = settings();
+    options["hiddenAgentIds"] = json!(["writer"]);
+    options["agentNames"] = json!({"writer":"Editor"});
+    let Inspection::Ready(needs) = inspect_with(&inspector, &doc, &options, Usage::Personal)
+        .await
+        .unwrap()
+    else {
+        panic!("both bindings should resolve");
+    };
+    assert_eq!(needs.models.len(), 2);
+    assert_eq!(needs.permissions.len(), 4);
+    let used = needs
+        .models
+        .iter()
+        .find(|m| m.component == "agents/writer")
+        .unwrap();
+    assert_eq!(used.provider_id, writer.provider_id);
+    assert_eq!(used.model_id, writer.model_id);
+    assert_eq!(used.destination, writer.destination);
+    assert!(needs
+        .permissions
+        .iter()
+        .any(|p| p.component == used.component
+            && p.capability == AgentCapability::Models
+            && p.destination.as_ref() == Some(&writer.destination)));
+
+    doc["agents"]["writer"]["model"]["effort"] = json!("low");
+    let Inspection::Blocked(found) = inspect_with(&inspector, &doc, &options, Usage::Personal)
+        .await
+        .unwrap()
+    else {
+        panic!("the hidden writer cannot use the analyst's effort");
+    };
+    assert_eq!(
+        found,
+        [blocker(
+            "model_unavailable",
+            Some(AgentCapability::Models),
+            Some("agents/writer")
+        )]
+    );
+}
+
+#[tokio::test]
+async fn a_model_without_efforts_accepts_only_an_omitted_effort() {
+    let inspector = HostInspector::new(vec![HostModel {
+        efforts: vec![],
+        ..model()
+    }])
+    .unwrap();
+    let mut doc = project();
+    assert_eq!(
+        blockers(&inspector, &doc).await,
+        [blocker(
+            "model_unavailable",
+            Some(AgentCapability::Models),
+            Some("agents/analyst")
+        )]
+    );
+    doc["agents"]["analyst"]["model"] = json!({"name":"demo/model"});
+    assert!(matches!(
+        inspect_with(&inspector, &doc, &settings(), Usage::Personal)
+            .await
+            .unwrap(),
+        Inspection::Ready(_)
+    ));
+}
+
+#[tokio::test]
+async fn entry_without_typed_input_requires_a_message_unless_settings_allow_automatic_start() {
+    let mut doc = project();
+    doc["flow"].as_object_mut().unwrap().remove("input");
+    let mut options = settings();
+    assert_eq!(
+        inspect_with(&host(), &doc, &options, Usage::Personal)
+            .await
+            .unwrap_err(),
+        VALIDATION
+    );
+    options["startMessageRequired"] = json!(false);
+    assert!(matches!(
+        inspect_with(&host(), &doc, &options, Usage::Personal)
+            .await
+            .unwrap(),
+        Inspection::Ready(_)
+    ));
+    options["launchFields"] = json!({
+        "version":"macro-launch-fields/1",
+        "fields":[{"key":"orders","label":"Orders","type":"number","required":true}]
+    });
+    assert_eq!(
+        inspect_with(&host(), &doc, &options, Usage::Personal)
+            .await
+            .unwrap_err(),
+        VALIDATION
+    );
+}
+
+#[tokio::test]
+async fn only_reachable_references_to_external_resources_block_a_plan() {
+    let mut doc = project();
+    doc["content"] = json!({"brief":{"uri":"https://content.example.test/brief.md"}});
+    doc["agents"]["analyst"]["resources"] = json!({"brief":{"uri":"guide.md"}});
+    assert!(matches!(
+        inspect_with(&host(), &doc, &settings(), Usage::Personal)
+            .await
+            .unwrap(),
+        Inspection::Ready(_)
+    ));
+    doc["agents"]["analyst"]["resources"]["brief"] = json!({"ref":"brief"});
+    assert_eq!(
+        blockers(&host(), &doc).await,
+        [blocker("source_dependency", None, None)]
+    );
+}
