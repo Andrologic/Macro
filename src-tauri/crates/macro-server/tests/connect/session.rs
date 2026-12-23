@@ -127,8 +127,12 @@ fn only_the_instance_of_the_offer_completes_the_association() {
     );
     pending.confirm(&request, now()).unwrap();
     let associated = pending.complete(&good, now() + 3_600_000).unwrap();
-    assert_eq!(associated.binding.instance_id, "instance-alice-01");
-    assert_eq!(associated.rights.generation, 1);
+    assert_eq!(associated.binding().instance_id, "instance-alice-01");
+    assert_eq!(associated.rights().generation, 1);
+    assert_eq!(
+        json!(associated.receipt()),
+        good.value()["result"]["receipt"]
+    );
     let substituted = answer(&|result| {
         result["binding"]["instance_encryption_public_key"] = encode_key(&[8; 32]).into();
     });

@@ -8,6 +8,7 @@ use super::{
     identity::{check_offer, validate_association, Binding},
     message::Message,
     operation::Operation,
+    receipt::Receipt,
     rights::Rights,
     session::{OfferSubject, Secret},
     Check, Code,
@@ -19,11 +20,31 @@ use serde_json::Value;
 pub const ATTEMPTS: u8 = 10;
 
 /// First state of an associated space, to store in a single commit.
+///
+/// Only [`PendingOffer::complete`] creates it, so the proof of the link and the
+/// instance were both checked against the offer of this space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Associated {
-    pub binding: Binding,
-    pub rights: Rights,
-    pub device_key: String,
+    pub(super) binding: Binding,
+    pub(super) rights: Rights,
+    pub(super) device_key: String,
+    pub(super) receipt: Receipt,
+}
+
+impl Associated {
+    pub fn binding(&self) -> &Binding {
+        &self.binding
+    }
+
+    /// Rights of the first device.
+    pub fn rights(&self) -> &Rights {
+        &self.rights
+    }
+
+    /// Receipt of `association.confirm`, as Connect recorded it.
+    pub fn receipt(&self) -> &Receipt {
+        &self.receipt
+    }
 }
 
 pub struct PendingOffer {
@@ -121,7 +142,8 @@ impl PendingOffer {
         let request = self.confirmed.as_ref().ok_or(Code("validation_failed"))?;
         request.validate_exchange(response)?;
         ensure(response.is_response(), "validation_failed")?;
-        let result = &response.result()["receipt"]["result"];
+        let receipt = &response.result()["receipt"];
+        let result = &receipt["result"];
         ensure(!result.is_null(), "unavailable")?;
         let binding: Binding = typed(&result["binding"])?;
         validate_association(&self.offer, request, &binding, now, Some(response))?;
@@ -129,6 +151,7 @@ impl PendingOffer {
             binding,
             rights: typed(&result["rights"])?,
             device_key: text(&request.body()["device_encryption_public_key"]).to_owned(),
+            receipt: typed(receipt)?,
         })
     }
 }

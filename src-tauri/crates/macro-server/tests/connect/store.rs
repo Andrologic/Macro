@@ -37,7 +37,9 @@ async fn text(space: &SpaceStore, query: &str) -> String {
         .unwrap()
 }
 
-/// Space already associated. Writing the association itself is not implemented.
+/// Space already associated. The rows are written directly, because the policy
+/// that the association requires belongs to `root`. The unit tests of
+/// `connect::association_store` cover their recording.
 struct Associated {
     _spaces: Spaces,
     root: PathBuf,

@@ -17,7 +17,7 @@ les preuves et les durées ci-dessous.**
 | Lecture des capacités et des droits, `rights.set`, `operation.read` | Implémentés, avec un relais en mémoire dans les tests. |
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
 | Publication | Le [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) reçoit les segments et enregistre la révision confirmée avec son reçu. Le producteur ne lui transmet encore aucune opération. |
-| Association | Offre, preuve HMAC et contrôle de l’instance créée. Les échanges avec le relais ne sont pas implémentés. |
+| Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Les échanges avec le relais ne sont pas implémentés et aucune commande n’appelle cet enregistrement. |
 | Chiffrement HPKE | **Absent.** Interface `SealedSuite` sans implémentation. |
 | Client HTTPS | **Absent.** Interface `RelayTransport` sans implémentation. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
@@ -161,16 +161,59 @@ correspondent à l’espace associé. La date d’expiration reste inchangée.
 Une restauration révoque les mandats et retire les droits et clés des appareils
 avant toute réassociation.
 
-**Reste à raccorder.** Aucune fonction n’écrit encore l’association dans
-`server_space`, ni les droits du premier appareil. Les tests
-créent ces lignes directement. Sans elles, le stockage ne s’ouvre pas ou refuse
-tout appareil.
+## Enregistrement de l’association
+
+[`record_association`](../../src-tauri/crates/macro-server/src/connect/association_store.rs)
+reçoit l’espace ouvert, l’origine du relais, le résultat de `PendingOffer::complete`
+et l’heure. Seule cette confirmation vérifiée produit le type `Associated`.
+Une transaction `BEGIN IMMEDIATE` écrit l’association dans `server_space`, le
+premier appareil avec sa clé, puis le reçu de Connect sans le modifier.
+
+| Contrôle | Refus |
+| --- | --- |
+| La politique de l’hôte est lisible et l’espace n’est pas retiré. Elle est lue sous le verrou d’écriture. | `SPACE_ADMISSION_CLOSED` |
+| `space_id` correspond à la base et à la racine verrouillée. `personal` exige un espace `owner`, `invited` un espace `guest`. | `identity_mismatch` |
+| Le relais et le compte sont ceux de la politique. Seul un propriétaire non associé n’en a pas. | `SPACE_IDENTITY_MISMATCH` |
+| Un invité ne reçoit ni `providers.manage` ni `invitations.manage`. | `forbidden` |
+| L’espace n’est pas retenu par une restauration. | `SPACE_ADMISSION_CLOSED` |
+| L’espace attend sa première association, dans sa base et pour l’hôte. | `already_associated` |
+| L’opération, l’appareil et sa clé sont ceux du reçu déjà enregistré. | `operation_conflict` |
+| La date du reçu n’est pas dans le futur. | `clock_untrusted` |
+
+- **Répétition.** Le même appel rend `Existing` sans rien écrire, même si l’hôte a
+  déjà ouvert ou suspendu l’espace. Il ne rétablit pas un appareil révoqué depuis.
+- **Dates et droits.** Les 24 heures partent de `recorded_at`, fixé par Connect. Les
+  droits accordés par Connect sont considérés comme déjà publiés.
+- **Départs.** L’enregistrement retire la retenue `association` de la base, mais
+  l’admission reste fermée par la politique jusqu’à `space.bind`.
+- **Restauration.** `hold = 'restore'` est toujours refusé. `release_hold` doit
+  d’abord accepter la nouvelle instance avec les preuves d’arrêt des anciennes.
+  Un appel distinct à `record_association` vérifie que la génération des droits
+  et la date du reçu correspondent à cette validation, puis ajoute l’appareil
+  et le reçu. Entre les deux, aucun appareil n’est reconnu.
+
+### Vérifications à la charge de l’appelant
+
+1. L’offre a été construite avec le `MachineId` et la clé publique donnés par
+   l’hôte, et avec les clés dont l’espace garde la partie privée. La politique ne
+   contient pas l’identité de la machine.
+2. La réponse remise à `PendingOffer::complete` a été authentifiée comme venant de
+   l’origine configurée. Aucun client ne le fait encore.
+3. L’heure est l’heure courante. Une heure trop avancée resterait dans
+   `clock_floor_ms`.
+4. Après l’enregistrement, `space.bind` transmet le compte et l’instance à l’hôte,
+   qui contrôle leur unicité sur la machine. Après un arrêt entre les deux,
+   reprendre ces valeurs dans `server_space`.
+
+**Limites.** L’offre reste en mémoire. Un arrêt après la création de l’instance, mais
+avant l’enregistrement local, impose de révoquer cette instance puis de créer une
+autre offre. Après une restauration sur la même machine, `space.bind` refuse encore
+une nouvelle instance pour un espace déjà actif. C2 doit définir ce remplacement.
 
 ## Demandes aux autres missions
 
-- **Association (C4, avec C2).** Écrire dans une même transaction l’association, son
-  reçu, le premier appareil et sa clé. L’association doit correspondre à celle que
-  l’hôte a confirmée.
+- **Association (C2).** Fournir l’identité de la machine pour l’offre, puis permettre
+  à `space.bind` de remplacer une instance révoquée après une restauration.
 - **F1.** Choisir une bibliothèque HPKE auditée. Aucune n’est verrouillée. `ring`
   fournit les primitives, mais pas HPKE, et ne conserve pas de clé X25519.
 - **C2.** Faire signer le défi typé par le service de l’hôte.
@@ -188,9 +231,14 @@ tout appareil.
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --test connect
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- association_store policy::tests
 ```
 
 Les doubles de test n’effectuent aucun chiffrement ni appel réseau. Ils vérifient
 l’ordre des contrôles, l’absence de second effet et la reprise des reçus. Les tests
 du stockage utilisent la vraie base d’un espace synthétique, sous Linux. Ils la
-rouvrent dans le même processus et ne simulent pas de coupure de courant.
+rouvrent dans le même processus et ne simulent pas de coupure de courant. Les essais
+d’association couvrent une vraie restauration. Un test du propriétaire lit la
+politique écrite par l’hôte et vérifie que les départs restent interdits jusqu’à
+`space.bind`. Il simule le propriétaire Linux des fichiers. Les autres cas
+fournissent directement la politique.

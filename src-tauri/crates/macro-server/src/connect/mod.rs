@@ -6,6 +6,8 @@
 //! examples. A valid message proves neither its author, nor a right, nor its
 //! freshness: contexts always come from verified state, never from the message.
 pub mod association;
+#[cfg(target_os = "linux")]
+pub mod association_store;
 pub mod canonical;
 pub mod identity;
 pub mod mandate;

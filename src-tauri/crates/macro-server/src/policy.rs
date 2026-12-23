@@ -18,10 +18,10 @@ use serde::{Deserialize, Deserializer};
 use sqlx::{Connection, SqliteConnection};
 use std::{
     fmt,
-    fs::{Metadata, OpenOptions},
+    fs::{File, Metadata, OpenOptions},
     io::{ErrorKind, Read},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
@@ -311,6 +311,21 @@ impl PolicyGate {
     }
 
     fn read(&self) -> Result<Policy, AdmissionError> {
+        self.read_with(Self::open_file)
+    }
+
+    fn open_file(path: &Path) -> std::io::Result<File> {
+        OpenOptions::new()
+            .read(true)
+            // Do not block if the path is a pipe.
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+    }
+
+    fn read_with(
+        &self,
+        mut open: impl FnMut(&Path) -> std::io::Result<File>,
+    ) -> Result<Policy, AdmissionError> {
         // A withdrawal gives the root back to the host. A policy restored later
         // must not open the space again.
         check_private_directory(self.context.root(), self.context.uid())?;
@@ -331,11 +346,7 @@ impl PolicyGate {
         let path = directory.join(format!("{}.json", id.as_str()));
         let mut attempts = 0;
         let (file, metadata) = loop {
-            let opened = OpenOptions::new()
-                .read(true)
-                // `O_NONBLOCK` only matters if the path is a pipe.
-                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                .open(&path)
+            let opened = open(&path)
                 .and_then(|file| file.metadata().map(|metadata| (file, metadata)))
                 .map_err(|_| AdmissionError::PolicyUnavailable)?;
             attempts += 1;

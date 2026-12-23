@@ -92,19 +92,21 @@ async fn an_owner_opens_its_storage_before_it_may_start_anything() {
     assert_eq!(policy.closed(), Some(ClosedReason::AssociationRequired));
     assert_refused(try_admit(&gate, &store).await, required, CLOSED);
     // The space alone cannot open its admission.
-    associate(&store, RELAY, OLIVE, "none").await;
+    let associated = crate::connect::association_store::tests::record_owner(&store, &gate).await;
+    let binding = associated.binding();
+    let confirmed = account(&binding.account_id);
     assert_refused(try_admit(&gate, &store).await, required, CLOSED);
 
     let owner = Peer(OWNER_UID);
     let space = host
-        .bind_space(owner, &account(OLIVE), "instance-olive", 0)
+        .bind_space(owner, &confirmed, &binding.instance_id, 0)
         .await
         .unwrap();
     let policy = gate.storage().unwrap();
     assert_eq!(policy.revision(), space.revision);
     assert_eq!(
         (policy.account(), policy.closed()),
-        (Some(&account(OLIVE)), None)
+        (Some(&confirmed), None)
     );
     try_admit(&gate, &store).await.unwrap();
 }
@@ -395,17 +397,27 @@ async fn a_replacement_during_a_reading_is_not_a_refusal() {
     let path = machine.policy_path(alice.space_id.as_str());
     let contents = fs::read_to_string(&path).unwrap();
     let new = machine.path("policy/.new-demo");
-    std::thread::scope(|scope| {
-        let host = scope.spawn(|| {
-            for _ in 0..2_000 {
+    // Replace the file between open and metadata, not at a random point
+    // during a busy loop. The very last allowed attempt may still succeed.
+    for replacements in [1, MAX_ATTEMPTS - 1, MAX_ATTEMPTS] {
+        let mut attempts = 0;
+        let result = gate.read_with(|path| {
+            let file = PolicyGate::open_file(path)?;
+            attempts += 1;
+            if attempts <= replacements {
                 write_policy(&new, &contents);
-                fs::rename(&new, &path).unwrap();
+                fs::rename(&new, path)?;
             }
+            Ok(file)
         });
-        while !host.is_finished() {
-            gate.storage().unwrap();
+        if replacements == MAX_ATTEMPTS {
+            assert_eq!(attempts, MAX_ATTEMPTS);
+            assert_refused(result, "PolicyInvalid", CLOSED);
+        } else {
+            assert_eq!(attempts, replacements + 1);
+            assert_eq!(result.unwrap(), gate.storage().unwrap());
         }
-    });
+    }
 }
 
 #[test]

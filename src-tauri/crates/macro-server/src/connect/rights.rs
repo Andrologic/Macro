@@ -137,13 +137,20 @@ pub fn authorize(request: &Message, scope: Scope<'_>) -> Check {
     )
 }
 
+/// Rights that no device of a guest space may hold.
+pub(super) fn reserved(usage: Usage, permission: Permission) -> bool {
+    usage == Usage::Invited
+        && matches!(
+            permission,
+            Permission::ProvidersManage | Permission::InvitationsManage
+        )
+}
+
 /// An actor only grants rights it holds. A guest space never shares its owner's.
 fn check_grant(request: &Message, rights: &Rights, binding: &Binding) -> Check {
     let wanted: Vec<Permission> = typed(&request.body()["permissions"])?;
-    let reserved = [Permission::ProvidersManage, Permission::InvitationsManage];
     let allowed = wanted.iter().all(|permission| {
-        rights.permissions.contains(permission)
-            && !(binding.usage == Usage::Invited && reserved.contains(permission))
+        rights.permissions.contains(permission) && !reserved(binding.usage, *permission)
     });
     ensure(allowed, "forbidden")
 }
