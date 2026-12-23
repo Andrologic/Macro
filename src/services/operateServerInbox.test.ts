@@ -95,3 +95,18 @@ it('replaces a whole snapshot before search and gives a simultaneous revocation 
   inbox.reads.reverse();
   expect(select(inbox)).toEqual([]);
 });
+
+it('caps an offline mandate at exactly 24 elapsed hours from validation even with a later advertised expiry', () => {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  read.online = false;
+  const mandate = read.snapshot.deployments[0].mandateRead.mandate;
+  const deadline = Date.parse(mandate.validated_at) + 86_400_000;
+  mandate.expires_at = new Date(deadline + 60_000).toISOString();
+  expect(select(inbox, deadline - 1)[0]).toMatchObject({ mandate: 'allowed', canLaunch: false });
+  expect(select(inbox, deadline)[0]).toMatchObject({ mandate: 'expired', canLaunch: false });
+  read.snapshot.observedAtMs = deadline;
+  expect(select(inbox, deadline - 1)[0]).toMatchObject({ mandate: 'expired' });
+  mandate.validated_at = 'invalid';
+  expect(select(inbox)[0]).toMatchObject({ mandate: 'unknown', canLaunch: false });
+});

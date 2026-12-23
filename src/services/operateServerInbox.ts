@@ -2,7 +2,7 @@ import type { OperateInboxFilter, OperateRunStatus } from './operateInboxModel';
 import { isFinishedOperateRun, searchKey } from './operateInboxModel';
 
 // Internal summaries for an injected reader. No Pilot task, wire operation or local run target.
-interface Binding {
+export interface Binding {
   origin: string;
   account_id: string;
   instance_id: string;
@@ -29,6 +29,7 @@ interface Deployment {
       deployment_revision: number;
       plan_sha256: string;
       state: 'active' | 'revoked';
+      validated_at: string;
       expires_at: string;
     };
   };
@@ -76,7 +77,12 @@ function mandateStatus(item: Deployment, binding: Binding, now: number): Mandate
     || m.deployment_revision !== item.revision || m.plan_sha256 !== item.plan_sha256) return 'unknown';
   if (m.state === 'revoked' || item.revocation === 'applied' || departures === 'revoked') return 'revoked';
   if (item.revocation === 'pending') return 'pending';
-  if (departures === 'expired' || !(Math.max(now, Date.parse(observed_at)) < Date.parse(m.expires_at))) return 'expired';
+  const validated = Date.parse(m.validated_at);
+  const observed = Date.parse(observed_at);
+  const deadline = Math.min(Date.parse(m.expires_at), validated + 24 * 60 * 60 * 1000);
+  if (departures === 'expired') return 'expired';
+  if (!Number.isFinite(deadline) || !Number.isFinite(observed) || observed < validated) return 'unknown';
+  if (!(Math.max(now, observed) < deadline)) return 'expired';
   return departures;
 }
 
@@ -97,6 +103,13 @@ export type OperateServerRow = Summary & (
       canRespond: boolean; canApprove: boolean }
 );
 
+export function matchesServerSnapshot(binding: Binding, { origin, space_id, rights }: OperateServerRead['snapshot']) {
+  return binding.origin === origin && binding.account_id === rights.account_id
+    && binding.instance_id === rights.instance_id && binding.space_id === space_id
+    && binding.session_id === rights.session_id && binding.device_id === rights.device_id
+    && binding.generation === rights.generation;
+}
+
 export function selectOperateServerRows(
   inbox: OperateServerInbox, filter: OperateInboxFilter, now: number,
 ): OperateServerRow[] {
@@ -108,11 +121,8 @@ export function selectOperateServerRows(
   // so a removed item cannot reappear in search results or after revocation.
   const latest = new Map<Binding, OperateServerRead>();
   for (const read of inbox.reads) {
-    const { origin, space_id, rights, observedAtMs } = read.snapshot;
-    const current = inbox.current.find(binding => binding.origin === origin && binding.account_id === rights.account_id
-      && binding.instance_id === rights.instance_id && binding.space_id === space_id
-      && binding.session_id === rights.session_id && binding.device_id === rights.device_id
-      && binding.generation === rights.generation);
+    const { observedAtMs } = read.snapshot;
+    const current = inbox.current.find(binding => matchesServerSnapshot(binding, read.snapshot));
     if (!current || !Number.isFinite(observedAtMs)) continue;
     const prior = latest.get(current);
     if (!prior || observedAtMs > prior.snapshot.observedAtMs
@@ -123,7 +133,7 @@ export function selectOperateServerRows(
   for (const [current, { online, snapshot }] of latest) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
-    const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, ...parts]);
+    const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);
     const base = { binding: current, serverLabel, observedAtMs, offline: !online };
     const has = (permission: string) => rights.permissions.includes(permission);
     const add = (row: OperateServerRow) => {

@@ -708,3 +708,24 @@ it('renders dated server summaries and clears them when the account changes', as
   expect(host.querySelector('[data-operate-server]')).toBeNull();
   expect(host.textContent).not.toContain('Server A');
 });
+
+it('shows 08:00 Paris across both clock changes with a pending revocation and last confirmed result', async () => {
+  const inbox = serverExample();
+  const item = inbox.reads[0].snapshot.deployments[0];
+  item.revocation = 'pending';
+  inbox.reads[0].online = false;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  for (const utc of ['2026-03-28T07:00:00Z', '2026-03-29T06:00:00Z', '2026-10-24T06:00:00Z', '2026-10-25T07:00:00Z']) {
+    item.schedule = { nextAtMs: Date.parse(utc), timeZone: 'Europe/Paris' };
+    await act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed}
+      loading={false} readFailed={false} setFilter={() => {}} serverInbox={inbox} />));
+    const detail = host.querySelector('[data-operate-server="deployment"]')?.textContent;
+    const parisMorning = new Date(utc.slice(0, 10) + 'T08:00:00Z').toLocaleString(i18n.resolvedLanguage, { timeZone: 'UTC' });
+    expect(detail).toContain(`${text('server.next')} ${parisMorning} (Europe/Paris)`);
+    expect(detail).toContain(text('server.pending'));
+    expect(detail).toContain(text('status.succeeded'));
+    expect(detail).toContain(new Date(observed).toLocaleString(i18n.resolvedLanguage));
+  }
+});
