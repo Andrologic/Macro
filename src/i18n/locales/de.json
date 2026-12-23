@@ -289,7 +289,6 @@
     "type": "Typ",
     "status": "Status",
     "clearSearch": "Suche löschen",
-    "selectAll": "Alles auswählen",
     "archive": "Archiv",
     "confirmDelete": "Bist du sicher?",
     "now": "jetzt",
@@ -501,11 +500,7 @@
     "hideHistory": "Geschichte ausblenden",
     "noResults": "Keine Gespräche gefunden",
     "deleteConversation": "Diese Konversation löschen?",
-    "deleteConversationCount_one": "{{count}} Die Konversation wird gelöscht.",
-    "deleteConversationCount_other": "{{count}} Konversationen werden gelöscht.",
-    "deleteConversationCount": "{{count}} Konversationen werden gelöscht.",
     "deletingConversation": "Löschen...",
-    "deletingConversations": "Löschen...",
     "typeMessage": "Nachricht eingeben oder / für Kontext...",
     "send": "Senden",
     "sendDuringActiveTurn": "Während des aktiven Durchlaufs senden",
@@ -576,8 +571,6 @@
     "selectProviderFirst": "Wählen Sie zunächst einen Anbieter aus",
     "agentTypeBuild": "Bauen",
     "agentTypePlan": "Planen",
-    "deselectConversation": "Konversation abwählen",
-    "selectConversation": "Konversation auswählen",
     "unpinConversation": "Lösen",
     "pinConversation": "Anheften",
     "exportConversationFailed": "Die Unterhaltung konnte nicht exportiert werden.",
@@ -786,10 +779,6 @@
     "archivedConversationCount_other": "{{count}} archivierte Unterhaltungen",
     "archivedConversationCount": "{{count}} archivierte Unterhaltungen",
     "activeConversations": "Aktive Unterhaltungen",
-    "selectedCount_one": "{{count}} ausgewählt",
-    "selectedCount_other": "{{count}} ausgewählt",
-    "selectedCount": "{{count}} ausgewählt",
-    "multiSelect": "Mehrfachauswahl",
     "archivedView": "Archivansicht",
     "archivedConversationReadOnly": "Diese Unterhaltung ist archiviert. Stelle sie wieder her, bevor du eine weitere Nachricht sendest.",
     "restoredCopy": {
@@ -815,7 +804,6 @@
     },
     "noArchivedConversations": "Noch keine archivierten Unterhaltungen",
     "noActiveConversationsDescription": "Starten Sie eine neue Unterhaltung, um sie hier zu sehen.",
-    "deleteArchivedConversationsTitle": "Archivierte Unterhaltungen löschen",
     "questionnaireResponseSummaryTitle": "Fragebogenantworten",
     "questionnaireLabel": "Frage",
     "questionnairePreviousStep": "Vorherige Frage",
@@ -2302,9 +2290,7 @@
     "copyFailed": "Der Code konnte nicht kopiert werden."
   },
   "notify": {
-    "connectionFailed": "Verbindung fehlgeschlagen",
-    "chatConversationsDeleted": "{{count}} Unterhaltungen gelöscht",
-    "chatDeleteFailed": "Unterhaltungen konnten nicht gelöscht werden"
+    "connectionFailed": "Verbindung fehlgeschlagen"
   },
   "composer": {
     "searchingFiles": "Dateien werden gesucht...",

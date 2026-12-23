@@ -21,7 +21,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
     createMessageMock,
     deleteConversationMock,
     deleteConversationTurnMock,
-    deleteConversationsMock,
     deleteConversationToolboxStateMock,
     deleteMessagesAfterMock,
     executeWorkspaceToolMock,
@@ -1374,9 +1373,9 @@ export const registerSendRuntimeAndDeletionScenarios = (
         composerContextRefs: [],
       });
 
-      await useChatStore.getState().deleteChatConversations(['chat-1', 'chat-2']);
+      await useChatStore.getState().deleteConversation('chat-1', { mode: 'chat' });
+      await useChatStore.getState().deleteConversation('chat-2', { mode: 'chat' });
 
-      expect(deleteConversationsMock).toHaveBeenCalledWith(['chat-1', 'chat-2']);
       expect(deleteConversationToolboxStateMock).toHaveBeenCalledWith('chat-1');
       expect(deleteConversationToolboxStateMock).toHaveBeenCalledWith('chat-2');
       expect(useChatStore.getState().conversations.map((conversation: Conversation) => conversation.id)).toEqual([
@@ -1405,7 +1404,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
 
       const loading = useChatStore.getState().ensureMessagesLoaded('chat-1');
       await Promise.resolve();
-      await useChatStore.getState().deleteChatConversations(['chat-1']);
+      await useChatStore.getState().deleteConversation('chat-1', { mode: 'chat' });
       deferredMessages.resolve([
         createChatMessageRecord({ id: 'late-message', conversation_id: 'chat-1' }),
       ]);
@@ -1608,10 +1607,10 @@ export const registerSendRuntimeAndDeletionScenarios = (
       ).toBe(true);
     });
 
-    it('restores the previous snapshot when bulk chat deletion fails', async () => {
+    it('restores the previous snapshot when a chat deletion fails', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      deleteConversationsMock.mockImplementationOnce(async () => {
+      deleteConversationMock.mockImplementationOnce(async () => {
         throw new Error('db unavailable');
       });
 
@@ -1682,7 +1681,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
         composerContextRefs: [],
       });
 
-      await expect(useChatStore.getState().deleteChatConversations(['chat-1'])).rejects.toThrow(
+      await expect(useChatStore.getState().deleteConversation('chat-1', { mode: 'chat' })).rejects.toThrow(
         'db unavailable'
       );
       expect(useChatStore.getState().conversations.map((conversation: Conversation) => conversation.id)).toEqual([
@@ -1694,30 +1693,6 @@ export const registerSendRuntimeAndDeletionScenarios = (
       ).toEqual(['m-1', 'm-2']);
       expect(useChatStore.getState().selectedConversationId).toBe('chat-1');
       expect(Object.keys(useChatStore.getState().messageImagesByMessageId)).toEqual(['m-1']);
-    });
-
-    it('rejects bulk deletion for non-chat conversations', async () => {
-      context.tauriAvailable = true;
-      appState.mode = 'Chat';
-
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState({
-        conversations: [{ ...createConversation('architect-conv'), scope_mode: 'Architect' }],
-        messages: [],
-        selectedConversationId: null,
-        selectedConversationIdsByMode: {},
-        isLoading: false,
-        isStreaming: false,
-        lastError: null,
-        abortController: null,
-        messageImagesByMessageId: {},
-        composerContextRefs: [],
-      });
-
-      await expect(
-        useChatStore.getState().deleteChatConversations(['architect-conv'])
-      ).rejects.toThrow('La suppression groupée est réservée aux conversations Chat.');
-      expect(deleteConversationsMock).not.toHaveBeenCalled();
     });
 
     it('updates only the targeted message object when appending streamed content', async () => {

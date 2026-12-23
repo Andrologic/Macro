@@ -289,7 +289,6 @@
     "type": "Type",
     "status": "Status",
     "clearSearch": "Clear search",
-    "selectAll": "Select all",
     "archive": "Archive",
     "confirmDelete": "Are you sure?",
     "now": "now",
@@ -501,11 +500,7 @@
     "hideHistory": "Hide history",
     "noResults": "No conversations found",
     "deleteConversation": "Delete this conversation?",
-    "deleteConversationCount_one": "{{count}} conversation will be deleted.",
-    "deleteConversationCount_other": "{{count}} conversations will be deleted.",
-    "deleteConversationCount": "{{count}} conversations will be deleted.",
     "deletingConversation": "Deleting...",
-    "deletingConversations": "Deleting...",
     "typeMessage": "Type a message, or / to add context...",
     "send": "Send",
     "sendDuringActiveTurn": "Send during active turn",
@@ -576,8 +571,6 @@
     "selectProviderFirst": "Select a provider first",
     "agentTypeBuild": "Build",
     "agentTypePlan": "Plan",
-    "deselectConversation": "Deselect conversation",
-    "selectConversation": "Select conversation",
     "unpinConversation": "Unpin",
     "pinConversation": "Pin",
     "exportConversationFailed": "Unable to export the conversation.",
@@ -786,10 +779,6 @@
     "archivedConversationCount_other": "{{count}} archived conversations",
     "archivedConversationCount": "{{count}} archived conversations",
     "activeConversations": "Active conversations",
-    "selectedCount_one": "{{count}} selected",
-    "selectedCount_other": "{{count}} selected",
-    "selectedCount": "{{count}} selected",
-    "multiSelect": "Multi-select",
     "archivedView": "Archived view",
     "archivedConversationReadOnly": "This conversation is archived. Restore it before sending another message.",
     "restoredCopy": {
@@ -815,7 +804,6 @@
     },
     "noArchivedConversations": "No archived conversations yet",
     "noActiveConversationsDescription": "Start a new conversation to see it here.",
-    "deleteArchivedConversationsTitle": "Delete archived conversations",
     "questionnaireResponseSummaryTitle": "Questionnaire responses",
     "questionnaireLabel": "Question",
     "questionnairePreviousStep": "Previous question",
@@ -2302,9 +2290,7 @@
     "copyFailed": "Unable to copy the code."
   },
   "notify": {
-    "connectionFailed": "Connection failed",
-    "chatConversationsDeleted": "{{count}} conversations deleted",
-    "chatDeleteFailed": "Failed to delete conversations"
+    "connectionFailed": "Connection failed"
   },
   "composer": {
     "searchingFiles": "Searching files...",

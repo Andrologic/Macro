@@ -289,7 +289,6 @@
     "type": "Tipo",
     "status": "Estado",
     "clearSearch": "Borrar búsqueda",
-    "selectAll": "Seleccionar todo",
     "archive": "Archivo",
     "confirmDelete": "¿Estás seguro?",
     "now": "ahora",
@@ -501,11 +500,7 @@
     "hideHistory": "Ocultar historial",
     "noResults": "No se encontraron conversaciones",
     "deleteConversation": "¿Eliminar esta conversación?",
-    "deleteConversationCount_one": "{{count}} La conversación será eliminada.",
-    "deleteConversationCount_other": "{{count}} Las conversaciones se eliminarán.",
-    "deleteConversationCount": "{{count}} Las conversaciones se eliminarán.",
     "deletingConversation": "Eliminando...",
-    "deletingConversations": "Eliminando...",
     "typeMessage": "Escribe un mensaje, o / para añadir contexto...",
     "send": "enviar",
     "sendDuringActiveTurn": "Enviar durante el turno activo",
@@ -576,8 +571,6 @@
     "selectProviderFirst": "Seleccione un proveedor primero",
     "agentTypeBuild": "construir",
     "agentTypePlan": "Planificar",
-    "deselectConversation": "Deseleccionar conversación",
-    "selectConversation": "Seleccionar conversación",
     "unpinConversation": "Desanclar",
     "pinConversation": "Alfiler",
     "exportConversationFailed": "No se pudo exportar la conversación.",
@@ -786,10 +779,6 @@
     "archivedConversationCount_other": "{{count}} conversaciones archivadas",
     "archivedConversationCount": "{{count}} conversaciones archivadas",
     "activeConversations": "Conversaciones activas",
-    "selectedCount_one": "{{count}} seleccionadas",
-    "selectedCount_other": "{{count}} seleccionadas",
-    "selectedCount": "{{count}} seleccionadas",
-    "multiSelect": "Selección múltiple",
     "archivedView": "Vista de archivadas",
     "archivedConversationReadOnly": "Esta conversación está archivada. Restáurala antes de enviar otro mensaje.",
     "restoredCopy": {
@@ -815,7 +804,6 @@
     },
     "noArchivedConversations": "Aún no hay conversaciones archivadas",
     "noActiveConversationsDescription": "Inicia una conversación para verla aquí.",
-    "deleteArchivedConversationsTitle": "Eliminar conversaciones archivadas",
     "questionnaireResponseSummaryTitle": "Respuestas al cuestionario",
     "questionnaireLabel": "Pregunta",
     "questionnairePreviousStep": "Pregunta anterior",
@@ -2302,9 +2290,7 @@
     "copyFailed": "No se ha podido copiar el código."
   },
   "notify": {
-    "connectionFailed": "Error de conexión",
-    "chatConversationsDeleted": "{{count}} conversaciones eliminadas",
-    "chatDeleteFailed": "No se pudieron eliminar las conversaciones"
+    "connectionFailed": "Error de conexión"
   },
   "composer": {
     "searchingFiles": "Buscando archivos...",

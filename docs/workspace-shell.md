@@ -41,8 +41,8 @@ panel is mounted and panel controls disappear.
 New views isolate local React state by session. Two views in the same session
 can deliberately reuse the same loader to preserve their mounted panel. The
 integrated views declare `stateScope: 'domain'`: their existing domain and
-component rules determine when state resets, including Chat archive
-multi-selection and conversation drafts. This preserves the mounted ChatZone
+component rules determine when state resets, including Chat
+conversation drafts. This preserves the mounted ChatZone
 between Architect and Chat. Contributions that need durable state should use
 the owning domain rather than a second workflow store. A removed session's
 optional UI selection can be discarded with `removeSession`; this store is

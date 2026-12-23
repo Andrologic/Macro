@@ -1182,12 +1182,6 @@ const registerUseChatStoreMocks = async () => {
             (citation) => citation.conversationId !== conversationId,
           );
         },
-        clearConversationCitationsBulk: (conversationIds: string[]) => {
-          const ids = new Set(conversationIds);
-          citationRecords = citationRecords.filter(
-            (citation) => !ids.has(citation.conversationId),
-          );
-        },
         getConversationCitations: (conversationId: string) =>
           citationRecords.filter(
             (citation) => citation.conversationId === conversationId,

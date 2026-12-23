@@ -51,7 +51,6 @@ interface CitationsState {
   ) => Promise<string>;
   removeCitation: (id: string) => void;
   clearConversationCitations: (conversationId: string) => void;
-  clearConversationCitationsBulk: (conversationIds: string[]) => void;
   pruneConversationCitations: (conversationId: string, keepMessageIds: string[]) => void;
   pruneConversationSourceCitations: (conversationId: string, keepMessageIds: string[]) => void;
   getConversationCitations: (conversationId: string) => Citation[];
@@ -469,17 +468,6 @@ export const useCitationsStore = create<CitationsState>((set, get) => ({
       citations: state.citations.filter((c) => c.conversationId !== conversationId),
     }));
     deletePersistedConversationCitationsAsync(conversationId);
-  },
-
-  clearConversationCitationsBulk: (conversationIds) => {
-    if (conversationIds.length === 0) return;
-    conversationIds.forEach(invalidateCitationHydration);
-    const ids = new Set(conversationIds);
-    set((state) => ({
-      draftFiles: state.draftFiles.filter(file => !ids.has(file.conversationId)),
-      citations: state.citations.filter((citation) => !ids.has(citation.conversationId)),
-    }));
-    conversationIds.forEach(deletePersistedConversationCitationsAsync);
   },
 
   pruneConversationCitations: (conversationId, keepMessageIds) => {

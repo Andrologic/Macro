@@ -289,7 +289,6 @@
     "type": "유형",
     "status": "상태",
     "clearSearch": "검색 지우기",
-    "selectAll": "모두 선택",
     "archive": "보관소",
     "confirmDelete": "확실합니까?",
     "now": "지금",
@@ -501,11 +500,7 @@
     "hideHistory": "기록 숨기기",
     "noResults": "대화를 찾을 수 없습니다.",
     "deleteConversation": "이 대화를 삭제하시겠습니까?",
-    "deleteConversationCount_one": "{{count}}대화가 삭제됩니다.",
-    "deleteConversationCount_other": "{{count}}대화가 삭제됩니다.",
-    "deleteConversationCount": "{{count}}대화가 삭제됩니다.",
     "deletingConversation": "삭제 중...",
-    "deletingConversations": "삭제 중...",
     "typeMessage": "메시지를 입력하거나 /로 컨텍스트 추가...",
     "send": "보내다",
     "sendDuringActiveTurn": "진행 중인 턴에 보내기",
@@ -576,8 +571,6 @@
     "selectProviderFirst": "먼저 제공업체를 선택하세요.",
     "agentTypeBuild": "짓다",
     "agentTypePlan": "계획",
-    "deselectConversation": "대화 선택 해제",
-    "selectConversation": "대화 선택",
     "unpinConversation": "고정 해제",
     "pinConversation": "핀",
     "exportConversationFailed": "대화를 내보낼 수 없습니다.",
@@ -786,10 +779,6 @@
     "archivedConversationCount_other": "보관된 대화 {{count}}개",
     "archivedConversationCount": "보관된 대화 {{count}}개",
     "activeConversations": "활성 대화",
-    "selectedCount_one": "{{count}}개 선택됨",
-    "selectedCount_other": "{{count}}개 선택됨",
-    "selectedCount": "{{count}}개 선택됨",
-    "multiSelect": "다중 선택",
     "archivedView": "보관된 대화 보기",
     "archivedConversationReadOnly": "이 대화는 보관되어 있습니다. 다른 메시지를 보내기 전에 복원하세요.",
     "restoredCopy": {
@@ -815,7 +804,6 @@
     },
     "noArchivedConversations": "아직 보관된 대화가 없습니다",
     "noActiveConversationsDescription": "새 대화를 시작하면 여기에 표시됩니다.",
-    "deleteArchivedConversationsTitle": "보관된 대화 삭제",
     "questionnaireResponseSummaryTitle": "질문지 응답",
     "questionnaireLabel": "질문",
     "questionnairePreviousStep": "이전 질문",
@@ -2302,9 +2290,7 @@
     "copyFailed": "코드를 복사할 수 없습니다."
   },
   "notify": {
-    "connectionFailed": "연결 실패",
-    "chatConversationsDeleted": "대화 {{count}}개 삭제됨",
-    "chatDeleteFailed": "대화를 삭제하지 못했습니다"
+    "connectionFailed": "연결 실패"
   },
   "composer": {
     "searchingFiles": "파일 검색 중...",

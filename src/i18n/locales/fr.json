@@ -289,7 +289,6 @@
     "type": "Type",
     "status": "Statut",
     "clearSearch": "Effacer la recherche",
-    "selectAll": "Tout sélectionner",
     "archive": "Archiver",
     "confirmDelete": "Êtes-vous sûr ?",
     "now": "maintenant",
@@ -501,11 +500,7 @@
     "hideHistory": "Masquer l'historique",
     "noResults": "Aucune conversation trouvée",
     "deleteConversation": "Supprimer cette conversation ?",
-    "deleteConversationCount_one": "{{count}} la conversation sera supprimée.",
-    "deleteConversationCount_other": "{{count}} les conversations seront supprimées.",
-    "deleteConversationCount": "{{count}} les conversations seront supprimées.",
     "deletingConversation": "Suppression...",
-    "deletingConversations": "Suppression...",
     "typeMessage": "Tapez un message, ou / pour ajouter du contexte...",
     "send": "Envoyer",
     "sendDuringActiveTurn": "Envoyer pendant le tour actif",
@@ -576,8 +571,6 @@
     "selectProviderFirst": "Sélectionnez d'abord un provider",
     "agentTypeBuild": "Build",
     "agentTypePlan": "Plan",
-    "deselectConversation": "Désélectionner la conversation",
-    "selectConversation": "Sélectionnez une conversation",
     "unpinConversation": "Désépingler",
     "pinConversation": "Épingler",
     "exportConversationFailed": "Impossible d’exporter la conversation.",
@@ -786,10 +779,6 @@
     "archivedConversationCount_other": "{{count}} conversations archivées",
     "archivedConversationCount": "{{count}} conversations archivées",
     "activeConversations": "Conversations actives",
-    "selectedCount_one": "{{count}} sélectionnée",
-    "selectedCount_other": "{{count}} sélectionnées",
-    "selectedCount": "{{count}} sélectionnées",
-    "multiSelect": "Sélection multiple",
     "archivedView": "Vue archives",
     "archivedConversationReadOnly": "Cette conversation est archivée. Restaurez-la avant d’envoyer un nouveau message.",
     "restoredCopy": {
@@ -815,7 +804,6 @@
     },
     "noArchivedConversations": "Aucune conversation archivée pour le moment",
     "noActiveConversationsDescription": "Vos conversations sont actuellement dans les archives.",
-    "deleteArchivedConversationsTitle": "Supprimer les conversations archivées",
     "questionnaireResponseSummaryTitle": "Réponses au questionnaire",
     "questionnaireLabel": "Question",
     "questionnairePreviousStep": "Question précédente",
@@ -2302,9 +2290,7 @@
     "copyFailed": "Impossible de copier le code."
   },
   "notify": {
-    "connectionFailed": "Échec de la connexion",
-    "chatConversationsDeleted": "Conversations supprimées : {{count}}",
-    "chatDeleteFailed": "Échec de la suppression des conversations"
+    "connectionFailed": "Échec de la connexion"
   },
   "composer": {
     "searchingFiles": "Recherche de fichiers...",

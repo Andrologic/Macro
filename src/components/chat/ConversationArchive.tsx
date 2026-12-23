@@ -30,8 +30,6 @@ import {
   normalizeConversationIdList,
   partitionPinnedConversations,
   pruneConversationIdSet,
-  toggleAllConversationIds,
-  toggleConversationIdInSet,
 } from './conversationArchiveState';
 import { useVirtualList } from '../../hooks/useVirtualList';
 import {
@@ -87,12 +85,9 @@ interface ConversationItemProps {
   conversation: Conversation;
   isCurrentConversation: boolean;
   isRunning: boolean;
-  isChecked: boolean;
   isPinned: boolean;
-  isMultiSelectMode: boolean;
   isArchivedView: boolean;
   onActivate: () => void;
-  onToggleSelection: () => void;
   onPin: () => void;
   onArchiveToggle: () => void;
   onDeleteComplete: (conversationId: string) => Promise<void>;
@@ -121,12 +116,9 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   conversation,
   isCurrentConversation,
   isRunning,
-  isChecked,
   isPinned,
-  isMultiSelectMode,
   isArchivedView,
   onActivate,
-  onToggleSelection,
   onPin,
   onArchiveToggle,
   onDeleteComplete,
@@ -222,14 +214,6 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   const ensureConversationCitationContentsLoaded = useCitationsStore(
     (state) => state.ensureConversationCitationContentsLoaded,
   );
-  const isHighlighted = isMultiSelectMode ? isChecked : isCurrentConversation;
-
-
-  useEffect(() => {
-    if (isMultiSelectMode) {
-      setShowMenu(false);
-    }
-  }, [isMultiSelectMode]);
 
   const handleRename = async (newTitle?: string) => {
     if (newTitle && newTitle !== conversation.title) {
@@ -294,7 +278,6 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
         tabIndex={0}
         onClick={onActivate}
         onContextMenu={event => {
-          if (isMultiSelectMode) return;
           event.preventDefault(); event.stopPropagation();
           if (isDeleting) return;
           setMenuPointerPosition(sidebarMenuPosition(event)); setShowMenu(true);
@@ -308,27 +291,12 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
         }}
         className={cn(
           'w-full text-left px-3 py-2.5 rounded-lg border transition-all duration-200 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-          isHighlighted ? 'bg-primary/10 border-primary/30' : 'border-transparent hover:bg-accent'
+          isCurrentConversation ? 'bg-primary/10 border-primary/30' : 'border-transparent hover:bg-accent'
         )}
       >
         <div className="flex items-start gap-3">
-          {isMultiSelectMode && (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onToggleSelection();
-              }}
-              className="mt-1 h-4 w-4 rounded border border-border bg-background flex items-center justify-center shrink-0 hover:border-primary/60 transition-colors"
-              aria-label={isChecked ? t('chat.deselectConversation', 'Deselect conversation') : t('chat.selectConversation', 'Select conversation')}
-            >
-              {isChecked && <Icon name="check" size={11} className="text-primary" />}
-            </button>
-          )}
-
-          <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', isHighlighted ? 'bg-primary/20' : 'bg-muted')}>
-            <Icon name="message-circle" size={14} className={isHighlighted ? 'text-primary' : 'text-muted-foreground'} />
+          <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', isCurrentConversation ? 'bg-primary/20' : 'bg-muted')}>
+            <Icon name="message-circle" size={14} className={isCurrentConversation ? 'text-primary' : 'text-muted-foreground'} />
           </div>
 
           <div className="flex-1 min-w-0">
@@ -354,27 +322,25 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
             </div>
           </div>
 
-          {!isMultiSelectMode && (
-            <button
-              ref={menuTriggerRef}
-              type="button"
-              onClick={(event) => {
-                if (isDeleting) return;
-                event.stopPropagation();
-                setMenuPointerPosition(null);
-                setShowMenu((current) => !current);
-              }}
-              disabled={isDeleting}
-              aria-expanded={showMenu} aria-haspopup="menu"
-              className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
-              aria-label={t('chat.conversationActions', 'Conversation actions')}
-            >
-              <Icon name="more-vertical" size={12} className="text-muted-foreground" />
-            </button>
-          )}
+          <button
+            ref={menuTriggerRef}
+            type="button"
+            onClick={(event) => {
+              if (isDeleting) return;
+              event.stopPropagation();
+              setMenuPointerPosition(null);
+              setShowMenu((current) => !current);
+            }}
+            disabled={isDeleting}
+            aria-expanded={showMenu} aria-haspopup="menu"
+            className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+            aria-label={t('chat.conversationActions', 'Conversation actions')}
+          >
+            <Icon name="more-vertical" size={12} className="text-muted-foreground" />
+          </button>
         </div>
       </div>
-      {showMenu && !isMultiSelectMode && (
+      {showMenu && (
           <SidebarMenu menuRef={menuRef} position={menuPointerPosition ?? menuPosition} triggerRef={menuTriggerRef}
             onClose={() => setShowMenu(false)} aria-label={t('chat.conversationActions', 'Conversation actions')}
             data-conversation-actions-menu className="w-52">
@@ -506,7 +472,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     clearSelectedConversation,
     createConversation,
     togglePinConversation,
-    deleteChatConversations,
     discardComposerDraftForConversation,
   } = useChatStore(useShallow((state) => ({
     conversations: state.conversations,
@@ -517,7 +482,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     clearSelectedConversation: state.clearSelectedConversation,
     createConversation: state.createConversation,
     togglePinConversation: state.togglePinConversation,
-    deleteChatConversations: state.deleteChatConversations,
     discardComposerDraftForConversation: state.discardComposerDraftForConversation,
   })));
 
@@ -538,15 +502,10 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     (state) => state.archiveHydrationError
   );
   const isArchiveHydrated = useConversationArchiveStore((state) => state.isArchiveHydrated);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const showArchived = useViewFilterStore((state) => state.chat.showArchived);
   const areViewFiltersHydrated = useViewFilterStore((state) => state.isHydrated);
   const setChatShowArchived = useViewFilterStore((state) => state.setChatShowArchived);
   const [isArchiveViewSwitching, setIsArchiveViewSwitching] = useState(false);
-  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
-  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-  const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
   const replaceSharedArchivedConversationIds = useConversationArchiveStore(
     (state) => state.replaceArchivedConversationIds
   );
@@ -720,10 +679,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   }, [selectConversation]);
 
   useEffect(() => {
-    setSelectedIds((current) => {
-      const next = pruneConversationIdSet(current, chatConversationIds);
-      return areConversationIdSetsEqual(current, next) ? current : next;
-    });
     const nextArchivedIds = pruneConversationIdSet(archivedIdsRef.current, chatConversationIds);
     if (!areConversationIdSetsEqual(archivedIdsRef.current, nextArchivedIds)) {
       archivedIdsRef.current = nextArchivedIds;
@@ -794,10 +749,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     () => partitionPinnedConversations(filteredConversations, pinnedIds),
     [filteredConversations, pinnedIds]
   );
-  const visibleConversationIds = useMemo(
-    () => filteredConversations.map((conversation) => conversation.id),
-    [filteredConversations]
-  );
   const archiveRows = useMemo<ArchiveListRow[]>(() => {
     const rows: ArchiveListRow[] = [];
 
@@ -852,28 +803,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     gap: 8,
   });
 
-  useEffect(() => {
-    if (!isMultiSelectMode) {
-      return;
-    }
-
-    setSelectedIds((current) => {
-      const next = pruneConversationIdSet(current, visibleConversationIds);
-      return areConversationIdSetsEqual(current, next) ? current : next;
-    });
-  }, [isMultiSelectMode, visibleConversationIds]);
-
-  const isAllVisibleSelected =
-    visibleConversationIds.length > 0 &&
-    visibleConversationIds.every((conversationId) => selectedIds.has(conversationId));
-
-  const exitMultiSelectMode = useCallback(() => {
-    setIsMultiSelectMode(false);
-    setSelectedIds(new Set());
-    setBulkDeleteError(null);
-    setIsBulkDeleteOpen(false);
-  }, []);
-
   const togglePin = useCallback(async (conversationId: string) => {
     try {
       await togglePinConversation(conversationId);
@@ -883,10 +812,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
       });
     }
   }, [t, togglePinConversation]);
-
-  const toggleSelection = useCallback((conversationId: string) => {
-    setSelectedIds((current) => toggleConversationIdInSet(current, conversationId));
-  }, []);
 
   const applyConversationArchiveState = useCallback(
     async (conversationIds: string[], shouldArchive: boolean): Promise<boolean> => {
@@ -915,11 +840,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
       archiveSelectionPendingRef.current += 1;
       archivedIdsRef.current = nextArchivedIds;
       replaceSharedArchivedConversationIds(nextArchivedIds);
-
-      setSelectedIds((current) => {
-        const next = removeConversationIdsFromSet(current, idsToUpdate);
-        return areConversationIdSetsEqual(current, next) ? current : next;
-      });
 
       try {
         return await commitArchivedConversationMutation({
@@ -1010,13 +930,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   const handleConversationDeleted = useCallback(async (conversationId: string) => {
     const idsToRemove = new Set([conversationId]);
 
-    setSelectedIds((current) => {
-      if (!current.has(conversationId)) {
-        return current;
-      }
-      return removeConversationIdsFromSet(current, idsToRemove);
-    });
-
     archiveMutationVersionRef.current += 1;
     const previousArchivedIds = archivedIdsRef.current;
     if (!previousArchivedIds.has(conversationId)) {
@@ -1030,69 +943,12 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     }
   }, [persistArchivedConversationIds, replaceSharedArchivedConversationIds]);
 
-  const handleToggleSelectAll = useCallback(() => {
-    setSelectedIds((current) => toggleAllConversationIds(current, visibleConversationIds));
-  }, [visibleConversationIds]);
-
-  const handleBulkArchiveAction = useCallback(async () => {
-    const conversationIds = Array.from(selectedIds);
-    if (conversationIds.length === 0) {
-      return;
-    }
-
-    if (await applyConversationArchiveState(conversationIds, !showArchived)) {
-      exitMultiSelectMode();
-    }
-  }, [applyConversationArchiveState, exitMultiSelectMode, selectedIds, showArchived]);
-
-  const handleDeleteSelected = async () => {
-    if (selectedIds.size === 0 || isBulkDeleting) return;
-
-    const conversationIds = Array.from(selectedIds);
-    const idsToDelete = new Set(conversationIds);
-    setIsBulkDeleting(true);
-    setBulkDeleteError(null);
-
-    try {
-      await deleteChatConversations(conversationIds);
-      const nextArchivedIds = removeConversationIdsFromSet(archivedIdsRef.current, idsToDelete);
-      archivedIdsRef.current = nextArchivedIds;
-      replaceSharedArchivedConversationIds(nextArchivedIds);
-      if (!(await persistArchivedConversationIds(nextArchivedIds))) {
-        throw new Error(
-          t('chat.archivePreferenceSaveFailed', 'Unable to save archived conversations.')
-        );
-      }
-      setSelectedIds(new Set());
-      setIsMultiSelectMode(false);
-      setIsBulkDeleteOpen(false);
-      notify.success(
-        t('notify.chatConversationsDeleted', {
-          count: conversationIds.length,
-          defaultValue: '{{count}} conversations deleted',
-        })
-      );
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : t('notify.chatDeleteFailed', 'Failed to delete conversations');
-      setBulkDeleteError(message);
-      notify.error(t('notify.chatDeleteFailed', 'Failed to delete conversations'), {
-        description: message,
-      });
-    } finally {
-      setIsBulkDeleting(false);
-    }
-  };
-
   const handleNewChat = useCallback(() => {
     if (showArchived) {
       setChatShowArchived(false);
     }
-    exitMultiSelectMode();
     void createConversation(t('chat.newConversation', 'New Conversation'), null, null);
-  }, [createConversation, exitMultiSelectMode, setChatShowArchived, showArchived, t]);
+  }, [createConversation, setChatShowArchived, showArchived, t]);
 
   const handleToggleArchivedView = useCallback(async () => {
     if (isArchiveViewSwitching || archiveSelectionPendingRef.current > 0) {
@@ -1100,7 +956,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     }
     archiveSelectionPendingRef.current += 1;
     setIsArchiveViewSwitching(true);
-    exitMultiSelectMode();
     try {
       if (!showArchived) {
         if (selectedConversationId && !archivedIds.has(selectedConversationId)) {
@@ -1152,7 +1007,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     archivedIds,
     chatConversations,
     clearSelectedConversation,
-    exitMultiSelectMode,
     isArchiveViewSwitching,
     selectConversation,
     selectedConversationId,
@@ -1161,14 +1015,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     t,
   ]);
 
-  const archiveButtonLabel = showArchived
-    ? t('common.restore', 'Restore')
-    : t('common.archive', 'Archive');
-  const archiveButtonIcon = showArchived ? 'rotate-ccw' : 'archive';
-  const selectedCountLabel = t('chat.selectedCount', '{{count}} selected', { count: selectedIds.size });
-  const selectAllLabel = t('common.selectAll', 'Select all');
-  const deleteSelectedLabel = t('common.delete', 'Delete');
-  const cancelSelectionLabel = t('common.cancel', 'Cancel');
   const hasNoActiveConversations = !showArchived && archiveSourceConversations.length === 0;
   const hasAnyChatConversations = chatConversations.length > 0;
 
@@ -1183,9 +1029,8 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
         }}
       >
         {panelMenuPosition && <SidebarMenu position={panelMenuPosition} onClose={() => setPanelMenuPosition(null)} aria-label={t('chat.conversations', 'Conversations')} className="w-52">
-          <button role="menuitem" type="button" disabled={isBulkDeleting} onClick={() => { setPanelMenuPosition(null); handleNewChat(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"><Icon name="plus" size={12} />{t('chat.newChat', 'New Chat')}</button>
-          <button role="menuitem" type="button" disabled={isArchiveViewSwitching || isBulkDeleting} onClick={() => { setPanelMenuPosition(null); void handleToggleArchivedView(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"><Icon name={showArchived ? 'message-circle' : 'archive'} size={12} />{showArchived ? t('chat.conversations', 'Conversations') : t('chat.archives', 'Archives')}</button>
-          <button role="menuitem" type="button" disabled={filteredConversations.length === 0 || isBulkDeleting} onClick={() => { setPanelMenuPosition(null); setSelectedIds(new Set()); setIsMultiSelectMode(!isMultiSelectMode); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"><Icon name={isMultiSelectMode ? 'x' : 'list-todo'} size={12} />{isMultiSelectMode ? t('common.cancel', 'Cancel') : t('chat.multiSelect', 'Multi-select')}</button>
+          <button role="menuitem" type="button" onClick={() => { setPanelMenuPosition(null); handleNewChat(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"><Icon name="plus" size={12} />{t('chat.newChat', 'New Chat')}</button>
+          <button role="menuitem" type="button" disabled={isArchiveViewSwitching} onClick={() => { setPanelMenuPosition(null); void handleToggleArchivedView(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"><Icon name={showArchived ? 'message-circle' : 'archive'} size={12} />{showArchived ? t('chat.conversations', 'Conversations') : t('chat.archives', 'Archives')}</button>
         </SidebarMenu>}
         <div className="h-12 border-b border-border flex items-center justify-between gap-2 px-4">
           {isSearchOpen ? (
@@ -1228,23 +1073,10 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
               isLoading={isArchiveViewSwitching}
               data-tour-id="chat-archive-toggle"
             />
-            {!isMultiSelectMode && (
-              <PanelHeaderIconButton
-                icon="list-todo"
-                label={t('chat.multiSelect', 'Multi-select')}
-                onClick={() => {
-                  setSelectedIds(new Set());
-                  setIsMultiSelectMode(true);
-                }}
-                disabled={filteredConversations.length === 0 || isBulkDeleting}
-                data-tour-id="chat-multiselect"
-              />
-            )}
             <PanelHeaderIconButton
               icon="plus"
               label={t('chat.newChat', 'New Chat')}
               onClick={handleNewChat}
-              disabled={isBulkDeleting}
               data-tour-id="chat-new-conversation"
             />
               </>
@@ -1252,70 +1084,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
           </div>
         </div>
 
-        {isMultiSelectMode && (
-          <div
-            className="px-3 py-2 border-b border-border"
-            data-tour-id="chat-multiselect-toolbar"
-          >
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="min-w-0 max-w-full truncate text-xs font-medium text-muted-foreground">
-                {selectedCountLabel}
-              </span>
-              <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-                <button
-                  onClick={handleToggleSelectAll}
-                  type="button"
-                  className="inline-flex h-8 min-w-0 max-w-full items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
-                  disabled={visibleConversationIds.length === 0 || isBulkDeleting}
-                  title={selectAllLabel}
-                  aria-label={selectAllLabel}
-                  aria-pressed={isAllVisibleSelected}
-                >
-                  <Icon name={isAllVisibleSelected ? 'square' : 'check-square'} size={14} />
-                  <span className="truncate">{selectAllLabel}</span>
-                </button>
-
-                <button
-                  onClick={handleBulkArchiveAction}
-                  type="button"
-                  disabled={selectedIds.size === 0 || isBulkDeleting}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
-                  title={archiveButtonLabel}
-                  aria-label={archiveButtonLabel}
-                >
-                  <Icon name={archiveButtonIcon} size={14} />
-                  <span className="sr-only">{archiveButtonLabel}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBulkDeleteError(null);
-                    setIsBulkDeleteOpen(true);
-                  }}
-                  disabled={selectedIds.size === 0 || isBulkDeleting}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-40 disabled:cursor-not-allowed"
-                  title={deleteSelectedLabel}
-                  aria-label={deleteSelectedLabel}
-                >
-                  <Icon name="trash" size={14} />
-                  <span className="sr-only">{deleteSelectedLabel}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={exitMultiSelectMode}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  title={cancelSelectionLabel}
-                  aria-label={cancelSelectionLabel}
-                >
-                  <Icon name="x" size={14} />
-                  <span className="sr-only">{cancelSelectionLabel}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {!isMultiSelectMode && searchQuery.trim().length >= 2 && (
+        {searchQuery.trim().length >= 2 && (
           <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2" data-tour-id="chat-message-search-results">
             <div className="mb-2 flex items-center justify-between gap-2 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               <span>{t('chat.searchResults', 'Search results')}</span>
@@ -1399,7 +1168,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
           </div>
         )}
 
-        <div ref={archiveListRef} className={cn("flex-1 overflow-y-auto", !isMultiSelectMode && searchQuery.trim().length >= 2 && "hidden")}>
+        <div ref={archiveListRef} className={cn("flex-1 overflow-y-auto", searchQuery.trim().length >= 2 && "hidden")}>
           {archiveRows.length > 0 ? (
             <div className="p-2">
               <div className="relative" style={{ height: archiveListTotalSize }}>
@@ -1429,16 +1198,9 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
                           conversation={row.conversation}
                           isCurrentConversation={selectedConversationId === row.conversation.id}
                           isRunning={runningConversationIds.has(row.conversation.id)}
-                          isChecked={selectedIds.has(row.conversation.id)}
                           isPinned={row.isPinned}
-                          isMultiSelectMode={isMultiSelectMode}
                           isArchivedView={showArchived}
-                          onActivate={() =>
-                            isMultiSelectMode
-                              ? toggleSelection(row.conversation.id)
-                              : selectConversation(row.conversation.id)
-                          }
-                          onToggleSelection={() => toggleSelection(row.conversation.id)}
+                          onActivate={() => selectConversation(row.conversation.id)}
                           onPin={() => void togglePin(row.conversation.id)}
                           onArchiveToggle={() => applyConversationArchiveState([row.conversation.id], !showArchived)}
                           onDeleteComplete={handleConversationDeleted}
@@ -1496,32 +1258,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
       {showOldConversations && <React.Suspense fallback={null}>
         <OldConversationsDialog conversations={conversations} onClose={() => setShowOldConversations(false)} />
       </React.Suspense>}
-
-      <ConfirmPromptModal
-        isOpen={isBulkDeleteOpen}
-        title={showArchived ? t('chat.deleteArchivedConversationsTitle', 'Delete archived conversations') : t('chat.deleteConversationTitle', 'Delete conversation')}
-        description={
-          bulkDeleteError ||
-          (selectedIds.size > 1
-            ? t('chat.deleteConversationCount', {
-                count: selectedIds.size,
-                defaultValue: '{{count}} conversations will be deleted.',
-              })
-            : t('chat.deleteConversation', 'Delete this conversation?'))
-        }
-        confirmLabel={isBulkDeleting ? t('chat.deletingConversations', 'Deleting...') : t('common.delete', 'Delete')}
-        cancelLabel={t('common.cancel', 'Cancel')}
-        confirmVariant="error"
-        initialValue=""
-        isSubmitting={isBulkDeleting}
-        onCancel={() => {
-          setBulkDeleteError(null);
-          setIsBulkDeleteOpen(false);
-        }}
-        onConfirm={() => {
-          void handleDeleteSelected();
-        }}
-      />
     </>
   );
 };

@@ -289,7 +289,6 @@
     "type": "タイプ",
     "status": "状態",
     "clearSearch": "検索をクリア",
-    "selectAll": "すべて選択",
     "archive": "アーカイブ",
     "confirmDelete": "本気ですか？",
     "now": "今",
@@ -501,11 +500,7 @@
     "hideHistory": "履歴を隠す",
     "noResults": "会話が見つかりませんでした",
     "deleteConversation": "この会話を削除しますか?",
-    "deleteConversationCount_one": "{{count}}会話は削除されます。",
-    "deleteConversationCount_other": "{{count}}会話は削除されます。",
-    "deleteConversationCount": "{{count}}会話は削除されます。",
     "deletingConversation": "削除中...",
-    "deletingConversations": "削除中...",
     "typeMessage": "メッセージを入力、または / でコンテキストを追加...",
     "send": "送信",
     "sendDuringActiveTurn": "進行中のターンに送信",
@@ -576,8 +571,6 @@
     "selectProviderFirst": "まずプロバイダーを選択してください",
     "agentTypeBuild": "建てる",
     "agentTypePlan": "プラン",
-    "deselectConversation": "会話の選択を解除する",
-    "selectConversation": "会話を選択",
     "unpinConversation": "固定を解除する",
     "pinConversation": "ピン",
     "exportConversationFailed": "会話をエクスポートできませんでした。",
@@ -786,10 +779,6 @@
     "archivedConversationCount_other": "アーカイブ済みの会話 {{count}} 件",
     "archivedConversationCount": "アーカイブ済みの会話 {{count}} 件",
     "activeConversations": "アクティブな会話",
-    "selectedCount_one": "{{count}} 件選択中",
-    "selectedCount_other": "{{count}} 件選択中",
-    "selectedCount": "{{count}} 件選択中",
-    "multiSelect": "複数選択",
     "archivedView": "アーカイブ表示",
     "archivedConversationReadOnly": "この会話はアーカイブされています。別のメッセージを送信する前に復元してください。",
     "restoredCopy": {
@@ -815,7 +804,6 @@
     },
     "noArchivedConversations": "アーカイブ済みの会話はまだありません",
     "noActiveConversationsDescription": "新しい会話を始めるとここに表示されます。",
-    "deleteArchivedConversationsTitle": "アーカイブ済みの会話を削除",
     "questionnaireResponseSummaryTitle": "質問票への回答",
     "questionnaireLabel": "質問",
     "questionnairePreviousStep": "前の質問",
@@ -2302,9 +2290,7 @@
     "copyFailed": "コードをコピーできませんでした。"
   },
   "notify": {
-    "connectionFailed": "接続に失敗しました",
-    "chatConversationsDeleted": "会話 {{count}} 件を削除しました",
-    "chatDeleteFailed": "会話を削除できませんでした"
+    "connectionFailed": "接続に失敗しました"
   },
   "composer": {
     "searchingFiles": "ファイルを検索中...",

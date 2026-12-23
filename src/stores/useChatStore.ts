@@ -155,7 +155,6 @@ import {
   createUserMessage,
   deleteConversation as deletePersistedConversation,
   deleteConversationTurn as deletePersistedConversationTurn,
-  deleteConversations as deletePersistedConversations,
   deleteMessagesAfter as deletePersistedMessagesAfter,
   loadChatBootstrapSnapshot,
   loadConversationMessages,
@@ -618,7 +617,6 @@ interface ChatStore {
       typedProjectName?: string;
     },
   ) => Promise<void>;
-  deleteChatConversations: (conversationIds: string[]) => Promise<void>;
   assertPilotConversationDeletionReady: (conversationId: string, token: symbol) => void;
   markAsRead: (conversationId: string) => void;
   refreshConversationMetadata: () => Promise<void>;
@@ -2112,16 +2110,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       useCitationsStore.getState().clearConversationCitations;
     if (typeof clear === "function") {
       clear(conversationId);
-    }
-  };
-
-  const clearConversationCitationsBulkIfAvailable = (
-    conversationIds: string[],
-  ): void => {
-    const clearBulk =
-      useCitationsStore.getState().clearConversationCitationsBulk;
-    if (typeof clearBulk === "function") {
-      clearBulk(conversationIds);
     }
   };
 
@@ -8458,132 +8446,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
         const message = `Conversation supprimée, mais certaines ressources n'ont pas pu être nettoyées : ${cleanupFailures.join("; ")}`;
         set({ lastError: message });
         throw new Error(message);
-      }
-    },
-
-    deleteChatConversations: async (conversationIds) => {
-      const uniqueIds = Array.from(new Set(conversationIds));
-      if (uniqueIds.length === 0) {
-        return;
-      }
-
-      const conversationsById = new Map(
-        get().conversations.map((conversation) => [
-          conversation.id,
-          conversation,
-        ]),
-      );
-      uniqueIds.forEach((conversationId) => {
-        const conversation = conversationsById.get(conversationId);
-        if (!conversation) {
-          throw new Error("Conversation introuvable.");
-        }
-        if (getConversationScopeMode(conversation) !== "Chat") {
-          throw new Error(
-            "La suppression groupée est réservée aux conversations Chat.",
-          );
-        }
-      });
-
-      uniqueIds.forEach((conversationId) => {
-        deletedConversationIds.add(conversationId);
-        pendingConversationDeletionIds.add(conversationId);
-        turnRuntime.forget(conversationId);
-        activeTurnIntents.delete(conversationId);
-        stopConversationRuntimeLocally(conversationId);
-      });
-      const deletionSagaGenerations = new Map<string, string>();
-      try {
-        for (const conversationId of uniqueIds) {
-          await prepareConversationReplayForDeletion(conversationId);
-          deletionSagaGenerations.set(
-            conversationId,
-            await beginStandaloneConversationDeletionSaga(conversationId),
-          );
-        }
-      } catch (error) {
-        uniqueIds.forEach((conversationId) => {
-          deletedConversationIds.delete(conversationId);
-          pendingConversationDeletionIds.delete(conversationId);
-        });
-        throw error;
-      }
-
-      let persistedDeletionCommitted = false;
-      try {
-        await deletePersistedConversations(chatPersistenceAdapters, uniqueIds);
-        persistedDeletionCommitted = true;
-        const cleanupFailures: string[] = [];
-        await Promise.all(
-          uniqueIds.map(async (conversationId) => {
-            try {
-              await deleteConversationToolboxStateIfAvailable(conversationId);
-            } catch (error) {
-              cleanupFailures.push(
-                `toolbox ${conversationId}: ${toServiceError(error).message}`,
-              );
-            }
-          }),
-        );
-        await Promise.all(
-          uniqueIds
-            .filter(
-              (conversationId) =>
-                !cleanupFailures.some((failure) =>
-                  failure.startsWith(`toolbox ${conversationId}:`),
-                ),
-            )
-            .map(async (conversationId) => {
-              try {
-                const generation = deletionSagaGenerations.get(conversationId);
-                if (!generation) throw new Error('Génération de suppression liée introuvable.');
-                await completeStandaloneConversationDeletionSaga(conversationId, generation);
-              } catch (error) {
-                cleanupFailures.push(
-                  `journal de nettoyage ${conversationId}: ${toServiceError(error).message}`,
-                );
-              }
-            }),
-        );
-        clearConversationCitationsBulkIfAvailable(uniqueIds);
-        useToolsStore.getState().clearChatToolSettings?.(uniqueIds);
-        uniqueIds.forEach((conversationId) => {
-          conversationCompactionStateCache.delete(conversationId);
-          removeConversationSelectionData(conversationId);
-        });
-        await applyLocalConversationRemoval(uniqueIds);
-        try {
-          await hydrateSelectedConversationAfterRemoval(uniqueIds);
-        } catch (error) {
-          cleanupFailures.push(`sélection: ${toServiceError(error).message}`);
-        }
-        if (cleanupFailures.length > 0) {
-          const message = `Conversations supprimées, mais certaines ressources n'ont pas pu être nettoyées : ${cleanupFailures.join("; ")}`;
-          set({ lastError: message });
-          throw new Error(message);
-        }
-      } catch (error) {
-        if (!persistedDeletionCommitted) {
-          await Promise.all(
-            uniqueIds.map(async (conversationId) => {
-              try {
-                const generation = deletionSagaGenerations.get(conversationId);
-                if (!generation) throw new Error('Génération de suppression liée introuvable.');
-                await completeStandaloneConversationDeletionSaga(conversationId, generation);
-                deletedConversationIds.delete(conversationId);
-              } catch (sagaError) {
-                set({
-                  lastError: `La suppression de la conversation reste en attente : ${toServiceError(sagaError).message}`,
-                });
-              }
-            }),
-          );
-        }
-        throw error;
-      } finally {
-        uniqueIds.forEach((conversationId) => {
-          pendingConversationDeletionIds.delete(conversationId);
-        });
       }
     },
 

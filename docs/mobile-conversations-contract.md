@@ -135,7 +135,7 @@ vérification des permissions.
 
 Les archives existantes sont importées une seule fois depuis la préférence
 historique. Le store d'archives et le parcours desktop écrivent ensuite l'état
-partagé. Les opérations de suppression définitive, export et sélection multiple
+partagé. Les opérations de suppression définitive et d'export
 ne font pas partie de cette capacité.
 
 ## Pagination, rafraîchissement et limites

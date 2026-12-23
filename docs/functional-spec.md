@@ -484,13 +484,13 @@ Les filtres des listes principales survivent aux changements de mode et aux red�
 
 Operate propose « En cours », « Terminées », « Reportées » et « Archives ». Une question, une approbation ou un échec remonte en tête de liste. Les filtres ne modifient aucun état moteur.
 
-Les requêtes de recherche, la sélection multiple et les filtres propres aux boîtes de dialogue ou au terminal restent limités à la session d’interaction en cours.
+Les requêtes de recherche et les filtres propres aux boîtes de dialogue ou au terminal restent limités à la session d’interaction en cours.
 
 En mode Architect, le panneau gauche présente les projets de la bibliothèque puis leurs blueprints. Sélectionner un blueprint ouvre son brouillon et sa conversation.
 
 Dans les trois modes, le clic droit du panneau gauche propose les actions de l’élément visé sans l’activer ni changer le contexte courant.
 
-En mode Chat, la sélection multiple reste compacte tant qu'elle n'est pas utilisée. Son déclencheur est un bouton à icône placé dans l'en-tête, immédiatement avant la création d'une conversation. Le bandeau indiquant le nombre de conversations sélectionnées et les actions groupées n'est rendu qu'après activation du mode ; il s'ouvre à zéro sélection et disparaît à l'annulation.
+En mode Chat, archiver ou supprimer se fait conversation par conversation, depuis son menu.
 
 Le navigateur complet des projets sépare lui aussi les projets actifs des
 archives. Archiver un groupe archive chacun de ses projets sans retirer le
