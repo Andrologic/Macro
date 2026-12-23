@@ -31,6 +31,8 @@ const INTERACTIVE_TITLEBAR_SELECTOR =
   "button, a, input, textarea, select, summary, [role='button'], [role='link'], [contenteditable='true']";
 
 interface HeaderProps {
+  /** The first-run setup keeps the title bar and hides the workspace controls. */
+  setup?: boolean;
   isLeftOpen: boolean;
   isRightOpen: boolean;
   onToggleLeft: () => void;
@@ -69,6 +71,7 @@ export function resolveMacosTitlebarMouseAction({
 }
 
 export function Header({
+  setup = false,
   isLeftOpen,
   isRightOpen,
   onToggleLeft,
@@ -288,6 +291,7 @@ export function Header({
           </div>
 
           <div className="macro-topbar-center justify-self-center" data-tauri-drag-region="false">
+            {!setup && <>
             <div
               className="hidden lg:inline-flex bg-secondary rounded-lg p-1 shrink-0 pointer-events-auto"
               data-tour-id="mode-switcher"
@@ -340,9 +344,11 @@ export function Header({
                 document.body
               )}
             </div>
+            </>}
           </div>
 
           <div className="macro-topbar-trailing flex min-w-[100px] sm:min-w-[160px] md:min-w-[200px] items-center justify-end gap-2 justify-self-end">
+            {!setup && <>
             {view?.panels.left && (
               <button
                 onClick={onToggleLeft}
@@ -376,20 +382,13 @@ export function Header({
 
             <HeaderStatus />
             {renderHeaderIconButton(
-              () => window.dispatchEvent(new Event('macro:start-onboarding')),
-              'book-open',
-              t('onboarding.open', 'Open onboarding'),
-              t('onboarding.open', 'Open onboarding'),
-              'onboarding-help'
-            )}
-
-            {renderHeaderIconButton(
               () => openSettings(),
               'settings',
               t('header.settings'),
               t('header.settings'),
               'settings-button'
             )}
+            </>}
 
             {isTauriAvailable && platformChrome.showCustomWindowControls ? (
               <div className="w-px h-5 bg-border mx-1" />

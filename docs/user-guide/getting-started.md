@@ -2,7 +2,7 @@
 
 Cet exercice crée un blueprint dans Architect. Il prend une courte note et en tire trois actions. Vous enregistrerez une première version, puis vous pourrez la consulter ou en tirer un autre blueprint.
 
-Au premier lancement, une mise en route en cinq étapes permet déjà de choisir la langue, de connecter une IA et de créer un premier blueprint. Le bouton en forme de livre, en haut à droite, la rouvre.
+Au premier lancement, une page de mise en route permet déjà de choisir la langue et le thème, de connecter une IA et de créer un premier blueprint. Elle ne revient plus une fois terminée. Ces choix restent modifiables dans les **Paramètres**.
 
 ## 1. Vérifier la connexion à l'IA
 

@@ -312,34 +312,20 @@
     "operate": "Operate"
   },
   "onboarding": {
-    "open": "Einrichtung öffnen",
-    "dialogLabel": "Macro einrichten",
+    "pageLabel": "Macro einrichten",
     "progress": "Schritt {{current}} von {{total}}",
     "steps": {
       "welcome": {
-        "label": "Willkommen",
-        "title": "Willkommen bei Macro",
-        "body": "Mit Macro erstellen Sie Teams aus KI-Agenten und lassen sie arbeiten. Sie beschreiben, was Sie möchten, und Macro baut das System mit Ihnen."
+        "title": "Willkommen bei Macro.",
+        "body": "Wählen Sie Sprache und Design."
       },
       "ai": {
-        "label": "KI",
-        "title": "KI verbinden",
-        "body": "Macro arbeitet mit der KI Ihrer Wahl. Nur das müssen Sie vor dem Start einrichten."
+        "title": "KI verbinden.",
+        "body": "Macro arbeitet mit der KI Ihrer Wahl."
       },
       "architect": {
-        "label": "Architect",
-        "title": "In Architect entwerfen",
-        "body": "Ein Blueprint ist der Plan Ihres Agententeams. Beschreiben Sie das gewünschte Ergebnis in seiner Unterhaltung: Das Schema entsteht rechts."
-      },
-      "operate": {
-        "label": "Operate",
-        "title": "In Operate starten und verfolgen",
-        "body": "Starten Sie einen Blueprint und verfolgen Sie die Arbeit der Agenten. Braucht einer von ihnen Sie, rückt seine Frage an den Anfang der Liste."
-      },
-      "chat": {
-        "label": "Chat",
-        "title": "In Chat unterhalten",
-        "body": "Für eine schnelle Frage, ohne Blueprint. Sie können Dateien anhängen. Über das Buch oben rechts öffnen Sie diese Einrichtung erneut."
+        "title": "Ersten Blueprint erstellen.",
+        "body": "Er ist der Plan Ihres Agententeams."
       }
     },
     "welcome": {
@@ -361,33 +347,14 @@
     "architect": {
       "name": "Name des Blueprints",
       "namePlaceholder": "Wöchentlicher Überblick",
-      "project": "Projekt",
-      "goal": "Was sollen Ihre Agenten tun?",
+      "goal": "Arbeit der Agenten",
       "goalPlaceholder": "Jeden Montag diese drei Websites lesen und mir eine einseitige Zusammenfassung schreiben.",
+      "hint": "Macro öffnet seine Unterhaltung mit diesem Text. Sie müssen ihn nur noch senden.",
       "defaultProject": "Mein erstes Projekt",
       "create": "Blueprint erstellen",
-      "later": "Das geht auch später.",
-      "created": "„{{name}}“ ist erstellt",
-      "createdWithGoal": "Ihre Beschreibung steht in seiner Unterhaltung bereit. Sie müssen sie nur noch senden.",
-      "createdWithoutGoal": "Öffnen Sie ihn in Architect und beschreiben Sie, was Sie möchten.",
-      "unavailable": "Die Projekte konnten nicht geladen werden. Sie können einen Blueprint in Architect erstellen."
-    },
-    "operate": {
-      "notify": "Benachrichtigen, wenn ein Agent mich braucht",
-      "notifyHint": "Eine Benachrichtigung erscheint auch, wenn Macro im Hintergrund läuft.",
-      "denied": "Benachrichtigungen von Macro sind in den Systemeinstellungen blockiert.",
-      "sample": {
-        "writer": "Redakteur",
-        "watcher": "Beobachter",
-        "waiting": "Wartet auf Ihre Antwort",
-        "running": "Läuft"
-      }
-    },
-    "chat": {
-      "start": "Womit möchten Sie beginnen?",
-      "openBlueprint": "„{{name}}“ öffnen",
-      "openArchitect": "Blueprint in Architect erstellen",
-      "openChat": "In Chat unterhalten"
+      "skip": "Ohne Blueprint starten",
+      "goalNotKept": "Der Blueprint ist erstellt, aber Ihr Text konnte nicht übernommen werden. Schreiben Sie ihn in seine Unterhaltung.",
+      "unavailable": "Die Projekte konnten nicht geladen werden. Starten Sie ohne Blueprint: Sie können später einen in Architect erstellen."
     }
   },
   "footer": {

@@ -312,34 +312,20 @@
     "operate": "Operate"
   },
   "onboarding": {
-    "open": "初期設定を開く",
-    "dialogLabel": "Macro の初期設定",
+    "pageLabel": "Macro の初期設定",
     "progress": "ステップ {{current}} / {{total}}",
     "steps": {
       "welcome": {
-        "label": "ようこそ",
-        "title": "Macro へようこそ",
-        "body": "Macro は、AI エージェントのチームを作り、働いてもらうためのアプリです。やりたいことを説明すると、Macro が一緒にシステムを組み立てます。"
+        "title": "Macro へようこそ。",
+        "body": "言語とテーマを選んでください。"
       },
       "ai": {
-        "label": "AI",
-        "title": "AI を接続する",
-        "body": "Macro はお好みの AI で動きます。始める前に必要な設定はこれだけです。"
+        "title": "AI を接続しましょう。",
+        "body": "Macro はお好みの AI で動きます。"
       },
       "architect": {
-        "label": "Architect",
-        "title": "Architect で設計する",
-        "body": "ブループリントは、エージェントチームの設計図です。会話で期待する結果を説明すると、右側に図が描かれます。"
-      },
-      "operate": {
-        "label": "Operate",
-        "title": "Operate で実行して見守る",
-        "body": "ブループリントを実行し、エージェントの作業を確認します。対応が必要になると、その質問が一覧の先頭に表示されます。"
-      },
-      "chat": {
-        "label": "Chat",
-        "title": "Chat で話す",
-        "body": "ブループリントなしで、ちょっとした質問ができます。ファイルも添付できます。この初期設定は、右上の本のボタンからもう一度開けます。"
+        "title": "最初のブループリントを作りましょう。",
+        "body": "エージェントチームの設計図です。"
       }
     },
     "welcome": {
@@ -359,35 +345,16 @@
       "more": "その他のプロバイダーとローカル AI"
     },
     "architect": {
-      "name": "ブループリント名",
+      "name": "名前",
       "namePlaceholder": "週刊まとめ",
-      "project": "プロジェクト",
-      "goal": "エージェントに何をしてもらいますか？",
+      "goal": "エージェントの仕事",
       "goalPlaceholder": "毎週月曜日に、この 3 つのサイトを読んで 1 ページの要約を書く。",
+      "hint": "この文章が入力された状態で会話が開きます。あとは送信するだけです。",
       "defaultProject": "最初のプロジェクト",
       "create": "ブループリントを作成",
-      "later": "後で作成することもできます。",
-      "created": "「{{name}}」を作成しました",
-      "createdWithGoal": "説明は会話に入力済みです。あとは送信するだけです。",
-      "createdWithoutGoal": "Architect で開いて、やりたいことを説明してください。",
-      "unavailable": "プロジェクトを読み込めませんでした。ブループリントは Architect から作成できます。"
-    },
-    "operate": {
-      "notify": "エージェントが対応を必要とするときに通知する",
-      "notifyHint": "Macro がバックグラウンドにあるときも通知が表示されます。",
-      "denied": "Macro の通知がシステム設定でブロックされています。",
-      "sample": {
-        "writer": "執筆担当",
-        "watcher": "監視担当",
-        "waiting": "回答を待っています",
-        "running": "実行中"
-      }
-    },
-    "chat": {
-      "start": "どこから始めますか？",
-      "openBlueprint": "「{{name}}」を開く",
-      "openArchitect": "Architect でブループリントを作成",
-      "openChat": "Chat で話す"
+      "skip": "ブループリントなしで始める",
+      "goalNotKept": "ブループリントは作成されましたが、文章を引き継げませんでした。会話に入力してください。",
+      "unavailable": "プロジェクトを読み込めませんでした。ブループリントなしで始めて、後で Architect から作成できます。"
     }
   },
   "footer": {

@@ -9,8 +9,10 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useArchitectLibraryStore } from '../../stores/useArchitectLibraryStore';
 import { useChatStore } from '../../stores/useChatStore';
 import { useProviderStore } from '../../stores/useProviderStore';
+import { notify } from '../ui/toastService';
 import type { ProviderConfig } from '../../types';
-import { OnboardingGuide } from './OnboardingGuide';
+import { SetupPage } from './SetupPage';
+import { useFirstRunSetup } from './useFirstRunSetup';
 import type { OnboardingPreferenceState } from './onboardingPreference';
 
 const texts = fr.onboarding;
@@ -32,15 +34,23 @@ let container: HTMLDivElement;
 let spies: Array<{ mockRestore: () => void }> = [];
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
-const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+const page = () => document.querySelector<HTMLElement>('main');
+const title = () => page()?.querySelector('h1')?.textContent;
+const titleOf = (step: { title: string; body: string }) => `${step.title} ${step.body}`;
+
+const Host = ({ ready = true }: { ready?: boolean }) => {
+  const { setup, finish } = useFirstRunSetup(ready);
+  if (setup.status === 'open') return <SetupPage initialStepId={setup.lastStepId} onFinish={finish} />;
+  return <p>{setup.status === 'done' ? 'workspace' : 'starting'}</p>;
+};
 const button = (label: string) => {
-  const found = [...(dialog()?.querySelectorAll('button') ?? [])].find((item) => item.textContent?.trim() === label);
+  const found = [...(page()?.querySelectorAll('button') ?? [])].find((item) => item.textContent?.trim() === label);
   if (!found) throw new Error(`Button not found: ${label}`);
   return found;
 };
 const click = async (label: string) => { act(() => button(label).click()); await settle(); };
 const type = (selector: string, value: string) => act(() => {
-  const field = dialog()!.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
+  const field = page()!.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
   const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(field, value);
   field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -48,22 +58,16 @@ const type = (selector: string, value: string) => act(() => {
 const saved = () => loadPersistedPreference<OnboardingPreferenceState>(PREF_KEYS.ONBOARDING_STATE);
 const render = async () => {
   root = createRoot(container);
-  await act(async () => root?.render(<OnboardingGuide />));
-  await settle();
-};
-const start = async () => {
-  act(() => { window.dispatchEvent(new Event('macro:start-onboarding')); });
+  await act(async () => root?.render(<Host />));
   await settle();
 };
 const goToStep = async (index: number) => {
-  await start();
   for (let step = 0; step < index; step += 1) await click(fr.common.next);
 };
 
 beforeEach(async () => {
   await changeLanguage('fr');
   await clearPreferences();
-  await savePreference(PREF_KEYS.ONBOARDING_STATE, finished);
   useAppStore.setState({ mode: 'Implement', settingsOpen: false, activeThemeId: 'macro-dark' });
   container = document.createElement('div');
   document.body.append(container);
@@ -82,67 +86,69 @@ afterEach(async () => {
   await changeLanguage('en');
 });
 
-describe('OnboardingGuide', () => {
-  it('walks through five steps without changing the mode or the panels behind it', async () => {
-    await render();
-    expect(dialog()).toBeNull();
-    await start();
-    const before = useAppStore.getState();
-    const steps = Object.values(texts.steps);
-    expect(steps).toHaveLength(5);
-    for (const [index, step] of steps.entries()) {
-      expect(dialog()?.querySelector('h3')?.textContent).toBe(step.title);
-      expect(dialog()?.textContent).toContain(step.body);
-      expect(dialog()?.textContent).toContain(`Étape ${index + 1} sur 5`);
-      await click(index === 4 ? fr.common.finish : fr.common.next);
+describe('SetupPage', () => {
+  it('stays out of the way once the setup is finished or was dismissed in an earlier version', async () => {
+    for (const state of [finished, { ...finished, completedAt: null, dismissedAt: '2026-01-01T00:00:00.000Z' }]) {
+      await savePreference(PREF_KEYS.ONBOARDING_STATE, state);
+      await render();
+      expect(page()).toBeNull();
+      expect(container.textContent).toBe('workspace');
+      act(() => root?.unmount());
     }
-    expect(dialog()).toBeNull();
-    const after = useAppStore.getState();
-    expect([after.mode, after.isLeftPanelOpen, after.isRightPanelOpen])
-      .toEqual([before.mode, before.isLeftPanelOpen, before.isRightPanelOpen]);
+  });
+
+  it('waits for the preferences before choosing between the setup and the workspace', async () => {
+    root = createRoot(container);
+    await act(async () => root?.render(<Host ready={false} />));
+    await settle();
+    expect(container.textContent).toBe('starting');
+    await act(async () => root?.render(<Host />));
+    await settle();
+    expect(title()).toBe(titleOf(texts.steps.welcome));
+  });
+
+  it('asks one question per page, without a dialog, and opens Architect at the end', async () => {
+    await render();
+    const steps = Object.values(texts.steps);
+    expect(steps).toHaveLength(3);
+    for (const [index, step] of steps.entries()) {
+      expect(title()).toBe(titleOf(step));
+      expect(page()?.textContent).toContain(`Étape ${index + 1} sur 3`);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      await click(index === 2 ? texts.architect.skip : fr.common.next);
+    }
+    expect(container.textContent).toBe('workspace');
+    expect(useAppStore.getState().mode).toBe('Architect');
     expect((await saved())?.completedAt).toBeTruthy();
   });
 
-  it('jumps to a step from the list and marks the earlier ones as done', async () => {
+  it('resumes an interrupted setup and goes back', async () => {
+    await savePreference(PREF_KEYS.ONBOARDING_STATE, { ...finished, completedAt: null, lastStepId: 'architect' });
     await render();
-    await start();
-    act(() => dialog()!.querySelectorAll<HTMLButtonElement>('nav li button')[3].click());
-    await settle();
-    expect(dialog()?.querySelector('h3')?.textContent).toBe(texts.steps.operate.title);
-    expect(dialog()?.querySelector('[aria-current="step"]')?.textContent).toContain(texts.steps.operate.label);
-    expect((await saved())?.lastStepId).toBe('operate');
-  });
-
-  it('opens on the first launch, resumes an interrupted setup and remembers a dismissal', async () => {
-    await clearPreferences();
-    await savePreference(PREF_KEYS.ONBOARDING_STATE, { ...finished, completedAt: null, lastStepId: 'operate' });
-    await render();
-    expect(dialog()?.querySelector('h3')?.textContent).toBe(texts.steps.operate.title);
-    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-    await settle();
-    expect(dialog()).toBeNull();
-    expect(await saved()).toMatchObject({ completedAt: null, dismissedAt: expect.any(String), lastStepId: 'operate' });
+    expect(title()).toBe(titleOf(texts.steps.architect));
+    await click(fr.common.previous);
+    expect(title()).toBe(titleOf(texts.steps.ai));
+    expect(await saved()).toMatchObject({ completedAt: null, lastStepId: 'ai' });
   });
 
   it('starts from the beginning when the saved step no longer exists', async () => {
-    await savePreference(PREF_KEYS.ONBOARDING_STATE, { ...finished, completedAt: null, lastStepId: 'chat-toolbox' });
+    await savePreference(PREF_KEYS.ONBOARDING_STATE, { ...finished, completedAt: null, lastStepId: 'operate' });
     await render();
-    expect(dialog()?.querySelector('h3')?.textContent).toBe(texts.steps.welcome.title);
+    expect(title()).toBe(titleOf(texts.steps.welcome));
   });
 
   it('applies the language and the theme at once', async () => {
     await render();
-    await start();
     await click(texts.welcome.light);
     expect(useAppStore.getState().activeThemeId).toBe('macro-light');
     act(() => {
-      const select = dialog()!.querySelector('select')!;
+      const select = page()!.querySelector('select')!;
       select.value = 'es';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await settle();
     expect(i18n.resolvedLanguage).toBe('es');
-    expect(dialog()?.querySelector('h3')?.textContent).toBe('Bienvenido a Macro');
+    expect(title()).toStartWith('Bienvenido a Macro.');
   });
 
   it('saves an API key in place and says when the service could not confirm it', async () => {
@@ -160,26 +166,31 @@ describe('OnboardingGuide', () => {
     });
     await render();
     await goToStep(1);
-    const rows = () => [...dialog()!.querySelectorAll('ul > li')].map((row) => row.textContent);
+    const rows = () => [...page()!.querySelectorAll('ul > li')].map((row) => row.textContent);
     expect(rows()).toEqual([`ChatGPT${texts.ai.connected}`, `OpenAI${texts.ai.addKey}`]);
     await click(texts.ai.addKey);
     type('input[type="password"]', ' secret ');
     await click(fr.common.save);
     expect(updates).toEqual([['openai', { apiKey: 'secret' }]]);
     expect(rows()[1]).toContain(texts.ai.connected);
-    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('OpenAI');
-    expect(dialog()?.querySelector('input[type="password"]')).toBeNull();
+    expect(page()?.querySelector('[role="alert"]')?.textContent).toContain('OpenAI');
+    expect(page()?.querySelector('input[type="password"]')).toBeNull();
   });
 
-  it('gives way to the settings and comes back at the same step', async () => {
+  it('lists the usual providers, keeps the connected ones and leaves the rest to the settings', async () => {
+    useProviderStore.setState({
+      providerConfigs: [
+        ...Array.from({ length: 7 }, (_, index) => provider({ id: `p${index}`, name: `P${index}`, hasStoredApiKey: index === 6 })),
+        provider({ id: 'copilot', name: 'Copilot', providerType: 'copilot' }),
+      ],
+    });
     await render();
     await goToStep(1);
+    expect([...page()!.querySelectorAll('ul > li span:first-child')].map((row) => row.textContent))
+      .toEqual(['Copilot', 'P0', 'P1', 'P2', 'P3', 'P6']);
     await click(texts.ai.more);
     expect(useAppStore.getState()).toMatchObject({ settingsOpen: true, activeSettingsTab: 'providers' });
-    expect(dialog()).toBeNull();
-    act(() => useAppStore.getState().closeSettings());
-    await settle();
-    expect(dialog()?.querySelector('h3')?.textContent).toBe(texts.steps.ai.title);
+    expect(title()).toBe(titleOf(texts.steps.ai));
   });
 
   const mockLibrary = (ensure: () => Promise<BlueprintDraft>) => {
@@ -221,17 +232,15 @@ describe('OnboardingGuide', () => {
     expect(created).toEqual([`project:${texts.architect.defaultProject}`, 'blueprint:p1:Veille']);
     expect(drafts).toEqual([['c1', 'Résumer trois sites']]);
     expect(opened).toEqual([['p1', 'b1', 1]]);
-    expect(dialog()?.textContent).toContain(texts.architect.createdWithGoal);
-    await click(fr.common.next);
-    await click(fr.common.next);
-    await click('Ouvrir « Veille »');
-    expect(dialog()).toBeNull();
+    expect(container.textContent).toBe('workspace');
     expect(useAppStore.getState().mode).toBe('Architect');
     expect((await saved())?.completedAt).toBeTruthy();
   });
 
-  it('does not offer to create the blueprint again when its conversation fails', async () => {
+  it('still opens the blueprint, and says so, when its description could not be kept', async () => {
     const { created, opened } = mockLibrary(async () => { throw new Error('busy'); });
+    const warning = spyOn(notify, 'warning').mockImplementation(() => 'id' as never);
+    spies.push(warning);
     await render();
     await goToStep(2);
     type('input', 'Veille');
@@ -239,18 +248,18 @@ describe('OnboardingGuide', () => {
     await click(texts.architect.create);
     expect(created).toHaveLength(2);
     expect(opened).toEqual([['p1', 'b1', 0]]);
-    expect(dialog()?.textContent).toContain(texts.architect.createdWithoutGoal);
-    expect(dialog()?.querySelector('form')).toBeNull();
+    expect(warning).toHaveBeenCalledWith(texts.architect.goalNotKept);
+    expect(container.textContent).toBe('workspace');
   });
 
-  it('switches desktop alerts for agent requests', async () => {
+  it('stays on the page when the blueprint cannot be created', async () => {
+    mockLibrary(async () => ({ conversationId: 'c1' } as BlueprintDraft));
+    spies.push(spyOn(architectLibrary, 'createBlueprint').mockImplementation(async () => { throw new Error('disk full'); }));
     await render();
-    await goToStep(3);
-    const toggle = dialog()!.querySelector<HTMLButtonElement>('[role="switch"]')!;
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    act(() => toggle.click());
-    expect(useAppStore.getState().notificationChannelModes.task_attention_required).toBe('toast');
-    act(() => toggle.click());
-    expect(useAppStore.getState().notificationChannelModes.task_attention_required).toBe('both');
+    await goToStep(2);
+    type('input', 'Veille');
+    await click(texts.architect.create);
+    expect(page()?.querySelector('[role="alert"]')).not.toBeNull();
+    expect(button(texts.architect.create).disabled).toBe(false);
   });
 });

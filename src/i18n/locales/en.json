@@ -312,34 +312,20 @@
     "operate": "Operate"
   },
   "onboarding": {
-    "open": "Open setup",
-    "dialogLabel": "Macro setup",
+    "pageLabel": "Macro setup",
     "progress": "Step {{current}} of {{total}}",
     "steps": {
       "welcome": {
-        "label": "Welcome",
-        "title": "Welcome to Macro",
-        "body": "Macro helps you create teams of AI agents and put them to work. You describe what you want, and Macro builds the system with you."
+        "title": "Welcome to Macro.",
+        "body": "Choose your language and theme."
       },
       "ai": {
-        "label": "AI",
-        "title": "Connect an AI",
-        "body": "Macro works with the AI of your choice. This is the only thing to set up before you start."
+        "title": "Connect an AI.",
+        "body": "Macro works with the one you choose."
       },
       "architect": {
-        "label": "Architect",
-        "title": "Design in Architect",
-        "body": "A blueprint is the plan of your team of agents. Describe the result you expect in its conversation, and the diagram takes shape on the right."
-      },
-      "operate": {
-        "label": "Operate",
-        "title": "Launch and follow in Operate",
-        "body": "Launch a blueprint and follow the agents at work. When one of them needs you, its question moves to the top of the list."
-      },
-      "chat": {
-        "label": "Chat",
-        "title": "Talk in Chat",
-        "body": "For a quick question, without a blueprint. You can attach files. To see this setup again, click the book at the top right."
+        "title": "Create your first blueprint.",
+        "body": "It is the plan of your team of agents."
       }
     },
     "welcome": {
@@ -359,35 +345,16 @@
       "more": "Other providers and local AI"
     },
     "architect": {
-      "name": "Blueprint name",
+      "name": "Name",
       "namePlaceholder": "Weekly watch",
-      "project": "Project",
-      "goal": "What should your agents do?",
+      "goal": "Agents’ work",
       "goalPlaceholder": "Every Monday, read these three sites and write me a one-page summary.",
+      "hint": "Macro will open its conversation with this text. All that is left is to send it.",
       "defaultProject": "My first project",
       "create": "Create the blueprint",
-      "later": "You can also do this later.",
-      "created": "“{{name}}” is created",
-      "createdWithGoal": "Your description is ready in its conversation. All that is left is to send it.",
-      "createdWithoutGoal": "Open it in Architect to describe what you want.",
-      "unavailable": "Projects could not be loaded. You can create a blueprint from Architect."
-    },
-    "operate": {
-      "notify": "Notify me when an agent needs me",
-      "notifyHint": "A notification appears even when Macro is in the background.",
-      "denied": "Macro notifications are blocked in your system settings.",
-      "sample": {
-        "writer": "Writer",
-        "watcher": "Watcher",
-        "waiting": "Waiting for your answer",
-        "running": "Running"
-      }
-    },
-    "chat": {
-      "start": "Where do you want to start?",
-      "openBlueprint": "Open “{{name}}”",
-      "openArchitect": "Create a blueprint in Architect",
-      "openChat": "Talk in Chat"
+      "skip": "Start without a blueprint",
+      "goalNotKept": "The blueprint is created, but your text could not be carried over. Write it in its conversation.",
+      "unavailable": "Projects could not be loaded. Start without a blueprint: you can create one from Architect."
     }
   },
   "footer": {
