@@ -720,7 +720,6 @@
     "queueAssistantInterrupted": "保存済みの指示は実行が始まっている可能性があります。応答とツールの影響を確認し、この復元項目を削除してから手動で続行してください。",
     "steerImagesSaveFailed": "指示と画像を保存できませんでした。下書きの送信を再試行してください。",
     "steerTurnEnded": "指示は保存されましたが、送信前にターンが終了しました。続行する前に確認してください。",
-    "goalExecutorContextUnavailable": "目標の実行コンテキストを利用できません。再開する前にこの会話でメッセージを送信してください。",
     "queueInterrupted": "送信中断。内容は保持。",
     "queueUnavailable": "この会話には追加不可",
     "secondaryAction": "別の操作",
@@ -2613,10 +2612,6 @@
         "label": "リポジトリ監査プロファイル",
         "description": "Git の競合、完了処理、リポジトリ監査に追加する指示。"
       },
-      "promptGoalAuditor": {
-        "label": "目標監査プロファイル",
-        "description": "会話の目標を読み取り専用で監査する際に追加する指示。"
-      },
       "smartCommitPrompt": {
         "label": "コミット生成プロンプト",
         "description": "AI による Conventional Commit メッセージの生成を指示します。Macro は最終メッセージを検証し、コミット前にスコープを削除します。"
@@ -2961,79 +2956,12 @@
     "chatConversationsDeleted": "会話 {{count}} 件を削除しました",
     "chatDeleteFailed": "会話を削除できませんでした"
   },
-  "goal": {
-    "artifacts": "目標の確認結果",
-    "artifactTitle": "目標の確認",
-    "queueTrackingFailed": "キュー内の目標ターンを追跡できませんでした",
-    "artifactStatus": {
-      "achieved": "達成",
-      "continue": "続行",
-      "needs_user": "回答が必要",
-      "cannot_progress": "続行不可",
-      "applied": "適用済み",
-      "failed": "失敗",
-      "interrupted": "中断"
-    },
-    "reason": {
-      "reviewInterrupted": "前回の確認は中断されました。再開すると新しいエージェントのターンが始まります。",
-      "executorInterrupted": "前回のエージェントのターンは中断されました。再開して続行してください。",
-      "noProgress": "2回の確認で新しい証拠がなく同じ未完了作業が見つかりました。方法を変えてから再開してください。"
-    },
-    "loadFailed": "目標を読み込めませんでした",
-    "projectRequired": "目標にはプロジェクトに紐づく会話が必要です",
-    "saveFailed": "目標を保存できませんでした",
-    "pauseFailed": "目標を一時停止できませんでした",
-    "resumeFailed": "目標を再開できませんでした",
-    "stopFailed": "目標を終了できませんでした",
-    "bannerLabel": "会話の目標",
-    "shortLabel": "目標",
-    "edit": "目標を編集",
-    "editHint": "入力欄で現在の目標を編集",
-    "status": {
-      "executorRunning": "エージェントが作業中",
-      "executorRunningDescription": "エージェントが目標の達成に向けて作業しています。",
-      "auditPending": "確認待ち",
-      "auditPendingDescription": "直前のエージェントターンには、独立した目標確認が必要です。",
-      "auditing": "目標を確認中",
-      "auditingDescription": "別の読み取り専用エージェントが根拠を確認しています。",
-      "continuationPending": "続行待ち",
-      "continuationPendingDescription": "確認により、エージェントが行う追加作業が見つかりました。",
-      "awaitingUser": "回答が必要です",
-      "awaitingUserDescription": "目標を続行するには入力欄から回答してください。",
-      "paused": "目標を一時停止中",
-      "pausedDescription": "再開するまで、Macroはこの目標を続行しません。",
-      "achieved": "目標を達成",
-      "achievedDescription": "独立した確認エージェントが目標の達成を確認しました。",
-      "error": "目標が中断されました",
-      "errorDescription": "エラーが発生したため、Macroは目標を中断しました。",
-      "active": "目標が有効です",
-      "activeDescription": "次のエージェントターンを開始できます。"
-    },
-    "lastReview": "前回の確認",
-    "criterionStatus": {
-      "met": "達成",
-      "unmet": "未達成",
-      "uncertain": "不明"
-    },
-    "pauseHint": "自動続行を一時停止",
-    "pause": "一時停止",
-    "resumeHint": "目標の追跡を再開",
-    "resume": "追跡を再開",
-    "stopHint": "この会話のGoalモードを終了",
-    "stop": "終了",
-    "commandMissingObjectiveTitle": "Goalモードには目標が必要です",
-    "commandMissingObjectiveDescription": "/goal に続けて、エージェントに達成してほしい結果を入力してください。",
-    "executionFailed": "エージェントターンに失敗しました。",
-    "commandDescription": "独立した確認で目標が承認されるまで作業を続ける",
-    "commandHint": "Goalモードを開始して目標を入力",
-    "removeCommand": "Goalコマンドを削除"
-  },
   "composer": {
     "searchingFiles": "ファイルを検索中...",
     "fileSearchFailed": "ファイル検索を完了できませんでした。",
     "noMatchingSlashContext": "一致するコンテキストはありません。",
     "noSlashContext": "利用できるコンテキストはありません。",
-    "slashMenuLabel": "コンテキストまたはコマンドを挿入"
+    "slashMenuLabel": "コンテキストを挿入"
   },
   "backup": {
     "exclusions": "含まれないもの：ご自身で選んだフォルダー（プロジェクトとその Git 履歴など）。別途コピーを保管してください。認証情報は別のコンピューターには引き継がれません。復元後に、プロバイダーとツールを再接続してください。",

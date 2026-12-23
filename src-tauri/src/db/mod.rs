@@ -16,8 +16,6 @@ pub(crate) mod conversation_content;
 pub mod conversation_goals;
 pub mod conversation_management;
 pub(crate) mod exact_json;
-pub mod goal_audit_children;
-pub mod goal_audit_transitions;
 mod inactive_budget;
 pub(crate) mod inactive_storage;
 pub(crate) mod migration_history;

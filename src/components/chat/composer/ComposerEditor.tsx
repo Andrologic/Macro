@@ -35,8 +35,6 @@ import { cn } from '../../../utils/cn';
 import { isPrimaryComposerSubmitKey } from './composerSubmitKey';
 import { MentionNode, $createMentionNode, type MentionSurface } from './MentionNode';
 import { MentionPlugin } from './MentionPlugin';
-import { GoalCommandNode } from './GoalCommandNode';
-import { GoalCommandPlugin } from './GoalCommandPlugin';
 import { LexicalComposer } from './SafeLexicalComposer';
 import { SlashContextMenuPlugin } from './SlashContextMenuPlugin';
 import {
@@ -528,7 +526,6 @@ const InnerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
           ignoreHistoryMergeTagChange={false}
         />
         <ComposerHistoryPlugin />
-        {surface === 'composer' && <GoalCommandPlugin />}
         {syncContextRefs && <MentionPlugin />}
         {syncContextRefs && surface === 'composer' && (
           <SlashContextMenuPlugin compositionActiveRef={compositionActiveRef} />
@@ -569,7 +566,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     const initialConfig = useMemo(() => ({
       namespace: 'MacroComposer',
       theme: composerTheme,
-      nodes: [MentionNode, GoalCommandNode],
+      nodes: [MentionNode],
       editorState: initializeComposerState,
       onError: (error: Error) => {
         console.error('[ComposerEditor]', error);

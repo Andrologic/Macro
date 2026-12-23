@@ -19,21 +19,6 @@ ToolInvocationStatus
 } from "../types/generated/ipc";
 
 export type {
-ActivateConversationGoalInput,ApplyConversationGoalVerdictInput,
-ClaimConversationGoalAuditInput,ConversationGoal,ConversationGoalAudit,
-DeactivateConversationGoalInput,GoalAuditStatus,GoalAuditTransition,GoalCasOutcome,GoalStatus,GoalVerdict,RecordGoalAuditTransitionInput,ResumeConversationGoalAuditInput,UpdateConversationGoalInput
-} from "../types/generated/ipc";
-export {
-activateConversationGoal,applyConversationGoalVerdict,createNativeGoalAuditVerdictPort,deactivateConversationGoal,
-getConversationGoalAudit,getCurrentConversationGoal,listConversationGoalAudits,
-listRecoverableConversationGoalAudits,updateConversationGoal
-} from "./ipc/conversationGoals";
-export {
-executeGoalAuditorRead,linkGoalAuditChildConversation,recordGoalAuditTransition,reserveGoalAuditChildConversation
-} from "./ipc/goalAudit";
-export type { GoalAuditorReadInput } from "./ipc/goalAudit";
-
-export type {
 DbAiModel,DbProviderConfig,DbProviderModelInput,DbProviderSettings
 } from "./ipc/providers.types";
 

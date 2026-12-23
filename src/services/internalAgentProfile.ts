@@ -7,9 +7,7 @@ import {
 } from "./preferences";
 import { getArchitectChatActionToolIds } from "./architectToolSurface";
 
-export type InternalAgentProfile =
-  | "plan_explorer"
-  | "goal_auditor";
+export type InternalAgentProfile = "plan_explorer";
 
 interface ResolveInternalAgentProfileParams {
   mode: AppMode;
@@ -32,22 +30,8 @@ const PLAN_EXPLORER_TOOL_IDS = new Set([
   ...getArchitectChatActionToolIds(),
 ]);
 
-const GOAL_AUDITOR_TOOL_IDS = new Set([
-  "list",
-  "read",
-  "glob",
-  "grep",
-  "ast_grep",
-  "git_status",
-  "git_log",
-  "git_branch_list",
-  "git_diff",
-  "git_get_tree",
-]);
-
 const PROFILE_TOOL_ALLOWLISTS: Partial<Record<InternalAgentProfile, Set<string>>> = {
   plan_explorer: PLAN_EXPLORER_TOOL_IDS,
-  goal_auditor: GOAL_AUDITOR_TOOL_IDS,
 };
 
 export const resolveInternalAgentProfile = (

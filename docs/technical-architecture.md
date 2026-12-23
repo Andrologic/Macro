@@ -2032,8 +2032,7 @@ fournisseur. Un Stop concurrent joint cette même finalisation.
 Chat conserve sa réservation pendant la préparation, le transport et les outils
 déjà lancés, même si un exécuteur ignore le signal. L’annulation du transport
 rend une promesse de confirmation. Son échec conserve la réservation et expose
-une erreur ; une nouvelle demande peut obtenir la confirmation manquante. Goal
-conserve aussi le créneau de l’enfant tant que cette confirmation manque. Un
+une erreur ; une nouvelle demande peut obtenir la confirmation manquante. Un
 `AbortError` ou la fin du compositeur ne constitue pas cette preuve. Une erreur
 `StreamStopUnconfirmedError` traverse le compositeur même après son callback
 d’abandon ; son `whenStopped` permet de conserver la réservation jusqu’au reçu.
@@ -2042,15 +2041,12 @@ lancement, puis joints avant la sortie du compositeur. Leur échec reste attach�
 au reçu comme diagnostic secondaire (`secondaryErrors`) et ne peut pas le
 remplacer. Si plusieurs propriétaires restent incertains, leur reçu composite
 attend toutes leurs confirmations. Les observateurs d’erreur du transport
-respectent la même priorité, y compris pour la génération sans streaming. Un
-rejet du reçu Goal reste un arrêt non confirmé : son diagnostic est conservé,
-mais le créneau ne se libère pas sur ce rejet.
+respectent la même priorité, y compris pour la génération sans streaming.
 Le diagnostic d’une tentative interrompue conserve aussi le reçu initial si son
 flush ou sa projection échoue. Le service public joint ses callbacks de chargement
 et sélectionne son erreur après le cleanup. Les normalisations HTTP et fournisseur
 préservent les erreurs d’arrêt typées avant toute classification ou nouvelle
-requête. Goal conserve tous les reçus observés par callback, même si le stream
-rejette ensuite une autre erreur ; ses lectures lancées restent jointes. Une
+requête. Une
 exception d’observateur ou de logger natif ne court-circuite pas la finalisation.
 Le fetch HTTP Macro utilise le même port `RuntimeInvoke` pour Tauri natif et son
 bridge navigateur. Les commandes du plugin HTTP conservent leurs contrôles de
@@ -2061,7 +2057,7 @@ Le premier échec de cancellation reste typé sur `[DONE]`, abort et timeout ; u
 seconde cancellation JavaScript réussie ne le remplace pas. Un EOF reçu ou une
 lecture terminée et son cleanup confirmé permettent la libération. Une réponse
 IPC perdue reste incertaine, sans preuve fabriquée à partir de son rejet.
-Les lectures parallèles génériques et les ports Goal natifs attendent leurs
+Les lectures parallèles génériques attendent leurs
 opérations déjà lancées, puis révoquent les sorties tardives.
 
 La confirmation concerne la tâche locale du stream, pas les effets externes déjà
@@ -2075,32 +2071,11 @@ son résultat métier peut rester incertain. En revanche, la perte de ce reçu o
 simple accusé de réception du kill ou la projection de session ne prouve pas la
 récupération du processus ; ils ne libèrent pas ce propriétaire.
 
-### 15.4 Sous-agents
+### 15.4 Anciens objectifs de Chat
 
-Les sous-agents sont des exécutions enfants rattachées à une conversation parente. Ils ne sont pas des tâches Macro supplémentaires et ne créent pas de worktree dans leur première version.
+Les objectifs de Chat (`/goal`) et leur vérificateur ont été retirés. Aucun code n'en crée ni n'en reprend. Les tables `conversation_goals`, `conversation_goal_audits`, `conversation_goal_audit_runs`, `agent_runs` et `agent_run_transitions` restent dans le schéma : leurs lignes sont des données de l'utilisateur, incluses dans les sauvegardes et supprimées avec leur conversation.
 
-Le socle est séparé en quatre couches :
-
-- `subagentPolicy` calcule les permissions effectives par intersection, construit un contexte explicite et applique les limites de profondeur, de concurrence et de budget ;
-- `subagentRuntime` gère la file par conversation, les transitions, le timeout et l'annulation autour d'un `ChildTurnExecutor` injecté ;
-- la table SQLite `agent_runs` conserve le cycle de vie durable, la filiation, les résultats, les erreurs et la consommation ;
-- `conversationGoalAudit` spécialise ces contrats pour produire et valider un verdict structuré du profil `goal_auditor`.
-
-La première politique est volontairement restrictive : enfants en lecture seule, profondeur maximale de un et aucune délégation agent-visible. Un verdict de goal n'est appliqué que si l'identifiant et la révision attendue sont encore courants.
-
-Le coordinateur `goal_auditor` est assemblé avec le transport fournisseur et le journal durable par ports injectés. Le profil lecture seule est appliqué aux outils du tour enfant. Le journal IPC enregistre chaque transition et sa projection dans `agent_runs` en une transaction SQLite, avec idempotence par `(runId, sequence)`. La conversation enfant est réservée et liée au run avant le streaming. Le parcours produit déclenche l'audit après une réponse assistant enregistrée et terminée pour le tour exécutant attendu.
-
-Le runtime attend la confirmation de `queued` avant de planifier l'enfant, celle de `running` avant son exécution et celle de la transition terminale avant tout verdict applicable. Une écriture refusée ou non confirmée échoue localement sans appliquer le verdict. Les attentes du journal sont annulables et bornées à dix secondes par défaut ; l'insertion SQLite de `queued` vérifie immédiatement la profondeur du parent. L'annulation ne peut pas annuler rétroactivement un effet IPC déjà lancé : le port doit traiter le signal et réconcilier un résultat tardif éventuel à partir de l'identifiant du run. Le port de verdict doit respecter le signal et la révision attendue pour éviter un effet tardif après annulation.
-
-Si l'annulation interrompt l'attente d'une écriture `queued` ou terminale non confirmée, le résultat reste un échec du journal : aucun état `cancelled` durable n'est alors garanti. L'identifiant du run permet d'inspecter l'état avant une nouvelle tentative.
-
-Si un adaptateur asynchrone retarde `registerRun`, le coordinateur borne aussi son attente à dix secondes et l'interrompt à l'annulation. Une panne ou un délai du port échoue sans créer de tour enfant ; une annulation conserve son motif. Si l'inscription aboutit après le résultat, le coordinateur rappelle `releaseRun` ; l'adaptateur asynchrone doit fournir ce nettoyage idempotent et reste responsable d'un appel qui ne se termine jamais. Le journal Tauri enregistre ce descripteur de façon synchrone. Après la fin du cycle, le coordinateur libère le run en mémoire et les données transitoires du journal durable ; SQLite conserve les transitions et leurs contrôles de rejeu.
-
-La migration SQLite 9 conserve les buts courants et remplacés, leur révision, leurs critères de réussite et les champs opérationnels affichés dans le bandeau. Chaque couple `(conversationId, executorTurnId)` ne peut avoir qu'un audit ; ce dernier conserve son run courant et l'historique des runs de reprise. L'écriture `queued` et la revendication de l'audit partagent une transaction SQLite : elles exigent un tour assistant du parent et un run `goal_auditor`, puis sont confirmées avant `running`. Le verdict exige la transition terminale `completed`, l'identité de l'audit et du run, la même sortie durable et la révision courante du but. La mise à jour du but et celle de l'audit partagent une transaction SQLite.
-
-Au redémarrage, le backend marque les audits restés `queued` ou `running` comme `interrupted`, après la réconciliation des runs. Une reprise explicite du même audit reste possible par le contrat natif, mais le bouton Reprendre du parcours produit lance un nouveau tour exécutant. Le claim place le but en statut `auditing` sans changer sa révision ; `update_goal` refuse ce statut afin qu'une mise à jour cosmétique ne rende pas le verdict stale. Le port frontend vérifie le signal avant et après l'IPC de verdict ; une annulation arrivée après un commit SQLite ne peut pas annuler ce commit. L'objectif libre est enregistré comme critère de référence si aucun critère distinct n'est fourni, et le verdict exige des preuves structurées.
-
-La désactivation d'un but courant utilise `(conversationId, goalId, expectedRevision)` et empêche sa réapparition après redémarrage. Le bandeau est réhydraté depuis le but courant natif ; Pause, édition, Reprendre et Stop utilisent la révision native avant de publier l'état dans le store. Les champs `lastExecutorTurnAt`, `awaitingUserSinceAt`, `executorTurnCount` et `lastError` sont lus directement. Les résultats d'audit sont des artefacts rattachés au but et à sa conversation de projet, écrits et récupérés par le journal de mutations des métadonnées existant. Le verdict natif appliqué permet de reconstruire un artefact manquant sans créer de plan fictif. Les listes utilisateur et le bootstrap de conversation excluent les enfants internes identifiés par leur run `goal_auditor`, pour que la restauration d’une tâche retrouve son exécuteur. Les snapshots complets et la lecture directe conservent ces enfants et leurs messages. La suppression du parent supprime ses enfants d’évaluation dans la même transaction ; Stop conserve les historiques.
+Au démarrage et à la restauration d'une sauvegarde, `agent_runs.rs` et `conversation_goals.rs` ferment ce qu'un arrêt avait interrompu : le run en cours passe à `interrupted`, son audit aussi, et l'objectif à `paused`. Les listes de conversations continuent d'exclure les conversations internes du vérificateur, reconnues par leur run `goal_auditor`.
 
 ### 15.5 Supervision relayée Macro Pilot
 

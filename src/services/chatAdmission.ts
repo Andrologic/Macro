@@ -57,7 +57,7 @@ export async function beginChatAdmission(conversationId: string, turnId: string,
   await retirement;
   runtime ??= crypto.randomUUID();
   // Native scope classification precedes global browser registration. Project
-  // and Goal callers keep their existing owners without taking this lease.
+  // callers keep their existing owners without taking this lease.
   return ipc.chatAdmissionBegin(runtime, conversationId, turnId, attemptId, purpose);
 }
 

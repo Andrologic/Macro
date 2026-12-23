@@ -721,7 +721,6 @@
     "queueAssistantInterrupted": "Cette instruction enregistrée a peut-être commencé à être exécutée. Vérifiez la réponse et les effets des outils, puis retirez cette entrée de récupération avant de continuer manuellement.",
     "steerImagesSaveFailed": "La direction et ses images n’ont pas pu être enregistrées. Réessayez le brouillon.",
     "steerTurnEnded": "La direction est enregistrée, mais son tour s’est terminé avant sa transmission. Vérifiez-la avant de continuer.",
-    "goalExecutorContextUnavailable": "Le contexte d’exécution du but est indisponible. Envoyez un message dans cette conversation avant de reprendre.",
     "queueInterrupted": "L’envoi en file d’attente a été interrompu. Son contenu est conservé.",
     "queueUnavailable": "Cette conversation ne peut plus accepter de messages en file d’attente.",
     "secondaryAction": "Autre action",
@@ -2613,10 +2612,6 @@
         "label": "Audit du dépôt",
         "description": "Consignes supplémentaires pour les conflits Git, la finalisation et l’audit du dépôt."
       },
-      "promptGoalAuditor": {
-        "label": "Audit des objectifs",
-        "description": "Consignes supplémentaires pour les audits en lecture seule des objectifs de conversation."
-      },
       "smartCommitPrompt": {
         "label": "Messages de commit",
         "description": "Guide les messages Conventional Commit générés par l’IA. Macro valide le message final et retire les scopes avant le commit."
@@ -2961,79 +2956,12 @@
     "chatConversationsDeleted": "Conversations supprimées : {{count}}",
     "chatDeleteFailed": "Échec de la suppression des conversations"
   },
-  "goal": {
-    "artifacts": "Vérifications de l’objectif",
-    "artifactTitle": "Vérification de l’objectif",
-    "queueTrackingFailed": "Impossible de suivre le tour de l’objectif en file d’attente",
-    "artifactStatus": {
-      "achieved": "Atteint",
-      "continue": "À poursuivre",
-      "needs_user": "Réponse nécessaire",
-      "cannot_progress": "Progression impossible",
-      "applied": "Appliqué",
-      "failed": "Échec",
-      "interrupted": "Interrompue"
-    },
-    "reason": {
-      "reviewInterrupted": "La vérification précédente a été interrompue. Reprenez pour lancer un nouveau tour de l’agent.",
-      "executorInterrupted": "Le tour précédent de l’agent a été interrompu. Reprenez pour continuer.",
-      "noProgress": "Deux vérifications ont relevé le même travail restant sans nouvelle preuve. Changez d’approche avant de reprendre."
-    },
-    "loadFailed": "Impossible de charger l’objectif",
-    "projectRequired": "L’objectif nécessite une conversation liée à un projet",
-    "saveFailed": "Impossible d’enregistrer l’objectif",
-    "pauseFailed": "Impossible de suspendre l’objectif",
-    "resumeFailed": "Impossible de reprendre l’objectif",
-    "stopFailed": "Impossible d’arrêter l’objectif",
-    "bannerLabel": "Objectif de la conversation",
-    "shortLabel": "Objectif",
-    "edit": "Modifier l’objectif",
-    "editHint": "Modifier l’objectif actuel dans la zone de saisie",
-    "status": {
-      "executorRunning": "L’agent travaille",
-      "executorRunningDescription": "L’agent travaille pour atteindre l’objectif.",
-      "auditPending": "Vérification en attente",
-      "auditPendingDescription": "Le dernier tour de l’agent doit encore faire l’objet d’une vérification indépendante.",
-      "auditing": "Vérification de l’objectif en cours",
-      "auditingDescription": "Un agent distinct, en lecture seule, examine les preuves.",
-      "continuationPending": "Reprise en attente",
-      "continuationPendingDescription": "La vérification a identifié du travail supplémentaire pour l’agent.",
-      "awaitingUser": "Votre réponse est nécessaire",
-      "awaitingUserDescription": "Répondez dans la zone de saisie pour poursuivre l’objectif.",
-      "paused": "Objectif suspendu",
-      "pausedDescription": "Macro ne poursuivra pas cet objectif avant sa reprise.",
-      "achieved": "Objectif atteint",
-      "achievedDescription": "Un agent indépendant a vérifié que l’objectif était atteint.",
-      "error": "Objectif interrompu",
-      "errorDescription": "Macro a interrompu l’objectif à cause d’une erreur.",
-      "active": "Objectif actif",
-      "activeDescription": "L’objectif est prêt pour le prochain tour de l’agent."
-    },
-    "lastReview": "Dernière vérification",
-    "criterionStatus": {
-      "met": "Atteint",
-      "unmet": "Non atteint",
-      "uncertain": "Incertain"
-    },
-    "pauseHint": "Suspendre la poursuite automatique",
-    "pause": "Suspendre",
-    "resumeHint": "Reprendre le suivi de l’objectif",
-    "resume": "Reprendre le suivi",
-    "stopHint": "Quitter le mode Goal pour cette conversation",
-    "stop": "Arrêter",
-    "commandMissingObjectiveTitle": "Le mode Goal requiert un objectif",
-    "commandMissingObjectiveDescription": "Écrivez /goal, puis décrivez le résultat que l’agent doit atteindre.",
-    "executionFailed": "Le tour de l’agent a échoué.",
-    "commandDescription": "Poursuivre le travail jusqu’à la validation de l’objectif par un agent indépendant",
-    "commandHint": "Démarrer le mode Goal et décrire l’objectif",
-    "removeCommand": "Retirer la commande Goal"
-  },
   "composer": {
     "searchingFiles": "Recherche de fichiers...",
     "fileSearchFailed": "La recherche de fichiers n’a pas pu aboutir.",
     "noMatchingSlashContext": "Aucun contexte correspondant.",
     "noSlashContext": "Aucun contexte disponible.",
-    "slashMenuLabel": "Insérer un contexte ou une commande"
+    "slashMenuLabel": "Insérer un contexte"
   },
   "backup": {
     "confirmReplace": "Préparer le remplacement",

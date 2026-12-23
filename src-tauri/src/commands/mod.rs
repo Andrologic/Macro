@@ -8,8 +8,6 @@ pub mod conversation_content;
 pub mod conversation_management;
 mod external_apps;
 pub mod fs;
-pub mod goal_audit;
-pub mod goal_auditor_read;
 pub mod http_resources;
 pub mod mcp;
 pub mod pilot_device;

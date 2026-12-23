@@ -3676,10 +3676,6 @@ mod tests {
 
     #[tokio::test]
     async fn v9_backup_restores_goal_criteria_and_audit_run_link() {
-        use crate::db::conversation_goals::{
-            self, ActivateConversationGoalInput, ClaimConversationGoalAuditInput,
-        };
-        use crate::db::models::CreateAgentRunInput;
         let (_temp, data, config) = profile().await;
         let database = data.join("macro.db");
         let pool = crate::db::create_pool(&database).await.unwrap();
@@ -3687,66 +3683,14 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        conversation_goals::activate_goal(
-            &pool,
-            ActivateConversationGoalInput {
-                conversation_id: "conversation".into(),
-                goal_id: "goal".into(),
-                objective: "Finish".into(),
-                success_criteria: vec!["Check tests".into()],
-                provider_id: None,
-                model_id: None,
-                reasoning_effort: None,
-                replace_goal_id: None,
-                replace_revision: None,
-            },
+        sqlx::raw_sql(
+            r#"INSERT INTO messages(id,conversation_id,turn_id,role,content,created_at) VALUES('executor','conversation','turn','assistant','Done','2026-09-05');
+            INSERT INTO conversation_goals(goal_id,conversation_id,revision,objective,success_criteria_json,status,created_at,updated_at) VALUES('goal','conversation',2,'Finish','["Check tests"]','auditing','t','t');
+            INSERT INTO agent_runs(id,parent_conversation_id,agent_profile,depth,status,prompt,created_at,updated_at) VALUES('run','conversation','goal_auditor',1,'queued','Audit','t','t');
+            INSERT INTO conversation_goal_audits(audit_id,conversation_id,goal_id,goal_revision,executor_turn_id,current_run_id,status,created_at,updated_at) VALUES('audit','conversation','goal',2,'turn','run','queued','t','t');
+            INSERT INTO conversation_goal_audit_runs(audit_id,run_id,attempt,linked_at) VALUES('audit','run',1,'t');"#,
         )
-        .await
-        .unwrap();
-        conversation_goals::update_goal(
-            &pool,
-            conversation_goals::UpdateConversationGoalInput {
-                conversation_id: "conversation".into(),
-                goal_id: "goal".into(),
-                expected_revision: 1,
-                objective: "Finish".into(),
-                success_criteria: vec!["Check tests".into()],
-                status: conversation_goals::GoalStatus::AuditPending,
-                reason: None,
-            },
-        )
-        .await
-        .unwrap();
-        sqlx::query("INSERT INTO messages (id, conversation_id, turn_id, role, content, created_at) VALUES ('executor', 'conversation', 'turn', 'assistant', 'Done', '2026-09-05')")
-            .execute(&pool).await.unwrap();
-        crate::db::goal_audit_transitions::record_goal_audit_transition(&pool,
-            crate::db::goal_audit_transitions::RecordGoalAuditTransitionInput {
-              descriptor: Some(CreateAgentRunInput {
-                id: Some("run".into()),
-                parent_conversation_id: "conversation".into(),
-                child_conversation_id: None,
-                agent_profile: "goal_auditor".into(),
-                depth: 1,
-                prompt: "Audit".into(),
-                model_metadata_json: None,
-              }),
-              audit_claim: Some(ClaimConversationGoalAuditInput {
-                audit_id: "audit".into(), conversation_id: "conversation".into(),
-                goal_id: "goal".into(), expected_revision: 2,
-                executor_turn_id: "turn".into(), run_id: "run".into(),
-              }),
-              audit_resume: None,
-              transition: crate::db::goal_audit_transitions::GoalAuditTransition {
-                run_id: "run".into(), parent_conversation_id: "conversation".into(),
-                sequence: 0, previous_state: None,
-                state: crate::db::models::AgentRunStatus::Queued,
-                occurred_at: chrono::Utc::now().timestamp_millis(),
-                snapshot: serde_json::json!({"runId": "run", "parentConversationId": "conversation", "state": "queued"}),
-                result: None,
-              },
-              usage: crate::db::models::AgentRunUsageInput::default(),
-            }
-        )
+        .execute(&pool)
         .await
         .unwrap();
         pool.close().await;
@@ -3762,23 +3706,27 @@ mod tests {
         db.close().await.unwrap();
         apply(&archive, &data, &config).unwrap();
         let pool = crate::db::create_pool(&database).await.unwrap();
-        let goal = conversation_goals::get_current_goal(&pool, "conversation")
-            .await
-            .unwrap()
-            .unwrap();
+        let (objective, criteria): (String, String) = sqlx::query_as(
+            "SELECT objective,success_criteria_json FROM conversation_goals WHERE conversation_id='conversation' AND is_current=1",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         let project_id: Option<String> =
             sqlx::query_scalar("SELECT project_id FROM conversations WHERE id = 'conversation'")
                 .fetch_one(&pool)
                 .await
                 .unwrap();
         assert_eq!(project_id.as_deref(), Some("project"));
-        assert_eq!(goal.objective, "Finish");
-        assert_eq!(goal.success_criteria, ["Check tests"]);
-        let audit = conversation_goals::get_audit(&pool, "audit")
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(audit.current_run_id, "run");
+        assert_eq!(objective, "Finish");
+        assert_eq!(criteria, r#"["Check tests"]"#);
+        let current_run: String = sqlx::query_scalar(
+            "SELECT current_run_id FROM conversation_goal_audits WHERE audit_id='audit'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(current_run, "run");
         let linked: String = sqlx::query_scalar(
             "SELECT run_id FROM conversation_goal_audit_runs WHERE audit_id = 'audit'",
         )

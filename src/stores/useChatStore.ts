@@ -719,8 +719,7 @@ interface ChatStore {
     submissionTurnId?: string;
     questionIntent?: tauriIpc.ChatIntentReceipt;
     persistedUserMessage?: ChatMessage;
-  }, queuedSubmission?: QueuedSubmission, continuation?: QueuedSubmission) => Promise<ChatSendResult | ChatSendCancelledResult>;
-  sendGoalContinuation: (conversationId: string, content: string) => Promise<ChatSendResult | ChatSendCancelledResult>;
+  }, queuedSubmission?: QueuedSubmission) => Promise<ChatSendResult | ChatSendCancelledResult>;
   submitDuringActiveTurn: (
     payload: ComposerSubmissionPayload,
     behavior: ActiveTurnSubmissionBehavior,
@@ -1053,7 +1052,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       pending: id => queueRuntime?.hasDirections(id) ?? false,
     },
   });
-  const continuationIntents = new Map<string, QueuedSubmission & { ownerSessionId?: string; ownerTurnId?: string }>();
+  const activeTurnIntents = new Map<string, QueuedSubmission & { ownerSessionId?: string; ownerTurnId?: string }>();
   const notifiedQueuedSubmissionErrors = new Map<string, string>();
   const queuedAdmissionStops = new Map<string, symbol>();
   let queueRuntime: QueuedSubmissionRuntime | undefined;
@@ -6117,7 +6116,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       onFailedBeforeProgress: () => Promise<void>;
     };
   }): Promise<boolean> => {
-    continuationIntents.set(params.conversationId, { ...captureQueuedSubmission(params.turnId, {
+    activeTurnIntents.set(params.conversationId, { ...captureQueuedSubmission(params.turnId, {
       conversationId: params.conversationId, content: params.userContent,
       contextRefs: findChatMessageInState(get(), params.messageId)?.context_refs ?? [],
     }, {
@@ -7976,7 +7975,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         stopConversationRuntimeLocally(conversationId);
       });
       turnRuntime.reset();
-      continuationIntents.clear();
+      activeTurnIntents.clear();
       set({
         ...buildMessageState([]),
         messageLoadStatusByConversationId: {},
@@ -8438,7 +8437,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       deletedConversationIds.add(conversationId);
       pendingConversationDeletionIds.add(conversationId);
       turnRuntime.forget(conversationId);
-      continuationIntents.delete(conversationId);
+      activeTurnIntents.delete(conversationId);
       let deletionSagaGeneration: string;
       stopConversationRuntimeLocally(conversationId);
       try {
@@ -8524,7 +8523,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         deletedConversationIds.add(conversationId);
         pendingConversationDeletionIds.add(conversationId);
         turnRuntime.forget(conversationId);
-        continuationIntents.delete(conversationId);
+        activeTurnIntents.delete(conversationId);
         stopConversationRuntimeLocally(conversationId);
       });
       const deletionSagaGenerations = new Map<string, string>();
@@ -9246,7 +9245,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const revision = composerContextRefsRevision;
       const ownership = turnRuntime.captureSteerOwner(payload.conversationId);
       const runtime = ownership.expected;
-      const activeIntent = continuationIntents.get(payload.conversationId);
+      const activeIntent = activeTurnIntents.get(payload.conversationId);
       const admissionStop = queuedAdmissionStops.get(payload.conversationId);
       assertConversationCanSend(payload.conversationId);
       const capturedContextRefs = structuredClone(payload.composerContextRefs
@@ -9307,7 +9306,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (!ownership.isCurrent() || isAppShutdownGateActive() || deletedConversationIds.has(payload.conversationId)) {
         throw buildSendError(i18n.t('chat.queueUnavailable', 'This conversation can no longer accept queued messages.'));
       }
-      const resolvedIntent = continuationIntents.get(payload.conversationId);
+      const resolvedIntent = activeTurnIntents.get(payload.conversationId);
       const capturedIntent = structuredClone(resolvedIntent?.ownerSessionId === runtime.sessionId && resolvedIntent.ownerTurnId === runtime.turnId
         ? resolvedIntent : activeIntent);
       const messageId = crypto.randomUUID();
@@ -9388,50 +9387,24 @@ export const useChatStore = create<ChatStore>((set, get) => {
       }
     },
 
-    sendGoalContinuation: async (conversationId, content) => {
-      let captured = continuationIntents.get(conversationId);
-      if (!captured) {
-        const conversation = get().conversations.find(item => item.id === conversationId);
-        // A resumed Goal may have no live predecessor. Its persisted Chat identity
-        // is sufficient; global selections and an unrelated composer never are.
-        if (!conversation || conversation.scope_mode !== 'Chat' || !conversation.provider_id || !conversation.model_id) {
-          throw buildSendError(i18n.t('chat.goalExecutorContextUnavailable', 'The Goal executor context is unavailable. Send a message in this conversation before resuming.'));
-        }
-        captured = captureQueuedSubmission(createConversationTurnId(), { conversationId, content, contextRefs: [] }, {
-          mode: 'Chat',
-          executionContext: resolveProjectExecutionContext({
-            mode: 'Chat', projects: [], conversations: get().conversations, conversationId,
-          }),
-          composerContextRefs: [], composerRevision: -1,
-          provider: { selectedProviderId: conversation.provider_id, selectedModelId: conversation.model_id,
-            selectedReasoningEffort: conversation.reasoning_effort ?? null, isLoading: false, providerConfigs: [] },
-        });
-      }
-      const intent = structuredClone(captured);
-      intent.id = createConversationTurnId();
-      intent.input = { ...intent.input, conversationId, content, images: undefined };
-      return get().sendMessage(intent.input, undefined, intent);
-    },
-
-    sendMessage: async (payload, queuedSubmission, continuation) => {
+    sendMessage: async (payload, queuedSubmission) => {
       if (isAppShutdownGateActive()) {
         throw new Error(i18n.t('shutdown.closing', 'Macro is closing.'));
       }
       const pilotTarget = payload.pilotTarget;
-      if (pilotTarget && (queuedSubmission || continuation)) throw buildSendError('Pilot cannot send a queued submission.');
+      if (pilotTarget && queuedSubmission) throw buildSendError('Pilot cannot send a queued submission.');
       assertPilotConversationActionAllowed(payload.conversationId, pilotTarget?.actionToken);
       const pilotConversation = pilotTarget
         ? get().conversations.find(conversation => conversation.id === payload.conversationId)
         : undefined;
-      const deferredSubmission = queuedSubmission ?? continuation;
-      const queuedExecutionContext = deferredSubmission
-        ? await revalidateQueuedExecutionContext(deferredSubmission) : undefined;
+      const queuedExecutionContext = queuedSubmission
+        ? await revalidateQueuedExecutionContext(queuedSubmission) : undefined;
       const provider = useProviderStore.getState();
-      let snapshot: ChatSendSnapshot = deferredSubmission
-        ? { ...deferredSubmission.intent, composerRevision: -1,
+      let snapshot: ChatSendSnapshot = queuedSubmission
+        ? { ...queuedSubmission.intent, composerRevision: -1,
             executionContext: queuedExecutionContext!,
             modelSelectionCaptured: true,
-            provider: { ...deferredSubmission.intent.provider,
+            provider: { ...queuedSubmission.intent.provider,
               isLoading: provider.isLoading,
               providerConfigs: provider.providerConfigs.map(config => ({ ...config })) } }
         : captureSendSnapshot(payload.conversationId);
@@ -9447,12 +9420,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (hasMultipleAgsdlContexts(payload.contextRefs ?? snapshot.composerContextRefs)) {
         throw buildSendError(i18n.t('agsdl.multipleChatSelections', { ns: 'agsdl', defaultValue: 'Keep only one blueprint selection before sending.' }));
       }
-      const capturedSourceRefs = deferredSubmission?.direction && payload.persistedUserMessage
+      const capturedSourceRefs = queuedSubmission?.direction && payload.persistedUserMessage
         ? payload.persistedUserMessage.context_refs ?? payload.contextRefs ?? snapshot.composerContextRefs
         : payload.contextRefs ?? snapshot.composerContextRefs;
       const resolvedRefs = await resolveSelectedConversationSources(
         payload.conversationId, payload.content, capturedSourceRefs,
-        Boolean(deferredSubmission?.direction),
+        Boolean(queuedSubmission?.direction),
       );
       if (payload.contextRefs !== undefined) payload = { ...payload, contextRefs: resolvedRefs };
       else snapshot = { ...snapshot, composerContextRefs: resolvedRefs };
@@ -9462,7 +9435,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       if (isAppShutdownGateActive()) throw buildSendError(i18n.t('shutdown.closing', 'Macro is closing.'));
       let queuedUserPersisted = false;
       return sendChatMessage({ ...payload,
-        submissionTurnId: deferredSubmission?.direction?.target.turnId ?? deferredSubmission?.id ?? payload.submissionTurnId,
+        submissionTurnId: queuedSubmission?.direction?.target.turnId ?? queuedSubmission?.id ?? payload.submissionTurnId,
       }, snapshot, {
         owner: turnRuntime,
         messages: {
@@ -9507,18 +9480,18 @@ export const useChatStore = create<ChatStore>((set, get) => {
           },
           assertCanSend: (id) => {
             if (queuedSubmission) queueRuntime!.assertCanDispatch(queuedSubmission);
-            if ((deferredSubmission || pilotTarget) && useConversationArchiveStore.getState().archivedConversationIds.has(id)) {
+            if ((queuedSubmission || pilotTarget) && useConversationArchiveStore.getState().archivedConversationIds.has(id)) {
               throw buildSendError(i18n.t('chat.queueUnavailable', 'This conversation can no longer accept queued messages.'));
             }
             assertConversationCanSend(id);
             assertConversationRuntimeAvailableForSend(id);
           },
-          isDeleted: (id) => deletedConversationIds.has(id) || Boolean(queuedSubmission?.direction && !queueRuntime?.hasEntry(queuedSubmission.id)) || Boolean((deferredSubmission || pilotTarget) &&
+          isDeleted: (id) => deletedConversationIds.has(id) || Boolean(queuedSubmission?.direction && !queueRuntime?.hasEntry(queuedSubmission.id)) || Boolean((queuedSubmission || pilotTarget) &&
             useConversationArchiveStore.getState().archivedConversationIds.has(id)),
           createSessionId: createConversationSessionId,
           createTurnId: createConversationTurnId,
           onTurnCaptured: (id, lease) => {
-            continuationIntents.set(id, { ...captureQueuedSubmission(lease.turnId, payload, snapshot),
+            activeTurnIntents.set(id, { ...captureQueuedSubmission(lease.turnId, payload, snapshot),
               ownerSessionId: lease.sessionId, ownerTurnId: lease.turnId });
           },
           isBlueprintCurrent: (id, conversationId) => useAppStore.getState().mode === "Architect" && selectedBlueprintForConversation(conversationId)?.id === id,
@@ -9538,7 +9511,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         },
         projection: {
           persistSelection: (mode, id) => {
-            if (!deferredSubmission && !pilotTarget) persistSelectionForContext(mode, id);
+            if (!queuedSubmission && !pilotTarget) persistSelectionForContext(mode, id);
           },
           publishUser: (message, context) => {
             if (queuedSubmission?.direction && !queueRuntime?.hasEntry(queuedSubmission.id)) return;
@@ -9583,15 +9556,15 @@ export const useChatStore = create<ChatStore>((set, get) => {
           releasePrepared: (launch: Awaited<ReturnType<typeof prepareAssistantStreamLaunch>>) => launch.resources?.release(),
           prepare: async (request) => {
             const current = turnRuntime.read(request.conversationId);
-            if (!(pilotTarget && payload.persistedUserMessage)) continuationIntents.set(request.conversationId, { ...captureQueuedSubmission(
-              current.turnId ?? deferredSubmission?.id ?? createConversationTurnId(),
+            if (!(pilotTarget && payload.persistedUserMessage)) activeTurnIntents.set(request.conversationId, { ...captureQueuedSubmission(
+              current.turnId ?? queuedSubmission?.id ?? createConversationTurnId(),
               { ...payload, conversationId: request.conversationId, contextRefs: payload.contextRefs ?? snapshot.composerContextRefs },
               { ...snapshot, mode: request.modeAtSend,
                 executionContext: request.executionContext ?? snapshot.executionContext,
                 provider: { ...snapshot.provider, selectedProviderId: request.providerId,
                   selectedModelId: request.modelId, selectedReasoningEffort: request.reasoningEffort ?? null } },
             ), ownerSessionId: current.sessionId ?? undefined, ownerTurnId: current.turnId ?? undefined });
-            const captured = continuationIntents.get(request.conversationId)!;
+            const captured = activeTurnIntents.get(request.conversationId)!;
             if (captured) await queueRuntime?.bindDirectionIntent(request.conversationId, captured.ownerSessionId!, captured.ownerTurnId!, captured.intent);
             return prepareAssistantStreamLaunch(request, pilotTarget?.beforeEffect);
           },
@@ -10227,7 +10200,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         runtime?.abortController?.abort();
       });
       turnRuntime.reset();
-      continuationIntents.clear();
+      activeTurnIntents.clear();
       deletedConversationIds.clear();
       pendingConversationDeletionIds.forEach((conversationId) => {
         deletedConversationIds.add(conversationId);

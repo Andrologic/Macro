@@ -2,38 +2,6 @@
   "types": [
     {
       "families": [
-        "db"
-      ],
-      "name": "ActivateConversationGoalInput",
-      "origin": "macro_lib::db::conversation_goals::ActivateConversationGoalInput",
-      "path": "ActivateConversationGoalInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "AgentRun",
-      "origin": "macro_lib::db::models::AgentRun",
-      "path": "AgentRun.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "AgentRunStatus",
-      "origin": "macro_lib::db::models::AgentRunStatus",
-      "path": "AgentRunStatus.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "AgentRunUsageInput",
-      "origin": "macro_lib::db::models::AgentRunUsageInput",
-      "path": "AgentRunUsageInput.ts"
-    },
-    {
-      "families": [
         "chat"
       ],
       "name": "AiAuthCancelledEvent",
@@ -200,14 +168,6 @@
       "name": "AppUpdateSnapshot",
       "origin": "macro_lib::app_updates::AppUpdateSnapshot",
       "path": "AppUpdateSnapshot.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "ApplyConversationGoalVerdictInput",
-      "origin": "macro_lib::db::conversation_goals::ApplyConversationGoalVerdictInput",
-      "path": "ApplyConversationGoalVerdictInput.ts"
     },
     {
       "families": [
@@ -389,14 +349,6 @@
       "families": [
         "db"
       ],
-      "name": "CancelAgentRunInput",
-      "origin": "macro_lib::db::models::CancelAgentRunInput",
-      "path": "CancelAgentRunInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
       "name": "ChatBootstrapSnapshot",
       "origin": "macro_lib::db::models::ChatBootstrapSnapshot",
       "path": "ChatBootstrapSnapshot.ts"
@@ -408,14 +360,6 @@
       "name": "ChatSnapshot",
       "origin": "macro_lib::db::models::ChatSnapshot",
       "path": "ChatSnapshot.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "ClaimConversationGoalAuditInput",
-      "origin": "macro_lib::db::conversation_goals::ClaimConversationGoalAuditInput",
-      "path": "ClaimConversationGoalAuditInput.ts"
     },
     {
       "families": [
@@ -448,14 +392,6 @@
       "name": "CompareAndSwapAppSettingResult",
       "origin": "macro_lib::db::models::CompareAndSwapAppSettingResult",
       "path": "CompareAndSwapAppSettingResult.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "CompleteAgentRunInput",
-      "origin": "macro_lib::db::models::CompleteAgentRunInput",
-      "path": "CompleteAgentRunInput.ts"
     },
     {
       "families": [
@@ -630,22 +566,6 @@
       "families": [
         "db"
       ],
-      "name": "ConversationGoal",
-      "origin": "macro_lib::db::conversation_goals::ConversationGoal",
-      "path": "ConversationGoal.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "ConversationGoalAudit",
-      "origin": "macro_lib::db::conversation_goals::ConversationGoalAudit",
-      "path": "ConversationGoalAudit.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
       "name": "ConversationMetadata",
       "origin": "macro_lib::db::conversation_management::ConversationMetadata",
       "path": "ConversationMetadata.ts"
@@ -750,14 +670,6 @@
       "families": [
         "db"
       ],
-      "name": "CreateAgentRunInput",
-      "origin": "macro_lib::db::models::CreateAgentRunInput",
-      "path": "CreateAgentRunInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
       "name": "CreateConversationInput",
       "origin": "macro_lib::db::models::CreateConversationInput",
       "path": "CreateConversationInput.ts"
@@ -825,14 +737,6 @@
       "name": "DbUpdateProviderConfigParams",
       "origin": "macro_lib::commands::DbUpdateProviderConfigParams",
       "path": "DbUpdateProviderConfigParams.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "DeactivateConversationGoalInput",
-      "origin": "macro_lib::db::conversation_goals::DeactivateConversationGoalInput",
-      "path": "DeactivateConversationGoalInput.ts"
     },
     {
       "families": [
@@ -1276,14 +1180,6 @@
     },
     {
       "families": [
-        "db"
-      ],
-      "name": "FailAgentRunInput",
-      "origin": "macro_lib::db::models::FailAgentRunInput",
-      "path": "FailAgentRunInput.ts"
-    },
-    {
-      "families": [
         "files"
       ],
       "name": "FileContentDto",
@@ -1305,86 +1201,6 @@
       "name": "FsEventDto",
       "origin": "macro_lib::fs::dto::FsEventDto",
       "path": "FsEventDto.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalAuditStatus",
-      "origin": "macro_lib::db::conversation_goals::GoalAuditStatus",
-      "path": "GoalAuditStatus.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalAuditTransition",
-      "origin": "macro_lib::db::goal_audit_transitions::GoalAuditTransition",
-      "path": "GoalAuditTransition.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalAuditorReadInput",
-      "origin": "macro_lib::commands::goal_auditor_read::GoalAuditorReadInput",
-      "path": "GoalAuditorReadInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalCasOutcome",
-      "origin": "macro_lib::db::conversation_goals::GoalCasOutcome",
-      "path": "GoalCasOutcome.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalCriterionResult",
-      "origin": "macro_lib::db::conversation_goals::GoalCriterionResult",
-      "path": "GoalCriterionResult.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalCriterionStatus",
-      "origin": "macro_lib::db::conversation_goals::GoalCriterionStatus",
-      "path": "GoalCriterionStatus.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalEvidence",
-      "origin": "macro_lib::db::conversation_goals::GoalEvidence",
-      "path": "GoalEvidence.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalStatus",
-      "origin": "macro_lib::db::conversation_goals::GoalStatus",
-      "path": "GoalStatus.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalVerdict",
-      "origin": "macro_lib::db::conversation_goals::GoalVerdict",
-      "path": "GoalVerdict.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "GoalVerdictKind",
-      "origin": "macro_lib::db::conversation_goals::GoalVerdictKind",
-      "path": "GoalVerdictKind.ts"
     },
     {
       "families": [
@@ -2304,14 +2120,6 @@
       "families": [
         "db"
       ],
-      "name": "RecordGoalAuditTransitionInput",
-      "origin": "macro_lib::db::goal_audit_transitions::RecordGoalAuditTransitionInput",
-      "path": "RecordGoalAuditTransitionInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
       "name": "RecordToolInvocationInput",
       "origin": "macro_lib::db::tool_invocations::RecordToolInvocationInput",
       "path": "RecordToolInvocationInput.ts"
@@ -2366,14 +2174,6 @@
     },
     {
       "families": [
-        "db"
-      ],
-      "name": "ReserveGoalAuditChildSelection",
-      "origin": "macro_lib::db::goal_audit_children::ReserveGoalAuditChildSelection",
-      "path": "ReserveGoalAuditChildSelection.ts"
-    },
-    {
-      "families": [
         "execution"
       ],
       "name": "ResolveCardTask",
@@ -2395,14 +2195,6 @@
       "name": "RestoredCopy",
       "origin": "macro_lib::db::chat_admission::restored_copy::RestoredCopy",
       "path": "RestoredCopy.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "ResumeConversationGoalAuditInput",
-      "origin": "macro_lib::db::conversation_goals::ResumeConversationGoalAuditInput",
-      "path": "ResumeConversationGoalAuditInput.ts"
     },
     {
       "families": [
@@ -2728,14 +2520,6 @@
       "families": [
         "db"
       ],
-      "name": "TimeOutAgentRunInput",
-      "origin": "macro_lib::db::models::TimeOutAgentRunInput",
-      "path": "TimeOutAgentRunInput.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
       "name": "ToolEffectClass",
       "origin": "macro_lib::db::tool_invocations::ToolEffectClass",
       "path": "ToolEffectClass.ts"
@@ -2795,14 +2579,6 @@
       "name": "UnavailableProvider",
       "origin": "macro_lib::agsdl_host_catalogue::UnavailableProvider",
       "path": "UnavailableProvider.ts"
-    },
-    {
-      "families": [
-        "db"
-      ],
-      "name": "UpdateConversationGoalInput",
-      "origin": "macro_lib::db::conversation_goals::UpdateConversationGoalInput",
-      "path": "UpdateConversationGoalInput.ts"
     },
     {
       "families": [

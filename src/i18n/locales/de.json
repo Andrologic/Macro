@@ -720,7 +720,6 @@
     "queueAssistantInterrupted": "Diese gespeicherte Anweisung wurde möglicherweise bereits ausgeführt. Prüfen Sie die Antwort und die Auswirkungen der Werkzeuge und entfernen Sie dann diesen Wiederherstellungseintrag, bevor Sie manuell fortfahren.",
     "steerImagesSaveFailed": "Die Anweisung konnte nicht mit ihren Bildern gespeichert werden. Versuchen Sie, den Entwurf erneut zu senden.",
     "steerTurnEnded": "Die Anweisung wurde gespeichert, aber ihr Durchlauf endete vor der Übermittlung. Prüfen Sie sie, bevor Sie fortfahren.",
-    "goalExecutorContextUnavailable": "Der Ausführungskontext des Ziels ist nicht verfügbar. Senden Sie vor dem Fortsetzen eine Nachricht in dieser Unterhaltung.",
     "queueInterrupted": "Die wartende Übermittlung wurde unterbrochen. Ihr Inhalt bleibt erhalten.",
     "queueUnavailable": "Diese Unterhaltung kann keine wartenden Nachrichten mehr annehmen.",
     "secondaryAction": "Alternative Aktion",
@@ -2613,10 +2612,6 @@
         "label": "Repository-Auditor-Profil",
         "description": "Zusätzliche Anweisungen für Git-Konflikte, Abschluss und Repository-Audits."
       },
-      "promptGoalAuditor": {
-        "label": "Zielauditor-Profil",
-        "description": "Zusätzliche Anweisungen für schreibgeschützte Audits von Unterhaltungszielen."
-      },
       "smartCommitPrompt": {
         "label": "Prompt zur Commit-Generierung",
         "description": "Steuert KI-generierte Conventional-Commit-Nachrichten. Macro validiert die endgültige Nachricht und entfernt Scopes vor dem Commit."
@@ -2961,79 +2956,12 @@
     "chatConversationsDeleted": "{{count}} Unterhaltungen gelöscht",
     "chatDeleteFailed": "Unterhaltungen konnten nicht gelöscht werden"
   },
-  "goal": {
-    "artifacts": "Zielüberprüfungen",
-    "artifactTitle": "Zielüberprüfung",
-    "queueTrackingFailed": "Der Ziel-Durchlauf aus der Warteschlange konnte nicht verfolgt werden",
-    "artifactStatus": {
-      "achieved": "Erreicht",
-      "continue": "Fortsetzen",
-      "needs_user": "Antwort erforderlich",
-      "cannot_progress": "Kein Fortschritt möglich",
-      "applied": "Angewendet",
-      "failed": "Fehlgeschlagen",
-      "interrupted": "Unterbrochen"
-    },
-    "reason": {
-      "reviewInterrupted": "Die vorherige Überprüfung wurde unterbrochen. Setzen Sie fort, um einen neuen Agentendurchlauf zu starten.",
-      "executorInterrupted": "Der vorherige Agentendurchlauf wurde unterbrochen. Setzen Sie fort, um weiterzuarbeiten.",
-      "noProgress": "Zwei Überprüfungen fanden dieselbe offene Arbeit ohne neue Belege. Ändern Sie den Ansatz vor dem Fortsetzen."
-    },
-    "loadFailed": "Ziel konnte nicht geladen werden",
-    "projectRequired": "Das Ziel benötigt eine projektgebundene Konversation",
-    "saveFailed": "Ziel konnte nicht gespeichert werden",
-    "pauseFailed": "Ziel konnte nicht pausiert werden",
-    "resumeFailed": "Ziel konnte nicht fortgesetzt werden",
-    "stopFailed": "Ziel konnte nicht beendet werden",
-    "bannerLabel": "Konversationsziel",
-    "shortLabel": "Ziel",
-    "edit": "Ziel bearbeiten",
-    "editHint": "Aktuelles Ziel im Eingabefeld bearbeiten",
-    "status": {
-      "executorRunning": "Agent arbeitet",
-      "executorRunningDescription": "Der Agent arbeitet auf das Ziel hin.",
-      "auditPending": "Überprüfung ausstehend",
-      "auditPendingDescription": "Der letzte Agentenlauf benötigt noch eine unabhängige Zielüberprüfung.",
-      "auditing": "Zielüberprüfung läuft",
-      "auditingDescription": "Ein separater Agent mit Lesezugriff prüft die Nachweise.",
-      "continuationPending": "Fortsetzung ausstehend",
-      "continuationPendingDescription": "Die Überprüfung hat weitere Arbeit für den Agenten gefunden.",
-      "awaitingUser": "Deine Antwort wird benötigt",
-      "awaitingUserDescription": "Antworte im Eingabefeld, damit das Ziel fortgesetzt werden kann.",
-      "paused": "Ziel pausiert",
-      "pausedDescription": "Macro setzt dieses Ziel erst fort, wenn du es wieder aufnimmst.",
-      "achieved": "Ziel erreicht",
-      "achievedDescription": "Ein unabhängiger Prüfer hat das Ziel bestätigt.",
-      "error": "Ziel unterbrochen",
-      "errorDescription": "Macro hat das Ziel wegen eines Fehlers unterbrochen.",
-      "active": "Ziel aktiv",
-      "activeDescription": "Das Ziel ist für den nächsten Agentenlauf bereit."
-    },
-    "lastReview": "Letzte Überprüfung",
-    "criterionStatus": {
-      "met": "Erfüllt",
-      "unmet": "Nicht erfüllt",
-      "uncertain": "Unklar"
-    },
-    "pauseHint": "Automatische Fortsetzung pausieren",
-    "pause": "Pausieren",
-    "resumeHint": "Zielverfolgung fortsetzen",
-    "resume": "Verfolgung fortsetzen",
-    "stopHint": "Goal-Modus für diese Konversation beenden",
-    "stop": "Beenden",
-    "commandMissingObjectiveTitle": "Der Goal-Modus benötigt ein Ziel",
-    "commandMissingObjectiveDescription": "Schreibe /goal gefolgt vom gewünschten Ergebnis.",
-    "executionFailed": "Der Agentenlauf ist fehlgeschlagen.",
-    "commandDescription": "Weiterarbeiten, bis eine unabhängige Überprüfung das Ziel akzeptiert",
-    "commandHint": "Goal-Modus starten und das Ziel beschreiben",
-    "removeCommand": "Goal-Befehl entfernen"
-  },
   "composer": {
     "searchingFiles": "Dateien werden gesucht...",
     "fileSearchFailed": "Die Dateisuche konnte nicht abgeschlossen werden.",
     "noMatchingSlashContext": "Kein passender Kontext.",
     "noSlashContext": "Kein Kontext verfügbar.",
-    "slashMenuLabel": "Kontext oder Befehl einfügen"
+    "slashMenuLabel": "Kontext einfügen"
   },
   "backup": {
     "exclusions": "Nicht enthalten: Ordner, die Sie selbst gewählt haben, etwa Ihre Projekte und deren Git-Verlauf. Bewahren Sie davon eine eigene Kopie auf. Zugangsdaten gelangen nie auf einen anderen Computer: Verbinden Sie Anbieter und Werkzeuge nach einer Wiederherstellung erneut.",

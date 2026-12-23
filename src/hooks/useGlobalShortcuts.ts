@@ -5,7 +5,6 @@ import { useShortcutsStore } from '../stores/useShortcutsStore';
 import { useAppStore } from '../stores/useAppStore';
 import { useChatStore } from '../stores/useChatStore';
 import { useProviderStore } from '../stores/useProviderStore';
-import { useConversationGoalStore } from '../stores/useConversationGoalStore';
 import { hasOpenDialog } from '../components/ui/dialogPresence';
 import { isTopmostDialog } from '../components/ui/Dialog';
 import { isCompositionKeyEvent } from '../utils/isCompositionKeyEvent';
@@ -63,12 +62,6 @@ export const useGlobalShortcuts = (): void => {
         chatState: useChatStore.getState(),
         providerState: useProviderStore.getState(),
         availability,
-        onStreamStopped: (conversationId) => {
-          const goalState = useConversationGoalStore.getState();
-          if (goalState.goalsByConversationId[conversationId]?.status === 'executor_running') {
-            goalState.setOperationalStatus(conversationId, 'paused');
-          }
-        },
         document,
         window,
       });

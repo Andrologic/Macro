@@ -33,9 +33,6 @@ const TECHNICAL_LITERAL_ALLOWLIST = new Set([
   ...ENGLISH_GUIDE_LITERALS,
   'skip-dom-selection',
   'skip-selection-focus',
-  // These exact English provider errors do not contain French accent omissions.
-  'Goal auditor provider selection conflicts with its authorization.',
-  'Invalid goal auditor provider selection.',
   'Runtime selection owner differs from the conversation',
   'Runtime selection owner or draft changed before acceptance',
   'Only one AgSDL selection may be sent.',

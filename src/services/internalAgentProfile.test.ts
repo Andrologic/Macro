@@ -52,37 +52,6 @@ describe("internalAgentProfile", () => {
     ]);
   });
 
-  it("keeps goal auditor read-only", () => {
-    const candidateToolIds = [
-      "list",
-      "read",
-      "glob",
-      "grep",
-      "ast_grep",
-      "git_status",
-      "git_diff",
-      "terminal_create_session",
-      "terminal_run",
-      "terminal_read",
-      "apply_patch",
-      "delete",
-      "write",
-      "web_fetch",
-    ];
-
-    expect(
-      filterToolIdsForInternalAgentProfile(candidateToolIds, "goal_auditor")
-    ).toEqual([
-      "list",
-      "read",
-      "glob",
-      "grep",
-      "ast_grep",
-      "git_status",
-      "git_diff",
-    ]);
-  });
-
   it("fails closed for an unknown internal profile", () => {
     expect(
       filterToolIdsForInternalAgentProfile(
@@ -96,18 +65,12 @@ describe("internalAgentProfile", () => {
     expect(buildInternalAgentProfileSystemPrompt("plan_explorer")).toContain(
       "PLAN_EXPLORER"
     );
-    expect(buildInternalAgentProfileSystemPrompt("goal_auditor")).toContain(
-      "GOAL_AUDITOR"
-    );
     expect(buildInternalAgentProfileSystemPrompt(null)).toBeNull();
   });
 
   it("maps specialized profiles to prompt preference keys", () => {
     expect(getInternalAgentProfilePromptPreferenceKey("plan_explorer")).toBe(
       "promptPlanExplorer"
-    );
-    expect(getInternalAgentProfilePromptPreferenceKey("goal_auditor")).toBe(
-      "promptGoalAuditor"
     );
     expect(getInternalAgentProfilePromptPreferenceKey(null)).toBe(
       null

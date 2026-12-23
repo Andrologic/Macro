@@ -55,7 +55,6 @@ export interface ShortcutHandlerContext {
   document: Document;
   window: Window;
   availability?: ShortcutAvailabilityContext;
-  onStreamStopped?: (conversationId: string) => void;
 }
 
 export type ShortcutUnavailableReason =
@@ -209,14 +208,12 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
   'chat.stopStreaming': createRuntimeDefinition('chat.stopStreaming', {
     constraints: { isStreaming: true },
     contextHints: ['streaming'],
-    handler: ({ chatState, onStreamStopped }) => {
+    handler: ({ chatState }) => {
       if (!chatState.selectedConversationId) return false;
       if (chatState.getConversationRuntime(chatState.selectedConversationId).phase !== 'streaming') {
         return false;
       }
-      const conversationId = chatState.selectedConversationId;
       chatState.stopStreaming();
-      onStreamStopped?.(conversationId);
       return true;
     },
   }),

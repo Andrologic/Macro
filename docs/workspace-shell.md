@@ -53,8 +53,7 @@ memory-only and does not delete domain data.
 `src/shortcuts/runtime.ts` registers internal command handlers with their shortcut
 metadata and activation constraints. The global keyboard listener, shortcut
 preferences and shortcut settings view consult this registry. Built-in handlers
-continue to call the existing app/chat/provider commands. The streaming-stop
-callback keeps goal pausing in its current owner. Existing shortcut IDs and
+continue to call the existing app/chat/provider commands. Existing shortcut IDs and
 translation keys remain stable; contribution IDs are independent from agent
 modes. Removing or deactivating a command prevents its dispatch. Constraint
 checks still apply to editable elements, settings, composer focus and streaming.

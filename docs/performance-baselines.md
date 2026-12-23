@@ -504,7 +504,7 @@ The emitted measurements are:
 | Korean locale | 136,978 | 40,891 | 138,500 |
 | Japanese locale | 151,451 | 42,633 | 153,000 |
 
-The ChatZone graph now includes the Goal product flow, its evaluator coordinator,
+At that point the ChatZone graph included the since-removed Goal product flow, its evaluator coordinator,
 provider executor, review artifacts and subagent runtime, alongside conversation
 sources and recovery controls. These are application modules in the deferred
 chat chunk. Its growth is accepted for these features; it is not a measured
@@ -663,23 +663,15 @@ completes and cancels alternating chat turns, tracks/drains settled stream
 promises, consumes steers, forgets session identities and clears the synthetic
 state port. It creates and cancels real Web Streams through the production
 stream registry. Each lifecycle scope owns a real EventTarget subscription and
-a real timer, then stops twice and drains admitted work. A real SubagentRuntime
-uses a synthetic immediate executor and a clock adapter around real timers;
-its completed snapshots accumulate deliberately until `releaseRun` is called.
-The run checks callback delivery, stream cancellation, projected-state counts,
-owned timer counts, subagent timer counts and stream-registry size. After idle,
-unsubscribe and a further completed run that verifies listener removal, then
-dispose, it explicitly releases all settled runs and checks
-that public snapshots reach zero. It does not inspect private Maps or claim
+a real timer, then stops twice and drains admitted work. The run checks callback
+delivery, stream cancellation, projected-state counts, owned timer counts and
+stream-registry size. It does not inspect private Maps or claim
 that an empty public API proves garbage collection of every internal object.
 
 Memory checkpoints record `process.memoryUsage()` before and after full Bun GC
-at 0 and every 1,000 cycles, then after dispose and after explicit run release.
+at 0 and every 1,000 cycles.
 They are whole-process observations with allocator, JIT, sampling allocations
-and intentionally retained records mixed in. Snapshot counting itself allocates
-copies. The runtime variable remains reachable at the final checkpoint inside the
-helper. Empty parent pools are removed by `SubagentRuntime.#pump` once active
-and queued work reach zero; the helper does not measure private pool counts. RSS is not retained-object size, and Bun GC is not WebView GC.
+and intentionally retained records mixed in. RSS is not retained-object size, and Bun GC is not WebView GC.
 These checkpoints can reveal a direction to investigate, not establish a leak
 or prove its absence. They do not launch child processes or open any profile.
 
@@ -690,7 +682,6 @@ or prove its absence. They do not launch child processes or open any profile.
 | `chatTurnRuntime` | Sessions persist until forget/reset; completion ownership releases explicitly; tracked streams remove themselves on settlement. | Real helper cycles, cancellation, completion, drain and forget. |
 | `streamResources` | Registry holds active readers/streams/request IDs; prune removes only an empty entry owned by that invocation. | Real Web Stream cancellation; no HTTP reader, native request or provider is opened. |
 | `lifecycleScope` / configuration effects | Scope owns unsubscribe/dispose functions and admitted promises; stop revokes then releases, drain waits. Config effects own store and preference subscriptions. | Scope cycles with EventTarget/timer; configuration subscriptions inspected, not mounted. |
-| `SubagentRuntime` / Goal audit | Runtime keeps settled snapshots until `releaseRun`; dispose cancels work and removes listeners. GoalAuditCoordinator calls releaseRun after observing results, and the durable journal releases transient data. | Real runtime completion/dispose/release cycles, synthetic executor; coordinator release path inspected, not a provider-driven audit. |
 | Native terminal store | PTYs/process groups and output tasks have native close paths; snapshots cap at 1,000,000 bytes per terminal. | Source inspection only; no native process lifetime measured by this runner. |
 | `useGitStore` | Tree/commit data retained per project; request identity Maps clear in finally; invalidateProject clears results and invalidates requests. Project registry owns invalidation. | Source inspection of store and gitCacheComposition; no repository polling experiment. |
 | `modelContextCatalog` | Catalog snapshot and status listeners have application lifetimes; persisted catalog is intentional cache data. | Source inspection only; no network refresh or user cache is accessed. |
@@ -788,6 +779,9 @@ No stage percentile is added to a different stage, engine or process.
 
 ### Executed resource cycles, 2026-10-22
 
+These runs also exercised the subagent runtime of the former Chat goals. The
+runtime and its measurements have since been removed from the runner.
+
 Each of the three complete JS runs passed 10,000 cycles. Each ended with 10,000
 settled stream promises, 10,000 cancelled Web Streams, 10,000 delivered
 EventTarget events and 5,000 cancelled chat turns. Projected runtime states,
@@ -845,7 +839,7 @@ The original JSON captures at `f4b1dd00` contain an incorrect sentence in their
 `retained` narrative field stating that an empty parent pool persists until
 runtime collection. Preserve those raw captures and their original SHA/hashes.
 That sentence is corrected here and in future runner output.
-[`SubagentRuntime.#pump`](../src/services/subagentRuntime/SubagentRuntime.ts#L539)
+The former `SubagentRuntime.#pump`
 deletes an empty pool, and `#startExecution` decrements its active count and
 pumps again in `finally`. This correction changes no timings, numeric resource
 counts or memory readings; it removes an unsupported attribution of retention.

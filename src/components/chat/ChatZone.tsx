@@ -32,7 +32,6 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
-import { useConversationGoalStore } from '../../stores/useConversationGoalStore';
 import { useConversationArchiveStore } from '../../stores/useConversationArchiveStore';
 import { useCitationsStore } from '../../stores/useCitationsStore';
 import { ActionableErrorCallout } from '../shared/ActionableErrorCallout';
@@ -99,8 +98,6 @@ import {
 import { useMessageReplay } from './useMessageReplay';
 import { notify } from '../ui/toastService';
 import { toServiceError, type ServiceError } from '../../services/contracts/errors';
-import { parseConversationGoalCommand } from '../../services/conversationGoalCommand';
-import { conversationGoalProductFlow } from '../../composition/goalProductComposition';
 import { isTauriAvailable } from '../../services/ipc/runtime';
 import { chatAdmissionMode, type ChatAdmissionMode } from '../../services/ipc/chatAdmission';
 import { ChatComposerNotice, ChatComposerNoticeStack } from './ChatComposerNotices';
@@ -125,11 +122,6 @@ const QueuedMessagesPanel = React.lazy(() =>
   import('./QueuedMessagesPanel').then((module) => ({ default: module.QueuedMessagesPanel })),
 );
 
-const ConversationGoalBanner = React.lazy(() =>
-  import('./ConversationGoalBanner').then((module) => ({
-    default: module.ConversationGoalBanner,
-  })),
-);
 const QuestionnaireFooter = React.lazy(() =>
   import('./QuestionnaireFooter').then((module) => ({ default: module.QuestionnaireFooter })),
 );
@@ -157,9 +149,6 @@ const ArchiveReaderDialog = React.lazy(() =>
 );
 const SystemConversationCards = React.lazy(() =>
   import('./SystemConversationCards').then(module => ({ default: module.SystemConversationCards })),
-);
-const GoalReviewsButton = React.lazy(() =>
-  import('./GoalReviewsButton').then((module) => ({ default: module.GoalReviewsButton })),
 );
 const TransferConversationDialog = React.lazy(() =>
   import('../connect/TransferConversationDialog').then((module) => ({ default: module.TransferConversationDialog })),
@@ -454,11 +443,6 @@ const composerDraftMatchesSavedDraft = (
 interface ComposerEditSession extends SavedComposerDraft {
   messageId: string;
   originalContent: string;
-}
-
-interface GoalComposerEditSession extends SavedComposerDraft {
-  conversationId: string;
-  goalId: string;
 }
 
 interface ComposerDraftSnapshot {
@@ -1165,20 +1149,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   })));
   const { mark: markPerformance } = usePerformanceMonitor();
 
-  const { selectedProviderId, selectedModelId, selectedReasoningEffort, nativeToolsSupported } = useProviderStore(useShallow((state) => ({
+  const { selectedProviderId, selectedModelId, nativeToolsSupported } = useProviderStore(useShallow((state) => ({
     selectedProviderId: state.selectedProviderId,
     selectedModelId: state.selectedModelId,
-    selectedReasoningEffort: state.selectedReasoningEffort,
     nativeToolsSupported: state.selectedSupportsNativeToolCalling(),
-  })));
-  const {
-    activeConversationGoal,
-    hydrateConversationGoal,
-  } = useConversationGoalStore(useShallow((state) => ({
-    activeConversationGoal: selectedConversationId
-      ? state.goalsByConversationId[selectedConversationId] ?? null
-      : null,
-    hydrateConversationGoal: state.hydrateGoal,
   })));
   const promptHistoryNavigationMode = useShortcutsStore((state) => state.promptHistoryNavigationMode);
   const activeTurnSendBehavior = useShortcutsStore((state) => state.activeTurnSendBehavior ?? 'steer');
@@ -1218,9 +1192,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, []);
   const [composerEditSession, setComposerEditSession] =
     useState<ComposerEditSession | null>(null);
-  const [goalComposerEditSession, setGoalComposerEditSession] =
-    useState<GoalComposerEditSession | null>(null);
-  const goalComposerEditSessionRef = useRef<GoalComposerEditSession | null>(null);
   const { copiedMessageId, copy } = useMessageCopyFeedback();
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   const [composerImages, setComposerImages] = useState<MessageImageAttachment[]>([]);
@@ -1303,9 +1274,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     [citations, selectedConversationId],
   );
   const draftFiles = useCitationsStore(state => state.draftFiles);
-  const stagedFiles = useMemo(() => mode === 'Chat' && !composerEditSession && !goalComposerEditSession
+  const stagedFiles = useMemo(() => mode === 'Chat' && !composerEditSession
     ? draftFiles.filter(file => file.conversationId === selectedConversationId && !file.submitting)
-    : [], [draftFiles, mode, composerEditSession, goalComposerEditSession, selectedConversationId]);
+    : [], [draftFiles, mode, composerEditSession, selectedConversationId]);
   const composerFileCitations = mode === 'Chat'
     ? stagedFiles.map(file => ({ id: file.id, title: file.fileName, sizeBytes: file.sizeBytes }))
     : sharedFiles;
@@ -1678,7 +1649,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     renderedComposerDraftContextKeyRef.current = composerDraftContextKey;
     if (handoff) return;
     composerDraftRevisionRef.current += 1;
-    goalComposerEditSessionRef.current = null;
   }, [composerDraftContextKey, isComposerDraftHandoff]);
 
   useEffect(() => {
@@ -1710,12 +1680,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             images: composerEditSession.savedDraftImages,
             contextRefs: composerEditSession.savedDraftContextRefs,
           }
-        : goalComposerEditSession
-          ? {
-              text: goalComposerEditSession.savedDraftText,
-              images: goalComposerEditSession.savedDraftImages,
-              contextRefs: goalComposerEditSession.savedDraftContextRefs,
-            }
         : latestComposerDraftRef.current;
       const hasVisibleDraft =
         draftToSave.text.length > 0 ||
@@ -1758,8 +1722,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       saveComposerDraftForContext(composerDraftContextKey, nextDraft);
     }
     setComposerEditSession(null);
-    goalComposerEditSessionRef.current = null;
-    setGoalComposerEditSession(null);
     setInputValue(nextDraft.text);
     setComposerImages([...nextDraft.images]);
     // Conversation toolbox refs hydrate asynchronously after a selection.
@@ -1796,7 +1758,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [
     composerDraftContextKey,
     composerEditSession,
-    goalComposerEditSession,
     getComposerDraftForContext,
     isComposerDraftHandoff,
     migrateComposerDraftContext,
@@ -1881,16 +1842,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const currentConversation = !isBlueprintSelectionMissing && selectedConversationId
     ? conversations.find((c) => c.id === selectedConversationId)
     : null;
-
-  useEffect(() => {
-    if (!selectedConversationId || !isTauriAvailable()) return;
-    let active = true;
-    conversationGoalProductFlow.reconcileQueuedTurns(selectedConversationId);
-    void conversationGoalProductFlow.hydrate(selectedConversationId).catch((error) => {
-      if (active) notify.error(t('goal.loadFailed', 'Could not load Goal'), { description: toServiceError(error).message });
-    });
-    return () => { active = false; };
-  }, [selectedConversationId, hydrateConversationGoal, t]);
 
   const isSelectedConversationArchived = useConversationArchiveStore((state) =>
     mode === 'Chat' && selectedConversationId
@@ -2332,7 +2283,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   ]);
 
   const addComposerFiles = async (files: readonly File[]) => {
-    if (isComposerDisabled || isSpeechEnhancing || attachmentImportInFlightRef.current || composerEditSession || goalComposerEditSession) return;
+    if (isComposerDisabled || isSpeechEnhancing || attachmentImportInFlightRef.current || composerEditSession) return;
     const originalContextKey = renderedComposerDraftContextKeyRef.current;
     attachmentImportInFlightRef.current = true;
     setIsAttachingFiles(true);
@@ -2402,13 +2353,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
   const restoreComposerDraft = useCallback((session: ComposerEditSession) => {
     setComposerEditSession(null);
-    applySavedComposerDraft(session);
-  }, [applySavedComposerDraft]);
-
-  const restoreGoalComposerDraft = useCallback((session: GoalComposerEditSession) => {
-    if (goalComposerEditSessionRef.current !== session) return;
-    goalComposerEditSessionRef.current = null;
-    setGoalComposerEditSession(null);
     applySavedComposerDraft(session);
   }, [applySavedComposerDraft]);
 
@@ -2490,21 +2434,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           `conversation:${submittedConversationId}`,
         ]),
       ];
-      const queueGoal = useConversationGoalStore.getState().goalsByConversationId[submittedConversationId];
-      const queueForGoal = (activeBehaviorOverride ?? activeTurnSendBehavior) === 'queue' &&
-        queueGoal && !['paused', 'error', 'achieved'].includes(queueGoal.status);
       let settleFiles: ((accepted: boolean) => void) | null = null;
-      let goalTurnReserved = false;
       try {
-        if (queueForGoal) {
-          await conversationGoalProductFlow.reserveUserTurn(submittedConversationId);
-          goalTurnReserved = true;
-        }
         if (stagedFiles.length) {
           settleFiles = reserveDraftFiles(submittedConversationId);
           if (!settleFiles || !ownsUnchangedComposer()) return;
         }
-        const submission = await submitDuringActiveTurn(
+        await submitDuringActiveTurn(
           {
             conversationId: submittedConversationId,
             content: text,
@@ -2516,9 +2452,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           activeBehaviorOverride ?? activeTurnSendBehavior,
         );
         settleFiles?.(true);
-        if (submission === 'queued' && queueForGoal) {
-          conversationGoalProductFlow.reconcileQueuedTurns(submittedConversationId);
-        }
         submittedDraftContextKeys.forEach((contextKey) => {
           const storedDraft = getComposerDraftForContext(contextKey);
           if (storedDraft && composerDraftMatchesSavedDraft(storedDraft, submittedDraft)) {
@@ -2549,7 +2482,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         });
       } finally {
         settleFiles?.(false);
-        if (goalTurnReserved) conversationGoalProductFlow.releaseUserTurn(submittedConversationId);
         activeTurnSubmissionInFlightRef.current = false;
       }
       return;
@@ -2574,25 +2506,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       }
       return;
     }
-    const goalCommand = parseConversationGoalCommand(text);
-    if (goalCommand?.kind === 'missing_objective') {
-      notify.warning(t('goal.commandMissingObjectiveTitle', 'Goal needs an objective'), {
-        description: t(
-          'goal.commandMissingObjectiveDescription',
-          'Write /goal followed by the outcome you want the agent to reach.',
-        ),
-      });
-      return;
-    }
     if ((!text && composerImages.length === 0 && composerContextRefs.length === 0) || isBusySending) return;
     clearComposerSubmissionError(composerDraftContextKey);
-    if (!goalComposerEditSession) {
-      saveComposerDraftForContext(composerDraftContextKey, {
-        text,
-        images: [...composerImages],
-        contextRefs: cloneContextRefs(composerContextRefs),
-      });
-    }
+    saveComposerDraftForContext(composerDraftContextKey, {
+      text,
+      images: [...composerImages],
+      contextRefs: cloneContextRefs(composerContextRefs),
+    });
     const conversationId = await ensureConversation();
     if (!conversationId) return;
     if (agsdlContext && (mode !== 'Architect' || agsdlContext.conversationId !== selectedConversationId || agsdlContext.blueprintId !== libraryDraft?.id || !isAgsdlChatContextCurrent(agsdlContext))) {
@@ -2601,47 +2521,15 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
     const conversationDraftKey = `conversation:${resolveComposerDraftConversationId(conversationId)}`;
     migrateComposerDraftContext(composerDraftContextKey, conversationDraftKey);
-    const content = goalCommand?.kind === 'activate' ? goalCommand.objective : text;
     const imagesForMessage = snapshot.images;
-    let trackedGoal: import('../../types').ConversationGoalRecord | null = null;
-    let pendingGoalEdit: import('../../types').ConversationGoalRecord | null = null;
     let settleFiles: ((accepted: boolean) => void) | null = null;
-    let userTurnReserved = false;
-
-    if (goalCommand?.kind === 'activate') {
-      if (!useChatStore.getState().conversations.find((item) => item.id === conversationId)?.project_id) {
-        notify.warning(t('goal.projectRequired', 'Goal requires a project conversation'));
-        return;
-      }
-      try {
-        const previous = await conversationGoalProductFlow.loadCurrent(conversationId);
-        if (goalComposerEditSession && previous?.goalId !== goalComposerEditSession.goalId) return;
-        if (goalComposerEditSession && previous) pendingGoalEdit = previous;
-        else trackedGoal = await conversationGoalProductFlow.activate(conversationId, goalCommand.objective,
-          selectedProviderId, selectedModelId, selectedReasoningEffort, previous ?? undefined);
-      } catch (error) {
-        notify.error(t('goal.saveFailed', 'Could not save Goal'), { description: toServiceError(error).message });
-        return;
-      }
-    } else {
-      const currentGoal = useConversationGoalStore.getState()
-        .goalsByConversationId[conversationId];
-      if (
-        currentGoal &&
-        currentGoal.status !== 'paused' &&
-        currentGoal.status !== 'achieved' &&
-        currentGoal.status !== 'error'
-      ) {
-        trackedGoal = currentGoal;
-      }
-    }
 
     const sentDraft: SavedComposerDraft = {
       savedDraftText: text,
       savedDraftImages: imagesForMessage,
       savedDraftContextRefs: snapshot.contextRefs,
     };
-    const clearsComposerImmediately = !goalComposerEditSession && ownsUnchangedComposer();
+    const clearsComposerImmediately = ownsUnchangedComposer();
     const pendingDraftContextKeys = [composerDraftContextKey, conversationDraftKey];
     // A first Architect send can move its draft to the created conversation while it runs.
     const sentConversationDraftKey = () => `conversation:${resolveComposerDraftConversationId(conversationId)}`;
@@ -2685,16 +2573,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     };
 
     try {
-      if (trackedGoal || pendingGoalEdit) {
-        const current = await conversationGoalProductFlow.reserveUserTurn(conversationId);
-        userTurnReserved = true;
-        if (trackedGoal && (current?.goalId !== trackedGoal.goalId ||
-            ['paused', 'error', 'achieved'].includes(current.status))) trackedGoal = null;
-        else if (trackedGoal) trackedGoal = current;
-        if (pendingGoalEdit && current?.goalId !== pendingGoalEdit.goalId) pendingGoalEdit = null;
-        else if (pendingGoalEdit) pendingGoalEdit = current;
-      }
-      if (goalComposerEditSession && !pendingGoalEdit) return;
       if (stagedFiles.length) {
         settleFiles = reserveDraftFiles(conversationId);
         if (!settleFiles || !ownsUnchangedComposer()) return;
@@ -2702,7 +2580,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       const sendPromise = sendMessage({
         onUserMessagePublished: () => { settleFiles?.(true); transaction.accept(); finishPendingDraft(true); },
         conversationId,
-        content,
+        content: text,
         hiddenContext: serializeAgsdlChatContext(agsdlContext?.conversationId === conversationId ? agsdlContext : undefined),
         contextRefs: capturedRefs ?? [],
         images: imagesForMessage,
@@ -2727,50 +2605,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       const result = await sendPromise;
       if (result.status === 'sent') {
         settleFiles?.(true);
-        if (pendingGoalEdit && goalCommand?.kind === 'activate') {
-          try {
-            trackedGoal = await conversationGoalProductFlow.activate(conversationId, goalCommand.objective,
-              selectedProviderId, selectedModelId, selectedReasoningEffort, pendingGoalEdit);
-          } catch (error) {
-            notify.error(t('goal.saveFailed', 'Could not save Goal'), { description: toServiceError(error).message });
-          }
-        }
-        if (trackedGoal) {
-          if (result.assistantMessageId) {
-            const goal = await conversationGoalProductFlow.status(conversationId, 'executor_running', null, trackedGoal);
-            if (goal) conversationGoalProductFlow.track(conversationId, result.turnId, result.assistantMessageId, goal.goalId);
-          } else {
-            await conversationGoalProductFlow.status(conversationId, 'error',
-              'The executor turn did not return a saved assistant response.', trackedGoal);
-          }
-        }
-        if (goalComposerEditSession) {
-          const targetDraftKey = `conversation:${goalComposerEditSession.conversationId}`;
-          if (
-            goalComposerEditSessionRef.current === goalComposerEditSession &&
-            activeComposerDraftContextKeyRef.current === targetDraftKey
-          ) {
-            saveComposerDraftForContext(targetDraftKey, {
-              text: goalComposerEditSession.savedDraftText,
-              images: [...goalComposerEditSession.savedDraftImages],
-              contextRefs: cloneContextRefs(goalComposerEditSession.savedDraftContextRefs),
-            });
-            restoreGoalComposerDraft(goalComposerEditSession);
-          }
-        } else {
-          finishPendingDraft(true);
-        }
+        finishPendingDraft(true);
         resetPromptHistoryNavigation();
-      } else if (trackedGoal) {
-        await conversationGoalProductFlow.status(conversationId, 'paused', null, trackedGoal);
-        if (clearsComposerImmediately) restoreSentDraft();
       } else if (clearsComposerImmediately) {
         restoreSentDraft();
       }
     } catch (error) {
-      if (trackedGoal) {
-        await conversationGoalProductFlow.status(conversationId, 'error', toServiceError(error).message, trackedGoal);
-      }
       if (clearsComposerImmediately) restoreSentDraft();
       // Source prevalidation can reject before the chat store publishes a runtime error.
       const submissionError = toServiceError(error);
@@ -2780,93 +2620,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       }));
     } finally {
       settleFiles?.(false);
-      if (userTurnReserved) conversationGoalProductFlow.releaseUserTurn(conversationId);
     }
   };
 
-  const handlePauseGoal = useCallback(() => {
-    if (!selectedConversationId) return;
-    if (isBusySending) stopStreaming();
-    void conversationGoalProductFlow.pause(selectedConversationId).catch((error) =>
-      notify.error(t('goal.pauseFailed', 'Could not pause Goal'), { description: toServiceError(error).message }));
-  }, [isBusySending, selectedConversationId, stopStreaming, t]);
-
-  const handleResumeGoal = useCallback(() => {
-    if (!selectedConversationId) return;
-    void conversationGoalProductFlow.resume(selectedConversationId).catch((error) =>
-      notify.error(t('goal.resumeFailed', 'Could not resume Goal'), { description: toServiceError(error).message }));
-  }, [selectedConversationId, t]);
-
-  const handleEditGoal = useCallback(() => {
-    if (
-      !activeConversationGoal ||
-      !selectedConversationId ||
-      goalComposerEditSession ||
-      composerEditSession ||
-      activeQuestionnaire ||
-      activePendingToolApproval ||
-      isConversationMutationPending
-    ) {
-      return;
-    }
-    const savedDraft: GoalComposerEditSession = {
-      conversationId: selectedConversationId,
-      goalId: activeConversationGoal.goalId,
-      savedDraftText: composerEditorRef.current?.getTextContent() ?? inputValue,
-      savedDraftImages: [...composerImages],
-      savedDraftContextRefs: cloneContextRefs(composerContextRefs),
-    };
-    const goalDraft = `/goal ${activeConversationGoal.objective}`;
-    saveComposerDraftForContext(composerDraftContextKey, {
-      text: savedDraft.savedDraftText,
-      images: savedDraft.savedDraftImages,
-      contextRefs: savedDraft.savedDraftContextRefs,
-    });
-    goalComposerEditSessionRef.current = savedDraft;
-    setGoalComposerEditSession(savedDraft);
-    clearComposerContextRefs();
-    setComposerImages([]);
-    setInputValue(goalDraft);
-    composerEditorRef.current?.setText(goalDraft, []);
-    resetPromptHistoryNavigation();
-    window.requestAnimationFrame(() => composerEditorRef.current?.focus());
-  }, [
-    activeConversationGoal,
-    activeQuestionnaire,
-    activePendingToolApproval,
-    clearComposerContextRefs,
-    composerDraftContextKey,
-    composerEditSession,
-    composerContextRefs,
-    composerImages,
-    goalComposerEditSession,
-    inputValue,
-    isConversationMutationPending,
-    resetPromptHistoryNavigation,
-    saveComposerDraftForContext,
-    selectedConversationId,
-  ]);
-
-  const handleStopGoal = useCallback(() => {
-    if (!selectedConversationId) return;
-    if (isBusySending) stopStreaming();
-    void conversationGoalProductFlow.stop(selectedConversationId).catch((error) =>
-      notify.error(t('goal.stopFailed', 'Could not stop Goal'), { description: toServiceError(error).message }));
-  }, [isBusySending, selectedConversationId, stopStreaming, t]);
-
   const handleStopStreaming = useCallback(() => {
-    if (
-      selectedConversationId &&
-      activeConversationGoal?.status === 'executor_running'
-    ) {
-      void conversationGoalProductFlow.pause(selectedConversationId);
-    }
     stopStreaming();
-  }, [
-    activeConversationGoal?.status,
-    selectedConversationId,
-    stopStreaming,
-  ]);
+  }, [stopStreaming]);
 
   const speechDictation = useSpeechDictation({
     contextKey: composerDraftContextKey,
@@ -2966,7 +2725,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     if (
       message.portable_history ||
       composerEditSession ||
-      goalComposerEditSession ||
       isConversationMutationPending ||
       activePendingToolApproval
     ) {
@@ -3084,45 +2842,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     !activeQuestionnaire &&
     !isConversationPending &&
     (
-      goalComposerEditSession
-        ? parseConversationGoalCommand(inputValue)?.kind === 'activate'
-        : composerEditSession
+      composerEditSession
         ? Boolean(inputValue.trim())
         : Boolean(inputValue.trim()) || composerImages.length > 0 || composerContextRefs.length > 0
     );
   const sendLabel = composerEditSession ? t('common.save') : t('chat.send');
-  const isGoalComposerDraft = useMemo(
-    () => !composerEditSession && parseConversationGoalCommand(inputValue) !== null,
-    [composerEditSession, inputValue],
-  );
-  useLayoutEffect(() => {
-    return;
-  });
-  const handleRemoveGoalComposerCommand = useCallback(() => {
-    if (goalComposerEditSession) {
-      restoreGoalComposerDraft(goalComposerEditSession);
-      window.requestAnimationFrame(() => composerEditorRef.current?.focus());
-      return;
-    }
-    const currentText = composerEditorRef.current?.getTextContent() ?? inputValue;
-    const goalCommand = parseConversationGoalCommand(currentText);
-    if (!goalCommand) return;
-
-    const nextText = goalCommand.kind === 'activate' ? goalCommand.objective : '';
-    setInputValue(nextText);
-    composerEditorRef.current?.setText(nextText);
-    window.requestAnimationFrame(() => composerEditorRef.current?.focus());
-  }, [goalComposerEditSession, inputValue, restoreGoalComposerDraft]);
-
-  useEffect(() => {
-    if (
-      !goalComposerEditSession ||
-      parseConversationGoalCommand(inputValue) !== null
-    ) {
-      return;
-    }
-    restoreGoalComposerDraft(goalComposerEditSession);
-  }, [goalComposerEditSession, inputValue, restoreGoalComposerDraft]);
   const hasComposerSkillReference = useMemo(
     () => composerContextRefs.some((ref) => ref.kind === 'skill'),
     [composerContextRefs]
@@ -3135,7 +2859,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     !nativeToolsSupported && (hasComposerSkillReference || hasComposerSkillMention);
 
   const navigatePromptHistory = useCallback((direction: 'up' | 'down') => {
-    if (goalComposerEditSession) return;
     if (promptHistory.length === 0) return;
 
     if (direction === 'up') {
@@ -3181,7 +2904,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     draftBeforeHistory,
     findPromptHistoryIndexByText,
     getComposerDraftSnapshot,
-    goalComposerEditSession,
     inputValue,
     promptHistory,
     promptHistoryIndex,
@@ -3275,13 +2997,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             {selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && (
               <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.archive.title')} aria-label={t('chat.archive.title')} onClick={() => setArchiveReaderOpen(true)}><Icon name="archive" size={14} /></button>
             )}
-            {currentConversation && isTauriAvailable() && (
-              <Suspense fallback={null}>
-                <GoalReviewsButton key={currentConversation.id}
-                  conversationId={currentConversation.id}
-                  refreshKey={activeConversationGoal?.revision ?? 0} />
-              </Suspense>
-            )}
             {shouldShowContextIndicator && selectedConversationId && (
               <Suspense fallback={null}>
                 <ContextWindowIndicator
@@ -3302,18 +3017,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             {headerActions}
           </div>
         </ChatHeader>
-
-        {activeConversationGoal && (
-          <Suspense fallback={null}>
-            <ConversationGoalBanner
-              goal={activeConversationGoal}
-              onEdit={handleEditGoal}
-              onPause={handlePauseGoal}
-              onResume={handleResumeGoal}
-              onStop={handleStopGoal}
-            />
-          </Suspense>
-        )}
 
         {/* Conversation Content */}
         <ChatTranscript
@@ -3646,29 +3349,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </Suspense>
             ) : (
               <div className="flex items-center gap-2">
-                {isGoalComposerDraft && !showSpeechRecordingBar && (
-                  <button
-                    type="button"
-                    data-chat-goal-command-control="true"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={handleRemoveGoalComposerCommand}
-                    aria-label={t('goal.removeCommand', 'Remove Goal command')}
-                    title={t('goal.removeCommand', 'Remove Goal command')}
-                    className="group relative flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-lg text-primary/80 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
-                  >
-                    <Icon
-                      name="target"
-                      size={18}
-                      className="transition-[opacity,transform] group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0"
-                    />
-                    <Icon
-                      name="x"
-                      size={14}
-                      className="absolute scale-75 opacity-0 transition-[opacity,transform] group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100"
-                    />
-                  </button>
-                  )}
-                  {!isGoalComposerDraft && !composerEditSession && !goalComposerEditSession && !showSpeechRecordingBar && (
+                  {!composerEditSession && !showSpeechRecordingBar && (
                     <button
                       type="button"
                       data-tour-id="chat-attachment-button"
@@ -3685,13 +3366,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   data-chat-composer-editing={
                     composerEditSession ? 'true' : undefined
                   }
-                  data-chat-composer-goal={isGoalComposerDraft ? 'true' : undefined}
                   className={
-                    isGoalComposerDraft
-                      ? 'border-primary/40 bg-[linear-gradient(105deg,rgb(var(--primary)/0.11),rgb(var(--card)/0.88)_32%,rgb(var(--card)/0.82))] shadow-[inset_0_1px_0_rgb(var(--primary)/0.12),0_0_0_1px_rgb(var(--primary)/0.04),0_8px_28px_-20px_rgb(var(--primary)/0.65)]'
-                      : composerEditSession
-                        ? 'border-border bg-card/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
-                        : 'border-border bg-card/80'
+                    composerEditSession
+                      ? 'border-border bg-card/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
+                      : 'border-border bg-card/80'
                   }
                   onPasteCapture={handleComposerPaste}
                   onDragOver={(event) => {
@@ -3756,7 +3434,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                         onSend={handleSend}
                         onPromptHistory={
                           !composerEditSession &&
-                          !goalComposerEditSession &&
                           promptHistoryNavigationMode === 'contextual_arrows'
                             ? navigatePromptHistory
                             : undefined

@@ -39,39 +39,25 @@ pub mod archive {
 }
 
 pub mod db {
-    pub use crate::commands::goal_auditor_read::GoalAuditorReadInput;
     pub use crate::db::chat_admission::restored_copy::RestoredCopy;
-    pub use crate::db::conversation_goals::{
-        ActivateConversationGoalInput, ApplyConversationGoalVerdictInput,
-        ClaimConversationGoalAuditInput, ConversationGoal, ConversationGoalAudit,
-        DeactivateConversationGoalInput, GoalAuditStatus, GoalCasOutcome, GoalCriterionResult,
-        GoalCriterionStatus, GoalEvidence, GoalStatus, GoalVerdict, GoalVerdictKind,
-        ResumeConversationGoalAuditInput, UpdateConversationGoalInput,
-    };
     pub use crate::db::conversation_management::{
         ConversationActionInput, ConversationActionResult, ConversationMetadata,
     };
-    pub use crate::db::goal_audit_children::ReserveGoalAuditChildSelection;
-    pub use crate::db::goal_audit_transitions::{
-        GoalAuditTransition, RecordGoalAuditTransitionInput,
-    };
     pub use crate::db::models::{
-        AgentRun, AgentRunStatus, AgentRunUsageInput, AiModel, AppSettingRecord,
-        CancelAgentRunInput, ChatBootstrapSnapshot, ChatSnapshot, CompareAndSwapAppSettingResult,
-        CompleteAgentRunInput, Conversation, ConversationCatalogPage, ConversationCatalogPageInput,
-        ConversationCatalogToken, ConversationCatalogVersionInput, ConversationCitation,
-        ConversationCompactionStateRecord, ConversationContentMetadataInput,
+        AiModel, AppSettingRecord, ChatBootstrapSnapshot, ChatSnapshot,
+        CompareAndSwapAppSettingResult, Conversation, ConversationCatalogPage,
+        ConversationCatalogPageInput, ConversationCatalogToken, ConversationCatalogVersionInput,
+        ConversationCitation, ConversationCompactionStateRecord, ConversationContentMetadataInput,
         ConversationContentMetadataPage, ConversationContentToken, ConversationContentWindow,
         ConversationContentWindowInput, ConversationSourceSnapshot, ConversationToolboxStateRecord,
-        CreateAgentRunInput, CreateConversationInput, CreateMessageInput, FailAgentRunInput,
-        ImportMessageInput, InsertConversationCompactionEventInput, Message, MessageSearchPage,
-        MessageSearchResult, ProjectContextStateRecord, ProjectRegistryDbRepairReport,
-        ProviderAuthMetadata, ProviderConfig, ProviderModelInput, ProviderSettings,
-        ReconcileProjectRegistryInput, SessionContextStateRecord, SpeechProviderConfig,
-        TerminalTabRecord, TimeOutAgentRunInput, UpdateProviderConfigInput,
-        UpsertConversationCitationInput, UpsertConversationCompactionStateInput,
-        UpsertConversationToolboxStateInput, UpsertProjectContextStateInput,
-        UpsertSessionContextStateInput,
+        CreateConversationInput, CreateMessageInput, ImportMessageInput,
+        InsertConversationCompactionEventInput, Message, MessageSearchPage, MessageSearchResult,
+        ProjectContextStateRecord, ProjectRegistryDbRepairReport, ProviderAuthMetadata,
+        ProviderConfig, ProviderModelInput, ProviderSettings, ReconcileProjectRegistryInput,
+        SessionContextStateRecord, SpeechProviderConfig, TerminalTabRecord,
+        UpdateProviderConfigInput, UpsertConversationCitationInput,
+        UpsertConversationCompactionStateInput, UpsertConversationToolboxStateInput,
+        UpsertProjectContextStateInput, UpsertSessionContextStateInput,
     };
     pub use crate::db::pilot_reflections::{
         PilotReflectionMessage, PilotReflectionMessageRead, PilotReflectionToolAnchor,

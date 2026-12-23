@@ -2,9 +2,6 @@ import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { loadQueuedSubmissions, QUEUED_SUBMISSIONS_STORAGE_KEY } from '../chat/chatQueuedSubmissions';
 import { useConversationArchiveStore } from '../useConversationArchiveStore';
 import { beginAppShutdownGate } from '../../services/appShutdownGate';
-import { ConversationGoalProductFlow, type GoalProductFlowPorts } from '../../services/conversationGoalAudit/productFlow';
-import type { PersistedConversationGoalRecord } from '../../services/conversationGoalAudit/productRepository';
-import type { GoalAuditResult } from '../../services/conversationGoalAudit/types';
 import type { ChatMessage } from '../../types';
 import type { UseChatStoreScenarioContext } from '../useChatStore.test';
 
@@ -25,78 +22,6 @@ export function registerQueuedSubmissionRecoveryScenarios(c: UseChatStoreScenari
   };
 
   describe('queued submission recovery through the real send contract', () => {
-    it('resumes a Goal from its persisted Chat selection without borrowing the visible composer', async () => {
-      const store = await prepare();
-      release(store);
-      store.setState({ conversations: [{ ...c.createConversation('queued-conv'), scope_mode: 'Chat', task_id: null,
-        provider_id: 'provider-1', model_id: 'model-1' }], selectedConversationId: 'other',
-        composerContextRefs: [{ id: 'foreign', kind: 'file', title: 'Other draft', path: '/synthetic/other.txt' }] });
-      c.appState.mode = 'Chat';
-      c.providerState.selectedProviderId = 'other-provider';
-      c.providerState.selectedModelId = 'other-model';
-      await store.getState().sendGoalContinuation('queued-conv', 'Resume A');
-      expect(c.streamChatMock).toHaveBeenCalledTimes(1);
-      expect(c.getLatestStreamOptions()).toMatchObject({ providerId: 'provider-1', modelId: 'model-1' });
-      expect(c.createMessageMock.mock.calls.find(call => call[1] === 'user')?.[3]?.contextRefs).toEqual([]);
-      expect(store.getState().composerContextRefs).toHaveLength(1);
-    });
-
-    it('continues Goal A through a delayed audit with A intent while B changes mode, model and draft', async () => {
-      const store = await prepare();
-      release(store);
-      const refs = [{ id: 'file:a', kind: 'file' as const, title: 'A context', path: '/synthetic/a.txt' }];
-      const first = await store.getState().sendMessage({ conversationId: 'queued-conv', content: 'Work on A', contextRefs: refs });
-      await c.flushAsyncWork();
-      release(store);
-      let goal: PersistedConversationGoalRecord = {
-        conversationId: 'queued-conv', goalId: 'goal-a', revision: 1, status: 'executor_running',
-        objective: 'Finish A', successCriteria: ['Finish A'], providerId: null, modelId: null, reasoningEffort: null,
-        createdAt: '2026-01-01', updatedAt: '2026-01-01', lastAuditedAt: null, lastExecutorTurnAt: null,
-        awaitingUserSinceAt: null, executorTurnCount: 0, auditCount: 0, continuationCount: 0, latestVerdict: null, lastError: null,
-      };
-      const auditResult = c.createDeferred<GoalAuditResult>();
-      const auditStarted = c.createDeferred<void>();
-      const repository: GoalProductFlowPorts['repository'] = {
-        loadCurrentGoal: async () => goal,
-        activateGoal: async () => goal, replaceGoal: async () => goal, stopGoal: async () => 'applied',
-        updateGoalStatus: async (expected, status) => {
-          if (expected.revision !== goal.revision) return 'stale';
-          goal = { ...goal, revision: goal.revision + 1, status };
-          return 'applied';
-        },
-      };
-      const flow = new ConversationGoalProductFlow({
-        repository, readRuntime: id => store.getState().getConversationRuntime(id),
-        readMessages: () => [{ id: first.assistantMessageId!, conversation_id: 'queued-conv', turn_id: first.turnId,
-          task_id: '', role: 'assistant', content: 'Step one done', timestamp: '2026-01-01', completion_reason: 'completed' }],
-        readQueuedCount: () => 0, readQueuedTurnIds: () => [], readQueuedAttemptedTurnIds: () => [],
-        sendContinuation: (id, content) => store.getState().sendGoalContinuation(id, content),
-        audit: () => { auditStarted.resolve(); return { runId: 'audit-a', cancel: () => true, result: auditResult.promise }; },
-        listRecoverable: async () => [], subscribe: () => () => {}, publish: () => {},
-        onReviewRecorded: () => {}, onFlowFailure: (_id, message) => { throw new Error(message); },
-      });
-      try {
-        flow.track('queued-conv', first.turnId, first.assistantMessageId!, 'goal-a');
-        await auditStarted.promise;
-        c.appState.mode = 'Chat';
-        c.providerState.selectedProviderId = 'provider-b';
-        c.providerState.selectedModelId = 'model-b';
-        const foreign = [{ id: 'file:b', kind: 'file' as const, title: 'B draft', path: '/synthetic/b.txt' }];
-        store.setState({ selectedConversationId: 'conversation-b', composerContextRefs: foreign });
-        goal = { ...goal, revision: goal.revision + 1, status: 'continuation_pending' };
-        auditResult.resolve({ status: 'applied', runId: 'audit-a', verdict: { verdict: 'continue',
-          summary: 'More work remains', feedback: 'Complete step two', criteria: [], confidence: 0.9, questionForUser: null } });
-        for (let i = 0; i < 20 && c.streamChatMock.mock.calls.length < 2; i++) await c.flushAsyncWork();
-        expect(c.streamChatMock).toHaveBeenCalledTimes(2);
-        expect(c.getLatestStreamOptions()).toMatchObject({ providerId: 'provider-1', modelId: 'model-1' });
-        const lastUser = c.createMessageMock.mock.calls.filter(call => call[1] === 'user').at(-1)!;
-        expect(lastUser[0]).toBe('queued-conv');
-        expect(lastUser[2]).toContain('Complete step two');
-        expect(lastUser[3]?.contextRefs).toEqual(refs);
-        expect(store.getState().composerContextRefs).toEqual(foreign);
-      } finally { flow.cancel('queued-conv'); }
-    });
-
     for (const restart of [false, true]) it(`retains a saved instruction after preparation failure and resumes without duplication, restart=${restart}`, async () => {
       let store = await prepare();
       await store.getState().submitDuringActiveTurn({ conversationId: 'queued-conv', content: 'Recover preparation' }, 'queue');

@@ -720,7 +720,6 @@
     "queueAssistantInterrupted": "Esta instrucción guardada puede haber empezado a ejecutarse. Revisa la respuesta y los efectos de las herramientas y elimina esta entrada de recuperación antes de continuar manualmente.",
     "steerImagesSaveFailed": "No se pudo guardar la instrucción con sus imágenes. Vuelve a intentar enviar el borrador.",
     "steerTurnEnded": "La instrucción se guardó, pero su turno terminó antes de entregarla. Revísala antes de continuar.",
-    "goalExecutorContextUnavailable": "El contexto de ejecución del objetivo no está disponible. Envía un mensaje en esta conversación antes de reanudar.",
     "queueInterrupted": "El envío en cola se interrumpió. Su contenido se conserva.",
     "queueUnavailable": "Esta conversación ya no puede aceptar mensajes en cola.",
     "secondaryAction": "Acción alternativa",
@@ -2613,10 +2612,6 @@
         "label": "Perfil de auditoría del repositorio",
         "description": "Instrucciones adicionales para conflictos Git, finalización y auditorías del repositorio."
       },
-      "promptGoalAuditor": {
-        "label": "Perfil de auditoría de objetivos",
-        "description": "Instrucciones adicionales para auditar objetivos de conversación en modo de solo lectura."
-      },
       "smartCommitPrompt": {
         "label": "Prompt de generación de commits",
         "description": "Guía los mensajes Conventional Commit generados por IA. Macro valida el mensaje final y elimina los ámbitos antes del commit."
@@ -2961,79 +2956,12 @@
     "chatConversationsDeleted": "{{count}} conversaciones eliminadas",
     "chatDeleteFailed": "No se pudieron eliminar las conversaciones"
   },
-  "goal": {
-    "artifacts": "Revisiones del objetivo",
-    "artifactTitle": "Revisión del objetivo",
-    "queueTrackingFailed": "No se pudo seguir el turno del objetivo en cola",
-    "artifactStatus": {
-      "achieved": "Logrado",
-      "continue": "Continuar",
-      "needs_user": "Necesita tu respuesta",
-      "cannot_progress": "No puede avanzar",
-      "applied": "Aplicado",
-      "failed": "Fallido",
-      "interrupted": "Interrumpida"
-    },
-    "reason": {
-      "reviewInterrupted": "La revisión anterior se interrumpió. Reanuda para iniciar otro turno del agente.",
-      "executorInterrupted": "El turno anterior del agente se interrumpió. Reanuda para continuar.",
-      "noProgress": "Dos revisiones detectaron el mismo trabajo pendiente sin pruebas nuevas. Cambia el enfoque antes de reanudar."
-    },
-    "loadFailed": "No se pudo cargar el objetivo",
-    "projectRequired": "El objetivo requiere una conversación vinculada a un proyecto",
-    "saveFailed": "No se pudo guardar el objetivo",
-    "pauseFailed": "No se pudo pausar el objetivo",
-    "resumeFailed": "No se pudo reanudar el objetivo",
-    "stopFailed": "No se pudo detener el objetivo",
-    "bannerLabel": "Objetivo de la conversación",
-    "shortLabel": "Objetivo",
-    "edit": "Editar objetivo",
-    "editHint": "Editar el objetivo actual en el editor",
-    "status": {
-      "executorRunning": "El agente está trabajando",
-      "executorRunningDescription": "El agente está trabajando para alcanzar el objetivo.",
-      "auditPending": "Revisión pendiente",
-      "auditPendingDescription": "El último turno del agente aún necesita una revisión independiente del objetivo.",
-      "auditing": "Revisión del objetivo en curso",
-      "auditingDescription": "Un agente separado y de solo lectura está revisando las pruebas.",
-      "continuationPending": "Continuación pendiente",
-      "continuationPendingDescription": "La revisión encontró más trabajo para el agente.",
-      "awaitingUser": "Se necesita tu respuesta",
-      "awaitingUserDescription": "Responde en el editor para continuar con el objetivo.",
-      "paused": "Objetivo en pausa",
-      "pausedDescription": "Macro no continuará con este objetivo hasta que lo reanudes.",
-      "achieved": "Objetivo alcanzado",
-      "achievedDescription": "Un revisor independiente verificó el objetivo.",
-      "error": "Objetivo interrumpido",
-      "errorDescription": "Macro interrumpió el objetivo debido a un error.",
-      "active": "Objetivo activo",
-      "activeDescription": "El objetivo está listo para el siguiente turno del agente."
-    },
-    "lastReview": "Última revisión",
-    "criterionStatus": {
-      "met": "Cumplido",
-      "unmet": "No cumplido",
-      "uncertain": "Incierto"
-    },
-    "pauseHint": "Pausar la continuación automática",
-    "pause": "Pausar",
-    "resumeHint": "Reanudar el seguimiento del objetivo",
-    "resume": "Reanudar seguimiento",
-    "stopHint": "Salir del modo Goal en esta conversación",
-    "stop": "Detener",
-    "commandMissingObjectiveTitle": "El modo Goal necesita un objetivo",
-    "commandMissingObjectiveDescription": "Escribe /goal seguido del resultado que quieres que alcance el agente.",
-    "executionFailed": "El turno del agente falló.",
-    "commandDescription": "Seguir trabajando hasta que una revisión independiente acepte el objetivo",
-    "commandHint": "Iniciar el modo Goal y describir el objetivo",
-    "removeCommand": "Quitar el comando Goal"
-  },
   "composer": {
     "searchingFiles": "Buscando archivos...",
     "fileSearchFailed": "No se pudo completar la búsqueda de archivos.",
     "noMatchingSlashContext": "No hay contexto coincidente.",
     "noSlashContext": "No hay contexto disponible.",
-    "slashMenuLabel": "Insertar contexto o comando"
+    "slashMenuLabel": "Insertar contexto"
   },
   "backup": {
     "exclusions": "No se incluyen: las carpetas que usted eligió, como sus proyectos y su historial de Git. Conserve su propia copia. Las credenciales nunca pasan a otro ordenador: tras restaurar, vuelva a conectar sus proveedores y herramientas.",

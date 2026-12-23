@@ -143,7 +143,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'execution_read_intents': return [];
       case 'execution_list_runs': return { runs: [], nextCursor: null };
       case 'frontend_log': return;
-      case 'db_list_conversation_goal_audits':
       case 'db_list_unresolved_tool_invocations': return [];
       // Chat only offers the simulated secret request; other tools have no demo scenario.
       case 'tool_get_mode_policy': return { allowed_tool_ids: args.mode === 'Chat' ? ['request_secret'] : [], enforce_macro_only_writes: true, capabilities: [] };
@@ -445,8 +444,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       }
       case 'db_get_conversation_compaction_state':
       case 'db_get_conversation_toolbox_state':
-      case 'db_get_conversation_goal':
-      case 'db_get_current_conversation_goal':
         return null;
       case 'db_upsert_conversation_citation': {
         const input = object(args.input);
@@ -472,8 +469,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'db_complete_tool_invocation': return object(args.input);
       case 'db_mark_tool_invocation_unknown': return object(args.identity);
       case 'db_pilot_message_images':
-      case 'db_list_tool_invocations':
-      case 'db_list_recoverable_goal_audits': return [];
+      case 'db_list_tool_invocations': return [];
       case 'db_list_provider_configs': return [demoProvider];
       case 'db_list_provider_models':
       case 'ai_sync_provider_models': return [demoModel];

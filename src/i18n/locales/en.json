@@ -721,7 +721,6 @@
     "queueAssistantInterrupted": "This saved instruction may have started executing. Review the response and tool effects, then remove this recovery entry before continuing manually.",
     "steerImagesSaveFailed": "The direction could not be saved with its images. Retry the draft.",
     "steerTurnEnded": "The direction was saved, but its turn ended before delivery. Review it before continuing.",
-    "goalExecutorContextUnavailable": "The Goal executor context is unavailable. Send a message in this conversation before resuming.",
     "queueInterrupted": "The queued send was interrupted. Its content is retained.",
     "queueUnavailable": "This conversation can no longer accept queued messages.",
     "secondaryAction": "Alternate action",
@@ -2613,10 +2612,6 @@
         "label": "Repo Auditor Profile",
         "description": "Extra guidance injected for Git conflict, finalization, and repository audit flows."
       },
-      "promptGoalAuditor": {
-        "label": "Goal Auditor Profile",
-        "description": "Extra guidance injected for read-only conversation goal audits."
-      },
       "smartCommitPrompt": {
         "label": "Commit generation prompt",
         "description": "Guides AI-generated Conventional Commit messages. Macro still validates the final message and removes scopes before committing."
@@ -2961,79 +2956,12 @@
     "chatConversationsDeleted": "{{count}} conversations deleted",
     "chatDeleteFailed": "Failed to delete conversations"
   },
-  "goal": {
-    "artifacts": "Goal reviews",
-    "artifactTitle": "Goal review",
-    "queueTrackingFailed": "Could not track the queued Goal turn",
-    "artifactStatus": {
-      "achieved": "Achieved",
-      "continue": "Continue",
-      "needs_user": "Needs your response",
-      "cannot_progress": "Cannot progress",
-      "applied": "Applied",
-      "failed": "Failed",
-      "interrupted": "Interrupted"
-    },
-    "reason": {
-      "reviewInterrupted": "The previous review was interrupted. Resume to start another agent turn.",
-      "executorInterrupted": "The previous agent turn was interrupted. Resume to continue.",
-      "noProgress": "Two reviews found the same remaining work without new evidence. Resume after changing the approach."
-    },
-    "loadFailed": "Could not load Goal",
-    "projectRequired": "Goal requires a project conversation",
-    "saveFailed": "Could not save Goal",
-    "pauseFailed": "Could not pause Goal",
-    "resumeFailed": "Could not resume Goal",
-    "stopFailed": "Could not stop Goal",
-    "bannerLabel": "Conversation goal",
-    "shortLabel": "Goal",
-    "edit": "Edit goal",
-    "editHint": "Edit the current goal in the composer",
-    "status": {
-      "executorRunning": "Agent working",
-      "executorRunningDescription": "The agent is working toward the objective.",
-      "auditPending": "Review pending",
-      "auditPendingDescription": "The last agent turn still needs an independent goal review.",
-      "auditing": "Goal review in progress",
-      "auditingDescription": "A separate read-only agent is reviewing the evidence.",
-      "continuationPending": "Continuation pending",
-      "continuationPendingDescription": "The review found more work for the agent.",
-      "awaitingUser": "Your response is needed",
-      "awaitingUserDescription": "Answer in the composer so the goal can continue.",
-      "paused": "Goal paused",
-      "pausedDescription": "Macro will not continue this goal until you resume it.",
-      "achieved": "Goal achieved",
-      "achievedDescription": "An independent reviewer verified the objective.",
-      "error": "Goal interrupted",
-      "errorDescription": "The goal stopped because Macro encountered an error.",
-      "active": "Goal active",
-      "activeDescription": "The objective is ready for the next agent turn."
-    },
-    "lastReview": "Last review",
-    "criterionStatus": {
-      "met": "Met",
-      "unmet": "Not met",
-      "uncertain": "Uncertain"
-    },
-    "pauseHint": "Pause automatic continuation",
-    "pause": "Pause",
-    "resumeHint": "Resume goal tracking",
-    "resume": "Resume tracking",
-    "stopHint": "Leave Goal mode for this conversation",
-    "stop": "Stop",
-    "commandMissingObjectiveTitle": "Goal needs an objective",
-    "commandMissingObjectiveDescription": "Write /goal followed by the outcome you want the agent to reach.",
-    "executionFailed": "The agent turn failed.",
-    "commandDescription": "Keep working until an independent review accepts the objective",
-    "commandHint": "Start Goal mode and describe the objective",
-    "removeCommand": "Remove Goal command"
-  },
   "composer": {
     "searchingFiles": "Searching files...",
     "fileSearchFailed": "File search could not be completed.",
     "noMatchingSlashContext": "No matching context.",
     "noSlashContext": "No context available.",
-    "slashMenuLabel": "Insert context or command"
+    "slashMenuLabel": "Insert context"
   },
   "backup": {
     "confirmReplace": "Prepare replacement",

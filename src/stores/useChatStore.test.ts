@@ -2412,20 +2412,6 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     }
   });
 
-  it('continues a captured Chat Goal while a native workflow Task is selected', async () => {
-    tauriAvailable = true;
-    appState.mode = 'Chat';
-    const { useChatStore } = await loadChatStore();
-    useChatStore.setState(createIdleChatStoreState({
-      conversations: [{ ...createConversation('captured-chat'), scope_mode: 'Chat', task_id: null,
-        provider_id: 'provider-1', model_id: 'model-1' }],
-      selectedConversationId: 'other-conversation',
-    }));
-    await useChatStore.getState().sendGoalContinuation('captured-chat', 'Continue the captured objective.');
-    expect(streamChatMock).toHaveBeenCalledTimes(1);
-    expect(getLatestStreamOptions()).toMatchObject({ providerId: 'provider-1', modelId: 'model-1' });
-  });
-
   it('inspects actual questionnaire history and removes a stale draft after a saved human reply without sending', async () => {
     appState.mode = 'Chat'; tauriAvailable = true;
     const conversation = { ...createConversation('inspection-chat'), scope_mode: 'Chat' as const };
