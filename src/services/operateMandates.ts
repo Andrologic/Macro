@@ -64,9 +64,12 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
     return { ...item, mandateRead: response.result };
   }
 
+  function canReadReceipt() {
+    return allowed({ operation: 'operation.read', body: { operation: 'mandate.revoke' } });
+  }
+
   function canRevoke() {
-    return allowed({ operation: 'mandate.revoke' })
-      && allowed({ operation: 'operation.read', body: { operation: 'mandate.revoke' } });
+    return allowed({ operation: 'mandate.revoke' }) && canReadReceipt();
   }
 
   async function resolve(id: string, entry: Entry, submit: boolean): Promise<boolean> {
@@ -152,5 +155,5 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
       }
     }
   }
-  return { read, canRevoke, revoke, resume, reconcile };
+  return { read, canReadReceipt, canRevoke, revoke, resume, reconcile };
 }

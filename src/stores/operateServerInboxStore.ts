@@ -103,7 +103,8 @@ export function createOperateServerInboxStore(now = Date.now,
       project, now, save(launchStorage));
     function projected(snapshot: Snapshot, online: boolean): OperateServerRead {
       return { online, instanceCanLaunch: launches?.available(), canReadLaunchReceipt: launches?.readable(),
-        relayCanRevoke: mandates?.canRevoke(), instanceCanSchedule: schedules?.available(), snapshot: { ...snapshot,
+        relayCanRevoke: mandates?.canRevoke() ?? false, relayCanReadRevocation: mandates?.canReadReceipt(),
+        instanceCanSchedule: schedules?.available(), snapshot: { ...snapshot,
         deployments: snapshot.deployments.map(item => {
           const status = schedules?.status(item);
           const launch = launches?.readable() && snapshot.rights.permissions.includes('runs.launch')

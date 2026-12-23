@@ -729,3 +729,66 @@ it('shows 08:00 Paris across both clock changes with a pending revocation and la
     expect(detail).toContain(new Date(observed).toLocaleString(i18n.resolvedLanguage));
   }
 });
+
+it('confirms relay revocation offline and only checks the receipt after a lost response', async () => {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  const item = read.snapshot.deployments[0];
+  read.relayCanRevoke = read.relayCanReadRevocation = true;
+  const calls: string[] = [];
+  const actions = {
+    launch: async () => false, launchReceipt: async () => false,
+    createDaily: async () => undefined, scheduleReceipt: async () => undefined,
+    revoke: async () => {
+      calls.push('revoke');
+      item.localRevocation = 'pending';
+      render();
+      return false;
+    },
+    receipt: async () => {
+      calls.push('receipt');
+      if (calls.length === 2) return false;
+      item.localRevocation = 'applied';
+      render();
+      return true;
+    },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  function render() {
+    root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed} loading={false}
+      readFailed={false} setFilter={() => {}} serverInbox={inbox} serverActions={actions} />);
+  }
+  const button = (label: string) => [...host.querySelectorAll('[data-operate-server="deployment"] button')]
+    .find(element => element.textContent === label);
+  const revoke = text('server.revoke');
+  const confirm = text('server.confirmRevoke');
+  const receipt = text('server.revocationReceipt');
+  await act(async () => render());
+  expect(host.querySelector('input[type="time"]')?.parentElement?.textContent)
+    .toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  read.online = false;
+  await act(async () => render());
+  expect(host.querySelector('input[type="time"]')).toBeNull();
+  await click(button(revoke));
+  expect(host.textContent).toContain(text('server.revokeEffect'));
+  await click(button(i18n.t('agsdl.cancel', { ns: 'agsdl' })));
+  await click(button(revoke));
+  item.mandateRead.mandate.revision++;
+  await act(async () => render());
+  expect(button(confirm)).toBeUndefined();
+  await click(button(revoke));
+  expect(calls).toEqual([]);
+  await click(button(confirm));
+  expect(host.textContent).toContain(text('server.pending'));
+  expect(host.textContent).not.toContain(text('server.revokeFailed'));
+  expect(button(revoke)).toBeUndefined();
+  await click(button(receipt));
+  expect(host.textContent).toContain(text('server.receiptUnavailable'));
+  await click(button(receipt));
+  expect(calls).toEqual(['revoke', 'receipt', 'receipt']);
+  expect(host.textContent).toContain(text('server.revoked'));
+  expect(button(receipt)).toBeUndefined();
+  expect(button(revoke)).toBeUndefined();
+});

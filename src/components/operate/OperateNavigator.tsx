@@ -99,7 +99,10 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       const done = row.kind === 'run' && isFinishedOperateRun(row.status);
       rows.push({ id: 'server:' + row.key, activityAt: row.observedAtMs,
         priority: row.kind === 'request' ? 0 : row.kind === 'deployment' ? 6 : done ? 5 : 3,
-        status: done ? 'completed' : 'in_progress', content: <OperateServerRowView row={row} actions={serverActions}
+        status: done ? 'completed' : 'in_progress', content: <OperateServerRowView
+          key={row.kind === 'deployment' ? JSON.stringify([row.key, row.binding.session_id, row.binding.generation,
+            row.revision, row.mandateId, row.mandateRevision]) : row.key}
+          row={row} actions={serverActions}
           focusRun={run ? () => document.getElementById(run.key)?.focus() : undefined} /> });
     }
   }

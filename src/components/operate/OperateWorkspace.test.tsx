@@ -399,7 +399,10 @@ it('schedules at local wall time and checks an uncertain receipt without submitt
   const calls: string[] = [];
   let requested: DailyTiming | undefined;
   read.instanceCanLaunch = false;
+  read.relayCanRevoke = false;
   const stream: ServerActions = {
+    async revoke() { throw new Error('unexpected revocation'); },
+    async receipt() { throw new Error('unexpected revocation receipt'); },
     async launch() { throw new Error('unexpected launch'); },
     async launchReceipt() { throw new Error('unexpected launch receipt'); },
     async createDaily(row, timing) {
@@ -461,7 +464,10 @@ it('offers only a receipt check while a manual launch is uncertain and focuses a
   const item = read.snapshot.deployments[0];
   const publish = () => inbox.setState(structuredClone(snapshot));
   const calls: string[] = [];
+  read.relayCanRevoke = false;
   const stream: ServerActions = {
+    async revoke() { throw new Error('unexpected revocation'); },
+    async receipt() { throw new Error('unexpected revocation receipt'); },
     async createDaily() { throw new Error('unexpected schedule'); },
     async scheduleReceipt() { throw new Error('unexpected schedule receipt'); },
     async launch() {

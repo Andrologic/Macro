@@ -64,7 +64,7 @@ it('reads the sealed mandate and accepts one relay revocation while the instance
   const old = row();
   expect(old).toMatchObject({ offline: true, canRevoke: true, canLaunch: false });
   const result = stream.revoke(old);
-  expect(row()).toMatchObject({ mandate: 'pending', canLaunch: false, canSchedule: false, canRevoke: false });
+  expect(row()).toMatchObject({ mandate: 'pending', canLaunch: false, canSchedule: false, canRevoke: false, canReadRevocationReceipt: true });
   expect(await stream.revoke(old)).toBe(false);
   expect(await result).toBe(true);
   expect(row().mandate).toBe('pending');

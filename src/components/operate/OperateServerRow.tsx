@@ -6,7 +6,7 @@ import type { OperateServerRow } from '../../services/operateServerInbox';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
 type Stream = ReturnType<ReturnType<typeof createOperateServerInboxStore>['connect']>;
-export type ServerActions = Pick<Stream, 'createDaily' | 'scheduleReceipt' | 'launch' | 'launchReceipt'>;
+export type ServerActions = Pick<Stream, 'createDaily' | 'scheduleReceipt' | 'launch' | 'launchReceipt' | 'revoke' | 'receipt'>;
 type DeploymentRow = Extract<OperateServerRow, { kind: 'deployment' }>;
 
 function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerActions }) {
@@ -39,15 +39,60 @@ function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerAc
     <div className="mt-1 flex flex-wrap items-center gap-2">
       {receipt
         ? <span role="status">{t('agsdl.inbox.server.unconfirmed')}</span>
-        : <Input type="time" aria-label={t('agsdl.inbox.server.localTime')} title={t('agsdl.inbox.server.localTime')}
+        : <><Input type="time" aria-label={t('agsdl.inbox.server.localTime')} title={t('agsdl.inbox.server.localTime')}
             value={time} disabled={busy}
-            className="h-7 w-28 px-1.5 text-xs dark:[color-scheme:dark]" onChange={event => { setTime(event.target.value); setFailed(false); }} />}
+            className="h-7 w-28 px-1.5 text-xs dark:[color-scheme:dark]" onChange={event => { setTime(event.target.value); setFailed(false); }} />
+          <span className="min-w-0 break-all text-muted-foreground">{Intl.DateTimeFormat().resolvedOptions().timeZone}</span></>}
       <button type="button" className="text-foreground underline decoration-muted-foreground underline-offset-2 hover:decoration-current disabled:opacity-50"
         disabled={busy || (!receipt && !time)} onClick={() => void submit()}>
         {receipt ? t('agsdl.inbox.server.checkReceipt') : t('agsdl.inbox.server.daily')}
       </button>
     </div>
     {failed && !receipt && <div role="alert">{t('agsdl.inbox.server.scheduleFailed')}</div>}
+  </>;
+}
+
+function MandateControl({ row, actions }: { row: DeploymentRow; actions: ServerActions }) {
+  const { t } = useAgsdlTranslation();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<'receipt' | 'revoke'>();
+  const receipt = row.canReadRevocationReceipt;
+  const link = 'underline underline-offset-2 disabled:opacity-50';
+
+  async function submit() {
+    if (busy) return;
+    const command = receipt ? 'receipt' : 'revoke';
+    setConfirming(false);
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      if (!await actions[command](row)) setFailure(command);
+    } catch {
+      setFailure(command);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (confirming && row.canRevoke) return <div className="mt-1 w-full space-y-1">
+    <p>{t('agsdl.inbox.server.revokeEffect')}</p>
+    <div className="flex flex-wrap gap-x-3">
+      <button type="button" className={link} onClick={() => setConfirming(false)}>{t('agsdl.cancel')}</button>
+      <button type="button" className={link + ' text-destructive'} onClick={() => void submit()}>
+        {t('agsdl.inbox.server.confirmRevoke')}
+      </button>
+    </div>
+  </div>;
+
+  return <>
+    <button type="button" className={link} disabled={busy}
+      onClick={() => receipt ? void submit() : setConfirming(true)}>
+      {receipt ? t('agsdl.inbox.server.revocationReceipt') : t('agsdl.inbox.server.revoke')}
+    </button>
+    {failure && !(receipt && failure === 'revoke') && <div role="alert">
+      {receipt ? t('agsdl.inbox.server.receiptUnavailable') : t('agsdl.inbox.server.revokeFailed')}
+    </div>}
   </>;
 }
 
@@ -101,12 +146,15 @@ export function OperateServerRowView({ row, actions, focusRun }: {
   return <div data-operate-server={row.kind} id={row.kind === 'run' ? row.key : undefined}
     tabIndex={row.kind === 'run' ? -1 : undefined} className="min-w-0 px-3 py-1.5 text-xs">
     <div className="truncate font-medium">{row.label}{row.kind === 'deployment' && ` · v${row.version}`}</div>
-    <div className="break-words">{detail.filter(Boolean).join(' · ')}</div>
+    <div className="flex flex-wrap gap-x-2 break-words">
+      <span className="min-w-0" role={row.kind === 'deployment' ? 'status' : undefined}>{detail.filter(Boolean).join(' · ')}</span>
+      {actions && row.kind === 'deployment' && (row.canRevoke || row.canReadRevocationReceipt) &&
+        <MandateControl row={row} actions={actions} />}
+    </div>
     <div className="text-[11px] text-muted-foreground">{context.filter(Boolean).join(' · ')}</div>
     {actions && row.kind === 'deployment' && (row.canLaunch || row.launch) &&
       <ManualLaunch row={row} actions={actions} focusRun={focusRun} />}
     {actions && row.kind === 'deployment' && (row.canSchedule || row.canReadScheduleReceipt) &&
-      <DailySchedule key={JSON.stringify([row.binding.session_id, row.binding.generation, row.revision, row.mandateId, row.mandateRevision])}
-        row={row} actions={actions} />}
+      <DailySchedule row={row} actions={actions} />}
   </div>;
 }

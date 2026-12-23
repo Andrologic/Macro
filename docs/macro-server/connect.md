@@ -102,9 +102,15 @@ enveloppe scellée et vérifie son lien avec l’espace, le déploiement, la ré
 et le plan. L’échéance et le fuseau proviennent de l’inventaire. Seule
 l’instance synchronise les révocations et renouvelle les mandats.
 
-Même si l’instance est hors ligne, l’appareil autorisé peut envoyer
-`mandate.revoke` au relais. Le [store](../../src/stores/operateServerInboxStore.ts)
-bloque immédiatement les départs et consulte le reçu au relais par
+Après confirmation explicite dans Operate, l’appareil autorisé peut envoyer
+`mandate.revoke` au relais même si l’instance est hors ligne. Les travaux
+déjà lancés continuent et le déploiement reste en place. Tant que le serveur
+n’a pas reçu la révocation, il peut encore exécuter les échéances autorisées
+par un mandat valide. Operate affiche la révocation en attente et permet de
+vérifier le reçu sans renvoyer la commande.
+
+Le [store](../../src/stores/operateServerInboxStore.ts) bloque immédiatement
+les nouvelles demandes de départ depuis ce client et consulte le reçu par
 `operation.read` après une perte de réponse et à la reconnexion. Un reçu
 incertain maintient le blocage. Seul un `not_found` corrélé, avant toute
 observation du reçu, permet un renvoi explicite par la même session, le même
@@ -139,7 +145,7 @@ Le [client des horaires](../../src/services/operateSchedules.ts) exige un
 espace personnel en ligne, le droit `schedules.manage`, les capacités
 d’horaire et de reçu et un mandat actif pour la révision confirmée. Un
 horaire existant ou une révocation en attente empêche une nouvelle création.
-Le client transmet l’heure du premier départ et le fuseau IANA du poste.
+Le client affiche le fuseau IANA du poste avant confirmation et le transmet avec l’heure du premier départ.
 Lors d’une heure répétée, il affiche le premier départ confirmé par le serveur.
 
 Le [journal local](../../src/services/operateScheduleJournal.ts) conserve

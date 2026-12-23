@@ -128,3 +128,20 @@ it('offers a receipt check instead of creation only while scheduling is allowed'
     expect(select(limited)[0]).toMatchObject(hidden);
   }
 });
+
+it('requires a local operation, relay receipt capability and revocation rights for receipt checks', () => {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  const item = read.snapshot.deployments[0];
+  read.online = false;
+  read.relayCanReadRevocation = true;
+  item.revocation = 'pending';
+  expect(select(inbox)[0]).toMatchObject({ mandate: 'pending', canReadRevocationReceipt: false });
+  item.localRevocation = 'pending';
+  expect(select(inbox)[0]).toMatchObject({ canReadRevocationReceipt: true, canRevoke: false });
+  read.relayCanReadRevocation = false;
+  expect(select(inbox)[0]).toMatchObject({ canReadRevocationReceipt: false });
+  read.relayCanReadRevocation = true;
+  read.snapshot.rights.permissions = ['deployments.read'];
+  expect(select(inbox)[0]).toMatchObject({ canReadRevocationReceipt: false });
+});

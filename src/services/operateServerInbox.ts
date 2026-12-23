@@ -61,6 +61,7 @@ export interface OperateServerInbox {
 export interface OperateServerRead {
   online: boolean;
   relayCanRevoke?: boolean;
+  relayCanReadRevocation?: boolean;
   instanceCanLaunch?: boolean;
   canReadLaunchReceipt?: boolean;
   instanceCanSchedule?: boolean;
@@ -108,7 +109,8 @@ export type OperateServerRow = Summary & (
   | { kind: 'deployment'; deploymentId: string; mandateId: string; mandateRevision: number; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
       schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
-      canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean }
+      canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean;
+      canReadRevocationReceipt: boolean }
   | { kind: 'run'; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
   | { kind: 'request'; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string | null;
       canRespond: boolean; canApprove: boolean }
@@ -145,7 +147,7 @@ export function selectOperateServerRows(
   if (filter.systemId || filter.runKey) return [];
   const rows = new Map<string, OperateServerRow>();
   const query = searchKey(filter.query?.trim() ?? '');
-  for (const [current, { online, relayCanRevoke, instanceCanSchedule, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latestServerReads(inbox)) {
+  for (const [current, { online, relayCanRevoke, relayCanReadRevocation, instanceCanSchedule, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latestServerReads(inbox)) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
     const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);
@@ -170,6 +172,8 @@ export function selectOperateServerRows(
         canLaunch: ready && !!instanceCanLaunch && !item.activeRunId && !item.launch?.unresolved && has('runs.launch'),
         canSchedule: schedulable && !item.schedulePending,
         canReadScheduleReceipt: schedulable && !!item.schedulePending,
+        canReadRevocationReceipt: mandate === 'pending' && item.localRevocation === 'pending'
+          && !!relayCanReadRevocation && has('mandates.revoke'),
         canRevoke: (relayCanRevoke ?? online) && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });
     }
     if (!has('runs.read')) continue;
