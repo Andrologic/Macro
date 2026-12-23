@@ -7,14 +7,22 @@ import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
-const manifest = read('fixtures/manifest.json');
-const valid = Object.fromEntries(files('fixtures/valid/').map(name => [name.slice(0, -5), read(`fixtures/valid/${name}`)]));
-const invalid = Object.fromEntries(files('fixtures/invalid/').map(name => [name.slice(0, -5), read(`fixtures/invalid/${name}`)]));
+// Les horaires ont leur propre dossier : un hôte rejoue ce lot quand il l'intègre.
+const roots = ['fixtures/', 'fixtures/schedule/'];
+const manifests = roots.map(root => read(`${root}manifest.json`));
+const manifest = { ...manifests[0], exchanges: manifests.flatMap(item => item.exchanges), invalid: Object.assign({}, ...manifests.map(item => item.invalid)) };
+const examples = kind => {
+  const entries = roots.flatMap(root => files(`${root}${kind}/`).map(name => [name.slice(0, -5), read(`${root}${kind}/${name}`)]));
+  assert.equal(new Set(entries.map(([name]) => name)).size, entries.length);
+  return Object.fromEntries(entries);
+};
+const valid = examples('valid');
+const invalid = examples('invalid');
 
 for (const [name, message] of Object.entries(valid)) {
   assert.deepEqual(contract.validateMessage(message), { valid: true, code: null }, name);
 }
-assert.deepEqual(Object.keys(manifest.invalid).sort(), Object.keys(invalid));
+assert.deepEqual(Object.keys(manifest.invalid).sort(), Object.keys(invalid).sort());
 for (const [name, message] of Object.entries(invalid)) {
   const code = manifest.invalid[name];
   assert.equal(shape(message), code !== 'invalid_shape', `shape ${name}`);
@@ -39,7 +47,7 @@ for (const [requestName] of manifest.exchanges) {
   }
 }
 
-const scenarios = read('fixtures/scenarios.json');
+const scenarios = roots.flatMap(root => read(`${root}scenarios.json`));
 for (const { name, check, args, expected } of scenarios) assert.deepEqual(contract[check](...args), expected, name);
 assert.equal(new Set(scenarios.map(item => item.name)).size, scenarios.length);
 
@@ -63,6 +71,19 @@ const hmac = request => createHmac('sha256', manifest.association_secret).update
 assert.equal(hmac(confirm), confirm.body.confirmation_hmac);
 assert.notEqual(hmac({ ...confirm, account_id: 'account-bruno' }), confirm.body.confirmation_hmac);
 assert.notEqual(hmac({ ...confirm, body: { ...confirm.body, device_encryption_public_key: confirm.body.device_encryption_public_key.replace('B', 'C') } }), confirm.body.confirmation_hmac);
+
+// Horaire : le dernier intervalle représentable passe, et chaque paramètre compte dans l'empreinte.
+const daily = valid['request-schedule-create-daily'];
+const timed = timing => ({ ...daily, body: { ...daily.body, timing: { ...daily.body.timing, ...timing } } });
+const hours = Math.floor((LIMITS.scheduleEndMs - daily.body.timing.first_at_ms) / 3_600_000);
+assert.equal(contract.validateMessage(timed({ repeat: { kind: 'hourly', hours } })).valid, true);
+assert.equal(contract.validateMessage(timed({ repeat: { kind: 'hourly', hours: hours + 1 } })).code, 'schedule_interval');
+for (const time_zone of ['UTC', 'Etc/GMT+1', 'America/Argentina/Buenos_Aires']) assert.equal(contract.validateMessage(timed({ time_zone })).valid, true);
+for (const time_zone of ['', '+01:00', 'Europe/', '/etc/localtime', '../UTC', 'Europe/Paris\n']) assert.equal(contract.validateMessage(timed({ time_zone })).code, 'invalid_shape');
+const digests = [daily, timed({ first_at_ms: daily.body.timing.first_at_ms + 1 }), timed({ time_zone: 'UTC' }), timed({ repeat: { kind: 'once' } }),
+  { ...daily, body: { ...daily.body, expected_revision: 2 } }, { ...daily, body: { ...daily.body, deployment_id: 'deployment-02' } }].map(contract.parametersDigest);
+assert.equal(new Set(digests).size, digests.length);
+assert.equal(contract.parametersDigest({ ...daily, request_id: 'request-retry-01', rights_generation: 2 }), digests[0]);
 
 // Bornes et domaine canonique.
 assert.equal(canonicalJson({ b: [1, null], a: 'é' }), '{"a":"é","b":[1,null]}');

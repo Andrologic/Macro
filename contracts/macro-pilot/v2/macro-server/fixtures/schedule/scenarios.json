@@ -1,0 +1,1525 @@
+[
+  {
+    "name": "horaire autorisé",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "capacité d’horaire absente",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "activer un déploiement ne permet pas de programmer",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "programmer n’exige aucun autre droit",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "schedules.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "horaire refusé dans un espace invité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "horaire demandé avec des droits périmés",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 2,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_rights"
+    }
+  },
+  {
+    "name": "reçu d’horaire relu sans le droit de programmer",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "operation.read",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "operation": "schedule.create"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "deployments.activate"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "horaire demandé une première fois",
+    "check": "inspectRetry",
+    "args": [
+      null,
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "execute"
+    }
+  },
+  {
+    "name": "réponse d’horaire perdue",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-schedule-1",
+        "operation": "schedule.create",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "6faebba830c959351f5f657d002011fbed40df007e2f256a54d9c4ec7e48af8d",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:05:00Z",
+        "completed_at": "2026-01-10T07:05:00Z",
+        "result": {
+          "schedule_id": "schedule-0001",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "first_at_ms": 1768114800000,
+          "run_started": false
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "replay"
+    }
+  },
+  {
+    "name": "identifiant d’horaire réutilisé avec une autre heure",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-schedule-1",
+        "operation": "schedule.create",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "6faebba830c959351f5f657d002011fbed40df007e2f256a54d9c4ec7e48af8d",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:05:00Z",
+        "completed_at": "2026-01-10T07:05:00Z",
+        "result": {
+          "schedule_id": "schedule-0001",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "first_at_ms": 1768114800000,
+          "run_started": false
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768118400000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant d’horaire réutilisé par un autre appareil",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-schedule-1",
+        "operation": "schedule.create",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "6faebba830c959351f5f657d002011fbed40df007e2f256a54d9c4ec7e48af8d",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:05:00Z",
+        "completed_at": "2026-01-10T07:05:00Z",
+        "result": {
+          "schedule_id": "schedule-0001",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "first_at_ms": 1768114800000,
+          "run_started": false
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-02",
+        "device_id": "device-alice-02"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant d’activation réutilisé pour un horaire",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-activate-1",
+        "operation": "publication.confirm",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "f9e1e33ca33d2632c77e6b8b247abd149303669455f9e1a032c92551352289fd",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:00:10Z",
+        "completed_at": "2026-01-10T07:00:11Z",
+        "result": {
+          "publication_id": "publication-01",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment": {
+            "deployment_id": "deployment-01",
+            "revision": 1,
+            "version": 3,
+            "state": "active",
+            "schedule": "none",
+            "run_started": false
+          },
+          "mandate": {
+            "mandate_id": "mandate-0001",
+            "revision": 1,
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "deployment_id": "deployment-01",
+            "deployment_revision": 1,
+            "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+            "state": "active",
+            "validated_at": "2026-01-10T07:00:10Z",
+            "expires_at": "2026-01-11T07:00:10Z",
+            "revoked_at": null,
+            "applied_through_sequence": 0
+          }
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "horaire sur le déploiement confirmé",
+    "check": "inspectSchedule",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "horaire sans déploiement confirmé",
+    "check": "inspectSchedule",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "deployment": null,
+        "mandate": null,
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "horaire sur un déploiement suspendu",
+    "check": "inspectSchedule",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "deployment_suspended"
+    }
+  },
+  {
+    "name": "horaire sur une ancienne révision",
+    "check": "inspectSchedule",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 2,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "horaire sans mandat",
+    "check": "inspectSchedule",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": null,
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_missing"
+    }
+  },
+  {
+    "name": "horaire avec un mandat révoqué",
+    "check": "inspectSchedule",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "revoked",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": "2026-01-10T07:04:00Z",
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_revoked"
+    }
+  },
+  {
+    "name": "horaire avec un mandat expiré",
+    "check": "inspectSchedule",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768114810000,
+        "lastObservedAt": 1768114810000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_expired"
+    }
+  },
+  {
+    "name": "horaire avec le mandat d’un autre plan",
+    "check": "inspectSchedule",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_scope"
+    }
+  },
+  {
+    "name": "premier départ déjà passé",
+    "check": "inspectSchedule",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768114800000,
+        "lastObservedAt": 1768114800000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "schedule_date"
+    }
+  },
+  {
+    "name": "horaire créé sur un autre déploiement",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-schedule-1",
+            "operation": "schedule.create",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "6faebba830c959351f5f657d002011fbed40df007e2f256a54d9c4ec7e48af8d",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:05:00Z",
+            "completed_at": "2026-01-10T07:05:00Z",
+            "result": {
+              "schedule_id": "schedule-0001",
+              "deployment_id": "deployment-02",
+              "deployment_revision": 1,
+              "first_at_ms": 1768114800000,
+              "run_started": false
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "horaire créé sur une autre révision",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-schedule-1",
+            "operation": "schedule.create",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "6faebba830c959351f5f657d002011fbed40df007e2f256a54d9c4ec7e48af8d",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:05:00Z",
+            "completed_at": "2026-01-10T07:05:00Z",
+            "result": {
+              "schedule_id": "schedule-0001",
+              "deployment_id": "deployment-01",
+              "deployment_revision": 2,
+              "first_at_ms": 1768114800000,
+              "run_started": false
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "premier départ repoussé par la cible",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-schedule-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1,
+          "timing": {
+            "first_at_ms": 1768114800000,
+            "time_zone": "Europe/Paris",
+            "repeat": {
+              "kind": "daily"
+            }
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-schedule-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.create",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-schedule-1",
+            "operation": "schedule.create",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "6faebba830c959351f5f657d002011fbed40df007e2f256a54d9c4ec7e48af8d",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:05:00Z",
+            "completed_at": "2026-01-10T07:05:00Z",
+            "result": {
+              "schedule_id": "schedule-0001",
+              "deployment_id": "deployment-01",
+              "deployment_revision": 1,
+              "first_at_ms": 1768114800001,
+              "run_started": false
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  }
+]

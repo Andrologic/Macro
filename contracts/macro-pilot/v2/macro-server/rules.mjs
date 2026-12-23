@@ -4,11 +4,13 @@ export const CONTRACT = 'macro-server-1';
 export const LIMITS = Object.freeze({
   messageBytes: 184320, sealedBytes: 262144, chunkBytes: 98304,
   offerMs: 15 * 60_000, capabilitiesMs: 5 * 60_000, mandateMs: 24 * 60 * 60_000,
+  scheduleEndMs: Date.UTC(262_142, 11, 31, 23, 59, 59, 999),
 });
 
 const policy = (plane, permission, capability, principal = 'session') => Object.freeze({ plane, permission, capability, principal });
 const PUBLICATION = 'macro-server-publication-1';
 const MANDATES = 'macro-server-mandates-1';
+const SCHEDULES = 'macro-server-schedules-1';
 /** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
 export const OPERATIONS = Object.freeze({
   'association.read': policy('connect', null, null),
@@ -27,6 +29,7 @@ export const OPERATIONS = Object.freeze({
   'mandate.revoke': policy('connect', 'mandates.revoke', MANDATES),
   'mandate.sync': policy('connect', null, MANDATES, 'instance'),
   'mandate.validate': policy('connect', null, MANDATES, 'instance'),
+  'schedule.create': policy('instance', 'schedules.manage', SCHEDULES),
   'operation.read': policy('instance', null, 'macro-server-receipts-1'),
 });
 
@@ -90,6 +93,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
   function checkCapabilities(value) {
     const lifetime = ms(value.expires_at) - ms(value.observed_at);
     if (!(lifetime > 0 && lifetime <= LIMITS.capabilitiesMs)) return 'capabilities_lifetime';
+    if (value.usage === 'invited' && value.capabilities.includes(SCHEDULES)) return 'capability_forbidden';
     if (!distinct(value.agent_capabilities.map(item => item.capability))) return 'duplicate_capability';
     for (const { capability, state, reason } of value.agent_capabilities) {
       if ((state === 'unavailable') !== (reason !== null)) return 'capability_reason';
@@ -164,6 +168,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       return result.account_id === accountId && result.instance_id === instanceId ? checkRights(result) : 'receipt_scope';
     }
     if (receipt.operation === 'publication.begin') return checkTransfer(result);
+    if (receipt.operation === 'schedule.create') return result.first_at_ms > ms(receipt.recorded_at) ? null : 'schedule_date';
     if (receipt.operation === 'publication.confirm') {
       const { deployment, mandate } = result;
       if (mandate.account_id !== accountId || mandate.instance_id !== instanceId) return 'receipt_scope';
@@ -202,6 +207,10 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       case 'mandate.sync':
         return body.applied_through_sequence === undefined || body.applied_through_sequence === body.after_sequence
           ? null : 'revocation_order';
+      case 'schedule.create': {
+        const { first_at_ms: first, repeat } = body.timing;
+        return repeat.kind !== 'hourly' || repeat.hours <= Math.floor((LIMITS.scheduleEndMs - first) / 3_600_000) ? null : 'schedule_interval';
+      }
       case 'rights.set': return (body.permissions.length === 0) === (body.device_encryption_public_key === null) ? null : 'device_key';
       case 'rights.publish':
         return same(body.rights, message, ['account_id', 'instance_id']) ? checkRights(body.rights) : 'result_scope';
@@ -326,6 +335,9 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       case 'publication.confirm': return same(result, body, ['publication_id', 'plan_sha256'])
         && result.deployment.deployment_id === body.deployment_id && result.deployment.revision === (body.expected_revision ?? 0) + 1;
       case 'publication.abort': return result.publication_id === body.publication_id;
+      // Une heure répétée au changement d'heure ramène le départ à sa première occurrence, jamais plus tard.
+      case 'schedule.create': return result.deployment_id === body.deployment_id && result.deployment_revision === body.expected_revision
+        && result.first_at_ms <= body.timing.first_at_ms;
       case 'mandate.revoke': return same(result, body, ['mandate_id', 'mandate_revision', 'deployment_id']);
       default: return false;
     }
@@ -390,6 +402,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         if (binding.usage === 'invited' && wanted.some(item => ['providers.manage', 'invitations.manage'].includes(item))) return fail('forbidden');
       }
     }
+    if (request.operation === 'schedule.create' && binding.usage !== 'personal') return fail('capability_unavailable');
     return !required.capability || capabilities.includes(required.capability) ? ok() : fail('capability_unavailable');
   }
 
@@ -436,6 +449,20 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     return now < ms(mandate.expires_at) ? ok() : fail('mandate_expired');
   }
 
+  /** Avant d'écrire, après `inspectRetry`. `deployment` est relu sur la cible, ou null s'il n'existe pas.
+   * La cible vérifie encore le fuseau, le jour de semaine et l'heure ramenée à sa première occurrence. */
+  function inspectSchedule(request, { deployment, mandate, now, lastObservedAt }) {
+    if (!validateMessage(request).valid || request.operation !== 'schedule.create') return fail('validation_failed');
+    const body = request.body;
+    if (!deployment || !same(deployment, request, ['account_id', 'instance_id']) || deployment.deployment_id !== body.deployment_id) return fail('not_found');
+    if (deployment.state !== 'active') return fail('deployment_suspended');
+    if (deployment.deployment_revision !== body.expected_revision) return fail('stale_revision');
+    if (!mandate) return fail('mandate_missing');
+    const departure = evaluateDeparture(mandate, { scope: deployment, now, lastObservedAt });
+    if (!departure.valid) return departure;
+    return body.timing.first_at_ms > now ? ok() : fail('schedule_date');
+  }
+
   /** Côté Connect. Refuse la validation tant qu'une révocation connue n'est pas appliquée. */
   function inspectMandateValidation(request, { authorized, revoked, revocationSequence }) {
     if (!validateMessage(request).valid || request.operation !== 'mandate.validate') return fail('validation_failed');
@@ -475,7 +502,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
 
   return {
     validateMessage, validateExchange, validateAssociation, validateBindings, authorizeRequest, inspectRetry, inspectChunk,
-    inspectConfirmation, evaluateDeparture, inspectMandateValidation, admitMandateValidation, validateOpened,
+    inspectConfirmation, inspectSchedule, evaluateDeparture, inspectMandateValidation, admitMandateValidation, validateOpened,
     offerDigest, planDigest, configurationDigest, parametersDigest,
   };
 }

@@ -10,7 +10,7 @@ export interface InstanceActor { kind: 'instance'; active: boolean; account_id: 
 type Device = Pick<SessionActor, 'account_id' | 'session_id' | 'device_id'>;
 
 export const CONTRACT: 'macro-server-1';
-export const LIMITS: Readonly<Record<'messageBytes' | 'sealedBytes' | 'chunkBytes' | 'offerMs' | 'capabilitiesMs' | 'mandateMs', number>>;
+export const LIMITS: Readonly<Record<'messageBytes' | 'sealedBytes' | 'chunkBytes' | 'offerMs' | 'capabilitiesMs' | 'mandateMs' | 'scheduleEndMs', number>>;
 export const OPERATIONS: Readonly<Record<string, OperationPolicy>>;
 export function operationPolicy(request: Wire): OperationPolicy;
 export function canonicalJson(value: unknown): string;
@@ -26,6 +26,7 @@ export interface MacroServerContract {
   inspectRetry(stored: Wire | null, request: Wire, actor: Device): Checked<{ action: 'execute' | 'replay' }>;
   inspectChunk(transfer: Wire, request: unknown, now: number): Checked<{ action: 'append' | 'replay' }>;
   inspectConfirmation(request: unknown, state: { plan: Wire; currentRevision: number | null; now: number }): Checked;
+  inspectSchedule(request: unknown, state: { deployment: Wire | null; mandate: Wire | null; now: number; lastObservedAt: number }): Checked;
   evaluateDeparture(mandate: Wire, context: { scope: Wire; now: number; lastObservedAt: number }): Checked;
   inspectMandateValidation(request: unknown, state: { authorized: boolean; revoked: boolean; revocationSequence: number }): Checked;
   admitMandateValidation(mandate: Wire, request: unknown, response: unknown, state: { requestStartedAt: number; now: number; appliedThroughSequence: number }): Checked<{ mandate: Wire }>;

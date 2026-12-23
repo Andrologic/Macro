@@ -1,0 +1,50 @@
+{
+  "exchanges": [
+    [
+      "request-schedule-create-daily",
+      "response-schedule-create-daily"
+    ],
+    [
+      "request-schedule-create-replayed",
+      "response-schedule-create-replayed"
+    ],
+    [
+      "request-schedule-create-repeated-hour",
+      "response-schedule-create-repeated-hour"
+    ],
+    [
+      "request-operation-read-schedule",
+      "response-operation-read-schedule"
+    ],
+    [
+      "request-capabilities-schedules",
+      "response-capabilities-schedules"
+    ],
+    [
+      "request-schedule-create-daily",
+      "error-schedule-capability-absent"
+    ],
+    [
+      "request-schedule-create-daily",
+      "error-schedule-stale-revision"
+    ]
+  ],
+  "invalid": {
+    "schedule-actor-self-declared": "invalid_shape",
+    "schedule-without-revision": "invalid_shape",
+    "schedule-without-time-zone": "invalid_shape",
+    "schedule-offset-as-time-zone": "invalid_shape",
+    "schedule-date-as-text": "invalid_shape",
+    "schedule-after-year-9999": "invalid_shape",
+    "schedule-unknown-repeat": "invalid_shape",
+    "schedule-daily-with-hours": "invalid_shape",
+    "schedule-hourly-zero": "invalid_shape",
+    "schedule-hourly-out-of-range": "schedule_interval",
+    "schedule-weekly-without-day": "invalid_shape",
+    "schedule-weekly-duplicate-day": "invalid_shape",
+    "schedule-weekly-unknown-day": "invalid_shape",
+    "schedule-starts-run": "invalid_shape",
+    "schedule-first-departure-passed": "schedule_date",
+    "schedule-capability-invited": "capability_forbidden"
+  }
+}

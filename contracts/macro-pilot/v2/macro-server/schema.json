@@ -53,6 +53,9 @@
       "$ref": "#/$defs/request_mandate.validate"
     },
     {
+      "$ref": "#/$defs/request_schedule.create"
+    },
+    {
       "$ref": "#/$defs/request_operation.read"
     },
     {
@@ -102,6 +105,9 @@
     },
     {
       "$ref": "#/$defs/response_mandate.validate"
+    },
+    {
+      "$ref": "#/$defs/response_schedule.create"
     },
     {
       "$ref": "#/$defs/response_operation.read"
@@ -188,7 +194,8 @@
         "macro-server-rights-1",
         "macro-server-publication-1",
         "macro-server-mandates-1",
-        "macro-server-receipts-1"
+        "macro-server-receipts-1",
+        "macro-server-schedules-1"
       ]
     },
     "agentCapability": {
@@ -421,7 +428,7 @@
         "capabilities": {
           "type": "array",
           "minItems": 0,
-          "maxItems": 4,
+          "maxItems": 5,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/capability"
@@ -1177,6 +1184,129 @@
         }
       }
     },
+    "instantMs": {
+      "type": "integer",
+      "description": "Millisecondes depuis l’époque Unix, jusqu’à la fin de l’année 9999 UTC.",
+      "minimum": 1,
+      "maximum": 253402300799999
+    },
+    "timeZone": {
+      "type": "string",
+      "description": "Nom IANA du poste, comme Europe/Paris. La cible vérifie qu’il existe.",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+)*$"
+    },
+    "repeat": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "once",
+                "daily",
+                "monthly"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "hours"
+          ],
+          "properties": {
+            "kind": {
+              "const": "hourly"
+            },
+            "hours": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "weekdays"
+          ],
+          "properties": {
+            "kind": {
+              "const": "weekly"
+            },
+            "weekdays": {
+              "type": "array",
+              "description": "De lundi (0) à dimanche (6), jour du premier départ compris.",
+              "minItems": 1,
+              "maxItems": 7,
+              "uniqueItems": true,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              }
+            }
+          }
+        }
+      ]
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first_at_ms",
+        "time_zone",
+        "repeat"
+      ],
+      "properties": {
+        "first_at_ms": {
+          "$ref": "#/$defs/instantMs"
+        },
+        "time_zone": {
+          "$ref": "#/$defs/timeZone"
+        },
+        "repeat": {
+          "$ref": "#/$defs/repeat"
+        }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schedule_id",
+        "deployment_id",
+        "deployment_revision",
+        "first_at_ms",
+        "run_started"
+      ],
+      "properties": {
+        "schedule_id": {
+          "$ref": "#/$defs/id"
+        },
+        "deployment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "deployment_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "first_at_ms": {
+          "$ref": "#/$defs/instantMs"
+        },
+        "run_started": {
+          "const": false
+        }
+      }
+    },
     "errorCode": {
       "enum": [
         "unsupported_version",
@@ -1221,6 +1351,7 @@
         "mandate.revoke",
         "mandate.sync",
         "mandate.validate",
+        "schedule.create",
         "operation.read"
       ]
     },
@@ -3792,6 +3923,236 @@
         }
       }
     },
+    "receipt_schedule.create": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "operation",
+        "actor",
+        "instance_id",
+        "parameters_sha256",
+        "state",
+        "recorded_at",
+        "completed_at",
+        "result",
+        "failure"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "schedule.create"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "applied",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/time"
+        },
+        "completed_at": true,
+        "result": true,
+        "failure": true
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "pending"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "applied"
+            },
+            "result": {
+              "$ref": "#/$defs/schedule"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "rejected"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "$ref": "#/$defs/errorCode"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "request_schedule.create": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "schedule.create"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "deployment_id",
+            "expected_revision",
+            "timing"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "deployment_id": {
+              "$ref": "#/$defs/id"
+            },
+            "expected_revision": {
+              "$ref": "#/$defs/revision"
+            },
+            "timing": {
+              "$ref": "#/$defs/timing"
+            }
+          }
+        }
+      }
+    },
+    "response_schedule.create": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "schedule.create"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "receipt",
+            "replayed"
+          ],
+          "properties": {
+            "receipt": {
+              "$ref": "#/$defs/receipt_schedule.create"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
     "request_operation.read": {
       "type": "object",
       "additionalProperties": false,
@@ -3844,7 +4205,8 @@
                 "publication.begin",
                 "publication.confirm",
                 "publication.abort",
-                "mandate.revoke"
+                "mandate.revoke",
+                "schedule.create"
               ]
             }
           }
@@ -3905,6 +4267,9 @@
                 },
                 {
                   "$ref": "#/$defs/receipt_mandate.revoke"
+                },
+                {
+                  "$ref": "#/$defs/receipt_schedule.create"
                 }
               ]
             }

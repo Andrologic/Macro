@@ -3,7 +3,8 @@
 Ce contrat définit les échanges entre Macro Desktop, Macro Connect et une
 instance Macro Server. **Il est inactif.** Aucun client, serveur ou relais ne
 l’annonce, et les protocoles v1 et v2 restent inchangés. Il couvre
-l’association, les capacités, les droits, les mandats, la publication et les reçus.
+l’association, les capacités, les droits, les mandats, la publication, la création
+d’un horaire et les reçus.
 Le comportement attendu vient du [cahier des charges](../../../../docs/macro-server.md).
 
 | Fichier | Usage |
@@ -14,6 +15,7 @@ Le comportement attendu vient du [cahier des charges](../../../../docs/macro-ser
 | `fixtures/valid`, `fixtures/invalid` | Messages synthétiques acceptés et refusés. |
 | `fixtures/manifest.json` | Paires requête/réponse, code attendu de chaque refus et secret d’association factice. |
 | `fixtures/scenarios.json` | Décisions qui dépendent d’un état. `check` nomme la fonction, `args` ses arguments et `expected` son résultat. |
+| `fixtures/schedule` | Même organisation, pour les [horaires](#horaires). Un hôte rejoue ce lot quand il intègre `schedule.create`. |
 
 ```sh
 bun contracts/macro-pilot/v2/macro-server/test.mjs
@@ -51,7 +53,7 @@ Elle vient de sa configuration, pas d’un message.
 | Niveau | Opérations |
 | --- | --- |
 | Connect, lisible par le relais | `association.*`, `rights.publish`, `mandate.revoke`, `mandate.sync`, `mandate.validate` et lecture du reçu de `mandate.revoke` |
-| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `mandate.read` et lecture des autres reçus |
+| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `mandate.read` et lecture des autres reçus |
 
 Les messages du premier niveau ne contiennent que des identifiants, des clés
 publiques, des empreintes, des dates et le nom de la machine. Les autres
@@ -100,6 +102,7 @@ Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque ef
 | `publication.confirm` | `deployments.activate` |
 | `mandate.read` | `deployments.read` |
 | `mandate.revoke` | `mandates.revoke` |
+| `schedule.create` | `schedules.manage` |
 | `rights.set` | `devices.manage` |
 | `operation.read` | Celui de l’opération d’origine |
 | `rights.read` | Une session associée |
@@ -113,9 +116,9 @@ pour les contrôles faits par le relais. Connect refuse toute génération
 antérieure à celle qu’il connaît. Une référence d’un autre compte donne
 `not_found`, sans confirmer son existence.
 
-Les droits `runs.*`, `decisions.respond`, `tools.approve`, `schedules.manage`,
-`connections.manage`, `providers.manage` et `invitations.manage` sont nommés
-pour séparer les pouvoirs dès l’association. Leurs opérations restent à définir.
+Les droits `runs.*`, `decisions.respond`, `tools.approve`, `connections.manage`,
+`providers.manage` et `invitations.manage` sont nommés pour séparer
+les pouvoirs dès l’association. Leurs opérations restent à définir.
 
 ## Publication
 
@@ -140,6 +143,47 @@ Une mise à jour garde l’identité, l’horaire et la suspension. Dans un espa
 invité, le plan utilise uniquement Macro AI et refuse les scripts et le réseau
 local. La cible doit classer elle-même les destinations. Une adresse HTTPS du
 réseau local exige aussi une permission `local_network`.
+
+## Horaires
+
+`schedule.create` crée un horaire pour la révision en vigueur d’un déploiement
+personnel confirmé. Elle ne lance aucun travail et ne prolonge aucun mandat.
+Modifier, suspendre, supprimer ou relire un horaire reste à définir.
+
+L’opération exige `schedules.manage` et la capacité `macro-server-schedules-1`.
+Un espace invité ne peut ni l’annoncer (`capability_forbidden`) ni l’utiliser
+(`capability_unavailable`). Un client antérieur refuse toute la réponse
+`capabilities.read` si elle contient cette capacité. Ne l’annoncer qu’une fois
+les clients à jour.
+
+| Champ de `body` | Règle |
+| --- | --- |
+| `operation_id` | Identifiant durable, conservé pour toute répétition. |
+| `deployment_id`, `expected_revision` | Révision que l’utilisateur a sous les yeux, jamais `null`. |
+| `timing.first_at_ms` | Premier départ, en millisecondes Unix entières. Une seule écriture par instant garde l’empreinte stable. |
+| `timing.time_zone` | Nom IANA du poste. Un décalage comme `+01:00` est refusé. |
+| `timing.repeat` | `{kind}` pour `once`, `daily` ou `monthly`, `{kind, hours}` pour `hourly`, `{kind, weekdays}` pour `weekly`. Les jours vont de lundi (0) à dimanche (6) et comprennent celui du premier départ. |
+
+Les réglages du lancement viennent du déploiement et ne figurent pas dans la
+demande. La cible traite celle-ci dans cet ordre, sous un même verrou d’écriture :
+
+1. `authorizeRequest`, avec les droits et la capacité actuels.
+2. `inspectRetry`. Une répétition rend le reçu, même si le premier départ est
+   passé ou si l’horaire a depuis été supprimé.
+3. `inspectSchedule` : déploiement actif, révision, mandat valide, puis départ futur.
+4. Le fuseau, le jour de semaine et l’heure locale. Une heure répétée au
+   changement d’heure est ramenée à sa première occurrence, qui doit rester future.
+5. L’écriture de l’horaire et de son reçu dans la même transaction.
+
+Le résultat contient `schedule_id`, `deployment_id`, `deployment_revision`,
+`first_at_ms` et `run_started: false`. `first_at_ms` est le premier départ retenu.
+Il peut précéder celui de la demande, jamais le suivre. Afficher cette valeur.
+
+Un refus arrive dans un message `error`, sans reçu ni horaire. Le même
+`operation_id` peut donc resservir. Les motifs internes, comme
+`deployment_suspended`, `mandate_expired` ou `schedule_date`, deviennent
+`validation_failed` sur le réseau. Après une réponse perdue, renvoyer la même
+demande ou lire le reçu avec `operation.read`.
 
 ## Mandats
 
