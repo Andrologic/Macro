@@ -12,7 +12,7 @@ export interface Binding {
   generation: number;
 }
 
-interface Deployment {
+export interface Deployment {
   deployment_id: string;
   revision: number;
   version: number;
@@ -25,6 +25,7 @@ interface Deployment {
     departures: 'allowed' | 'expired' | 'revoked';
     mandate: Pick<Binding, 'account_id' | 'instance_id' | 'space_id'> & {
       mandate_id: string;
+      revision: number;
       deployment_id: string;
       deployment_revision: number;
       plan_sha256: string;
@@ -33,6 +34,7 @@ interface Deployment {
       expires_at: string;
     };
   };
+  localRevocation?: 'pending' | 'applied';
   revocation?: 'pending' | 'applied';
   schedule?: { nextAtMs: number; timeZone: string };
   lastResult?: OperateRunStatus;
@@ -55,6 +57,7 @@ export interface OperateServerInbox {
 
 export interface OperateServerRead {
   online: boolean;
+  relayCanRevoke?: boolean;
   snapshot: {
     origin: string;
     space_id: string;
@@ -75,8 +78,8 @@ function mandateStatus(item: Deployment, binding: Binding, now: number): Mandate
   if (m.account_id !== binding.account_id || m.instance_id !== binding.instance_id || m.space_id !== binding.space_id
     || m.mandate_id !== item.mandate_id || m.deployment_id !== item.deployment_id
     || m.deployment_revision !== item.revision || m.plan_sha256 !== item.plan_sha256) return 'unknown';
-  if (m.state === 'revoked' || item.revocation === 'applied' || departures === 'revoked') return 'revoked';
-  if (item.revocation === 'pending') return 'pending';
+  if (m.state === 'revoked' || item.localRevocation === 'applied' || item.revocation === 'applied' || departures === 'revoked') return 'revoked';
+  if (item.localRevocation === 'pending' || item.revocation === 'pending') return 'pending';
   const validated = Date.parse(m.validated_at);
   const observed = Date.parse(observed_at);
   const deadline = Math.min(Date.parse(m.expires_at), validated + 24 * 60 * 60 * 1000);
@@ -95,7 +98,7 @@ interface Summary {
   label: string;
 }
 export type OperateServerRow = Summary & (
-  | { kind: 'deployment'; deploymentId: string; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
+  | { kind: 'deployment'; deploymentId: string; mandateId: string; mandateRevision: number; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
       schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
       canLaunch: boolean; canSchedule: boolean; canRevoke: boolean }
   | { kind: 'run'; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
@@ -103,7 +106,7 @@ export type OperateServerRow = Summary & (
       canRespond: boolean; canApprove: boolean }
 );
 
-export function matchesServerSnapshot(binding: Binding, { origin, space_id, rights }: OperateServerRead['snapshot']) {
+export function matchesServerSnapshot(binding: Binding, { origin, space_id, rights }: Pick<OperateServerRead['snapshot'], 'origin' | 'space_id' | 'rights'>) {
   return binding.origin === origin && binding.account_id === rights.account_id
     && binding.instance_id === rights.instance_id && binding.space_id === space_id
     && binding.session_id === rights.session_id && binding.device_id === rights.device_id
@@ -130,7 +133,7 @@ export function selectOperateServerRows(
       latest.set(current, read);
     }
   }
-  for (const [current, { online, snapshot }] of latest) {
+  for (const [current, { online, relayCanRevoke, snapshot }] of latest) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
     const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);
@@ -144,12 +147,13 @@ export function selectOperateServerRows(
       const mandate = mandateStatus(item, current, Math.max(now, observedAtMs));
       const ready = online && mandate === 'allowed' && item.state === 'active';
       add({ ...base, kind: 'deployment', key: key('deployment', item.deployment_id), label: item.label,
-        deploymentId: item.deployment_id, revision: item.revision,
+        deploymentId: item.deployment_id, mandateId: item.mandate_id, mandateRevision: item.mandateRead.mandate.revision,
+        revision: item.revision,
         version: item.version, state: item.state, mandate, schedule: item.schedule,
         lastResult: has('runs.read') ? item.lastResult : undefined,
         canLaunch: ready && !item.activeRunId && has('runs.launch'),
         canSchedule: ready && has('schedules.manage'),
-        canRevoke: online && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });
+        canRevoke: (relayCanRevoke ?? online) && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });
     }
     if (!has('runs.read')) continue;
     for (const run of snapshot.runs) {

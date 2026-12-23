@@ -47,6 +47,27 @@ défaut, le plan reste bloqué. `HostInspector` qualifie un
 [premier sous-ensemble personnel](engine.md#inspection-dune-publication) à partir
 des modèles déclarés par l’hôte.
 
+## Mandats dans Operate
+
+Le [client Desktop](../../src/services/operateMandates.ts) utilise un adaptateur
+injecté. Celui-ci fournit la session courante, les droits et capacités à jour
+et les deux modes d’échange. Operate lit chaque mandat par `mandate.read` sous
+enveloppe scellée et vérifie son lien avec l’espace, le déploiement, la révision
+et le plan. L’échéance et le fuseau proviennent de l’inventaire. Seule
+l’instance synchronise les révocations et renouvelle les mandats.
+
+Même si l’instance est hors ligne, l’appareil autorisé peut envoyer
+`mandate.revoke` au relais. Le [store](../../src/stores/operateServerInboxStore.ts)
+bloque immédiatement les départs et consulte le reçu au relais par
+`operation.read` après une perte de réponse et à la reconnexion. Un reçu
+incertain maintient le blocage. Seul un `not_found` corrélé, avant toute
+observation du reçu, permet un renvoi explicite par la même session, le même
+appareil et la même génération de droits. Il conserve l’identifiant d’opération.
+
+Le journal reste en mémoire pendant la vie du store, y compris entre deux
+sessions du même compte. La reprise après redémarrage de Desktop et le
+transport de production restent à raccorder.
+
 ## Raccord des publications
 
 `Producer::new` ne sert aucune publication. `Producer::with_publications` reçoit
