@@ -40,6 +40,11 @@ function withNextest(check, runnerArgs = []) {
     ...runnerArgs,
   ]);
 }
+// Test the standalone graph without unifying features with Desktop.
+const serverTestCheck = step('Test Macro Engine and Server without Desktop', 'cargo', [
+  'test', '--manifest-path', 'src-tauri/Cargo.toml', '--locked',
+  '-p', 'macro-engine', '-p', 'macro-server',
+]);
 const rustDocTestCheck = step('Run locked Rust doc tests', 'cargo', [
   'test',
   '--manifest-path',
@@ -114,7 +119,7 @@ const processRecoveryCheck = step('Verify native process interruption recovery',
 const headlessHttpCheck = step('Verify headless HTTP transport', 'bun', [
   'run', 'test:e2e:headless', '--reuse-native-build',
 ]);
-const nativeChecks = [sidecarCheck, ...generatedContractChecks, ...argenticChecks, rustTestCheck, rustDocTestCheck, headlessHttpCheck];
+const nativeChecks = [sidecarCheck, ...generatedContractChecks, ...argenticChecks, rustTestCheck, rustDocTestCheck, serverTestCheck, headlessHttpCheck];
 
 const windowsNativeCheck = step('Check all Windows native targets', 'bun', [
   argenticScript, 'macro', 'check',
@@ -161,9 +166,9 @@ export function stepsForProfile(profile, options = {}) {
       return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...processRecovery];
     case 'native-core':
     case 'native-macro':
-      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, ...(profile === 'native-core' ? argenticChecks : []), rustTestCheck, rustDocTestCheck, headlessHttpCheck, ...processRecovery];
+      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, ...(profile === 'native-core' ? argenticChecks : []), rustTestCheck, rustDocTestCheck, serverTestCheck, headlessHttpCheck, ...processRecovery];
     case 'native-contracts':
-      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, rustDocTestCheck, headlessHttpCheck];
+      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, rustDocTestCheck, serverTestCheck, headlessHttpCheck];
     case 'native-tests':
       return [...install, sidecarCheck, withNextest(rustTestCheck, options.partition ? ['--partition', options.partition] : [])];
     case 'sidecar':

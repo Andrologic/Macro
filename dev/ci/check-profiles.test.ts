@@ -102,6 +102,7 @@ describe('local CI profiles', () => {
       'Verify native approval boundary',
       'Run locked Rust tests for all targets',
       'Run locked Rust doc tests',
+      'Test Macro Engine and Server without Desktop',
       'Verify headless HTTP transport',
       'Verify native process interruption recovery',
     ]);
