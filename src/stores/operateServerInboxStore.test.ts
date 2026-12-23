@@ -15,7 +15,6 @@ function simulation() {
       events.push('read');
       return structuredClone(snapshot);
     },
-    async launch(id, revision) { events.push(`launch ${id} ${revision}`); },
   };
   const stream = store.connect(port);
   const rows = () => selectOperateServerRows(store.inbox.getState(), {}, observed);
@@ -47,7 +46,7 @@ it('freezes the last read on loss, drops late events and replaces removed reques
   delayed.resolve(stale);
   expect(await late).toBe(false);
   expect(rows()).toHaveLength(1);
-  expect(deployment()).toMatchObject({ offline: false, canLaunch: true });
+  expect(deployment()).toMatchObject({ offline: false, canLaunch: false });
   snapshot.observedAtMs--;
   expect(await stream.refresh()).toBe(false);
   expect(deployment()).toMatchObject({ offline: true, observedAtMs: observed + 1 });
@@ -74,20 +73,7 @@ it('clears the old account synchronously and rejects late reads, callbacks and c
   stream.lost();
   expect(await stream.launch(old)).toBe(false);
   expect(await back.launch(old)).toBe(false);
-  expect(deployment().canLaunch).toBe(true);
-});
-
-it('rejects a stale command even when the new deployment and mandate agree', async () => {
-  const { stream, snapshot, events, deployment } = simulation();
-  await stream.refresh();
-  const old = deployment();
-  const item = snapshot.deployments[0];
-  item.mandateRead.mandate.deployment_revision = ++item.revision;
-  snapshot.observedAtMs++;
-  await stream.refresh();
-  expect(await stream.launch(old)).toBe(false);
-  expect(await stream.launch(deployment())).toBe(true);
-  expect(events.filter(event => event.startsWith('launch'))).toEqual([`launch ${item.deployment_id} 2`]);
+  expect(deployment().canLaunch).toBe(false);
 });
 
 it('checks revocations before server renewal and keeps commands blocked until acknowledgement', async () => {

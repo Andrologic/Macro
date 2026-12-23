@@ -1,3 +1,4 @@
+import type { LaunchStatus } from './operateLaunches';
 import type { OperateInboxFilter, OperateRunStatus } from './operateInboxModel';
 import { isFinishedOperateRun, searchKey } from './operateInboxModel';
 
@@ -36,6 +37,7 @@ export interface Deployment {
   };
   localRevocation?: 'pending' | 'applied';
   revocation?: 'pending' | 'applied';
+  launch?: LaunchStatus;
   schedulePending?: boolean;
   schedule?: { nextAtMs: number; timeZone: string };
   lastResult?: OperateRunStatus;
@@ -59,6 +61,8 @@ export interface OperateServerInbox {
 export interface OperateServerRead {
   online: boolean;
   relayCanRevoke?: boolean;
+  instanceCanLaunch?: boolean;
+  canReadLaunchReceipt?: boolean;
   instanceCanSchedule?: boolean;
   snapshot: {
     origin: string;
@@ -102,6 +106,7 @@ interface Summary {
 export type OperateServerRow = Summary & (
   | { kind: 'deployment'; deploymentId: string; mandateId: string; mandateRevision: number; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
       schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
+      launch?: LaunchStatus; canReadLaunchReceipt: boolean;
       canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean }
   | { kind: 'run'; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
   | { kind: 'request'; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string;
@@ -135,7 +140,7 @@ export function selectOperateServerRows(
       latest.set(current, read);
     }
   }
-  for (const [current, { online, relayCanRevoke, instanceCanSchedule, snapshot }] of latest) {
+  for (const [current, { online, relayCanRevoke, instanceCanSchedule, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latest) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
     const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);
@@ -148,13 +153,16 @@ export function selectOperateServerRows(
     if (has('deployments.read')) for (const item of snapshot.deployments) {
       const mandate = mandateStatus(item, current, Math.max(now, observedAtMs));
       const ready = online && mandate === 'allowed' && item.state === 'active';
+      const launch = has('runs.launch') && canReadLaunchReceipt ? item.launch : undefined;
       const schedulable = ready && !!instanceCanSchedule && !item.schedule && has('schedules.manage');
       add({ ...base, kind: 'deployment', key: key('deployment', item.deployment_id), label: item.label,
         deploymentId: item.deployment_id, mandateId: item.mandate_id, mandateRevision: item.mandateRead.mandate.revision,
         revision: item.revision,
         version: item.version, state: item.state, mandate, schedule: item.schedule,
         lastResult: has('runs.read') ? item.lastResult : undefined,
-        canLaunch: ready && !item.activeRunId && has('runs.launch'),
+        launch: launch && { ...launch, runId: has('runs.read') ? launch.runId : undefined },
+        canReadLaunchReceipt: online && !!launch?.unresolved && launch.state !== 'sending',
+        canLaunch: ready && !!instanceCanLaunch && !item.activeRunId && !item.launch?.unresolved && has('runs.launch'),
         canSchedule: schedulable && !item.schedulePending,
         canReadScheduleReceipt: schedulable && !!item.schedulePending,
         canRevoke: (relayCanRevoke ?? online) && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });

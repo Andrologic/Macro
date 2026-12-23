@@ -25,7 +25,7 @@ import { useTaskStore } from '../../stores/useTaskStore';
 import { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
 import { serverExample, observed } from '../../services/operateServerInbox.testSupport';
 import { localDailyTiming, type DailyTiming } from '../../services/operateSchedules';
-import type { ServerScheduleActions } from './OperateServerRow';
+import type { ServerActions } from './OperateServerRow';
 import OperateNavigator from './OperateNavigator';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import OperateRunPanel from './OperateRunPanel';
@@ -398,7 +398,10 @@ it('schedules at local wall time and checks an uncertain receipt without submitt
   const publish = () => inbox.setState(structuredClone(snapshot));
   const calls: string[] = [];
   let requested: DailyTiming | undefined;
-  const stream: ServerScheduleActions = {
+  read.instanceCanLaunch = false;
+  const stream: ServerActions = {
+    async launch() { throw new Error('unexpected launch'); },
+    async launchReceipt() { throw new Error('unexpected launch receipt'); },
     async createDaily(row, timing) {
       calls.push(row.deploymentId);
       requested = timing;
@@ -442,6 +445,55 @@ it('schedules at local wall time and checks an uncertain receipt without submitt
     expect(button()).toBeNull();
     await act(async () => inbox.setState({ current: [], reads: [] }));
     expect(row()).toBeNull();
+  } finally {
+    clock.mockRestore();
+    removeTauriRuntimeMock();
+  }
+});
+
+it('offers only a receipt check while a manual launch is uncertain and focuses a visible server run', async () => {
+  installTauriRuntimeMock();
+  const clock = spyOn(Date, 'now').mockReturnValue(observed);
+  const { inbox } = createOperateServerInboxStore();
+  const snapshot = serverExample();
+  const read = snapshot.reads[0];
+  read.instanceCanSchedule = false;
+  const item = read.snapshot.deployments[0];
+  const publish = () => inbox.setState(structuredClone(snapshot));
+  const calls: string[] = [];
+  const stream: ServerActions = {
+    async createDaily() { throw new Error('unexpected schedule'); },
+    async scheduleReceipt() { throw new Error('unexpected schedule receipt'); },
+    async launch() {
+      calls.push('launch');
+      item.launch = { operationId: 'operation', state: 'uncertain', unresolved: true };
+      publish();
+      return false;
+    },
+    async launchReceipt() {
+      calls.push('read');
+      item.launch = { operationId: 'operation', state: 'applied', unresolved: false, runId: 'two' };
+      publish();
+      return true;
+    },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const buttons = () => Array.from(host.querySelectorAll<HTMLButtonElement>('[data-operate-server="deployment"] button'));
+  try {
+    publish();
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    expect(buttons()).toHaveLength(1);
+    await act(async () => buttons()[0].click());
+    expect(buttons().map(b => b.textContent)).toEqual([i18n.t('agsdl.inbox.server.launchReceipt', { ns: 'agsdl' })]);
+    await act(async () => buttons()[0].click());
+    expect(calls).toEqual(['launch', 'read']);
+    await act(async () => buttons().find(b => b.textContent === 'two')!.click());
+    expect(document.activeElement?.getAttribute('data-operate-server')).toBe('run');
+    read.snapshot.rights.permissions = ['deployments.read'];
+    await act(async () => publish());
+    expect(buttons()).toHaveLength(0);
   } finally {
     clock.mockRestore();
     removeTauriRuntimeMock();

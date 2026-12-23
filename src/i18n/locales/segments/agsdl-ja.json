@@ -1407,6 +1407,18 @@
       "daily": "毎日実行する",
       "unconfirmed": "スケジュール未確認",
       "checkReceipt": "受領証を確認",
+      "launchNow": "今すぐ実行",
+      "launchReceipt": "起動の受領記録を確認",
+      "launchStatus": {
+        "sending": "起動をリクエスト中…",
+        "uncertain": "起動は未確認です。実行一覧を確認してください。",
+        "pending": "起動待ちです。",
+        "unknown": "起動したか不明です。実行一覧を確認してください。",
+        "applied": "実行を記録しました。",
+        "rejected": "起動に失敗しました。",
+        "busy": "デプロイは使用中です。",
+        "refused": "起動が拒否されました。"
+      },
       "scheduleFailed": "実行を予約できませんでした。",
       "next": "次回の実行"
     },

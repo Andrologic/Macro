@@ -1407,6 +1407,18 @@
       "daily": "Schedule daily",
       "unconfirmed": "Schedule unconfirmed",
       "checkReceipt": "Check receipt",
+      "launchNow": "Launch now",
+      "launchReceipt": "Check launch receipt",
+      "launchStatus": {
+        "sending": "Sending launch request…",
+        "uncertain": "Launch unconfirmed. Check the runs.",
+        "pending": "Launch pending.",
+        "unknown": "Launch unknown. Check the runs.",
+        "applied": "Run recorded.",
+        "rejected": "Start failed.",
+        "busy": "Deployment busy.",
+        "refused": "Launch refused."
+      },
       "scheduleFailed": "Could not schedule the run.",
       "next": "Next run"
     },

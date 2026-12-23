@@ -11,7 +11,7 @@ import { architectSchedule, type ScheduledLaunch } from '../../services/ipc/arch
 import type { VersionKey } from '../../services/ipc/architectLibrary';
 import { selectOperateServerRows, type OperateServerInbox } from '../../services/operateServerInbox';
 import type { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
-import { OperateServerRowView, type ServerScheduleActions } from './OperateServerRow';
+import { OperateServerRowView, type ServerActions } from './OperateServerRow';
 import { OperateScheduleRow } from './OperateScheduleRow';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
@@ -44,7 +44,7 @@ export interface OperateColumnProps {
   setFilter: (filter: OperateInboxFilter) => void;
   schedules?: readonly ScheduledLaunch[];
   serverInbox?: OperateServerInbox;
-  serverActions?: ServerScheduleActions;
+  serverActions?: ServerActions;
   onSchedule?: () => void;
   onEditSchedule?: (schedule: ScheduledLaunch, number: number) => void;
   onRefreshSchedules?: () => void;
@@ -91,11 +91,16 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   const { followedRun } = useOperateSelection();
   const rows: WorkflowQueueRow[] = [];
   if (allProjects && serverInbox) {
-    for (const row of selectOperateServerRows(serverInbox, filter, nowMs)) {
+    const visible = selectOperateServerRows(serverInbox, filter, nowMs);
+    for (const row of visible) {
+      const runId = row.kind === 'deployment' && row.launch?.runId;
+      const run = runId && visible.find(candidate => candidate.kind === 'run'
+        && candidate.binding === row.binding && candidate.runId === runId);
       const done = row.kind === 'run' && isFinishedOperateRun(row.status);
       rows.push({ id: 'server:' + row.key, activityAt: row.observedAtMs,
         priority: row.kind === 'request' ? 0 : row.kind === 'deployment' ? 6 : done ? 5 : 3,
-        status: done ? 'completed' : 'in_progress', content: <OperateServerRowView row={row} actions={serverActions} /> });
+        status: done ? 'completed' : 'in_progress', content: <OperateServerRowView row={row} actions={serverActions}
+          focusRun={run ? () => document.getElementById(run.key)?.focus() : undefined} /> });
     }
   }
   const completed = new Set(sections.finished.map(run => run.key));
@@ -219,7 +224,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
 
 interface OperateServer {
   inbox: ReturnType<typeof createOperateServerInboxStore>['inbox'];
-  stream: ServerScheduleActions;
+  stream: ServerActions;
 }
 
 const noSubscription = () => () => {};

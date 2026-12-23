@@ -1407,6 +1407,18 @@
       "daily": "Programar a diario",
       "unconfirmed": "Horario sin confirmar",
       "checkReceipt": "Consultar recibo",
+      "launchNow": "Iniciar ahora",
+      "launchReceipt": "Consultar el recibo de inicio",
+      "launchStatus": {
+        "sending": "Enviando la solicitud…",
+        "uncertain": "Inicio sin confirmar. Comprueba las ejecuciones.",
+        "pending": "Inicio pendiente.",
+        "unknown": "Inicio incierto. Comprueba las ejecuciones.",
+        "applied": "Ejecución registrada.",
+        "rejected": "Error al iniciar.",
+        "busy": "Despliegue ocupado.",
+        "refused": "Inicio rechazado."
+      },
       "scheduleFailed": "No se pudo programar la ejecución.",
       "next": "Próxima ejecución"
     },

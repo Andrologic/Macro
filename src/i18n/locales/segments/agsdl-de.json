@@ -1407,6 +1407,18 @@
       "daily": "Täglich planen",
       "unconfirmed": "Zeitplan unbestätigt",
       "checkReceipt": "Beleg prüfen",
+      "launchNow": "Jetzt starten",
+      "launchReceipt": "Startbeleg prüfen",
+      "launchStatus": {
+        "sending": "Startanfrage wird gesendet…",
+        "uncertain": "Start unbestätigt. Prüfen Sie die Ausführungen.",
+        "pending": "Start ausstehend.",
+        "unknown": "Start ungewiss. Prüfen Sie die Ausführungen.",
+        "applied": "Ausführung erfasst.",
+        "rejected": "Start fehlgeschlagen.",
+        "busy": "Bereitstellung belegt.",
+        "refused": "Start abgelehnt."
+      },
       "scheduleFailed": "Der Start konnte nicht geplant werden.",
       "next": "Nächster Start"
     },

@@ -46,7 +46,7 @@ function setup(storage: ReturnType<typeof database> | null = null) {
     },
   };
   const port = { binding, mandates, read: async () => structuredClone(inventory),
-    async syncRevocations() {}, async launch() {} };
+    async syncRevocations() {} };
   const rows = () => selectOperateServerRows(store.inbox.getState(), {}, observed);
   const row = () => {
     const first = rows()[0];
@@ -213,7 +213,7 @@ it('keeps the journal scoped across reconnects and closes the stream on a revoke
   await stream.revoke(row());
   const { reads: [{ snapshot }] } = serverExample();
   const cached = store.connect({ binding: port.binding, syncRevocations: port.syncRevocations,
-    launch: port.launch, read: async () => snapshot });
+    read: async () => snapshot });
   await cached.refresh();
   expect(row()).toMatchObject({ mandate: 'pending', canLaunch: false });
   const other = store.connect({ ...port, binding: { ...port.binding, account_id: 'other-account' } });

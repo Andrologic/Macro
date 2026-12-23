@@ -1,3 +1,5 @@
+import { operateLaunches, type LaunchJournal } from '../services/operateLaunches';
+import { persistentLaunches } from '../services/operateLaunchJournal';
 import { operateSchedules, type DailyTiming, type ScheduleJournal } from '../services/operateSchedules';
 import { persistentSchedules } from '../services/operateScheduleJournal';
 import { desktopRevocationStorage, persistentRevocations, type RevocationStorage } from '../services/operateRevocationJournal';
@@ -16,7 +18,6 @@ type DeploymentRow = Extract<OperateServerRow, { kind: 'deployment' }>;
 interface Stream {
   binding: Binding;
   syncRevocations(): Promise<void>;
-  launch(deploymentId: string, expectedRevision: number): Promise<void>;
 }
 
 type Inventory = Omit<Snapshot, 'deployments'> & { deployments: readonly Omit<Deployment, 'mandateRead'>[] };
@@ -48,6 +49,7 @@ export function createOperateServerInboxStore(now = Date.now,
   const inbox = createStore<OperateServerInbox>(() => ({ current: [], reads: [] }));
   const memory: RevocationJournal = new Map();
   const scheduleMemory: ScheduleJournal = new Map();
+  const launchMemory: LaunchJournal = new Map();
   let epoch = 0;
   const writes = new Set<Promise<void>>();
 
@@ -66,6 +68,7 @@ export function createOperateServerInboxStore(now = Date.now,
     const durable = storage && persistentRevocations(storage, binding, adapter?.contract);
     const journal = durable ? durable.journal : memory;
     const scheduleStorage = storage && adapter && persistentSchedules(storage, binding, adapter);
+    const launchStorage = storage && adapter && persistentLaunches(storage, binding, adapter);
     function save(target: { save(): Promise<void> } | null | undefined) {
       if (!target) return;
       return async () => {
@@ -89,11 +92,18 @@ export function createOperateServerInboxStore(now = Date.now,
           && read.snapshot.observedAtMs <= now() && read.snapshot.deployments.some(d =>
             d.deployment_id === item.deployment_id && d.mandateRead === item.mandateRead && !d.localRevocation);
       });
+    const launches = adapter && operateLaunches(adapter, binding, active, launchStorage?.journal ?? launchMemory,
+      project, now, save(launchStorage));
     function projected(snapshot: Snapshot, online: boolean): OperateServerRead {
-      return { online, relayCanRevoke: mandates?.canRevoke(), instanceCanSchedule: schedules?.available(), snapshot: { ...snapshot,
+      return { online, instanceCanLaunch: launches?.available(), canReadLaunchReceipt: launches?.readable(),
+        relayCanRevoke: mandates?.canRevoke(), instanceCanSchedule: schedules?.available(), snapshot: { ...snapshot,
         deployments: snapshot.deployments.map(item => {
           const status = schedules?.status(item);
-          return { ...item, localRevocation: localRevocation(journal, binding, item),
+          const launch = launches?.readable() && snapshot.rights.permissions.includes('runs.launch')
+            ? launches.status(item) : undefined;
+          const showRun = adapter?.permissions.includes('runs.read') && snapshot.rights.permissions.includes('runs.read');
+          return { ...item, launch: launch && { ...launch, runId: showRun ? launch.runId : undefined },
+            localRevocation: localRevocation(journal, binding, item),
             schedulePending: status === 'pending', schedule: item.schedule ?? (status === 'pending' ? undefined : status) };
         }) } };
     }
@@ -126,6 +136,7 @@ export function createOperateServerInboxStore(now = Date.now,
           if (!active() || request !== epoch) return false;
           await durable.restore();
           await scheduleStorage?.restore();
+          await launchStorage?.restore();
           if (!active() || request !== epoch) return false;
         }
         if (mandates) {
@@ -150,6 +161,10 @@ export function createOperateServerInboxStore(now = Date.now,
               if (schedules && inventory.rights.permissions.includes('schedules.manage')
                 && schedules.status(deployment) === 'pending') {
                 await schedules.resume(deployment);
+                if (!active() || request !== epoch) return false;
+              }
+              if (launches && inventory.rights.permissions.includes('runs.launch') && launches.status(deployment)?.unresolved) {
+                await launches.resume(deployment, () => active() && request === epoch);
                 if (!active() || request !== epoch) return false;
               }
               deployments.push(deployment);
@@ -199,12 +214,20 @@ export function createOperateServerInboxStore(now = Date.now,
       return mandates.resume(item, action === 'resend');
     }
 
-    async function launch(row: DeploymentRow) {
-      if (!active() || row.binding !== binding) return false;
-      const current = selectOperateServerRows(inbox.getState(), {}, now()).find(item => item.key === row.key);
-      if (current?.kind !== 'deployment' || !current.canLaunch || current.revision !== row.revision) return false;
-      await port.launch(current.deploymentId, current.revision);
-      return active();
+    async function launch(row: DeploymentRow, receipt = false) {
+      const match = target(row);
+      if (!launches || !match || match.current.launch?.operationId !== row.launch?.operationId) return false;
+      const { item, current } = match;
+      const request = epoch;
+      const live = () => active() && request === epoch;
+      if (receipt) return current.canReadLaunchReceipt && launches.resume(item, live);
+      if (!current.canLaunch) return false;
+      return launches.launch(item, live, () => {
+        const read = inbox.getState().reads[0];
+        return read?.online && read.snapshot.rights.permissions.includes('runs.launch')
+          && read.snapshot.observedAtMs <= now() && read.snapshot.deployments.some(d =>
+          d.deployment_id === item.deployment_id && d.mandateRead === item.mandateRead && !d.localRevocation);
+      });
     }
 
     function close() {
@@ -212,7 +235,9 @@ export function createOperateServerInboxStore(now = Date.now,
       ++epoch;
       inbox.setState({ current: [], reads: [] });
     }
-    return { lost, refresh, launch, close,
+    return { lost, refresh, close,
+      launch: (row: DeploymentRow) => launch(row),
+      launchReceipt: (row: DeploymentRow) => launch(row, true),
       createDaily: (row: DeploymentRow, timing: DailyTiming) => schedule(row, timing),
       scheduleReceipt: (row: DeploymentRow) => schedule(row, 'receipt'),
       resendSchedule: (row: DeploymentRow) => schedule(row, 'resend'),

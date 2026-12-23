@@ -1407,6 +1407,18 @@
       "daily": "Planifier chaque jour",
       "unconfirmed": "Horaire non confirmé",
       "checkReceipt": "Vérifier le reçu",
+      "launchNow": "Lancer maintenant",
+      "launchReceipt": "Vérifier le reçu de lancement",
+      "launchStatus": {
+        "sending": "Envoi de la demande…",
+        "uncertain": "Lancement non confirmé. Vérifiez les exécutions.",
+        "pending": "Lancement en attente.",
+        "unknown": "Départ incertain. Vérifiez les exécutions.",
+        "applied": "Exécution enregistrée.",
+        "rejected": "Échec du démarrage.",
+        "busy": "Déploiement occupé.",
+        "refused": "Lancement refusé."
+      },
       "scheduleFailed": "Impossible de planifier le départ.",
       "next": "Prochain départ"
     },

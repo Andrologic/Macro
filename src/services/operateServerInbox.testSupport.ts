@@ -17,7 +17,7 @@ export function serverExample(permissions = rightsRead.result.permissions) {
   const rights = { ...identity, state: 'granted' as const, permissions };
   const binding = { ...identity, origin, space_id };
   const read: OperateServerRead = {
-    online: true, instanceCanSchedule: true,
+    online: true, instanceCanLaunch: true, canReadLaunchReceipt: true, instanceCanSchedule: true,
     snapshot: {
       origin, space_id, rights, observedAtMs: observed, serverLabel: 'Server A',
       deployments: [{ ...deployment, state: 'active', schedule: undefined, label: project.id,

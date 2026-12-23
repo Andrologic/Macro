@@ -53,7 +53,7 @@ function setup(storage: ReturnType<typeof database> | null = null) {
     },
   };
   const port = { binding, mandates, read: async () => structuredClone(snapshot),
-    async syncRevocations() {}, async launch() {} };
+    async syncRevocations() {} };
   function open() {
     const store = createOperateServerInboxStore(() => server.now, storage);
     const stream = store.connect(port);
@@ -87,7 +87,7 @@ it('seals one daily request for the displayed revision and never starts a run', 
   expect(calls).toEqual([{ ...daily, request_id: expect.any(String),
     body: { ...daily.body, operation_id: expect.any(String) } }]);
   await stream.refresh();
-  expect(row()).toMatchObject({ schedule: expected, canSchedule: false, canLaunch: true });
+  expect(row()).toMatchObject({ schedule: expected, canSchedule: false, canLaunch: false });
   expect(await stream.createDaily(row(), timing)).toBeUndefined();
   expect(calls).toHaveLength(1);
 });
