@@ -94,7 +94,13 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     return 0;
   }) as typeof setInterval);
   const settle = () => new Promise(resolve => setTimeout(resolve, 20));
-  const tick = () => act(async () => { poll!(); await settle(); });
+  // One refresh reads the runs through several asynchronous steps. Wait for its
+  // result instead of a fixed delay, without triggering another refresh.
+  const until = async (done: () => boolean) => {
+    const deadline = Date.now() + 5_000;
+    do await settle(); while (!done() && Date.now() < deadline);
+  };
+  const refreshUntil = (done: () => boolean) => act(async () => { poll!(); await until(done); });
   const project = { id: scope.owner.projectId, name: 'Project' } as typeof originalApp.standaloneProjects[number];
   useAppStore.setState({ mode: 'Implement', standaloneProjects: [project], projectGroups: [] });
   const attention = spyOn(notify, 'actionRequired').mockReturnValue('synthetic-attention');
@@ -102,17 +108,17 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     await act(async () => {
       root!.render(<><OperateNavigator /><SelectedRunPanel /><WorkflowAttentionNotifications /></>);
-      await settle();
     });
+    await act(() => until(() => workflowRunAccessSnapshot030().length === 1));
     expect(threadButtons()).toHaveLength(0);
     expect(workflowRunAccessSnapshot030()).toHaveLength(1);
     runs = [first];
-    await tick();
+    await refreshUntil(() => threadButtons().length === 1);
     expect(threadButtons()).toHaveLength(1);
     const registry = workflowRunAccessSnapshot030();
 
     runs.push(second);
-    await tick();
+    await refreshUntil(() => threadButtons().length === 2);
     expect(workflowRunAccessSnapshot030()).toBe(registry);
     expect(threadButtons()).toHaveLength(2);
 
@@ -124,7 +130,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
       ...instance.value, id: 'other-instance', currentActivationId: null, discarded: true,
     } });
     second.runtime.total = '3';
-    await tick();
+    await refreshUntil(() => useOperateInboxStore.getState().runs[1]?.threads.some(thread => thread.requests.length > 0));
     expect(useOperateInboxStore.getState().runs.map(run => run.threads.some(thread => thread.requests.length > 0))).toEqual([false, true]);
     expect(attention).not.toHaveBeenCalled();
     expect(threadButtons().some(button => button.title.includes('second'))).toBe(true);
@@ -149,7 +155,11 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     expect(threadButtons().map(button => button.title).sort()).toEqual(beforeSelection);
 
     failSecond = true;
-    await tick();
+    // A read of the opened run started before the outage may still succeed and
+    // clear the alert once; the next refresh reports the outage again.
+    const alert = () => host!.querySelector('nav [role=alert]');
+    await refreshUntil(() => alert() !== null);
+    if (!alert()) await refreshUntil(() => alert() !== null);
     expect(host.querySelector('nav [role=alert]')).not.toBeNull();
     expect(threadButtons().map(button => button.title).sort()).toEqual(beforeSelection);
   } finally {
