@@ -173,13 +173,13 @@ struct Launcher {
 }
 
 impl DepartureLauncher for Launcher {
-    async fn launch(&self, occurrence: &Occurrence) -> Result<()> {
+    async fn launch(&self, occurrence: &Occurrence, clock: &ObservedClock) -> Result<()> {
         if let Some(change) = self.meanwhile.lock().unwrap().take() {
             let mut state = self.store.0.try_lock().unwrap();
             change(&mut state, &self.clock);
         }
         let mut tx = self.store.begin().await?;
-        authorize_departure(&mut tx, &self.clock, occurrence).await?;
+        authorize_departure(&mut tx, clock, occurrence).await?;
         let id = format!("run-{}", tx.draft.runs.len() + 1);
         tx.draft.runs.push((occurrence.clone(), id.clone()));
         tx.draft
@@ -228,7 +228,7 @@ impl Fixture {
     }
 
     /// Start, or restart, the planner on the same durable state.
-    fn planner(&self) -> Planner<Store, TestClock, Launcher> {
+    fn planner(&self) -> Planner<Store, Launcher> {
         Planner::new(
             self.store.clone(),
             self.clock.clone(),
@@ -422,6 +422,54 @@ async fn changes_during_preparation_cancel_the_reserved_departure() {
 }
 
 #[tokio::test]
+async fn a_refused_launch_keeps_the_latest_observed_instant() {
+    let first = at("2027-01-10T07:00:00Z");
+    // The second case also loses the first attempt to record the result.
+    for failing_settles in [0, 1] {
+        let test = Fixture::new(first - HOUR);
+        test.daily("daily", "report", first, "UTC");
+        test.state(|state| state.failing_settles = failing_settles);
+        let mut planner = test.planner();
+        planner.tick().await;
+        let expire: Change = Box::new(|_, clock| clock.set(clock.now_ms() + DAY));
+        *test.launcher.meanwhile.lock().unwrap() = Some(expire);
+        test.clock.set(first);
+        let report = planner.tick().await;
+        // The clock goes back right after the refusal.
+        test.clock.set(first + SECOND);
+        if failing_settles == 0 {
+            let code = "mandate_expired".into();
+            assert_eq!(report.settled[0].1, Outcome::Failed { code });
+        } else {
+            assert_eq!(report.failures[0].code, "STORAGE");
+            assert!(planner.tick().await.clock_untrusted);
+        }
+        assert_eq!(test.state(|state| state.last_observed), first + DAY);
+        // The instant survives the process, so a restart regains no time.
+        assert!(test.planner().tick().await.clock_untrusted);
+        assert!(test.run_dates().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_reservation_already_linked_to_a_run_cannot_start_another() {
+    let first = at("2027-01-10T07:00:00Z");
+    let test = Fixture::new(first - HOUR);
+    test.daily("daily", "report", first, "UTC");
+    let occurrence = Occurrence {
+        schedule_id: "daily".into(),
+        due_at_ms: first,
+        scope: scope("report"),
+    };
+    test.state(|state| state.reserved.push(occurrence.clone()));
+    let clock = ObservedClock::new(test.clock.clone());
+    test.launcher.launch(&occurrence, &clock).await.unwrap();
+    let error = test.launcher.launch(&occurrence, &clock).await.unwrap_err();
+    assert_eq!(error.code, "SCHEDULE_ALREADY_STARTED");
+    assert_eq!(test.run_dates(), [first]);
+}
+
+#[tokio::test]
 async fn deadlines_missed_while_stopped_are_recorded_without_catching_up() {
     let first = at("2027-01-10T07:00:00Z");
     let test = Fixture::new(first - HOUR);
@@ -447,7 +495,7 @@ async fn deadlines_missed_while_stopped_are_recorded_without_catching_up() {
 #[tokio::test]
 async fn a_machine_waking_up_late_does_not_start_late_work() {
     let first = at("2027-01-10T07:00:00Z");
-    for (late, expected) in [(LATE_TOLERANCE_MS, 1), (LATE_TOLERANCE_MS + 1, 0)] {
+    for (late, expected) in [(60_000, 1), (60_001, 0)] {
         let test = Fixture::new(first - HOUR);
         test.daily("daily", "report", first, "UTC");
         let mut planner = test.planner();
@@ -455,7 +503,8 @@ async fn a_machine_waking_up_late_does_not_start_late_work() {
         test.clock.set(first + late);
         planner.tick().await;
         assert_eq!(test.run_dates().len(), expected);
-        assert_eq!(test.refusals().len(), 1 - expected);
+        let missed = [("schedule_missed", first, first)];
+        assert_eq!(test.refusals(), missed[expected..]);
     }
     // Asleep for two days, awake for the third deadline.
     let test = Fixture::new(first - HOUR);

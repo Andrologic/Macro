@@ -70,7 +70,10 @@ trois services à `Planner`.
   transaction. Une échéance traitée n’est jamais relancée.
 - **Admission.** La transaction qui crée l’exécution appelle `authorize_departure`,
   puis lie l’exécution à la réservation. Une révocation, une expiration, une
-  suspension ou une mise à jour survenue pendant la préparation annule le départ.
+  suspension ou une mise à jour survenue pendant la préparation annule le départ,
+  tout comme une exécution déjà liée. Le lanceur transmet l’`ObservedClock` reçue.
+  Elle garde l’heure lue malgré l’annulation de la transaction, et le règlement
+  qui suit l’enregistre.
 - **Fuseau.** `Timing` conserve le nom IANA et l’heure locale convenue. Une ligne
   Desktop sans fuseau est refusée. La base IANA est incluse dans le binaire et
   évolue avec lui.

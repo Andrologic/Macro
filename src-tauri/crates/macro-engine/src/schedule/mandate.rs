@@ -99,6 +99,17 @@ pub struct Mandate {
     pub applied_through_sequence: u64,
 }
 
+/// Authenticated context in which this instance sent `mandate.validate`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MandateValidationRequest {
+    /// Account named by the request.
+    pub account_id: String,
+    /// Instance that sent the request.
+    pub instance_id: String,
+    /// Instant just before sending, in milliseconds since the Unix epoch.
+    pub started_at_ms: i64,
+}
+
 /// Result of `mandate.validate`, already authenticated and matched to its request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -167,19 +178,21 @@ impl Mandate {
     ///
     /// `applied_through_sequence` is the last revocation applied in storage.
     /// Read it, the mandate and the clock in the transaction that saves the
-    /// result. The delay counts from `request_started_ms`, so a slow response
+    /// result. The delay counts from the start of the request, so a slow response
     /// gives no extra time.
     pub fn renewed(
         &self,
+        request: &MandateValidationRequest,
         validation: &MandateValidation,
-        request_started_ms: i64,
         now_ms: i64,
         applied_through_sequence: u64,
     ) -> Result<Self, MandateRefusal> {
         if !valid_lifetime(validation.validated_at, validation.expires_at) {
             return Err(MandateRefusal::Invalid);
         }
-        if self.mandate_id != validation.mandate_id
+        if self.account_id != request.account_id
+            || self.instance_id != request.instance_id
+            || self.mandate_id != validation.mandate_id
             || self.revision != validation.mandate_revision
             || self.deployment_id != validation.deployment_id
             || self.deployment_revision != validation.deployment_revision
@@ -198,13 +211,13 @@ impl Mandate {
         if validation.validated_at < self.validated_at {
             return Err(MandateRefusal::StaleValidation);
         }
-        let expires_at = DateTime::from_timestamp_millis(request_started_ms)
+        let expires_at = DateTime::from_timestamp_millis(request.started_at_ms)
             .and_then(|start| {
                 start.checked_add_signed(validation.expires_at - validation.validated_at)
             })
             .ok_or(MandateRefusal::ClockUntrusted)?
             .min(validation.expires_at);
-        if now_ms < request_started_ms
+        if now_ms < request.started_at_ms
             || now_ms >= expires_at.timestamp_millis()
             || expires_at <= validation.validated_at
         {
@@ -257,8 +270,12 @@ mod tests {
                     let context = &args[3];
                     let validation = from_value(args[2]["result"].clone()).unwrap();
                     let result = mandate().renewed(
+                        &MandateValidationRequest {
+                            account_id: from_value(args[1]["account_id"].clone()).unwrap(),
+                            instance_id: from_value(args[1]["instance_id"].clone()).unwrap(),
+                            started_at_ms: millis(&context["requestStartedAt"]),
+                        },
                         &validation,
-                        millis(&context["requestStartedAt"]),
                         millis(&context["now"]),
                         context["appliedThroughSequence"].as_u64().unwrap(),
                     );
@@ -352,12 +369,28 @@ mod tests {
             validated_at: at(now),
             expires_at: at(now + 24 * HOUR),
         };
+        let request = MandateValidationRequest {
+            account_id: mandate.account_id.clone(),
+            instance_id: mandate.instance_id.clone(),
+            started_at_ms: now,
+        };
+        for change in [
+            |request: &mut MandateValidationRequest| request.account_id.push('x'),
+            |request: &mut MandateValidationRequest| request.instance_id.push('x'),
+        ] {
+            let mut other = request.clone();
+            change(&mut other);
+            assert_eq!(
+                mandate.renewed(&other, &validation, now, 0),
+                Err(MandateRefusal::Scope)
+            );
+        }
         // Reconnected after expiry, with one revocation applied since the request.
         assert_eq!(
-            mandate.renewed(&validation, now, now, 1),
+            mandate.renewed(&request, &validation, now, 1),
             Err(MandateRefusal::RevocationsPending)
         );
-        let renewed = mandate.renewed(&validation, now, now, 0).unwrap();
+        let renewed = mandate.renewed(&request, &validation, now, 0).unwrap();
         assert_eq!(renewed.check_departure(&scope, now, now), Ok(()));
 
         mandate.revoke(at(start + HOUR));
@@ -365,7 +398,7 @@ mod tests {
         assert_eq!(mandate.revoked_at, Some(at(start + HOUR)));
         validation.applied_through_sequence = 1;
         assert_eq!(
-            mandate.renewed(&validation, now, now, 1),
+            mandate.renewed(&request, &validation, now, 1),
             Err(MandateRefusal::Revoked)
         );
         assert_eq!(

@@ -1,6 +1,6 @@
 use super::{
-    Clock, MandateRefusal, Occupancy, Occurrence, Outcome, Refusal, RefusedDepartures, Schedule,
-    ScheduleStore, ScheduleTransaction,
+    Clock, MandateRefusal, ObservedClock, Occupancy, Occurrence, Outcome, Refusal,
+    RefusedDepartures, Schedule, ScheduleStore, ScheduleTransaction,
 };
 use argentic_runtime::persistence::{dto::EngineFailure, failure, Result};
 use std::{future::Future, pin::pin, time::Duration};
@@ -15,8 +15,13 @@ pub trait DepartureLauncher: Send + Sync {
     /// Admit one run, then return without waiting for it to finish.
     ///
     /// The transaction that creates the run must call [`authorize_departure`]
-    /// and link the run to the occurrence.
-    fn launch(&self, occurrence: &Occurrence) -> impl Future<Output = Result<()>> + Send;
+    /// with this `clock`, then link the run to the occurrence. Return only once
+    /// that transaction has ended, so the planner can record what it observed.
+    fn launch(
+        &self,
+        occurrence: &Occurrence,
+        clock: &ObservedClock,
+    ) -> impl Future<Output = Result<()>> + Send;
 }
 
 /// What one pass of the planner did. Durable results are already in the store.
@@ -37,22 +42,22 @@ pub struct TickReport {
 ///
 /// Every deadline is reserved or refused once. It is never retried, so a crash
 /// can lose a departure but cannot repeat one.
-pub struct Planner<S, C, L> {
+pub struct Planner<S, L> {
     store: S,
-    clock: C,
+    clock: ObservedClock,
     launcher: L,
     available_since_ms: i64,
     recovered: bool,
 }
 
-impl<S: ScheduleStore, C: Clock, L: DepartureLauncher> Planner<S, C, L> {
+impl<S: ScheduleStore, L: DepartureLauncher> Planner<S, L> {
     /// Create the scheduler once the space can start work. Deadlines before
     /// this instant count as missed.
-    pub fn new(store: S, clock: C, launcher: L) -> Self {
+    pub fn new(store: S, clock: impl Clock + 'static, launcher: L) -> Self {
         Self {
             available_since_ms: clock.now_ms(),
             store,
-            clock,
+            clock: ObservedClock::new(clock),
             launcher,
             recovered: false,
         }
@@ -108,7 +113,7 @@ impl<S: ScheduleStore, C: Clock, L: DepartureLauncher> Planner<S, C, L> {
             }
         };
         for occurrence in reserved {
-            let launched = self.launcher.launch(&occurrence).await;
+            let launched = self.launcher.launch(&occurrence, &self.clock).await;
             match self.settle(&occurrence, launched).await {
                 Ok(outcome) => report.settled.push((occurrence, outcome)),
                 Err(error) => {
@@ -123,6 +128,7 @@ impl<S: ScheduleStore, C: Clock, L: DepartureLauncher> Planner<S, C, L> {
     /// Reservations left by a previous process are never launched again.
     async fn recover(&self) -> Result<Vec<(Occurrence, Outcome)>> {
         let mut tx = self.store.begin().await?;
+        self.clock.observe(&mut tx).await?;
         let mut settled = Vec::new();
         for occurrence in tx.unsettled().await? {
             let outcome = match tx.linked_run(&occurrence).await? {
@@ -143,8 +149,7 @@ impl<S: ScheduleStore, C: Clock, L: DepartureLauncher> Planner<S, C, L> {
         let mut reserved = Vec::new();
         let mut tx = self.store.begin().await?;
         // Read the clock after waiting for the lock.
-        let now = self.clock.now_ms();
-        let last_observed = tx.observe_clock(now).await?;
+        let (now, last_observed) = self.clock.observe(&mut tx).await?;
         report.clock_untrusted = now < last_observed;
         for id in tx.schedule_ids().await? {
             let schedule = match tx.schedule(&id).await {
@@ -209,8 +214,10 @@ impl<S: ScheduleStore, C: Clock, L: DepartureLauncher> Planner<S, C, L> {
     }
 
     /// The link written with the run decides, not the answer of the launcher.
+    /// Also record the instant observed by a launch that was rolled back.
     async fn settle(&self, occurrence: &Occurrence, launched: Result<()>) -> Result<Outcome> {
         let mut tx = self.store.begin().await?;
+        self.clock.observe(&mut tx).await?;
         let outcome = match (tx.linked_run(occurrence).await?, launched) {
             (Some(system_id), _) => Outcome::Started { system_id },
             (None, Err(error)) => Outcome::Failed { code: error.code },
@@ -256,17 +263,21 @@ async fn check_mandate(
 ///
 /// Preparing a launch takes time. This refuses a departure whose mandate was
 /// revoked or expired meanwhile, or whose deployment was suspended or updated.
-/// The caller must drop the transaction on error.
+/// It also refuses a departure that already has a run. The caller must roll
+/// back on error. `clock` keeps the observed instant, which the planner then
+/// records when it settles the departure.
 pub async fn authorize_departure(
     tx: &mut impl ScheduleTransaction,
-    clock: &impl Clock,
+    clock: &ObservedClock,
     occurrence: &Occurrence,
 ) -> Result<()> {
     let refused = |code: &str| failure(code, "schedule", "The scheduled departure is not allowed");
-    let now = clock.now_ms();
-    let last_observed = tx.observe_clock(now).await?;
+    let (now, last_observed) = clock.observe(tx).await?;
     if !tx.unsettled().await?.contains(occurrence) {
         return Err(refused("SCHEDULE_CANCELLED"));
+    }
+    if tx.linked_run(occurrence).await?.is_some() {
+        return Err(refused("SCHEDULE_ALREADY_STARTED"));
     }
     let Some(schedule) = tx.schedule(&occurrence.schedule_id).await? else {
         return Err(refused("SCHEDULE_CANCELLED"));

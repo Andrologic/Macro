@@ -142,15 +142,24 @@ impl From<Timing> for StoredTiming {
 }
 
 impl TimingInput {
-    /// Fix the wall time in the user's zone, refusing a first departure that is not after `now_ms`.
+    /// Fix the wall time in the user's zone. In a repeated hour, the first
+    /// departure moves to the first occurrence. Refuse it unless it is then
+    /// after `now_ms`.
     pub fn validate(self, now_ms: i64) -> Result<Timing, TimingError> {
         let time_zone: Tz = self.time_zone.parse().map_err(|_| TimingError::TimeZone)?;
-        let first = DateTime::from_timestamp_millis(self.first_at_ms)
-            .filter(|_| self.first_at_ms > now_ms)
+        let calendar = DateTime::from_timestamp_millis(self.first_at_ms)
+            .ok_or(TimingError::Date)?
+            .with_timezone(&time_zone)
+            .naive_local();
+        let first_at_ms = time_zone
+            .from_local_datetime(&calendar)
+            .earliest()
+            .map(|first| first.timestamp_millis())
+            .filter(|first| *first > now_ms)
             .ok_or(TimingError::Date)?;
         StoredTiming {
-            first_at_ms: self.first_at_ms,
-            calendar: first.with_timezone(&time_zone).naive_local(),
+            first_at_ms,
+            calendar,
             time_zone,
             repeat: self.repeat,
         }
@@ -329,6 +338,25 @@ mod tests {
             paris.latest_through(at("2027-10-31T01:30:00Z")),
             Some(at("2027-10-31T00:30:00Z"))
         );
+    }
+
+    #[test]
+    fn a_first_departure_in_a_repeated_hour_uses_the_first_occurrence() {
+        let earliest = at("2027-10-31T00:30:00Z");
+        for repeat in [Repeat::Once, Repeat::Daily, Repeat::Hourly { hours: 24 }] {
+            for first_at_ms in [earliest, earliest + HOUR_MS] {
+                let input = TimingInput {
+                    first_at_ms,
+                    time_zone: "Europe/Paris".into(),
+                    repeat: repeat.clone(),
+                };
+                let timing = input.clone().validate(earliest - 1).unwrap();
+                assert_eq!(timing.next_after(None), Some(earliest));
+                assert_eq!(timing.latest_through(earliest), Some(earliest));
+                // Between the two, the agreed departure has already passed.
+                assert_eq!(input.validate(earliest), Err(TimingError::Date));
+            }
+        }
     }
 
     #[test]
