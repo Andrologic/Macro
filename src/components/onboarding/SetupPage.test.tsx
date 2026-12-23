@@ -192,13 +192,12 @@ describe('SetupPage', () => {
     expect(title()).toBe(titleOf(texts.steps.ai));
   });
 
-  it('has the agents greet in the chosen language', async () => {
+  it('shows the workflow titles in the chosen language', async () => {
     await render();
-    expect(scene().dataset.greeting).toBe('Bonjour');
-    for (const [label, greeting] of [['Deutsch', 'Hallo'], ['日本語', 'こんにちは'], ['English', 'Hello']]) {
+    expect(scene().textContent).toContain('Nouvelle demande');
+    for (const [label, title] of [['Deutsch', 'Neue Anfrage'], ['日本語', '新しい依頼'], ['English', 'New request']]) {
       await click(label);
-      expect(scene().dataset.greeting).toBe(greeting);
-      expect(scene().textContent).toContain(greeting);
+      expect(scene().textContent).toContain(title);
     }
     expect(scene().closest('[aria-hidden="true"]')).toBe(scene());
   });

@@ -338,6 +338,36 @@
       "keyLabel": "API-Schlüssel für {{name}}",
       "keyUnverified": "Der Schlüssel ist gespeichert, aber {{name}} konnte ihn nicht bestätigen. Prüfen Sie ihn in den Einstellungen.",
       "more": "Weitere Anbieter und lokale KI"
+    },
+    "scene": {
+      "request": {
+        "title": "Neue Anfrage",
+        "sub": "Eine Kundennachricht"
+      },
+      "research": {
+        "title": "Recherche",
+        "sub": "Sammelt Fakten"
+      },
+      "write": {
+        "title": "Texten",
+        "sub": "Schreibt den Text"
+      },
+      "illustrate": {
+        "title": "Bebildern",
+        "sub": "Erstellt Bilder"
+      },
+      "review": {
+        "title": "Prüfung",
+        "sub": "Kontrolliert alles"
+      },
+      "approve": {
+        "title": "Ihre Freigabe",
+        "sub": "Sie haben das letzte Wort"
+      },
+      "result": {
+        "title": "Geliefert",
+        "sub": "An den Kunden gesendet"
+      }
     }
   },
   "footer": {

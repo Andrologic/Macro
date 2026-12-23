@@ -338,6 +338,36 @@
       "keyLabel": "Clé API {{name}}",
       "keyUnverified": "La clé est enregistrée, mais {{name}} n’a pas pu la confirmer. Vérifiez-la dans les paramètres.",
       "more": "Autres fournisseurs et IA locales"
+    },
+    "scene": {
+      "request": {
+        "title": "Nouvelle demande",
+        "sub": "Un message client"
+      },
+      "research": {
+        "title": "Recherche",
+        "sub": "Rassemble les faits"
+      },
+      "write": {
+        "title": "Rédaction",
+        "sub": "Écrit le texte"
+      },
+      "illustrate": {
+        "title": "Illustration",
+        "sub": "Crée les visuels"
+      },
+      "review": {
+        "title": "Relecture",
+        "sub": "Vérifie le travail"
+      },
+      "approve": {
+        "title": "Votre accord",
+        "sub": "Vous avez le dernier mot"
+      },
+      "result": {
+        "title": "Livré",
+        "sub": "Envoyé au client"
+      }
     }
   },
   "footer": {

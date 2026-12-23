@@ -338,6 +338,36 @@
       "keyLabel": "{{name}} API 키",
       "keyUnverified": "키가 저장되었지만 {{name}}에서 확인하지 못했습니다. 설정에서 확인하세요.",
       "more": "다른 제공업체 및 로컬 AI"
+    },
+    "scene": {
+      "request": {
+        "title": "새 요청",
+        "sub": "고객 메시지"
+      },
+      "research": {
+        "title": "조사",
+        "sub": "정보를 모읍니다"
+      },
+      "write": {
+        "title": "작성",
+        "sub": "글을 씁니다"
+      },
+      "illustrate": {
+        "title": "일러스트",
+        "sub": "이미지를 만듭니다"
+      },
+      "review": {
+        "title": "검토",
+        "sub": "결과물을 확인합니다"
+      },
+      "approve": {
+        "title": "내 승인",
+        "sub": "최종 결정은 내가"
+      },
+      "result": {
+        "title": "전달 완료",
+        "sub": "고객에게 발송"
+      }
     }
   },
   "footer": {

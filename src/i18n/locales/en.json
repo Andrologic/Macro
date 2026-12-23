@@ -338,6 +338,36 @@
       "keyLabel": "{{name}} API key",
       "keyUnverified": "The key is saved, but {{name}} could not confirm it. Check it in the settings.",
       "more": "Other providers and local AI"
+    },
+    "scene": {
+      "request": {
+        "title": "New request",
+        "sub": "A customer message"
+      },
+      "research": {
+        "title": "Research",
+        "sub": "Gathers the facts"
+      },
+      "write": {
+        "title": "Write",
+        "sub": "Drafts the text"
+      },
+      "illustrate": {
+        "title": "Illustrate",
+        "sub": "Creates visuals"
+      },
+      "review": {
+        "title": "Review",
+        "sub": "Checks the work"
+      },
+      "approve": {
+        "title": "Your approval",
+        "sub": "You have the last word"
+      },
+      "result": {
+        "title": "Delivered",
+        "sub": "Sent to the customer"
+      }
     }
   },
   "footer": {

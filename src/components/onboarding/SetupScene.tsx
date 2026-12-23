@@ -1,104 +1,78 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Check, ClipboardCheck, MessageSquarePlus, PenLine, Palette, Search, Send, UserCheck, type LucideIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { SupportedLanguage } from '../../i18n/languages';
-
-export const GREETINGS: Record<SupportedLanguage, string> = {
-  en: 'Hello', fr: 'Bonjour', de: 'Hallo', es: 'Hola', ja: 'こんにちは', ko: '안녕하세요',
-};
 
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const c = (variable: string, alpha = 1) => `rgb(var(--${variable}) / ${alpha})`;
-const vars = (values: Record<string, string | number>) => values as React.CSSProperties;
+// The board is drawn on a 360 x 600 grid; every size scales with the panel.
+const W = 360;
+const H = 600;
 
-// Every agent is Macro's triangle (public/logo.svg, upright) in a 24-unit box.
-const BODY = 'M12 3L4 20C9 18 15 18 20 20Z';
+type Kind = 'step' | 'human' | 'result';
+interface CardDef { id: string; icon: LucideIcon; kind: Kind; x: number; y: number; w: number; row: number }
 
-type Personality = 'lead' | 'planner' | 'builder' | 'helper';
-
-const SOFT_FOREGROUND = `color-mix(in srgb, rgb(var(--foreground)) 86%, rgb(var(--background)))`;
-
-const LOOKS: Record<Personality, { fill: string; stroke: string; width: number; ink: string }> = {
-  lead: { fill: c('primary'), stroke: c('primary'), width: 3, ink: c('primary-foreground') },
-  planner: { fill: c('background'), stroke: c('primary'), width: 2.2, ink: c('foreground') },
-  builder: { fill: SOFT_FOREGROUND, stroke: SOFT_FOREGROUND, width: 3, ink: c('background') },
-  helper: { fill: c('muted'), stroke: c('muted-foreground', 0.7), width: 2.2, ink: c('foreground') },
-};
-
-const Face: React.FC<{ kind: Personality; ink: string; delay: number }> = ({ kind, ink, delay }) => {
-  const eye = kind === 'helper' ? [0.85, 1.25, 1.1, 1.1] : [0.95, 1.3, 0.95, 1.3];
-  const line = { fill: 'none', stroke: ink, strokeWidth: 0.7, strokeLinecap: 'round' as const };
-  return (
-    <g className="sc-face" style={vars({ '--follow': kind === 'lead' ? 0.5 : 0.35 })}>
-      <g className="sc-eyes-open">
-        <g className="sc-blink" style={{ animationDelay: `${delay}s` }}>
-          <ellipse cx="9.7" cy="13.3" rx={eye[0]} ry={eye[1]} fill={ink} />
-          <ellipse cx="14.3" cy="13.3" rx={eye[2]} ry={eye[3]} fill={ink} />
-        </g>
-        {kind === 'builder' && <path d="M8.5 11.6h2.4M13.1 11.6h2.4" stroke={LOOKS.builder.fill} strokeWidth="1.4" />}
-        {kind === 'lead' && <path d="M10.6 16.2Q12 17.5 13.4 16.2" {...line} />}
-        {kind === 'planner' && <path d="M13.3 11.1L15 10.5" {...line} />}
-        {kind === 'builder' && <path d="M10.9 16.2Q12 16.9 13.1 16.2" {...line} />}
-        {kind === 'helper' && <circle cx="12" cy="16.4" r="0.6" {...line} strokeWidth={0.5} />}
-      </g>
-      <g className="sc-eyes-shut" {...line}>
-        <path d="M8.6 13.2Q9.7 14.4 10.8 13.2M13.2 13.2Q14.3 14.4 15.4 13.2" />
-      </g>
-    </g>
-  );
-};
-
-interface AgentProps {
-  kind: Personality; x: number; y: number; scale: number; index: number; bump: number; fly: [number, number];
-}
-
-const Agent: React.FC<AgentProps> = ({ kind, x, y, scale, index, bump, fly }) => {
-  const look = LOOKS[kind];
-  return (
-    <g transform={`translate(${x} ${y})`}>
-      <g className="sc-leave" style={vars({ '--dx': `${fly[0]}px`, '--dy': `${fly[1]}px`, '--d': `${index * 45}ms` })}>
-        <g className="sc-float" style={{ animationDelay: `${-index * 1.7}s` }}>
-          <g key={bump} className={bump ? 'sc-hop' : undefined} style={{ animationDelay: `${index * 70}ms` }}>
-            {/* Keeps the canvas from showing through a dimmed agent. */}
-            <path d={BODY} transform={`scale(${scale}) translate(-12 -12)`} fill={c('background')} stroke={c('background')} strokeWidth={look.width} strokeLinejoin="round" />
-            <g className="sc-agent" transform={`scale(${scale}) translate(-12 -12)`}>
-              <path d={BODY} fill={look.fill} stroke={look.stroke} strokeWidth={look.width} strokeLinejoin="round" />
-              {kind === 'planner' && (
-                <>
-                  <path d="M12 3V0.4" stroke={look.stroke} strokeWidth="1.2" strokeLinecap="round" />
-                  <circle cx="12" cy="-0.6" r="1.3" fill={c('primary')} />
-                </>
-              )}
-              <Face kind={kind} ink={look.ink} delay={index * 1.3} />
-            </g>
-          </g>
-        </g>
-      </g>
-    </g>
-  );
-};
-
-const EDGES = [
-  'M240 76C240 98 96 90 96 112', 'M240 76C240 98 388 100 388 120',
-  'M96 252C96 282 240 270 240 298', 'M388 254C388 282 240 270 240 298',
-  'M240 462C240 482 110 474 110 496', 'M240 462C240 480 392 466 392 486',
+const CARDS: CardDef[] = [
+  { id: 'request', icon: MessageSquarePlus, kind: 'step', x: 60, y: 28, w: 240, row: 0 },
+  { id: 'research', icon: Search, kind: 'step', x: 60, y: 126, w: 240, row: 1 },
+  { id: 'write', icon: PenLine, kind: 'step', x: 5, y: 224, w: 170, row: 2 },
+  { id: 'illustrate', icon: Palette, kind: 'step', x: 185, y: 224, w: 170, row: 2 },
+  { id: 'review', icon: ClipboardCheck, kind: 'step', x: 60, y: 322, w: 240, row: 3 },
+  { id: 'approve', icon: UserCheck, kind: 'human', x: 60, y: 420, w: 240, row: 4 },
+  { id: 'result', icon: Send, kind: 'result', x: 60, y: 518, w: 240, row: 5 },
 ];
-// Where each edge starts and ends, drawn as the little ports of a blueprint.
-const PORTS: [number, number][] = [[240, 76], [96, 112], [388, 120], [96, 252], [388, 254], [240, 298], [240, 462], [110, 496], [392, 486]];
+const CARD_H = 66;
 
-const Card: React.FC<{ x: number; y: number; w: number; h: number; done?: boolean }> = ({ x, y, w, h, done }) => (
-  <g className="sc-node" transform={`translate(${x} ${y})`}>
-    <rect width={w} height={h} rx="11" fill={c('background')} stroke={c('border')} strokeWidth="1.5" />
-    {done ? (
-      <path className="sc-check" d="M13 23l5 5 9-10" fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-    ) : (
-      <circle cx="21" cy="23" r="6.5" fill={c('primary')} />
-    )}
-    <rect x="38" y={h / 2 - 7} width={w - 56} height="5" rx="2.5" fill={c('muted-foreground', 0.5)} />
-    <rect x="38" y={h / 2 + 3} width={(w - 56) * 0.6} height="5" rx="2.5" fill={c('muted-foreground', 0.28)} />
-  </g>
-);
+interface EdgeDef { id: string; d: string; tip: [number, number]; from: [number, number]; to: string; row: number }
+const EDGES: EdgeDef[] = [
+  { id: 'e1', d: 'M180 10V28', tip: [180, 28], from: [180, 10], to: 'request', row: 0 },
+  { id: 'e2', d: 'M180 94V126', tip: [180, 126], from: [180, 94], to: 'research', row: 0 },
+  { id: 'e3', d: 'M180 192V204Q180 212 172 212H98Q90 212 90 220V224', tip: [90, 224], from: [180, 192], to: 'write', row: 1 },
+  { id: 'e4', d: 'M180 192V204Q180 212 188 212H262Q270 212 270 220V224', tip: [270, 224], from: [180, 192], to: 'illustrate', row: 1 },
+  { id: 'e5', d: 'M90 290V302Q90 310 98 310H172Q180 310 180 318V322', tip: [180, 322], from: [90, 290], to: 'review', row: 2 },
+  { id: 'e6', d: 'M270 290V302Q270 310 262 310H188Q180 310 180 318V322', tip: [180, 322], from: [270, 290], to: 'review', row: 2 },
+  { id: 'e7', d: 'M180 388V420', tip: [180, 420], from: [180, 388], to: 'approve', row: 3 },
+  { id: 'e8', d: 'M180 486V518', tip: [180, 518], from: [180, 486], to: 'result', row: 4 },
+];
+
+// Run order: edge pulses first, then the cards they feed work, then finish.
+const GROUPS = [
+  { run: ['request'], pulse: ['e1'], work: 900 },
+  { run: ['research'], pulse: ['e2'], work: 1200 },
+  { run: ['write', 'illustrate'], pulse: ['e3', 'e4'], work: 1300, then: ['write'], extra: 600 },
+  { run: ['review'], pulse: ['e5', 'e6'], work: 1100 },
+  { run: ['approve'], pulse: ['e7'], work: 1400 },
+  { run: ['result'], pulse: ['e8'], work: 0 },
+];
+type CardState = 'pending' | 'active' | 'done';
+type Frame = { states: Record<string, CardState>; pulse: string[]; ms: number };
+
+const buildFrames = (): Frame[] => {
+  const states = Object.fromEntries(CARDS.map((card) => [card.id, 'pending'])) as Record<string, CardState>;
+  const frames: Frame[] = [{ states: { ...states }, pulse: [], ms: 700 }];
+  const push = (pulse: string[], ms: number) => frames.push({ states: { ...states }, pulse, ms });
+  for (const group of GROUPS) {
+    push(group.pulse, 700);
+    if (group.work === 0) { group.run.forEach((id) => { states[id] = 'done'; }); push([], 2800); continue; }
+    group.run.forEach((id) => { states[id] = 'active'; });
+    push([], group.work);
+    if (group.then) {
+      group.then.forEach((id) => { states[id] = 'done'; });
+      push([], group.extra ?? 0);
+    }
+    group.run.forEach((id) => { states[id] = 'done'; });
+  }
+  return frames;
+};
+const FRAMES = buildFrames();
+// Still picture for reduced motion: early steps done, one still working.
+const STILL: Record<string, CardState> = { request: 'done', research: 'done', write: 'done', illustrate: 'done', review: 'active', approve: 'pending', result: 'pending' };
+const ALL_DONE = Object.fromEntries(CARDS.map((card) => [card.id, 'done'])) as Record<string, CardState>;
+
+const cssVars = (values: Record<string, string | number>) => values as React.CSSProperties;
+const pct = (value: number, total: number) => `${(value / total) * 100}%`;
 
 interface SetupSceneProps {
   awake: boolean;
@@ -108,78 +82,93 @@ interface SetupSceneProps {
   leaving?: boolean;
 }
 
-/** Decorative blueprint of a small agent team: it greets, reacts to the theme, sleeps until an AI is connected. */
+/** Decorative workflow: a draft until an AI is connected, then a run that plays on a loop. */
 export const SetupScene: React.FC<SetupSceneProps> = ({ awake, working = false, language, themeId, leaving = false }) => {
-  const root = useRef<SVGSVGElement>(null);
-  const [bump, setBump] = useState(0);
+  const { t } = useTranslation();
   const [reduced] = useState(prefersReducedMotion);
+  const [frame, setFrame] = useState(0);
+  const [wave, setWave] = useState(0);
   const last = useRef({ themeId, awake });
 
   useEffect(() => {
     const before = last.current;
     last.current = { themeId, awake };
-    if (before.themeId !== themeId || (awake && !before.awake)) setBump((value) => value + 1);
+    if (before.themeId !== themeId || (awake && !before.awake)) setWave((value) => value + 1);
   }, [themeId, awake]);
 
+  const running = working && !reduced && !leaving;
   useEffect(() => {
-    if (reduced) return undefined;
-    let frame = 0;
-    const move = (event: PointerEvent) => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const box = root.current?.getBoundingClientRect();
-        if (!box?.width) return;
-        const clamp = (value: number) => Math.max(-1, Math.min(1, value));
-        root.current?.style.setProperty('--px', String(clamp((event.clientX - box.left - box.width / 2) / (box.width / 2))));
-        root.current?.style.setProperty('--py', String(clamp((event.clientY - box.top - box.height / 2) / (box.height / 2))));
-      });
+    if (!running) { setFrame(0); return undefined; }
+    let index = 0;
+    let timer = 0;
+    const next = () => {
+      timer = window.setTimeout(() => { index = (index + 1) % FRAMES.length; setFrame(index); next(); }, FRAMES[index].ms);
     };
-    window.addEventListener('pointermove', move);
-    return () => { window.removeEventListener('pointermove', move); cancelAnimationFrame(frame); };
-  }, [reduced]);
+    setFrame(0);
+    next();
+    return () => window.clearTimeout(timer);
+  }, [running]);
 
-  const greeting = GREETINGS[language];
+  const live = leaving || working;
+  const states: Record<string, CardState> | null = leaving ? ALL_DONE : !working ? null : reduced ? STILL : FRAMES[frame].states;
+  const pulse = running ? FRAMES[frame].pulse : [];
+  const lit = (edge: EdgeDef) => (states ? states[edge.to] !== 'pending' : awake);
+  const mode = live ? 'run' : awake ? 'ready' : 'draft';
+
   return (
-    <div aria-hidden="true" className="sc-root flex h-full w-full items-center" data-awake={awake} data-working={working} data-leaving={leaving} data-greeting={greeting}>
-      <svg ref={root} viewBox="0 0 480 580" className="mx-auto h-full max-h-[620px] w-full" role="presentation">
-        <g className="sc-edges">
-          {EDGES.map((path, index) => (
-            <g key={path}>
-              <path d={path} fill="none" stroke={c('border')} strokeWidth="2" strokeDasharray="3 7" strokeLinecap="round" />
-              <path className="sc-lit" d={path} fill="none" stroke={c('primary', 0.6)} strokeWidth="2" strokeLinecap="round" />
-              {working && !reduced && (
-                <circle r="3.6" fill={c('primary')}>
-                  <animateMotion dur="2.6s" begin={`${(index % 2) * 0.5 + Math.floor(index / 2) * 0.9}s`} repeatCount="indefinite" path={path} />
-                  <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" dur="2.6s" begin={`${(index % 2) * 0.5 + Math.floor(index / 2) * 0.9}s`} repeatCount="indefinite" />
-                </circle>
+    <div aria-hidden="true" className="sc-root" data-awake={awake} data-working={working} data-leaving={leaving} data-mode={mode}>
+      <div className="sc-board" style={cssVars({ '--ratio': W / H })}>
+        <svg className="sc-layer" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="presentation">
+          <circle className="sc-entry-ring" cx="180" cy="10" r="9" data-pulse={running && frame > 0 && frame < 3 ? 'on' : 'off'} />
+          {EDGES.map((edge) => (
+            <g key={edge.id}>
+              <path className="sc-edge" d={edge.d} data-lit={lit(edge)} />
+              {pulse.includes(edge.id) && <path key={frame} className="sc-pulse" d={edge.d} pathLength={100} />}
+              {wave > 0 && !reduced && (
+                <path key={`w${wave}`} className="sc-wave-edge" d={edge.d} pathLength={100} style={{ animationDelay: `${edge.row * 150 + 80}ms` }} />
               )}
             </g>
           ))}
-          {PORTS.map(([x, y]) => (
-            <circle key={`${x}-${y}`} className="sc-port" cx={x} cy={y} r="3.5" fill={c('background')} strokeWidth="1.5" />
+        </svg>
+
+        {CARDS.map((card, index) => {
+          const state = states?.[card.id] ?? 'idle';
+          const Icon = card.icon;
+          return (
+            <div
+              key={card.id}
+              className="sc-card"
+              data-id={card.id}
+              data-kind={card.kind}
+              data-state={state}
+              style={{ left: pct(card.x, W), top: pct(card.y, H), width: pct(card.w, W), height: pct(CARD_H, H), '--i': index } as React.CSSProperties}
+            >
+              <span className="sc-clip">
+                {wave > 0 && !reduced && <span key={`w${wave}`} className="sc-wave" style={{ animationDelay: `${card.row * 150}ms` }} />}
+                <span className="sc-bar" />
+              </span>
+              <span className="sc-tile">
+                <Icon strokeWidth={2} />
+                <span className="sc-status"><Check strokeWidth={4} /></span>
+              </span>
+              <span key={language} className="sc-text" style={cssVars({ '--d': `${index * 60}ms` })}>
+                <span className="sc-title">{t(`onboarding.scene.${card.id}.title`)}</span>
+                <span className="sc-sub">{t(`onboarding.scene.${card.id}.sub`)}</span>
+              </span>
+            </div>
+          );
+        })}
+
+        <svg className="sc-layer sc-ports" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="presentation">
+          {EDGES.map((edge) => (
+            <g key={edge.id} data-lit={lit(edge)}>
+              <path className="sc-tip" d={`M${edge.tip[0] - 4} ${edge.tip[1] - 6}L${edge.tip[0]} ${edge.tip[1]}L${edge.tip[0] + 4} ${edge.tip[1] - 6}Z`} />
+              {edge.id !== 'e1' && <circle className="sc-port" cx={edge.from[0]} cy={edge.from[1]} r="3" />}
+            </g>
           ))}
-        </g>
-
-        <Card x={190} y={30} w={100} h={46} />
-        <Card x={60} y={496} w={100} h={46} done />
-        <Agent kind="planner" x={96} y={190} scale={5.5} index={1} bump={bump} fly={[-30, -420]} />
-        <Agent kind="builder" x={388} y={190} scale={6} index={2} bump={bump} fly={[40, -430]} />
-        <Agent kind="lead" x={240} y={380} scale={8.5} index={0} bump={bump} fly={[0, -560]} />
-        <Agent kind="helper" x={392} y={530} scale={3.6} index={3} bump={bump} fly={[60, -600]} />
-
-        {awake ? (
-          <g key={`${language}`} className="sc-bubble">
-            <path d="M322 354H424a14 14 0 0 1 14 14V384a14 14 0 0 1-14 14H322a14 14 0 0 1-14-14L291 378L308 368a14 14 0 0 1 14-14Z" fill={c('card')} stroke={c('border')} strokeWidth="1.5" strokeLinejoin="round" />
-            <text x="373" y="382" textAnchor="middle" fontSize="17" fontWeight="600" fill={c('foreground')}>{greeting}</text>
-          </g>
-        ) : (
-          <g fill={c('muted-foreground')} fontWeight="700">
-            {[['z', 14, 0], ['z', 19, 1], ['Z', 25, 2]].map(([glyph, size, step]) => (
-              <text key={step} className="sc-zzz" x={312 + Number(step) * 15} y={350 - Number(step) * 17} fontSize={size} style={{ animationDelay: `${Number(step) * 0.6}s` }}>{glyph}</text>
-            ))}
-          </g>
-        )}
-      </svg>
+          <circle className="sc-entry" cx="180" cy="10" r="4.5" />
+        </svg>
+      </div>
     </div>
   );
 };
