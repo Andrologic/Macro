@@ -9,6 +9,7 @@
 //! the same versions, the same evidence before `initialize` and the same limits.
 //! A stream that stops before its answer is an error and is never resumed.
 use super::{find, ConnectionClass, ConnectionRef};
+use crate::host::Kind;
 use crate::{
     connect::canonical::sha256_hex, deployment::ConnectionUse, error::SpaceError,
     store::SpaceStore, vault::SecretValue,
@@ -53,7 +54,8 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const UNSUPPORTED_VERSION: i64 = -32022;
 
 /// Header that carries the secret.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum SecretDelivery {
     /// `Authorization: Bearer <secret>`.
     Bearer,
@@ -102,7 +104,8 @@ impl SecretDelivery {
 }
 
 /// How to find the version of the protocol.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Protocol {
     /// Try `server/discover`, then `initialize` if the server clearly does not
     /// know it.
@@ -115,7 +118,8 @@ pub enum Protocol {
 }
 
 /// Remote server that the user connected to this space, without its secret.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct McpServer {
     pub connection_id: String,
     /// Approved origin of the system that uses the server.
@@ -131,6 +135,63 @@ pub struct McpServer {
 }
 
 impl McpServer {
+    /// Remember a host-approved declaration after connecting the owner's vault.
+    /// The connection id already fixes its destination. Changing the negotiation
+    /// protocol does not require the user to enter the secret again.
+    pub async fn save(&self, store: &SpaceStore, kind: Kind) -> Result<(), McpError> {
+        self.check_saved(store, kind).await?;
+        let raw = serde_json::to_string(self).map_err(|_| McpError::InvalidDeclaration)?;
+        sqlx::query(
+            "INSERT INTO app_settings(key, value_json, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+             ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = CURRENT_TIMESTAMP",
+        )
+        .bind(Self::setting(&self.connection_id))
+        .bind(raw)
+        .execute(store.pool())
+        .await?;
+        Ok(())
+    }
+
+    /// Restore metadata only. The caller must still approve the plan before
+    /// listing tools and the reader checks the vault again at the time of use.
+    pub async fn load(store: &SpaceStore, kind: Kind, id: &str) -> Result<Self, McpError> {
+        if kind != Kind::Owner {
+            return Err(McpError::Forbidden);
+        }
+        let raw: String = sqlx::query_scalar("SELECT value_json FROM app_settings WHERE key = ?")
+            .bind(Self::setting(id))
+            .fetch_optional(store.pool())
+            .await?
+            .ok_or(SpaceError::ReauthRequired)?;
+        let declared: Self =
+            serde_json::from_str(&raw).map_err(|_| McpError::InvalidDeclaration)?;
+        if declared.connection_id != id {
+            return Err(McpError::PlanChanged);
+        }
+        declared.check_saved(store, kind).await?;
+        Ok(declared)
+    }
+
+    fn setting(id: &str) -> String {
+        format!("macro-server:personal-mcp:v1:{id}")
+    }
+
+    async fn check_saved(&self, store: &SpaceStore, kind: Kind) -> Result<(), McpError> {
+        if kind != Kind::Owner {
+            return Err(McpError::Forbidden);
+        }
+        if self.url().is_none()
+            || self.delivery.header().is_none()
+            || [&self.server, &self.origin, &self.secret_name]
+                .iter()
+                .any(|name| name.trim().is_empty())
+        {
+            return Err(McpError::InvalidDeclaration);
+        }
+        read_secret(store, self).await?;
+        Ok(())
+    }
+
     /// Binding of the connection. Create the connection with this value: the
     /// secret is then never sent for another origin, server or name, to another
     /// destination or in another header.
@@ -183,6 +244,8 @@ pub struct McpTool {
 /// or a text from the server.
 #[derive(Debug)]
 pub enum McpError {
+    /// Personal declarations are only available to the owner.
+    Forbidden,
     /// The declaration is malformed or its destination is not a public service.
     InvalidDeclaration,
     /// The declared server is no longer the approved one.
@@ -207,6 +270,7 @@ impl McpError {
     /// Stable code. Those in capitals come from the space contract.
     pub fn code(&self) -> &'static str {
         match self {
+            Self::Forbidden => "forbidden",
             Self::InvalidDeclaration => "validation_failed",
             Self::PlanChanged => "plan_changed",
             Self::DestinationForbidden => "mcp_destination_forbidden",
@@ -223,6 +287,7 @@ impl McpError {
 impl fmt::Display for McpError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Forbidden => "personal MCP settings require the owner",
             Self::InvalidDeclaration => "the declared MCP server is invalid",
             Self::PlanChanged => "the approved MCP server is no longer the declared one",
             Self::DestinationForbidden => "the MCP server leads outside its approved destination",
@@ -961,8 +1026,18 @@ mod tests {
     impl Space {
         async fn new() -> Self {
             let spaces = Spaces::new();
-            let root = spaces.create(A);
+            spaces.create(A);
             create_key(spaces.path());
+            Self::open(spaces).await
+        }
+
+        async fn restart(self) -> Self {
+            self.store.close().await;
+            Self::open(self._spaces).await
+        }
+
+        async fn open(spaces: Spaces) -> Self {
+            let root = spaces.path().join(A);
             let id = ServerSpaceId::parse(A).unwrap();
             let context = SpaceContext::open(id, root, effective_uid()).unwrap();
             let key = SpaceKey::from_credentials(spaces.path()).unwrap();
@@ -1019,6 +1094,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn restored_declarations_must_match_the_connection() {
+        let server = Server::start(discovery);
+        let space = Space::new().await;
+        let mut declared = server.declared(Protocol::Modern);
+        space.write(&declared, 0, SECRET).await;
+        declared.save(&space.store, Kind::Owner).await.unwrap();
+        let id = &declared.connection_id;
+        let raw: String = sqlx::query_scalar("SELECT value_json FROM app_settings WHERE key = ?")
+            .bind(McpServer::setting(id))
+            .fetch_one(space.store.pool())
+            .await
+            .unwrap();
+        assert!(!raw.contains(SECRET));
+
+        declared.destination.push_str("/changed");
+        assert!(declared.save(&space.store, Kind::Owner).await.is_err());
+        sqlx::query("UPDATE app_settings SET value_json = ? WHERE key = ?")
+            .bind(serde_json::to_string(&declared).unwrap())
+            .bind(McpServer::setting(id))
+            .execute(space.store.pool())
+            .await
+            .unwrap();
+        let space = space.restart().await;
+        assert!(McpServer::load(&space.store, Kind::Owner, id)
+            .await
+            .is_err());
+        assert!(server.called().is_empty());
+    }
+
+    #[tokio::test]
     async fn a_modern_server_gives_every_page_to_the_connected_user() {
         let server = Server::start(|request| match request.called() {
             "server/discover" => discovery(request),
@@ -1035,6 +1140,18 @@ mod tests {
         let declared = server.declared(Protocol::Auto);
         let space = Space::new().await;
         space.write(&declared, 0, SECRET).await;
+        assert!(declared.save(&space.store, Kind::Guest).await.is_err());
+        declared.save(&space.store, Kind::Owner).await.unwrap();
+        let id = declared.connection_id.clone();
+        drop(declared);
+        let space = space.restart().await;
+        assert!(McpServer::load(&space.store, Kind::Guest, &id)
+            .await
+            .is_err());
+        let declared = McpServer::load(&space.store, Kind::Owner, &id)
+            .await
+            .unwrap();
+        assert_eq!(declared, server.declared(Protocol::Auto));
         let tools = server.read(&space.store, &declared).await.unwrap();
         assert_eq!(names(&tools), ["read", "write"]);
         assert_eq!(tools[0].description.as_deref(), Some("Demo"));
@@ -1066,6 +1183,10 @@ mod tests {
 
         // A renewed secret is used at the next reading, a revoked one never.
         space.write(&declared, 1, "renewed-secret").await;
+        let space = space.restart().await;
+        let declared = McpServer::load(&space.store, Kind::Owner, &id)
+            .await
+            .unwrap();
         server.read(&space.store, &declared).await.unwrap();
         let last = server.received().pop().unwrap();
         assert_eq!(last.header("authorization"), Some("Bearer renewed-secret"));
@@ -1077,6 +1198,14 @@ mod tests {
             .unwrap();
         let error = server.read(&space.store, &declared).await.unwrap_err();
         assert_eq!(error.code(), "CONNECTION_REAUTH_REQUIRED");
+        let space = space.restart().await;
+        assert_eq!(
+            McpServer::load(&space.store, Kind::Owner, &id)
+                .await
+                .unwrap_err()
+                .code(),
+            "CONNECTION_REAUTH_REQUIRED"
+        );
         assert_eq!(server.received().len(), count);
     }
 

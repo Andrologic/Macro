@@ -593,6 +593,21 @@ CREATE UNIQUE INDEX server_one_active_run ON server_runs(deployment_id) WHERE en
 - Si `server_space` est vide, les chemins du serveur restent inactifs. Desktop ne
   crée jamais cette ligne.
 
+## Déclarations MCP personnelles
+
+Dans un espace personnel, `McpServer::save` enregistre dans `app_settings`
+la déclaration approuvée par l’hôte pour une connexion. Elle contient notamment
+l’adresse HTTPS, le nom du secret, son mode de transmission et le protocole.
+La valeur du secret reste dans le coffre. À la réouverture, `McpServer::load`
+vérifie que la connexion est active et correspond toujours à la déclaration.
+Une clé renouvelée reste utilisable. Une révocation bloque la lecture avant
+tout échange réseau.
+
+La restauration ne lance aucun appel. L’hôte doit encore vérifier les permissions
+et le plan avant de demander le catalogue avec `list_tools`. L’essai HTTPS local
+couvre la lecture paginée après réouverture du stockage. Il ne valide ni le
+redémarrage du service installé ni l’exécution d’un outil.
+
 ## Coffre
 
 L’API native `keyring` de l’[association Desktop](../../src-tauri/src/commands/pilot_secrets/native.rs)
