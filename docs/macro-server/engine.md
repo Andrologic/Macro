@@ -133,10 +133,12 @@ l’archive vérifiée. Il compare le résultat au plan approuvé puis relit les
 déclarations et la génération des connexions dans la transaction du moteur.
 Une révocation pendant la préparation annule le départ avant tout appel au modèle.
 
-Le test de lancement utilise un coffre réel avec une clé fictive. Le fournisseur
-HTTP simulé fonctionne sans cette clé. Il reste à raccorder les déclarations de
-l’hôte, la configuration des connexions et la remise de la clé à l’adaptateur
-pour la seule destination approuvée.
+Le test de lancement utilise un coffre réel avec une clé fictive et un
+fournisseur HTTP simulé. Sur la branche d’intégration locale,
+[`PersonalModels`](providers.md) transmet à Argentic une source de clés
+limitée aux modèles approuvés. La [configuration des connexions](providers-setup.md)
+reste à exposer à l’utilisateur. La révision d’Argentic nécessaire à ce parcours
+n’est pas publiée.
 
 ## Démarrage personnel depuis une version publiée
 

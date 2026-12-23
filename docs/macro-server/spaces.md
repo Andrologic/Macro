@@ -5,10 +5,11 @@
 [plan de réalisation](../macro-server-implementation-plan.md). Le verrou, la base et le coffre d’un
 espace sont [réalisés par C3](#réalisation-c3). Le [module hôte](../../src-tauri/crates/macro-server/src/host/mod.rs) gère
 `host.db`, les invitations et les politiques. Il agit sur la machine par
-[`UbuntuSystem`](#opérations-sur-ubuntu), essayé avec des outils simulés.
+[`UbuntuSystem`](#opérations-sur-ubuntu), testé avec des outils simulés et en [VM Ubuntu](installation.md#recette-de-la-mise-à-jour-en-activité).
 La commande `space` contrôle la politique avant d’ouvrir le stockage. La commande
-[`host`](installation.md#service-de-lhôte) sert le socket local. Le contrôle de
-l’admission au départ reste à raccorder. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
+[`host`](installation.md#service-de-lhôte) sert le socket local. Le [lanceur personnel](engine.md#démarrage-personnel-depuis-une-version-publiée)
+contrôle l’admission pendant la transaction de départ. Le service ordinaire
+ne déclenche pas encore ces départs. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
 données synthétiques. Les messages échangés avec Connect relèvent de F3.
 
 [Identités](#identités) · [Processus](#processus-et-privilèges) ·
@@ -187,8 +188,9 @@ WantedBy=multi-user.target
 ### Opérations sur Ubuntu
 
 [`UbuntuSystem`](../../src-tauri/crates/macro-server/src/host/ubuntu.rs) réalise le
-trait `System` avec les outils du paquet, appelés par chemin absolu, sans shell
-intermédiaire et avec un environnement vidé. Chaque opération se répète après un arrêt.
+trait `System` avec les outils du paquet, appelés par chemin absolu
+avec un environnement vidé. Les sondes réseau et le retrait des règles
+s’exécutent dans des unités transitoires avec des scripts Bash prédéfinis. Chaque opération se répète après un arrêt.
 
 - **Compte.** Mêmes options que `macro-server-setup`. Un nom, un numéro, un dossier ou
   un shell inattendu est refusé avant toute modification.
