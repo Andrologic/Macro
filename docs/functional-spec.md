@@ -532,10 +532,8 @@ Les modales servent aux opérations ponctuelles qui ne doivent pas surcharger la
 
 Exemples :
 
-- création de projet
-- navigation projet
-- visualisation de diff
 - réglage de l'application
+- lancement d’un blueprint
 
 ---
 
