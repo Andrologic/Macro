@@ -1,11 +1,32 @@
 # Plan de réalisation de Macro Server
 
-**État initial** — Les six lots sont à réaliser. Le [cahier des charges](macro-server.md)
+Le [cahier des charges](macro-server.md)
 définit le comportement attendu et les [scénarios de recette](macro-server.md#ordre-de-réalisation-et-critères-de-recette).
 Les lots 0 à 5 sont des **jalons de validation**. Les quatre vagues ci-dessous
 organisent le travail en parallèle. Une tâche devient disponible dès que ses
 prérequis sont intégrés. Les autres tâches de sa vague peuvent encore être
-en cours. La première décision de poursuite reste la démonstration du lot 0.
+en cours.
+
+## État des preuves au 23 décembre 2026
+
+**Le lot 0 est démontré sur ARM64. Les lots 1 à 5 restent ouverts.** Le
+binaire ordinaire ouvre son stockage et quitte avec le code 69. Le moteur et
+le planificateur fonctionnent dans les essais d’intégration. Ni l’installation
+d’un service continu, ni l’ouverture de la bêta ne sont validées.
+
+| Lot | Preuve obtenue | À vérifier avant validation |
+| --- | --- | --- |
+| 0 | [Même scénario Desktop et serveur](macro-server/reference.md) sur ARM64, refus entre espaces et dépendances graphiques exclues. | Rejouer la référence sur x86-64 pour compléter la couverture des architectures. |
+| 1 | [Paquets et redémarrage en VM](macro-server/installation.md), [offre signée et session HTTPS](macro-server/connect.md) avec le relais local. | Service résident, association avec Connect, enveloppes HPKE, rotation, deux [fournisseurs personnels](macro-server/providers.md) et lecture MCP après redémarrage. |
+| 2 | [Publication et lancement](macro-server/engine.md) d’une version personnelle avec un fournisseur de test. Lecture des archives Desktop par IPC, reçus et reprise du transfert. | Enchaîner publication et commandes Operate avec un transport authentifié, sur les deux architectures. |
+| 3 | Départs Argentic à 8 h à Paris depuis UTC, changement d’heure, refus sans rattrapage. Une révocation connue bloque la demande de renouvellement. | Créer l’horaire depuis Desktop et faire tourner la boucle dans le service. Vérifier la revalidation des droits et mandats après coupure avec Connect. |
+| 4 | [Sauvegarde et restauration hors ligne](macro-server/spaces.md), rapprochement des reçus et essais d’interruption. | Restaurer sur une seconde machine avec preuve de révocation de la première. Vérifier la mise à jour en activité et l’absence de double départ sur les deux machines. |
+| 5 | Cycle de vie local des invités et essais de séparation entre comptes Linux dans la VM ARM64. | Fermer les exceptions réseau, vérifier la révocation en cours d’exécution, les limites et la consommation auprès de Macro AI pour deux comptes distincts. |
+
+Les preuves du paquet portent sur la révision indiquée dans la recette
+d’installation. Le [relais local](../dev/macro-server/relay/README.md) et
+les processus témoins permettent de reproduire les contrôles sans données
+utilisateur. Les résultats d’un témoin ne qualifient pas le binaire du service.
 
 ## Répartition et ordre de travail
 
