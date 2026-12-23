@@ -206,6 +206,34 @@ impl SigningKey {
         encode_key(self.0.public_key().as_ref())
     }
 
+    /// Test-only acknowledgement after the former instance closed admission.
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn acknowledge_revocation(
+        &self,
+        binding: &super::identity::Binding,
+        relay: &RelayOrigin,
+        challenge: &Challenge,
+        now: i64,
+    ) -> Check<Value> {
+        challenge.check(now)?;
+        ensure(
+            self.public_key() == binding.instance_signing_public_key,
+            "identity_mismatch",
+        )?;
+        let subject = json!({"instance_id": binding.instance_id, "account_id": binding.account_id,
+            "space_id": binding.space_id, "applied": true});
+        let bytes = domain_bytes(
+            "instance-revocation-proof",
+            &json!({
+                "relay_origin": relay.as_str(), "challenge":challenge, "subject":subject,
+            }),
+        )?;
+        Ok(
+            json!({"contract":CONTRACT, "challenge_id":challenge.challenge_id, "subject":subject,
+            "signature":encode_key(self.0.sign(&bytes).as_ref())}),
+        )
+    }
+
     pub fn sign(
         &self,
         statement: &Statement,

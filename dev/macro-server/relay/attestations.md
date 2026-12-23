@@ -124,13 +124,21 @@ bun test ./dev/macro-server/relay/relay.test.ts
 Le [test Rust](../../../src-tauri/crates/macro-server/src/recovery/tests/relay.rs)
 restaure la sauvegarde d’un espace dans un autre répertoire avec une
 nouvelle identité. Le relais confirme les deux instances du même compte.
-Tant que la première reste active ou que sa révocation date de moins de
-24 heures, la seconde ne peut démarrer aucun travail. À 24 heures exactement,
-elle peut lever la retenue. Les mandats restent révoqués et les connexions
-doivent être réautorisées.
+La seconde ne peut démarrer aucun travail tant que la première reste active.
+Après révocation, deux scénarios vérifient la levée de la retenue.
+
+- Sans réponse de l’ancienne instance, le refus persiste à 24 heures moins
+  une milliseconde. La retenue peut être levée à 24 heures exactement.
+- Si l’ancienne instance confirme le retrait, la reprise est immédiate.
+  Le test simule la fermeture de l’admission dans SQLite, la contrôle après
+  réouverture et envoie un accusé signé à `/revocation`. La nouvelle instance
+  obtient cette confirmation par sa propre session HTTPS.
+
+Dans les deux cas, les mandats restent révoqués et les connexions doivent
+être réautorisées.
 
 Depuis la racine du dépôt sous Linux, avec Bun, les dépendances du projet
-et OpenSSL disponibles, lancer ce scénario avec la commande suivante.
+et OpenSSL disponibles, lancer ces scénarios avec la commande suivante.
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib recovery::tests::relay -- --ignored

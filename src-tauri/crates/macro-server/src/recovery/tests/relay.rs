@@ -182,6 +182,28 @@ impl Https {
             .clone()
     }
 
+    async fn acknowledge(&self, server: &Server) {
+        let binding = server.associated.binding();
+        let path = format!("{PREFIX}/instances/{}/revocation", binding.instance_id);
+        let challenge = self
+            .post(
+                &format!("{path}/challenges"),
+                None,
+                json!({"contract":CONTRACT}),
+            )
+            .await
+            .unwrap();
+        let body = server
+            .key
+            .acknowledge_revocation(binding, &self.origin, &challenge, now_ms())
+            .unwrap();
+        let reply: Value = self.post(&path, None, body).await.unwrap();
+        assert_eq!(reply["challenge_id"], challenge.challenge_id);
+        assert_eq!(reply["instance_id"], binding.instance_id);
+        assert_eq!(reply["state"], "revoked");
+        assert!(reply["acknowledged_at"].is_string());
+    }
+
     /// Read the state of the former instances now, and keep only what it proves.
     async fn recovery(
         &self,
@@ -204,20 +226,24 @@ impl Https {
         let observed_at_ms = millis(&answer.observed_at)?;
         let mut stops = Vec::new();
         for item in answer.former {
-            // The former server never answers in this scenario.
-            assert_eq!(item.acknowledged_at, None);
-            match (item.state, item.revoked_at) {
-                (State::Active, None) => {}
-                (State::Revoked, Some(revoked_at)) => stops.push(FormerStop {
-                    relay_origin: self.origin.as_str().into(),
-                    instance_id: item.instance_id,
-                    proof: StopProof::Revoked {
-                        revoked_at_ms: millis(&revoked_at)?,
-                        observed_at_ms,
-                    },
-                }),
+            let proof = match (item.state, item.revoked_at, item.acknowledged_at) {
+                (State::Active, None, None) => continue,
+                (State::Revoked, Some(at), None) => StopProof::Revoked {
+                    revoked_at_ms: millis(&at)?,
+                    observed_at_ms,
+                },
+                (State::Revoked, Some(at), Some(ack))
+                    if (millis(&at)?..=observed_at_ms).contains(&millis(&ack)?) =>
+                {
+                    StopProof::Acknowledged
+                }
                 _ => return Err(Code("validation_failed")),
-            }
+            };
+            stops.push(FormerStop {
+                relay_origin: self.origin.as_str().into(),
+                instance_id: item.instance_id,
+                proof,
+            });
         }
         let association = Reassociation {
             relay_origin: self.origin.as_str().into(),
@@ -348,6 +374,16 @@ async fn assert_revoked(store: &SpaceStore) {
 #[tokio::test]
 #[ignore = "requires Bun, openssl and frontend dependencies"]
 async fn another_server_waits_for_the_clock_of_the_relay() {
+    restore_with_relay(false).await;
+}
+
+#[tokio::test]
+#[ignore = "requires Bun, openssl and frontend dependencies"]
+async fn another_server_can_resume_after_the_former_one_acknowledges() {
+    restore_with_relay(true).await;
+}
+
+async fn restore_with_relay(acknowledge: bool) {
     let (mut relay, https) = Relay::start();
 
     // The former server works in space B, with a mandate valid for 24 hours.
@@ -438,10 +474,13 @@ async fn another_server_waits_for_the_clock_of_the_relay() {
     assert!(keys::load(&store, Some(created), Suite::import)
         .await
         .is_err());
-    let former = &report.former_instances;
+    let former_instances = &report.former_instances;
 
     let session = https.session(&new).await;
-    let (association, stops) = https.recovery(&new, &session, former).await.unwrap();
+    let (association, stops) = https
+        .recovery(&new, &session, former_instances)
+        .await
+        .unwrap();
     assert!(stops.is_empty());
     let refused = release_hold(&store, &association, &stops).await;
     assert_eq!(code(refused), "FORMER_SERVER_ACTIVE");
@@ -449,11 +488,19 @@ async fn another_server_waits_for_the_clock_of_the_relay() {
 
     relay.send(json!({ "action": "revoke", "instance": binding.instance_id }));
     assert_eq!(relay.line(), binding.instance_id);
-    for elapsed in [0, MANDATE_MS - 1] {
+    let delays: &[i64] = if acknowledge {
+        &[0]
+    } else {
+        &[0, MANDATE_MS - 1]
+    };
+    for &elapsed in delays {
         relay.send(json!({ "action": "elapse", "ms": elapsed }));
         relay.line();
         let session = https.session(&new).await;
-        let (association, stops) = https.recovery(&new, &session, former).await.unwrap();
+        let (association, stops) = https
+            .recovery(&new, &session, former_instances)
+            .await
+            .unwrap();
         let StopProof::Revoked {
             revoked_at_ms,
             observed_at_ms,
@@ -468,14 +515,36 @@ async fn another_server_waits_for_the_clock_of_the_relay() {
         assert_revoked(&store).await;
     }
 
-    // Only the relay reached this instant. The clock of the space did not.
-    relay.send(json!({ "action": "elapse", "ms": MANDATE_MS }));
-    assert!(millis(&relay.line()).unwrap() > now_ms());
-    // A session expired for the relay proves nothing.
-    let expired = https.recovery(&new, &session, former).await;
-    assert_eq!(expired.unwrap_err().as_str(), "unauthorized");
+    if acknowledge {
+        // Simulate the former host applying withdrawal with its scheduler stopped.
+        let old = open(B, &b).await;
+        execute(
+            &old,
+            "BEGIN IMMEDIATE;
+            UPDATE server_space SET hold = 'association', rights_validated_at_ms = NULL;
+            UPDATE server_deployments SET mandate = 'revoked';
+            COMMIT;",
+        )
+        .await;
+        old.close().await;
+        let old = open(B, &b).await;
+        assert_eq!(admission(&old).await, "SPACE_ADMISSION_CLOSED");
+        old.close().await;
+        https.acknowledge(&former).await;
+    } else {
+        // Only the relay reached this instant. The clock of the space did not.
+        relay.send(json!({ "action": "elapse", "ms": MANDATE_MS }));
+        assert!(millis(&relay.line()).unwrap() > now_ms());
+        // A session expired for the relay proves nothing.
+        let expired = https.recovery(&new, &session, former_instances).await;
+        assert_eq!(expired.unwrap_err().as_str(), "unauthorized");
+    }
     let session = https.session(&new).await;
-    let (association, stops) = https.recovery(&new, &session, former).await.unwrap();
+    let (association, stops) = https
+        .recovery(&new, &session, former_instances)
+        .await
+        .unwrap();
+    assert_eq!(stops[0].proof == StopProof::Acknowledged, acknowledge);
     release_hold(&store, &association, &stops).await.unwrap();
     assert_eq!(admission(&store).await, "open");
     assert_revoked(&store).await;
@@ -497,7 +566,8 @@ async fn another_server_waits_for_the_clock_of_the_relay() {
     admitted.confirm().unwrap();
     assert_revoked(&store).await;
     store.close().await;
-    // Nothing reached the former server.
-    assert!(snapshot(&b) == source);
+    if !acknowledge {
+        assert!(snapshot(&b) == source);
+    }
     relay.stop();
 }
