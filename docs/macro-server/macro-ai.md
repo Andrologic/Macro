@@ -5,9 +5,10 @@
 service d’un espace invité et son plafond quotidien, selon le
 [cahier des charges](../macro-server.md#limites-et-coûts).
 
-Aucune exécution n’appelle encore ce module et aucun adaptateur vers le vrai
-service n’existe. Les tests utilisent un service simulé, en mémoire ou sur
-la boucle locale en HTTPS.
+Aucun hôte du produit n’appelle encore ce module et aucun adaptateur vers le vrai
+service n’existe. Dans les tests, Argentic produit des rapports dans deux espaces
+invités avec un service simulé sur la boucle locale en HTTPS. Les autres tests
+utilisent un service en mémoire.
 
 [Règles](#règles) · [Accès](#accès-de-service) · [Appels](#appels-et-plafond) ·
 [Interface](#interface) · [Limites](#limites) · [Décisions attendues](#décisions-attendues)
@@ -125,52 +126,64 @@ Sous Linux, avec Bun, OpenSSL et les dépendances du dépôt, lancer depuis la r
 cargo test --locked --manifest-path src-tauri/Cargo.toml -p macro-server --test macro_ai -- --include-ignored
 ```
 
-Le [service temporaire](../../dev/macro-server/relay/macroAi.ts) écoute sur
-`127.0.0.1` avec un certificat éphémère. Deux espaces invités déploient le même
-système avec les mêmes identifiants locaux. Dans chaque espace, le vrai
-`Planner` traite deux échéances quotidiennes, les 11 et 12 janvier 2026 à
-8 h, heure de Paris. L’horloge est simulée. Le test vérifie qu’aucun départ
-n’a lieu une milliseconde avant chaque échéance.
+Le test `argentic_reports_in_two_guests_over_https` fait produire un rapport par
+Argentic dans deux espaces invités. Rien n’écrit de verdict ni de rapport à la place
+du moteur : le test les relit dans son journal.
 
-Le [lanceur de test](../../src-tauri/crates/macro-server/tests/macro_ai/planner.rs)
-vérifie l’autorisation, crée les lignes d’exécution et les lie à l’échéance
-dans une seule transaction. Le banc utilise l’identifiant renvoyé par le
-planificateur pour appeler Macro AI. Il écrit lui-même le verdict et le champ
-`results.report` à partir de la réponse HTTPS. Il n’exécute pas Argentic.
+### Parcours
 
-Le premier matin, chaque invité reçoit un rapport qui identifie son espace
-et son appel, pour trois unités. Après chaque échéance, le test ferme et rouvre
-les deux bases et leurs coffres, recrée les planificateurs et vérifie les
-rapports et les mesures par exécution. Les passages répétés et la reprise
-ne créent qu’un départ et une exécution par échéance dans chaque espace.
+1. Le vrai `Planner` réserve l’échéance de 8 h, heure de Paris.
+2. L’[hôte de test](../../src-tauri/crates/macro-server/tests/macro_ai/engine.rs)
+   compile l’archive et démarre Argentic. La transaction du moteur vérifie la politique
+   de l’invité et l’échéance, puis enregistre l’exécution et son lien.
+3. Argentic envoie ses requêtes de modèle à un pont HTTP sur `127.0.0.1`, protégé par
+   un jeton aléatoire. Le pont ne connaît que `MacroAi::call`. Chaque requête a donc
+   son propre appel, sa réservation et sa mesure.
+4. Le [service temporaire](../../dev/macro-server/relay/macroAi.ts) écoute en HTTPS sur
+   `127.0.0.1` avec un certificat éphémère. Il vérifie que la demande contient la
+   consigne, le guide et l’entrée de l’exécution. Il demande d’abord la liste du
+   dossier, puis soumet un rapport qui nomme l’espace, l’appel et l’entrée.
+5. `Launches::settle_runs` constate la fin de l’exécution dans le journal du moteur.
 
-Le deuxième matin, les compteurs ont été renouvelés. Les deux invités
-envoient le même identifiant d’appel. Chacun reçoit la réponse de son espace.
-Le premier rejoue sa demande sans nouvelle consommation.
+### Scénario
 
-Le service retient ensuite un appel de chaque compte. Une fois les deux arrivés,
-le test retire l’accès du premier, puis libère les réponses une par une avec des
-mesures différentes.
+L’horloge est simulée. Les deux espaces ont les mêmes identifiants locaux, des entrées
+différentes et un plafond fictif de dix unités. Aucun départ n’a lieu une milliseconde
+avant une échéance, ni lors d’un second passage.
 
-| Invité | Résultat de l’appel en vol | Décompte |
+| Matin | Premier invité | Second invité |
 | --- | --- | --- |
-| Retiré | `MACRO_AI_WITHDRAWN`, réponse non transmise | Sa mesure remplace sa réservation. |
-| Autre | Sa propre réponse, après la fin de l’appel retiré | Réservation intacte jusqu’à sa mesure. |
+| 11 janvier 2026 | Rapport, 6 unités | Rapport, 6 unités |
+| 12 janvier | Accès retiré pendant la dernière requête. Exécution `failed`, sans rapport, 8 unités | Rapport, 7 unités |
+| 13 janvier | Politique fermée. Départ refusé, aucun appel | Rapport, 6 unités |
 
-Le premier ne peut plus envoyer d’appel. Il conserve son rapport de la veille
-et termine la journée à cinq unités, sans nouveau rapport. Le second reçoit
-son nouveau rapport et continue jusqu’au plafond de sept unités.
-L’ordre dépend des signaux du test, sans délai d’attente fixe. Les routes `/held` et
-`/release` servent seulement à ce pilotage.
+Le 12 janvier, le service retient la dernière requête des deux exécutions. Le test
+envoie alors ses propres appels pour les mêmes exécutions : un identifiant commun aux
+deux espaces, sa répétition et un appel qui dépasse le plafond. Il retire ensuite
+l’accès du premier invité et libère les réponses une par une. Argentic ne reçoit pas
+celle de l’invité retiré, dont la mesure est conservée. La réservation du second reste
+intacte jusqu’à sa propre mesure.
 
-Les unités sont fictives. Le service simulé laisse finir un appel déjà admis après
-la fermeture de l’accès. Le comportement du service réel reste à définir. Ce test ne vérifie ni la facturation, ni la preuve
-d’autorisation de la machine, ni la journalisation du service réel.
+Après chaque matin, le test ferme le moteur, les bases et les coffres, puis les rouvre.
+Il retrouve les mêmes rapports et les mêmes mesures, sans nouveau départ ni nouvel appel.
+
+### Portée
+
+L’hôte de test n’existe que dans les tests. `Launches` refuse toujours un espace invité
+avec `provider_forbidden`, ce que le test vérifie. L’hôte de test compare l’empreinte de
+l’archive à celle de la version enregistrée, mais ne lit pas l’archive depuis la
+bibliothèque. Il ne contrôle ni le plan, ni la validité des droits, ni la politique
+après l’enregistrement. Le déploiement, le mandat et les droits sont insérés par le test.
+
+Les unités sont fictives. Le service simulé laisse finir un appel déjà admis après la
+fermeture de l’accès. Le comportement du service réel reste à définir. Ce test ne vérifie
+ni la facturation, ni la preuve d’autorisation de la machine, ni la journalisation du
+service réel. Les routes `/hold`, `/held` et `/release` servent seulement à le piloter.
 
 ## Limites
 
-- Le lancement d’un espace invité, l’adaptateur Argentic, les commandes de l’hôte et
-  l’affichage dans Operate restent à raccorder.
+- Dans le produit, le lancement d’un espace invité, l’adaptateur Argentic, les
+  commandes de l’hôte et l’affichage dans Operate restent à raccorder.
 - La réponse arrive en une fois. Un flux demandera une évolution du contrat.
 - L’appelant doit fournir un maximum fiable. Un maximum trop faible permet un
   dépassement, limité à cet appel et aux appels simultanés.

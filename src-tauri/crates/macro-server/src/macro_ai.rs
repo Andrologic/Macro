@@ -1,9 +1,9 @@
 //! Macro AI for a guest space: its own service access and its daily limit. The
 //! contract is `docs/macro-server/macro-ai.md`.
 //!
-//! **Not connected.** No run reaches [`MacroAi`] yet, and no adapter to the real
-//! service exists. [`NoMacroAi`] refuses everything, and so does a space without
-//! a limit. No path leads from here to a personal provider.
+//! **Not connected.** Only a test host lets a run reach [`MacroAi`], and no adapter
+//! to the real service exists. [`NoMacroAi`] refuses everything, and so does a
+//! space without a limit. No path leads from here to a personal provider.
 //!
 //! A call reserves its maximum in SQLite before it is sent. The measure of the
 //! service then replaces the reservation. Without a measure, the reservation

@@ -1,9 +1,12 @@
 //! Macro AI access and limits of two synthetic guests, with real roots, vaults,
-//! host policies and SQLite. The optional HTTPS fixture uses only loopback.
+//! host policies and SQLite. The optional HTTPS fixture uses only loopback, and
+//! there Argentic runs for real.
 //!
 //! The policies must belong to `root`. Each test therefore runs again in a child
 //! process that loads `support/owners.c`, like the tests of the launches.
 #![cfg(target_os = "linux")]
+#[path = "macro_ai/engine.rs"]
+mod engine;
 #[path = "macro_ai/https.rs"]
 mod https;
 #[path = "support/installation.rs"]
@@ -11,12 +14,15 @@ mod https;
 mod installation;
 #[path = "macro_ai/planner.rs"]
 mod planner;
+#[path = "support/report.rs"]
+#[allow(dead_code, reason = "shared by every test target")]
+mod report;
 #[allow(dead_code, reason = "shared by every test target")]
 mod support;
 
 use installation::*;
 use macro_server::{
-    connect::producer::Clock,
+    connect::{canonical::sha256_hex, producer::Clock},
     connections::{
         providers::{ModelDeclaration, ProviderCatalog, ProviderDeclaration},
         ConnectionClass, ConnectionRef, Operation, WriteReason,
@@ -56,10 +62,13 @@ fn is_child(test: &str) -> bool {
     if std::env::var_os(CHILD).is_some() {
         return true;
     }
+    let home = tempfile::tempdir().unwrap();
     let mut command = Process::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", test, "--include-ignored", "--nocapture"])
-        .env(CHILD, "1");
+        .env(CHILD, "1")
+        // Argentic needs a home for the paths of permissions, even an empty one.
+        .env("HOME", home.path());
     // The child records its owners below its own installation.
     let output = with_owners(command, Path::new("/synthetic/spaces/root"))
         .output()
@@ -259,6 +268,7 @@ async fn deployment(
     installation.write_policy(id, &policy(id, kind, None));
     let store = open_store(installation, id).await;
     let hash = "a".repeat(64);
+    let archive = sha256_hex(&report::archive());
     let artifact = "f".repeat(36);
     let sql = format!(
         "UPDATE server_space SET hold = 'none', relay_origin = '{RELAY}',
@@ -269,7 +279,7 @@ async fn deployment(
                  VALUES ('blueprint', 'project', 'S', '{artifact}', 'draft');
              INSERT INTO architect_versions
                  (blueprint_id, number, revision, artifact_id, storage_state, archive_sha256)
-                 VALUES ('blueprint', 1, 1, '{artifact}', 'archive', '{hash}');
+                 VALUES ('blueprint', 1, 1, '{artifact}', 'archive', '{archive}');
              INSERT INTO server_deployments VALUES
                  ('deployment', 'system', 'enabled', '{state}', 1);
              INSERT INTO server_deployment_revisions VALUES
