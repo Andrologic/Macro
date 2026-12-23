@@ -563,7 +563,7 @@ ou le refuse avec `78`.
 
 - L’arrêt n’interrompt pas l’attente d’une livraison. Elle dure 25 secondes et le
   client HTTPS la coupe après 35 secondes. `TimeoutStopSec=60` laisse le reste au
-  moteur. L’arrêt au début d’une attente a pris 24,3 secondes en machine virtuelle,
+  moteur. Sur ARM64, l’arrêt au début d’une attente a pris 24,3 secondes en VM,
   sans travail en cours. Cette durée n’a pas été mesurée avec un travail réel.
 - Un espace propriétaire à associer, suspendu ou retenu après une restauration
   s’arrête avec `78`. L’hôte démarre pourtant aussi l’unité dans ces états. Le
@@ -595,9 +595,14 @@ L’[image vérifiée](installation.md#recette-système-q4) et les outils sont c
 recette Q4, avec Bun et Cargo en plus. `TMPDIR=/dev/shm` évite un disque chargé et
 `KEEP=1` conserve la machine virtuelle.
 
-Le 23 décembre 2026, **95 contrôles ont réussi en 162 secondes** sur ARM64
-avec le paquet optimisé `0.1.8` de `1c10e282d` et le programme de recette. La VM utilise
-Ubuntu 24.04.5, le noyau 6.8.0-155 et systemd 255.4.
+Les sept phases de la recette ont réussi sur les deux architectures avec
+Ubuntu 24.04.5, le noyau 6.8.0-155, systemd 255.4 et le paquet `0.1.8`.
+Le programme de test remplace uniquement le processus de l’espace.
+
+| Architecture | Révision du paquet | Contrôles réussis | Durée |
+| --- | --- | ---: | ---: |
+| ARM64 | `1c10e282d` | 95 sur 95 | 162 s |
+| [x86-64](installation.md#recette-x86-64) | `9b39eb7a7` | 95 sur 95 | 341 s |
 
 | Situation | Observé |
 | --- | --- |

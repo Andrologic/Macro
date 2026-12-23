@@ -473,6 +473,17 @@ réservés à Ubuntu 24.04 ont été ignorés sur l’hôte Ubuntu 26.04.
 Empreinte SHA-256 du paquet de recette
 `65a5f8f6c625e7bafa81c4cc71b110b937a354508da27892052244d5b219a0a0`.
 
+La [recette du service sous systemd](connect.md#recette-du-service-sous-systemd)
+a ensuite réussi **95 contrôles en 341 secondes** sur Ubuntu 24.04.5 x86-64.
+Elle utilise un autre paquet `0.1.8`, issu de `9b39eb7a7` avec Argentic
+`30bdfa2`, Rust 1.95.0 et Bun 1.3.14. Un adaptateur Cargo temporaire a permis
+d’exécuter `service.sh` sans modifier le script dans le conteneur de compilation.
+Après redémarrage de la VM, le programme de recette retrouve les deux fournisseurs
+fictifs et la déclaration MCP.
+
+Empreinte SHA-256 du paquet utilisé pour le service
+`7f841554081b4a295d54e01f186b86a8d5a2d6401638c984a585155279c85e51`.
+
 #### Recette antérieure
 
 Une autre VM KVM Ubuntu 24.04.5, noyau 6.8.0-155 et systemd 255, a reçu le
@@ -495,7 +506,6 @@ la réinstallation. Les limites du témoin ARM64 s’appliquent aussi sur x86-64
 
 ### Vérifications restantes
 
-- Rejouer sur x86-64 la [recette du service sous systemd](connect.md#recette-du-service-sous-systemd).
 - Rejouer la mise à jour avec un espace actif et ses propres outils. Seule
   la composition de recette envoie actuellement `READY=1`.
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
