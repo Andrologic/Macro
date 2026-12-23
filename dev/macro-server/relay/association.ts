@@ -5,6 +5,8 @@ import { createInterface } from 'node:readline';
 import { associationTranscript, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { ServerAssociation } from '../../../src/services/macroPilot/serverAssociation';
+import { ArchitectPublication } from '../../../src/services/architectPublication';
+import { withPublicationTransfer } from '../../../src/services/architectPublicationTransfer';
 import { TestRelay } from './relay';
 
 const lines = createInterface({ input: process.stdin });
@@ -22,6 +24,16 @@ try {
   const link = { association_id: fragment.get('association_id')!, offer_sha256: fragment.get('offer_sha256')! };
   const deviceKey = await receive();
   const device = relay.openDevice('account-local');
+  let capabilities: Wire | undefined;
+  let rights: Wire | undefined;
+  async function sealed(request: Wire): Promise<Wire> {
+    console.log(JSON.stringify(request));
+    const envelope = JSON.parse(await receive());
+    const answer = await relay.submit(device.session_id, envelope);
+    if (answer.outcome !== 'answered') throw new Error('delivery refused');
+    console.log(JSON.stringify(answer.message));
+    return JSON.parse(await receive());
+  }
   const desktop = new ServerAssociation({
     link, scope: { relayOrigin: relay.origin, ...device }, contract: macroServerContract,
     async prepareConfirmation() {
@@ -36,13 +48,10 @@ try {
     async exchange(request) {
       if (request.operation === 'association.read') return relay.request(device.session_id, request);
       if (request.operation !== 'association.confirm') {
-        // The device half of the Rust harness handles HPKE on behalf of Desktop.
-        console.log(JSON.stringify(request));
-        const envelope = JSON.parse(await receive());
-        const answer = await relay.submit(device.session_id, envelope);
-        if (answer.outcome !== 'answered') throw new Error('delivery refused');
-        console.log(JSON.stringify(answer.message));
-        return JSON.parse(await receive());
+        const reply = await sealed(request);
+        if (request.operation === 'capabilities.read') capabilities = reply;
+        if (request.operation === 'rights.read') rights = reply.result;
+        return reply;
       }
       const response = await relay.confirm(device.session_id, request, async proof => {
         console.log(JSON.stringify(proof));
@@ -57,6 +66,32 @@ try {
   await desktop.confirm();
   const state = desktop.snapshot();
   if (state.phase !== 'online') throw new Error('unexpected association state');
+  if (!capabilities || !rights) throw new Error('missing rights');
+  const archive = new Uint8Array(Buffer.from(await receive(), 'base64'));
+  const settings = new TextEncoder().encode(JSON.stringify({ schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: 'perExecution' }));
+  const port = withPublicationTransfer({
+    contract: macroServerContract, capabilities, ...device, instance_id: state.instance,
+    library_id: 'library-test', space_id: state.offer.space.space_id, server: 'Test', relayOrigin: relay.origin,
+    permissions: rights.permissions, rights_generation: rights.generation,
+    now: Date.now, id: () => crypto.randomUUID(),
+    describe: () => ({ configuration: { inputs: [{ key: 'orders', type: 'number', value: '3' }], connections: [], start_message: null },
+      missing: [], requiresMessage: false, target: null }),
+    async exchange(request: Wire) {
+      const reply = await sealed(request);
+      if (request.operation === 'publication.confirm') throw new Error('simulated lost reply');
+      return reply;
+    },
+  }, async () => ({ archive, settings }));
+  const journal = new Map();
+  const publication = new ArchitectPublication(port, journal);
+  const version = { blueprintId: 'daily-summary', number: 1 };
+  const prepared = await publication.prepare(version, new Map());
+  if (prepared.kind !== 'ready') throw new Error('plan unavailable: ' + prepared.kind);
+  const approvals = prepared.review.plan.permissions.flatMap(item => item.approval_id ?? []);
+  const uncertain = await publication.confirm(version, prepared.review, approvals);
+  if (uncertain.kind !== 'unknown') throw new Error('lost confirmation was treated as certain');
+  const activated = await new ArchitectPublication(port, journal).receipt(version);
+  if (activated.kind !== 'applied') throw new Error('activation failed: ' + (activated.kind === 'rejected' ? activated.code : activated.kind));
   console.log(state.instance);
   await receive();
 } finally {

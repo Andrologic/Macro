@@ -310,6 +310,14 @@ ensuite une session HTTPS signée, synchronise les révocations et traite
 `rights.read` et `capabilities.read` depuis une vraie base SQLite. Après
 lecture des réponses, le service Desktop passe à l’état en ligne.
 
+Le même test transmet ensuite une vraie archive AgSDL et ses réglages à
+`ArchitectPublication`. Le serveur prépare le plan et active la révision.
+Le banc de test perd volontairement la réponse de confirmation. Une nouvelle
+instance du service Desktop relit le reçu par `operation.read`. SQLite doit
+contenir exactement un déploiement actif, aucune exécution et aucun horaire.
+Les octets viennent du projet synthétique du test de lancement. Ce trajet
+ne couvre ni la lecture IPC réelle sur le poste, ni un appel au modèle.
+
 Le banc Rust joue les deux extrémités HPKE. Le processus Bun réunit le
 service Desktop et le relais. Les demandes de Desktop passent par un tube
 jusqu’au chiffrement, puis seules les enveloppes arrivent à `TestRelay.submit`.

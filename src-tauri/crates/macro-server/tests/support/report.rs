@@ -1,0 +1,39 @@
+//! Daily report used both for a sealed Desktop publication and for launches.
+use serde_json::json;
+use std::fs;
+
+pub fn archive() -> Vec<u8> {
+    let folder = tempfile::tempdir().unwrap();
+    let project = json!({
+        "projectFormat": "agsdl-project-2",
+        "contract": "agsdl-0.5.0",
+        "id": "daily-summary",
+        "agents": { "analyst": {
+            "harness": "argentic",
+            "model": { "name": "demo/model" },
+            "instructions": [{ "uri": "guide.md" }],
+            "permissions": "read-only",
+            "results": { "report": { "required": true, "schema": { "type": "string" } } }
+        }},
+        "flow": {
+            "input": {
+                "type": "object",
+                "properties": { "orders": { "type": "integer" } },
+                "required": ["orders"],
+                "additionalProperties": false
+            },
+            "entry": "summarize",
+            "steps": { "summarize": {
+                "type": "agent", "agent": "analyst", "prompt": "Report the orders."
+            }}
+        }
+    });
+    fs::write(folder.path().join("agsdl.json"), project.to_string()).unwrap();
+    fs::write(folder.path().join("guide.md"), "Count every order once.").unwrap();
+    let mut bytes = Vec::new();
+    argentic_runtime::source::OpenedSource::open_path(folder.path())
+        .unwrap()
+        .write_archive(&mut bytes)
+        .unwrap();
+    bytes
+}

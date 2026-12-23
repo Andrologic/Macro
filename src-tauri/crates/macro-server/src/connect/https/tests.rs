@@ -1,4 +1,6 @@
 mod hpke;
+#[path = "../../../tests/support/report.rs"]
+mod report;
 use super::*;
 use crate::connect::{
     session::{Secret, ServiceSession, SessionGrant, SessionSubject},
@@ -326,7 +328,30 @@ async fn register_offer_against_bun_relay() {
     let binding = associated.binding();
     let actor = &associated.receipt().actor;
     let (_spaces, store, instance_store) = confirmed_owner(&origin, &associated, Wall.now()).await;
-    let mut producer = Producer::new(
+    use crate::{
+        connect::publications::SpacePublications,
+        deployment::{AgentCapability, HostInspector, HostModel, Publications},
+    };
+    let store = Arc::new(store);
+    let inspector = HostInspector::new(vec![HostModel {
+        name: "demo/model".into(),
+        provider_id: "provider-demo".into(),
+        model_id: "model".into(),
+        destination: "https://models.example.test/v1".into(),
+        efforts: vec![],
+        local_network: false,
+    }])
+    .unwrap();
+    let publications = Publications::open(
+        store.clone(),
+        inspector,
+        Wall,
+        [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
+    )
+    .await
+    .unwrap();
+    let service = SpacePublications::new(Arc::new(publications), instance_store.clone());
+    let producer = Producer::new(
         client,
         instance_store,
         Wall,
@@ -336,13 +361,32 @@ async fn register_offer_against_bun_relay() {
             signing_key: space,
             suite: server,
             producer_generation: "generation-local".into(),
-            enabled: [Capability::Rights].into_iter().collect(),
+            enabled: [
+                Capability::Rights,
+                Capability::Publication,
+                Capability::Receipts,
+            ]
+            .into_iter()
+            .collect(),
         },
     )
     .unwrap();
+    let mut producer = producer.with_publications(service).unwrap();
     producer.connect().await.unwrap();
     assert_eq!(producer.sync_revocations().await.unwrap(), 0);
-    for operation in ["rights.read", "capabilities.read"] {
+    for operation in [
+        "rights.read",
+        "capabilities.read",
+        "publication.begin",
+        "publication.chunk",
+        "publication.chunk",
+        "publication.prepare",
+        "publication.confirm",
+        "operation.read",
+    ] {
+        if operation == "publication.begin" {
+            writeln!(pipe, "{}", encode_base64(&report::archive())).unwrap();
+        }
         let request = Message::parse(next().as_bytes()).unwrap();
         assert_eq!(request.value()["operation"], operation);
         let mut envelope = json!({
@@ -390,6 +434,15 @@ async fn register_offer_against_bun_relay() {
     assert_eq!(next(), binding.instance_id);
     writeln!(pipe, "stop").unwrap();
     drop(producer);
-    store.close().await;
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM server_deployments WHERE state='enabled'),
+                (SELECT count(*) FROM server_runs),
+                (SELECT count(*) FROM server_schedules)",
+    )
+    .fetch_one(store.pool())
+    .await
+    .unwrap();
+    assert_eq!(counts, (1, 0, 0));
+    Arc::try_unwrap(store).ok().unwrap().close().await;
     assert!(child.wait().unwrap().success());
 }

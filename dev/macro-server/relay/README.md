@@ -23,7 +23,8 @@ Chaque test démarre puis arrête son relais. Aucun serveur ne reste actif.
 Le [test croisé sous Linux](../../../docs/macro-server/connect.md#vérification)
 démarre `association.ts` comme processus enfant. Il vérifie l’offre, la session
 HTTPS et les lectures scellées des droits et des capacités jusqu’à l’état en
-ligne de `ServerAssociation`.
+ligne de `ServerAssociation`. Il vérifie ensuite la publication d’une archive
+et la récupération du reçu après perte de la réponse de confirmation.
 
 ## Utilisation
 
