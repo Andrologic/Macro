@@ -357,8 +357,8 @@
         "denied": "컴퓨터에서 Macro 알림을 차단하고 있습니다. 컴퓨터 설정에서 허용하세요. 그동안 요청은 Macro 안에 표시됩니다."
       },
       "autonomy": {
-        "title": "에이전트의 자율성",
-        "hint": "Chat과 Architect에서 묻지 않고 할 수 있는 일.",
+        "title": "어시스턴트 권한",
+        "hint": "Chat과 Architect의 기본 설정입니다. 블루프린트 에이전트에는 별도의 권한이 있습니다.",
         "balanced": "스스로 작업하고 웹, 연결된 도구 또는 스크립트를 사용하기 전에 묻습니다.",
         "strict": "변경할 때마다 묻습니다. 웹과 연결된 도구는 차단됩니다."
       },
@@ -1687,7 +1687,7 @@
     "architectFullOnly": "Architect 전체 접근",
     "security": {
       "title": "보안 및 승인",
-      "description": "Macro가 승인을 요청하기 전에 자유롭게 작업할 수 있는 범위를 선택하세요.",
+      "description": "어시스턴트가 승인을 요청할 시점을 선택하세요.",
       "strict": "엄격",
       "balanced": "균형",
       "yolo": "YOLO",
@@ -1696,7 +1696,7 @@
       "yoloIconLabel": "YOLO 보안",
       "strictHint": "기본적으로 관찰만 하고, 변경은 승인을 요청하며, 범위 이탈 작업은 차단합니다.",
       "balancedHint": "대부분의 작업을 허용하되 웹, 터미널 또는 파괴적인 작업 전에 승인을 요청합니다.",
-      "yoloHint": "Macro의 추가 확인이 없습니다. 도구 자체의 확인은 계속 적용됩니다.",
+      "yoloHint": "Macro의 승인 요청이 줄어듭니다. 터미널 명령에는 여전히 승인이 필요합니다.",
       "group": "그룹",
       "observeGroup": "관찰",
       "observeStrict": "작업 공간 내 자동",
@@ -1711,9 +1711,11 @@
       "escapeBalanced": "작업 공간 내 확인, 외부 차단",
       "escapeYolo": "자동",
       "sessionOnly": "채팅 하단에서 기억한 승인은 현재 대화에만 적용됩니다. 이는 UI 권한 계층이며 OS 샌드박스가 아닙니다.",
-      "yoloWarning": "YOLO는 채팅 도구에 대한 Macro의 추가 승인 요청을 비활성화합니다.",
+      "scope": "이 기본 설정은 Chat과 Architect의 어시스턴트에 적용됩니다. 프로젝트 정책에 따라 제한될 수 있습니다. 블루프린트 에이전트에는 별도의 권한과 Macro가 정한 제한이 있습니다.",
+      "terminalException": "YOLO에서도 각 터미널 명령에는 별도의 승인이 필요합니다. 작업 공간 외부 접근은 계속 차단됩니다.",
+      "yoloWarning": "YOLO는 대부분의 도구를 Macro의 추가 승인 없이 허용합니다. 터미널 명령에는 여전히 승인이 필요합니다.",
       "yoloConfirmTitle": "YOLO 모드를 활성화할까요?",
-      "yoloConfirmDescription": "Macro가 채팅에서 도구에 대한 추가 승인을 요청하지 않습니다. 도구 자체의 보호 장치는 계속 적용됩니다.",
+      "yoloConfirmDescription": "Chat과 Architect에서 대부분의 도구를 추가 승인 없이 허용합니다. 각 터미널 명령에는 여전히 승인이 필요하며 작업 공간 제한과 도구의 보호 장치도 계속 적용됩니다.",
       "yoloConfirmCta": "YOLO 활성화",
       "compare": "권한 비교"
     },

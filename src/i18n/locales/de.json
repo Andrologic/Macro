@@ -357,8 +357,8 @@
         "denied": "Ihr Computer blockiert Benachrichtigungen von Macro. Erlauben Sie sie in dessen Einstellungen. Bis dahin erscheinen Anfragen in Macro."
       },
       "autonomy": {
-        "title": "Freiraum der Agenten",
-        "hint": "Was sie in Chat und Architect ohne Rückfrage tun dürfen.",
+        "title": "Berechtigungen des Assistenten",
+        "hint": "Standard für Chat und Architect. Blueprint-Agenten haben eigene Berechtigungen.",
         "balanced": "Sie arbeiten selbstständig und fragen, bevor sie das Web, verbundene Werkzeuge oder ein Skript nutzen.",
         "strict": "Sie fragen vor jeder Änderung. Das Web und verbundene Werkzeuge sind gesperrt."
       },
@@ -1687,7 +1687,7 @@
     "architectFullOnly": "Architect Vollzugriff",
     "security": {
       "title": "Sicherheit und Freigaben",
-      "description": "Wählen Sie, wie frei Macro vor einer Genehmigungsanfrage arbeiten darf.",
+      "description": "Wähle, wann der Assistent deine Zustimmung benötigt.",
       "strict": "Streng",
       "balanced": "Ausgewogen",
       "yolo": "YOLO",
@@ -1696,7 +1696,7 @@
       "yoloIconLabel": "YOLO-Sicherheit",
       "strictHint": "Standardmäßig nur lesen, Änderungen genehmigen lassen, Ausbruchsaktionen blockieren.",
       "balancedHint": "Die meisten Arbeiten erlauben, aber vor Web-, Terminal- oder destruktiven Aktionen fragen.",
-      "yoloHint": "Keine zusätzlichen Macro-Abfragen. Werkzeugeigene Bestätigungen gelten weiterhin.",
+      "yoloHint": "Weniger Zustimmungsanfragen von Macro. Terminalbefehle benötigen weiterhin eine Zustimmung.",
       "group": "Gruppe",
       "observeGroup": "Beobachten",
       "observeStrict": "Automatisch im Arbeitsbereich",
@@ -1711,9 +1711,11 @@
       "escapeBalanced": "Im Arbeitsbereich fragen, außerhalb blockieren",
       "escapeYolo": "Automatisch",
       "sessionOnly": "Freigaben aus der Chat-Fußzeile gelten nur für die aktuelle Unterhaltung. Dies ist eine Berechtigungsebene der Oberfläche, keine Betriebssystem-Sandbox.",
-      "yoloWarning": "YOLO deaktiviert zusätzliche Macro-Freigabeabfragen für Chat-Werkzeuge.",
+      "scope": "Dieser Standard gilt für den Assistenten in Chat und Architect. Projektrichtlinien können ihn einschränken. Blueprint-Agenten haben eigene Berechtigungen und Grenzen durch Macro.",
+      "terminalException": "Jeder Terminalbefehl benötigt eine eigene Zustimmung, auch in YOLO. Der Zugriff außerhalb des Arbeitsbereichs bleibt gesperrt.",
+      "yoloWarning": "YOLO erlaubt die meisten Werkzeuge ohne zusätzliche Zustimmung in Macro. Terminalbefehle benötigen weiterhin eine Zustimmung.",
       "yoloConfirmTitle": "YOLO-Modus aktivieren?",
-      "yoloConfirmDescription": "Macro fragt im Chat nicht mehr nach zusätzlichen Werkzeugfreigaben. Werkzeugeigene Schutzmaßnahmen gelten bei Bedarf weiterhin.",
+      "yoloConfirmDescription": "Macro erlaubt die meisten Werkzeuge in Chat und Architect ohne zusätzliche Zustimmung. Jeder Terminalbefehl benötigt weiterhin eine Zustimmung; Arbeitsbereichsgrenzen und Schutzvorkehrungen der Werkzeuge gelten weiterhin.",
       "yoloConfirmCta": "YOLO aktivieren",
       "compare": "Berechtigungen vergleichen"
     },

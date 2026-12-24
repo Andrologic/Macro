@@ -357,8 +357,8 @@
         "denied": "Su ordenador bloquea las notificaciones de Macro. Permítalas en sus ajustes. Mientras tanto, las solicitudes aparecen en Macro."
       },
       "autonomy": {
-        "title": "Libertad de los agentes",
-        "hint": "Lo que pueden hacer sin preguntarle, en Chat y Architect.",
+        "title": "Permisos del asistente",
+        "hint": "Valor predeterminado para Chat y Architect. Los agentes de los blueprints tienen sus propios permisos.",
         "balanced": "Trabajan solos y preguntan antes de usar la web, sus herramientas conectadas o un script.",
         "strict": "Preguntan antes de cada cambio. La web y sus herramientas conectadas están bloqueadas."
       },
@@ -1687,7 +1687,7 @@
     "architectFullOnly": "Architect completo",
     "security": {
       "title": "Seguridad y aprobaciones",
-      "description": "Elige cuánta libertad tiene Macro antes de pedir aprobación.",
+      "description": "Elige cuándo el asistente necesita tu autorización.",
       "strict": "Estricto",
       "balanced": "Equilibrado",
       "yolo": "YOLO",
@@ -1696,7 +1696,7 @@
       "yoloIconLabel": "Seguridad YOLO",
       "strictHint": "Solo observar por defecto, pedir aprobación para cambios y bloquear acciones de escape.",
       "balancedHint": "Permitir la mayoría del trabajo, pero pedir aprobación para acciones web, de terminal o destructivas.",
-      "yoloHint": "Sin solicitudes adicionales de Macro. Se mantienen las confirmaciones propias de las herramientas.",
+      "yoloHint": "Menos solicitudes de autorización de Macro. Los comandos de terminal siguen requiriendo autorización.",
       "group": "Grupo",
       "observeGroup": "Observar",
       "observeStrict": "Automático en el espacio de trabajo",
@@ -1711,9 +1711,11 @@
       "escapeBalanced": "Preguntar dentro del espacio de trabajo, bloquear fuera",
       "escapeYolo": "Automático",
       "sessionOnly": "Las aprobaciones del pie del chat solo duran esta conversación. Es una capa de autorización de interfaz, no un sandbox del sistema operativo.",
-      "yoloWarning": "YOLO desactiva las aprobaciones adicionales de Macro para herramientas del chat.",
+      "scope": "Este valor predeterminado se aplica al asistente en Chat y Architect. Las políticas del proyecto pueden restringirlo. Los agentes de los blueprints tienen sus propios permisos y límites impuestos por Macro.",
+      "terminalException": "Cada comando de terminal requiere una autorización independiente, también en YOLO. El acceso fuera del espacio de trabajo sigue bloqueado.",
+      "yoloWarning": "YOLO permite la mayoría de las herramientas sin autorización adicional de Macro. Los comandos de terminal siguen requiriendo autorización.",
       "yoloConfirmTitle": "¿Activar modo YOLO?",
-      "yoloConfirmDescription": "Macro dejará de pedir aprobaciones adicionales para herramientas del chat. Se mantienen las protecciones propias de cada herramienta.",
+      "yoloConfirmDescription": "Macro permitirá la mayoría de las herramientas sin autorización adicional en Chat y Architect. Cada comando de terminal sigue requiriendo autorización; se mantienen los límites del espacio de trabajo y las salvaguardas de las herramientas.",
       "yoloConfirmCta": "Activar YOLO",
       "compare": "Comparar permisos"
     },

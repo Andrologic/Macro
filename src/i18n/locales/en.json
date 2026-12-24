@@ -357,8 +357,8 @@
         "denied": "Your computer blocks notifications from Macro. Allow them in its settings. Meanwhile, requests appear in Macro."
       },
       "autonomy": {
-        "title": "Agent freedom",
-        "hint": "What agents can do without asking you, in Chat and Architect.",
+        "title": "Assistant permissions",
+        "hint": "The default for Chat and Architect. Blueprint agents have their own permissions.",
         "balanced": "They work on their own and ask before using the web, your connected tools or a script.",
         "strict": "They ask before every change. The web and your connected tools are blocked."
       },
@@ -1687,7 +1687,7 @@
     "architectFullOnly": "Architect Full",
     "security": {
       "title": "Security & approvals",
-      "description": "Choose how much freedom Macro has before it pauses for approval.",
+      "description": "Choose when the assistant needs your approval.",
       "strict": "Strict",
       "balanced": "Balanced",
       "yolo": "YOLO",
@@ -1696,7 +1696,7 @@
       "yoloIconLabel": "YOLO security",
       "strictHint": "Observe only by default, ask for changes, block escape actions.",
       "balancedHint": "Allow most work, but ask before web, terminal, or destructive actions.",
-      "yoloHint": "No extra Macro prompts. Tool-native confirmations still apply.",
+      "yoloHint": "Fewer Macro approval prompts. Terminal commands still require approval.",
       "group": "Group",
       "observeGroup": "Observe",
       "observeStrict": "Auto in workspace",
@@ -1711,9 +1711,11 @@
       "escapeBalanced": "Ask in workspace, block outside",
       "escapeYolo": "Auto",
       "sessionOnly": "Approvals remembered from the chat footer last only for the current conversation. This is a UX authorization layer, not an OS sandbox.",
-      "yoloWarning": "YOLO disables extra Macro approval prompts for tools in chat.",
+      "scope": "This default applies to the assistant in Chat and Architect. Project policies can restrict it. Blueprint agents have their own permissions and host limits.",
+      "terminalException": "Every terminal command requires a separate approval, including in YOLO. Access outside the workspace remains blocked.",
+      "yoloWarning": "YOLO allows most tools without an extra Macro approval. Terminal commands still require approval.",
       "yoloConfirmTitle": "Enable YOLO mode?",
-      "yoloConfirmDescription": "Macro will stop asking for extra tool approvals in chat. Tool-native safeguards still apply when a tool requires them.",
+      "yoloConfirmDescription": "Macro will allow most tools without an extra approval in Chat and Architect. Each terminal command still requires approval; workspace limits and tool safeguards still apply.",
       "yoloConfirmCta": "Enable YOLO",
       "compare": "Compare permissions"
     },

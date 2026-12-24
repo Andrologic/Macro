@@ -146,7 +146,7 @@ export const ToolSecuritySettingsSection: React.FC<
                             )
                           : t(
                               'tools.security.yoloHint',
-                              'No extra Macro prompts. Tool-native confirmations still apply.'
+                              'Fewer Macro approval prompts. Terminal commands still require approval.'
                             )}
                     </div>
                   </div>
@@ -209,6 +209,13 @@ export const ToolSecuritySettingsSection: React.FC<
         </details>
 
         <p className="mt-3 text-xs text-muted-foreground">
+          {t('tools.security.scope', 'This default applies to the assistant in Chat and Architect. Project policies can restrict it. Blueprint agents have their own permissions and host limits.')}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {t('tools.security.terminalException', 'Every terminal command requires a separate approval, including in YOLO. Access outside the workspace remains blocked.')}
+        </p>
+
+        <p className="mt-3 text-xs text-muted-foreground">
           {t(
             'tools.security.sessionOnly',
             'Approvals remembered from the chat footer last only for the current conversation. This is a UX authorization layer, not an OS sandbox.'
@@ -219,7 +226,7 @@ export const ToolSecuritySettingsSection: React.FC<
           <div className="mt-3 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
             {t(
               'tools.security.yoloWarning',
-              'YOLO disables extra Macro approval prompts for tools in chat.'
+              'YOLO allows most tools without an extra Macro approval. Terminal commands still require approval.'
             )}
           </div>
         )}
@@ -230,7 +237,7 @@ export const ToolSecuritySettingsSection: React.FC<
         title={t('tools.security.yoloConfirmTitle', 'Enable YOLO mode?')}
         description={t(
           'tools.security.yoloConfirmDescription',
-          'Macro will stop asking for extra tool approvals in chat. Tool-native safeguards still apply when a tool requires them.'
+          'Macro will allow most tools without an extra approval in Chat and Architect. Each terminal command still requires approval; workspace limits and tool safeguards still apply.'
         )}
         confirmLabel={t('tools.security.yoloConfirmCta', 'Enable YOLO')}
         cancelLabel={t('common.cancel', 'Cancel')}
