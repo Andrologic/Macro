@@ -5,12 +5,17 @@ import capabilitiesFixture from '../../../contracts/macro-pilot/v2/macro-server/
 import prepareFixture from '../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-ready.json';
 import { associationTranscript, CONTRACT, sealedAssociatedData, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
+import { syntheticProviders } from '../../../src/services/macroPilot/serverProviders.testSupport';
 import { keyPair, open, seal } from './hpke';
 import { PREFIX, proofBytes, type Proof, type TestRelay } from './relay';
 
 const HOUR = 60 * 60_000;
 const id = (kind: string) => `${kind}-${randomUUID()}`;
 const iso = (time = Date.now()) => new Date(time).toISOString();
+function lifetime(start: 'issued_at' | 'observed_at' | 'validated_at' | 'prepared_at', duration: number) {
+  const now = Date.now();
+  return { [start]: iso(now), expires_at: iso(now + duration) };
+}
 const sha256 = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
 const signingKey = () => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
@@ -20,6 +25,7 @@ class Refused extends Error {}
 type Failure = { failure: string };
 
 export class TestSpace {
+  readonly providers = syntheticProviders();
   readonly secret = randomBytes(32).toString('base64url');
   /** Clear requests that reached the instance, in order. */
   readonly requests: Wire[] = [];
@@ -63,7 +69,7 @@ export class TestSpace {
       association_id: id('association'),
       machine: { machine_id: id('machine'), label: 'Serveur de recette', signing_public_key: this.machine.x, platform: 'ubuntu-24.04', architecture: 'aarch64' },
       space: { space_id: id('space'), usage: 'personal', signing_public_key: this.space.x, encryption_public_key: this.encryption.public },
-      issued_at: iso(), expires_at: iso(Date.now() + 10 * 60_000),
+      ...lifetime('issued_at', 10 * 60_000),
     };
     const offer_sha256 = rules.offerDigest(offer);
     const { association_id } = offer;
@@ -103,13 +109,13 @@ export class TestSpace {
       const next = await this.post(`${path}/deliveries/poll`, {}, session.session_token);
       if (!next) continue;
       const route = `${path}/deliveries/${next.delivery_id}`;
-      const message = this.answer(next.message, next.actor);
+      const message = await this.answer(next.message, next.actor);
       await this.post(`${route}/authorize`, {}, session.session_token);
       await this.post(`${route}/result`, { outcome: 'answered', message }, session.session_token);
     }
   }
 
-  private answer(envelope: Wire, device: Wire): Wire {
+  private async answer(envelope: Wire, device: Wire): Promise<Wire> {
     const aad = (value: Wire) => new TextDecoder().decode(sealedAssociatedData(value));
     const request = JSON.parse(open(this.encryption, this.deviceKey, envelope.encapsulated_key, aad(envelope), envelope.ciphertext)) as Wire;
     const actor = { kind: 'session' as const, active: true, account_id: device.account_id, session_id: device.session_id, device_id: device.device_id };
@@ -118,7 +124,8 @@ export class TestSpace {
     this.requests.push(request);
     const { request_id, account_id, instance_id, operation } = request;
     const base = { contract: CONTRACT, request_id, account_id, instance_id, operation };
-    const result = this.handle(request, { account_id, session_id: actor.session_id, device_id: actor.device_id });
+    const providerReply = operation.startsWith('providers.') ? await this.providers.port.sealed(request) : null;
+    const result = providerReply ? providerReply.result ?? providerReply.code : this.handle(request, { account_id, session_id: actor.session_id, device_id: actor.device_id });
     const message = typeof result === 'string' ? { ...base, type: 'error', code: result, retryable: false } : { ...base, type: 'response', result };
     const valid = rules.validateExchange(request, message);
     if (!valid.valid) throw new Error(`${operation}: ${valid.code}`);
@@ -134,10 +141,11 @@ export class TestSpace {
     const { body, operation } = request;
     switch (operation) {
       case 'rights.read': return this.rights;
-      case 'capabilities.read': return { ...structuredClone(capabilitiesFixture.result), instance_id: this.binding.instance_id,
-        observed_at: iso(), expires_at: iso(Date.now() + 300_000) };
+      case 'capabilities.read': return { ...structuredClone(capabilitiesFixture.result),
+        capabilities: [...capabilitiesFixture.result.capabilities, 'macro-server-providers-1'], instance_id: this.binding.instance_id,
+        ...lifetime('observed_at', 300_000) };
       case 'inventory.read': return { space_id: this.binding.space_id, server_label: 'Serveur de recette', observed_at: iso(), rights: this.rights,
-        deployments: this.deployments, runs: [{ ...this.run, report_summary: null, requests: this.question ? [this.question] : [] }], runs_truncated: false };
+        deployments: this.deployments, runs: [{ ...this.run, report_summary: this.run.status === 'succeeded' ? 'Synthèse du jour disponible' : null, requests: this.question ? [this.question] : [] }], runs_truncated: false };
       case 'mandate.read': return { mandate: this.mandates.get(body.deployment_id)!, departures: 'allowed', observed_at: iso() };
       case 'operation.read': {
         const receipt = this.receipts.get(body.operation_id);
@@ -184,7 +192,7 @@ export class TestSpace {
       const plan = this.plans.get(body.publication_id)!;
       const { deployment_id, next_revision: revision } = plan.deployment;
       const mandate = { mandate_id: id('mandate'), revision: 1, account_id: plan.account_id, instance_id: plan.instance_id, space_id: plan.space_id,
-        deployment_id, deployment_revision: revision, plan_sha256: body.plan_sha256, state: 'active', validated_at: iso(), expires_at: iso(Date.now() + 24 * HOUR),
+        deployment_id, deployment_revision: revision, plan_sha256: body.plan_sha256, state: 'active', ...lifetime('validated_at', 24 * HOUR),
         revoked_at: null, applied_through_sequence: 0 };
       this.mandates.set(deployment_id, mandate);
       this.deployments.push({ deployment_id, revision, version: plan.source.version, state: 'active', label: plan.source.system_id,
@@ -216,7 +224,7 @@ export class TestSpace {
       version: { ...example.version, archive_bytes: transfer.archive.bytes, archive_sha256: transfer.archive.sha256, settings_sha256: transfer.settings.sha256 },
       configuration_sha256: rules.configurationDigest(body.configuration), connections: [],
       permissions: example.permissions.filter(({ capability }) => capability === 'models' || capability === 'private_files'),
-      prepared_at: iso(), expires_at: iso(Date.now() + HOUR / 2) };
+      ...lifetime('prepared_at', HOUR / 2) };
     this.plans.set(body.publication_id, plan);
     return { outcome: 'ready', plan, plan_sha256: rules.planDigest(plan) };
   }

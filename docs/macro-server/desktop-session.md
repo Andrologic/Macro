@@ -181,20 +181,64 @@ bun test ./dev/macro-server/relay/desktop.test.tsx
 cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- connect::sealed pilot_secrets
 ```
 
-Le [parcours Desktop](../../dev/macro-server/relay/desktop.test.tsx) enchaîne
-l’association dans les réglages, la réponse à une question dans Operate et la
-publication dans Architect, avec des réponses perdues et des redémarrages.
+### Recette Linux avec IPC natif
 
-| Partie | Dans ce parcours |
-| --- | --- |
-| Client Connect, session, canal, stores, journaux, vues React | Code de l’application, relié par `startMacroServerSession`. |
-| Relais | Relais de recette en HTTPS sur la boucle locale. Ce n’est pas Macro Connect. |
-| Base locale | SQLite sur disque, rouverte à chaque accès. Les commandes IPC sont des doubles. |
-| Chiffrement | HPKE complet en TypeScript, propre aux tests. Il a été comparé une fois au code Rust de l’appareil, dans les deux sens. Ce contrôle n’est pas automatisé. |
-| Coffre du système, `/me`, compte et jeton | Simulés. |
-| Instance | Double en TypeScript. Le moteur, le service MCP, l’archive et le plan sont synthétiques. |
-| Redémarrage de Desktop | Vues démontées, session arrêtée, nouveau client sur la même base et le même coffre, dans le même processus. |
-| Fenêtre | DOM de test, sans fenêtre Tauri ni rendu graphique. |
+Sur Linux ARM64, les deux tests Rust et les cinq parcours avec IPC ont réussi
+avec le profil de test standard de Cargo. La clé publique reste identique après
+relance du processus et la lecture de la clé privée par IPC échoue des deux
+côtés du redémarrage. La vérification native x86-64 reste à effectuer.
+
+Sur ARM64 ou x86-64, installer les [prérequis Desktop](../../DEVELOPMENT.md),
+Python 3, `dbus-run-session` et `gnome-keyring-daemon`. Depuis la racine du dépôt,
+sur la machine de l’architecture visée, exécuter sous un compte ordinaire
+
+```bash
+bun install --frozen-lockfile
+CARGO_BUILD_JOBS=1 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 dev/macro-server/relay/desktop-native.sh
+```
+
+Le [script](../../dev/macro-server/relay/desktop-native.sh) compile le binaire
+de tests de Desktop avec le verrou Cargo, sans embarquer le programme annexe
+d’IA. Il crée ensuite un répertoire personnel temporaire et un bus D-Bus privé
+avec un trousseau jetable. Les certificats et les identités sont générés pour
+la recette. Le relais écoute sur `127.0.0.1` avec un port attribué par le système.
+La compilation à un seul travail sans symboles de débogage limite la mémoire
+nécessaire. Prévoir une machine dédiée avec suffisamment de mémoire pour
+la compilation et l’édition de liens de Desktop. Une compilation interrompue
+ne valide aucun scénario. Conserver l’architecture affichée et le bilan des tests.
+
+Avant les vues React, le binaire exécute séparément la [référence Desktop](reference.md)
+avec un agent scripté et la vérification de la paire archive-réglages dans la
+bibliothèque. Attendre deux tests Rust réussis, puis cinq tests Bun réussis.
+
+Le [parcours Desktop](../../dev/macro-server/relay/desktop.test.tsx) vérifie dans
+les deux modes les cinq scénarios suivants.
+
+1. Perdre la réponse de confirmation, rouvrir hors ligne et retrouver l’association.
+2. Conserver le brouillon pendant la relecture, corriger une réponse trop courte,
+   perdre le reçu puis retrouver la réponse et le résumé du rapport dans Operate.
+3. Perdre la demande avant l’envoi et répondre à nouveau après réouverture.
+4. Publier depuis Architect, perdre la confirmation et retrouver le déploiement
+   dans Operate avec une seule confirmation reçue par l’instance.
+5. Ajouter deux fournisseurs dans les réglages, renouveler la première clé,
+   puis relire le modèle par défaut et les générations des deux connexions.
+
+| Partie | Test Bun seul | Script Linux |
+| --- | --- | --- |
+| Client, session, canal, stores, journaux et vues React | Code Desktop via `startMacroServerSession` dans un DOM de test | Identique |
+| Relais | HTTPS local avec transport Bun, compte, jeton et `/me` de recette | Identique |
+| Instance | Double TypeScript, fournisseurs, question MCP, moteur et rapport simulés | Identique |
+| Architect | Préparation, archive et plan synthétiques | Identique |
+| Stockage Desktop | SQLite sur disque avec commandes simulées, état Connect en mémoire | Commandes Rust, migrations SQLite et gestionnaire d’état sur disque |
+| Clé et chiffrement de l’appareil | Coffre en mémoire et HPKE TypeScript | Secret Service Linux et HPKE Rust, refus de lecture de la clé privée par IPC |
+| Réouverture | Vues démontées, session arrêtée et nouveau client dans Bun | En plus, arrêt puis relance du processus Rust avec le même répertoire et le même trousseau |
+
+Le [pont de test](../../dev/macro-server/relay/desktopIpc.ts) transporte les
+appels des adaptateurs TypeScript par les flux standard. Le [processus Rust](../../src-tauri/src/commands/pilot_secrets/tests/desktop_relay.rs)
+les distribue avec `tauri::test::get_ipc_response` aux commandes de production
+sous `MockRuntime`. Cette recette ne lance ni fenêtre Wry ni WebView graphique.
+Elle ne couvre pas les événements du coffre, le transport HTTP natif, le service
+Macro Connect ou un appel de modèle réel.
 
 Les autres tests TypeScript simulent aussi le relais. La [recette en VM](connect.md#recette-du-service-sous-systemd)
 utilise le lecteur du lien, la confirmation, le canal TypeScript, le validateur et le
