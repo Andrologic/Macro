@@ -139,13 +139,18 @@ pub(super) fn is_vacant(path: &Path) -> io::Result<bool> {
 
 /// Remove a path if it exists. A link is removed, never its target.
 pub(super) fn remove(path: &Path) -> Result<()> {
+    Ok(remove_path(path)?)
+}
+
+/// As [`remove`], with the error of the system.
+pub(super) fn remove_path(path: &Path) -> io::Result<()> {
     let metadata = match path.symlink_metadata() {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
     };
     if !metadata.is_dir() {
-        return Ok(fs::remove_file(path)?);
+        return fs::remove_file(path);
     }
     // Retained snapshots are read-only, which prevents their removal.
     let mut pending = vec![path.to_owned()];
@@ -158,5 +163,5 @@ pub(super) fn remove(path: &Path) -> Result<()> {
             }
         }
     }
-    Ok(fs::remove_dir_all(path)?)
+    fs::remove_dir_all(path)
 }

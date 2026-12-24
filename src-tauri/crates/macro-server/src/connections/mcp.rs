@@ -417,6 +417,18 @@ async fn read_secret(store: &SpaceStore, declared: &McpServer) -> Result<SecretV
 }
 
 async fn resolve(url: &Url) -> Result<Vec<SocketAddr>, McpError> {
+    resolve_with(url, system_names).await
+}
+
+/// Addresses of a host and port. Blocking.
+pub(super) type Names = fn(&str, u16) -> std::io::Result<Vec<SocketAddr>>;
+
+pub(super) fn system_names(host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
+    Ok((host, port).to_socket_addrs()?.collect())
+}
+
+/// Every address of the name, all of them public.
+pub(super) async fn resolve_with(url: &Url, names: Names) -> Result<Vec<SocketAddr>, McpError> {
     let host = url
         .host_str()
         .ok_or(McpError::InvalidDeclaration)?
@@ -424,14 +436,10 @@ async fn resolve(url: &Url) -> Result<Vec<SocketAddr>, McpError> {
     let port = url
         .port_or_known_default()
         .ok_or(McpError::InvalidDeclaration)?;
-    let addresses = tokio::task::spawn_blocking(move || {
-        (host.as_str(), port)
-            .to_socket_addrs()
-            .map(Iterator::collect::<Vec<_>>)
-    })
-    .await
-    .map_err(|_| McpError::Unavailable)?
-    .map_err(|_| McpError::Unavailable)?;
+    let addresses = tokio::task::spawn_blocking(move || names(&host, port))
+        .await
+        .map_err(|_| McpError::Unavailable)?
+        .map_err(|_| McpError::Unavailable)?;
     only_public(addresses)
 }
 

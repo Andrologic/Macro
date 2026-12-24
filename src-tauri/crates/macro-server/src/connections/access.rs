@@ -4,6 +4,7 @@
 //! again against live declarations when Argentic opens or restores a session.
 use super::{
     find,
+    mcp::{resolve_with, system_names, Names},
     providers::{validate, PlannedModel, ProviderDeclaration, ProviderError},
 };
 use crate::{
@@ -21,7 +22,11 @@ use serde_json::{json, Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, PoisonError, RwLock},
+    time::Duration,
 };
+
+/// Longest resolution of a name before a session is refused.
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Language spoken by a provider, among those of Argentic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -174,6 +179,7 @@ impl ModelAccess for PersonalModels {
             access: self.clone(),
             approved: approved.to_vec(),
             providers: current,
+            names: system_names,
         };
         let adapter = ArgenticAdapter030::with_credentials(
             serde_json::from_value(configuration)?,
@@ -190,6 +196,7 @@ struct ApprovedCredentials {
     access: PersonalModels,
     approved: Vec<ApprovedModel>,
     providers: Vec<PersonalProvider>,
+    names: Names,
 }
 
 impl ProviderCredentials030 for ApprovedCredentials {
@@ -217,6 +224,15 @@ impl ProviderCredentials030 for ApprovedCredentials {
                 || provider_of(&self.access.current(), approved).ok()? != provider
             {
                 return None;
+            }
+            // A public name that leads to the local network was never approved as
+            // such. Argentic resolves it again for the request, so this does not
+            // stop a name whose addresses change in between.
+            if !approved.local_network {
+                tokio::time::timeout(RESOLVE_TIMEOUT, resolve_with(endpoint, self.names))
+                    .await
+                    .ok()?
+                    .ok()?;
             }
             let key = self.access.bound_key(approved, provider).await.ok()?;
             Some(zeroize::Zeroizing::new(

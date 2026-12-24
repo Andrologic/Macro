@@ -66,7 +66,9 @@ comprise, et l’URL finale de la requête. Argentic valide le transport et
 refuse toute configuration qui combine cette source avec `apiKeyEnv`.
 
 La source compare l’URL au chemin du protocole approuvé. Elle relit la
-déclaration avant et après l’accès au coffre. Un changement de protocole ou
+déclaration avant et après l’accès au coffre. Pour une destination publique,
+elle résout d’abord le nom et refuse la clé si une seule des adresses est
+privée, locale ou réservée. Un changement de protocole ou
 de connexion oblige à reconstruire l’adaptateur. Une clé manquante, vide ou
 illisible empêche la requête. Aucun fournisseur de remplacement n’est choisi.
 
@@ -127,8 +129,12 @@ Une exécution déjà admise garde le modèle approuvé.
 - L’unité systemd de chaque espace retire `HTTP_PROXY`, `HTTPS_PROXY`,
   `ALL_PROXY`, `NO_PROXY` et leurs variantes en minuscules de l’environnement.
   Les lancements directs hors systemd ne bénéficient pas de ce réglage.
-  Argentic ne suit pas les redirections. Il reste à contrôler l’adresse IP
-  obtenue par DNS pour chaque appel.
+  Argentic ne suit pas les redirections.
+- Le contrôle des adresses a lieu à l’ouverture de chaque session du modèle.
+  Argentic résout ensuite le nom lui-même : un DNS qui change de réponse entre
+  les deux n’est pas arrêté. Il faudrait qu’Argentic accepte des adresses fixées,
+  comme pour MCP. Le refus apparaît comme une clé indisponible, sans motif propre.
+  Un DNS qui traduit les noms publics en adresses réservées (VPN, NAT64) est refusé.
 - Une version sans aucun modèle est également refusée : Argentic exige au moins un
   fournisseur dans sa configuration.
 - Les [tests du coffre](../../src-tauri/crates/macro-server/tests/providers.rs)

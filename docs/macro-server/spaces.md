@@ -174,7 +174,8 @@ WantedBy=multi-user.target
 - `RestrictNamespaces=yes` empêche Bubblewrap de démarrer. `AF_NETLINK` lui est
   nécessaire. Un filtre limité à `@system-service` le bloque également.
 - `Delegate` et `DelegateSubgroup` servent aux limites par travail d’Argentic. C2
-  fixe aussi `MemoryMax`, `TasksMax` et `CPUQuota` par espace.
+  fixe aussi `MemoryMax`, `TasksMax` et `CPUQuota` par espace. Le service applique
+  lui-même les [plafonds de stockage](engine.md#plafonds-et-nettoyage-du-stockage).
 - Un espace invité interdit en plus la boucle locale, les réseaux privés, partagés
   et de lien local, en IPv4 et IPv6, avec `IPAddressDeny`. La résolution DNS
   passe par le socket Unix de `systemd-resolved`, sans exception IP.

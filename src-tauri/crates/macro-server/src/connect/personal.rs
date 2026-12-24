@@ -407,13 +407,14 @@ where
         let running = self
             .producer
             .run_with_launches(&self.launches, receiver, report, scheduled);
-        // Open already swept the staging area. Retry transient errors on the
-        // next pass, even when the device has gone offline. Keep polling the
-        // planner and admission gate while waiting for the staging lock.
+        // Open already swept the staging area and the folders of no run. Retry
+        // transient errors on the next pass, even when the device has gone
+        // offline. Keep polling the planner and admission gate meanwhile.
         let maintenance = async {
             loop {
                 tokio::time::sleep(self.sweep_interval).await;
                 let _ = self.publications.purge().await;
+                let _ = self.launches.purge().await;
             }
         };
         tokio::pin!(running, maintenance);

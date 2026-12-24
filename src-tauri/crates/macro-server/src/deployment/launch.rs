@@ -22,6 +22,7 @@ mod manual;
 mod receipt;
 mod remote;
 mod rows;
+mod storage;
 
 pub(crate) use control::recorded_control;
 pub use departures::{ScheduleRequest, Scheduled};
@@ -280,7 +281,11 @@ where
         report
             .uncertain_operations
             .retain(|operation| !settled.contains(operation));
-        Ok((Arc::new(launches), report))
+        let launches = Arc::new(launches);
+        // Left by a stop during a start. The space can work without this cleanup,
+        // and the next pass tries again.
+        let _ = launches.purge().await;
+        Ok((launches, report))
     }
 
     #[cfg(test)]
@@ -356,6 +361,7 @@ where
         if self.engine.shutdown_started() {
             return Err(refusal("unavailable", "launch"));
         }
+        self.check_room()?;
         let catalog = self.catalog().await?;
         let deployment = {
             let mut db = self.store.pool().acquire().await?;

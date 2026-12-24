@@ -172,3 +172,132 @@ async fn a_withdrawn_space_stops_writing_during_the_run() {
     let folder = fixture.folders().remove(0);
     assert_eq!(files(&folder), [folder.join("before.md")]);
 }
+
+/// Argentic keeps the run going: the agent only loses its writes.
+#[tokio::test]
+async fn a_full_folder_takes_no_more_writes() {
+    if !is_child("private_files::a_full_folder_takes_no_more_writes") {
+        return;
+    }
+    let working = Arc::new(Mutex::new(PathBuf::new()));
+    let root = working.clone();
+    let provider = Provider::start(move |index| {
+        Some(match index {
+            0 => submit(),
+            1 => write("before.md", "allowed"),
+            2 => {
+                let folder = children(&root.lock().unwrap()).remove(0);
+                // Sparse: only its size counts.
+                let large = fs::File::create(folder.join("large.bin")).unwrap();
+                large.set_len(256 * 1024 * 1024).unwrap();
+                write("after.md", "refused")
+            }
+            3 => {
+                let folder = children(&root.lock().unwrap()).remove(0);
+                fs::remove_file(folder.join("large.bin")).unwrap();
+                write("again.md", "allowed")
+            }
+            _ => submit(),
+        })
+    });
+    let fixture = Fixture::new(&provider).await;
+    *working.lock().unwrap() = fixture.server.root.join("data/agsdl-working-folders");
+    let deployment = fixture.publish_archive(new(), 3, archive()).await;
+    fixture
+        .launch("operation-run-1", &deployment)
+        .await
+        .unwrap();
+    fixture.finish().await;
+    let state = fixture.state().await;
+    assert_eq!(state["verdict"], "succeeded", "{state}");
+    let requests = provider.requests();
+    assert!(answer(&requests[2]).contains("Applied"));
+    assert!(!answer(&requests[3]).contains("Applied"));
+    assert!(answer(&requests[4]).contains("Applied"));
+    let folder = fixture.folders().remove(0);
+    let mut found = files(&folder);
+    found.sort();
+    assert_eq!(found, [folder.join("again.md"), folder.join("before.md")]);
+}
+
+#[tokio::test]
+async fn a_restart_removes_only_what_no_run_owns() {
+    if !is_child("private_files::a_restart_removes_only_what_no_run_owns") {
+        return;
+    }
+    let provider = Provider::working();
+    let mut fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    fixture
+        .launch("operation-run-1", &deployment)
+        .await
+        .unwrap();
+    fixture.finish().await;
+    let folders = fixture.folders();
+    let snapshots = fixture.server.root.join("config/agsdl-snapshots");
+    let copies = children(&snapshots);
+    assert_eq!((folders.len(), copies.len()), (1, 1));
+
+    // As a stop between the preparation and the commit of a run leaves them.
+    let lost = [
+        fixture
+            .server
+            .root
+            .join("data/agsdl-working-folders/run-lost"),
+        snapshots.join("0".repeat(64)),
+        snapshots.join(".tmpLost"),
+    ];
+    for path in &lost {
+        fs::create_dir(path).unwrap();
+        fs::write(path.join("file"), "content").unwrap();
+    }
+    fixture.open(&provider).await;
+    assert!(lost.iter().all(|path| !path.exists()));
+    assert_eq!(fixture.folders(), folders);
+    assert_eq!(children(&snapshots), copies);
+
+    // The kept copy still serves the next run, and the receipt its operation.
+    let again = fixture.launch("operation-run-1", &deployment).await;
+    assert!(again.unwrap().replayed);
+    fixture
+        .launch("operation-run-2", &deployment)
+        .await
+        .unwrap();
+    fixture.finish().await;
+    assert_eq!(fixture.state().await["verdict"], "succeeded");
+    assert_eq!(fixture.launches.as_ref().unwrap().purge().await.unwrap(), 0);
+    assert_eq!(fixture.folders().len(), 2);
+}
+
+/// A refused start leaves the copy of its version, that nothing else would remove.
+#[tokio::test]
+async fn the_copy_of_a_refused_start_is_removed() {
+    if !is_child("private_files::the_copy_of_a_refused_start_is_removed") {
+        return;
+    }
+    let provider = Provider::working();
+    let fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    let database = Database(fixture.server.root.join("data/macro.db"));
+    *fixture.prepared.lock().unwrap() = Some(Box::new(move || {
+        database.change("UPDATE server_deployments SET mandate = 'revoked'");
+    }));
+    let refused = fixture.launch("operation-run-1", &deployment).await;
+    assert_eq!(refused.unwrap_err(), "mandate_revoked");
+    let snapshots = fixture.server.root.join("config/agsdl-snapshots");
+    assert_eq!(children(&snapshots).len(), 1);
+    let launches = fixture.launches.as_ref().unwrap();
+    assert_eq!(launches.purge().await.unwrap(), 1);
+    assert_eq!(children(&snapshots), Vec::<PathBuf>::new());
+
+    fixture
+        .server
+        .execute("UPDATE server_deployments SET mandate = 'active'")
+        .await;
+    fixture
+        .launch("operation-run-1", &deployment)
+        .await
+        .unwrap();
+    fixture.finish().await;
+    assert_eq!(fixture.state().await["verdict"], "succeeded");
+}

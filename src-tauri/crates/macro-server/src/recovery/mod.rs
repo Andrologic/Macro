@@ -55,6 +55,11 @@ const SIDECARS: [&str; 3] = [
 /// Kind of the operation that records a restoration.
 const RESTORE: &str = "space.restore";
 
+/// Remove a directory tree, even sealed. A link is removed, never its target.
+pub(crate) fn remove_tree(path: &Path) -> io::Result<()> {
+    files::remove_path(path)
+}
+
 /// Why a backup, a restoration or a release was refused. Messages never contain
 /// a path, an identifier or a value.
 #[derive(Debug)]

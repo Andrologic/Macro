@@ -136,15 +136,40 @@ le plafond appliqué au départ.
   plafond différent de celui de la capture ou un espace retiré donne un refus.
 - **Isolement.** Les chemins absolus, `..` et les liens symboliques vers le dossier
   d’une autre exécution sont refusés en lecture et en écriture.
-- **Limites.** Chaque appel d’outil est limité à 8 Mio, mais rien ne plafonne encore
-  la taille totale d’un dossier. Argentic demande un accord humain pour les noms
-  sensibles comme `.env` ou `*.key`. L’exécution attend alors une réponse ou son arrêt.
+- **Limites.** Chaque appel d’outil est limité à 8 Mio. Les
+  [plafonds de stockage](#plafonds-et-nettoyage-du-stockage) bornent le dossier
+  entier. Argentic demande un accord humain pour les noms sensibles comme `.env` ou
+  `*.key`. L’exécution attend alors une réponse ou son arrêt.
   Les fichiers restent sur le serveur, sans parcours de consultation ni de transfert.
 
 Le [test d’écriture](../../src-tauri/crates/macro-server/tests/deployment/private_files.rs)
 emploie les outils réels d’Argentic avec un fournisseur simulé. Le
 [test MCP](../../src-tauri/crates/macro-server/tests/deployment/mcp.rs) lit un service
 et écrit le résultat avec le même agent.
+
+### Plafonds et nettoyage du stockage
+
+Le module [`storage`](../../src-tauri/crates/macro-server/src/deployment/launch/storage.rs)
+protège le volume de la machine. Ces valeurs provisoires ne sont pas réglables.
+
+| Plafond | Effet |
+| --- | --- |
+| 256 Mio ou 10 000 entrées par dossier d’exécution | L’écriture suivante est refusée. L’agent reçoit ce refus et l’exécution continue. Libérer de la place rétablit les écritures. |
+| 512 Mio libres sur le volume | Tout nouveau départ est refusé avec `resource_limit`, ainsi que les écritures des exécutions en cours. |
+
+La mesure précède chaque écriture. Des agents qui écrivent en même temps peuvent
+donc dépasser chacun le plafond d’une écriture. SQLite, les archives publiées et les
+journaux ne sont pas comptés par exécution.
+
+**Nettoyage.** À l’ouverture, puis toutes les cinq minutes, `Launches::purge` retire
+les dossiers `run-*` et les copies de versions d’Argentic qu’aucune exécution
+enregistrée ne référence, laissés par un départ refusé ou un arrêt brutal. Il attend
+la fin du départ en cours et ne suit aucun lien. Une copie est renommée avant sa
+suppression : après une coupure, aucun départ ne peut réutiliser une copie incomplète.
+
+Une exécution enregistrée garde son dossier, sa copie et son reçu, même terminée.
+Sa suppression à la demande n’existe pas encore sur le serveur. Les 30 jours de
+conservation du cahier ne concernent que les invités et ne sont pas appliqués ici.
 
 ### Scripts et réseau local
 
@@ -170,6 +195,8 @@ Le [service installé](connect.md#capacités-des-agents) exige un accord pour ch
   vigueur et s’ajoute aux permissions de chaque agent. Il est contrôlé à chaque
   appel. Une adresse déplacée, ou dont la classe change, donne `plan_changed`.
   Une capacité retirée par l’hôte bloque les départs suivants.
+- **Nom public.** Un modèle sans accord `local_network` ne reçoit pas sa clé si son
+  nom mène à une adresse non publique. Voir les [limites](providers.md#limites).
 - **Invités.** L’inspection ignore le périmètre et répond `capability_forbidden`,
   y compris pour un agent atteint par une composition. Le plan et le départ
   refusent aussi un espace invité.
@@ -263,7 +290,7 @@ démarrage. Le test hors ligne vérifie un départ unique puis l’arrêt de la 
 `ModelAccess` et appelle cette boucle dans le service installé. La boucle renouvelle les mandats. Le contrôle distinct des droits de
 l’espace bloque encore les départs après 24 heures sans nouvelle validation.
 Le relais de test fournit cette preuve sur demande. Il reste à la vérifier avec
-Connect et à nettoyer les copies d’archives retenues par le moteur.
+Connect.
 
 À l’arrêt de la boucle, `Launches::shutdown` attend que les départs admis
 soient enregistrés puis appelle `prepare_shutdown` sur les exécutions de

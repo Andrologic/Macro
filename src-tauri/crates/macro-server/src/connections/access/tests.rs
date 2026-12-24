@@ -136,6 +136,7 @@ async fn adapter_credentials_follow_rotation_but_never_a_changed_route() {
         access: access.clone(),
         approved: vec![approved(&first, 0)],
         providers: access.current(),
+        names: |_, port| Ok(vec![([8, 8, 8, 8], port).into()]),
     };
     let route = reqwest::Url::parse("https://first.example.test/v1/chat/completions").unwrap();
     assert!(source.credential("first/one", &route).await.is_none());
@@ -169,6 +170,27 @@ async fn adapter_credentials_follow_rotation_but_never_a_changed_route() {
                 .await
                 .is_none());
         }
+    }
+    // The approval of a public model never covers the local network.
+    let refused: [Names; 4] = [
+        |_, port| Ok(vec![([192, 168, 1, 20], port).into()]),
+        |_, port| {
+            Ok(vec![
+                ([8, 8, 8, 8], port).into(),
+                ([127, 0, 0, 1], port).into(),
+            ])
+        },
+        |_, _| Ok(Vec::new()),
+        |_, _| Err(std::io::ErrorKind::NotFound.into()),
+    ];
+    for names in refused {
+        let source = ApprovedCredentials {
+            access: access.clone(),
+            approved: vec![approved(&first, 0)],
+            providers: access.current(),
+            names,
+        };
+        assert!(source.credential("first/one", &route).await.is_none());
     }
     first.protocol = Protocol::OpenAiResponses;
     access.declare(vec![first]).unwrap();

@@ -1,7 +1,7 @@
 //! Services that a run of a personal space gives to the engine. They only allow
 //! what `HostInspector` qualifies and the plan shows: a declared model, the access to
 //! the run folder and the MCP tools that the owner declared to only read.
-use super::{admission, refusal, Granted, PROJECT_ID};
+use super::{admission, refusal, storage, Granted, PROJECT_ID};
 use crate::{
     connect::canonical::sha256_hex,
     connections::mcp::{McpError, RunMcp},
@@ -147,7 +147,7 @@ impl PolicySource for GrantedPolicy {
 /// Allow what the plan grants in the folder of the run and the approved MCP tools.
 /// Argentic asks before each write and script, and for a tool that asks once a
 /// person accepted, then holds the answer until it hands the action over. A
-/// withdrawn space therefore stops at once.
+/// withdrawn space therefore stops at once, and a full folder takes no more writes.
 pub(super) struct GrantedActions {
     pub gate: Arc<PolicyGate>,
     pub rights: Rights,
@@ -201,11 +201,19 @@ impl ActionPolicySource for GrantedActions {
             }
             let requests: Vec<ActionRequest> =
                 serde_json::from_value(native["params"]["actions"].clone())?;
-            let allowed = !requests.is_empty()
+            let mut allowed = !requests.is_empty()
                 && requests.iter().all(|request| {
                     self.rights.granted.covers(request)
                         && evaluate_requested(&policy, request) == Ok(Effect::Allow)
                 });
+            let writes = |request: &ActionRequest| matches!(request, ActionRequest::Write { .. });
+            if allowed && requests.iter().any(writes) {
+                let folder = folder.to_owned();
+                // A folder that cannot be measured does not grow either.
+                allowed = tokio::task::spawn_blocking(move || storage::may_write(&folder))
+                    .await
+                    .is_ok_and(|room| room.unwrap_or(false));
+            }
             Ok(ActionPolicyLease::new(allowed, ())
                 .with_argentic_policy(policy, self.rights.granted.read_only()))
         })
