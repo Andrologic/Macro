@@ -380,8 +380,8 @@ async function withSecretCard<P extends { id: string }>(
 }
 
 /** What the toolbox shows: Rust's list on the desktop, the configuration's reading elsewhere. */
-export const loadStorableSecretRefs = (): Promise<string[] | null> =>
-  isTauri() || isDemoBuild === true ? secretRequestStorableRefs().catch(() => []) : Promise.resolve(null);
+export const loadStorableSecretRefs = (conversationId?: string): Promise<string[] | null> =>
+  isTauri() || isDemoBuild === true ? secretRequestStorableRefs(conversationId).catch(() => []) : Promise.resolve(null);
 
 export async function runChatSecretStore(
   request: SecretRequest & { destination: StoreDestination },

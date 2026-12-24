@@ -210,17 +210,22 @@ export const resolveScopedModelSelection = (
 };
 
 export const loadScopedTurnConfiguration = async (context: {
+  conversationId?: string;
   projectIds: string[];
   focusProjectId?: string | null;
   mode: AppMode;
 }, snapshotLoader?: (projectIds: string[]) => Promise<ConfigSnapshot>): Promise<ScopedTurnConfiguration | null> => {
   if (!snapshotLoader && !isConfigurationClientAvailable()) return null;
   const projectIds = normalizeProjectIds(context.projectIds);
-  const snapshot = await (snapshotLoader ?? configurationGetSnapshot)(projectIds);
+  const conversationId = context.mode === 'Chat' || context.mode === 'Architect'
+    ? context.conversationId : undefined;
+  const snapshot = conversationId && !snapshotLoader && isNativeConfigClientAvailable()
+    ? await tauriIpc.configGetSnapshot(projectIds, false, conversationId)
+    : await (snapshotLoader ?? configurationGetSnapshot)(projectIds);
   const config = resolveScopedTurnConfiguration(snapshot, { ...context, projectIds });
   if (context.mode === 'Chat' && !snapshotLoader && isNativeConfigClientAvailable()) {
     // Unknown destinations offer nothing rather than a value Rust would refuse.
-    config.storableSecretRefs = await secretRequestStorableRefs().catch(() => []);
+    config.storableSecretRefs = await secretRequestStorableRefs(conversationId).catch(() => []);
   }
   return config;
 };

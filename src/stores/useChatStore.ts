@@ -9100,6 +9100,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           throw buildSendError('Select a blueprint before sending an Architect message.');
         }
         const config = await loadScopedTurnConfiguration({
+          conversationId: payload.conversationId,
           projectIds: entry.intent.executionContext.projectIds,
           focusProjectId: entry.intent.executionContext.focusedProjectId,
           mode: entry.intent.mode,

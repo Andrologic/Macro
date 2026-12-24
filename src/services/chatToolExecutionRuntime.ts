@@ -148,7 +148,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         const revalidate = async () => {
           const context = ports.policy.executionContext(conversationId);
           const current = await loadScopedTurnConfiguration({
-            projectIds: context.projectIds, focusProjectId: context.focusedProjectId, mode: modeAtSend,
+            conversationId, projectIds: context.projectIds, focusProjectId: context.focusedProjectId, mode: modeAtSend,
           });
           return !!current && current.riskLevel === scoped.riskLevel &&
             applyScopedToolRestrictions([normalizedToolName], current).length === 1 &&
@@ -185,7 +185,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       const revalidate = async () => {
         const context = ports.policy.executionContext(conversationId);
         const current = await loadScopedTurnConfiguration({
-          projectIds: context.projectIds, focusProjectId: context.focusedProjectId, mode: modeAtSend,
+          conversationId, projectIds: context.projectIds, focusProjectId: context.focusedProjectId, mode: modeAtSend,
         });
         return !!current && current.riskLevel === scoped.riskLevel &&
           applyScopedToolRestrictions([normalizedToolName, target], current).length === 2 &&
@@ -274,7 +274,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         revalidate: async (result) => {
           const currentExecutionContext = ports.policy.executionContext(conversationId);
           const currentConfiguration = await loadScopedTurnConfiguration({
-            projectIds: currentExecutionContext.projectIds,
+            conversationId, projectIds: currentExecutionContext.projectIds,
             focusProjectId: currentExecutionContext.focusedProjectId,
             mode: modeAtSend,
           });

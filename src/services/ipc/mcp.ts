@@ -197,8 +197,8 @@ export interface SecretStorePrompt {
 }
 
 /** The references a `store` destination accepts now, as Rust checks them before writing. */
-export function secretRequestStorableRefs(): Promise<string[]> {
-  return invokeNative("secret_request_storable_refs");
+export function secretRequestStorableRefs(conversationId?: string): Promise<string[]> {
+  return invokeNative("secret_request_storable_refs", conversationId ? { conversationId } : {});
 }
 
 /** Saves the values typed in the private card under references the configuration declares. */

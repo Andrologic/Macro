@@ -86,6 +86,23 @@ const snapshot = (effective: ConfigSnapshot['effective']): ConfigSnapshot => ({
 });
 
 describe('scoped turn configuration', () => {
+  it('resolves Chat and Architect independently and scopes private destinations to the same Chat', async () => {
+    installTauriRuntimeMock(async (command, args) => {
+      if (command === 'config_get_snapshot') {
+        return snapshot({ tools: { riskLevel: args?.conversationId === 'author' ? 'strict' : 'yolo' } });
+      }
+      if (command === 'secret_request_storable_refs') return args?.conversationId === 'chat' ? ['fixture'] : [];
+      throw new Error(command);
+    });
+    const [chat, author] = await Promise.all([
+      loadScopedTurnConfiguration({ mode: 'Chat', conversationId: 'chat', projectIds: [] }),
+      loadScopedTurnConfiguration({ mode: 'Architect', conversationId: 'author', projectIds: [] }),
+    ]);
+    expect(chat).toMatchObject({ riskLevel: 'yolo', storableSecretRefs: ['fixture'] });
+    expect(author?.riskLevel).toBe('strict');
+    expect(author?.storableSecretRefs).toBeUndefined();
+  });
+
   afterEach(() => removeTauriRuntimeMock());
 
   it('removes a tool disabled by the effective project configuration', () => {

@@ -121,7 +121,7 @@ export async function sendMessage<Launch>(
 
     if (abortController.signal.aborted || preparation.isDeleted(conversationId)) return cancelled();
     const scopedConfiguration = await configuration.load({
-      projectIds: executionContext.projectIds, focusProjectId: executionContext.focusedProjectId, mode,
+      conversationId, projectIds: executionContext.projectIds, focusProjectId: executionContext.focusedProjectId, mode,
     });
     if (!isCurrent()) return cancelled();
     const scopedModel = snapshot.modelSelectionCaptured
