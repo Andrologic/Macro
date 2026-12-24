@@ -528,8 +528,15 @@ a depuis vérifié sur ARM64 l’association, la mise à jour signée d’un esp
 actif, le redémarrage de la VM et la relecture du coffre. Le service du paquet
 émet lui-même `READY=1`.
 
+Sur x86-64, la révision Macro `780845a55` avec Argentic `30bdfa2cc` a été
+compilée nativement en paquet `macro-server_0.1.8_amd64.deb`. Dans des VM
+KVM Ubuntu 24.04, les sept phases de `service.sh` ont réussi en 224 secondes
+avec le service installé. Les huit phases de `run.sh` ont réussi en 359 secondes.
+Cette révision précède la seconde VM consacrée aux rapports.
+
 ### Vérifications restantes
 
-- Rejouer ce parcours avec le paquet x86-64.
+- Rejouer la version étendue de `service.sh` sur x86-64 avec le canal de
+  Desktop, les deux modèles locaux et le rapport quotidien hors ligne.
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement et les mentions de licence des dépendances Rust du binaire.

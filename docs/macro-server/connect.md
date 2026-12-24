@@ -655,7 +655,9 @@ Sur ARM64, la première VM a réussi 103 contrôles, y compris la mise à jour
 signée avec des clés de test. La seconde a réussi 55 contrôles lors de sa
 relance séparée avec le même paquet. Les 95 contrôles antérieurs sur
 [x86-64](installation.md#recette-x86-64) utilisaient un processus de test pour
-l’espace. Le parcours avec le binaire installé reste à rejouer sur x86-64.
+l’espace. Sur cette architecture, les sept phases de la révision
+`780845a55` ont ensuite réussi avec le binaire installé. La seconde VM et
+le canal de Desktop ont été ajoutés après cette révision.
 
 | Situation | Observé |
 | --- | --- |
