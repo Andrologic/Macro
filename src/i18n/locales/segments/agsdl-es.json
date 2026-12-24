@@ -1407,6 +1407,7 @@
       "daily": "Programar a diario",
       "unconfirmed": "Horario sin confirmar",
       "revoke": "Revocar mandato",
+      "continuingRun": "«{{name}}» continuará tras la revocación.",
       "revokeEffect": "El servidor bloqueará las nuevas ejecuciones cuando reciba la revocación. El trabajo en curso continúa y el despliegue se mantiene.",
       "confirmRevoke": "Confirmar revocación",
       "revocationReceipt": "Consultar el recibo de revocación",

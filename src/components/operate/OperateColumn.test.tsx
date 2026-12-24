@@ -773,6 +773,11 @@ it('confirms relay revocation offline and only checks the receipt after a lost r
   expect(host.querySelector('input[type="time"]')).toBeNull();
   await click(button(revoke));
   expect(host.textContent).toContain(text('server.revokeEffect'));
+  item.activeRunId = 'two';
+  await act(async () => render());
+  expect(button(confirm)).toBeUndefined();
+  await click(button(revoke));
+  expect(host.querySelector('[data-operate-server="deployment"]')?.textContent).toContain('Review');
   await click(button(i18n.t('agsdl.cancel', { ns: 'agsdl' })));
   await click(button(revoke));
   item.mandateRead.mandate.revision++;

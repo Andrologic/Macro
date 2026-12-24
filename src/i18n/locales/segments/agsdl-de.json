@@ -1407,6 +1407,7 @@
       "daily": "Täglich planen",
       "unconfirmed": "Zeitplan unbestätigt",
       "revoke": "Mandat widerrufen",
+      "continuingRun": "„{{name}}“ läuft nach dem Widerruf weiter.",
       "revokeEffect": "Sobald der Server den Widerruf erhält, blockiert er neue Starts. Laufende Arbeiten werden fortgesetzt und die Bereitstellung bleibt bestehen.",
       "confirmRevoke": "Widerruf bestätigen",
       "revocationReceipt": "Widerrufsbeleg prüfen",

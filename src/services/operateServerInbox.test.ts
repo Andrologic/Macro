@@ -19,7 +19,10 @@ it('keeps the F3 deployment separate from the F4 report and open requests', () =
 });
 
 it('does not infer permissions from read, response or approval rights', () => {
-  const [deployment] = select(serverExample(['deployments.read']));
+  const restricted = serverExample(['deployments.read']);
+  restricted.reads[0].snapshot.deployments[0].activeRunId = 'two';
+  const [deployment] = select(restricted);
+  expect(deployment).toMatchObject({ activeRun: undefined });
   expect(deployment).toMatchObject({ canLaunch: false, canSchedule: false, canRevoke: false, lastResult: undefined });
   const rows = select(serverExample(['runs.read', 'decisions.respond']));
   expect(rows).toHaveLength(4);

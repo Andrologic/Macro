@@ -114,6 +114,7 @@ interface Summary {
 export type OperateServerRow = Summary & (
   | { kind: 'deployment'; deploymentId: string; mandateId: string; mandateRevision: number; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
       schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
+      activeRun?: { id: string; label: string };
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
       canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean;
       canReadRevocationReceipt: boolean;
@@ -187,6 +188,9 @@ export function selectOperateServerRows(
         deploymentId: item.deployment_id, mandateId: item.mandate_id, mandateRevision: item.mandateRead.mandate.revision,
         revision: item.revision,
         version: item.version, state: item.state, mandate, schedule: item.schedule,
+        activeRun: has('runs.read') && item.activeRunId
+          ? { id: item.activeRunId, label: snapshot.runs.find(run => run.id === item.activeRunId)?.label || item.activeRunId }
+          : undefined,
         lastResult: has('runs.read') ? item.lastResult : undefined,
         launch: launch && { ...launch, runId: has('runs.read') ? launch.runId : undefined },
         canReadLaunchReceipt: online && !!launch?.unresolved && launch.state !== 'sending',

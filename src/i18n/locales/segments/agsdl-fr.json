@@ -1407,6 +1407,7 @@
       "daily": "Planifier chaque jour",
       "unconfirmed": "Horaire non confirmé",
       "revoke": "Révoquer le mandat",
+      "continuingRun": "« {{name}} » continuera après la révocation.",
       "revokeEffect": "Le serveur bloquera les nouveaux lancements dès qu’il aura reçu la révocation. Les travaux en cours continuent et le déploiement reste en place.",
       "confirmRevoke": "Confirmer la révocation",
       "revocationReceipt": "Vérifier le reçu de révocation",

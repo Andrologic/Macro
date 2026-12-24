@@ -78,6 +78,7 @@ function MandateControl({ row, actions }: { row: DeploymentRow; actions: ServerA
   }
 
   if (confirming && row.canRevoke) return <div className="mt-1 w-full space-y-1">
+    {row.activeRun && <p className="break-words font-medium">{t('agsdl.inbox.server.continuingRun', { name: row.activeRun.label })}</p>}
     <p>{t('agsdl.inbox.server.revokeEffect')}</p>
     <div className="flex flex-wrap gap-x-3">
       <button type="button" className={link} onClick={() => setConfirming(false)}>{t('agsdl.cancel')}</button>
@@ -211,7 +212,7 @@ export function OperateServerRowView({ row, actions, focusRun }: {
     <div className="flex flex-wrap gap-x-2 break-words">
       <span className="min-w-0 whitespace-pre-wrap" role={row.kind === 'deployment' ? 'status' : undefined}>{detail.filter(Boolean).join(' · ')}</span>
       {actions && row.kind === 'deployment' && (row.canRevoke || row.canReadRevocationReceipt) &&
-        <MandateControl row={row} actions={actions} />}
+        <MandateControl key={row.activeRun?.id} row={row} actions={actions} />}
     </div>
     <div className="text-[11px] text-muted-foreground">{context.filter(Boolean).join(' · ')}</div>
     {actions && row.kind !== 'deployment' && <RunControl row={row} actions={actions}

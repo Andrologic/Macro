@@ -1407,6 +1407,7 @@
       "daily": "Schedule daily",
       "unconfirmed": "Schedule unconfirmed",
       "revoke": "Revoke mandate",
+      "continuingRun": "“{{name}}” will continue after revocation.",
       "revokeEffect": "The server will block new runs when it receives the revocation. Work in progress continues and the deployment stays in place.",
       "confirmRevoke": "Confirm revocation",
       "revocationReceipt": "Check revocation receipt",
