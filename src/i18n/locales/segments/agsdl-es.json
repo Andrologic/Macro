@@ -1435,7 +1435,8 @@
         "stopped": "Ejecución detenida.",
         "answered": "El motor ha registrado la respuesta.",
         "rejected": "Solicitud superada.",
-        "unsupported": "Esta respuesta no está disponible. La solicitud sigue abierta. Intenta rechazarla o detener la ejecución.",
+        "unsupported": "Respuesta no aceptada. La solicitud sigue abierta. Cambia la respuesta, rechaza o detén la ejecución.",
+        "missing": "El servidor no tiene constancia de este comando. Puedes volver a intentarlo.",
         "stale": "La ejecución o la solicitud ha cambiado.",
         "refused": "Comando rechazado."
       },

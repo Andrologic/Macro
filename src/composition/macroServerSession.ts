@@ -14,11 +14,11 @@ import { connectServerDevices } from './serverDevices';
 
 /** Follow the Connect session for as long as the application runs. Nothing is
  * sent before a link is opened or a confirmed server is found. */
-export function startMacroServerSession(): () => void {
+export function startMacroServerSession(client: Pick<typeof macroPilotNativeClient, 'serverTransport'> = macroPilotNativeClient): () => void {
   const storage = desktopRevocationStorage();
   if (!storage) return () => {};
   const session = createServerSession({
-    transport: macroPilotNativeClient.serverTransport(),
+    transport: client.serverTransport(),
     contract: desktopServerContract,
     storage,
     surfaces: createServerSurfaces({

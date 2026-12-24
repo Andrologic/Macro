@@ -136,6 +136,17 @@ coupure, le client relit le reçu sans renvoyer la réponse. Il vérifie
 l’acteur d’origine, l’instance, la cible et l’empreinte. Une demande périmée
 déclenche une relecture de l’inventaire.
 
+| Reçu relu | Dans Operate |
+| --- | --- |
+| `rejected` avec `validation_failed` | Le moteur a refusé le contenu, par exemple un texte trop court. La question reste ouverte et accepte une autre réponse. |
+| `rejected` avec `stale_revision` | Une autre réponse, l’échéance ou un arrêt est passé avant. Aucune nouvelle réponse. |
+| `not_found` | Le serveur n’a aucune trace de la commande. L’utilisateur peut la saisir de nouveau, avec un nouvel identifiant. Rien n’est renvoyé automatiquement. |
+
+Dans le dernier cas, l’envoi perdu peut encore arriver. Il ne crée pas de second
+effet, car le [moteur ne retient qu’une réponse](../../contracts/macro-pilot/v2/macro-server/contract.md#reçus).
+Le journal garde l’état incertain et le reçu est relu à chaque inventaire, tant
+qu’aucune autre commande ne l’a remplacé.
+
 Côté serveur, [SpaceControls](../../src-tauri/crates/macro-server/src/connect/controls.rs)
 utilise le moteur qui a lancé le travail. La transaction qui enregistre
 la commande vérifie les droits et l’état de la demande. Le moteur arbitre
@@ -184,7 +195,8 @@ Une écriture concurrente en conflit ferme la connexion au lieu d’écraser
 le journal. À la réouverture, Operate consulte les reçus sans renvoyer les
 commandes. Les tests recréent le store avec un stockage simulé. La
 [session de Desktop](desktop-session.md) fournit le transport de production.
-L’essai sur deux démarrages réels de Desktop reste à faire.
+Le [parcours Desktop](desktop-session.md#vérification) recrée le client et les vues
+sur la même base. L’essai sur deux démarrages réels de l’application reste à faire.
 
 ## Lancement manuel dans Operate
 

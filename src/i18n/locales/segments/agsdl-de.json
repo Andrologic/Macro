@@ -1435,7 +1435,8 @@
         "stopped": "Ausführung gestoppt.",
         "answered": "Die Engine hat die Antwort übernommen.",
         "rejected": "Anfrage überholt.",
-        "unsupported": "Diese Antwort ist nicht verfügbar. Die Anfrage bleibt offen. Versuche, sie abzulehnen oder die Ausführung zu stoppen.",
+        "unsupported": "Antwort nicht angenommen. Die Anfrage bleibt offen. Ändere deine Antwort, lehne ab oder stoppe die Ausführung.",
+        "missing": "Der Server hat keinen Eintrag zu diesem Befehl. Du kannst es erneut versuchen.",
         "stale": "Ausführung oder Anfrage hat sich geändert.",
         "refused": "Befehl abgelehnt."
       },

@@ -80,6 +80,28 @@ it('recovers a lost confirmation after a restart with the same operation', async
   stop();
 });
 
+it('recovers a lost confirmation as soon as Connect returns, without waiting for a retry', async () => {
+  const setup = desktop();
+  const { remote } = setup;
+  remote.test.intercept = (request, reply) => {
+    if (request.operation === 'association.confirm') throw new Error('lost answer');
+    return reply;
+  };
+  await associate(setup);
+  setup.stop();
+  remote.test.intercept = undefined;
+  remote.test.connected = false;
+  const attempts = () => remote.sent.filter(item => item.message.operation === 'association.confirm').length;
+  const { phase, stop } = desktop(remote, setup.storage);
+  await until(() => attempts() === 2, 'offline attempt');
+  expect(phase()).toBeUndefined();
+  remote.test.connected = true;
+  remote.notify();
+  await until(() => phase() === 'online', 'recovered server');
+  expect(attempts()).toBe(3);
+  stop();
+});
+
 it('drops an interrupted confirmation that the relay never recorded', async () => {
   const setup = desktop();
   const { remote, storage } = setup;

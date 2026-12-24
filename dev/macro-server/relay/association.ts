@@ -299,8 +299,8 @@ try {
           throw new Error('unexpected outcome of the answer');
         }
         if (questionSubmissions !== 1 || questionReads !== 1) throw new Error('question receipt mismatch');
-        // Operate refreshes by itself only after a rejection.
-        if (elicitation && !await stream.refresh()) throw new Error('inventory refresh failed after the answer');
+        // Reread the inventory after either an accepted answer or a correctable refusal.
+        if (!await stream.refresh()) throw new Error('inventory refresh failed after the answer');
         const refreshed = selectOperateServerRows(inbox.inbox.getState(), {}, Date.now());
         const settled = refreshed.find(row => row.kind === 'request' && row.key === request.key);
         if (elicitation) {
@@ -308,8 +308,9 @@ try {
           if (settled || answered?.kind !== 'run' || answered.status !== 'succeeded') {
             throw new Error('the MCP run did not end after the answer');
           }
-        } else if (settled?.kind !== 'request' || settled.control?.state !== 'rejected'
-          || settled.control.operation_id !== questionOperationId || settled.canRespond) {
+        // The receipt is rejected for its content, so the question stays open.
+        } else if (settled?.kind !== 'request' || settled.control?.state !== 'unsupported'
+          || settled.control.operation_id !== questionOperationId || !settled.canRespond) {
           throw new Error('question receipt mismatch');
         }
         run = refreshed.find(row => row.kind === 'run' && row.runId === runId);

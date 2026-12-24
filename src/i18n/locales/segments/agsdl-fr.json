@@ -1435,7 +1435,8 @@
         "stopped": "Exécution arrêtée.",
         "answered": "Réponse retenue par le moteur.",
         "rejected": "Demande dépassée.",
-        "unsupported": "Cette réponse est indisponible. La demande reste ouverte. Essayez de refuser ou d’arrêter l’exécution.",
+        "unsupported": "Réponse non acceptée. La demande reste ouverte. Modifiez votre réponse, refusez ou arrêtez l’exécution.",
+        "missing": "Le serveur n’a aucune trace de cette commande. Vous pouvez recommencer.",
         "stale": "L’exécution ou la demande a changé.",
         "refused": "Commande refusée."
       },

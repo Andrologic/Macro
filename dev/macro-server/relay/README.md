@@ -16,7 +16,12 @@ Depuis la racine du dépôt, avec Bun 1.3.14 et `openssl` :
 ```bash
 bun install --frozen-lockfile
 bun test ./dev/macro-server/relay/relay.test.ts
+bun test ./dev/macro-server/relay/desktop.test.tsx
 ```
+
+Le second fichier parcourt Desktop avec [`space.ts`](space.ts), un double de
+l’instance, et [`hpke.ts`](hpke.ts), réservé aux tests. La documentation de Desktop
+[distingue le réel du simulé](../../../docs/macro-server/desktop-session.md#vérification).
 
 Chaque test démarre puis arrête son relais. Aucun serveur ne reste actif.
 

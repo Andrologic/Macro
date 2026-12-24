@@ -249,6 +249,17 @@ export default function OperateNavigator({ server }: { server?: OperateServer })
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   useEffect(subscribeOperateInbox, []);
+  // The shared clock moves once a minute. A newer inventory would look like one
+  // from the future, whose commands stay unavailable until the next tick.
+  useEffect(() => {
+    if (!serverInbox?.reads.length) return;
+    const tick = () => useOperateInboxStore.setState({ nowMs: Date.now() });
+    tick();
+    const ahead = Math.max(...serverInbox.reads.map(read => read.snapshot.observedAtMs)) - Date.now();
+    if (!(ahead > 0 && ahead < 60_000)) return;
+    const timer = setTimeout(tick, ahead);
+    return () => clearTimeout(timer);
+  }, [serverInbox]);
   useEffect(() => {
     let active = true;
     let loading = false;

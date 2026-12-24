@@ -5,8 +5,9 @@ fournit la même session authentifiée aux réglages, à Architect et à Operate
 Le [contrat F3](../../contracts/macro-pilot/v2/macro-server/contract.md) reste la
 référence des messages. [`connect.md`](connect.md) décrit le côté serveur.
 
-**Aucun essai n’a eu lieu avec un relais réel.** Les routes de l’appareil
-ci-dessous sont proposées par ce client. Tant que le relais n’annonce pas
+**Aucun essai n’a eu lieu avec Macro Connect.** Le [parcours local](#vérification)
+utilise le relais de recette. Les routes de l’appareil ci-dessous sont proposées
+par ce client. Tant que le relais n’annonce pas
 `macro-server-1`, Desktop n’envoie aucune preuve ni aucun message.
 
 ## Composants
@@ -83,7 +84,8 @@ Elle n’a pas d’audit formel connu. Une ouverture refusée ne ferme pas le co
 
 - **Confirmation perdue.** La demande est enregistrée avant l’envoi. Au redémarrage,
   Desktop renvoie la même opération et retrouve le même reçu, même après
-  l’expiration de l’offre.
+  l’expiration de l’offre. Si Desktop démarre hors ligne, il le fait dès le retour
+  de Connect.
 - **Renouvellement.** Les droits et les capacités sont relus une minute avant leur
   expiration. Hors ligne, les essais s’espacent de 15 secondes à 5 minutes et
   reprennent dès le retour de Connect.
@@ -93,7 +95,8 @@ Elle n’a pas d’audit formel connu. Une ouverture refusée ne ferme pas le co
   Si la liaison est seulement coupée, la dernière lecture reste affichée hors
   ligne et la révocation d’un mandat reste possible par le relais.
 - **Inventaire.** Il est relu chaque minute quand Operate est affiché, et après chaque
-  commande. Une commande en cours suspend la relecture.
+  commande. Une commande en cours suspend la relecture. La réponse en cours de
+  saisie est conservée pendant la relecture, mais ne peut pas partir.
 - **Publication.** Architect lit les champs de la version et l’inventaire avant
   d’ouvrir la fenêtre. Un déploiement connu n’est jamais recréé parce que
   l’inventaire manque : la publication est alors refusée.
@@ -153,6 +156,10 @@ modification de cet appareil n’est possible.
   sur ce poste, sans retirer ses droits sur le serveur.
 - `forget()` oublie le serveur sur ce poste seulement.
 - Pendant chaque relecture, Operate présente brièvement les lignes comme hors ligne.
+- Desktop refuse une lecture datée après sa propre horloge. Si celle du serveur avance
+  de plus que la durée d’un échange, la session reste périmée jusqu’à la correction
+  de l’heure.
+- Un brouillon de réponse reste en mémoire. Il disparaît à la fermeture de Desktop.
 - Les champs facultatifs d’une version ne sont pas proposés, car la fenêtre actuelle
   exige une valeur pour chaque champ affiché.
 - Les [connexions MCP](desktop-mcp.md) et les [fournisseurs](providers-setup.md)
@@ -170,10 +177,26 @@ modification de cet appareil n’est possible.
 bun test src/services/macroPilot/serverSession.test.ts src/services/macroPilot/serverTransport.test.ts src/composition/macroServerSurfaces.test.ts
 bun test src/services/macroPilot/serverDevices.test.ts src/components/settings/views/ServerDevicesSection.test.tsx
 bun test ./dev/generate-macro-server-validator.test.ts
+bun test ./dev/macro-server/relay/desktop.test.tsx
 cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- connect::sealed pilot_secrets
 ```
 
-Les tests unitaires TypeScript simulent l’instance. La [recette en VM](connect.md#recette-du-service-sous-systemd)
+Le [parcours Desktop](../../dev/macro-server/relay/desktop.test.tsx) enchaîne
+l’association dans les réglages, la réponse à une question dans Operate et la
+publication dans Architect, avec des réponses perdues et des redémarrages.
+
+| Partie | Dans ce parcours |
+| --- | --- |
+| Client Connect, session, canal, stores, journaux, vues React | Code de l’application, relié par `startMacroServerSession`. |
+| Relais | Relais de recette en HTTPS sur la boucle locale. Ce n’est pas Macro Connect. |
+| Base locale | SQLite sur disque, rouverte à chaque accès. Les commandes IPC sont des doubles. |
+| Chiffrement | HPKE complet en TypeScript, propre aux tests. Il a été comparé une fois au code Rust de l’appareil, dans les deux sens. Ce contrôle n’est pas automatisé. |
+| Coffre du système, `/me`, compte et jeton | Simulés. |
+| Instance | Double en TypeScript. Le moteur, le service MCP, l’archive et le plan sont synthétiques. |
+| Redémarrage de Desktop | Vues démontées, session arrêtée, nouveau client sur la même base et le même coffre, dans le même processus. |
+| Fenêtre | DOM de test, sans fenêtre Tauri ni rendu graphique. |
+
+Les autres tests TypeScript simulent aussi le relais. La [recette en VM](connect.md#recette-du-service-sous-systemd)
 utilise le lecteur du lien, la confirmation, le canal TypeScript, le validateur et le
 chiffrement Rust de Desktop contre le paquet installé. Elle renouvelle une clé
 avec `ServerProviders` et relit une connexion avec `ServerMcp`. Le relais local

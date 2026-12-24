@@ -253,6 +253,11 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
     connected = reachable;
     if (context && transport.isCurrent(context)) {
       if (regained && active) void active.association.refresh();
+      // Nothing resumed yet: an interrupted confirmation still waits for its receipt.
+      else if (regained && !linking) {
+        clearTimeout(timer);
+        void discover(context, scopeEpoch);
+      }
       return;
     }
     const next = transport.context();

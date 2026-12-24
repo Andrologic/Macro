@@ -187,3 +187,45 @@ it('refreshes a stale request without claiming that the answer was accepted', as
   expect(requests()).toHaveLength(0);
   expect(rows().find(row => row.kind === 'receipt')?.control.state).toBe('stale');
 });
+
+it('reopens a request whose text the engine refused after recording it', async () => {
+  const { stream, requests, server, calls } = setup();
+  await stream.refresh();
+  server.alter = receipt => { Object.assign(receipt, { state: 'rejected', result: null, failure: 'validation_failed' }); };
+  expect(await stream.answer(requests()[0], { kind: 'text', text: 'Lu' })).toBe(false);
+  expect(requests()[0]).toMatchObject({ control: { state: 'unsupported' }, canRespond: true });
+  server.alter = () => {};
+  expect(await stream.answer(requests()[0], { kind: 'text', text: 'Lundi' })).toBe(true);
+  expect(calls.map(call => call.operation)).toEqual(['question.answer', 'question.answer']);
+  expect(calls[0].body.operation_id).not.toBe(calls[1].body.operation_id);
+});
+
+it('keeps a request closed when another answer or a deadline came first', async () => {
+  const { stream, requests, server } = setup();
+  await stream.refresh();
+  server.alter = receipt => { Object.assign(receipt, { state: 'rejected', result: null, failure: 'stale_revision' }); };
+  expect(await stream.answer(requests()[0], { kind: 'text', text: 'Lundi' })).toBe(false);
+  expect(requests()[0]).toMatchObject({ control: { state: 'rejected' }, canRespond: false });
+});
+
+it('offers a new answer after a restart only once the server denies any trace of the lost one', async () => {
+  const { stream, requests, server, calls, open } = setup();
+  await stream.refresh();
+  server.reply = null;
+  expect(await stream.answer(requests()[0], { kind: 'text', text: 'Lundi' })).toBe(false);
+  expect(requests()[0]).toMatchObject({ control: { state: 'uncertain' }, canRespond: false });
+  stream.close();
+  const next = open();
+  await next.stream.refresh();
+  expect(next.requests()[0].canRespond).toBe(false);
+  server.reply = { ...unsupported, code: 'not_found' };
+  await next.stream.refresh();
+  expect(next.requests()[0]).toMatchObject({ control: { state: 'missing' }, canRespond: true });
+  // Nothing is sent again without the person.
+  expect(calls.filter(call => call.operation === 'question.answer')).toHaveLength(1);
+  // The denial is not kept: a late receipt still wins at the next reading.
+  expect(server.saved).toContain('uncertain');
+  server.reply = question;
+  await next.stream.refresh();
+  expect(next.requests()[0]).toMatchObject({ control: { state: 'applied' }, canRespond: false });
+});

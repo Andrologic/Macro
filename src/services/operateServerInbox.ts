@@ -216,7 +216,7 @@ export function selectOperateServerRows(
       if (control) remaining.delete(control);
       const canReadControl = fresh && !!control && unresolved(control.state);
       const available = fresh && !!controls?.available.includes(operation) && permitted(operation)
-        && (!control || control.state === 'unsupported' || control.state === 'refused');
+        && (!control || ['unsupported', 'refused', 'missing'].includes(control.state));
       return { status: { control, canReadControl }, available };
     }
     for (const run of snapshot.runs) {
@@ -237,7 +237,7 @@ export function selectOperateServerRows(
     // A resolved request can disappear from inventory before its receipt arrives.
     for (const control of remaining) {
       if (!unresolved(control.state) && control.state !== 'sending'
-        && (!['applied', 'rejected', 'stale'].includes(control.state)
+        && (!['applied', 'rejected', 'stale', 'missing'].includes(control.state)
           || !snapshot.runs.some(run => run.id === control.run_id))) continue;
       add({ ...base, kind: 'receipt', key: key('receipt', control.operation_id), control,
         label: [control.run_id, control.request_id].filter(Boolean).join(' · '),

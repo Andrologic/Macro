@@ -141,13 +141,17 @@ function RunControl({ row, actions }: { row: Exclude<OperateServerRow, Deploymen
   const { t } = useAgsdlTranslation();
   const [text, setText] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const link = 'underline underline-offset-2 disabled:opacity-50';
   const status = row.control;
   const message = status?.state === 'applied'
     ? (status.operation === 'run.stop' ? 'stopped' : 'answered') : status?.state;
   const canStop = row.kind === 'run' && row.canStop && actions.stop;
   const respond = row.kind === 'request' && (row.canApprove || row.canRespond) && actions.answer;
-  if (!status && !canStop && !respond) return null;
+  // Every reading of the inventory takes the commands away for a moment. Keep the
+  // field of the person who is typing, without letting the answer leave.
+  const waiting = drafting && row.offline && row.kind === 'request' && row.reason === 'question';
+  if (!status && !canStop && !respond && !waiting) return null;
   return <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
     {message && <span role="status">{t(`agsdl.inbox.server.control.${message}`)}</span>}
     {row.canReadControl && actions.controlReceipt && <button type="button" className={link}
@@ -161,18 +165,20 @@ function RunControl({ row, actions }: { row: Exclude<OperateServerRow, Deploymen
     </> : <button type="button" className={link} onClick={() => setConfirm(true)}>
       {t('agsdl.inbox.server.control.stop')}
     </button>)}
-    {row.kind === 'request' && respond && <>
-      {visiblePrompt(row.title) ? row.canRespond ? <>
+    {row.kind === 'request' && (respond || waiting) && <>
+      {visiblePrompt(row.title) ? row.canRespond || waiting ? <>
         <Input autoComplete="off" aria-label={t('agsdl.inbox.server.control.reply')} value={text}
-          className="h-7 min-w-24 flex-1 px-1.5 text-xs" onChange={event => setText(event.target.value)} />
-        <button type="button" className={link} disabled={!validAnswerText(text)}
-          onClick={() => void respond(row, { kind: 'text', text })}>{t('agsdl.inbox.server.control.send')}</button>
+          className="h-7 min-w-24 flex-1 px-1.5 text-xs" onFocus={() => setDrafting(true)}
+          onChange={event => { setDrafting(true); setText(event.target.value); }} />
+        <button type="button" className={link} disabled={!respond || !validAnswerText(text)}
+          onClick={() => respond && void respond(row, { kind: 'text', text })}>{t('agsdl.inbox.server.control.send')}</button>
         {text.trim() && !validAnswerText(text) && <span role="alert">{t('agsdl.inbox.server.control.limit')}</span>}
-      </> : <button type="button" className={link} onClick={() => void respond(row, { kind: 'accept' })}>
+      </> : <button type="button" className={link} onClick={() => respond && void respond(row, { kind: 'accept' })}>
         {t('agsdl.inbox.server.control.accept')}
       </button> : <span>{t('agsdl.inbox.server.control.incomplete')}</span>}
-      <button type="button" className={link} onClick={() => void respond(row, { kind: row.canRespond ? 'decline' : 'refuse' })}>
-        {t(row.canRespond ? 'agsdl.inbox.server.control.decline' : 'agsdl.inbox.server.control.refuse')}
+      <button type="button" className={link} disabled={!respond}
+        onClick={() => respond && void respond(row, { kind: row.reason === 'question' ? 'decline' : 'refuse' })}>
+        {t(row.reason === 'question' ? 'agsdl.inbox.server.control.decline' : 'agsdl.inbox.server.control.refuse')}
       </button>
     </>}
   </div>;
@@ -217,7 +223,7 @@ export function OperateServerRowView({ row, actions, focusRun }: {
     <div className="text-[11px] text-muted-foreground">{context.filter(Boolean).join(' · ')}</div>
     {actions && row.kind !== 'deployment' && <RunControl row={row} actions={actions}
       key={JSON.stringify([row.key, row.binding.session_id, row.binding.generation, row.control?.operation_id,
-        row.kind === 'request' && row.title, row.offline])} />}
+        row.kind === 'request' ? row.title : row.offline])} />}
     {actions && row.kind === 'deployment' && (row.canLaunch || row.launch) &&
       <ManualLaunch row={row} actions={actions} focusRun={focusRun} />}
     {actions?.changeDeployment && row.kind === 'deployment' && (row.lifecycle || row.lifecycleActions.length > 0) &&

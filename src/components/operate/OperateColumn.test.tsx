@@ -838,6 +838,45 @@ it('requires explicit server actions and withholds positive answers for incomple
   expect(calls).toEqual(['stop', { kind: 'accept' }, { kind: 'decline' }, { kind: 'refuse' }, 'receipt']);
 });
 
+it('keeps the answer being typed while the inventory is read again, without letting it leave', async () => {
+  const inbox = serverExample();
+  const calls: unknown[] = [];
+  const actions = {
+    launch: async () => false, launchReceipt: async () => false,
+    createDaily: async () => undefined, scheduleReceipt: async () => undefined,
+    revoke: async () => false, receipt: async () => false,
+    answer: async (_row: unknown, answer: unknown) => { calls.push(answer); return true; },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const render = () => act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed}
+    loading={false} readFailed={false} setFilter={() => {}} serverInbox={inbox} serverActions={actions} />));
+  const field = () => host.querySelector<HTMLInputElement>(`input[aria-label="${text('server.control.reply')}"]`);
+  const button = (key: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-operate-server] button')]
+    .find(element => element.textContent === text('server.' + key));
+  await render();
+  const typed = field()!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(typed, 'Lundi');
+    typed.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  inbox.reads[0].online = false;
+  await render();
+  expect(field()).toBe(typed);
+  expect(typed.value).toBe('Lundi');
+  expect(button('control.send')?.disabled).toBe(true);
+  expect(button('control.decline')?.disabled).toBe(true);
+  inbox.reads[0].online = true;
+  await render();
+  await click(button('control.send'));
+  expect(calls).toEqual([{ kind: 'text', text: 'Lundi' }]);
+  // Another question never inherits the draft.
+  inbox.reads[0].snapshot.runs[1].requests[0].title = 'Which month?';
+  await render();
+  expect(field()?.value).toBe('');
+});
+
 it('suspends, resumes and clears a server schedule, and only checks an unconfirmed command', async () => {
   const inbox = serverExample();
   const read = inbox.reads[0];

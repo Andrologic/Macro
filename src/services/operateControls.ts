@@ -14,7 +14,8 @@ type Entry = {
 };
 export type ControlJournal = Map<string, Entry>;
 export type ControlStatus = Pick<Entry, 'operation' | 'operation_id' | 'run_id' | 'request_id'> & {
-  state: Entry['state'] | 'sending';
+  /** `missing`: the server answered that it holds no trace of this operation. */
+  state: Entry['state'] | 'sending' | 'missing';
 };
 export type Controls = { available: Operation[]; statuses: ControlStatus[] };
 
@@ -61,6 +62,8 @@ export function operateControls(port: MandatePort, binding: Binding, journal: Co
   changed: () => void, save?: () => Promise<void>) {
   const { account_id, instance_id, generation, session_id, device_id } = binding;
   const busy = new Set<Entry>();
+  // Evidence for this connection only: the journal still says `uncertain`.
+  const missing = new WeakSet<Entry>();
   const request = (operation: string, body: Wire): Wire => ({
     contract: CONTRACT, type: 'request', operation, request_id: crypto.randomUUID(),
     account_id, instance_id, rights_generation: generation, body,
@@ -78,7 +81,7 @@ export function operateControls(port: MandatePort, binding: Binding, journal: Co
     for (const entry of journal.values()) {
       const { operation, operation_id, run_id, request_id, state } = entry;
       if (allowed(operation, permissions, true)) statuses.push({ operation, operation_id, run_id, request_id,
-        state: busy.has(entry) ? 'sending' : state });
+        state: busy.has(entry) ? 'sending' : missing.has(entry) ? 'missing' : state });
     }
     return { available: operations.filter(op => allowed(op, permissions)), statuses };
   }
@@ -98,6 +101,9 @@ export function operateControls(port: MandatePort, binding: Binding, journal: Co
       if (!live() || !allowed(entry.operation, permissions, read)
         || !port.contract.validateExchange(message, response).valid) return;
       if (response.type === 'error') {
+        // Never received, or not yet. Another operation is safe either way: the
+        // engine stops a run once and retains a single answer per request.
+        if (read && response.code === 'not_found' && entry.state === 'uncertain') missing.add(entry);
         if (read || response.retryable || response.code === 'operation_conflict') return;
         entry.state = response.code === 'validation_failed' && entry.operation !== 'run.stop' ? 'unsupported'
           : response.code === 'stale_revision' ? 'stale' : 'refused';
@@ -111,7 +117,11 @@ export function operateControls(port: MandatePort, binding: Binding, journal: Co
         const result = receipt.result;
         if (receipt.state === 'applied' && (result.run_id !== entry.run_id
           || result.thread_id !== entry.thread_id || result.request_id !== entry.request_id)) return;
-        entry.state = receipt.state;
+        missing.delete(entry);
+        // The engine refused the content or the stop, which had no effect. The
+        // request stays open, unlike after `stale_revision`.
+        entry.state = receipt.state === 'rejected' && receipt.failure === 'validation_failed'
+          ? (entry.operation === 'run.stop' ? 'refused' : 'unsupported') : receipt.state;
       }
     } catch {
       // Neither transport errors nor the original body belong in the journal.
@@ -160,7 +170,7 @@ export function operateControls(port: MandatePort, binding: Binding, journal: Co
     const entry: Entry = { operation, operation_id, ...target, session_id, device_id,
       parameters_sha256: port.contract.parametersDigest(message), state: 'uncertain' };
     const prior = journal.get(key(entry));
-    if (prior && (busy.has(prior) || unresolved(prior.state) || prior.state === 'applied')) return false;
+    if (prior && (busy.has(prior) || (unresolved(prior.state) && !missing.has(prior)) || prior.state === 'applied')) return false;
     journal.set(key(entry), entry);
     return resolve(entry, permissions, live, message);
   }

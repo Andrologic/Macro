@@ -1435,7 +1435,8 @@
         "stopped": "Run stopped.",
         "answered": "Answer recorded by the engine.",
         "rejected": "Request superseded.",
-        "unsupported": "This response is unavailable. The request remains open. Try refusing or stopping the run.",
+        "unsupported": "Response not accepted. The request remains open. Change your answer, refuse or stop the run.",
+        "missing": "The server has no record of this command. You can try again.",
         "stale": "Run or request has changed.",
         "refused": "Command refused."
       },
