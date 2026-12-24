@@ -1189,3 +1189,50 @@ async fn a_connected_service_is_ready_for_a_version_that_reads_and_writes() {
     let (done, ()) = tokio::join!(running, calls);
     done.unwrap();
 }
+
+#[tokio::test]
+async fn an_idle_space_discards_expired_uploads_but_keeps_the_receipt() {
+    let mut site = Site::new().await;
+    let mut space = site.started().await;
+    space.sweep_interval = Duration::from_millis(100);
+    let (stop, receiver) = watch::channel(false);
+    let resident = space.run(receiver, |_| {}, |_| {});
+    let staging = site
+        .store
+        .space()
+        .context()
+        .root()
+        .join("staging/publications");
+    let desktop = &mut site.desktop;
+    let client = async {
+        let configuration = json!({ "start_message": null, "connections": [],
+            "inputs": [{ "key": "orders", "type": "number", "value": "3" }] });
+        let prepared = desktop
+            .prepare(
+                "operation-begin",
+                report::archive_for(json!({})),
+                SETTINGS,
+                configuration,
+            )
+            .await;
+        let id = text(&prepared["plan"]["publication_id"]);
+        let upload = staging.join(id);
+        assert!(upload.is_dir());
+        site.clock
+            .0
+            .fetch_add(crate::deployment::TRANSFER_MS + 1, Relaxed);
+        while upload.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let read = json!({ "operation_id": "operation-begin", "operation": "publication.begin" });
+        let read = desktop.call("operation.read", read).await.unwrap();
+        assert_eq!(read["receipt"]["result"]["publication_id"], id);
+        stop.send(true).unwrap();
+    };
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(20), async {
+        tokio::join!(resident, client)
+    })
+    .await
+    .unwrap();
+    assert_eq!(result, Ok(()));
+}

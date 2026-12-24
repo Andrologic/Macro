@@ -243,8 +243,10 @@ d’un autre appareil.
 un `PublicationService` et refuse celui d’une autre association (relais, compte,
 espace ou instance) avec `identity_mismatch`.
 [`SpacePublications`](../../src-tauri/crates/macro-server/src/connect/publications.rs)
-relie les `Publications` d’un espace à son `SpaceInstanceStore`. L’hôte garde sa
-référence aux `Publications` pour appeler `purge` à intervalles réguliers.
+relie les `Publications` d’un espace à son `SpaceInstanceStore`. Le service personnel
+appelle `purge` au démarrage, à l’ouverture d’un transfert et toutes les cinq
+minutes, même sans appareil connecté. Il conserve les reçus des transferts
+expirés et réessaie au passage suivant en cas d’erreur.
 
 Le producteur contrôle chaque effet de `begin`, `chunk`, `prepare`, `confirm` et `abort`.
 
@@ -554,10 +556,6 @@ restées incertaines.
 - Sans mandat actif ou sans relais capable de fournir la preuve, les droits de
   l’espace expirent après 24 heures. Le relais de test propose cette extension
   sur demande. Son déploiement dans Connect reste à vérifier.
-- Un changement de modèle ou de connexion exige une nouvelle reprise, car le
-  catalogue des publications n’est lu qu’une fois.
-- Les réceptions expirées sont purgées à la reprise et à chaque nouvelle
-  publication, sans passage périodique.
 
 ### Chiffrement HPKE
 

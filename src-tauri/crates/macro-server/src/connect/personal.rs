@@ -233,6 +233,8 @@ pub struct PersonalSpace<T, H, C> {
     producer: PersonalProducer<T, H, C>,
     admission: Arc<AdmissionWatch>,
     launches: Arc<Launches<PersonalModels, C>>,
+    publications: Arc<Publications<PersonalInspector, C>>,
+    sweep_interval: std::time::Duration,
 }
 
 impl<T, H, C> PersonalSpace<T, H, C>
@@ -325,6 +327,7 @@ where
             host.qualified.clone(),
         )
         .await?;
+        let publications = Arc::new(publications);
         let admission = Arc::new(AdmissionWatch {
             gate: policy.clone(),
             admitted,
@@ -348,7 +351,7 @@ where
         )?
         .with_inventory(inventory)?
         .with_publications(SpacePublications::new(
-            Arc::new(publications),
+            publications.clone(),
             instance.clone(),
         ))?
         .with_providers(Arc::new(SpaceProviders::new(
@@ -368,6 +371,8 @@ where
         Ok((
             Self {
                 producer,
+                publications,
+                sweep_interval: std::time::Duration::from_secs(300),
                 launches,
                 admission,
             },
@@ -402,12 +407,22 @@ where
         let running = self
             .producer
             .run_with_launches(&self.launches, receiver, report, scheduled);
-        tokio::pin!(running);
+        // Open already swept the staging area. Retry transient errors on the
+        // next pass, even when the device has gone offline. Keep polling the
+        // planner and admission gate while waiting for the staging lock.
+        let maintenance = async {
+            loop {
+                tokio::time::sleep(self.sweep_interval).await;
+                let _ = self.publications.purge().await;
+            }
+        };
+        tokio::pin!(running, maintenance);
         let mut closed = self.admission.closed.subscribe();
         let mut check = tokio::time::interval(std::time::Duration::from_secs(1));
         let result = loop {
             tokio::select! {
                 result = &mut running => break result,
+                _ = &mut maintenance => unreachable!(),
                 _ = stop.wait_for(|done| *done) => {},
                 _ = closed.wait_for(|done| *done) => {},
                 // Also observe closure during transport backoff and long polls.
