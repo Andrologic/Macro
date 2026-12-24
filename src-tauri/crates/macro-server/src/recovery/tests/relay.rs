@@ -1,5 +1,5 @@
 //! Restoration on another server, with the answers that the local test relay
-//! gives over HTTPS. This client exists only here: no command reads `/recovery`.
+//! gives over HTTPS. Use the installed client with the ephemeral test root.
 use super::*;
 use crate::{
     connect::{
@@ -9,8 +9,9 @@ use crate::{
         host_client::reassociation::{
             check_stops,
             tests::{reopen, FakeHost},
-            FormerState as Known, RecoveryRelay, RelayState,
+            withdraw_with, FormerState as Known, RecoveryRelay, RelayState,
         },
+        https::HttpsRelay,
         identity::Binding,
         keys,
         producer::{register_offer, Clock},
@@ -30,7 +31,6 @@ use crate::{
     policy::PolicyGate,
 };
 use reqwest::{redirect, retry, Certificate, Client};
-use serde::Deserialize;
 use serde_json::json;
 use std::{
     io::{BufRead, BufReader, Lines, Write},
@@ -198,70 +198,8 @@ impl Https {
             .clone()
     }
 
-    /// Ask the relay whether it revoked this instance, with the key of the instance.
-    /// `applied` also confirms that its space can no longer start work.
-    async fn revocation(&self, key: &SigningKey, binding: &Binding, applied: bool) -> Check<Value> {
-        let path = format!("{PREFIX}/instances/{}/revocation", binding.instance_id);
-        let challenge = self
-            .post(
-                &format!("{path}/challenges"),
-                None,
-                json!({"contract":CONTRACT}),
-            )
-            .await?;
-        let body = key.prove_revocation(binding, applied, &self.origin, &challenge, now_ms())?;
-        let reply: Value = self.post(&path, None, body).await?;
-        assert_eq!(reply["challenge_id"], challenge.challenge_id);
-        assert_eq!(reply["instance_id"], binding.instance_id);
-        Ok(reply)
-    }
-
-    async fn acknowledge(&self, key: &SigningKey, binding: &Binding) {
-        let reply = self.revocation(key, binding, true).await.unwrap();
-        assert_eq!(reply["state"], "revoked");
-        assert!(reply["acknowledged_at"].is_string());
-    }
-
-    /// Read the state of the former instances now.
-    async fn recovery(
-        &self,
-        binding: &Binding,
-        session: &Secret,
-        former: &[FormerInstance],
-    ) -> Check<RelayState> {
-        let instance = &binding.instance_id;
-        let asked: Vec<_> = former.iter().map(|item| &item.instance_id).collect();
-        let answer: Recovery = self
-            .post(
-                &format!("{PREFIX}/instances/{instance}/recovery"),
-                Some(session),
-                json!({ "contract": CONTRACT, "former_instance_ids": asked }),
-            )
-            .await?;
-        assert_eq!(answer.contract, CONTRACT);
-        let mut former = Vec::new();
-        for item in answer.former {
-            let known = match (item.state, item.revoked_at, item.acknowledged_at) {
-                (State::Active, None, None) => Known::Active,
-                (State::Revoked, Some(at), None) => Known::Revoked {
-                    at_ms: millis(&at)?,
-                },
-                (State::Revoked, Some(at), Some(ack)) => Known::Acknowledged {
-                    revoked_at_ms: millis(&at)?,
-                    at_ms: millis(&ack)?,
-                },
-                _ => return Err(Code("validation_failed")),
-            };
-            former.push((item.instance_id, known));
-        }
-        Ok(RelayState {
-            observed_at_ms: millis(&answer.observed_at)?,
-            account_id: answer.association.account_id,
-            instance_id: answer.association.instance_id,
-            rights_generation: answer.association.rights_generation,
-            rights_validated_at_ms: millis(&answer.association.rights_validated_at)?,
-            former,
-        })
+    fn installed_client(&self) -> HttpsRelay {
+        HttpsRelay::for_test(self.origin.clone(), self.certificate.clone())
     }
 }
 
@@ -272,8 +210,7 @@ impl RecoveryRelay for Https {
         new: &Binding,
         former: &[FormerInstance],
     ) -> Check<RelayState> {
-        let session = self.session(key, new).await;
-        self.recovery(new, &session, former).await
+        self.installed_client().state(key, new, former).await
     }
 
     /// The host of the bench asks the relay itself and ignores these bytes.
@@ -293,40 +230,6 @@ impl RelayTransport for Https {
         self.call(request.route.method(), &path, token, request.body)
             .await
     }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Recovery {
-    contract: String,
-    observed_at: String,
-    association: CurrentAssociation,
-    former: Vec<FormerState>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CurrentAssociation {
-    account_id: String,
-    instance_id: String,
-    rights_generation: i64,
-    rights_validated_at: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FormerState {
-    instance_id: String,
-    state: State,
-    revoked_at: Option<String>,
-    acknowledged_at: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum State {
-    Active,
-    Revoked,
 }
 
 /// One server, its machine and its confirmed instance.
@@ -509,6 +412,7 @@ async fn restore_with_relay(acknowledge: bool) {
         .is_err());
     let former_instances = &report.former_instances;
 
+    let client = https.installed_client();
     let origin = &https.origin;
     let machine = (&*created.machine_id, &*created.machine_signing_public_key);
     // The host of the other server waits for a first association.
@@ -516,15 +420,23 @@ async fn restore_with_relay(acknowledge: bool) {
     let context = store.space().context().clone();
     let never = async |_: &str, _: &str| -> bool { panic!("nothing to replace") };
 
-    let state = https.state(&new.key, created, former_instances).await;
+    let state = client.state(&new.key, created, former_instances).await;
     assert_eq!(
         state.unwrap().former,
         [(binding.instance_id.clone(), Known::Active)]
     );
-    let refused = host.resume(store, &new.associated, &https, never).await;
+    let refused = host.resume(store, &new.associated, &client, never).await;
     assert_eq!(refused.unwrap_err().code(), "FORMER_SERVER_ACTIVE");
     let mut store = reopen(&context).await;
     assert_eq!(admission(&store).await, "SPACE_ADMISSION_CLOSED");
+
+    let old = open(B, &b).await;
+    let refused = withdraw_with(&old, &client, &former.key, binding)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), "proof_refused");
+    assert_eq!(admission(&old).await, "open");
+    old.close().await;
 
     relay.send(json!({ "action": "revoke", "instance": binding.instance_id }));
     assert_eq!(relay.line(), binding.instance_id);
@@ -536,7 +448,7 @@ async fn restore_with_relay(acknowledge: bool) {
     for &elapsed in delays {
         relay.send(json!({ "action": "elapse", "ms": elapsed }));
         relay.line();
-        let state = https.state(&new.key, created, former_instances).await;
+        let state = client.state(&new.key, created, former_instances).await;
         let stops = check_stops(origin, &new.associated, former_instances, &state.unwrap());
         let StopProof::Revoked {
             revoked_at_ms,
@@ -546,7 +458,7 @@ async fn restore_with_relay(acknowledge: bool) {
             panic!("the former server did not answer");
         };
         assert_eq!(observed_at_ms - revoked_at_ms, elapsed);
-        let refused = host.resume(store, &new.associated, &https, never).await;
+        let refused = host.resume(store, &new.associated, &client, never).await;
         assert_eq!(refused.unwrap_err().code(), "FORMER_SERVER_ACTIVE");
         assert_eq!(host.called(), "space.self");
         store = reopen(&context).await;
@@ -557,14 +469,16 @@ async fn restore_with_relay(acknowledge: bool) {
     if acknowledge {
         // The former server applies its withdrawal with its scheduler stopped.
         let old = open(B, &b).await;
-        withdraw(&old).await.unwrap();
+        withdraw_with(&old, &client, &former.key, binding)
+            .await
+            .unwrap();
         old.close().await;
         let old = open(B, &b).await;
         assert_eq!(admission(&old).await, "SPACE_ADMISSION_CLOSED");
+        withdraw_with(&old, &client, &former.key, binding)
+            .await
+            .unwrap();
         old.close().await;
-        https
-            .acknowledge(&former.key, former.associated.binding())
-            .await;
     } else {
         // Opened 24 hours before the next reading, and the latest of this instance.
         relay.send(json!({ "action": "elapse", "ms": 0 }));
@@ -574,16 +488,22 @@ async fn restore_with_relay(acknowledge: bool) {
         relay.send(json!({ "action": "elapse", "ms": MANDATE_MS }));
         assert!(millis(&relay.line()).unwrap() > now_ms());
         // A session expired for the relay proves nothing.
-        let expired = https.recovery(created, &session, former_instances).await;
+        let expired = https
+            .post::<Value>(
+                &format!("{PREFIX}/instances/{}/recovery", created.instance_id),
+                Some(&session),
+                json!({"contract":CONTRACT, "former_instance_ids":[binding.instance_id]}),
+            )
+            .await;
         assert_eq!(expired.unwrap_err().as_str(), "unauthorized");
     }
-    let state = https.state(&new.key, created, former_instances).await;
+    let state = client.state(&new.key, created, former_instances).await;
     let stops = check_stops(origin, &new.associated, former_instances, &state.unwrap());
     assert_eq!(
         stops.unwrap()[0].proof == StopProof::Acknowledged,
         acknowledge
     );
-    let resumed = host.resume(store, &new.associated, &https, never).await;
+    let resumed = host.resume(store, &new.associated, &client, never).await;
     assert_eq!(resumed.unwrap(), Outcome::Recorded);
     assert_eq!(host.called(), "space.self space.bind");
     let store = reopen(&context).await;

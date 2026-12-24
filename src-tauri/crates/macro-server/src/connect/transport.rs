@@ -58,6 +58,15 @@ pub enum Route<'a> {
     SessionOpen {
         instance: &'a str,
     },
+    RevocationChallenge {
+        instance: &'a str,
+    },
+    Revocation {
+        instance: &'a str,
+    },
+    Recovery {
+        instance: &'a str,
+    },
     /// `rights.publish`, `mandate.sync` and `mandate.validate`.
     Message {
         instance: &'a str,
@@ -85,8 +94,13 @@ impl Route<'_> {
 
     pub fn access(self) -> Access {
         match self {
-            Self::Support | Self::OfferChallenge | Self::SessionChallenge { .. } => Access::Open,
-            Self::OfferRegister | Self::SessionOpen { .. } => Access::Proof,
+            Self::RevocationChallenge { .. }
+            | Self::Support
+            | Self::OfferChallenge
+            | Self::SessionChallenge { .. } => Access::Open,
+            Self::Revocation { .. } | Self::OfferRegister | Self::SessionOpen { .. } => {
+                Access::Proof
+            }
             _ => Access::Session,
         }
     }
@@ -113,6 +127,11 @@ impl Route<'_> {
             }
             Self::SessionChallenge { instance } => instance_path(instance, "sessions/challenges"),
             Self::SessionOpen { instance } => instance_path(instance, "sessions"),
+            Self::RevocationChallenge { instance } => {
+                instance_path(instance, "revocation/challenges")
+            }
+            Self::Revocation { instance } => instance_path(instance, "revocation"),
+            Self::Recovery { instance } => instance_path(instance, "recovery"),
             Self::Message { instance } => instance_path(instance, "messages"),
             Self::Poll { instance } => instance_path(instance, "deliveries/poll"),
             Self::Authorize { instance, delivery } => {

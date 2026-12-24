@@ -2,7 +2,7 @@
 //! systemd delivers. The identity and the root are always given explicitly.
 use crate::UNAVAILABLE;
 use macro_server::{
-    connect::host_client::association::AssociateError,
+    connect::host_client::{association::AssociateError, reassociation},
     connect::service::{self, Composition, Event, Outlook, ServiceError, SystemClock},
     error::SpaceError,
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
@@ -38,6 +38,8 @@ const INVALID_SPACE: u8 = 78;
 
 const HELP: &str = "usage: macro-server space --space-id <id> --root <path>
        macro-server associate --space-id <id> --root <path>
+       macro-server withdraw --space-id <id> --root <path>
+       macro-server resume --space-id <id> --root <path>
        macro-server diagnose --space-id <id> --root <path>
        macro-server backup --space-id <id> --root <path> --to <directory>
        macro-server restore --space-id <id> --root <path> --from <directory>
@@ -49,6 +51,7 @@ enum Action {
     Diagnose,
     /// Shows the link, then gives the lock back before the host starts the space.
     Associate,
+    Resume,
     Locked(LockedAction),
 }
 
@@ -56,6 +59,7 @@ enum Action {
 #[derive(Debug, PartialEq, Eq)]
 enum LockedAction {
     Space,
+    Withdraw,
     Backup(PathBuf),
     Restore(PathBuf),
 }
@@ -92,6 +96,8 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
         "space" => Action::Locked(LockedAction::Space),
         "diagnose" => Action::Diagnose,
         "associate" => Action::Associate,
+        "resume" => Action::Resume,
+        "withdraw" => Action::Locked(LockedAction::Withdraw),
         "backup" => Action::Locked(LockedAction::Backup(directory?)),
         "restore" => Action::Locked(LockedAction::Restore(directory?)),
         _ => return None,
@@ -230,6 +236,14 @@ fn execute(
                         .map_err(|error| StartError::Service(Box::new(error)))?;
                     Ok(Done::Served)
                 }
+                LockedAction::Withdraw => {
+                    let store = resume_and_open(space, space_key()?).await?;
+                    let result = reassociation::withdraw(&store).await;
+                    store.close().await;
+                    result.map_err(|error| StartError::Association(AssociateError::Refused(error)))?;
+                    eprintln!("macro-server: withdrawal acknowledged.");
+                    Ok(Done::Offline)
+                }
                 LockedAction::Backup(destination) => {
                     let report = back_up(space, &destination).await?;
                     eprintln!("macro-server: backup complete, {} files, {} bytes, {} omitted",
@@ -301,9 +315,9 @@ fn status(
         .map_err(StartError::from)
         .and_then(|context| match args.action {
             Action::Diagnose => Ok(Done::Diagnosed(diagnose::run(&context))),
-            Action::Associate => match (composition, pairing) {
+            action @ (Action::Associate | Action::Resume) => match (composition, pairing) {
                 (Some(composition), Some(pairing)) => {
-                    associate::run(context, &composition, pairing)
+                    associate::run(context, &composition, pairing, action == Action::Resume)
                 }
                 _ => Ok(Done::Unsupported),
             },
@@ -356,13 +370,19 @@ mod tests {
     }
 
     #[test]
-    fn an_association_takes_the_options_of_a_space_only() {
-        let words = ["associate", "--space-id", "id", "--root", "/root"];
-        assert_eq!(parse_words(&words).unwrap().action, Action::Associate);
-        for option in ["--to", "--from", "--label"] {
-            let mut more = words.to_vec();
-            more.extend([option, "/value"]);
-            assert_eq!(parse_words(&more), None);
+    fn association_and_transfer_commands_only_take_space_options() {
+        for (command, action) in [
+            ("associate", Action::Associate),
+            ("withdraw", Action::Locked(LockedAction::Withdraw)),
+            ("resume", Action::Resume),
+        ] {
+            let words = [command, "--space-id", "id", "--root", "/root"];
+            assert_eq!(parse_words(&words).unwrap().action, action);
+            for option in ["--to", "--from", "--label", "--proof", "--relay"] {
+                let mut more = words.to_vec();
+                more.extend([option, "/value"]);
+                assert_eq!(parse_words(&more), None);
+            }
         }
     }
 

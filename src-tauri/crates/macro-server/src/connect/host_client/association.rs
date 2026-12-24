@@ -4,7 +4,7 @@
 //! The offer and the secret of its link only live in this process. A new run
 //! therefore creates another offer, unless the space already recorded its
 //! instance: it then only asks the host for the binding that is missing.
-use super::{call, ActiveOwner, Owner, INVALID, OFFLINE};
+use super::{call, reassociation, ActiveOwner, Owner, INVALID, OFFLINE};
 use crate::{
     connect::{
         association::{Associated, PendingOffer},
@@ -23,6 +23,7 @@ use crate::{
     error::SpaceError,
     host::Kind,
     policy::{AdmissionError, ClosedReason, PolicyGate},
+    recovery::{held_instances, RecoveryError},
     store::{ConnectSecret, SpaceStore},
 };
 use serde_json::{json, Value};
@@ -57,6 +58,8 @@ pub enum Event {
     /// The relay holds the offer. **The link contains its secret**: show it, and
     /// never write it to a journal.
     Link { url: String, expires_at: String },
+    /// The new instance is confirmed but cannot start yet.
+    Waiting(&'static str),
     /// The relay no longer answers, or answers again.
     Relay(Check),
     /// A confirmation was refused. The offer still waits for another one.
@@ -146,7 +149,17 @@ pub async fn associate(
     stop: watch::Receiver<bool>,
     observe: impl Fn(Event),
 ) -> Result<Outcome, AssociateError> {
-    let ready = match prepare(&store, label, clock, composition, keys, stop, observe).await {
+    let ready = match prepare(
+        &store,
+        Offer::First(label),
+        clock,
+        composition,
+        keys,
+        stop,
+        observe,
+    )
+    .await
+    {
         Ok(ready) => ready,
         Err(error) => {
             store.close().await;
@@ -164,6 +177,15 @@ pub async fn associate(
         }
         Ready::Recorded(owner, binding) => (owner, *binding, Outcome::Resumed),
     };
+    start(store, owner, binding, outcome).await
+}
+
+async fn start(
+    store: SpaceStore,
+    owner: Owner,
+    binding: Binding,
+    outcome: Outcome,
+) -> Result<Outcome, AssociateError> {
     super::release(store)
         .await
         .map_err(AssociateError::Unbound)?;
@@ -181,9 +203,88 @@ pub async fn associate(
     }
 }
 
+enum Offer<'a> {
+    First(&'a str),
+    Restored(&'a str),
+}
+
+/// Keep the confirmed association and the exclusive lock while waiting for
+/// withdrawal. A retry reads fresh evidence, never submits another offer.
+pub async fn resume(
+    store: SpaceStore,
+    label: &str,
+    clock: &impl Clock,
+    composition: &impl Composition,
+    keys: impl FnOnce() -> Check<EncryptionKeys>,
+    mut stop: watch::Receiver<bool>,
+    observe: impl Fn(Event),
+) -> Result<Outcome, AssociateError> {
+    let ready = prepare(
+        &store,
+        Offer::Restored(label),
+        clock,
+        composition,
+        keys,
+        stop.clone(),
+        &observe,
+    )
+    .await;
+    let (owner, associated) = match ready {
+        Ok(Ready::Recorded(owner, binding)) => {
+            return start(store, owner, *binding, Outcome::Resumed).await
+        }
+        Ok(Ready::Confirmed(owner, associated)) => (owner, associated),
+        Err(error) => {
+            store.close().await;
+            return Err(error);
+        }
+    };
+    let relay = match crate::connect::https::HttpsRelay::new(owner.origin.clone()) {
+        Ok(relay) => relay,
+        Err(_) => {
+            store.close().await;
+            return Err(AssociateError::Unsettled("unavailable"));
+        }
+    };
+    loop {
+        let result = reassociation::record_installed(&store, &associated, &relay, clock, |key| {
+            composition.import(key)
+        })
+        .await;
+        let error = match result {
+            Ok(_) => {
+                return start(
+                    store,
+                    owner,
+                    associated.binding().clone(),
+                    Outcome::Associated,
+                )
+                .await
+            }
+            Err(error) => error,
+        };
+        if !matches!(
+            error,
+            AssociationError::Recovery(RecoveryError::FormerServerActive)
+                | AssociationError::Refused(OFFLINE)
+        ) {
+            store.close().await;
+            return Err(AssociateError::Unsettled(error.code()));
+        }
+        observe(Event::Waiting(error.code()));
+        tokio::select! {
+            _ = stop.wait_for(|stop| *stop) => {
+                store.close().await;
+                return Err(AssociateError::Unsettled(error.code()));
+            }
+            () = sleep(Duration::from_secs(10)) => {}
+        }
+    }
+}
+
 async fn prepare(
     store: &SpaceStore,
-    label: &str,
+    offer: Offer<'_>,
     clock: &impl Clock,
     composition: &impl Composition,
     keys: impl FnOnce() -> Check<EncryptionKeys>,
@@ -210,10 +311,29 @@ async fn prepare(
             .fetch_one(store.pool())
             .await
             .map_err(SpaceError::from)?;
-    // Connect would create an instance that a restored space refuses to record.
-    if hold == "restore" {
-        return Err(AdmissionError::Held.into());
-    }
+    let label = match offer {
+        Offer::First(_) if hold == "restore" => return Err(AdmissionError::Held.into()),
+        Offer::First(label) => label,
+        Offer::Restored(label) => {
+            if let Some(former) = held_instances(store)
+                .await
+                .map_err(AssociationError::Recovery)?
+            {
+                // An active host cannot yet sign a replacement offer.
+                ensure(bound.is_none(), "proof_refused")?;
+                ensure(
+                    former.len() <= 32
+                        && former
+                            .iter()
+                            .all(|item| item.relay_origin == owner.origin.as_str()),
+                    "identity_mismatch",
+                )?;
+            } else {
+                ensure(recorded.is_some(), "identity_mismatch")?;
+            }
+            label
+        }
+    };
     if let Some(instance) = recorded {
         ensure(
             bound.is_none_or(|bound| bound == instance),

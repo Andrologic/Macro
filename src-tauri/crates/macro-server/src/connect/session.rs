@@ -206,10 +206,10 @@ impl SigningKey {
         encode_key(self.0.public_key().as_ref())
     }
 
-    /// Test-only question about the revocation of this instance. `applied` also
+    /// Question about the revocation of this instance. `applied` also
     /// confirms its stop, once the space closed its admission.
-    #[cfg(all(test, target_os = "linux"))]
-    pub(crate) fn prove_revocation(
+    #[cfg(target_os = "linux")]
+    pub(super) fn prove_revocation(
         &self,
         binding: &super::identity::Binding,
         applied: bool,

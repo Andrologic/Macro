@@ -1,5 +1,4 @@
-//! Steps of `dev/macro-server/system-test/transfer.sh` that no command of the
-//! package offers, because Macro Connect has not agreed on these proofs. They run
+//! Interactive steps of `dev/macro-server/system-test/transfer.sh`. They run
 //! in two disposable virtual machines, under the account of the installed space
 //! and with the key that systemd unseals. The host, its socket and its policy are
 //! those of the package. Outside that recipe, they do nothing.
@@ -58,18 +57,16 @@ async fn source_withdraws() {
         .unwrap();
     let keys = keys::load(&store, Some(&binding), hpke::Suite::import).await;
     let (key, _) = keys.unwrap();
-    let state = https.revocation(&key, &binding, false).await.unwrap();
-    if state["state"] != "revoked" {
+    if let Err(error) = withdraw_with(&store, &https.installed_client(), &key, &binding).await {
+        assert_eq!(error.code(), "proof_refused");
         store.close().await;
         return say("not revoked");
     }
-    withdraw(&store).await.unwrap();
     store.close().await;
     let store = unlock(&context).await;
     let admission = admission(&store).await;
     store.close().await;
     assert_eq!(admission, "SPACE_ADMISSION_CLOSED");
-    https.acknowledge(&key, &binding).await;
     say("withdrawn");
 }
 

@@ -313,7 +313,10 @@ impl RelayTransport for MemoryRelay {
                 state.received.push(sent);
                 ok(answer)
             }
-            Route::OfferChallenge
+            Route::RevocationChallenge { .. }
+            | Route::Revocation { .. }
+            | Route::Recovery { .. }
+            | Route::OfferChallenge
             | Route::OfferRegister
             | Route::OfferPoll { .. }
             | Route::OfferDecision { .. } => (404, Value::Null),

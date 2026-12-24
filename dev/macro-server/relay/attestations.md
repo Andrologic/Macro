@@ -186,7 +186,8 @@ Un rapport demande deux requêtes au modèle. La cible inscrit la première éch
 comme refusée et ne la rattrape pas. Avant la révocation, la source refuse aussi de
 se retirer.
 
-Le paquet n’offre ni le retrait de la source, ni la reprise de la cible. Un
+Le binaire Rust propose désormais [`withdraw` et `resume`](../../../docs/macro-server/connect.md#transfert-dun-espace-personnel).
+La recette historique pilote chaque lecture à la demande. Un
 [binaire de test](../../../src-tauri/crates/macro-server/src/recovery/tests/relay/machines.rs)
 exécute ces deux étapes sous le compte de l’espace, avec sa clé systemd, l’hôte
 installé et sa politique. La recette vérifie que le paquet ne le contient pas.

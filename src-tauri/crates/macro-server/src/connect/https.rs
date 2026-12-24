@@ -1,4 +1,7 @@
 //! HTTPS transport bound to one configured Connect relay. No automatic replay.
+#[cfg(target_os = "linux")]
+mod recovery;
+
 use super::{
     session::RelayOrigin,
     transport::{
@@ -26,6 +29,17 @@ impl HttpsRelay {
             0,
         )?;
         Self::build(origin, builder)
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn for_test(origin: RelayOrigin, certificate: reqwest::Certificate) -> Self {
+        Self::build(
+            origin,
+            Client::builder()
+                .tls_built_in_root_certs(false)
+                .add_root_certificate(certificate),
+        )
+        .unwrap()
     }
 
     fn build(origin: RelayOrigin, builder: ClientBuilder) -> Result<Self, TransportError> {

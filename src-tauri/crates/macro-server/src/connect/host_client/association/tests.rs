@@ -214,6 +214,7 @@ impl Site {
                 relay.links.lock().unwrap().push(url);
             }
             Event::Relay(outcome) => relay.note(format!("relay {}", outcome.is_ok())),
+            Event::Waiting(_) => panic!("first association cannot wait for withdrawal"),
             Event::Rejected(code) => relay.note(format!("rejected {code}")),
         };
         let stop = relay.stop.subscribe();

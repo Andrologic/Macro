@@ -12,7 +12,7 @@ use macro_server::{
     connect::{
         association_store::AssociationError,
         host_client::{
-            association::{associate, AssociateError, EncryptionKeys, Event, Outcome},
+            association::{associate, resume, AssociateError, EncryptionKeys, Event, Outcome},
             ActiveOwner,
         },
         hpke::Suite,
@@ -52,6 +52,7 @@ pub(super) fn run(
     context: SpaceContext,
     composition: &impl Composition,
     pairing: Pairing,
+    restored: bool,
 ) -> Result<Done, StartError> {
     let space_id = context.space_id().clone();
     let runtime = runtime()?;
@@ -59,7 +60,9 @@ pub(super) fn run(
     let space = match context.lock() {
         Ok(space) => space,
         // The service holds it, so an earlier run may have succeeded.
-        Err(ContextError::Locked) if runtime.block_on(ActiveOwner::discover(&space_id)).is_ok() => {
+        Err(ContextError::Locked)
+            if !restored && runtime.block_on(ActiveOwner::discover(&space_id)).is_ok() =>
+        {
             eprintln!("macro-server: the space is already associated and running.");
             return Ok(Done::Associated);
         }
@@ -71,6 +74,19 @@ pub(super) fn run(
         let stop = stop_signals().map_err(sqlx::Error::Io)?;
         let store = resume_and_open(space, space_key()?).await?;
         let label = (pairing.label)();
+        if restored {
+            return resume(
+                store,
+                &label,
+                &SystemClock,
+                composition,
+                pairing.keys,
+                stop,
+                show,
+            )
+            .await
+            .map_err(StartError::Association);
+        }
         associate(
             store,
             &label,
@@ -108,6 +124,9 @@ fn show(event: Event) {
                  {expires_at}. Whoever has the link can take the server: do not share it."
             );
         }
+        Event::Waiting(code) => eprintln!(
+            "macro-server: {code}: confirmed, waiting for proof of withdrawal. Checking again in 10 seconds."
+        ),
         Event::Relay(Ok(())) => eprintln!("macro-server: the relay answers again."),
         Event::Relay(Err(_)) => {
             eprintln!("macro-server: the relay does not answer, trying again.");

@@ -300,6 +300,9 @@ par `/pilot/v2/macro-server`. Les routes v2 existantes ne changent pas.
 | `POST /offers/{id}/decision` | Session d’offre | Transmettre `{contract, delivery_id, accepted}` et recevoir le reçu après accord. |
 | `POST /instances/{id}/sessions/challenges` | Libre | Défi pour ouvrir une session de service. |
 | `POST /instances/{id}/sessions` | Preuve de l’instance | Ouvrir la session. |
+| `POST /instances/{id}/revocation/challenges` | Libre | Défi pour lire une révocation ou confirmer le retrait. |
+| `POST /instances/{id}/revocation` | Signature de l’instance, même révoquée | Lire la révocation ou accuser réception après le retrait local. |
+| `POST /instances/{id}/recovery` | Session de la nouvelle instance | Lire ensemble les droits initiaux et l’état des anciennes instances. |
 | `POST /instances/{id}/messages` | Session de service | `rights.publish`, `mandate.sync`, `mandate.validate`. |
 | `POST /instances/{id}/deliveries/poll` | Session de service | 200 avec une livraison, ou 204 après 25 secondes. |
 | `POST /instances/{id}/deliveries/{delivery}/authorize` | Session de service | `{contract, execute_before}`, juste avant un effet. |
@@ -512,7 +515,7 @@ premier appareil avec sa clé, puis le reçu de Connect sans le modifier.
    l’hôte, et avec les clés dont l’espace garde la partie privée. La politique ne
    contient pas l’identité de la machine.
 2. La réponse remise à `PendingOffer::complete` a été authentifiée comme venant de
-   l’origine configurée. Aucun client ne le fait encore.
+   l’origine configurée par le client HTTPS.
 3. L’heure est l’heure courante. Une heure trop avancée resterait dans
    `clock_floor_ms`.
 4. Après l’enregistrement, `Owner::bind` ferme SQLite et rend le verrou de
@@ -527,6 +530,40 @@ avant l’enregistrement local, impose de révoquer cette instance puis de crée
 autre offre. Un simple `bind_space` ne remplace jamais l’instance enregistrée.
 Tant que le relais ne fournit pas de preuve vérifiable, `NoRelayProof` refuse
 tout changement d’instance.
+
+## Transfert d’un espace personnel
+
+Les commandes du binaire s’exécutent sous le compte de l’espace, service arrêté,
+avec la clé fournie par systemd dans `CREDENTIALS_DIRECTORY`. L’hôte local
+doit rester accessible. Chaque commande prend le verrou exclusif de son espace.
+
+1. Après restauration sur une **autre machine** en attente de première association,
+   lancer `macro-server resume --space-id <id> --root <chemin>` sur la cible.
+   Comme pour `associate`, réserver la sortie standard au terminal ou à un tube
+   confidentiel. Le lien contient un secret. Le confirmer avec le même compte
+   Desktop et garder la commande ouverte.
+2. Révoquer l’ancienne instance auprès de Connect. Le client Rust ne dispose
+   d’aucun droit de révocation administrative.
+3. Sur la source arrêtée, lancer `macro-server withdraw --space-id <id> --root <chemin>`.
+   Le client vérifie la révocation avec la clé de l’instance, ferme l’admission
+   et révoque les mandats en transaction, puis signe l’accusé sur un nouveau
+   défi. Une instance active reçoit `proof_refused`. En cas de perte de réponse,
+   répéter la commande. La fermeture locale reste acquise si elle a été validée.
+4. La cible relit les [preuves HTTPS](../../dev/macro-server/relay/attestations.md#levée-de-la-retenue)
+   toutes les dix secondes en cas de `FORMER_SERVER_ACTIVE` ou d’indisponibilité.
+   Chaque lecture ouvre une nouvelle session. Pour chaque ancienne instance
+   susceptible de démarrer, il faut un accusé ou 24 heures depuis sa révocation
+   selon l’horloge du relais. La cible vérifie aussi le compte, la liste ordonnée,
+   la génération et la date du reçu. Elle lève la retenue et enregistre le reçu
+   dans la même transaction, libère le verrou puis demande `space.bind`.
+   Les connexions et mandats exigent de nouveaux accords.
+
+Si la commande est interrompue après confirmation et avant enregistrement,
+révoquer la nouvelle instance avant de recommencer. Si seul le démarrage a
+échoué après enregistrement, relancer `resume` sans nouvelle confirmation.
+Une restauration sur place reçoit `proof_refused` avant toute offre lorsque
+l’hôte connaît encore l’ancienne instance. Il manque la signature d’une offre
+de remplacement et une preuve authentifiable par l’hôte privé de réseau.
 
 ## Reprise d’un espace personnel
 
@@ -742,10 +779,9 @@ Empreinte SHA-256 du paquet
   relais est obligatoire. Le client `ActiveOwner::replace` effectue un seul envoi
   et vérifie l’espace et l’instance de la réponse. La
   [reprise d’un espace restauré](spaces.md#reprendre-un-espace-restauré) l’envoie avant
-  la levée de la retenue, puis relit l’identité auprès de l’hôte. Il reste à lui
-  donner une commande et une implémentation de `RecoveryRelay`.
-  Le vérificateur de production reste à raccorder avant
-  de pouvoir autoriser un nouveau remplacement sur une installation.
+  la levée de la retenue, puis relit l’identité auprès de l’hôte. Le [client HTTPS](../../src-tauri/crates/macro-server/src/connect/https/recovery.rs)
+  implémente `RecoveryRelay` pour le transfert. Le remplacement sur place exige
+  encore un vérificateur de production chez l’hôte.
 - **F1.** Documenter le niveau d’audit de la bibliothèque HPKE avant diffusion.
 
 ## À décider avec le relais

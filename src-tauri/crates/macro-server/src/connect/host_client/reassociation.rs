@@ -1,24 +1,26 @@
 //! Return to work of a restored space, once its owner confirmed a new instance.
-//! See `docs/macro-server/spaces.md`. **No command calls this module yet.**
+//! See `docs/macro-server/spaces.md`.
 //!
 //! The relay must show that every former instance stopped. Until then the hold
 //! stays, whatever the host answers. Nothing here restarts a former run: the
 //! mandates stay revoked and the connections wait for the owner.
 //!
-//! [`RecoveryRelay`] has no implementation outside the tests, because Macro
-//! Connect and the server have not agreed on these proofs.
+//! The installed HTTPS client refuses an in-place replacement: the offline host
+//! has no contract for authenticating a forwarded relay response.
 use super::{bind_request, check_bound, exchange, ActiveOwner, Owner, INVALID, OFFLINE, SOCKET};
 use crate::{
     connect::{
         association::Associated,
         association_store::{record_restored, AssociationError, Outcome},
         canonical::millis,
-        ensure,
+        ensure, hpke,
+        https::HttpsRelay,
         identity::{Binding, Usage},
         keys,
         producer::Clock,
         sealed::SealedSuite,
         session::{RelayOrigin, SigningKey},
+        store::SpaceInstanceStore,
         Check, Code,
     },
     policy::PolicyGate,
@@ -27,6 +29,45 @@ use crate::{
 };
 use serde_json::json;
 use std::{fmt, future::Future, path::Path};
+
+/// The service is stopped and the caller owns its exclusive space lock.
+/// An interrupted acknowledgement can be repeated after reopening the space.
+pub async fn withdraw(store: &SpaceStore) -> Result<(), AssociationError> {
+    let owner = ActiveOwner::discover(store.space().context().space_id()).await?;
+    let (_, binding) = SpaceInstanceStore::resume(store, &owner.origin, &owner.instance_id).await?;
+    ensure(
+        binding.usage == Usage::Personal
+            && binding.machine_id == owner.machine_id
+            && binding.machine_signing_public_key == owner.public_key,
+        "identity_mismatch",
+    )?;
+    let (key, _) = keys::load(store, Some(&binding), hpke::Suite::import).await?;
+    let relay = HttpsRelay::new(owner.origin).map_err(|_| OFFLINE)?;
+    withdraw_with(store, &relay, &key, &binding).await
+}
+
+pub(crate) async fn withdraw_with(
+    store: &SpaceStore,
+    relay: &HttpsRelay,
+    key: &SigningKey,
+    binding: &Binding,
+) -> Result<(), AssociationError> {
+    let before = relay.revocation(key, binding, false).await?;
+    let revoked = match before {
+        FormerState::Active => return Err(Code("proof_refused").into()),
+        FormerState::Revoked { at_ms } => at_ms,
+        FormerState::Acknowledged { revoked_at_ms, .. } => revoked_at_ms,
+    };
+    crate::recovery::withdraw(store)
+        .await
+        .map_err(AssociationError::Recovery)?;
+    let after = relay.revocation(key, binding, true).await?;
+    ensure(
+        matches!(after, FormerState::Acknowledged { revoked_at_ms, .. } if revoked_at_ms == revoked),
+        "proof_refused",
+    )?;
+    Ok(())
+}
 
 /// What the relay knows of one former instance. Every instant is its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,6 +221,22 @@ pub(crate) async fn resume_under<H: SealedSuite>(
         .and_then(|result| check_bound(&result, binding))
         .map_err(ResumeError::Unbound)?;
     Ok(outcome)
+}
+
+/// Same transaction as `resume`, keeping the lock between attempts.
+pub(super) async fn record_installed<H: SealedSuite>(
+    store: &SpaceStore,
+    associated: &Associated,
+    relay: &impl RecoveryRelay,
+    clock: &impl Clock,
+    import: impl FnOnce(&[u8; 32]) -> Check<H>,
+) -> Result<Outcome, AssociationError> {
+    let gate = PolicyGate::new(store.space())?;
+    let host = HostSocket {
+        path: Path::new(SOCKET),
+        uid: 0,
+    };
+    record(&gate, host, store, associated, relay, clock, import).await
 }
 
 async fn record<H: SealedSuite>(
