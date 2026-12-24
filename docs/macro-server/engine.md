@@ -304,8 +304,9 @@ démarrage. Le test hors ligne vérifie un départ unique puis l’arrêt de la 
 [`PersonalSpace`](connect.md#reprise-dun-espace-personnel) construit l’adaptateur
 `ModelAccess` et appelle cette boucle dans le service installé. La boucle renouvelle les mandats. Le contrôle distinct des droits de
 l’espace bloque encore les départs après 24 heures sans nouvelle validation.
-Le relais de test fournit cette preuve sur demande. Il reste à la vérifier avec
-Connect.
+[Connect local](../../services/macro-connect/README.md#statut-du-compte-sans-desktop)
+fournit cette preuve lors du renouvellement d’un mandat si une source authentifiée
+confirme le statut actif du compte. La recette utilise une source simulée.
 
 À l’arrêt de la boucle, `Launches::shutdown` attend que les départs admis
 soient enregistrés puis appelle `prepare_shutdown` sur les exécutions de

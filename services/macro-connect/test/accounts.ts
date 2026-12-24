@@ -3,6 +3,7 @@
 // for the client of Desktop.
 import { randomUUID } from 'node:crypto';
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { STATUS_CONTRACT, STATUS_PATH } from '../src/accounts';
 import { iso, newToken, type Device } from '../src/protocol';
 
 export class SyntheticAccounts {
@@ -40,6 +41,39 @@ export class SyntheticAccounts {
         device_id: device.device_id, state: 'active', issued_at: iso(Date.now() - 1_000), expires_at: iso(Date.now() + 86_400_000), revision: 1 },
     });
     return { device, token };
+  }
+  stop() { return this.server.stop(true); }
+}
+/** Synthetic authority on the accounts, on its own origin. It knows no device and
+ * answers `macro-account-status-1` to the bearer of its credential alone. */
+export class SyntheticAccountStatus {
+  readonly credential = newToken();
+  readonly states = new Map<string, 'active' | 'inactive'>();
+  /** Accounts asked about, one entry for each authenticated question. */
+  readonly questions: string[] = [];
+  refused = 0;
+  /** Replaces the next answers. It receives the correct one. */
+  override: ((answer: Wire) => Response | Promise<Response>) | null = null;
+  private readonly server: ReturnType<typeof Bun.serve>;
+  readonly origin: string;
+
+  constructor(tls: { key: string; cert: string }, private readonly now: () => number) {
+    this.server = Bun.serve({ hostname: '127.0.0.1', port: 0, tls, fetch: request => this.answer(request) });
+    this.origin = `https://127.0.0.1:${this.server.port}`;
+  }
+  private async answer(request: Request) {
+    if (request.headers.get('authorization') !== `Bearer ${this.credential}`) {
+      this.refused++;
+      return new Response(null, { status: 401 });
+    }
+    const { contract, request_id, account_id, ...rest } = await request.json() as Wire;
+    if (request.method !== 'POST' || new URL(request.url).pathname !== STATUS_PATH || contract !== STATUS_CONTRACT || Object.keys(rest).length) {
+      return new Response(null, { status: 400 });
+    }
+    this.questions.push(account_id);
+    // An account that this authority does not know is not active.
+    const answer = { contract, request_id, account_id, state: this.states.get(account_id) ?? 'inactive', observed_at: iso(this.now()) };
+    return this.override ? this.override(answer) : Response.json(answer);
   }
   stop() { return this.server.stop(true); }
 }

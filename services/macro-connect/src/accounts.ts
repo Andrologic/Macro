@@ -1,12 +1,14 @@
-// Identity of a device. It only ever comes from the account service of Macro
-// Connect, asked with the bearer token of the device. There is no other source
-// here: synthetic accounts belong to test/, behind the same HTTPS exchange.
+// What the account authority says. The identity of a device only ever comes from
+// the account service of Macro Connect, asked with the bearer token of the device.
+// The state of an account, with no device around, comes from an optional source,
+// asked with a credential of this service. There is no other source here:
+// synthetic accounts belong to test/, behind the same HTTPS exchanges.
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { parseStoredJsonStrict } from '../../../contracts/macro-pilot/v2/strict-json.mjs';
-import { isToken, Refusal, type Device } from './protocol';
+import { closed, ensure, isToken, Refusal, same, type Device } from './protocol';
 
 export interface AccountSessions {
   /** Device of an active session, or null once the account service refuses it.
@@ -14,8 +16,19 @@ export interface AccountSessions {
   authenticate(token: string): Promise<Device | null>;
 }
 
+/** State of an account, as its authority knew it at `observedAt`. */
+export interface AccountObservation { active: boolean; observedAt: number }
+export interface AccountStatusSource {
+  /** Throws `unavailable` when the source gives no proof. Never cached. */
+  observe(accountId: string): Promise<AccountObservation>;
+}
+
 const ANSWER_BYTES = 65_536;
 const TIMEOUT_MS = 5_000;
+export const STATUS_CONTRACT = 'macro-account-status-1';
+export const STATUS_PATH = '/internal/v1/account-status';
+/** Largest accepted gap between the clocks, or age of the state read by the source. */
+const STATUS_SKEW_MS = 60_000;
 
 const directory = new URL('../../../contracts/macro-pilot/v1/', import.meta.url);
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, directory), 'utf8'));
@@ -67,5 +80,39 @@ export class ConnectAccountSessions implements AccountSessions {
     const { account, device_session: session } = body;
     if (session.state !== 'active' || (session.expires_at && this.now() >= Date.parse(session.expires_at))) return null;
     return { account_id: account.account_id, session_id: session.ref.session_id, device_id: session.device_id };
+  }
+}
+
+/** `macro-account-status-1`, defined in README.md. No deployed service is known to
+ * implement it yet. Only `active` authorizes, and only for this question. */
+export class HttpsAccountStatus implements AccountStatusSource {
+  constructor(private readonly origin: string, private readonly credential: string, private readonly ca?: string,
+    private readonly now: () => number = Date.now) {}
+
+  async observe(accountId: string): Promise<AccountObservation> {
+    const asked = this.now();
+    const question = { contract: STATUS_CONTRACT, request_id: `request:${crypto.randomUUID()}`, account_id: accountId };
+    try {
+      const response = await fetch(`${this.origin}${STATUS_PATH}`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS), ...(this.ca && { tls: { ca: this.ca } }),
+        headers: { authorization: `Bearer ${this.credential}`, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(question),
+      });
+      if (response.status !== 200) {
+        void response.body?.cancel().catch(() => undefined);
+        throw new Error('unexpected status');
+      }
+      const { state, observed_at, ...echo } = closed(parseStoredJsonStrict(await boundedText(response)),
+        ['contract', 'request_id', 'account_id', 'state', 'observed_at']);
+      // The echo ties the answer to this question: a copy of another one proves nothing.
+      ensure(same(echo, question) && (state === 'active' || state === 'inactive'), 'unavailable');
+      ensure(typeof observed_at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(observed_at), 'unavailable');
+      const observedAt = Date.parse(observed_at);
+      ensure(observedAt >= asked - STATUS_SKEW_MS && observedAt <= this.now() + STATUS_SKEW_MS, 'unavailable');
+      return { active: state === 'active', observedAt };
+    } catch {
+      // Neither the credential nor the answer may reach a log.
+      throw new Refusal('unavailable');
+    }
   }
 }

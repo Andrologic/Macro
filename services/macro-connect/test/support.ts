@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { associationTranscript, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { ephemeralCertificate } from '../../../dev/macro-server/relay/certificate';
-import { ConnectAccountSessions } from '../src/accounts';
+import { ConnectAccountSessions, HttpsAccountStatus } from '../src/accounts';
 import { serveConnect } from '../src/http';
 import { PREFIX, proofBytes, type Proof } from '../src/protocol';
 import { Store } from '../src/store';
-import { freePort, SyntheticAccounts, type Login } from './accounts';
+import { freePort, SyntheticAccounts, SyntheticAccountStatus, type Login } from './accounts';
 
 export const contract = 'macro-server-1';
 export const id = (kind: string) => `${kind}-${randomUUID()}`;
@@ -32,23 +32,34 @@ export class Harness {
   readonly directory = mkdtempSync(join(tmpdir(), 'macro-connect-test-'));
   readonly database = join(this.directory, 'connect.db');
   readonly accounts = new SyntheticAccounts(certificate);
+  /** Added to the real clock, to reach an expiry without waiting. */
+  skew = 0;
+  now = () => Date.now() + this.skew;
+  /** Used by the service only with the option `status`. */
+  readonly status = new SyntheticAccountStatus(certificate, this.now);
+  // After the other servers, which could otherwise be given this port.
   readonly port = freePort();
   readonly origin = `https://127.0.0.1:${this.port}`;
   readonly certificate = certificate.cert;
   readonly failures: string[] = [];
-  /** Added to the real clock, to reach an expiry without waiting. */
-  skew = 0;
-  now = () => Date.now() + this.skew;
   private store!: Store;
   private server!: ReturnType<typeof serveConnect>;
 
-  constructor(private readonly options: { replacementKey?: KeyObject; pollMs?: number; deliveryMs?: number; syncPage?: number } = {}) { this.start(); }
+  private readonly options: { replacementKey?: KeyObject; pollMs?: number; deliveryMs?: number; syncPage?: number };
+  private readonly withStatus: boolean;
+
+  constructor({ status = false, ...options }: { replacementKey?: KeyObject; status?: boolean; pollMs?: number; deliveryMs?: number; syncPage?: number } = {}) {
+    this.options = options;
+    this.withStatus = status;
+    this.start();
+  }
 
   private start() {
     this.running = true;
     this.store = new Store(this.database, { origin: this.origin, accountOrigin: this.accounts.origin });
     this.server = serveConnect({
       store: this.store, accounts: new ConnectAccountSessions(this.accounts.origin, certificate.cert, this.now),
+      ...(this.withStatus && { accountStatus: new HttpsAccountStatus(this.status.origin, this.status.credential, certificate.cert, this.now) }),
       origin: this.origin, hostname: '127.0.0.1', port: this.port, tls: certificate, now: this.now,
       pollMs: 300, syncPage: 2, report: failure => this.failures.push(failure), ...this.options,
     });
@@ -64,6 +75,7 @@ export class Harness {
   async stop() {
     await this.halt();
     await this.accounts.stop();
+    await this.status.stop();
     rmSync(this.directory, { recursive: true, force: true });
   }
   /** Every stored value, as an attacker with a copy of the file sees them. */

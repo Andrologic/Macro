@@ -1,11 +1,14 @@
 // Everything comes from the environment and nothing sensitive has a default.
 import { createPrivateKey, type KeyObject } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
+import { isToken } from './protocol';
 
 export interface Config {
   replacementKey?: KeyObject;
   origin: string; accountOrigin: string; accountCa?: string; database: string;
+  /** Optional authority on the state of the accounts. */
+  accountStatus?: { origin: string; credential: string; ca?: string };
   hostname: string; port: number; tls?: { key: string; cert: string };
 }
 type Environment = Record<string, string | undefined>;
@@ -31,7 +34,20 @@ export function databasePath(environment: Environment): string {
   return path;
 }
 
+/** The source and its credential go together: half of them is a mistake, not an
+ * absent source. */
+function accountStatus(environment: Environment): Config['accountStatus'] {
+  const { MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN: origin, MACRO_CONNECT_ACCOUNT_STATUS_TOKEN_FILE: path, MACRO_CONNECT_ACCOUNT_STATUS_CA: ca } = environment;
+  if (!origin && !path && !ca) return undefined;
+  if (!origin || !path) throw new Error('MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN and MACRO_CONNECT_ACCOUNT_STATUS_TOKEN_FILE go together');
+  if (statSync(path).mode & 0o007) throw new Error('MACRO_CONNECT_ACCOUNT_STATUS_TOKEN_FILE must not be accessible to other users');
+  const credential = readFileSync(path, 'utf8').trim();
+  if (!isToken(credential)) throw new Error('MACRO_CONNECT_ACCOUNT_STATUS_TOKEN_FILE must hold 32 random bytes in base64url');
+  return { origin: httpsOrigin(environment, 'MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN'), credential, ...(ca && { ca: readFileSync(ca, 'utf8') }) };
+}
+
 export function readConfig(environment: Environment): Config {
+  const status = accountStatus(environment);
   const { MACRO_CONNECT_TLS_CERT: cert, MACRO_CONNECT_TLS_KEY: key, MACRO_CONNECT_ACCOUNT_CA: ca } = environment;
   const path = environment.MACRO_CONNECT_REPLACEMENT_KEY;
   const replacementKey = path ? createPrivateKey(readFileSync(path)) : undefined;
@@ -44,7 +60,7 @@ export function readConfig(environment: Environment): Config {
   return {
     origin: httpsOrigin(environment, 'MACRO_CONNECT_ORIGIN'), accountOrigin: httpsOrigin(environment, 'MACRO_CONNECT_ACCOUNT_ORIGIN'),
     replacementKey, database: databasePath(environment), hostname, port,
-    ...(ca && { accountCa: readFileSync(ca, 'utf8') }),
+    ...(ca && { accountCa: readFileSync(ca, 'utf8') }), ...(status && { accountStatus: status }),
     ...(cert && key && { tls: { cert: readFileSync(cert, 'utf8'), key: readFileSync(key, 'utf8') } }),
   };
 }

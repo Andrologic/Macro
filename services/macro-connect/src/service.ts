@@ -3,9 +3,9 @@
 // Challenges and exchanges in progress are not: losing them is safe.
 import { attest, predecessor } from './replacement';
 import { randomBytes, randomUUID, type KeyObject } from 'node:crypto';
-import { CONTRACT, LIMITS, OPERATIONS, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { CONTRACT, LIMITS, OPERATIONS, SPACE_RIGHTS_EXTENSION, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
-import type { AccountSessions } from './accounts';
+import type { AccountSessions, AccountStatusSource } from './accounts';
 import {
   check, closed, ensure, ERROR_CODES, FIRST_PERMISSIONS, isId, iso, matchesHash, newToken, proofBytes, Refusal, same, tokenHash,
   verifyProof, type Device,
@@ -36,6 +36,8 @@ export type Outcome = { outcome: 'answered'; message: Wire } | { outcome: 'refus
 export interface ServiceOptions {
   replacementKey?: KeyObject;
   store: Store; accounts: AccountSessions;
+  /** Without it, nothing here can date the rights of a space. */
+  accountStatus?: AccountStatusSource;
   /** Public origin, signed in every proof. */
   origin: string;
   now?: () => number; pollMs?: number; deliveryMs?: number; syncPage?: number;
@@ -81,6 +83,7 @@ export class ConnectService {
   private readonly replacementKey?: KeyObject;
   private readonly store: Store;
   private readonly accounts: AccountSessions;
+  private readonly accountStatus?: AccountStatusSource;
   private readonly origin: string;
   private readonly now: () => number;
   private readonly pollMs: number;
@@ -93,14 +96,17 @@ export class ConnectService {
   private readonly polls = new Map<string, symbol>();
   private closing = false;
 
-  constructor({ replacementKey, store, accounts, origin, now = Date.now, pollMs = 25_000, deliveryMs = 60_000, syncPage = 128 }: ServiceOptions) {
+  constructor({ replacementKey, accountStatus, store, accounts, origin, now = Date.now, pollMs = 25_000, deliveryMs = 60_000, syncPage = 128 }: ServiceOptions) {
     this.replacementKey = replacementKey;
-    this.store = store; this.accounts = accounts; this.origin = origin; this.now = now;
+    this.store = store; this.accounts = accounts; this.accountStatus = accountStatus; this.origin = origin; this.now = now;
     this.pollMs = pollMs; this.deliveryMs = deliveryMs; this.syncPage = syncPage;
     store.write(() => store.purgeOffers(now()));
   }
 
   get closed() { return this.closing; }
+
+  /** Announced only with an authority on the accounts. See README.md. */
+  get extensions(): string[] { return this.accountStatus ? [SPACE_RIGHTS_EXTENSION] : []; }
 
   /** Give every waiting request an answer. Outcomes already in progress stay uncertain. */
   close() {
@@ -505,18 +511,23 @@ export class ConnectService {
     return { instance: this.active(id)!, generation: session.generation };
   }
 
-  instanceMessage(id: string, token: string, request: Wire): Wire {
+  async instanceMessage(id: string, token: string, request: Wire): Promise<Wire> {
     const { binding } = this.session(id, token).instance;
     const { account_id, instance_id } = binding;
     check(rules.validateMessage(request));
     ensure(request.type === 'request', 'validation_failed');
+    const authorize = () => {
+      this.session(id, token);
+      check(rules.authorizeRequest(request, {
+        actor: { kind: 'instance', active: true, account_id, instance_id }, binding, rights: null, capabilities: CAPABILITIES,
+      }));
+    };
     try {
+      const validatedAt = request.operation === 'mandate.validate' ? await this.accountProof(binding, request, authorize) : null;
       return this.store.write(() => {
-        this.session(id, token);
-        check(rules.authorizeRequest(request, {
-          actor: { kind: 'instance', active: true, account_id, instance_id }, binding, rights: null, capabilities: CAPABILITIES,
-        }));
-        return this.answer(request, this.instanceResult(binding, request));
+        // Again after the wait: a session, an account or a mandate may have ended.
+        authorize();
+        return this.answer(request, this.instanceResult(binding, request, validatedAt));
       });
     } catch (error) {
       // A foreign account or instance is not echoed in an answer.
@@ -526,7 +537,39 @@ export class ConnectService {
     }
   }
 
-  private instanceResult({ account_id, instance_id }: Wire, request: Wire): Wire {
+  /** Date of the proof that the account is active, null without a source. The
+   * known revocations come first: nobody is asked about a refused renewal. */
+  private async accountProof(binding: Wire, request: Wire, authorize: () => void): Promise<number | null> {
+    authorize();
+    this.inspectRenewal(binding, request);
+    if (!this.accountStatus) return null;
+    const asked = this.now();
+    const { active, observedAt } = await this.accountStatus.observe(binding.account_id);
+    ensure(active, 'forbidden');
+    // The delay of 24 hours never starts after the question.
+    return Math.min(asked, observedAt);
+  }
+
+  private inspectRenewal(binding: Wire, request: Wire) {
+    const { account_id, instance_id, association_id } = binding;
+    const { body } = request;
+    const accountActive = !this.store.isWithdrawn(account_id);
+    const revocationSequence = this.store.lastSequence(instance_id);
+    check(rules.inspectMandateValidation(request, {
+      authorized: accountActive, revocationSequence, revoked: this.store.isRevoked(instance_id, body.mandate_id),
+    }));
+    if (!body.space_rights) return;
+    const receipt = this.store.offer(association_id)?.receipt;
+    ensure(receipt, 'unavailable');
+    // The generation is the one of the association. Device rights have their own.
+    check(rules.inspectSpaceRightsValidation(request, {
+      authority: !!this.accountStatus, accountActive, instanceActive: !!this.active(instance_id), binding,
+      rightsGeneration: receipt.result.rights.generation, revocationSequence,
+    }));
+  }
+
+  private instanceResult(binding: Wire, request: Wire, validatedAt: number | null): Wire {
+    const { account_id, instance_id } = binding;
     const { body } = request;
     if (request.operation === 'rights.publish') {
       // Invitations are out of scope, whatever the instance grants.
@@ -544,14 +587,14 @@ export class ConnectService {
       return { after_sequence: body.after_sequence, through_sequence: through, complete: through === sequence, revocations };
     }
     ensure(request.operation === 'mandate.validate', 'forbidden');
-    // Never announced: this service cannot tell whether an account still exists
-    // while its devices are away. See README.md.
-    ensure(!body.space_rights, 'forbidden');
-    check(rules.inspectMandateValidation(request, {
-      authorized: !this.store.isWithdrawn(account_id), revocationSequence: sequence, revoked: this.store.isRevoked(instance_id, body.mandate_id),
-    }));
+    this.inspectRenewal(binding, request);
     this.store.confirmRevocations(instance_id, sequence, now);
-    return { ...body, validated_at: iso(now), expires_at: iso(now + LIMITS.mandateMs) };
+    const { space_rights: asked, ...mandate } = body;
+    const validated = validatedAt ?? now;
+    const result = { ...mandate, validated_at: iso(validated), expires_at: iso(validated + LIMITS.mandateMs) };
+    if (!asked) return result;
+    ensure(validatedAt !== null, 'forbidden');
+    return { ...result, space_rights: { account_id, instance_id, ...asked, validated_at: result.validated_at, applied_through_sequence: sequence } };
   }
 
   // Sealed deliveries, opaque and in memory only

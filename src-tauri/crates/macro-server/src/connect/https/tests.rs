@@ -4,6 +4,7 @@ mod elicitation;
 #[path = "../../../tests/support/provider.rs"]
 mod provider;
 mod question;
+mod renewal;
 
 // The test harness owns main. Handle only Argentic's confined reader child here.
 #[used]

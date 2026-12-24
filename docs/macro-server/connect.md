@@ -669,7 +669,9 @@ restées incertaines.
 
 - Sans mandat actif ou sans relais capable de fournir la preuve, les droits de
   l’espace expirent après 24 heures. Le relais de test propose cette extension
-  sur demande. Son déploiement dans Connect reste à vérifier.
+  sur demande. [Macro Connect](../../services/macro-connect/README.md#statut-du-compte-sans-desktop)
+  l’annonce seulement avec une source de statut des comptes. Aucune source réelle
+  n’est encore disponible.
 
 ### Chiffrement HPKE
 

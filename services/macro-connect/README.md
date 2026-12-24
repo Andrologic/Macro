@@ -9,7 +9,7 @@ en HTTPS local et avec des comptes synthétiques.
 
 | Fichier | Rôle |
 | --- | --- |
-| [`accounts.ts`](src/accounts.ts) | Identité de l’appareil, demandée au service de comptes. |
+| [`accounts.ts`](src/accounts.ts) | Identité de l’appareil et, en option, statut du compte. |
 | [`service.ts`](src/service.ts) | Association, sessions, droits, révocations et livraisons. |
 | [`store.ts`](src/store.ts) | SQLite, migrations et verrou du processus. |
 | [`http.ts`](src/http.ts) | Routes, lecture des corps et codes HTTP. |
@@ -35,6 +35,9 @@ bun services/macro-connect/src/main.ts
 | `MACRO_CONNECT_REPLACEMENT_KEY` | Chemin de la clé privée Ed25519 dédiée au remplacement, au format PEM. Facultatif. Sans elle, les deux routes de remplacement sont indisponibles. |
 | `MACRO_CONNECT_TLS_CERT`, `MACRO_CONNECT_TLS_KEY` | Fichiers PEM, toujours ensemble. Sans eux, l’écoute se limite à la boucle locale, derrière un proxy TLS. |
 | `MACRO_CONNECT_ACCOUNT_CA` | Facultatif. Autorité PEM à la place de celles du système, pour le service de comptes. |
+| `MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN` | Facultatif. Origine HTTPS de la [source de statut](#statut-du-compte-sans-desktop). |
+| `MACRO_CONNECT_ACCOUNT_STATUS_TOKEN_FILE` | Obligatoire avec la précédente. Fichier du jeton de service, fermé aux autres utilisateurs. |
+| `MACRO_CONNECT_ACCOUNT_STATUS_CA` | Facultatif. Autorité PEM à la place de celles du système, pour cette source. |
 | `MACRO_CONNECT_HOST`, `MACRO_CONNECT_PORT` | `127.0.0.1` et `8787` par défaut. |
 
 Desktop n’utilise qu’une origine. Un routeur doit donc envoyer `/pilot/v1/*` au
@@ -56,13 +59,69 @@ compte, la session et l’appareil, puis les compare au message.
 Les comptes synthétiques n’existent que dans [`test/`](test/accounts.ts), derrière un
 vrai serveur HTTPS séparé.
 
+## Statut du compte sans Desktop
+
+`/me` exige le jeton d’un appareil. Quand Desktop est absent, seule une source
+autorisée peut donc confirmer que le compte est actif. **Aucun service déployé
+connu n’implémente cet échange.** `macro-account-status-1` est une proposition de
+ce dépôt, à valider avec le responsable des comptes.
+
+`POST /internal/v1/account-status`, en HTTPS, avec le jeton de service en Bearer
+(32 octets aléatoires en base64url) :
+
+```json
+{"contract": "macro-account-status-1", "request_id": "request:…", "account_id": "account:github:1"}
+```
+
+La réponse 200 reprend exactement ces trois champs et ajoute les deux suivants :
+
+| Champ | Règle |
+| --- | --- |
+| `state` | `active` ou `inactive`. Un compte inconnu, suspendu ou supprimé est `inactive`. |
+| `observed_at` | Date UTC en `Z` à laquelle la source a lu cet état chez l’autorité. Jamais la date d’une copie en cache présentée comme récente. |
+
+Chaque demande de renouvellement pose une nouvelle question. Rien n’est mis en cache.
+
+| Situation | Effet |
+| --- | --- |
+| `active`, date à moins de 60 secondes de l’horloge du service | Renouvellement |
+| `inactive` | `forbidden`. Ce refus n’est pas définitif, contrairement à `withdraw-account`. |
+| Panne, délai de cinq secondes, redirection, autre statut HTTP, champ absent ou ajouté, autre compte ou autre demande, date trop ancienne ou future | `unavailable`, sans aucune prolongation |
+
+Le jeton prouve l’identité de ce service auprès de la source. TLS prouve celle de la
+source. La réponse n’est pas signée et ne peut pas servir à un tiers.
+
+### Renouvellement
+
+Avec une source, `GET` sur le préfixe annonce `macro-server-space-rights-1`. Pour
+chaque `mandate.validate`, le service procède dans cet ordre :
+
+1. Vérifier la session, le retrait local du compte, les révocations connues, le
+   mandat, l’espace et la génération de l’association. Un refus n’interroge pas la source.
+2. Demander le statut du compte.
+3. Répéter tous les contrôles du point 1 dans la transaction qui répond. Un retrait ou une
+   révocation enregistrés pendant l’attente l’emportent.
+
+Le mandat et les droits reçoivent la même date : la plus ancienne entre l’envoi de la
+question et `observed_at`. Une source lente ou en avance ne donne donc aucun délai.
+Une source en retard peut donner une date antérieure à celle déjà enregistrée :
+l’instance la refuse et réessaie cinq minutes plus tard.
+
+Tant que la source confirme le compte, les droits se renouvellent sans limite de durée.
+Si la source, ce service ou le réseau s’arrête, les départs cessent 24 heures après la
+dernière validation. Le mandat demandé sans preuve des droits suit la même règle.
+
+**Sans source**, l’extension n’est pas annoncée et une demande de preuve reçoit
+`forbidden`. Le mandat seul reste renouvelé, mais les départs s’arrêtent 24 heures après
+l’association. Le service le signale à son démarrage.
+
 ## Routes
 
 Préfixe : `/pilot/v2/macro-server`. Tout est en `POST`, sauf la négociation.
 
 | Route | Accès |
 | --- | --- |
-| `GET` sur le préfixe | Libre. `{contracts: ["macro-server-1"]}`, sans extension. |
+| `GET` sur le préfixe | Libre. `{contracts: ["macro-server-1"]}`, avec `extensions` si une source de statut est configurée. |
 | `/offers/challenges`, `/instances/{id}/sessions/challenges` | Libre |
 | `/offers` | Preuves Ed25519 de la machine et de l’espace |
 | `/offers/{id}/poll`, `/offers/{id}/decision` | Jeton de l’offre |
@@ -201,18 +260,21 @@ n’en déduit lui-même aucun retrait.
 
 ## Limites
 
-- **Droits de l’espace.** `macro-server-space-rights-1` n’est pas annoncée. `/me` ne
-  permet pas de vérifier un compte quand ses appareils sont absents. Les départs hors
-  ligne s’arrêtent donc 24 heures après l’association.
-- **Compte supprimé.** `/me` ne permet pas de reconnaître une suppression. Elle n’arrête
-  les serveurs que par le [retrait explicite](#raccorder-la-suppression-dun-compte), à
-  raccorder dans le service de comptes.
+- **Source de statut.** Elle reste à fournir. Sans elle, les départs s’arrêtent
+  24 heures après l’association, même en ligne.
+- **Compte supprimé.** Avec une source, la suppression empêche le prochain
+  renouvellement, demandé toutes les 30 minutes. Les départs déjà autorisés restent
+  possibles jusqu’à 24 heures après la dernière validation si le serveur reste hors ligne.
+  Raccorder le [retrait explicite](#raccorder-la-suppression-dun-compte) pour fermer les instances dès leur reconnexion.
+- **Espace sans mandat.** La preuve accompagne un mandat. Sans déploiement actif pendant
+  24 heures, les droits de l’espace expirent. Un mandat validé ensuite les renouvelle.
 - **Mandats.** Ils sont créés dans une publication scellée. `mandate.validate` accepte
   donc tout mandat non révoqué de l’instance.
 - **Invitations.** La preuve de remplacement ne donne aucun droit sur un espace invité.
 - **Débit.** Les quotas sont globaux, pas par adresse. Le proxy doit limiter le débit,
   car un jeton inconnu interroge aussi le service de comptes et les défis d’offre
-  sont plafonnés à 1 024.
+  sont plafonnés à 1 024. Chaque `mandate.validate` recevable interroge la source de
+  statut une fois, sans plafond par instance.
 - **Un seul processus.** Les livraisons sont en mémoire.
 - **Instance révoquée.** Macro Server l’apprend à la fin de son attente en cours, 25 secondes
   au plus, puis [se ferme et confirme](../../docs/macro-server/connect.md#retrait-confirmé-par-connect).
@@ -233,6 +295,19 @@ bun node_modules/typescript/bin/tsc -p services/macro-connect/tsconfig.json --no
 Les tests lancent le service en HTTPS sur un vrai fichier SQLite. Le
 [parcours Desktop](test/desktop.test.ts) utilise le client de l’application et HPKE.
 Son espace est un double en TypeScript, et son coffre est simulé.
+
+[`renewal.test.ts`](test/renewal.test.ts) avance l’horloge de trois semaines sans aucune
+session d’appareil, puis coupe la source et vérifie la limite de 24 heures à la
+milliseconde. La source y est synthétique. Le même parcours existe avec le producteur
+Rust, sa boucle résidente et sa base SQLite :
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib renew_for_weeks_against_macro_connect -- --ignored
+```
+
+Ce test insère le déploiement et le mandat directement en base. Il évalue les deux
+conditions d’un départ sans lancer le planificateur, et chaque passage de la boucle est
+déclenché par le test au lieu d’attendre 30 minutes.
 
 ### Avec le vrai Macro Server
 

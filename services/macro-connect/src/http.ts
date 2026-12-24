@@ -108,7 +108,8 @@ export function serveConnect({ hostname, port, tls, report = () => undefined, ..
         const path = pathname.slice(PREFIX.length);
         if (path === '') {
           ensure(request.method === 'GET', 'not_found');
-          return Response.json({ contracts: [CONTRACT] }, { headers });
+          const { extensions } = service;
+          return Response.json({ contracts: [CONTRACT], ...(extensions.length && { extensions }) }, { headers });
         }
         ensure(request.method === 'POST', 'not_found');
         const reply = await route(service, path, request);

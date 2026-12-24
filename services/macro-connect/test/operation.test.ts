@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readConfig } from '../src/config';
 import { Store } from '../src/store';
@@ -116,6 +116,23 @@ test('the program starts from its configuration alone and stops cleanly', async 
   expect(() => readConfig({ ...complete, MACRO_CONNECT_ORIGIN: 'https://connect.example/' })).toThrow('HTTPS');
   expect(() => readConfig({ ...complete, MACRO_CONNECT_HOST: '0.0.0.0', MACRO_CONNECT_TLS_CERT: undefined, MACRO_CONNECT_TLS_KEY: undefined })).toThrow('loopback');
 
+  // Half of an account status source is a mistake, not an absent source.
+  const secret = join(connect.directory, 'status-token');
+  const status = { MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN: connect.status.origin, MACRO_CONNECT_ACCOUNT_STATUS_TOKEN_FILE: secret, MACRO_CONNECT_ACCOUNT_STATUS_CA: paths.cert };
+  writeFileSync(secret, `${connect.status.credential}\n`, { mode: 0o600 });
+  expect(readConfig(complete).accountStatus).toBeUndefined();
+  expect(readConfig({ ...complete, ...status }).accountStatus).toEqual({ origin: connect.status.origin, credential: connect.status.credential, ca: certificate.cert });
+  for (const name of ['MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN', 'MACRO_CONNECT_ACCOUNT_STATUS_TOKEN_FILE']) {
+    expect(() => readConfig({ ...complete, ...status, [name]: undefined })).toThrow('go together');
+  }
+  expect(() => readConfig({ ...complete, ...status, MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN: 'http://127.0.0.1' })).toThrow('HTTPS');
+  chmodSync(secret, 0o604);
+  expect(() => readConfig({ ...complete, ...status })).toThrow('other users');
+  chmodSync(secret, 0o600);
+  writeFileSync(secret, 'short');
+  expect(() => readConfig({ ...complete, ...status })).toThrow('32 random bytes');
+  writeFileSync(secret, connect.status.credential);
+
   const port = connect.port;
   await connect.halt();
   const child = Bun.spawn(['bun', join(source, 'main.ts')], { env: { PATH: process.env.PATH, ...complete, MACRO_CONNECT_PORT: String(port) }, stdout: 'pipe', stderr: 'pipe' });
@@ -128,7 +145,16 @@ test('the program starts from its configuration alone and stops cleanly', async 
   child.kill('SIGTERM');
   expect(await child.exited).toBe(0);
   expect(await new Response(child.stderr).text()).toBe('');
-});
+
+  const informed = Bun.spawn(['bun', join(source, 'main.ts')], { env: { PATH: process.env.PATH, ...complete, ...status, MACRO_CONNECT_PORT: String(port) }, stdout: 'pipe', stderr: 'pipe' });
+  const output = informed.stdout.getReader();
+  const started = new TextDecoder().decode((await output.read()).value);
+  expect(started).toContain(`port ${port}`);
+  expect(started).not.toContain(connect.status.credential);
+  expect((await connect.send('')).body.extensions).toEqual(['macro-server-space-rights-1']);
+  informed.kill('SIGTERM');
+  expect(await informed.exited).toBe(0);
+}, 20_000); // Two starts of the program.
 
 test('the service never imports the test relay or a fixture', () => {
   for (const file of readdirSync(source)) {
