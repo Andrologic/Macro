@@ -68,6 +68,8 @@ impl ProviderDeclaration {
 pub struct PlannedModel<'a> {
     pub name: &'a str,
     pub effort: Option<&'a str>,
+    /// The plan approved a destination of the local network.
+    pub local_network: bool,
     pub approved: &'a ModelUse,
 }
 
@@ -233,7 +235,8 @@ impl ProviderDeclaration {
             && approved.provider_id == self.provider_id
             && approved.destination == self.destination
             && approved.model_id == model.model_id
-            && !self.local_network
+            // A provider that became local needs a new approval, and conversely.
+            && planned.local_network == self.local_network
             && planned
                 .effort
                 .is_none_or(|effort| model.efforts.iter().any(|known| known == effort))

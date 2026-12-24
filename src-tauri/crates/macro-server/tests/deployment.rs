@@ -172,6 +172,7 @@ fn requirements() -> Requirements {
                 None,
             ),
         ],
+        mcp: Vec::new(),
     }
 }
 

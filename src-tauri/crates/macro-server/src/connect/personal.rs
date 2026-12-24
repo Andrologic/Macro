@@ -30,10 +30,11 @@ use crate::{
             setup::{PersonalSetup, SetupError},
             PersonalModels,
         },
+        mcp::McpCatalog,
         providers::{ProviderCatalog, ProviderError},
     },
     deployment::{
-        Inspection, Launches, Publications, Qualified, ReceivedVersion, VersionInspector,
+        Inspection, Launches, Perimeter, Publications, Qualified, ReceivedVersion, VersionInspector,
     },
     error::SpaceError,
     host::Kind,
@@ -190,6 +191,7 @@ struct PersonalInspector {
     models: PersonalModels,
     store: Arc<SpaceStore>,
     entry_reviews: bool,
+    perimeter: Perimeter,
 }
 
 impl VersionInspector for PersonalInspector {
@@ -198,10 +200,16 @@ impl VersionInspector for PersonalInspector {
         let catalog = ProviderCatalog::open(&self.store, Kind::Owner, &providers)
             .await
             .map_err(|_| Code("unavailable"))?;
+        // Also read again: a device declares and revokes its servers at any time.
+        let servers = McpCatalog::open(&self.store, Kind::Owner)
+            .await
+            .map_err(|_| Code("unavailable"))?;
         catalog
             .with_default_model(default_model.as_deref())
             .inspector()
             .with_entry_reviews(self.entry_reviews)
+            .with_mcp_servers(servers)
+            .with_perimeter(self.perimeter)
             .inspect(version)
             .await
     }
@@ -302,6 +310,7 @@ where
             models: models.clone(),
             store: store.clone(),
             entry_reviews,
+            perimeter: Perimeter::of(&host.qualified),
         };
         let inventory = SpaceInventory::new(
             store.clone(),
@@ -346,7 +355,8 @@ where
             setup.clone(),
             instance.clone(),
         )))?
-        .with_connections(Arc::new(SpaceConnections::new(setup, instance.clone())))?;
+        .with_connections(Arc::new(SpaceConnections::new(setup, instance.clone())))?
+        .with_agents(host.qualified.clone());
 
         let (launches, report) =
             Launches::open_under(policy, store, models, clock, host.qualified, entry_reviews)

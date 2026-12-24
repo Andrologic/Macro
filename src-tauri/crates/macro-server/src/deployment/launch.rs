@@ -27,7 +27,9 @@ pub use departures::{ScheduleRequest, Scheduled};
 pub(crate) use receipt::{recorded_launch, RecordedLaunch};
 
 use super::{
-    plan::still_usable,
+    granted::Granted,
+    perimeter::{local_model_approved, Perimeter},
+    plan::{still_usable, Secrets},
     plan_digests,
     staging::{ensure_directory, read_kept, KeptVersion},
     store, Inspection, ModelUse, Qualified, ReceivedVersion, Requirements, VersionInspector,
@@ -39,7 +41,10 @@ use crate::{
         producer::Clock,
         Code, MANDATE_MS,
     },
-    connections::providers::{PlannedModel, ProviderCatalog, ProviderDeclaration},
+    connections::{
+        mcp::{McpCatalog, McpError, McpUse, RunMcp},
+        providers::{PlannedModel, ProviderCatalog, ProviderDeclaration},
+    },
     host::Kind,
     policy::{AdmissionError, Policy, PolicyGate},
     recovery::{reconcile, StartupReport},
@@ -58,7 +63,7 @@ use argentic_runtime::{
     source::OpenedSource,
     Engine,
 };
-use host::{ceiling, ConfirmedAdapter, ReadActions, ServerHost};
+use host::{ConfirmedAdapter, GrantedActions, Rights, ServerHost};
 use macro_engine::{
     host_context,
     inspection::open_version,
@@ -99,6 +104,8 @@ pub struct ApprovedModel {
     pub effort: Option<String>,
     /// The version names no model. Argentic then calls its default.
     pub host_default: bool,
+    /// The plan also approved this address of the local network.
+    pub local_network: bool,
     pub approved: ModelUse,
 }
 
@@ -357,16 +364,32 @@ where
                 .await
                 .map_err(|error| refusal(error.code(), "providers"))?
                 .with_default_model(self.models.default_model()?.as_deref());
-        let version = self.read_version(cause, &catalog).await?;
+        let servers = McpCatalog::open(&self.store, policy.kind())
+            .await
+            .map_err(mcp_refused)?;
+        let version = self.read_version(cause, &catalog, servers).await?;
+        let mcp = RunMcp::open(
+            self.store.clone(),
+            version.source.clone(),
+            version.mcp.clone(),
+        )
+        .await
+        .map_err(mcp_refused)?;
+        let rights = Rights {
+            granted: version.granted.clone(),
+            mcp: mcp.clone(),
+        };
         let adapter = self.models.adapter(&version.models)?;
         let host = ServerHost {
             space: self.space.clone(),
             gate: self.gate.clone(),
             adapter: adapter.clone(),
+            rights: rights.clone(),
         };
         let mut harnesses = HarnessRegistry030::default();
         harnesses.register(adapter.clone())?;
         let context = host_context(&host, PolicyCapture::default()).with_harnesses(harnesses);
+        let context = mcp.connect(context);
 
         let input = VersionInput {
             archive: &version.archive,
@@ -416,7 +439,7 @@ where
                 host_permissions,
             )
             .await?;
-        let captured_ceiling = json!(ceiling());
+        let captured_ceiling = json!(rights.approved());
         let capture = input.capture(
             &material,
             &engine_request,
@@ -442,6 +465,7 @@ where
             },
         )
         .with_harnesses(confirmed);
+        let run_context = mcp.connect(run_context);
         let authority = ArchiveStart {
             session: &session,
             capture,
@@ -463,8 +487,9 @@ where
                 &engine_request,
                 run_context,
                 self.tasks.clone(),
-                Arc::new(ReadActions {
+                Arc::new(GrantedActions {
                     gate: self.gate.clone(),
+                    rights,
                 }),
                 (host_lease, project_lease),
             )
@@ -530,6 +555,7 @@ where
         &self,
         cause: &Cause,
         catalog: &ProviderCatalog,
+        servers: McpCatalog,
     ) -> Result<InstalledVersion> {
         let mut db = self.store.pool().acquire().await?;
         let deployment = in_force(&mut db, cause.deployment_id(), cause.revision()?).await?;
@@ -547,20 +573,23 @@ where
         let found = catalog
             .inspector()
             .with_entry_reviews(self.entry_reviews)
+            .with_mcp_servers(servers)
+            .with_perimeter(Perimeter::of(&self.qualified))
             .inspect(ReceivedVersion {
                 archive: &paths[0],
                 settings: &paths[1],
                 configuration,
+                source: &plan["source"],
                 usage: Usage::Personal,
             })
             .await
             .map_err(refused)?;
-        let (approved, default_model) = match found {
+        let (approved, default_model, mcp) = match found {
             // The plan cannot tell two names of the same model apart.
             Inspection::Ready(needs)
                 if matches_plan(&needs, plan) && needs.default_model == installed.default_model =>
             {
-                (needs.models, needs.default_model)
+                (needs.models, needs.default_model, needs.mcp)
             }
             Inspection::Ready(_) => return Err(refusal("plan_changed", "plan")),
             Inspection::Blocked(blockers) => {
@@ -575,7 +604,7 @@ where
         };
         let (deployment_plan, configuration) = (plan.clone(), configuration.clone());
         let blueprint_id = deployment.blueprint_id;
-        tokio::task::spawn_blocking(move || {
+        let opened = tokio::task::spawn_blocking(move || {
             open_installed(
                 contents,
                 owner,
@@ -587,7 +616,8 @@ where
             )
         })
         .await
-        .map_err(|_| refusal("unavailable", "version"))?
+        .map_err(|_| refusal("unavailable", "version"))??;
+        Ok(InstalledVersion { mcp, ..opened })
     }
 }
 
@@ -597,6 +627,8 @@ struct InstalledVersion {
     source: EngineSourceRevision,
     message: Option<String>,
     models: Vec<ApprovedModel>,
+    mcp: Vec<McpUse>,
+    granted: Granted,
     blueprint_id: String,
     number: i64,
     plan: Value,
@@ -630,6 +662,7 @@ fn open_installed(
         &inputs,
     )?;
     let document: Value = serde_json::from_str(archive.authored_json())?;
+    let granted = Granted::read(&plan, &document).ok_or_else(invalid)?;
     let mut models = Vec::with_capacity(approved.len());
     for model in approved {
         let agent = model
@@ -644,6 +677,7 @@ fn open_installed(
                 .ok_or_else(invalid)?
                 .to_owned(),
             host_default: named.is_none(),
+            local_network: local_model_approved(&plan, &model),
             effort: requested["effort"].as_str().map(str::to_owned),
             approved: model,
         });
@@ -658,6 +692,8 @@ fn open_installed(
         archive,
         message,
         models,
+        mcp: Vec::new(),
+        granted,
         blueprint_id,
         number,
         plan_sha256: plan_digest(&plan).map_err(refused)?,
@@ -774,9 +810,18 @@ where
         }
         drop(tx);
         check_rights(rights_validated, now)?;
-        still_usable(db, &version.plan, Usage::Personal, &launches.qualified)
-            .await
-            .map_err(refused)?;
+        for used in &version.mcp {
+            used.recheck(db).await.map_err(mcp_refused)?;
+        }
+        still_usable(
+            db,
+            &version.plan,
+            Usage::Personal,
+            &launches.qualified,
+            Secrets::Renewed,
+        )
+        .await
+        .map_err(refused)?;
 
         let declared = launches.models.declarations()?;
         let default_model = launches.models.default_model()?;
@@ -787,6 +832,7 @@ where
             let planned = PlannedModel {
                 name: &model.name,
                 effort: model.effort.as_deref(),
+                local_network: model.local_network,
                 approved: &model.approved,
             };
             self.catalog
@@ -875,6 +921,10 @@ fn refusal(code: &str, pointer: &str) -> EngineFailure {
 
 fn refused(code: Code) -> EngineFailure {
     refusal(code.as_str(), "deployment")
+}
+
+fn mcp_refused(error: McpError) -> EngineFailure {
+    refusal(error.code(), "connections")
 }
 
 fn admission(error: AdmissionError) -> EngineFailure {

@@ -3625,6 +3625,7 @@ dependencies = [
 name = "macro-server"
 version = "0.0.0"
 dependencies = [
+ "argentic-harness",
  "argentic-runtime",
  "aws-lc-sys",
  "base64 0.22.1",

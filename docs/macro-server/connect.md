@@ -28,8 +28,24 @@ l’identité de l’instance pour que le producteur puisse traiter des demandes
 
 Une capacité n’est annoncée que si le producteur l’implémente **et** si l’hôte
 l’active. La liste activée est vide par défaut. La publication exige en plus un
-service injecté. Les
-capacités des agents sont toutes annoncées comme indisponibles.
+service injecté.
+
+### Capacités des agents
+
+`Producer::with_agents` annonce ce que l’hôte a qualifié pour un espace personnel.
+Un espace invité n’en annonce aucune. Le plan de chaque version reste décisif.
+
+| Capacité | Service installé | Raison |
+| --- | --- | --- |
+| `models` | `available` | Modèle personnel, avec accord supplémentaire pour une adresse locale. |
+| `private_files` | `available` | Lecture et [écriture](engine.md#écriture-dans-le-dossier-privé) dans le dossier de l’exécution. |
+| `remote_mcp` | `available` | [Outils déclarés en lecture](mcp.md) par le propriétaire. |
+| `custom_scripts` | `approval_required` | Accord sur le [texte exact du script](engine.md#scripts-et-réseau-local) pour son agent. |
+| `local_network` | `approval_required` | Accord par agent et par adresse de modèle local, à chaque publication. |
+| `browser_automation` | `unavailable` | Reporté. |
+
+La liste se trouve dans `QUALIFIED`, dans
+[`service.rs`](../../src-tauri/crates/macro-server/src/connect/service.rs).
 
 ## Déploiement hors ligne
 

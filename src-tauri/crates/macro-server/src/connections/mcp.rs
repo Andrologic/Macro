@@ -1,5 +1,6 @@
 //! Reads the tools of a remote MCP server, with the access that the user of this
-//! space stored in its vault. Nothing here calls a tool or grants a capability.
+//! space stored in its vault. Nothing here calls a tool or grants a capability:
+//! [`run`] gives the engine what an approved run may use.
 //!
 //! [`list_tools`] only contacts the destination of the approved plan, over HTTPS
 //! and at public addresses frozen for the whole exchange. It follows no redirect
@@ -28,6 +29,13 @@ use std::{
     time::Duration,
 };
 use zeroize::Zeroizing;
+
+mod run;
+pub(crate) use run::RunMcp;
+pub use run::{McpCatalog, McpUse};
+
+/// Prefix of the settings that hold the declarations of a space.
+const SETTING: &str = "macro-server:personal-mcp:v1:";
 
 const MODERN_VERSION: &str = "2026-07-28";
 /// Version proposed to a server that only knows `initialize`, then those that
@@ -185,7 +193,7 @@ impl McpServer {
     }
 
     pub(super) fn setting(id: &str) -> String {
-        format!("macro-server:personal-mcp:v1:{id}")
+        format!("{SETTING}{id}")
     }
 
     async fn check_saved(&self, store: &SpaceStore, kind: Kind) -> Result<(), McpError> {
@@ -259,7 +267,7 @@ impl McpServer {
 }
 
 /// Name that a permission can hold without becoming a pattern.
-fn is_name(name: &str) -> bool {
+pub(crate) fn is_name(name: &str) -> bool {
     (1..=128).contains(&name.len())
         && name.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
         && name
@@ -863,6 +871,7 @@ mod tests {
         support::*,
         vault::SpaceKey,
     };
+    use argentic_runtime::persistence::dto::EngineSourceRevision;
     use rustls::{pki_types::PrivatePkcs8KeyDer, ServerConfig, ServerConnection, StreamOwned};
     use std::{
         io::{Read, Write},
@@ -985,7 +994,7 @@ mod tests {
                 delivery: SecretDelivery::Bearer,
                 destination: format!("https://mcp.example.test:{}/mcp", self.address.port()),
                 protocol,
-                read_tools: Vec::new(),
+                read_tools: vec!["read".into()],
             }
         }
 
@@ -1154,6 +1163,108 @@ mod tests {
             .await
             .is_err());
         assert!(server.called().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_run_only_reaches_its_approved_public_address() {
+        let space = Space::new().await;
+        let declared = McpServer {
+            destination: "https://mcp.example.test/mcp".into(),
+            ..Server::start(discovery).declared(Protocol::Auto)
+        };
+        space.write(&declared, 0, SECRET).await;
+        declared.save(&space.store, Kind::Owner).await.unwrap();
+        let store = Arc::new(space.store);
+        let revision = |revision: &str| {
+            serde_json::from_value::<EngineSourceRevision>(json!({
+                "owner": { "projectId": "project", "planId": "plan", "branch": "main" },
+                "revision": revision, "sourceSha256": "a".repeat(64),
+            }))
+            .unwrap()
+        };
+        let used = McpUse {
+            server: declared.clone(),
+            tools: ["read".to_owned()].into(),
+        };
+        let run = RunMcp::open(store.clone(), revision("1"), vec![used])
+            .await
+            .unwrap();
+        let (url, names) = (declared.url().unwrap(), [declared.secret_name.clone()]);
+        let at = |address: &str| address.parse::<SocketAddr>().unwrap();
+        let public = [at("8.8.8.8:443")];
+        let source = revision("1");
+        let granted = run.authorize(&source, "reports", &url, &public, &names);
+        assert_eq!(granted.unwrap().len(), 1);
+        let other = Url::parse("https://mcp.example.test/other").unwrap();
+        assert!(run
+            .authorize(&source, "reports", &other, &public, &names)
+            .is_none());
+        assert!(run
+            .authorize(&source, "other", &url, &public, &names)
+            .is_none());
+        assert!(run
+            .authorize(&source, "reports", &url, &public, &[])
+            .is_none());
+        assert!(run
+            .authorize(&source, "reports", &url, &[], &names)
+            .is_none());
+        let changed = revision("2");
+        assert!(run
+            .authorize(&changed, "reports", &url, &public, &names)
+            .is_none());
+        for private in ["127.0.0.1:443", "10.0.0.1:443", "8.8.8.8:80", "[::1]:443"] {
+            let addresses = [public[0], at(private)];
+            let refused = run.authorize(&source, "reports", &url, &addresses, &names);
+            assert!(refused.is_none(), "{private}");
+        }
+
+        let secret = || run.secret(&source, "reports", &names);
+        assert_eq!(secret().unwrap()[&declared.secret_name], SECRET);
+        assert!(run.secret(&source, "reports", &["OTHER".into()]).is_none());
+        let approved = json!(run.approved());
+        assert_eq!(json!(run.current().await.unwrap()), approved);
+        // Any narrower declaration, then the revocation, removes the access.
+        let narrower = McpServer {
+            read_tools: Vec::new(),
+            ..declared.clone()
+        };
+        narrower.save(&store, Kind::Owner).await.unwrap();
+        assert_eq!(json!(run.current().await.unwrap()), json!([]));
+        assert!(secret().is_none());
+        declared.save(&store, Kind::Owner).await.unwrap();
+        assert_eq!(json!(run.current().await.unwrap()), approved);
+        // A renewal reaches the sessions that follow the next check.
+        let renewal = operation("renewal");
+        store
+            .write_secret(
+                &renewal,
+                &declared.connection(1),
+                WriteReason::Renewal,
+                b"renewed-secret",
+            )
+            .await
+            .unwrap();
+        run.current().await.unwrap();
+        assert_eq!(secret().unwrap()[&declared.secret_name], "renewed-secret");
+        let revoke = operation("revoke");
+        store
+            .revoke_connection(&revoke, &declared.connection_id)
+            .await
+            .unwrap();
+        // Even before the next check.
+        assert!(secret().is_none());
+        assert_eq!(json!(run.current().await.unwrap()), json!([]));
+        assert!(secret().is_none());
+        assert_eq!(json!(run.approved()), approved);
+
+        for tool in ["", "read/all", "read*", "read all"] {
+            let invalid = McpServer {
+                read_tools: vec![tool.into()],
+                ..declared.clone()
+            };
+            let error = invalid.save(&store, Kind::Owner).await.unwrap_err();
+            assert_eq!(error.code(), "validation_failed", "{tool}");
+        }
     }
 
     #[tokio::test]

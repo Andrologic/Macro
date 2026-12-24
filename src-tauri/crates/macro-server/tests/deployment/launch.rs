@@ -135,20 +135,25 @@ impl ModelAccess for Models {
         &self,
         approved: &[ApprovedModel],
     ) -> argentic_runtime::persistence::Result<Arc<ArgenticAdapter030>> {
+        let components: Vec<_> = approved.iter().map(|m| &*m.approved.component).collect();
+        assert!(["agents/analyst", "agents/writer"].starts_with(&components));
+        let expected = |component: &str| ApprovedModel {
+            name: "demo/model".into(),
+            effort: None,
+            host_default: approved[0].host_default,
+            local_network: false,
+            approved: ModelUse {
+                component: component.into(),
+                provider: macro_server::deployment::Provider::OwnerProvider,
+                provider_id: "provider-demo".into(),
+                model_id: "model-demo".into(),
+                destination: DESTINATION.into(),
+            },
+        };
+        assert!(!approved.is_empty());
         assert_eq!(
             approved,
-            [ApprovedModel {
-                name: "demo/model".into(),
-                effort: None,
-                host_default: approved[0].host_default,
-                approved: ModelUse {
-                    component: "agents/analyst".into(),
-                    provider: macro_server::deployment::Provider::OwnerProvider,
-                    provider_id: "provider-demo".into(),
-                    model_id: "model-demo".into(),
-                    destination: DESTINATION.into(),
-                },
-            }]
+            components.into_iter().map(expected).collect::<Vec<_>>()
         );
         // The version is read. Its admission has not begun.
         call(&self.prepared);
@@ -212,11 +217,17 @@ mod control;
 mod inventory;
 #[path = "manual.rs"]
 mod manual;
+#[path = "mcp.rs"]
+mod mcp;
+#[path = "perimeter.rs"]
+mod perimeter;
+#[path = "private_files.rs"]
+mod private_files;
 #[path = "remote.rs"]
 mod remote;
 #[path = "../support/report.rs"]
 mod report;
-use report::{archive, archive_for};
+use report::{archive, archive_for, archive_with};
 
 impl Fixture {
     async fn new(provider: &Provider) -> Self {
@@ -328,6 +339,19 @@ impl Fixture {
         settings: &[u8],
         inputs: Value,
     ) -> Value {
+        let configuration = json!({ "start_message": null, "connections": [], "inputs": inputs });
+        self.publish_configured(target, version, archive, settings, configuration)
+            .await
+    }
+
+    async fn publish_configured(
+        &self,
+        target: Value,
+        version: i64,
+        archive: Vec<u8>,
+        settings: &[u8],
+        configuration: Value,
+    ) -> Value {
         let server = &self.server;
         let begin = format!("operation-begin-{version}");
         let mut body = server.begin_body(&begin, target, version, &archive);
@@ -337,8 +361,6 @@ impl Fixture {
         for (part, bytes) in [("archive", &archive[..]), ("settings", settings)] {
             server.chunk(&publication, part, 0, bytes).await.unwrap();
         }
-        let configuration = json!({ "start_message": null, "connections": [],
-            "inputs": inputs });
         let prepared = server
             .call(
                 "publication.prepare",

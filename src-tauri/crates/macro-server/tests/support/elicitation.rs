@@ -164,17 +164,18 @@ fn reply(stream: &mut TcpStream, status: &str, body: Option<Value>) {
 
 /// Policy that a server able to call MCP would need. The one of `Launches` only
 /// allows reads, with which Argentic refuses every call.
-struct CallPolicy;
+#[derive(Clone)]
+struct CallPolicy(RequestedPermissions);
 
 impl PolicySource for CallPolicy {
     fn lock_project<'a>(&'a self, _: &'a str) -> PolicyFuture<'a, ProjectPolicyLease> {
         Box::pin(async {
             let tools = ProjectToolPolicy { read_only: false };
-            Ok(ProjectPolicyLease::new(tools, workspace(), ()))
+            Ok(ProjectPolicyLease::new(tools, self.0.clone(), ()))
         })
     }
     fn lock_ceiling(&self) -> PolicyFuture<'_, HostPolicyLease> {
-        Box::pin(async { Ok(HostPolicyLease::new(workspace(), "synthetic".into(), ())) })
+        Box::pin(async { Ok(HostPolicyLease::new(self.0.clone(), "synthetic".into(), ())) })
     }
 }
 
@@ -245,6 +246,24 @@ pub struct QuestionRun {
 impl QuestionRun {
     /// Start the run and wait until Argentic has opened the question.
     pub async fn open(pool: &SqlitePool, deployment: &str, server: &QuestionServer) -> Self {
+        let run = Self::start(pool, deployment, server, workspace()).await;
+        tokio::time::timeout(LIMIT, async {
+            while run.pending().await.is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("Argentic did not open the MCP question");
+        run
+    }
+
+    /// Start the run under these permissions of the host.
+    async fn start(
+        pool: &SqlitePool,
+        deployment: &str,
+        server: &QuestionServer,
+        permissions: RequestedPermissions,
+    ) -> Self {
         let root = tempfile::tempdir().unwrap();
         let [project, data, folder] = ["project", "data", "work"].map(|name| {
             let path = root.path().join(name);
@@ -272,16 +291,15 @@ impl QuestionRun {
         };
         // Consent for this server only, without any secret.
         let (approved, url) = (source.clone(), server.url.clone());
-        let context = HostContext::new(data, Arc::new(CallPolicy)).with_mcp_http(Arc::new(
-            move |source, name, asked, addresses, secrets| {
+        let context = HostContext::new(data, Arc::new(CallPolicy(permissions.clone())))
+            .with_mcp_http(Arc::new(move |source, name, asked, addresses, secrets| {
                 (*source == approved
                     && name == SERVER
                     && asked.as_str() == url
                     && addresses.iter().all(|address| address.ip().is_loopback())
                     && secrets.is_empty())
                 .then(BTreeMap::new)
-            },
-        ));
+            }));
         let (engine, tasks) = (Engine::new(), StreamTasks::default());
         let version = VersionInput {
             archive: &archive,
@@ -300,7 +318,7 @@ impl QuestionRun {
             scope: &scope,
             call_permissions: &json!({
                 "mode": "Implement", "readOnly": false, "allowedToolIds": [],
-                "riskLevel": "strict", "agsdlHostPermissions": workspace(),
+                "riskLevel": "strict", "agsdlHostPermissions": permissions,
             }),
             observed: None,
             model_overrides: &Default::default(),
@@ -311,7 +329,14 @@ impl QuestionRun {
             "providers": [],
         });
         let material = version
-            .compile(&engine, &context, &request, inputs, catalogue, workspace())
+            .compile(
+                &engine,
+                &context,
+                &request,
+                inputs,
+                catalogue,
+                permissions.clone(),
+            )
             .await
             .unwrap();
         let start = ArchiveStart {
@@ -333,28 +358,38 @@ impl QuestionRun {
                 &request,
                 context.clone(),
                 tasks.clone(),
-                Arc::new(CallPolicy),
+                Arc::new(CallPolicy(permissions.clone())),
                 (ceiling, policy),
             )
             .await
             .unwrap();
         drop(session);
-        let run = Self {
+        Self {
             system_id: started.capture.identity.system_start_id,
             engine,
             tasks,
             pool: pool.clone(),
             source,
             root,
-        };
-        tokio::time::timeout(LIMIT, async {
-            while run.pending().await.is_none() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .expect("Argentic did not open the MCP question");
-        run
+        }
+    }
+
+    /// Pinned Argentic refuses a direct call unless both permissions of the host
+    /// are exactly `workspace`. The policy of `Launches`, read-only with this very
+    /// tool allowed, therefore cannot serve one.
+    #[allow(dead_code, reason = "not every test target checks this dependency")]
+    pub async fn refuse_read_only(pool: &SqlitePool, deployment: &str, server: &QuestionServer) {
+        let before = server.received.lock().unwrap().len();
+        let permissions = serde_json::from_value(json!({
+            "preset": "read-only", "reviewer": "person",
+            "rules": [{ "action": "mcp", "match": format!("{SERVER}/{TOOL}"), "effect": "allow" }],
+        }));
+        let run = Self::start(pool, deployment, server, permissions.unwrap()).await;
+        let verdict = run.verdict().await;
+        assert_ne!(verdict, "succeeded");
+        assert!(run.pending().await.is_none());
+        assert_eq!(server.received.lock().unwrap().len(), before);
+        run.close().await;
     }
 
     /// Identifier and revision of the question while nobody answered.
@@ -411,9 +446,8 @@ impl QuestionRun {
         .unwrap()
     }
 
-    /// The server got this answer once, and its result ended the run.
-    pub async fn check_accepted(&self, server: &QuestionServer, day: &str) {
-        let verdict = tokio::time::timeout(LIMIT, async {
+    async fn verdict(&self) -> String {
+        tokio::time::timeout(LIMIT, async {
             loop {
                 let verdict: Option<String> = sqlx::query_scalar(
                     "SELECT state_json ->> '$.verdict' FROM engine_flow030_runs
@@ -430,7 +464,12 @@ impl QuestionRun {
             }
         })
         .await
-        .expect("the run did not end after the answer");
+        .expect("the run did not end")
+    }
+
+    /// The server got this answer once, and its result ended the run.
+    pub async fn check_accepted(&self, server: &QuestionServer, day: &str) {
+        let verdict = self.verdict().await;
         assert_eq!(verdict, "succeeded");
         let expected = json!({ "action": "accept", "content": { "day": day } });
         let answers = server.answers();

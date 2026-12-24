@@ -31,6 +31,7 @@ impl VersionInspector for Inspector {
                 destination: Some(MODEL.into()),
                 subject_sha256: None,
             }],
+            mcp: Vec::new(),
         }))
     }
 }

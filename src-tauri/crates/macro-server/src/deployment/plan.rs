@@ -9,6 +9,7 @@ use crate::connect::{
     identity::{Binding, Usage},
     Check, Code,
 };
+use crate::connections::mcp::McpUse;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -30,7 +31,8 @@ pub enum AgentCapability {
 }
 
 impl AgentCapability {
-    fn needs_approval(self) -> bool {
+    /// Whether the user approves each use, on top of the plan.
+    pub(crate) fn needs_approval(self) -> bool {
         matches!(self, Self::CustomScripts | Self::LocalNetwork)
     }
 }
@@ -92,6 +94,9 @@ pub struct Requirements {
     pub connections: Vec<ConnectionUse>,
     /// Destinations are classified by the target, never by the archive.
     pub permissions: Vec<PermissionUse>,
+    /// Declaration and tools behind each connection. They are private to the
+    /// host: the plan shows the destination, and the version names the tools.
+    pub mcp: Vec<McpUse>,
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +111,8 @@ pub struct ReceivedVersion<'a> {
     pub settings: &'a Path,
     /// `configuration` of the contract.
     pub configuration: &'a Value,
+    /// Approved origin of the version, `source` of the contract.
+    pub source: &'a Value,
     pub usage: Usage,
 }
 
@@ -331,12 +338,23 @@ impl Draft<'_> {
     }
 }
 
+/// Which secret of a connection satisfies a plan.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Secrets {
+    /// The one that the user saw, while the plan awaits its confirmation.
+    Planned,
+    /// Also a later one: a rotation keeps the confirmed references valid, and the
+    /// binding of a connection never changes.
+    Renewed,
+}
+
 /// Every capability and connection of a stored plan is still usable.
 pub(super) async fn still_usable(
     db: &mut SqliteConnection,
     plan: &Value,
     usage: Usage,
     qualified: &Qualified,
+    secrets: Secrets,
 ) -> Check {
     let allowed = |capability| refusal(capability, usage == Usage::Invited, qualified).is_none();
     check(allowed(AgentCapability::Models), "capability_unavailable")?;
@@ -348,10 +366,13 @@ pub(super) async fn still_usable(
     for used in items(&plan["connections"]) {
         let id = used["connection_id"].as_str().unwrap_or_default();
         let current = store::connection(db, id).await?.flatten();
-        check(
-            current.is_some() && current == used["generation"].as_i64(),
-            "plan_changed",
-        )?;
+        let usable = match (current, used["generation"].as_i64()) {
+            (Some(current), Some(planned)) => {
+                current == planned || (secrets == Secrets::Renewed && current > planned)
+            }
+            _ => false,
+        };
+        check(usable, "plan_changed")?;
     }
     Ok(())
 }

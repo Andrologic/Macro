@@ -23,7 +23,41 @@ pub fn reviewed() -> Vec<u8> {
     })
 }
 
-fn archive_with(model: serde_json::Value, edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+/// The same report without input, whose agent also gets the server `orders`.
+#[allow(dead_code, reason = "shared by several test targets")]
+pub fn connected(destination: &str, rules: serde_json::Value) -> Vec<u8> {
+    archive_with(json!({"name":"demo/model"}), |project| {
+        project["flow"].as_object_mut().unwrap().remove("input");
+        project["mcpServers"] = json!({ "orders": { "url": destination } });
+        project["secrets"] = json!({ "file": "secrets.json" });
+        let agent = &mut project["agents"]["analyst"];
+        agent["mcpServers"] = json!(["orders"]);
+        agent["permissions"] = json!({ "preset": "read-only", "rules": rules });
+    })
+}
+
+/// The same report, whose agent also writes and reads the orders of the server.
+#[allow(dead_code, reason = "shared by several test targets")]
+pub fn recorded(model: serde_json::Value, destination: &str) -> Vec<u8> {
+    archive_with(model, |project| {
+        project["flow"].as_object_mut().unwrap().remove("input");
+        project["mcpServers"] = json!({ "orders": { "url": destination } });
+        project["secrets"] = json!({ "file": "secrets.json" });
+        let agent = &mut project["agents"]["analyst"];
+        agent["mcpServers"] = json!(["orders"]);
+        agent["permissions"] = json!({ "preset": "workspace", "rules": [
+            { "action": "shell", "effect": "deny" },
+            { "action": "delegate", "effect": "deny" },
+            { "action": "mcp", "match": "orders/read-orders", "effect": "allow" },
+        ]});
+    })
+}
+
+/// The same report after another change of its source.
+pub fn archive_with(
+    model: serde_json::Value,
+    edit: impl FnOnce(&mut serde_json::Value),
+) -> Vec<u8> {
     let folder = tempfile::tempdir().unwrap();
     let mut project = json!({
         "projectFormat": "agsdl-project-2",
@@ -51,6 +85,11 @@ fn archive_with(model: serde_json::Value, edit: impl FnOnce(&mut serde_json::Val
     });
     edit(&mut project);
     fs::write(folder.path().join("agsdl.json"), project.to_string()).unwrap();
+    fs::write(
+        folder.path().join("secrets.json"),
+        json!({ "orders": ["ORDERS_TOKEN"] }).to_string(),
+    )
+    .unwrap();
     fs::write(folder.path().join("guide.md"), "Count every order once.").unwrap();
     let mut bytes = Vec::new();
     argentic_runtime::source::OpenedSource::open_path(folder.path())

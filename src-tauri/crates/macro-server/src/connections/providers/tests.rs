@@ -131,6 +131,7 @@ async fn inspect_with(
             archive: &archive,
             settings: &settings,
             configuration: &json!({ "start_message": null, "inputs": [], "connections": [] }),
+            source: &json!({}),
             usage,
         })
         .await
@@ -172,6 +173,7 @@ async fn depart(
     let planned = PlannedModel {
         name,
         effort: Some("low"),
+        local_network: false,
         approved,
     };
     let connection = catalog
@@ -402,6 +404,7 @@ async fn ambiguous_declarations_and_checks_without_a_transaction_are_refused() {
     let planned = PlannedModel {
         name: "first/model",
         effort: None,
+        local_network: false,
         approved: &plan[0],
     };
     let mut db = store.pool().acquire().await.unwrap();

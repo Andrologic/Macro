@@ -139,6 +139,7 @@ mod tests {
                 archive,
                 settings,
                 configuration: &json!({"inputs": [], "connections": [], "start_message": null}),
+                source: &json!({}),
                 usage: Usage::Personal,
             })
             .await
@@ -181,11 +182,13 @@ mod tests {
         assert_eq!(refusal(&archive, &settings).await, VALIDATION);
         let configuration = json!({"start_message":null,"connections":[],
             "inputs":[{"type":"number","key":"orders","value":"3"}]});
+        let source = json!({});
         let inspect = || {
             ArchiveInspector.inspect(ReceivedVersion {
                 archive: &archive,
                 settings: &settings,
                 configuration: &configuration,
+                source: &source,
                 usage: Usage::Invited,
             })
         };

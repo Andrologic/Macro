@@ -1,17 +1,23 @@
 //! First personal subset that a host can qualify without guessing anything.
 //!
 //! It covers AgSDL 0.5.0 flows whose reachable agents use Argentic,
-//! use a model of the host and only read the private folder of the run. An agent
-//! that names no model gets the default of the space, if there is one. Scripts,
-//! tools, connections and external content are refused. Only a binary approval
-//! at entry can be answered from the inventory alone. Inspection grants no rights.
+//! use a model of the host and only work in the private folder of the run. An agent
+//! that names no model gets the default of the space, if there is one. An agent
+//! may also use the exact tools that the owner declared to only read, on a remote
+//! MCP server of the space. Exact scripts and local models need a [`Perimeter`] of
+//! the host. Direct calls, other tools and external content are refused. Only a
+//! binary approval at entry can be answered from the inventory alone. Inspection
+//! grants no rights.
 use super::{read_version, OpenedVersion, VALIDATION};
 use crate::{
     connect::{identity::Usage, Check},
-    connections::destination::destination,
+    connections::{
+        destination::destination,
+        mcp::{is_name, McpCatalog, McpServer, McpUse},
+    },
     deployment::{
-        AgentCapability, Blocker, Inspection, ModelUse, PermissionUse, Provider, ReceivedVersion,
-        Requirements, VersionInspector,
+        private_files::FolderAccess, AgentCapability, Blocker, Inspection, ModelUse, Perimeter,
+        PermissionUse, Provider, ReceivedVersion, Requirements, VersionInspector,
     },
 };
 use macro_engine::{
@@ -23,14 +29,19 @@ use macro_engine::{
     settings::WorkingFolderMode,
 };
 use serde_json::Value;
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 /// Argentic validates this edition against a closed schema when it opens the
 /// archive. Another edition may give the same fields another meaning.
 const CONTRACT: &str = "agsdl-0.5.0";
 const HARNESS: &str = "argentic";
-/// Most models a plan accepts. Each one has two permissions.
+/// Most models, connections and permissions a plan accepts.
 const MAX_MODELS: usize = 128;
+const MAX_CONNECTIONS: usize = 64;
+const MAX_PERMISSIONS: usize = 256;
 
 /// Agent fields that need nothing beyond the model and the permissions checked
 /// here. Any other field is refused, including one added by a later edition.
@@ -57,7 +68,7 @@ pub struct HostModel {
     /// Reasoning efforts that this model accepts.
     pub efforts: Vec<String>,
     /// Whether the host found the destination on its own machine or local
-    /// network. This subset refuses such a model.
+    /// network. Such a model needs a [`Perimeter`] that covers it.
     pub local_network: bool,
 }
 
@@ -68,6 +79,9 @@ pub struct HostInspector {
     models: Arc<BTreeMap<String, HostModel>>,
     default_model: Option<String>,
     entry_reviews: bool,
+    /// `None` when the host offers no MCP server to this space.
+    mcp: Option<Arc<McpCatalog>>,
+    perimeter: Perimeter,
 }
 
 impl HostInspector {
@@ -87,13 +101,28 @@ impl HostInspector {
             models: Arc::new(known),
             default_model: None,
             entry_reviews: false,
+            mcp: None,
+            perimeter: Perimeter::default(),
         })
     }
 
+    /// Let the versions of the owner ask for these scripts and local models. The
+    /// plan still needs an approval for each one.
+    pub fn with_perimeter(mut self, perimeter: Perimeter) -> Self {
+        self.perimeter = perimeter;
+        self
+    }
+
     /// Only a host that can present the whole decision and recover the
-    /// receipt of an answer may accept an entry approval.
+    /// receipt of an answer may accept an entry approval, or a tool that asks.
     pub fn with_entry_reviews(mut self, enabled: bool) -> Self {
         self.entry_reviews = enabled;
+        self
+    }
+
+    /// Let the agents use the servers that the owner declared in this space.
+    pub fn with_mcp_servers(mut self, servers: McpCatalog) -> Self {
+        self.mcp = Some(Arc::new(servers));
         self
     }
 
@@ -114,18 +143,48 @@ impl HostInspector {
 
 impl VersionInspector for HostInspector {
     async fn inspect(&self, version: ReceivedVersion<'_>) -> Check<Inspection> {
-        let (host, usage) = (self.clone(), version.usage);
-        read_version(version, move |opened| qualify(&opened, &host, usage)).await
+        let (mut host, usage) = (self.clone(), version.usage);
+        if usage != Usage::Personal {
+            host.perimeter = Perimeter::default();
+        }
+        let chosen = Chosen {
+            origin: McpServer::origin_of(version.source),
+            connections: version.configuration["connections"].clone(),
+        };
+        read_version(version, move |opened| {
+            qualify(&opened, &host, usage, &chosen)
+        })
+        .await
+    }
+}
+
+/// What the author of the publication said about its connections.
+struct Chosen {
+    origin: Option<String>,
+    connections: Value,
+}
+
+impl Chosen {
+    fn connections(&self, component: &str) -> BTreeSet<&str> {
+        let all = self.connections.as_array().into_iter().flatten();
+        all.filter(|item| item["component"] == component)
+            .filter_map(|item| item["connection_id"].as_str())
+            .collect()
     }
 }
 
 /// Needs found so far. One blocker is enough to refuse the plan.
 #[derive(Default)]
 struct Findings {
+    invited: bool,
     blockers: Vec<Blocker>,
     models: Vec<ModelUse>,
     default_model: Option<String>,
     permissions: Vec<PermissionUse>,
+    /// Servers of the space that the agents may use, by name in the version.
+    mcp: BTreeMap<String, McpUse>,
+    /// Tools that each agent with the preset `workspace` names on a server.
+    writers: Vec<(String, String, BTreeSet<String>)>,
 }
 
 impl Findings {
@@ -144,11 +203,22 @@ impl Findings {
     }
 
     fn unavailable(&mut self, capability: Option<AgentCapability>, component: Option<&str>) {
-        self.block("capability_unavailable", capability, component);
+        let forbidden = self.invited && capability.is_some_and(AgentCapability::needs_approval);
+        let code = if forbidden {
+            "capability_forbidden"
+        } else {
+            "capability_unavailable"
+        };
+        self.block(code, capability, component);
     }
 }
 
-fn qualify(opened: &OpenedVersion, host: &HostInspector, usage: Usage) -> Check<Inspection> {
+fn qualify(
+    opened: &OpenedVersion,
+    host: &HostInspector,
+    usage: Usage,
+    chosen: &Chosen,
+) -> Check<Inspection> {
     // Exhaustive, so that a need added to the inventory must be handled here.
     let SourceRequirements {
         title: _,
@@ -163,7 +233,10 @@ fn qualify(opened: &OpenedVersion, host: &HostInspector, usage: Usage) -> Check<
     } = &opened.needs;
     let document: Value =
         serde_json::from_str(opened.source.authored_json()).map_err(|_| VALIDATION)?;
-    let mut found = Findings::default();
+    let mut found = Findings {
+        invited: usage == Usage::Invited,
+        ..Findings::default()
+    };
 
     if usage != Usage::Personal {
         found.block("provider_forbidden", Some(AgentCapability::Models), None);
@@ -183,12 +256,41 @@ fn qualify(opened: &OpenedVersion, host: &HostInspector, usage: Usage) -> Check<
         found.block("source_dependency", None, None);
     }
     for (id, server) in mcp_servers {
-        if server.usage != SourceUsage::DeclaredOnly {
-            let capability = match server.transport {
-                McpTransport::Local { .. } => AgentCapability::CustomScripts,
-                McpTransport::Remote { .. } => AgentCapability::RemoteMcp,
-            };
-            found.unavailable(Some(capability), Some(&format!("mcpServers/{id}")));
+        if server.usage == SourceUsage::DeclaredOnly {
+            continue;
+        }
+        let component = format!("mcpServers/{id}");
+        let at = Some(component.as_str());
+        let remote = Some(AgentCapability::RemoteMcp);
+        let (url, servers) = match (&server.transport, &host.mcp) {
+            (McpTransport::Local { .. }, _) => {
+                found.unavailable(Some(AgentCapability::CustomScripts), at);
+                continue;
+            }
+            // A direct call is refused with its step.
+            (McpTransport::Remote { url }, Some(servers)) if is_name(id) => (url, servers),
+            (McpTransport::Remote { .. }, _) => {
+                found.unavailable(remote, at);
+                continue;
+            }
+        };
+        let resolved = servers.resolve(
+            chosen.origin.as_deref(),
+            id,
+            url,
+            &server.required_secrets,
+            &chosen.connections(&component),
+        );
+        match resolved {
+            Ok(server) if server.is_callable() => {
+                let used = McpUse {
+                    server: server.clone(),
+                    tools: BTreeSet::new(),
+                };
+                found.mcp.insert(id.clone(), used);
+            }
+            Ok(_) => found.unavailable(remote, at),
+            Err(code) => found.block(code, remote, at),
         }
     }
     let settings = opened.settings.settings();
@@ -210,8 +312,21 @@ fn qualify(opened: &OpenedVersion, host: &HostInspector, usage: Usage) -> Check<
         }
     }
 
+    // The ceiling is shared by the run, and the preset of a writer allows any tool of
+    // its servers. Refuse it the tools that only another agent names.
+    for (at, server, named) in std::mem::take(&mut found.writers) {
+        let extra = |used: &McpUse| !used.tools.is_subset(&named);
+        if found.mcp.get(&server).is_some_and(extra) {
+            found.unavailable(Some(AgentCapability::RemoteMcp), Some(&at));
+        }
+    }
+
     if found.models.len() > MAX_MODELS {
         found.block("limit_reached", Some(AgentCapability::Models), None);
+    } else if found.mcp.len() > MAX_CONNECTIONS {
+        found.block("limit_reached", Some(AgentCapability::RemoteMcp), None);
+    } else if found.permissions.len() > MAX_PERMISSIONS {
+        found.block("limit_reached", None, None);
     }
     if found.models.is_empty() && found.blockers.is_empty() {
         found.block("model_unavailable", Some(AgentCapability::Models), None);
@@ -223,8 +338,13 @@ fn qualify(opened: &OpenedVersion, host: &HostInspector, usage: Usage) -> Check<
         compilation_source_sha256: opened.source.source_sha256(),
         models: found.models,
         default_model: found.default_model,
-        connections: Vec::new(),
+        connections: found
+            .mcp
+            .iter()
+            .map(|(id, used)| used.connection(format!("mcpServers/{id}")))
+            .collect(),
         permissions: found.permissions,
+        mcp: found.mcp.into_values().collect(),
     }))
 }
 
@@ -270,6 +390,7 @@ fn check_agent(
     if agent.harness != HARNESS {
         found.unavailable(None, at);
     }
+    let scripts = host.perimeter.scripts(agent);
     for (field, value) in authored.as_object().into_iter().flatten() {
         let unused = *value == Value::Bool(false) || value.as_array().is_some_and(Vec::is_empty);
         if unused || PLAIN_FIELDS.contains(&field.as_str()) {
@@ -277,12 +398,30 @@ fn check_agent(
         }
         match field.as_str() {
             "skills" => found.block("source_dependency", None, at),
+            "mcpServers" if host.mcp.is_some() => {}
             "mcpServers" => found.unavailable(Some(AgentCapability::RemoteMcp), at),
             "completionCheck" => found.unavailable(Some(AgentCapability::CustomScripts), at),
             _ => found.unavailable(None, at),
         }
     }
-    check_permissions(&agent.permissions, at, found);
+    let files = FolderAccess::requested(&agent.permissions);
+    check_permissions(&agent.permissions, files, at, found);
+    let calls_tools = host.mcp.is_some() && !agent.mcp_servers.is_empty();
+    let destinations = if calls_tools {
+        check_tools(agent, host, files, &component, found)
+    } else {
+        BTreeSet::new()
+    };
+    // Each rule is either understood here or refused.
+    for rule in &agent.permissions.rules {
+        let shell = rule.action == "shell";
+        let known = (calls_tools && rule.action == "mcp")
+            || (shell && scripts.is_some())
+            || files.is_some_and(|files| files.denies(rule));
+        if !known {
+            found.unavailable(shell.then_some(AgentCapability::CustomScripts), at);
+        }
+    }
 
     let requested = agent.model.as_ref();
     let named = requested.and_then(|model| model.name.as_ref());
@@ -301,7 +440,7 @@ fn check_agent(
     if named.is_none() {
         found.default_model = Some(model.name.clone());
     }
-    if model.local_network {
+    if model.local_network && !host.perimeter.local_model(&model.destination) {
         found.unavailable(Some(AgentCapability::LocalNetwork), at);
     }
     found.models.push(ModelUse {
@@ -311,27 +450,110 @@ fn check_agent(
         model_id: model.model_id.clone(),
         destination: model.destination.clone(),
     });
-    let mut allow = |capability, access, destination| {
+    let mut allow = |capability, access, destination, subject_sha256| {
         found.permissions.push(PermissionUse {
             component: component.clone(),
             capability,
             access,
             destination,
-            subject_sha256: None,
+            subject_sha256,
         });
     };
     allow(
         AgentCapability::Models,
         "call",
         Some(model.destination.clone()),
+        None,
     );
-    allow(AgentCapability::PrivateFiles, "read", None);
+    for access in files.map_or(&[][..], FolderAccess::uses) {
+        allow(AgentCapability::PrivateFiles, access, None, None);
+    }
+    for destination in destinations {
+        allow(AgentCapability::RemoteMcp, "call", Some(destination), None);
+    }
+    if model.local_network {
+        let destination = Some(model.destination.clone());
+        allow(AgentCapability::LocalNetwork, "call", destination, None);
+    }
+    for script in scripts.into_iter().flatten() {
+        let script = Some(script);
+        allow(AgentCapability::CustomScripts, "execute", None, script);
+    }
 }
 
-/// The plan can only describe the `read-only` preset: Argentic then allows reads
-/// in the folder of the run and denies every other action.
+/// Record the tools that an agent names on its servers and return the addresses
+/// it may call. Each rule must name one tool that the owner declared to only
+/// read: a pattern, or a tool that could write, is refused even if it asks.
+fn check_tools(
+    agent: &AgentRequirement,
+    host: &HostInspector,
+    files: Option<FolderAccess>,
+    at: &str,
+    found: &mut Findings,
+) -> BTreeSet<String> {
+    let (remote, component) = (Some(AgentCapability::RemoteMcp), Some(at));
+    let mut called = BTreeMap::<&str, BTreeSet<String>>::new();
+    let rules = agent.permissions.rules.iter();
+    for rule in rules.filter(|rule| rule.action == "mcp") {
+        let named = rule
+            .pattern
+            .as_deref()
+            .and_then(|text| text.split_once('/'));
+        let Some((server, tool)) = named.filter(|(server, tool)| {
+            agent.mcp_servers.iter().any(|known| known == server) && is_name(tool)
+        }) else {
+            found.unavailable(remote, component);
+            continue;
+        };
+        let tools = called.entry(server).or_default();
+        tools.insert(tool.to_owned());
+        // Its server is already reported when nothing resolves it.
+        let Some(used) = found.mcp.get_mut(server) else {
+            continue;
+        };
+        if !used.server.read_tools.iter().any(|known| known == tool) {
+            found.block("capability_forbidden", remote, component);
+            continue;
+        }
+        let can_run = match rule.effect.as_str() {
+            "allow" => true,
+            // Title that Argentic gives to the request, which must be readable.
+            "ask" => {
+                host.entry_reviews
+                    && crate::deployment::inventory::visible_title(&format!(
+                        "Allow MCP tool {server}/{tool}?"
+                    ))
+            }
+            _ => false,
+        };
+        if can_run {
+            used.tools.insert(tool.to_owned());
+        } else {
+            found.unavailable(remote, component);
+        }
+    }
+    if agent
+        .mcp_servers
+        .iter()
+        .any(|server| !called.contains_key(server.as_str()))
+    {
+        found.unavailable(remote, component);
+    }
+    let used = called.keys().filter_map(|server| found.mcp.get(*server));
+    let destinations = used.map(|used| used.server.destination.clone()).collect();
+    if files == Some(FolderAccess::Write) {
+        let named = called.into_iter();
+        let named = named.map(|(server, tools)| (at.to_owned(), server.to_owned(), tools));
+        found.writers.extend(named);
+    }
+    destinations
+}
+
+/// Name what the plan cannot describe in the preset, the folders and the reviewer.
+/// Always adds a blocker when [`FolderAccess`] refused them.
 fn check_permissions(
     permissions: &RequestedPermissions,
+    files: Option<FolderAccess>,
     component: Option<&str>,
     found: &mut Findings,
 ) {
@@ -343,8 +565,9 @@ fn check_permissions(
         rules,
     } = permissions;
     match preset.as_deref() {
+        _ if files.is_some() => {}
         Some("read-only") => {}
-        // Both presets allow the shell.
+        // Both presets allow the shell, unless the version denies it.
         Some("workspace" | "full") => {
             found.unavailable(Some(AgentCapability::CustomScripts), component);
         }
@@ -353,7 +576,11 @@ fn check_permissions(
     if !directories.is_empty() || outside.as_deref().is_some_and(|outside| outside != "deny") {
         found.unavailable(Some(AgentCapability::PrivateFiles), component);
     }
-    if !rules.is_empty() || reviewer.is_some() {
+    let asks = rules.iter().any(|rule| rule.effect == "ask");
+    if reviewer
+        .as_deref()
+        .is_some_and(|reviewer| !asks || reviewer != "person")
+    {
         found.unavailable(None, component);
     }
 }

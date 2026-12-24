@@ -1,7 +1,12 @@
 //! Services that a run of a personal space gives to the engine. They only allow
-//! what `HostInspector` qualifies: a declared model and reads in the run folder.
-use super::{admission, refusal, PROJECT_ID};
-use crate::policy::{Policy, PolicyGate};
+//! what `HostInspector` qualifies and the plan shows: a declared model, the access to
+//! the run folder and the MCP tools that the owner declared to only read.
+use super::{admission, refusal, Granted, PROJECT_ID};
+use crate::{
+    connect::canonical::sha256_hex,
+    connections::mcp::{McpError, RunMcp},
+    policy::{Policy, PolicyGate},
+};
 use argentic_runtime::{
     content_network::{ContentNetwork, UnavailableNetwork},
     harness::{
@@ -13,10 +18,10 @@ use argentic_runtime::{
         PolicySource, ProjectPolicyLease, ProjectToolPolicy,
     },
     permissions::{
-        evaluate_requested, normalize_requested, Action, ActionRequest, Effect, PathContext,
-        Preset, RequestedPermissions,
+        evaluate_requested, normalize_requested, ActionRequest, Effect, PathContext,
+        RequestedPermissions,
     },
-    persistence::{start030::StartCapture030, Result},
+    persistence::{dto::EngineFailure, start030::StartCapture030, Result},
 };
 use macro_engine::{scope_for, EngineHost, EventSink, HostEvent, PolicyCapture, Space};
 use serde_json::{json, Value};
@@ -25,14 +30,33 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-pub(super) fn ceiling() -> RequestedPermissions {
-    RequestedPermissions::Preset(Preset::ReadOnly)
+/// Everything that one run may do. The permissions of each agent still apply below.
+#[derive(Clone)]
+pub(super) struct Rights {
+    /// From the plan in force. It never changes during the run.
+    pub granted: Granted,
+    /// Tools that a revocation or a narrower declaration removes at once.
+    pub mcp: Arc<RunMcp>,
+}
+
+impl Rights {
+    /// Ceiling captured for the run.
+    pub fn approved(&self) -> RequestedPermissions {
+        self.granted.ceiling(self.mcp.approved())
+    }
+
+    /// Ceiling now, never wider than [`Self::approved`].
+    async fn current(&self) -> Result<RequestedPermissions> {
+        let tools = self.mcp.current().await.map_err(unreadable)?;
+        Ok(self.granted.ceiling(tools))
+    }
 }
 
 pub(super) struct ServerHost {
     pub space: Space,
     pub gate: Arc<PolicyGate>,
     pub adapter: Arc<ArgenticAdapter030>,
+    pub rights: Rights,
 }
 
 impl EngineHost for ServerHost {
@@ -40,8 +64,9 @@ impl EngineHost for ServerHost {
         &self.space
     }
     fn policy(&self, capture: PolicyCapture) -> Arc<dyn PolicySource> {
-        Arc::new(ReadOnly {
+        Arc::new(GrantedPolicy {
             gate: self.gate.clone(),
+            rights: self.rights.clone(),
             capture,
         })
     }
@@ -64,12 +89,13 @@ impl EventSink for NoInterface {
 
 /// The host policy is read again before each piece of work. A suspended space
 /// finishes its current runs. A withdrawn one, or one without a policy, does not.
-struct ReadOnly {
+struct GrantedPolicy {
     gate: Arc<PolicyGate>,
+    rights: Rights,
     capture: PolicyCapture,
 }
 
-impl ReadOnly {
+impl GrantedPolicy {
     fn check(&self) -> Result<()> {
         self.gate.storage().map_err(admission)?;
         let known = self.capture.call_permissions.is_none()
@@ -77,43 +103,57 @@ impl ReadOnly {
                 .capture
                 .ceiling
                 .as_ref()
-                .is_none_or(|captured| *captured == json!(ceiling()));
+                .is_none_or(|captured| *captured == json!(self.rights.approved()));
         known
             .then_some(())
             .ok_or_else(|| refusal("CAPTURE_CHANGED", "policy"))
     }
 }
 
-impl PolicySource for ReadOnly {
+/// Without a proof that a tool is still allowed, nothing is.
+fn unreadable(error: McpError) -> EngineFailure {
+    refusal(error.code(), "mcp")
+}
+
+impl PolicySource for GrantedPolicy {
     fn lock_project<'a>(&'a self, project: &'a str) -> PolicyFuture<'a, ProjectPolicyLease> {
         Box::pin(async move {
             self.check()?;
             if project != PROJECT_ID {
                 return Err(refusal("PERMISSION", "project"));
             }
-            let tools = ProjectToolPolicy { read_only: true };
-            Ok(ProjectPolicyLease::new(tools, ceiling(), ()))
+            let tools = ProjectToolPolicy {
+                read_only: self.rights.granted.read_only(),
+            };
+            let current = self.rights.current().await?;
+            Ok(ProjectPolicyLease::new(tools, current, ()))
         })
     }
     fn lock_ceiling(&self) -> PolicyFuture<'_, HostPolicyLease> {
         Box::pin(async move {
             self.check()?;
+            // The digest names the approved ceiling. Losing a tool narrows the
+            // permissions without preventing the rest of the run.
+            let approved = json!(self.rights.approved()).to_string();
             Ok(HostPolicyLease::new(
-                ceiling(),
-                "macro-server-read-only/1".into(),
+                self.rights.current().await?,
+                format!("macro-server-rights/1:{}", sha256_hex(approved.as_bytes())),
                 (),
             ))
         })
     }
 }
 
-/// Allow reads inside the folder of the run and nothing else. Nobody can answer
-/// a request for approval, so one is never needed nor accepted.
-pub(super) struct ReadActions {
+/// Allow what the plan grants in the folder of the run and the approved MCP tools.
+/// Argentic asks before each write and script, and for a tool that asks once a
+/// person accepted, then holds the answer until it hands the action over. A
+/// withdrawn space therefore stops at once.
+pub(super) struct GrantedActions {
     pub gate: Arc<PolicyGate>,
+    pub rights: Rights,
 }
 
-impl ActionPolicySource for ReadActions {
+impl ActionPolicySource for GrantedActions {
     fn lock_current<'a>(
         &'a self,
         capture: &'a StartCapture030,
@@ -128,7 +168,7 @@ impl ActionPolicySource for ReadActions {
             let folder = Path::new(scope["root"].as_str().ok_or_else(changed)?);
             let current = scope_for(folder, &capture.source.owner)?;
             if capture.source.owner.project_id != PROJECT_ID
-                || private["argenticHostCeiling"] != json!(ceiling())
+                || private["argenticHostCeiling"] != json!(self.rights.approved())
                 || ["projectId", "sourceOwner", "root", "rootIdentity"]
                     .iter()
                     .any(|field| current[*field] != scope[*field])
@@ -136,8 +176,8 @@ impl ActionPolicySource for ReadActions {
                 return Err(changed());
             }
             let policy = normalize_requested(
-                ceiling(),
-                // The preset has no rule, so nothing here depends on a home.
+                self.rights.current().await?,
+                // Rules only name paths of this folder, so nothing depends on a home.
                 PathContext {
                     workspace: folder.to_owned(),
                     home: folder.to_owned(),
@@ -145,6 +185,17 @@ impl ActionPolicySource for ReadActions {
             )
             .map_err(|_| refusal("PERMISSION", "approval"))?;
             let native = &payload["nativeRequest"];
+            if native["method"] == "mcp/tool/requestApproval" {
+                let named = |field: &str| native["params"][field].as_str().map(str::to_owned);
+                let allowed = named("server")
+                    .zip(named("tool"))
+                    .is_some_and(|(server, tool)| {
+                        let tool = Some(tool);
+                        evaluate_requested(&policy, &ActionRequest::Mcp { server, tool })
+                            == Ok(Effect::Allow)
+                    });
+                return Ok(ActionPolicyLease::new(allowed, ()));
+            }
             if native["method"] != "argentic/tool/requestApproval" {
                 return Ok(ActionPolicyLease::new(false, ()));
             }
@@ -152,10 +203,11 @@ impl ActionPolicySource for ReadActions {
                 serde_json::from_value(native["params"]["actions"].clone())?;
             let allowed = !requests.is_empty()
                 && requests.iter().all(|request| {
-                    request.action() == Action::Read
+                    self.rights.granted.covers(request)
                         && evaluate_requested(&policy, request) == Ok(Effect::Allow)
                 });
-            Ok(ActionPolicyLease::new(allowed, ()).with_argentic_policy(policy, true))
+            Ok(ActionPolicyLease::new(allowed, ())
+                .with_argentic_policy(policy, self.rights.granted.read_only()))
         })
     }
 }

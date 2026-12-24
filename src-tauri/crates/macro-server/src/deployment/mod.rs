@@ -9,6 +9,7 @@
 //! Files hold a reception and SQLite holds every decision. A confirmation writes
 //! the version, the revision, the mandate and the receipt in one transaction. It
 //! starts no work and creates no schedule.
+mod granted;
 mod inspector;
 pub use inspector::{ArchiveInspector, HostInspector, HostModel};
 mod inventory;
@@ -18,7 +19,10 @@ pub(crate) use launch::{recorded_control, recorded_launch, RecordedLaunch};
 pub use launch::{
     ApprovedModel, LaunchRequest, Launched, Launches, ModelAccess, ScheduleRequest, Scheduled,
 };
+mod perimeter;
+pub use perimeter::Perimeter;
 mod plan;
+mod private_files;
 mod staging;
 mod store;
 
@@ -44,7 +48,7 @@ use crate::{
     },
     store::SpaceStore,
 };
-use plan::{still_usable, Draft, Outcome};
+use plan::{still_usable, Draft, Outcome, Secrets};
 use serde_json::{json, Value};
 use sqlx::{Sqlite, SqliteConnection, Transaction};
 use staging::{Artifact, Prepared, Record, Staging, ARCHIVE, SETTINGS};
@@ -394,6 +398,7 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
                 archive: &staging.file(record.id(), ARCHIVE)?,
                 settings: &staging.file(record.id(), SETTINGS)?,
                 configuration,
+                source: &record.source,
                 usage: caller.binding.usage,
             })
             .await?;
@@ -537,7 +542,7 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
         )?;
         check_record(record, prepared)?;
         check_target(db, record, binding.usage).await?;
-        still_usable(db, plan, binding.usage, &self.qualified).await?;
+        still_usable(db, plan, binding.usage, &self.qualified, Secrets::Planned).await?;
         check_version(db, record, plan).await
     }
 

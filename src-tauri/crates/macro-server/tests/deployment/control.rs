@@ -12,7 +12,8 @@ use Permission::{DecisionsRespond, RunsStop, ToolsApprove};
 
 #[path = "../support/elicitation.rs"]
 mod elicitation;
-use elicitation::{QuestionRun, QuestionServer, QUESTION};
+use elicitation::QUESTION;
+pub(super) use elicitation::{QuestionRun, QuestionServer};
 
 const SALT: &str = "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU";
 const STALE: &str = "stale_revision";
@@ -29,7 +30,24 @@ impl Fixture {
         (fixture, run.system_id)
     }
 
-    async fn allow(&mut self, permissions: &[Permission]) {
+    /// First open request of a run, as its user reads it.
+    pub(super) async fn asked(&self, run: &str) -> Value {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                let read = self.inventory().await;
+                let mut runs = read["runs"].as_array().unwrap().iter();
+                let current = runs.find(|found| found["run_id"] == run).unwrap();
+                if let Some(request) = current["requests"].get(0) {
+                    break request.clone();
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the engine did not open a request")
+    }
+
+    pub(super) async fn allow(&mut self, permissions: &[Permission]) {
         let rights = &mut self.server.rights;
         rights.permissions = permissions.to_vec();
         rights.generation += 1;
@@ -91,7 +109,7 @@ impl Fixture {
         self.server.request(kind, body)
     }
 
-    fn resolve(&self, operation: &str, asked: &Asked, answer: &str) -> Message {
+    pub(super) fn resolve(&self, operation: &str, asked: &Asked, answer: &str) -> Message {
         self.reply(
             "approval.resolve",
             operation,
@@ -112,7 +130,7 @@ impl Fixture {
 
     /// Final receipt of a new operation. The controls stop waiting for the engine
     /// after two seconds, and then give a receipt that is still pending.
-    async fn settled(&self, kind: &str, request: &Message) -> Value {
+    pub(super) async fn settled(&self, kind: &str, request: &Message) -> Value {
         let sent = self.send_control(request).await.unwrap();
         assert_eq!(sent["replayed"], false);
         let mut receipt = sent["receipt"].clone();
@@ -293,10 +311,10 @@ impl Fixture {
     }
 }
 
-struct Asked {
-    run: String,
-    thread: String,
-    request: String,
+pub(super) struct Asked {
+    pub run: String,
+    pub thread: String,
+    pub request: String,
 }
 
 #[tokio::test]
@@ -324,23 +342,7 @@ async fn a_published_approval_controls_the_report() {
             .await
             .unwrap()
             .system_id;
-        let request = tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                let read = fixture.inventory().await;
-                let current = read["runs"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .find(|r| r["run_id"] == run)
-                    .unwrap();
-                if let Some(request) = current["requests"].get(0) {
-                    break request.clone();
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        let request = fixture.asked(&run).await;
         assert_eq!(request["kind"], "approval");
         assert_eq!(request["title"], "Préparer le rapport ?");
         assert!(provider.requests().is_empty());

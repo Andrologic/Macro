@@ -83,6 +83,15 @@ pub fn qualified() -> Option<impl Composition> {
     Some(Installed)
 }
 
+/// The last two require a separate approval for every command and local address.
+pub(super) const QUALIFIED: [AgentCapability; 5] = [
+    AgentCapability::Models,
+    AgentCapability::RemoteMcp,
+    AgentCapability::PrivateFiles,
+    AgentCapability::CustomScripts,
+    AgentCapability::LocalNetwork,
+];
+
 /// The host over its own socket, HTTPS to the relay with public authorities, HPKE
 /// of the package, and the functions of a personal space that are implemented.
 struct Installed;
@@ -111,10 +120,7 @@ impl Composition for Installed {
                 Capability::Connections,
             ]
             .into(),
-            // Private files are only those that an agent reads in the folder of its
-            // run. `HostInspector` refuses every version that needs more: remote MCP
-            // servers, scripts, writes, the local network or a browser.
-            qualified: [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
+            qualified: QUALIFIED.into(),
         }
     }
     fn relay(&self, origin: &RelayOrigin) -> Check<HttpsRelay> {

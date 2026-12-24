@@ -7,7 +7,13 @@ use crate::{
     vault::{Class, SecretValue, SpaceKey, Vault, MAX_VALUE},
 };
 use sqlx::{SqliteConnection, SqlitePool};
-use std::{fmt, sync::Arc};
+use std::{
+    fmt,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+};
 use tokio::sync::Mutex;
 
 /// Secrets of the Connect instance. They have no row in SQLite.
@@ -34,6 +40,7 @@ pub struct SpaceStore {
     /// Held during a whole operation, so that a reader never sees the vault
     /// between two steps of a write or of a revocation.
     vault: Mutex<Vault>,
+    revocations: AtomicU64,
     /// Shared with every SQLite connection, so that a clone of the pool or a
     /// connection that outlives this value still holds the lock.
     space: Arc<LockedSpace>,
@@ -83,6 +90,7 @@ impl SpaceStore {
         Ok(Self {
             pool,
             vault: Mutex::new(vault),
+            revocations: AtomicU64::new(0),
             space,
         })
     }
@@ -154,7 +162,15 @@ impl SpaceStore {
         check: impl AsyncFnOnce(&mut SqliteConnection) -> Result<(), E>,
     ) -> Result<Receipt, E> {
         let vault = self.vault.lock().await;
+        // First, so that no new session uses a secret while it is being revoked.
+        self.revocations.fetch_add(1, Ordering::SeqCst);
         connections::revoke(&self.pool, &vault, operation, connection_id, check).await
+    }
+
+    /// Revocations requested since the space was opened. Only this process changes
+    /// the connections of the space, which it locks.
+    pub(crate) fn revocations(&self) -> u64 {
+        self.revocations.load(Ordering::SeqCst)
     }
 
     /// First association only. Never replace keys behind a pending offer.

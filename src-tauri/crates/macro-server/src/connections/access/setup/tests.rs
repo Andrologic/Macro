@@ -230,6 +230,7 @@ fn approved(name: &str) -> ApprovedModel {
         name: declaration.models[0].name.clone(),
         effort: None,
         host_default: false,
+        local_network: false,
         approved: ModelUse {
             component: "agents/main".into(),
             provider: Provider::OwnerProvider,

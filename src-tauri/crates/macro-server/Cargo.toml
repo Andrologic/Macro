@@ -32,6 +32,8 @@ argentic-runtime.workspace = true
 # RFC 9180 for the sealed messages. Pinned: read its changelog, its advisories and
 # docs/macro-server/connect.md before changing it.
 hpke = { version = "=0.15.3", default-features = false, features = ["alloc", "chacha", "getrandom", "x25519"] }
+# Shell parser and sandbox probe of the same Argentic revision.
+argentic-harness.workspace = true
 ipnet = "2"
 libc = "0.2"
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }

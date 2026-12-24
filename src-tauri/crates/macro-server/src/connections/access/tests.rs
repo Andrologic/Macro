@@ -33,6 +33,7 @@ fn approved(provider: &PersonalProvider, index: usize) -> ApprovedModel {
         name: model.name.clone(),
         effort: None,
         host_default: false,
+        local_network: false,
         approved: ModelUse {
             component: "agents/main".into(),
             provider: Provider::OwnerProvider,

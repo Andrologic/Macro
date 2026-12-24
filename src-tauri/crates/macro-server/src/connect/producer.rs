@@ -30,6 +30,7 @@ use super::{
     },
     Check, Code, CAPABILITIES_MS, CONTRACT,
 };
+use crate::deployment::{AgentCapability, Qualified};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{
@@ -665,6 +666,8 @@ pub struct Producer<
     clock: C,
     instance: Instance<H>,
     capabilities: BTreeSet<Capability>,
+    /// What the agents may use. Nothing by default.
+    agents: Qualified,
     session: Option<ServiceSession>,
     session_synced: bool,
     /// The relay answered 401 to the current session, even if the step went on.
@@ -704,6 +707,7 @@ where
             clock,
             instance,
             capabilities,
+            agents: Qualified::new(),
             session: None,
             session_synced: false,
             session_refused: AtomicBool::new(false),
@@ -740,6 +744,7 @@ impl<T, S, H, C, G, L, I, D> Producer<T, S, H, C, NoPublications, G, L, I, D> {
             clock: self.clock,
             instance: self.instance,
             capabilities,
+            agents: self.agents,
             session: self.session,
             session_synced: self.session_synced,
             session_refused: self.session_refused,
@@ -779,6 +784,7 @@ impl<T, S, H, C, P, L, I, D> Producer<T, S, H, C, P, NoSchedules, L, I, D> {
             clock: self.clock,
             instance: self.instance,
             capabilities,
+            agents: self.agents,
             session: self.session,
             session_synced: self.session_synced,
             session_refused: self.session_refused,
@@ -818,6 +824,7 @@ impl<T, S, H, C, P, G, I, D> Producer<T, S, H, C, P, G, NoLaunches, I, D> {
             clock: self.clock,
             instance: self.instance,
             capabilities,
+            agents: self.agents,
             session: self.session,
             session_synced: self.session_synced,
             session_refused: self.session_refused,
@@ -857,6 +864,7 @@ impl<T, S, H, C, P, G, L, D> Producer<T, S, H, C, P, G, L, NoInventory, D> {
             clock: self.clock,
             instance: self.instance,
             capabilities,
+            agents: self.agents,
             session: self.session,
             session_synced: self.session_synced,
             session_refused: self.session_refused,
@@ -899,6 +907,7 @@ impl<T, S, H, C, P, G, L, I> Producer<T, S, H, C, P, G, L, I, NoControls> {
             clock: self.clock,
             instance: self.instance,
             capabilities,
+            agents: self.agents,
             session: self.session,
             session_synced: self.session_synced,
             session_refused: self.session_refused,
@@ -907,6 +916,15 @@ impl<T, S, H, C, P, G, L, I> Producer<T, S, H, C, P, G, L, I, NoControls> {
 }
 
 impl<T, S, H, C, P, G, L, I, D> Producer<T, S, H, C, P, G, L, I, D> {
+    /// Announce what the host qualified for the agents. Give the same value to the
+    /// publications and to the launches. A guest space announces none of it.
+    pub fn with_agents(mut self, qualified: Qualified) -> Self {
+        if self.instance.binding.usage == Usage::Personal {
+            self.agents = qualified;
+        }
+        self
+    }
+
     /// Manage the remote MCP connections with this service. It is announced only if
     /// the host enabled the function too, and never by a guest space. A service of
     /// another association is refused.
@@ -1186,19 +1204,25 @@ where
             .is_some_and(|capability| self.capabilities.contains(&capability))
     }
 
-    /// No agent capability is qualified on this server yet.
+    /// The plan of a publication still decides for each version.
     fn announce(&self) -> Check<Value> {
         let now = self.clock.now();
         let agents = [
-            ("models", "not_qualified"),
-            ("remote_mcp", "not_qualified"),
-            ("private_files", "not_qualified"),
-            ("custom_scripts", "not_qualified"),
-            ("local_network", "not_qualified"),
-            ("browser_automation", "deferred"),
+            AgentCapability::Models,
+            AgentCapability::RemoteMcp,
+            AgentCapability::PrivateFiles,
+            AgentCapability::CustomScripts,
+            AgentCapability::LocalNetwork,
+            AgentCapability::BrowserAutomation,
         ]
-        .map(|(capability, reason)| {
-            json!({ "capability": capability, "state": "unavailable", "reason": reason })
+        .map(|capability| {
+            let (state, reason) = match capability {
+                AgentCapability::BrowserAutomation => ("unavailable", Some("deferred")),
+                _ if !self.agents.contains(&capability) => ("unavailable", Some("not_qualified")),
+                _ if capability.needs_approval() => ("approval_required", None),
+                _ => ("available", None),
+            };
+            json!({ "capability": capability, "state": state, "reason": reason })
         });
         Ok(json!({
             "instance_id": self.instance.binding.instance_id,

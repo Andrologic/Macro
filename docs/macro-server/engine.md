@@ -75,11 +75,11 @@ personnel. Sans modèle déclaré, il bloque aussi toutes les versions.
 | Espace | Personnel | Invité |
 | Version | AgSDL 0.5.0 avec un flux et un dossier par exécution | Autre édition, système sans flux, dossier choisi au lancement |
 | Agent accessible | Harnais `argentic` | Autre harnais, version ou réglages du harnais imposés, plan, délégation |
-| Modèle | Nom exact, ou [modèle par défaut](providers.md#modèle-par-défaut) si la version n’en nomme aucun. Effort pris en charge, si précisé | Nom inconnu, aucun modèle par défaut utilisable, effort non déclaré, destination locale |
-| Permissions | `read-only`, sans règle ni dossier supplémentaire | `workspace`, `full`, règles, relecteur, permissions sans préréglage |
+| Modèle | Nom exact, ou [modèle par défaut](providers.md#modèle-par-défaut) si la version n’en nomme aucun. Effort pris en charge, si précisé | Nom inconnu, aucun modèle par défaut utilisable, effort non déclaré, destination locale hors du [périmètre](#scripts-et-réseau-local) |
+| Permissions | `read-only`, ou [écriture dans le dossier privé](#écriture-dans-le-dossier-privé), sans dossier supplémentaire. Règles limitées aux [outils MCP de lecture](mcp.md) et aux scripts exacts du [périmètre](#scripts-et-réseau-local) | `workspace` seul, `full`, autres règles, relecteur sans outil `ask`, permissions sans préréglage |
 | Contenu | Texte intégré ou fichier de l’archive | URI externe, skill |
 | Étapes | Agent, composition, jonction, approbation binaire en entrée | Commande, appel MCP, autre approbation |
-| Connexions | Aucune | Tout serveur MCP utilisable par un agent ou une étape |
+| Connexions | [Service MCP HTTP personnel](mcp.md) déclaré par le propriétaire, pour un agent | Serveur MCP local, service non déclaré, outil non déclaré en lecture |
 
 Une approbation en entrée exige les capacités d’inventaire, de décision et de
 lecture des reçus. Le flux ne doit exiger ni entrée ni message initial. Le titre
@@ -89,7 +89,7 @@ l’agent. Les tests vérifient que le modèle ne reçoit aucun appel avant l’
 ou après un refus.
 
 Le plan demande alors `models` pour chaque destination et `private_files` en
-lecture. La publication reste bloquée tant que
+lecture, ainsi qu’en écriture si l’agent la demande. La publication reste bloquée tant que
 l’hôte n’a pas qualifié ces deux capacités. Les déclarations inutilisées par le
 flux ne sont pas des besoins.
 
@@ -97,6 +97,94 @@ L’hôte classe lui-même chaque destination. Le catalogue refuse une adresse
 publique sans HTTPS, une adresse IP et un nom visiblement local, mais ne résout
 aucun nom DNS. Le contrôle de la destination réelle revient à l’appel. L’inspection
 ne compile pas la version et ne vérifie pas le type des fichiers de contenu.
+
+### Écriture dans le dossier privé
+
+Le préréglage `workspace` autorise aussi le shell et la délégation. La version doit
+donc les refuser elle-même pour obtenir la seule écriture :
+
+```json
+{
+  "preset": "workspace",
+  "rules": [
+    { "action": "shell", "effect": "deny" },
+    { "action": "delegate", "effect": "deny" }
+  ]
+}
+```
+
+Elle peut aussi refuser `network`, et `mcp` si l’agent n’utilise aucun service. Le
+même agent peut lire un service en ajoutant une règle par
+[outil de lecture](mcp.md#ce-quune-version-peut-demander). Toute autre forme reste bloquée.
+[`private_files`](../../src-tauri/crates/macro-server/src/deployment/private_files.rs)
+définit cette lecture des permissions et les accès montrés dans le plan.
+[`Granted`](../../src-tauri/crates/macro-server/src/deployment/granted.rs) en déduit
+le plafond appliqué au départ.
+
+- **Plafond.** Il vient du plan approuvé, jamais de l’archive. Sans agent autorisé à
+  écrire, les fichiers restent en lecture seule. Le plafond part toujours de
+  `read-only`, qui refuse tout le reste, et n’ajoute que des autorisations exactes :
+  l’écriture dans le dossier de l’exécution, chaque outil MCP et chaque script. Dans
+  Argentic, un refus l’emporte sur toute exception : partir de `workspace` en
+  refusant `mcp` interdirait aussi l’outil approuvé. Les permissions de chaque agent s’appliquent en plus : un agent `read-only` n’écrit pas,
+  même à côté d’un agent qui écrit.
+- **Plusieurs agents.** Le plafond est commun à l’exécution, et `workspace` laisse un
+  agent appeler tout outil de ses services. Si un agent qui écrit partage un service
+  avec un agent qui y nomme un autre outil, la version est donc bloquée.
+- **Application.** Argentic consulte l’hôte avant chaque écriture. L’hôte relit sa
+  politique et vérifie l’identité du dossier. Un accès inconnu dans le plan, un
+  plafond différent de celui de la capture ou un espace retiré donne un refus.
+- **Isolement.** Les chemins absolus, `..` et les liens symboliques vers le dossier
+  d’une autre exécution sont refusés en lecture et en écriture.
+- **Limites.** Chaque appel d’outil est limité à 8 Mio, mais rien ne plafonne encore
+  la taille totale d’un dossier. Argentic demande un accord humain pour les noms
+  sensibles comme `.env` ou `*.key`. L’exécution attend alors une réponse ou son arrêt.
+  Les fichiers restent sur le serveur, sans parcours de consultation ni de transfert.
+
+Le [test d’écriture](../../src-tauri/crates/macro-server/tests/deployment/private_files.rs)
+emploie les outils réels d’Argentic avec un fournisseur simulé. Le
+[test MCP](../../src-tauri/crates/macro-server/tests/deployment/mcp.rs) lit un service
+et écrit le résultat avec le même agent.
+
+### Scripts et réseau local
+
+[`Perimeter`](../../src-tauri/crates/macro-server/src/deployment/perimeter.rs)
+ouvre deux besoins d’un espace personnel. Par défaut, il refuse les deux. L’hôte
+les qualifie séparément avec `custom_scripts` et `local_network` dans `Qualified`.
+Le [service installé](connect.md#capacités-des-agents) exige un accord pour chacun.
+
+| Besoin | Admis après accord | Toujours refusé |
+| --- | --- | --- |
+| Script | Une commande Bash littérale d’un agent, dans une règle `{"action":"shell","match":"…","effect":"allow"}` sous le préréglage `read-only`, sans caractère invisible. Au plus 16 par agent et 16 Kio chacune | Motif avec `*`, liste de commandes, effet `ask`, étape `command`, `completionCheck`, serveur MCP local |
+| Réseau local | Le modèle d’un agent, à l’adresse déclarée par l’hôte, en HTTPS ou en HTTP sur la boucle locale | HTTP vers une autre machine, accès réseau d’un agent ou d’un script |
+
+- **Accord.** Chaque script et chaque adresse locale d’un agent reçoit son propre
+  `approval_id`. `subject_sha256` est l’empreinte SHA-256 du texte UTF-8 de la
+  commande. Une confirmation sans tous les accords donne `forbidden`. Une autre
+  publication demande de nouveaux accords.
+- **Confinement.** Le script utilise le bac à sable d’Argentic : copie du dossier
+  de l’exécution en lecture seule, environnement vidé, aucun réseau. L’inspection
+  essaie Bubblewrap, seccomp et Landlock dans le processus du service, à la
+  publication et à chaque départ. Si l’essai échoue, le besoin est bloqué.
+- **Exécution.** Le plafond de l’hôte contient les seuls scripts du plan en
+  vigueur et s’ajoute aux permissions de chaque agent. Il est contrôlé à chaque
+  appel. Une adresse déplacée, ou dont la classe change, donne `plan_changed`.
+  Une capacité retirée par l’hôte bloque les départs suivants.
+- **Invités.** L’inspection ignore le périmètre et répond `capability_forbidden`,
+  y compris pour un agent atteint par une composition. Le plan et le départ
+  refusent aussi un espace invité.
+
+Les étapes `command` restent refusées parce que cette révision d’Argentic ne les
+confine pas sous Linux. Le moteur commun ne qualifie pas encore `completionCheck`.
+
+**Consentement lisible.** Desktop retrouve le texte dans la version envoyée.
+Il vérifie l’agent et l’empreinte SHA-256 du champ `match` de la règle `shell`,
+puis affiche la commande complète. Une commande introuvable ou modifiée empêche
+la confirmation. L’adresse de chaque modèle local a sa propre case à cocher.
+
+Les [tests](../../src-tauri/crates/macro-server/tests/deployment/perimeter.rs)
+publient, confirment et lancent une vraie archive avec le bac à sable réel. Le
+modèle est un serveur HTTP du processus de test, sur la boucle locale.
 
 ### Catalogue des fournisseurs personnels
 
@@ -349,23 +437,21 @@ cet état avec `clock_untrusted`.
 - [Le moteur commun](../../src-tauri/crates/macro-engine/src/start.rs) vérifie
   la source et appelle l’admission de l’hôte dans la transaction Argentic.
   La [référence](reference.md) utilise sa propre préparation synthétique.
-- Pour terminer I1, fournir côté serveur un catalogue vérifié indépendant de la bibliothèque
-  et une politique d’action adaptée à l’espace. `ArchiveActionPolicy030`,
-  `web_fetch` et les appels d’outils MCP restent dans Desktop. Le serveur ne doit
+- Le serveur vérifie le catalogue de l’espace et applique les permissions du plan. `ArchiveActionPolicy030`,
+  `web_fetch` et les appels MCP directs restent dans Desktop. Le serveur ne doit
   hériter ni des variables de profil ni du trousseau du poste.
 - Le [client MCP personnel](../../src-tauri/crates/macro-server/src/connections/mcp.rs)
   lit la liste des outils par HTTPS avec un secret du coffre. Il compare le serveur
   et la destination au plan, vérifie la connexion avant et après résolution DNS,
   puis utilise les adresses publiques retenues sans redirection ni proxy.
-  Les essais utilisent un service HTTPS temporaire. L’inspecteur continue de
-  refuser les versions qui exigent MCP tant que le branchement des permissions
-  et des appels d’outils au moteur reste incomplet.
+  Les essais utilisent un service HTTPS temporaire. Une version publiée peut
+  appeler les [outils déclarés en lecture](mcp.md) avec le transport d’Argentic.
+  Les autres outils et les appels directs restent refusés.
 - Le [stockage SQLite du planificateur](../../src-tauri/crates/macro-server/src/schedule.rs)
   conserve les échéances et vérifie le mandat et l’occupation de l’espace à la
   réservation puis dans la transaction de départ. [`Launches`](#départs-programmés)
-  y admet les départs et [crée les horaires](#création-dun-horaire). L’hôte qui
-  injectera cette création dans le producteur et l’exécution du planificateur par
-  le service restent à raccorder. Desktop conserve sa boucle Tauri, son
+  y admet les départs et [crée les horaires](#création-dun-horaire). Le service personnel démarre le planificateur
+  et expose la création d’horaires au producteur. Desktop conserve sa boucle Tauri, son
   fuseau local et ses règles de rattrapage.
 
 ## Limites et points à confirmer
@@ -374,6 +460,7 @@ cet état avec `clock_untrusted`.
   permissions, le verrou et le coffre.
 - `PrivateRoot` contrôle un chemin à un instant donné. Il ne confine ni les
   agents ni les sous-processus et ne remplace pas l’isolation Linux.
-- `EngineHost` ne couvre pas encore les secrets MCP, le catalogue de versions
+- `EngineHost` ne couvre pas les secrets MCP, fournis séparément au contexte du
+  moteur par `RunMcp`, ni encore le catalogue de versions
   ni l’horloge, fournie séparément au planificateur.
 - La CI native teste les deux paquets séparément de Desktop.

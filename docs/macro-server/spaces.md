@@ -683,7 +683,8 @@ CREATE UNIQUE INDEX server_one_active_run ON server_runs(deployment_id) WHERE en
 
 Dans un espace personnel, `McpServer::save` enregistre dans `app_settings`
 la déclaration approuvée par l’hôte pour une connexion. Elle contient notamment
-l’adresse HTTPS, le nom du secret, son mode de transmission et le protocole.
+l’adresse HTTPS, le nom du secret, son mode de transmission, le protocole et les
+[outils de lecture](mcp.md#déclarer-un-service) qu’une version peut utiliser.
 La valeur du secret reste dans le coffre. À la réouverture, `McpServer::load`
 vérifie que la connexion est active et correspond toujours à la déclaration.
 Une clé renouvelée reste utilisable. Une révocation bloque la lecture avant
@@ -697,8 +698,8 @@ même transaction, qui relit la politique, l’association et le droit
 
 La restauration ne lance aucun appel. L’hôte doit encore vérifier les permissions
 et le plan avant de demander le catalogue avec `list_tools`. L’essai HTTPS local
-couvre la lecture paginée après réouverture du stockage. Il ne valide ni le
-redémarrage du service installé ni l’exécution d’un outil.
+couvre la lecture paginée après réouverture du stockage. L’exécution d’un outil
+est décrite dans la page sur les [services MCP personnels](mcp.md).
 
 ## Coffre
 

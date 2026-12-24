@@ -98,6 +98,7 @@ async fn inspect_with(
             configuration: &json!({
                 "start_message": null, "inputs": inputs, "connections": []
             }),
+            source: &json!({}),
             usage,
         })
         .await
@@ -840,3 +841,259 @@ async fn entry_approval_requires_an_enabled_decision_service() {
         assert_eq!(matches!(result, Inspection::Ready(_)), enabled);
     }
 }
+
+const SERVICE: &str = "https://mcp.example.test/mcp";
+
+fn origin() -> Value {
+    json!({ "library_id": "library-alice", "system_id": "report", "version": 1 })
+}
+
+fn declaration(connection: &str) -> McpServer {
+    use crate::connections::mcp::{Protocol, SecretDelivery};
+    McpServer {
+        connection_id: connection.into(),
+        origin: McpServer::origin_of(&origin()).unwrap(),
+        server: "orders".into(),
+        secret_name: "ORDERS_TOKEN".into(),
+        delivery: SecretDelivery::Bearer,
+        destination: SERVICE.into(),
+        protocol: Protocol::Auto,
+        read_tools: vec!["read".into(), "list".into()],
+    }
+}
+
+/// Inspect an agent that has these rules and the server `orders`.
+async fn inspect_rules(
+    servers: Vec<McpServer>,
+    reviews: bool,
+    rules: Value,
+    edit: impl FnOnce(&mut Value),
+    source: Value,
+) -> Inspection {
+    let mut project = project();
+    project["flow"].as_object_mut().unwrap().remove("input");
+    project["mcpServers"] = json!({ "orders": { "url": SERVICE } });
+    project["secrets"] = json!({ "file": "secrets.json" });
+    project["agents"]["analyst"]["mcpServers"] = json!(["orders"]);
+    project["agents"]["analyst"]["permissions"] = json!({ "preset": "read-only", "rules": rules });
+    edit(&mut project);
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("project")).unwrap();
+    fs::write(
+        root.path().join("project/secrets.json"),
+        r#"{"orders":["ORDERS_TOKEN"]}"#,
+    )
+    .unwrap();
+    let mut settings = settings();
+    settings["startMessageRequired"] = json!(false);
+    package(root.path(), &project, &settings);
+    host()
+        .with_entry_reviews(reviews)
+        .with_mcp_servers(McpCatalog::of(servers))
+        .inspect(ReceivedVersion {
+            archive: &root.path().join("archive"),
+            settings: &root.path().join("settings"),
+            configuration: &json!({ "start_message": null, "inputs": [], "connections": [
+                { "component": "mcpServers/orders", "connection_id": "connection-two" }
+            ]}),
+            source: &source,
+            usage: Usage::Personal,
+        })
+        .await
+        .unwrap()
+}
+
+fn rule(pattern: &str, effect: &str) -> Value {
+    json!([{ "action": "mcp", "match": pattern, "effect": effect }])
+}
+
+fn codes(found: Inspection) -> Vec<&'static str> {
+    match found {
+        Inspection::Blocked(blockers) => blockers.iter().map(|blocker| blocker.code).collect(),
+        Inspection::Ready(needs) => panic!("{needs:?}"),
+    }
+}
+
+#[tokio::test]
+async fn only_named_tools_that_the_owner_declared_are_qualified() {
+    let one = || vec![declaration("connection-one")];
+    let found = inspect_rules(one(), false, rule("orders/read", "allow"), |_| {}, origin()).await;
+    let Inspection::Ready(needs) = found else {
+        panic!("{found:?}");
+    };
+    assert_eq!(
+        json!(needs.connections),
+        json!([{ "component": "mcpServers/orders", "connection_id": "connection-one",
+                 "destination": SERVICE, "secret_names": ["ORDERS_TOKEN"] }])
+    );
+    assert_eq!(needs.permissions.len(), 3);
+    assert_eq!(needs.permissions[2].capability, AgentCapability::RemoteMcp);
+    assert_eq!(needs.permissions[2].destination.as_deref(), Some(SERVICE));
+    assert_eq!(needs.mcp[0].tools, BTreeSet::from(["read".to_owned()]));
+
+    // The choice of the user decides between two accounts.
+    let two = || vec![declaration("connection-one"), declaration("connection-two")];
+    let found = inspect_rules(two(), false, rule("orders/read", "allow"), |_| {}, origin()).await;
+    assert!(matches!(found, Inspection::Ready(needs)
+        if needs.connections[0].connection_id == "connection-two"));
+    let other = || vec![declaration("connection-one"), declaration("connection-six")];
+    let found = inspect_rules(
+        other(),
+        false,
+        rule("orders/read", "allow"),
+        |_| {},
+        origin(),
+    )
+    .await;
+    assert_eq!(codes(found), ["connection_ambiguous"]);
+
+    // Asking needs a host that can present the request to a person.
+    let ask = || rule("orders/read", "ask");
+    let found = inspect_rules(one(), false, ask(), |_| {}, origin()).await;
+    assert_eq!(codes(found), ["capability_unavailable"]);
+    let person = |project: &mut Value| {
+        project["agents"]["analyst"]["permissions"]["reviewer"] = json!("person");
+    };
+    let found = inspect_rules(one(), true, ask(), person, origin()).await;
+    assert!(matches!(found, Inspection::Ready(_)), "{found:?}");
+    let model = |project: &mut Value| {
+        project["agents"]["analyst"]["permissions"]["reviewer"] = json!("model");
+    };
+    let found = inspect_rules(one(), true, ask(), model, origin()).await;
+    assert_eq!(codes(found), ["capability_unavailable"]);
+}
+
+/// Preset that writes, denies the shell and the delegation, and has these rules.
+fn writer(more: Value) -> Value {
+    let mut rules = vec![
+        json!({ "action": "shell", "effect": "deny" }),
+        json!({ "action": "delegate", "effect": "deny" }),
+    ];
+    rules.extend(more.as_array().unwrap().clone());
+    json!({ "preset": "workspace", "rules": rules })
+}
+
+#[tokio::test]
+async fn one_agent_may_read_a_named_tool_and_write_its_results() {
+    let inspect = |rules: Value, other: Option<Value>| async move {
+        let edit = |project: &mut Value| {
+            let agents = &mut project["agents"];
+            agents["analyst"]["permissions"] = writer(rules);
+            if let Some(rules) = other {
+                agents["reader"] = agents["analyst"].clone();
+                agents["reader"]["permissions"] = json!({ "preset": "read-only", "rules": rules });
+                let steps = &mut project["flow"]["steps"];
+                steps["summarize"]["next"] = json!("again");
+                steps["again"] = json!({ "type": "agent", "agent": "reader", "prompt": "Read." });
+            }
+        };
+        let servers = vec![declaration("connection-one")];
+        inspect_rules(servers, true, json!([]), edit, origin()).await
+    };
+    let allow = |tool: &str| rule(&format!("orders/{tool}"), "allow");
+    for other in [None, Some(allow("read"))] {
+        let Inspection::Ready(needs) = inspect(allow("read"), other).await else {
+            panic!("the agent is refused");
+        };
+        let shown = needs.permissions.iter();
+        let shown: Vec<_> = shown
+            .filter(|it| it.component == "agents/analyst")
+            .map(|it| (it.capability, it.access))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (AgentCapability::Models, "call"),
+                (AgentCapability::PrivateFiles, "read"),
+                (AgentCapability::PrivateFiles, "write"),
+                (AgentCapability::RemoteMcp, "call"),
+            ]
+        );
+        assert_eq!(needs.mcp[0].tools, BTreeSet::from(["read".to_owned()]));
+    }
+    // Its preset would also give it the tool that only the other agent names.
+    let found = inspect(allow("read"), Some(allow("list"))).await;
+    assert_eq!(codes(found), ["capability_unavailable"]);
+    // A tool that is not declared, a pattern, a whole server, or no tool at all.
+    for rules in [
+        allow("cancel"),
+        allow("*"),
+        rule("orders", "allow"),
+        json!([]),
+    ] {
+        assert!(!codes(inspect(rules, None).await).is_empty());
+    }
+    // In Argentic, a whole denial also covers the tool allowed beside it.
+    let mut denied = allow("read");
+    let whole = json!({ "action": "mcp", "effect": "deny" });
+    denied.as_array_mut().unwrap().push(whole);
+    assert_eq!(
+        codes(inspect(denied, None).await),
+        ["capability_unavailable"]
+    );
+}
+
+#[tokio::test]
+async fn a_tool_that_could_write_is_never_qualified() {
+    let one = || vec![declaration("connection-one")];
+    for effect in ["allow", "ask"] {
+        for (pattern, code) in [
+            ("orders/cancel", "capability_forbidden"),
+            ("orders/*", "capability_unavailable"),
+            ("orders/rea*", "capability_unavailable"),
+            ("orders", "capability_unavailable"),
+            ("*/read", "capability_unavailable"),
+            ("other/read", "capability_unavailable"),
+        ] {
+            let found = inspect_rules(one(), true, rule(pattern, effect), |_| {}, origin()).await;
+            assert!(codes(found).contains(&code), "{pattern} {effect}");
+        }
+    }
+    for rules in [
+        json!([]),
+        json!([{ "action": "mcp", "effect": "allow" }]),
+        rule("orders/read", "deny"),
+        json!([{ "action": "mcp", "match": "orders/read", "effect": "allow" },
+               { "action": "write", "effect": "allow" }]),
+    ] {
+        let found = inspect_rules(one(), true, rules, |_| {}, origin()).await;
+        assert!(codes(found).contains(&"capability_unavailable"));
+    }
+}
+
+#[tokio::test]
+async fn a_declaration_only_serves_its_origin_address_and_protocol() {
+    let allow = || rule("orders/read", "allow");
+    let mut other = origin();
+    other["library_id"] = json!("library-bob");
+    let one = vec![declaration("connection-one")];
+    let found = inspect_rules(one.clone(), true, allow(), |_| {}, other).await;
+    assert_eq!(codes(found), ["connection_missing"]);
+    let moved = |project: &mut Value| {
+        project["mcpServers"]["orders"]["url"] = json!("https://mcp.example.test/other");
+    };
+    let found = inspect_rules(one, true, allow(), moved, origin()).await;
+    assert_eq!(codes(found), ["connection_missing"]);
+    let found = inspect_rules(Vec::new(), true, allow(), |_| {}, origin()).await;
+    assert_eq!(codes(found), ["connection_missing"]);
+    // Argentic opens its sessions with `initialize`.
+    let modern = McpServer {
+        protocol: crate::connections::mcp::Protocol::Modern,
+        ..declaration("connection-one")
+    };
+    let found = inspect_rules(vec![modern], true, allow(), |_| {}, origin()).await;
+    assert_eq!(codes(found), ["capability_unavailable"]);
+    // A direct call stays refused, even for a declared tool.
+    let call = |project: &mut Value| {
+        project["flow"]["steps"]["fetch"] = json!({
+            "type": "call", "mcp": { "server": "orders", "tool": "read" }, "next": "summarize"
+        });
+        project["flow"]["entry"] = json!("fetch");
+    };
+    let one = vec![declaration("connection-one")];
+    let found = inspect_rules(one, true, allow(), call, origin()).await;
+    assert_eq!(codes(found), ["capability_unavailable"]);
+}
+
+mod perimeter;
+mod private_files;

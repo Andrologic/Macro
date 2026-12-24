@@ -89,33 +89,44 @@ pub fn closed_policy(id: &str, reason: &str) -> String {
     )
 }
 
-/// Compile `support/owners.c` once per test process.
-fn owners_library() -> &'static Path {
-    static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
-    LIBRARY.get_or_init(|| {
-        let library = Path::new(env!("CARGO_TARGET_TMPDIR")).join("macro-server-owners.so");
-        // Another test process may be loading the previous one.
-        let new = library.with_extension(std::process::id().to_string());
-        let status = Command::new("cc")
-            .args(["-shared", "-fPIC", "-Wall", "-Werror", "-o"])
-            .arg(&new)
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/support/owners.c"
-            ))
-            .status()
-            .unwrap();
-        assert!(status.success());
-        fs::rename(&new, &library).unwrap();
-        library
+/// Libraries of `support`, compiled once per test process, for `LD_PRELOAD`.
+fn libraries() -> &'static str {
+    static LIBRARIES: OnceLock<String> = OnceLock::new();
+    LIBRARIES.get_or_init(|| {
+        let [owners, network] = [
+            compile(
+                "owners",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/owners.c"),
+            ),
+            compile(
+                "network",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/network.c"),
+            ),
+        ];
+        format!("{}:{}", owners.display(), network.display())
     })
+}
+
+fn compile(name: &str, source: &str) -> PathBuf {
+    let library = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("macro-server-{name}.so"));
+    // Another test process may be loading the previous one.
+    let new = library.with_extension(std::process::id().to_string());
+    let status = Command::new("cc")
+        .args(["-shared", "-fPIC", "-Wall", "-Werror", "-o"])
+        .arg(&new)
+        .arg(source)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    fs::rename(&new, &library).unwrap();
+    library
 }
 
 /// Report the owners recorded in the installation that contains `root`.
 pub fn with_owners(mut command: Command, root: &Path) -> Command {
     let owners = root.ancestors().nth(2).unwrap().join("owners");
     command
-        .env("LD_PRELOAD", owners_library())
+        .env("LD_PRELOAD", libraries())
         .env("MACRO_SERVER_TEST_OWNERS", owners);
     command
 }

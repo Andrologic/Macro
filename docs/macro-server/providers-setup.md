@@ -15,9 +15,9 @@ La lecture de l’état ne permet pas de la récupérer.
 
 Un fournisseur peut aussi être une [adresse du réseau local](../../contracts/macro-pilot/v2/macro-server/contract.md#fournisseur-du-réseau-local).
 Le serveur la classe lui-même. La déclarer n’autorise aucun appel : tant qu’aucun
-plan ne porte l’accord pour cette adresse, ses modèles restent bloqués. De plus,
-l’unité systemd de chaque espace refuse la boucle locale et les réseaux privés : le
-service installé ne peut donc encore joindre aucune de ces adresses.
+plan ne porte l’accord pour cette adresse, ses modèles restent bloqués.
+Le filtre systemd qui interdit les réseaux privés et la boucle locale
+s’applique aux espaces invités. Il reste inchangé.
 
 Après configuration, la publication suivante utilise le catalogue à jour.
 La commande d’installation ne coupe aucun travail pour changer de modèle.

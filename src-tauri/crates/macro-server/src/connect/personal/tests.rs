@@ -13,6 +13,7 @@ use crate::{
         message::Message,
         rights::Device,
         sealed::{check_envelope, check_opened, Peers, SUITE},
+        service::QUALIFIED,
         session::{Challenge, RelayOrigin, SessionSubject},
         transport::{RelayReply, RelayRequest, Route, TransportError},
         CONTRACT,
@@ -22,7 +23,6 @@ use crate::{
         providers::{ModelDeclaration, ProviderDeclaration},
         Operation, WriteReason,
     },
-    deployment::AgentCapability,
     support::Spaces,
 };
 use serde_json::{json, Value};
@@ -284,40 +284,50 @@ impl Desktop {
         }
     }
 
-    /// Send a version that names no model, then ask for its plan.
-    async fn prepare(&mut self) -> Value {
+    /// Publish a version that names no model, then activate it.
+    async fn publish(&mut self) -> Value {
+        let configuration = json!({ "start_message": null, "connections": [],
+            "inputs": [{ "key": "orders", "type": "number", "value": "3" }] });
         let archive = report::archive_for(json!({}));
+        let prepared = self.prepare("operation-begin", archive, SETTINGS, configuration);
+        let prepared = prepared.await;
+        self.confirm(&prepared).await
+    }
+
+    /// Send a version and ask for its plan.
+    async fn prepare(
+        &mut self,
+        operation: &str,
+        archive: Vec<u8>,
+        settings: &[u8],
+        configuration: Value,
+    ) -> Value {
         let part = |bytes: &[u8]| json!({ "bytes": bytes.len(), "sha256": sha256_hex(bytes) });
         let begin = json!({
-            "operation_id": "operation-begin", "target": { "kind": "new" },
+            "operation_id": operation, "target": { "kind": "new" },
             "source": { "library_id": "library-demo", "system_id": "report", "version": 3 },
-            "archive": part(&archive), "settings": part(SETTINGS),
+            "archive": part(&archive), "settings": part(settings),
         });
         let begun = self.call("publication.begin", begin).await.unwrap();
         let id = begun["receipt"]["result"]["publication_id"].clone();
-        for (part, bytes) in [("archive", &archive[..]), ("settings", SETTINGS)] {
+        for (part, bytes) in [("archive", &archive[..]), ("settings", settings)] {
             let chunk = json!({
                 "publication_id": id, "part": part, "offset": 0, "bytes": bytes.len(),
                 "sha256": sha256_hex(bytes), "data": encode_base64(bytes),
             });
             self.call("publication.chunk", chunk).await.unwrap();
         }
-        let configuration = json!({ "start_message": null, "connections": [],
-            "inputs": [{ "key": "orders", "type": "number", "value": "3" }] });
         let prepare = json!({ "publication_id": id, "configuration": configuration });
         self.call("publication.prepare", prepare).await.unwrap()
     }
 
-    /// Publish a version that names no model, then activate it.
-    async fn publish(&mut self) -> Value {
-        let prepared = self.prepare().await;
+    async fn confirm(&mut self, prepared: &Value) -> Value {
         assert_eq!(prepared["outcome"], "ready", "{prepared}");
-        let id = &prepared["plan"]["publication_id"];
         let plan = &prepared["plan"];
         assert_eq!(plan["models"][0]["provider_id"], "provider-demo");
         assert_eq!(plan["models"][0]["model_id"], "model");
         let confirm = json!({
-            "operation_id": "operation-confirm", "publication_id": id,
+            "operation_id": "operation-confirm", "publication_id": plan["publication_id"],
             "plan_id": plan["plan_id"], "plan_sha256": prepared["plan_sha256"],
             "deployment_id": plan["deployment"]["deployment_id"],
             "expected_revision": null, "approvals": [], "confirmation": "activate_deployment",
@@ -347,7 +357,8 @@ pub(in crate::connect) fn settings(owner: ActiveOwner) -> HostSettings {
             Capability::Providers,
         ]
         .into(),
-        qualified: [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
+        // The same as an installed space.
+        qualified: QUALIFIED.into(),
     }
 }
 
@@ -558,15 +569,34 @@ async fn a_local_provider_is_declared_but_no_publication_uses_it_without_an_appr
         assert_eq!(state["providers"][0]["destination"], *local);
         assert_eq!(state["connections"][0]["state"], "active");
 
-        let prepared = desktop.prepare().await;
-        assert_eq!(prepared["outcome"], "blocked", "{prepared}");
-        let blockers = prepared["blockers"].as_array().unwrap();
-        assert!(
-            blockers
-                .iter()
-                .any(|found| found["capability"] == "local_network"),
-            "{prepared}"
-        );
+        let configuration = json!({ "start_message": null, "connections": [],
+            "inputs": [{ "key": "orders", "type": "number", "value": "3" }] });
+        let prepared = desktop
+            .prepare(
+                "operation-begin",
+                report::archive_for(json!({})),
+                SETTINGS,
+                configuration,
+            )
+            .await;
+        assert_eq!(prepared["outcome"], "ready", "{prepared}");
+        let plan = &prepared["plan"];
+        assert!(plan["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|grant| grant["capability"] == "local_network"
+                && grant["destination"] == *local
+                && grant["approval_id"].is_string()));
+        let confirm = json!({
+            "operation_id": "operation-no-consent", "publication_id": plan["publication_id"],
+            "plan_id": plan["plan_id"], "plan_sha256": prepared["plan_sha256"],
+            "deployment_id": plan["deployment"]["deployment_id"],
+            "expected_revision": null, "approvals": [], "confirmation": "activate_deployment",
+        });
+        let refusal = desktop.call("publication.confirm", confirm).await.unwrap();
+        assert_eq!(refusal["receipt"]["state"], "rejected");
+        assert_eq!(refusal["receipt"]["failure"], "forbidden");
         stop.send(true).unwrap();
     };
     let (stopped, ()) = tokio::time::timeout(Duration::from_secs(60), async {
@@ -1023,4 +1053,110 @@ async fn the_owner_manages_an_mcp_connection_with_sealed_requests() {
         done.unwrap();
         site = site.restart().await;
     }
+}
+
+/// From the connection made on a device to the plan of a version that uses it, with
+/// the capabilities of an installed space and without restarting it.
+#[tokio::test]
+async fn a_connected_service_is_ready_for_a_version_that_reads_and_writes() {
+    const SERVICE: &str = "https://mcp.example.test/mcp";
+    let site_settings =
+        br#"{"schemaVersion":1,"startMessageRequired":false,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}"#;
+    let mut site = Site::new().await;
+    let space = site.started().await;
+    let (stop, stopped) = watch::channel(false);
+    let running = space.run(stopped, |_| {}, |_| {});
+    let desktop = &mut site.desktop;
+    let calls = async {
+        let announced = desktop.call("capabilities.read", json!({})).await.unwrap();
+        let states: Vec<_> = announced["agent_capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|it| {
+                (
+                    it["capability"].as_str().unwrap(),
+                    it["state"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            states,
+            [
+                ("models", "available"),
+                ("remote_mcp", "available"),
+                ("private_files", "available"),
+                ("custom_scripts", "approval_required"),
+                ("local_network", "approval_required"),
+                ("browser_automation", "unavailable"),
+            ]
+        );
+        let configuration = json!({ "start_message": null, "inputs": [], "connections": [
+            { "component": "mcpServers/orders", "connection_id": "conn_orders" }] });
+        let archive = || report::recorded(json!({}), SERVICE);
+        let unknown = json!({ "start_message": null, "inputs": [], "connections": [] });
+        let prepared = desktop.prepare("operation-early", archive(), site_settings, unknown);
+        let prepared = prepared.await;
+        assert_eq!(
+            prepared["blockers"][0]["code"], "connection_missing",
+            "{prepared}"
+        );
+
+        let add = json!({
+            "operation_id": "operation-add", "connection_id": "conn_orders",
+            "expected_generation": 0, "secret": "synthetic-secret",
+            "declaration": {
+                "origin": "library-demo/report", "server": "orders",
+                "secret_name": "ORDERS_TOKEN", "delivery": { "kind": "bearer" },
+                "destination": SERVICE, "protocol": "auto", "read_tools": ["read-orders"],
+            },
+        });
+        desktop.call("connections.add", add).await.unwrap();
+        let prepared = desktop.prepare("operation-begin", archive(), site_settings, configuration);
+        let prepared = prepared.await;
+        assert_eq!(prepared["outcome"], "ready", "{prepared}");
+        let shown: Vec<_> = prepared["plan"]["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|it| {
+                (
+                    it["capability"].as_str().unwrap(),
+                    it["access"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("models", "call"),
+                ("private_files", "read"),
+                ("private_files", "write"),
+                ("remote_mcp", "call"),
+            ]
+        );
+        let ready = prepared;
+
+        // Desktop must see which exact command needs approval.
+        let archive = report::archive_with(json!({}), |project| {
+            project["flow"].as_object_mut().unwrap().remove("input");
+            project["agents"]["analyst"]["permissions"] = json!({ "preset": "read-only",
+                "rules": [{ "action": "shell", "match": "true", "effect": "allow" }] });
+        });
+        let none = json!({ "start_message": null, "inputs": [], "connections": [] });
+        let prepared = desktop.prepare("operation-script", archive, site_settings, none);
+        let prepared = prepared.await;
+        assert_eq!(prepared["outcome"], "ready", "{prepared}");
+        assert!(prepared["plan"]["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|grant| grant["capability"] == "custom_scripts"
+                && grant["subject_sha256"] == sha256_hex(b"true")
+                && grant["approval_id"].is_string()));
+        desktop.confirm(&ready).await;
+        stop.send(true).unwrap();
+    };
+    let (done, ()) = tokio::join!(running, calls);
+    done.unwrap();
 }

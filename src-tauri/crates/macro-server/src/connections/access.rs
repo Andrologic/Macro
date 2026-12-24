@@ -238,6 +238,7 @@ fn provider_of<'a>(
     let planned = PlannedModel {
         name: &approved.name,
         effort: approved.effort.as_deref(),
+        local_network: approved.local_network,
         approved: &approved.approved,
     };
     providers

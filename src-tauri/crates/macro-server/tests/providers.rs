@@ -61,6 +61,7 @@ fn approved(provider: &PersonalProvider) -> ApprovedModel {
         name: declaration.models[0].name.clone(),
         effort: Some("low".into()),
         host_default: false,
+        local_network: false,
         approved: ModelUse {
             component: "agents/main".into(),
             provider: Provider::OwnerProvider,
