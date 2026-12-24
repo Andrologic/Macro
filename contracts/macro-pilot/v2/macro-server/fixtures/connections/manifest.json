@@ -1,0 +1,57 @@
+{
+  "exchanges": [
+    [
+      "request-connections-read-empty",
+      "response-connections-read-empty"
+    ],
+    [
+      "request-connections-add",
+      "response-connections-add"
+    ],
+    [
+      "request-connections-add-header",
+      "response-connections-add-header"
+    ],
+    [
+      "request-connections-renew",
+      "response-connections-renew"
+    ],
+    [
+      "request-connections-revoke",
+      "response-connections-revoke"
+    ],
+    [
+      "request-connections-read",
+      "response-connections-read"
+    ],
+    [
+      "request-connections-revoke-stale",
+      "error-connections-revoke-stale"
+    ],
+    [
+      "request-connections-without-capability",
+      "error-connections-without-capability"
+    ],
+    [
+      "request-capabilities-connections",
+      "response-capabilities-connections"
+    ]
+  ],
+  "invalid": {
+    "connections-read-exposes-secret": "invalid_shape",
+    "connections-add-response-exposes-secret": "invalid_shape",
+    "connections-actor-self-declared": "invalid_shape",
+    "connections-local-network-self-declared": "invalid_shape",
+    "connections-secret-with-newline": "invalid_shape",
+    "connections-tool-pattern": "invalid_shape",
+    "connections-tool-repeated": "invalid_shape",
+    "connections-origin-without-library": "invalid_shape",
+    "connections-add-without-generation": "invalid_shape",
+    "connections-renew-without-secret": "invalid_shape",
+    "connections-revoke-without-generation": "invalid_shape",
+    "connections-receipt-read": "invalid_shape",
+    "connections-clear-destination": "insecure_destination",
+    "connections-read-duplicate": "duplicate_connection",
+    "capability-invited-connections": "capability_forbidden"
+  }
+}

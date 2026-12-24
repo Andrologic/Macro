@@ -1,0 +1,13 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-connections-03",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "connections.add",
+  "result": {
+    "operation_id": "operation-connections-02",
+    "connection_id": "conn_stock",
+    "generation": 3
+  }
+}

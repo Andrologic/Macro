@@ -7,8 +7,8 @@ import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
-// Horaires, lancements, inventaire, pilotage, droits de l'espace et fournisseurs ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
-const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/', 'fixtures/space-rights/', 'fixtures/providers/'];
+// Horaires, lancements, connexions MCP, inventaire, pilotage, droits de l'espace et fournisseurs ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
+const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/', 'fixtures/space-rights/', 'fixtures/providers/', 'fixtures/connections/'];
 const manifests = roots.map(root => read(`${root}manifest.json`));
 const manifest = { ...manifests[0], exchanges: manifests.flatMap(item => item.exchanges), invalid: Object.assign({}, ...manifests.map(item => item.invalid)) };
 const examples = kind => {
@@ -158,6 +158,16 @@ for (const message of Object.values(valid)) {
     assert.equal(shape({ ...message, result: { ...message.result, receipt: { ...receipt, ...leak } } }), false);
     if (receipt.result) assert.equal(shape({ ...message, result: { ...message.result, receipt: { ...receipt, result: { ...receipt.result, ...leak } } } }), false);
   }
+}
+
+// Connexions MCP : elles voyagent scellées, et le secret garde des bornes qu'un en-tête peut porter.
+const added = valid['request-connections-add'];
+const secret = value => contract.validateMessage(altered(added, { secret: value })).valid;
+for (const value of ['a', 'Basic abc', 'a'.repeat(8192)]) assert.equal(secret(value), true);
+for (const value of ['', ' a', 'a ', 'a\nb', 'clé', 'a'.repeat(8193)]) assert.equal(secret(value), false);
+for (const operation of Object.keys(OPERATIONS).filter(name => name.startsWith('connections.'))) {
+  assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation }).valid, true);
+  assert.equal(OPERATIONS[operation].plane, 'instance');
 }
 
 // Bornes et domaine canonique.

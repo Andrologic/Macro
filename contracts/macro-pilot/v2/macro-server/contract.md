@@ -19,6 +19,7 @@ Le comportement attendu vient du [cahier des charges](../../../../docs/macro-ser
 | `fixtures/scenarios.json` | Décisions qui dépendent d’un état. `check` nomme la fonction, `args` ses arguments et `expected` son résultat. |
 | `fixtures/schedule` | Même organisation, pour les [horaires](#horaires). Un hôte rejoue ce lot quand il intègre `schedule.create`. |
 | `fixtures/launch` | Même organisation, pour le [lancement manuel](#lancement-manuel) et `run.launch`. |
+| `fixtures/connections` | Même organisation, pour les [connexions MCP](#connexions-mcp) et `connections.*`. |
 | `fixtures/inventory` | Même organisation, pour l’[inventaire](#inventaire) et `inventory.read`. |
 | `fixtures/control` | Même organisation, pour l’[arrêt et les réponses](#arrêt-et-réponses). |
 | `fixtures/providers` | Même organisation, pour les [fournisseurs personnels](#fournisseurs-personnels). |
@@ -60,7 +61,7 @@ Elle vient de sa configuration, pas d’un message.
 | Niveau | Opérations |
 | --- | --- |
 | Connect, lisible par le relais | `association.*`, `rights.publish`, `mandate.revoke`, `mandate.sync`, `mandate.validate` et lecture du reçu de `mandate.revoke` |
-| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `run.stop`, `question.answer`, `approval.resolve`, `inventory.read`, `providers.*`, `mandate.read` et lecture des autres reçus |
+| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `run.stop`, `question.answer`, `approval.resolve`, `inventory.read`, `providers.*`, `connections.*`, `mandate.read` et lecture des autres reçus |
 
 Les messages du premier niveau ne contiennent que des identifiants, des clés
 publiques, des empreintes, des dates et le nom de la machine. Les autres
@@ -109,6 +110,7 @@ Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque ef
 | `publication.confirm` | `deployments.activate` |
 | `mandate.read` | `deployments.read` |
 | `mandate.revoke` | `mandates.revoke` |
+| `connections.read`, `add`, `renew`, `revoke` | `connections.manage` |
 | `schedule.create` | `schedules.manage` |
 | `run.launch` | `runs.launch` |
 | `run.stop` | `runs.stop` |
@@ -129,8 +131,8 @@ pour les contrôles faits par le relais. Connect refuse toute génération
 antérieure à celle qu’il connaît. Une référence d’un autre compte donne
 `not_found`, sans confirmer son existence.
 
-Les droits `connections.manage` et `invitations.manage` sont nommés pour séparer
-les pouvoirs dès l’association. Leurs opérations restent à définir.
+Le droit `invitations.manage` est nommé pour séparer
+les pouvoirs dès l’association. Ses opérations restent à définir.
 
 ## Publication
 
@@ -155,6 +157,67 @@ Une mise à jour garde l’identité, l’horaire et la suspension. Dans un espa
 invité, le plan utilise uniquement Macro AI et refuse les scripts et le réseau
 local. La cible doit classer elle-même les destinations. Une adresse HTTPS du
 réseau local exige aussi une permission `local_network`.
+
+## Connexions MCP
+
+Ces opérations gèrent les services MCP HTTPS d’un espace personnel. Elles exigent
+`connections.manage` et la capacité `macro-server-connections-1`. Les règles des
+[horaires](#horaires) sur les espaces invités et les clients antérieurs
+s’appliquent. Aucune n’appelle le service ni ne vérifie que le secret est accepté.
+
+| Opération | `body` | Résultat |
+| --- | --- | --- |
+| `connections.read` | vide | `connections`, chacune avec `connection_id`, `generation`, `state` et `declaration` |
+| `connections.add` | `operation_id`, `connection_id`, `expected_generation`, `declaration`, `secret` | `operation_id`, `connection_id`, `generation` |
+| `connections.renew` | `operation_id`, `connection_id`, `expected_generation`, `secret` | Comme `add` |
+| `connections.revoke` | `operation_id`, `connection_id`, `expected_generation` | Comme `add` |
+
+`operation_id` contient au plus 120 caractères. `state` vaut `active`,
+`reauth_required` ou `revoked`. `declaration` est `null` si un ajout s’est
+interrompu après l’enregistrement du secret.
+
+| Champ de `declaration` | Règle |
+| --- | --- |
+| `origin` | `<library_id>/<system_id>` de la publication qui utilise le service. |
+| `server`, `secret_name` | Noms du service et de son seul secret dans la version. |
+| `delivery` | `{kind: "bearer"}` ou `{kind: "header", name}`. Les en-têtes du transport et du protocole sont refusés. |
+| `destination` | Adresse HTTPS avec un nom public. Un appareil ne peut pas déclarer un réseau local. |
+| `protocol` | `auto`, `legacy` ou `modern`. |
+| `read_tools` | Noms exacts des outils que le propriétaire déclare en lecture. Une liste vide n’en autorise aucun. |
+
+### Génération attendue
+
+`expected_generation` est la génération que l’utilisateur a sous les yeux, zéro
+pour une nouvelle connexion. Une autre génération donne `stale_revision` sans
+effet. Un ancien ordre de révocation n’annule donc pas un renouvellement plus
+récent. `add` et `renew` rendent la génération suivante. `revoke` rend une
+génération supérieure, avec un écart de deux si une écriture était restée en suspens.
+
+- `add` sert aussi à reconnecter un service révoqué ou à changer `protocol` et
+  `read_tools`. Le secret est alors à saisir de nouveau.
+- Changer l’origine, le service, le nom du secret, l’adresse ou l’en-tête exige
+  un autre `connection_id`, sinon `validation_failed`.
+- `renew` exige une connexion active et déclarée.
+- `revoke` rend le secret inutilisable et conserve la déclaration. Elle reste
+  possible si l’espace est suspendu ou si ses droits ont plus de 24 heures.
+- Un espace garde au plus 128 connexions, révoquées comprises, et 128 Kio de
+  déclarations. Au-delà, `add` répond `resource_limit`.
+
+### Reçu et réponse perdue
+
+Le reçu est enregistré dans la même transaction que l’effet. Renvoyer le même
+`body` rend le premier résultat, même après d’autres changements. Le même
+`operation_id` avec d’autres paramètres donne `operation_conflict`. Le secret
+n’entre dans aucune empreinte : une répétition avec un autre secret rend aussi le
+premier reçu, sans l’enregistrer. `operation.read` ne couvre pas ces opérations.
+
+`unavailable` laisse le résultat incertain. Répéter la demande, puis relire
+l’état. Si le coffre a refusé l’écriture, l’opération reste en échec sous cet
+identifiant. Il en faut alors un nouveau.
+
+Desktop garde le secret en mémoire seulement, jusqu’à la réponse. Il ne figure
+dans aucune réponse, erreur ou journal. Le relais voit le nom de l’opération et
+la taille du message.
 
 ## Horaires
 

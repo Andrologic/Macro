@@ -290,6 +290,15 @@ impl Message {
             Operation::InventoryRead => {
                 result["rights"]["generation"] == self.value["rights_generation"]
             }
+            Operation::ConnectionsAdd | Operation::ConnectionsRenew => {
+                same(result, body, &["operation_id", "connection_id"])
+                    && integer(&result["generation"])? == integer(&body["expected_generation"])? + 1
+            }
+            // A write that was interrupted may use one more generation.
+            Operation::ConnectionsRevoke => {
+                same(result, body, &["operation_id", "connection_id"])
+                    && integer(&result["generation"])? > integer(&body["expected_generation"])?
+            }
             Operation::MandateRead => result["mandate"]["deployment_id"] == body["deployment_id"],
             Operation::MandateSync => result["after_sequence"] == body["after_sequence"],
             Operation::MandateValidate => {
@@ -447,6 +456,10 @@ fn check_request(operation: Operation, message: &Value) -> Check {
             check_providers(body)
         }
         Operation::PublicationPrepare => check_configuration(&body["configuration"]),
+        Operation::ConnectionsAdd => ensure(
+            text(&body["declaration"]["destination"]).starts_with("https://"),
+            "insecure_destination",
+        ),
         Operation::QuestionAnswer => ensure(
             body["answer"]["kind"] != "text" || filled(text(&body["answer"]["text"]), 16_384),
             "invalid_input",
@@ -540,6 +553,13 @@ fn check_response(operation: Operation, message: &Value) -> Check {
     }
     match operation {
         Operation::AssociationRead => check_offer(&result["offer"], &result["offer_sha256"]),
+        Operation::ConnectionsRead => {
+            let connections = items(&result["connections"]).iter();
+            ensure(
+                distinct(connections.map(|item| text(&item["connection_id"]))),
+                "duplicate_connection",
+            )
+        }
         Operation::CapabilitiesRead => {
             ensure(
                 result["instance_id"] == message["instance_id"],

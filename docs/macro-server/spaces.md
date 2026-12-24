@@ -654,6 +654,12 @@ vérifie que la connexion est active et correspond toujours à la déclaration.
 Une clé renouvelée reste utilisable. Une révocation bloque la lecture avant
 tout échange réseau.
 
+Un appareil associé gère ces connexions avec les opérations scellées
+[`connections.*`](../../contracts/macro-pilot/v2/macro-server/contract.md#connexions-mcp).
+Le secret est écrit d’abord. La déclaration et le reçu le sont ensuite dans une
+même transaction, qui relit la politique, l’association et le droit
+`connections.manage`. Le producteur n’annonce cette fonction que si l’hôte l’active.
+
 La restauration ne lance aucun appel. L’hôte doit encore vérifier les permissions
 et le plan avant de demander le catalogue avec `list_tools`. L’essai HTTPS local
 couvre la lecture paginée après réouverture du stockage. Il ne valide ni le

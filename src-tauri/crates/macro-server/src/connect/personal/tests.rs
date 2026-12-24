@@ -334,6 +334,7 @@ pub(in crate::connect) fn settings(owner: ActiveOwner) -> HostSettings {
             Capability::Receipts,
             Capability::Schedules,
             Capability::Launch,
+            Capability::Connections,
             Capability::Inventory,
             Capability::Stop,
             Capability::Decisions,
@@ -888,4 +889,71 @@ async fn suspension_keeps_controls_open_but_a_different_account_ends_the_session
     .unwrap();
     assert_eq!(result, Err(Code("forbidden")));
     assert_eq!(site.count("SELECT count(*) FROM server_runs").await, 0);
+}
+
+#[tokio::test]
+async fn the_owner_manages_an_mcp_connection_with_sealed_requests() {
+    const SECRETS: [&str; 2] = ["synthetic-secret-first", "synthetic-secret-renewed"];
+    let mut site = Site::new().await;
+    let declaration = json!({
+        "origin": "library-demo/report", "server": "orders", "secret_name": "ORDERS_TOKEN",
+        "delivery": { "kind": "header", "name": "X-Api-Key" },
+        "destination": "https://mcp.example.test/mcp", "protocol": "auto",
+        "read_tools": ["read-orders"],
+    });
+    let change = |id: &str, generation: i64, other: Value| {
+        let mut body = json!({
+            "operation_id": id, "connection_id": "conn_orders",
+            "expected_generation": generation,
+        });
+        let fields = other.as_object().unwrap().clone();
+        body.as_object_mut().unwrap().extend(fields);
+        body
+    };
+    let add = change(
+        "operation-add",
+        0,
+        json!({ "declaration": declaration, "secret": SECRETS[0] }),
+    );
+    let renew = change("operation-renew", 1, json!({ "secret": SECRETS[1] }));
+    let late = change("operation-late", 1, json!({}));
+    let revoke = change("operation-revoke", 2, json!({}));
+
+    for restarted in [false, true] {
+        let space = site.started().await;
+        assert!(space.capabilities().contains(&Capability::Connections));
+        let (stop, stopped) = watch::channel(false);
+        let running = space.run(stopped, |_| {}, |_| {});
+        let desktop = &mut site.desktop;
+        let calls = async {
+            // After the restart, each repetition gives its first receipt.
+            let added = desktop.call("connections.add", add.clone()).await.unwrap();
+            assert_eq!(added["generation"], 1);
+            let renewed = desktop.call("connections.renew", renew.clone()).await;
+            assert_eq!(renewed.unwrap()["generation"], 2);
+            let refused = desktop.call("connections.revoke", late.clone()).await;
+            assert_eq!(refused.unwrap_err(), "stale_revision");
+            let revoked = desktop.call("connections.revoke", revoke.clone()).await;
+            assert_eq!(revoked.unwrap()["generation"], 3);
+            let state = desktop.call("connections.read", json!({})).await.unwrap();
+            let expected = json!({ "connections": [{
+            "connection_id": "conn_orders", "generation": 3, "state": "revoked",
+            "declaration": declaration,
+        }] });
+            assert_eq!(state, expected, "restarted: {restarted}");
+            let moved = json!({
+                "declaration": { "origin": "library-demo/report", "server": "orders",
+                    "secret_name": "ORDERS_TOKEN", "delivery": { "kind": "bearer" },
+                    "destination": "https://other.example.test/mcp", "protocol": "auto",
+                    "read_tools": [] },
+                "secret": SECRETS[0],
+            });
+            let moved = desktop.call("connections.add", change("operation-moved", 3, moved));
+            assert_eq!(moved.await.unwrap_err(), "validation_failed");
+            stop.send(true).unwrap();
+        };
+        let (done, ()) = tokio::join!(running, calls);
+        done.unwrap();
+        site = site.restart().await;
+    }
 }

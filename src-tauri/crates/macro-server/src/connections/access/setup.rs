@@ -451,6 +451,18 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         author: &Author,
         access: Access,
     ) -> Result<()> {
+        self.authorize_for(tx, author, access, Permission::ProvidersManage)
+            .await
+    }
+
+    /// [`Self::authorize`] for the connections that `permission` covers.
+    async fn authorize_for(
+        &self,
+        tx: &mut SqliteConnection,
+        author: &Author,
+        access: Access,
+        permission: Permission,
+    ) -> Result<()> {
         if author
             .before
             .is_some_and(|before| self.clock.now() >= before)
@@ -488,10 +500,7 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         let allowed = device.is_some_and(|device| {
             device.encryption_key.is_some()
                 && device.rights.state == RightsState::Granted
-                && device
-                    .rights
-                    .permissions
-                    .contains(&Permission::ProvidersManage)
+                && device.rights.permissions.contains(&permission)
         });
         if !allowed {
             return Err(refused("forbidden"));
@@ -664,6 +673,9 @@ async fn detached<T: Send + 'static>(
         .await
         .unwrap_or_else(|_| Err(refused("unavailable")))
 }
+
+mod mcp;
+pub use mcp::{AddMcp, McpSecret, McpState, RenewMcp, RevokeMcp};
 
 #[cfg(test)]
 mod tests;

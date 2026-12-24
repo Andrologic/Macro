@@ -20,6 +20,7 @@ use reqwest::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use sqlx::SqliteConnection;
 use std::{
     collections::BTreeSet,
     fmt,
@@ -132,6 +133,11 @@ pub struct McpServer {
     /// Exact HTTPS address, without credentials, query or fragment.
     pub destination: String,
     pub protocol: Protocol,
+    /// Exact names of the tools that the owner declares to only read. A version
+    /// can use no other tool. The server's own description is never trusted for
+    /// this, and an older declaration without the field allows none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_tools: Vec<String>,
 }
 
 impl McpServer {
@@ -140,6 +146,12 @@ impl McpServer {
     /// protocol does not require the user to enter the secret again.
     pub async fn save(&self, store: &SpaceStore, kind: Kind) -> Result<(), McpError> {
         self.check_saved(store, kind).await?;
+        self.store_in(&mut *store.pool().acquire().await?).await
+    }
+
+    /// Write a declaration already checked, in the transaction of the caller if it
+    /// has one.
+    pub(super) async fn store_in(&self, db: &mut SqliteConnection) -> Result<(), McpError> {
         let raw = serde_json::to_string(self).map_err(|_| McpError::InvalidDeclaration)?;
         sqlx::query(
             "INSERT INTO app_settings(key, value_json, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
@@ -147,7 +159,7 @@ impl McpServer {
         )
         .bind(Self::setting(&self.connection_id))
         .bind(raw)
-        .execute(store.pool())
+        .execute(db)
         .await?;
         Ok(())
     }
@@ -172,7 +184,7 @@ impl McpServer {
         Ok(declared)
     }
 
-    fn setting(id: &str) -> String {
+    pub(super) fn setting(id: &str) -> String {
         format!("macro-server:personal-mcp:v1:{id}")
     }
 
@@ -180,16 +192,23 @@ impl McpServer {
         if kind != Kind::Owner {
             return Err(McpError::Forbidden);
         }
-        if self.url().is_none()
-            || self.delivery.header().is_none()
-            || [&self.server, &self.origin, &self.secret_name]
-                .iter()
-                .any(|name| name.trim().is_empty())
-        {
+        if !self.is_valid() {
             return Err(McpError::InvalidDeclaration);
         }
         read_secret(store, self).await?;
         Ok(())
+    }
+
+    /// Whether the declaration itself can be used, whatever its connection is.
+    pub(super) fn is_valid(&self) -> bool {
+        let tools: BTreeSet<_> = self.read_tools.iter().collect();
+        self.url().is_some()
+            && self.delivery.header().is_some()
+            && [&self.server, &self.origin, &self.secret_name]
+                .iter()
+                .all(|name| !name.trim().is_empty())
+            && tools.len() == self.read_tools.len()
+            && tools.into_iter().all(|name| is_name(name))
     }
 
     /// Binding of the connection. Create the connection with this value: the
@@ -211,6 +230,15 @@ impl McpServer {
         sha256_hex(material.to_string().as_bytes())
     }
 
+    pub(super) fn connection(&self, generation: i64) -> ConnectionRef {
+        ConnectionRef {
+            id: self.connection_id.clone(),
+            class: ConnectionClass::Mcp,
+            binding_sha256: self.binding_sha256(),
+            generation,
+        }
+    }
+
     fn matches(&self, approved: &ConnectionUse) -> bool {
         approved.connection_id == self.connection_id
             && approved.destination == self.destination
@@ -228,6 +256,15 @@ impl McpServer {
             || url.as_str().strip_suffix('/') == Some(self.destination.as_str());
         same.then_some(url)
     }
+}
+
+/// Name that a permission can hold without becoming a pattern.
+fn is_name(name: &str) -> bool {
+    (1..=128).contains(&name.len())
+        && name.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 
 /// Tool as its server describes it. Every field is untrusted content.
@@ -366,12 +403,7 @@ async fn read_secret(store: &SpaceStore, declared: &McpServer) -> Result<SecretV
     let current = find(&mut *store.pool().acquire().await?, &declared.connection_id)
         .await?
         .ok_or(SpaceError::ReauthRequired)?;
-    let connection = ConnectionRef {
-        id: declared.connection_id.clone(),
-        class: ConnectionClass::Mcp,
-        binding_sha256: declared.binding_sha256(),
-        generation: current.generation,
-    };
+    let connection = declared.connection(current.generation);
     // Checks the state, the class, the binding and the generation.
     Ok(store.read_secret(&connection).await?)
 }
@@ -953,6 +985,7 @@ mod tests {
                 delivery: SecretDelivery::Bearer,
                 destination: format!("https://mcp.example.test:{}/mcp", self.address.port()),
                 protocol,
+                read_tools: Vec::new(),
             }
         }
 

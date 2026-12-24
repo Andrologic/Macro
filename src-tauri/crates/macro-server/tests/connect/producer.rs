@@ -19,7 +19,9 @@ use crate::{
         transport::*,
         Check, Code,
     },
-    examples::{code, control, device, from, inventory, launch, providers, schedule, valid},
+    examples::{
+        code, connections, control, device, from, inventory, launch, providers, schedule, valid,
+    },
     session::{challenge, now, relay},
 };
 use serde_json::{json, Value};
@@ -415,12 +417,13 @@ fn bench_on<S: InstanceStore + Clone>(
     }
 }
 
-const ALL: [Capability; 10] = [
+const ALL: [Capability; 11] = [
     Capability::Providers,
     Capability::Stop,
     Capability::Decisions,
     Capability::Inventory,
     Capability::Launch,
+    Capability::Connections,
     Capability::Schedules,
     Capability::Rights,
     Capability::Publication,
@@ -928,6 +931,95 @@ fn stops_and_answers_need_the_service_the_host_and_a_personal_space() {
     let bench = bench(&ALL);
     assert!(!NoControls.serves(&relay(), &bench.binding));
     let refused = bench.producer.with_controls(Controlling(false));
+    assert_eq!(code(refused), Some("identity_mismatch"));
+}
+
+/// Service that answers with the examples and keeps the limit it was given.
+struct Connecting(bool, Arc<Mutex<Vec<Option<i64>>>>);
+
+impl ConnectionService for Connecting {
+    fn serves(&self, _: &RelayOrigin, _: &Binding) -> bool {
+        self.0
+    }
+    fn handle<'a>(
+        &'a self,
+        request: &'a Message,
+        _: &'a Device,
+        before: Option<i64>,
+    ) -> ConnectionAnswer<'a> {
+        self.1.lock().unwrap().push(before);
+        let example = match request.operation() {
+            Operation::ConnectionsAdd => "response-connections-add",
+            Operation::ConnectionsRenew => "response-connections-renew",
+            Operation::ConnectionsRevoke => "response-connections-revoke",
+            _ => "response-connections-read",
+        };
+        let result = connections(example).value()["result"].clone();
+        Box::pin(async move { Message::response(request, result) })
+    }
+}
+
+fn ask_connecting(
+    enabled: &[Capability],
+    usage: Usage,
+    status: u16,
+    request: &Value,
+) -> (Value, Vec<Option<i64>>) {
+    let (mut binding, signing_key, record) = association();
+    binding.usage = usage;
+    let owner = device(&json!(record.rights));
+    let store = MemoryStore::default();
+    store
+        .0
+        .lock()
+        .unwrap()
+        .devices
+        .insert(owner.clone(), record);
+    let mut bench = bench_on(store, enabled, binding, signing_key, owner);
+    bench.relay.0.lock().unwrap().authorize_status = status;
+    let limits = Arc::new(Mutex::new(Vec::new()));
+    let service = Arc::new(Connecting(true, limits.clone()));
+    bench.producer = bench.producer.with_connections(service).unwrap();
+    let answer = bench.ask(request);
+    let limits = limits.lock().unwrap().clone();
+    (answer, limits)
+}
+
+#[test]
+fn the_mcp_connections_need_the_service_the_host_and_a_personal_space() {
+    let announced = |enabled: &[Capability], usage| {
+        let (announced, _) = ask_connecting(enabled, usage, 200, &capabilities_request());
+        let found: Vec<Capability> = from(&announced["result"]["capabilities"]);
+        found.contains(&Capability::Connections)
+    };
+    assert!(announced(&ALL, Usage::Personal));
+    assert!(!announced(&ALL, Usage::Invited));
+    assert!(!announced(&[], Usage::Personal));
+
+    let name = "macro-server-connections-1";
+    for operation in ["read", "add", "renew", "revoke"] {
+        let request = connections(&format!("request-connections-{operation}"));
+        let request = request.value();
+        let (answer, limits) = ask_connecting(&ALL, Usage::Personal, 200, request);
+        let example = connections(&format!("response-connections-{operation}"));
+        assert_eq!(answer["result"], example.value()["result"]);
+        // Only a change asks the relay, and the service receives its limit.
+        let change = operation != "read";
+        assert!(matches!(limits[..], [limit] if limit.is_some() == change));
+        let (refused, limits) = ask_connecting(&ALL, Usage::Personal, 403, request);
+        assert_eq!(refused["code"] == "forbidden", change, "{refused}");
+        assert_eq!(limits.is_empty(), change);
+        for (enabled, usage) in [(&ALL[..], Usage::Invited), (&[], Usage::Personal)] {
+            let (answer, limits) = ask_connecting(enabled, usage, 200, request);
+            assert_eq!(answer["code"], "capability_unavailable");
+            assert_eq!(answer["capability"], name);
+            assert!(limits.is_empty());
+        }
+        // Enabled without a service.
+        assert_eq!(bench(&ALL).ask(request)["capability"], name);
+    }
+    let other = Arc::new(Connecting(false, Default::default()));
+    let refused = bench(&ALL).producer.with_connections(other);
     assert_eq!(code(refused), Some("identity_mismatch"));
 }
 

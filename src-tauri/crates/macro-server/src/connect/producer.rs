@@ -7,7 +7,7 @@
 //! schedules, launches, the inventory, stops and answers also need a service, given
 //! with [`Producer::with_publications`], [`Producer::with_schedules`],
 //! [`Producer::with_launches`], [`Producer::with_inventory`],
-//! [`Producer::with_controls`] and [`Producer::with_providers`].
+//! [`Producer::with_controls`], [`Producer::with_connections`] and [`Producer::with_providers`].
 use super::{
     association::{Associated, PendingOffer},
     canonical::{date, decode_key, integer, items, millis, text, timestamp, typed, untyped},
@@ -570,6 +570,29 @@ impl ControlService for NoControls {
     }
 }
 
+/// Answer of a [`ConnectionService`].
+pub type ConnectionAnswer<'a> = Pin<Box<dyn Future<Output = Check<Message>> + Send + 'a>>;
+
+/// Operations on the remote MCP connections, supplied by the host of a personal
+/// space.
+pub trait ConnectionService: Send + Sync {
+    /// Whether the service writes in the space of this exact association.
+    fn serves(&self, origin: &RelayOrigin, binding: &Binding) -> bool;
+
+    /// Answer one opened and authorized request of `actor`. A change reads the
+    /// policy, the association and the rights again in each of its transactions,
+    /// and starts none from `execute_before` on.
+    ///
+    /// The request may hold a clear secret: never log it, and never put it or its
+    /// digest in an answer, a receipt or an error.
+    fn handle<'a>(
+        &'a self,
+        request: &'a Message,
+        actor: &'a Device,
+        execute_before: Option<i64>,
+    ) -> ConnectionAnswer<'a>;
+}
+
 /// Answer of a [`ProviderService`].
 pub type ProviderAnswer<'a> = Pin<Box<dyn Future<Output = Check<Message>> + Send + 'a>>;
 
@@ -637,6 +660,8 @@ pub struct Producer<
     controls: D,
     /// `None` serves no provider, whatever the host enables.
     providers: Option<Arc<dyn ProviderService>>,
+    /// `None` serves no connection, whatever the host enables.
+    connections: Option<Arc<dyn ConnectionService>>,
     clock: C,
     instance: Instance<H>,
     capabilities: BTreeSet<Capability>,
@@ -675,6 +700,7 @@ where
             inventory: NoInventory,
             controls: NoControls,
             providers: None,
+            connections: None,
             clock,
             instance,
             capabilities,
@@ -710,6 +736,7 @@ impl<T, S, H, C, G, L, I, D> Producer<T, S, H, C, NoPublications, G, L, I, D> {
             inventory: self.inventory,
             controls: self.controls,
             providers: self.providers,
+            connections: self.connections,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -748,6 +775,7 @@ impl<T, S, H, C, P, L, I, D> Producer<T, S, H, C, P, NoSchedules, L, I, D> {
             inventory: self.inventory,
             controls: self.controls,
             providers: self.providers,
+            connections: self.connections,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -786,6 +814,7 @@ impl<T, S, H, C, P, G, I, D> Producer<T, S, H, C, P, G, NoLaunches, I, D> {
             inventory: self.inventory,
             controls: self.controls,
             providers: self.providers,
+            connections: self.connections,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -824,6 +853,7 @@ impl<T, S, H, C, P, G, L, D> Producer<T, S, H, C, P, G, L, NoInventory, D> {
             inventory,
             controls: self.controls,
             providers: self.providers,
+            connections: self.connections,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -865,6 +895,7 @@ impl<T, S, H, C, P, G, L, I> Producer<T, S, H, C, P, G, L, I, NoControls> {
             inventory: self.inventory,
             controls,
             providers: self.providers,
+            connections: self.connections,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -876,6 +907,24 @@ impl<T, S, H, C, P, G, L, I> Producer<T, S, H, C, P, G, L, I, NoControls> {
 }
 
 impl<T, S, H, C, P, G, L, I, D> Producer<T, S, H, C, P, G, L, I, D> {
+    /// Manage the remote MCP connections with this service. It is announced only if
+    /// the host enabled the function too, and never by a guest space. A service of
+    /// another association is refused.
+    pub fn with_connections(mut self, connections: Arc<dyn ConnectionService>) -> Check<Self> {
+        let instance = &self.instance;
+        ensure(
+            connections.serves(&instance.origin, &instance.binding),
+            "identity_mismatch",
+        )?;
+        if instance.enabled.contains(&Capability::Connections)
+            && instance.binding.usage == Usage::Personal
+        {
+            self.capabilities.insert(Capability::Connections);
+        }
+        self.connections = Some(connections);
+        Ok(self)
+    }
+
     /// Configure the personal providers with this service. It is announced only if
     /// the host enabled the function too, and never by a guest space. A service of
     /// another association is refused.
@@ -1087,6 +1136,18 @@ where
             | Operation::PublicationAbort => {
                 let authority = self.authority(&delivery.delivery_id);
                 self.publications.handle(request, scope, &authority).await
+            }
+            Operation::ConnectionsRead
+            | Operation::ConnectionsAdd
+            | Operation::ConnectionsRenew
+            | Operation::ConnectionsRevoke => {
+                let connections = self.connections.as_ref();
+                let connections = connections.ok_or(Code("capability_unavailable"))?;
+                let before = match request.operation() {
+                    Operation::ConnectionsRead => None,
+                    _ => Some(self.authority(&delivery.delivery_id).authorize().await?),
+                };
+                connections.handle(request, &delivery.actor, before).await
             }
             Operation::ScheduleCreate => {
                 let authority = self.authority(&delivery.delivery_id);

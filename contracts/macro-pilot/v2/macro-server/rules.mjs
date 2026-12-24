@@ -12,12 +12,13 @@ const PUBLICATION = 'macro-server-publication-1';
 const MANDATES = 'macro-server-mandates-1';
 const SCHEDULES = 'macro-server-schedules-1';
 const LAUNCH = 'macro-server-launch-1';
+const CONNECTIONS = 'macro-server-connections-1';
 const INVENTORY = 'macro-server-inventory-1';
 const STOP = 'macro-server-stop-1';
 const DECISIONS = 'macro-server-decisions-1';
 const PROVIDERS = 'macro-server-providers-1';
 /** Capacités réservées à un espace personnel. */
-const PERSONAL = [SCHEDULES, LAUNCH, INVENTORY, STOP, DECISIONS, PROVIDERS];
+const PERSONAL = [SCHEDULES, LAUNCH, INVENTORY, STOP, DECISIONS, PROVIDERS, CONNECTIONS];
 /** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
 export const OPERATIONS = Object.freeze({
   'association.read': policy('connect', null, null),
@@ -36,6 +37,10 @@ export const OPERATIONS = Object.freeze({
   'mandate.revoke': policy('connect', 'mandates.revoke', MANDATES),
   'mandate.sync': policy('connect', null, MANDATES, 'instance'),
   'mandate.validate': policy('connect', null, MANDATES, 'instance'),
+  'connections.read': policy('instance', 'connections.manage', CONNECTIONS),
+  'connections.add': policy('instance', 'connections.manage', CONNECTIONS),
+  'connections.renew': policy('instance', 'connections.manage', CONNECTIONS),
+  'connections.revoke': policy('instance', 'connections.manage', CONNECTIONS),
   'schedule.create': policy('instance', 'schedules.manage', SCHEDULES),
   'run.launch': policy('instance', 'runs.launch', LAUNCH),
   'run.stop': policy('instance', 'runs.stop', STOP),
@@ -255,6 +260,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         const { first_at_ms: first, repeat } = body.timing;
         return repeat.kind !== 'hourly' || repeat.hours <= Math.floor((LIMITS.scheduleEndMs - first) / 3_600_000) ? null : 'schedule_interval';
       }
+      case 'connections.add': return body.declaration.destination.startsWith('https://') ? null : 'insecure_destination';
       case 'question.answer':
         return body.answer.kind === 'text' && (!body.answer.text.trim() || size(body.answer.text) > 16384) ? 'invalid_input' : null;
       case 'rights.set': return (body.permissions.length === 0) === (body.device_encryption_public_key === null) ? null : 'device_key';
@@ -290,6 +296,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     }
     switch (operation) {
       case 'association.read': return checkOffer(result);
+      case 'connections.read': return distinct(result.connections.map(item => item.connection_id)) ? null : 'duplicate_connection';
       case 'capabilities.read': return result.instance_id === instanceId ? checkCapabilities(result) : 'result_scope';
       case 'rights.read': return result.account_id === accountId && result.instance_id === instanceId ? checkRights(result) : 'result_scope';
       case 'providers.read':
@@ -386,6 +393,10 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       'providers.renew': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
       'providers.revoke': () => same(result, body, ['operation_id', 'connection_id']),
       'inventory.read': () => result.rights.generation === request.rights_generation,
+      'connections.add': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
+      'connections.renew': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
+      // Une écriture interrompue peut avoir réservé une génération de plus.
+      'connections.revoke': () => same(result, body, ['operation_id', 'connection_id']) && result.generation > body.expected_generation,
       'mandate.read': () => result.mandate.deployment_id === body.deployment_id,
       'mandate.sync': () => result.after_sequence === body.after_sequence,
       'mandate.validate': () => {

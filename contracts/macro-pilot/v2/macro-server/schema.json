@@ -53,6 +53,18 @@
       "$ref": "#/$defs/request_mandate.validate"
     },
     {
+      "$ref": "#/$defs/request_connections.read"
+    },
+    {
+      "$ref": "#/$defs/request_connections.add"
+    },
+    {
+      "$ref": "#/$defs/request_connections.renew"
+    },
+    {
+      "$ref": "#/$defs/request_connections.revoke"
+    },
+    {
       "$ref": "#/$defs/request_schedule.create"
     },
     {
@@ -132,6 +144,18 @@
     },
     {
       "$ref": "#/$defs/response_mandate.validate"
+    },
+    {
+      "$ref": "#/$defs/response_connections.read"
+    },
+    {
+      "$ref": "#/$defs/response_connections.add"
+    },
+    {
+      "$ref": "#/$defs/response_connections.renew"
+    },
+    {
+      "$ref": "#/$defs/response_connections.revoke"
     },
     {
       "$ref": "#/$defs/response_schedule.create"
@@ -251,6 +275,7 @@
         "macro-server-receipts-1",
         "macro-server-schedules-1",
         "macro-server-launch-1",
+        "macro-server-connections-1",
         "macro-server-inventory-1",
         "macro-server-stop-1",
         "macro-server-decisions-1",
@@ -1476,6 +1501,166 @@
       },
       "description": "Deux valeurs de même longueur : la taille du message scellé ne révèle pas la décision."
     },
+    "mcpConnectionId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "mcpOperationId": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "type": "string",
+          "maxLength": 120
+        }
+      ]
+    },
+    "mcpSecret": {
+      "type": "string",
+      "description": "Secret d'un service MCP. Uniquement dans une demande scellée, jamais dans une réponse, un reçu ou une empreinte.",
+      "pattern": "^[!-~](?:[ -~]{0,8190}[!-~])?$"
+    },
+    "mcpDelivery": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "bearer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name"
+          ],
+          "properties": {
+            "kind": {
+              "const": "header"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$"
+            }
+          }
+        }
+      ]
+    },
+    "mcpDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin",
+        "server",
+        "secret_name",
+        "delivery",
+        "destination",
+        "protocol",
+        "read_tools"
+      ],
+      "properties": {
+        "origin": {
+          "type": "string",
+          "description": "<library_id>/<system_id> de la publication.",
+          "maxLength": 384,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}/[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+        },
+        "server": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+        },
+        "secret_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+        },
+        "delivery": {
+          "$ref": "#/$defs/mcpDelivery"
+        },
+        "destination": {
+          "$ref": "#/$defs/destination"
+        },
+        "protocol": {
+          "enum": [
+            "auto",
+            "legacy",
+            "modern"
+          ]
+        },
+        "read_tools": {
+          "type": "array",
+          "description": "Noms exacts des outils que le propriétaire déclare en lecture.",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+          }
+        }
+      }
+    },
+    "mcpConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "connection_id",
+        "generation",
+        "state",
+        "declaration"
+      ],
+      "properties": {
+        "connection_id": {
+          "$ref": "#/$defs/mcpConnectionId"
+        },
+        "generation": {
+          "$ref": "#/$defs/count"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "reauth_required",
+            "revoked"
+          ]
+        },
+        "declaration": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/mcpDeclaration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "changedMcpConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "connection_id",
+        "generation"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/mcpOperationId"
+        },
+        "connection_id": {
+          "$ref": "#/$defs/mcpConnectionId"
+        },
+        "generation": {
+          "$ref": "#/$defs/revision"
+        }
+      }
+    },
     "excerpt": {
       "type": "string",
       "description": "Extrait lisible sur une ligne, sans caractère de contrôle.",
@@ -2045,6 +2230,10 @@
         "mandate.revoke",
         "mandate.sync",
         "mandate.validate",
+        "connections.read",
+        "connections.add",
+        "connections.renew",
+        "connections.revoke",
         "schedule.create",
         "run.launch",
         "run.stop",
@@ -4629,6 +4818,389 @@
               "$ref": "#/$defs/spaceRightsProof"
             }
           }
+        }
+      }
+    },
+    "request_connections.read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.read"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {}
+        }
+      }
+    },
+    "response_connections.read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.read"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "connections"
+          ],
+          "properties": {
+            "connections": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/mcpConnection"
+              }
+            }
+          }
+        }
+      }
+    },
+    "request_connections.add": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.add"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "connection_id",
+            "expected_generation",
+            "declaration",
+            "secret"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/mcpOperationId"
+            },
+            "connection_id": {
+              "$ref": "#/$defs/mcpConnectionId"
+            },
+            "expected_generation": {
+              "$ref": "#/$defs/count"
+            },
+            "declaration": {
+              "$ref": "#/$defs/mcpDeclaration"
+            },
+            "secret": {
+              "$ref": "#/$defs/mcpSecret"
+            }
+          }
+        }
+      }
+    },
+    "response_connections.add": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.add"
+        },
+        "result": {
+          "$ref": "#/$defs/changedMcpConnection"
+        }
+      }
+    },
+    "request_connections.renew": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.renew"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "connection_id",
+            "expected_generation",
+            "secret"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/mcpOperationId"
+            },
+            "connection_id": {
+              "$ref": "#/$defs/mcpConnectionId"
+            },
+            "expected_generation": {
+              "$ref": "#/$defs/revision"
+            },
+            "secret": {
+              "$ref": "#/$defs/mcpSecret"
+            }
+          }
+        }
+      }
+    },
+    "response_connections.renew": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.renew"
+        },
+        "result": {
+          "$ref": "#/$defs/changedMcpConnection"
+        }
+      }
+    },
+    "request_connections.revoke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.revoke"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "connection_id",
+            "expected_generation"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/mcpOperationId"
+            },
+            "connection_id": {
+              "$ref": "#/$defs/mcpConnectionId"
+            },
+            "expected_generation": {
+              "$ref": "#/$defs/revision"
+            }
+          }
+        }
+      }
+    },
+    "response_connections.revoke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.revoke"
+        },
+        "result": {
+          "$ref": "#/$defs/changedMcpConnection"
         }
       }
     },

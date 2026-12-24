@@ -5,6 +5,7 @@
 //! Publications and launches share the current settings of the owner.
 //! Without a mandate and a relay offering the space proof, rights expire after 24 hours.
 use super::{
+    connections::SpaceConnections,
     controls::SpaceControls,
     ensure,
     host_client::ActiveOwner,
@@ -341,7 +342,11 @@ where
             Arc::new(publications),
             instance.clone(),
         ))?
-        .with_providers(Arc::new(SpaceProviders::new(setup, instance.clone())))?;
+        .with_providers(Arc::new(SpaceProviders::new(
+            setup.clone(),
+            instance.clone(),
+        )))?
+        .with_connections(Arc::new(SpaceConnections::new(setup, instance.clone())))?;
 
         let (launches, report) =
             Launches::open_under(policy, store, models, clock, host.qualified, entry_reviews)

@@ -26,6 +26,7 @@ fn declared() -> McpServer {
         // Reserved name: even by mistake, no real service would answer.
         destination: "https://mcp.example.test/mcp".into(),
         protocol: Protocol::Auto,
+        read_tools: Vec::new(),
     }
 }
 

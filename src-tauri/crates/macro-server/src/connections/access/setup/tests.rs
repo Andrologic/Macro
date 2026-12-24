@@ -22,6 +22,8 @@ use std::{
     time::Duration,
 };
 
+mod mcp;
+
 const FIRST: &str = "synthetic-key-first-0001";
 const SECOND: &str = "synthetic-key-second-0002";
 const RENEWED: &str = "synthetic-key-renewed-0003";

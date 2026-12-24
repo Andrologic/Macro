@@ -17,7 +17,7 @@ fn no_command_claims_a_running_server() {
 
 /// Inspects the resolved graph, so an indirect dependency is caught too.
 #[test]
-fn the_server_does_not_depend_on_a_graphical_stack() {
+fn the_server_depends_neither_on_a_graphical_stack_nor_on_the_hpke_of_the_tests() {
     let output = Command::new(env!("CARGO"))
         .args(["tree", "--locked", "--offline", "--package", "macro-server"])
         .args(["--edges", "normal,build", "--prefix", "none"])
@@ -36,6 +36,8 @@ fn the_server_does_not_depend_on_a_graphical_stack() {
         .filter_map(|line| line.split_whitespace().next())
         .collect();
     assert!(names.contains(&"argentic-runtime"));
+    #[cfg(target_os = "linux")]
+    assert!(names.contains(&"hpke"));
     for name in names {
         let graphical = [
             "tauri",
@@ -49,7 +51,7 @@ fn the_server_does_not_depend_on_a_graphical_stack() {
         .iter()
         .any(|prefix| name.starts_with(prefix));
         assert!(
-            !graphical && name != "macro",
+            !graphical && name != "macro" && !name.starts_with("aws-lc"),
             "forbidden dependency: {name}"
         );
     }

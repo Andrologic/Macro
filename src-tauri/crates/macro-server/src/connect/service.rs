@@ -35,6 +35,7 @@ use crate::{
     store::SpaceStore,
 };
 use macro_engine::schedule::TickReport;
+use sqlx::SqlitePool;
 use std::{
     cell::Cell,
     env, fmt, fs,
@@ -107,6 +108,7 @@ impl Composition for Installed {
                 Capability::Stop,
                 Capability::Decisions,
                 Capability::Providers,
+                Capability::Connections,
             ]
             .into(),
             // Private files are only those that an agent reads in the folder of its
@@ -277,8 +279,22 @@ where
     };
     // Also after a refusal. Nothing depends on this message.
     let _ = notify("STOPPING=1");
-    store.pool().close().await;
+    close(store.pool()).await;
     result
+}
+
+/// Close the connections one after the other, so that the last one empties and
+/// removes the journal of SQLite. A dropped connection returns to its pool in a
+/// task. Closing the pool before that would close several at once, and each would
+/// leave the journal to the others. The next start would still read it.
+async fn close(pool: &SqlitePool) {
+    let returned = async {
+        while pool.num_idle() < pool.size() as usize {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    let _ = tokio::time::timeout(RETRY, returned).await;
+    pool.close().await;
 }
 
 async fn supervise<P: Composition, C>(

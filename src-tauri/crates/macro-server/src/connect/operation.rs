@@ -36,6 +36,9 @@ pub enum Capability {
     #[serde(rename = "macro-server-launch-1")]
     Launch,
     /// Never served by a guest space.
+    #[serde(rename = "macro-server-connections-1")]
+    Connections,
+    /// Never served by a guest space.
     #[serde(rename = "macro-server-inventory-1")]
     Inventory,
     /// Never served by a guest space.
@@ -51,9 +54,10 @@ pub enum Capability {
 
 impl Capability {
     /// Functions that only a personal space may announce or serve.
-    pub(super) const PERSONAL: [Self; 6] = [
+    pub(super) const PERSONAL: [Self; 7] = [
         Self::Schedules,
         Self::Launch,
+        Self::Connections,
         Self::Inventory,
         Self::Stop,
         Self::Decisions,
@@ -130,6 +134,14 @@ pub enum Operation {
     MandateSync,
     #[serde(rename = "mandate.validate")]
     MandateValidate,
+    #[serde(rename = "connections.read")]
+    ConnectionsRead,
+    #[serde(rename = "connections.add")]
+    ConnectionsAdd,
+    #[serde(rename = "connections.renew")]
+    ConnectionsRenew,
+    #[serde(rename = "connections.revoke")]
+    ConnectionsRevoke,
     #[serde(rename = "schedule.create")]
     ScheduleCreate,
     #[serde(rename = "run.launch")]
@@ -209,6 +221,12 @@ impl Operation {
             Self::MandateRead => (Instance, Some(P::DeploymentsRead), Some(C::Mandates)),
             Self::MandateRevoke => (Connect, Some(P::MandatesRevoke), Some(C::Mandates)),
             Self::MandateSync | Self::MandateValidate => (Connect, None, Some(C::Mandates)),
+            Self::ConnectionsRead
+            | Self::ConnectionsAdd
+            | Self::ConnectionsRenew
+            | Self::ConnectionsRevoke => {
+                (Instance, Some(P::ConnectionsManage), Some(C::Connections))
+            }
             Self::ScheduleCreate => (Instance, Some(P::SchedulesManage), Some(C::Schedules)),
             Self::RunLaunch => (Instance, Some(P::RunsLaunch), Some(C::Launch)),
             Self::RunStop => (Instance, Some(P::RunsStop), Some(C::Stop)),
