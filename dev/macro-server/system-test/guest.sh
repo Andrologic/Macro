@@ -382,7 +382,7 @@ update)
     # The work starts once the host is stopped: only the second check sees it.
     as "$a" python3 -I sql.py "$database" "DELETE FROM server_runs" >/dev/null
     echo "setpriv --reuid ms-$a --regid ms-$a --clear-groups python3 -I /opt/q4/sql.py '$database' \"$work\"" >late.sh
-    sed 's|^close_admission$|&; sh /opt/q4/late.sh|' install.sh >install-late.sh
+    sed 's|^suspend_admission$|&; sh /opt/q4/late.sh|' install.sh >install-late.sh
     is "work found at the last moment" 1 "$(code update install-late.sh)"; sed 's/^/     | /' last.log | tail -n 2
     is "same spaces, never stopped" "$before ${pids#* }" "$(kept) $(prop "$a" MainPID) $(prop "$b" MainPID)"
     is "host units" "active active enabled enabled" "$(units)"

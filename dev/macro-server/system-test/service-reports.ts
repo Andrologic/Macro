@@ -9,17 +9,35 @@ import { ServerProviders, type ServerProvidersPort } from '../../../src/services
 
 const MODEL = 'synthetic-model';
 const SETTINGS = '{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}';
-/** Model that each version names. The first one leaves the choice to the space. */
-const REPORTS: Record<string, Wire> = { default: {}, explicit: { name: `second/${MODEL}` } };
+/** Model that each version names. The first one leaves the choice to the space.
+ * The last two are later versions of the first system: the text of a report tells
+ * which version produced it. */
+const REPORTS: Record<string, { model: Wire; system: string; number: number }> = {
+  default: { model: {}, system: 'default', number: 1 },
+  explicit: { model: { name: `second/${MODEL}` }, system: 'explicit', number: 1 },
+  updated: { model: { name: `second/${MODEL}` }, system: 'default', number: 2 },
+  latest: { model: {}, system: 'default', number: 3 },
+};
 
 /** Lists the folder of the run, then submits the report. Counts every request,
  * even one that it refuses: any contact is a departure. */
 function localModel(name: string, key: string) {
   let calls = 0;
+  let waiting = 0;
+  let gate: Promise<void> | undefined;
+  let open: (() => void) | undefined;
   const server = Bun.serve({
     hostname: '127.0.0.1', port: 0, development: false,
-    async fetch(request) {
+    async fetch(request, server) {
       calls++;
+      if (gate) {
+        // A call held on purpose lasts until its release, or until the client leaves.
+        server.timeout(request, 0);
+        waiting++;
+        await Promise.race([gate, new Promise(resolve => request.signal.addEventListener('abort', resolve))]);
+        waiting--;
+        if (request.signal.aborted) return new Response(null, { status: 499 });
+      }
       if (request.method !== 'POST' || new URL(request.url).pathname !== '/v1/chat/completions'
         || request.headers.get('authorization') !== `Bearer ${key}`) return new Response(null, { status: 403 });
       const { model, stream, messages } = await request.json() as Wire;
@@ -38,7 +56,13 @@ function localModel(name: string, key: string) {
         { headers: { 'content-type': 'text/event-stream' } });
     },
   });
-  return { name, key, destination: `http://127.0.0.1:${server.port}/v1`, calls: () => calls };
+  return {
+    name, key, destination: `http://127.0.0.1:${server.port}/v1`, calls: () => calls, waiting: () => waiting,
+    hold(held: boolean) {
+      open?.();
+      gate = held ? new Promise(resolve => { open = resolve; }) : undefined;
+    },
+  };
 }
 
 interface Desktop {
@@ -55,8 +79,12 @@ interface Desktop {
 
 export function reportCommands(desktop: Desktop): Record<string, (input: Wire) => Promise<unknown>> {
   let models: ReturnType<typeof localModel>[] = [];
-  const reports = new Map<string, { publication: ArchitectPublication; review: Review; runId?: string }>();
-  const version = (report: string) => ({ blueprintId: `report-${report}`, number: 1 });
+  const reports = new Map<string, { publication: ArchitectPublication; review: Review; runId?: string; launchId?: string }>();
+  const version = (report: string) => ({ blueprintId: `report-${REPORTS[report].system}`, number: REPORTS[report].number });
+  /** Revision in force of each system, and the first departure of its schedule. */
+  const installed = new Map<string, { deployment_id: string; revision: number }>();
+  const dueAt = new Map<string, number>();
+  const manual = new Set<string | undefined>();
   const nameOf = (destination: string | null) => models.find(item => item.destination === destination)?.name ?? destination;
   const approvals = (review: Review) => review.plan.permissions.flatMap(item => item.approval_id ?? []);
 
@@ -75,7 +103,7 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
     return result;
   };
 
-  return {
+  const commands: Record<string, (input: Wire) => Promise<unknown>> = {
     /** Declare both models as the settings of Desktop do. The first is the default. */
     async models() {
       models = ['first', 'second'].map((name, index) => localModel(name, `synthetic-key-local-${name}-000${index + 5}`));
@@ -93,13 +121,14 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
     async propose({ report }) {
       const capabilities = await desktop.ask('capabilities.read', {});
       const { binding, permissions, generation } = await desktop.settingsPort();
-      const archive = await desktop.archive(REPORTS[report]);
+      const archive = await desktop.archive(REPORTS[report].model);
       const port = withPublicationTransfer({
         ...desktop.device, contract: desktopServerContract, server: 'Recipe', relayOrigin: desktop.relayOrigin,
         instance_id: binding.instance_id as string, space_id: binding.space_id as string, library_id: 'library-recipe',
         permissions, rights_generation: generation, capabilities, now: Date.now, id: () => crypto.randomUUID(),
         describe: () => ({ configuration: { start_message: null, inputs: [], connections: [] },
-          missing: [{ key: 'orders', type: 'number' }], requiresMessage: false, target: null }),
+          missing: [{ key: 'orders', type: 'number' }], requiresMessage: false,
+          target: installed.get(REPORTS[report].system) ?? null }),
         exchange: desktop.exchange,
       }, async () => ({ archive, settings: new TextEncoder().encode(SETTINGS) }));
       const publication = new ArchitectPublication(port, new Map());
@@ -131,13 +160,52 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
       const state = await publication.confirm(version(report), review, approvals(review));
       return state.kind === 'rejected' ? state : state.kind;
     },
+    /** Prepare a version and confirm its plan at once, over the revision in force of
+     * its system. Tell whether the deployment stays suspended. */
+    async publish({ report }) {
+      const plan = await commands.propose({ report });
+      if (!Array.isArray(plan)) return plan;
+      const { publication, review } = known(report);
+      const state = await publication.confirm(version(report), review, approvals(review));
+      if (state.kind !== 'applied') return state;
+      const { deployment_id, next_revision } = review.plan.deployment;
+      installed.set(REPORTS[report].system, { deployment_id, revision: next_revision });
+      return [state.kind, state.suspended];
+    },
     async launch({ report }) {
       const found = known(report);
       const { deployment_id, next_revision } = found.review.plan.deployment;
-      const result = await send('run.launch', { operation_id: crypto.randomUUID(), deployment_id, expected_revision: next_revision });
+      const operation_id = crypto.randomUUID();
+      const result = await send('run.launch', { operation_id, deployment_id, expected_revision: next_revision });
       if (result.error) return result.error;
+      found.launchId = operation_id;
       found.runId = result.receipt.result?.run_id;
+      manual.add(found.runId);
       return result.receipt.state;
+    },
+    /** Send the last launch again, as a device that lost its answer does. */
+    async repeat({ report }) {
+      const { review, runId, launchId } = known(report);
+      const { deployment_id, next_revision } = review.plan.deployment;
+      const result = await send('run.launch', { operation_id: launchId, deployment_id, expected_revision: next_revision });
+      return result.error ?? [result.receipt.state, result.replayed, result.receipt.result?.run_id === runId];
+    },
+    /** Hold or release the answers of both models. */
+    async holdModels({ held }) { for (const model of models) model.hold(held); },
+    async heldCalls() { return models.reduce((total, model) => total + model.waiting(), 0); },
+    /** Suspend or resume the revision in force. */
+    async change({ report, operation }) {
+      const target = installed.get(REPORTS[report].system)!;
+      const result = await send(`deployment.${operation}`, {
+        operation_id: crypto.randomUUID(), deployment_id: target.deployment_id, expected_revision: target.revision });
+      return result.error ?? result.receipt.state;
+    },
+    /** State, revision and schedule of a deployment, as the next Desktop shows them. */
+    async deployment({ report }) {
+      const { system } = REPORTS[report];
+      const found = (await inventory()).deployments.find((item: Wire) => item.deployment_id === installed.get(system)?.deployment_id);
+      const next = found?.schedule?.next_at_ms;
+      return [found?.state, found?.revision, next === undefined ? 'manual' : next === dueAt.get(system) ? 'kept' : next > Date.now() ? 'next' : 'late'];
     },
     /** The report as the inventory shows it: result of the deployment, then its run. */
     async report({ report }) {
@@ -171,9 +239,10 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
       }
       return seen;
     },
-    async schedule({ report }) {
+    async schedule({ report, seconds = 15 }) {
       const { deployment_id, next_revision } = known(report).review.plan.deployment;
-      const first_at_ms = Date.now() + 15_000;
+      const first_at_ms = Date.now() + seconds * 1_000;
+      dueAt.set(REPORTS[report].system, first_at_ms);
       const result = await send('schedule.create', {
         operation_id: crypto.randomUUID(), deployment_id, expected_revision: next_revision,
         timing: { first_at_ms, time_zone: 'Europe/Paris', repeat: { kind: 'daily' } },
@@ -183,7 +252,6 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
     // Observe the models without sending any device request while the relay is offline.
     async modelCalls() { return models.map(item => item.calls()); },
     async scheduledReport({ report }) {
-      const manual = new Set([...reports.values()].map(item => item.runId));
       const { runs, deployments } = await inventory();
       const scheduled = runs.filter((item: Wire) => !manual.has(item.run_id));
       const id = known(report).review.plan.deployment.deployment_id;
@@ -196,4 +264,5 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
       return [deployments.length, runs.length, ...models.map(item => item.calls())];
     },
   };
+  return commands;
 }

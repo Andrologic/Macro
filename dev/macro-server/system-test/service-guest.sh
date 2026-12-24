@@ -287,6 +287,153 @@ print({item["capability"]: item["state"] for item in json.load(sys.stdin).get("a
         "$(command '{"do":"scheduledReport","report":"default"}' | field '')"
     is "no replay on reconnect" '[2, 3, 4, 2]' "$(departures)"
     ;;
+resilience)
+    ask() { command "{\"do\":\"$1\"${2:-}}" | field ''; }
+    # Deployments, runs, then the calls that each model received.
+    counts() { is "$1" "$2" "$(departures)"; }
+    deployment() { is "$1" "$2" "$(ask deployment ',"report":"default"')"; }
+    # What a report shows once its run is over: verdict NAME VERSION EXPECTED
+    verdict() {
+        over() { ! [[ $(command "{\"do\":\"report\",\"report\":\"$1\"}" | field 1) =~ ^(active|stopping)$ ]]; }
+        wait_for 60 over "$2"
+        is "$1" "$3" "$(ask report ",\"report\":\"$2\"")"
+    }
+    calling() { [ "$(ask heldCalls)" = "$1" ]; }
+    # Launch a version and leave its model without an answer.
+    launch_held() {
+        ask holdModels ',"held":true' >/dev/null
+        is "launch" applied "$(ask launch ",\"report\":\"$1\"")"
+        wait_for 30 calling 1
+        is "model call in progress" 1 "$(ask heldCalls)"
+    }
+    answer() { ask holdModels ',"held":false' >/dev/null; }
+    version() { dpkg-query -W -f '${Version}' macro-server; }
+    update() { sh "${1:-install.sh}" --package newer.deb --signature newer.sig --keyring trusted.gpg; }
+    # Longer than a pass of the planner, which records the end of a run for the
+    # installer and starts what is due.
+    settle() { sleep 6; }
+    first='"3 orders, from the first model"' second='"3 orders, from the second model"'
+    becomes 15 StatusText "$connected"
+    is "models" '["first/synthetic-model", "active", "active"]' "$(ask models)"
+    is "version 1" '["applied", false]' "$(ask publish ',"report":"default"')"
+    is "daily schedule" '["applied", true]' "$(ask schedule ",\"report\":\"default\",\"seconds\":${DUE_SECONDS:-120}")"
+    due=$(($(date +%s) + ${DUE_SECONDS:-120}))
+
+    echo "-- systemctl stop during a model call"
+    launch_held default
+    pid=$(prop MainPID); mark; began=$(milliseconds)
+    is "stop" 0 "$(code systemctl stop "$unit")"
+    elapsed=$(($(milliseconds) - began)); echo "     | stopped after $elapsed ms"
+    is "within TimeoutStopSec" yes "$([ $elapsed -lt 40000 ] && echo yes || echo no)"
+    stopped
+    is "no SIGKILL" 0 "$(since | grep -ci 'kill')"
+    is "nothing left" 0 "$(pgrep -c -U "ms-$id")"
+    is "call closed" 0 "$(ask heldCalls)"
+    answer
+    start
+    becomes 15 StatusText "$connected"
+    is "nothing left to reconcile" 1 "$(since | grep -c 'space resumed, 0 interrupted runs, 0 uncertain operations')"
+    verdict "run stopped with the service" default '["interrupted", "interrupted", "report-default", null]'
+    is "launch repeated" '["applied", true, true]' "$(ask repeat ',"report":"default"')"
+    settle
+    counts "nothing started again" '[1, 1, 1, 0]'
+    deployment "schedule kept" '["active", 1, "kept"]'
+    is "next launch" applied "$(ask launch ',"report":"default"')"
+    verdict "next report" default "[\"succeeded\", \"succeeded\", \"report-default\", $first]"
+    counts "one more run" '[1, 2, 3, 0]'
+
+    echo "-- SIGKILL during a model call"
+    launch_held default
+    pid=$(prop MainPID); mark
+    kill -KILL "$pid"
+    restarted() { [ "$(prop MainPID)" -gt 0 ] && [ "$(prop MainPID)" != "$pid" ] && [ "$(prop ActiveState)" = active ]; }
+    wait_for 20 restarted
+    is "restart" "active 1" "$(prop ActiveState) $(prop NRestarts)"
+    answer
+    becomes 15 StatusText "$connected"
+    is "interruption reported" 1 "$(since | grep -c 'space resumed, 1 interrupted runs, 0 uncertain operations')"
+    verdict "run lost with the process" default '["interrupted", "interrupted", "report-default", null]'
+    is "launch repeated" '["applied", true, true]' "$(ask repeat ',"report":"default"')"
+    settle
+    counts "nothing started again" '[1, 3, 4, 0]'
+    deployment "schedule kept" '["active", 1, "kept"]'
+
+    echo "-- another program, then another version, during a model call"
+    launch_held default
+    pid=$(prop MainPID) installed=$(version) policy=$(sha256sum "$state/policy/$id.json")
+    is "update refused" 1 "$(code update)"; grep '^macro-server:' last.log | sed 's/^/     | /'
+    is "reason" 1 "$(grep -c 'has work in progress' last.log)"
+    is "nothing changed" "$installed $pid $policy" "$(version) $(prop MainPID) $(sha256sum "$state/policy/$id.json")"
+    is "version 2" '["applied", false]' "$(ask publish ',"report":"updated"')"
+    deployment "same deployment" '["active", 2, "kept"]'
+    is "same call in progress" "1 active" "$(ask heldCalls) $(command '{"do":"report","report":"default"}' | field 1)"
+    is "no second run beside it" "deployment_busy" "$(ask launch ',"report":"updated"')"
+    answer
+    verdict "admitted run ends on version 1" default "[\"succeeded\", \"succeeded\", \"report-default\", $first]"
+    counts "publication started nothing" '[1, 4, 6, 0]'
+    is "launch of version 2" applied "$(ask launch ',"report":"updated"')"
+    verdict "version 2" updated "[\"succeeded\", \"succeeded\", \"report-default\", $second]"
+    counts "one more run" '[1, 5, 6, 2]'
+
+    echo "-- a run admitted while the update closes the admission"
+    # The pause gives the space the time to notice how the admission was closed.
+    sed 's|^suspend_admission$|touch /opt/macro-recipe/closing; while [ ! -e /opt/macro-recipe/admitted ]; do sleep 0.1; done; suspend_admission; sleep 3|' \
+        install.sh >install-late.sh
+    is "recipe hook" 1 "$(grep -c 'macro-recipe/closing' install-late.sh)"
+    settle
+    pid=$(prop MainPID)
+    update install-late.sh >late.log 2>&1 & process=$!
+    wait_for 60 test -e closing
+    is "first check passed" yes "$([ -e closing ] && echo yes || echo no)"
+    launch_held updated
+    touch admitted
+    wait "$process"
+    is "update cancelled" 1 $?; grep '^macro-server:' late.log | sed 's/^/     | /'
+    is "reason" 1 "$(grep -c 'has work in progress' late.log)"
+    is "same program and process" "$installed $pid" "$(version) $(prop MainPID)"
+    is "policy restored" "$policy" "$(sha256sum "$state/policy/$id.json")"
+    is "call still in progress" "1 active" "$(ask heldCalls) $(command '{"do":"report","report":"updated"}' | field 1)"
+    answer
+    verdict "run finished" updated "[\"succeeded\", \"succeeded\", \"report-default\", $second]"
+    counts "one more run" '[1, 6, 6, 4]'
+
+    echo "-- version 3 and another program for a suspended deployment"
+    is "suspend" applied "$(ask change ',"report":"updated","operation":"suspend"')"
+    is "version 3" '["applied", true]' "$(ask publish ',"report":"latest"')"
+    deployment "still suspended" '["suspended", 3, "kept"]'
+    settle
+    pid=$(prop MainPID)
+    is "update" 0 "$(code update)"; tail -n 1 last.log | sed 's/^/     | /'
+    is "installed version" "$(dpkg-deb --field newer.deb Version)" "$(version)"
+    is "new process" yes "$([ "$(prop MainPID)" != "$pid" ] && echo yes || echo no)"
+    becomes 30 StatusText "$connected"
+    deployment "suspension, revision and schedule" '["suspended", 3, "kept"]'
+    is "no launch while suspended" validation_failed "$(ask launch ',"report":"latest"')"
+    verdict "earlier report" updated "[\"succeeded\", \"succeeded\", \"report-default\", $second]"
+    is "earlier launch repeated" '["applied", true, true]' "$(ask repeat ',"report":"updated"')"
+    is "resume" applied "$(ask change ',"report":"latest","operation":"resume"')"
+    deployment "resumed" '["active", 3, "kept"]'
+    settle
+    counts "nothing started by the updates" '[1, 6, 6, 4]'
+
+    echo "-- the deadline agreed before the updates, interrupted during its model call"
+    left=$((due - $(date +%s))); echo "     | $left s before the deadline"
+    is "deadline still ahead" yes "$([ $left -gt 5 ] && echo yes || echo no)"
+    ask holdModels ',"held":true' >/dev/null
+    wait_for $((left > 0 ? left + 30 : 30)) calling 1
+    counts "one departure, on version 3" '[1, 7, 7, 4]'
+    is "restart of the service" 0 "$(code systemctl restart "$unit")"
+    answer
+    becomes 15 StatusText "$connected"
+    # Still within the minute during which a late departure is accepted.
+    settle
+    is "one scheduled run, not replayed" '[1, "interrupted", null, true]' "$(ask scheduledReport ',"report":"default"')"
+    counts "no duplicate" '[1, 7, 7, 4]'
+    deployment "next day" '["active", 3, "next"]'
+    is "launch of version 3" applied "$(ask launch ',"report":"latest"')"
+    verdict "version 3" latest "[\"succeeded\", \"succeeded\", \"report-default\", $first]"
+    counts "one more run" '[1, 8, 9, 4]'
+    ;;
 recover)
     echo "-- the host is absent"
     systemctl stop macro-server-host.socket macro-server-host.service

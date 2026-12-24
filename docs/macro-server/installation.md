@@ -61,13 +61,19 @@ interrompt une exécution quand il s’arrête et ne la reprend jamais.
    `host.db`, si `host.json` manque ou si `apt-get` refuserait le
    paquet. Télécharger les dépendances. Refuser si un espace actif a une exécution
    non terminée, une opération sans reçu ou une échéance réservée. Une base
-   illisible entraîne aussi un refus.
+   illisible entraîne aussi un refus. La fin d’un travail peut mettre cinq secondes
+   à être enregistrée. Si le refus suit de peu cette fin, relancer la commande.
 2. **Fermer les admissions.** Noter les espaces actifs dans `host/upgrade`, arrêter
-   l’hôte, puis mettre chaque politique de côté sous le nom `.closed-<SpaceId>`,
-   comme le fait l’hôte. Sans politique, un espace n’admet aucun départ.
-3. **Contrôler de nouveau.** Un travail admis entre-temps annule la mise à jour.
-   L’hôte redémarre et les espaces n’ont pas été arrêtés.
-4. Arrêter les espaces, vérifier qu’aucune unité ne reste active, puis installer.
+   l’hôte, puis suspendre chaque politique ouverte. Un espace suspendu n’admet aucun
+   départ et termine ses travaux. Sans politique, il s’arrêterait aussitôt.
+3. **Contrôler de nouveau.** Sous le compte de l’espace, l’installateur prend
+   le verrou d’écriture SQLite avec `BEGIN IMMEDIATE` sans modifier les données.
+   Une admission qui avait lu la politique ouverte doit ainsi terminer sa transaction
+   avant le contrôle. Si le verrou reste indisponible après dix secondes ou si un
+   travail a été admis entre-temps, la mise à jour est annulée.
+   Les politiques sont rétablies, l’hôte redémarre et les espaces n’ont pas été arrêtés.
+4. Mettre chaque politique de côté sous le nom `.closed-<SpaceId>`, comme le fait
+   l’hôte, pour qu’aucun espace ne redémarre avant lui. Arrêter les espaces, vérifier qu’aucune unité ne reste active, puis installer.
 5. **Démarrer l’hôte seul.** Il réécrit les politiques depuis `host.db` et démarre les
    espaces. Un espace suspendu le reste. L’activation des unités au démarrage de la
    machine n’est pas modifiée par l’installateur.
@@ -460,8 +466,12 @@ forcé de `dpkg` et les échecs d’`apt-get`, de l’hôte ou d’un espace.
 
 **Ce que cette recette ne prouve pas**
 
-- Le vrai espace rend 69 et n’est donc jamais actif. Les travaux en cours sont des lignes
-  ajoutées à sa base, sans moteur ni planificateur.
+- Les espaces actifs sont des témoins et les travaux en cours des lignes ajoutées à leur
+  base, sans moteur ni planificateur. La [recette du service](connect.md#interruptions-et-mises-à-jour-pendant-un-appel)
+  refait ces essais avec le vrai service. Elle a révélé que l’installateur interrompait un
+  travail admis pendant la fermeture des admissions, puis annonçait une mise à jour
+  réussie. `install.sh` suspend désormais les espaces avant son dernier contrôle.
+  Avec cette correction, `run.sh` a réussi 215 contrôles sur ARM64.
 - Aucune migration de `macro.db` ou `host.db` entre deux versions n’est essayée. Un échec
   après une migration ne permettrait pas de revenir à l’ancien programme.
 - Une échéance qui tombe pendant l’arrêt n’est pas rattrapée, selon la règle du

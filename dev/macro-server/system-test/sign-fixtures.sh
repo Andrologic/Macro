@@ -3,6 +3,7 @@
 set -euo pipefail
 work=$1
 package=$2
+newer=${3:-$2}
 # Throwaway keys: one signs the package, the other must be refused.
 mkdir -m 700 "$work/gpg"
 export GNUPGHOME=$work/gpg
@@ -11,8 +12,8 @@ for name in trusted other; do
     gpg --batch --quiet --output "$work/input/$name.gpg" --export "=$name"
 done
 cp -- "$package" "$work/input/server.deb"
-# The same content under a later version, for the updates.
-dpkg-deb --raw-extract "$package" "$work/newer"
+# The same content, or the one of another build, under a later version for the updates.
+dpkg-deb --raw-extract "$newer" "$work/newer"
 sed -i 's/^Version: .*/&+q4/' "$work/newer/DEBIAN/control"
 dpkg-deb --root-owner-group -Zgzip --build "$work/newer" "$work/input/newer.deb" >/dev/null
 for name in server newer; do

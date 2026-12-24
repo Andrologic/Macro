@@ -675,18 +675,38 @@ supported('update of a running service', () => {
   test('work that starts during the update stops it, and the spaces never stop', () => {
     const service = running();
     const { sandbox, owner } = service;
-    sandbox.write('run/test/on-host-stop', `python3 -I - <<'END'
-import sqlite3
+    // Admission took the writer lock while the policy was open. Keep the
+    // transaction uncommitted until the installer has started its final probe.
+    sandbox.write('run/test/on-host-stop', `python3 -I - <<'END' &
+import pathlib, sqlite3, time
 db = sqlite3.connect("/var/lib/macro-server/spaces/${owner}/data/macro.db")
 db.execute("""${work.run}""")
+pathlib.Path("/run/test/admitted").touch()
+for _ in range(500):
+    if pathlib.Path("/run/test/probing").exists(): break
+    time.sleep(0.01)
+time.sleep(0.5)
 db.commit()
 END
+while ! test -e /run/test/admitted; do kill -0 "$!" || exit 1; sleep 0.01; done
 `);
+    // What the space reads during the last check. Without a policy, it would stop its work.
+    const stub = sandbox.read('usr/bin/setpriv');
+    sandbox.write('usr/bin/setpriv', stub.replace('\n', `
+rm -rf /run/test/seen; cp -r /var/lib/macro-server/policy /run/test/seen
+if [[ -e /run/test/admitted && "$*" == *"/spaces/${owner}/"* ]]; then touch /run/test/probing; fi
+`), 0o755);
     const result = install(sandbox, build({ version: '1.2.4' }));
     expect(result.status).toBe(1);
     expect(result.output).toContain('has work in progress');
     expect(result.output).toContain('is running again with the same spaces');
     expect(service.actions()).toEqual([stopHost, startHost]);
+    const seen = join(sandbox.path, 'run/test/seen');
+    expect(readdirSync(seen).sort()).toEqual(Object.keys(service.policies).map((id) => `${id}.json`).sort());
+    expect(JSON.parse(readFileSync(join(seen, `${owner}.json`), 'utf8'))).toEqual({
+      ...JSON.parse(service.policies[owner]), revision: 8, admission: 'closed', reason: 'suspended',
+    });
+    expect(readFileSync(join(seen, `${guest}.json`), 'utf8')).toBe(service.policies[guest]);
     expectRunning(service, '1.2.3');
   });
 

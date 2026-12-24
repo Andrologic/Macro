@@ -127,7 +127,12 @@ for (space,) in db.execute("SELECT space_id FROM host_spaces WHERE state IN (?, 
 # Exit status 0: no work. 3: work in progress. Anything else proves nothing.
 probe=$(cat <<'PYTHON'
 import sqlite3, sys
-db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True, timeout=10)
+mode, path = sys.argv[1:]
+db = sqlite3.connect(f"file:{path}?mode={mode}", uri=True, timeout=10)
+if mode == "rw":
+    # PolicyGate::admit takes the writer lock before checking the policy.
+    # Wait for any earlier admission to commit before reading the WAL snapshot.
+    db.execute("BEGIN IMMEDIATE")
 known, busy = db.execute("""SELECT (SELECT count(*) FROM server_space),
     EXISTS (SELECT 1 FROM server_runs WHERE ended_at_ms IS NULL)
     OR EXISTS (SELECT 1 FROM server_operations WHERE state = 'accepted')
@@ -143,7 +148,7 @@ require_idle() {
         code=0
         setsid --wait setpriv --reuid "ms-$id" --regid "ms-$id" --clear-groups --no-new-privs \
             --inh-caps=-all --bounding-set=-all -- env -i LC_ALL=C PATH=/usr/bin:/bin \
-            timeout 20 python3 -I -c "$probe" "$state/spaces/$id/data/macro.db" \
+            timeout 20 python3 -I -c "$probe" "${2:-ro}" "$state/spaces/$id/data/macro.db" \
             </dev/null >/dev/null 2>&1 8>&- || code=$?
         case $code in
             0) ;;
@@ -160,13 +165,41 @@ write_record() {
     sync -- "$state/host"
 }
 
-# Set the policies aside, as the host does when it cannot replace one: a space without
-# a policy admits no departure, and the host writes it again from its own database.
-closed=''
+# Suspend an open policy, with the revision that the host would give it.
+suspension=$(cat <<'PYTHON'
+import json, sys
+with open(sys.argv[1], "r+") as file:
+    policy = json.load(file)
+    if policy["admission"] == "open":
+        policy.update(revision=policy["revision"] + 1, admission="closed", reason="suspended")
+        file.seek(0)
+        file.truncate()
+        file.write(json.dumps(policy) + "\n")
+PYTHON
+)
+
+# A suspended space admits no departure but finishes its work. Without a policy, it
+# would stop within a second and interrupt a run that started since the first check.
+suspend_admission() {
+    for id in $spaces; do
+        [ -e "$policies/$id.json" ] || continue
+        cp --preserve=all -- "$policies/$id.json" "$work/$id.tmp"
+        mv -T -- "$work/$id.tmp" "$work/$id.json"
+        # Same temporary name as the host, which removes what a cut leaves here.
+        cp --preserve=all -- "$policies/$id.json" "$policies/.new-$id"
+        python3 -I -c "$suspension" "$policies/.new-$id" ||
+            fail "the policy of the space $id cannot be suspended. Nothing was installed"
+        sync -- "$policies/.new-$id"
+        mv -T -- "$policies/.new-$id" "$policies/$id.json"
+    done
+    sync -- "$policies"
+}
+
+# Set the policies aside, as the host does when it cannot replace one: no space can
+# start before the host writes them again from its own database.
 close_admission() {
     for id in $spaces; do
         if [ -e "$policies/$id.json" ]; then
-            closed="$closed $id"
             mv -T -- "$policies/$id.json" "$policies/.closed-$id"
         elif [ ! -e "$policies/.closed-$id" ]; then
             fail "the policy of the space $id is missing. Nothing was installed"
@@ -194,8 +227,11 @@ recover() {
         echo "macro-server: the package is only partly installed, so the host and the spaces stay stopped. Correct the error above, then run this installation again." >&2
         return
     fi
-    for id in $closed; do
-        [ -e "$policies/$id.json" ] || mv -T -- "$policies/.closed-$id" "$policies/$id.json" || true
+    for id in $spaces; do
+        [ -e "$work/$id.json" ] || continue
+        rm -f -- "$policies/.new-$id" "$policies/.closed-$id"
+        cp --preserve=all -- "$work/$id.json" "$policies/.new-$id" &&
+            mv -T -- "$policies/.new-$id" "$policies/$id.json" || true
     done
     systemctl daemon-reload || true
     if start_host && [ -z "$failed" ]; then
@@ -260,8 +296,9 @@ systemctl stop "$host.socket" "$host.service"
 read_units || fail "the state of a space is unknown. Nothing was installed"
 [ -n "$finishing" ] || write_record
 require_known "Nothing was installed"
+suspend_admission
+require_idle "Nothing was installed" rw
 close_admission
-require_idle "Nothing was installed"
 for id in $spaces; do
     systemctl stop "macro-server@$id.service"
 done

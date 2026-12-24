@@ -6,8 +6,14 @@
 set -euo pipefail
 export LC_ALL=C
 
-[ "$#" -eq 2 ] || { echo "usage: service.sh <package.deb> <noble-server-cloudimg-ARCH.img>" >&2; exit 64; }
+usage() { echo "usage: [ONLY=service|reports|resilience] service.sh <package.deb> <noble-server-cloudimg-ARCH.img> [<newer.deb>]" >&2; exit 64; }
+[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || usage
+only=${ONLY:-}
+[ "${REPORTS_ONLY:-0}" != 1 ] || only=reports
+case $only in '' | service | reports | resilience) ;; *) usage ;; esac
 package=$(realpath -- "$1") image=$(realpath -- "$2")
+# Program of the updates. Without it, they install the same one under a later version.
+newer=$(realpath -- "${3:-$1}")
 sources=$(dirname -- "$(realpath -- "$0")")
 repository=$(realpath -- "$sources/../../..")
 [ -w /dev/kvm ] || { echo "service.sh: /dev/kvm is not accessible" >&2; exit 1; }
@@ -33,13 +39,16 @@ for line in sys.stdin:
 [ -x "$recipe" ] || { echo "service.sh: no recipe binary" >&2; exit 1; }
 
 # The package must not contain what makes the recipe work.
-dpkg-deb --extract "$package" "$work/package"
 marker=MACRO_SERVER_RECIPE_SPACE
 grep -q "$marker" "$recipe" || { echo "service.sh: the marker of the recipe has changed" >&2; exit 1; }
-if grep -q "$marker" "$work/package/usr/lib/macro-server/macro-server"; then
-    echo "service.sh: the package contains the recipe" >&2
-    exit 1
-fi
+for deb in "$package" "$newer"; do
+    rm -rf -- "$work/package"
+    dpkg-deb --extract "$deb" "$work/package"
+    if grep -q "$marker" "$work/package/usr/lib/macro-server/macro-server"; then
+        echo "service.sh: the package contains the recipe" >&2
+        exit 1
+    fi
+done
 dependencies=$(cd "$repository" && cargo tree --manifest-path src-tauri/Cargo.toml --offline --locked -p macro-server -e normal,build --prefix none)
 grep -q '^ring ' <<<"$dependencies" || { echo "service.sh: unreadable dependencies" >&2; exit 1; }
 if grep '^aws-lc' <<<"$dependencies"; then
@@ -49,7 +58,7 @@ fi
 
 strip -o "$work/input/recipe" "$recipe"
 chmod 755 "$work/input" "$work/input/recipe"
-bash "$sources/sign-fixtures.sh" "$work" "$package"
+bash "$sources/sign-fixtures.sh" "$work" "$package" "$newer"
 cp -- "$sources/service-guest.sh" "$sources/../install.sh" "$work/input/"
 # The contract reads its schemas beside itself, so keep their places.
 contracts=$repository/contracts/macro-pilot
@@ -136,7 +145,8 @@ phases() {
     done
 }
 
-if [ "${REPORTS_ONLY:-0}" != 1 ]; then
+selected() { [ -z "$only" ] || [ "$only" = "$1" ]; }
+if selected service; then
     boot service
     phases install associate exchange stop configure recover
     before=$(boot_id)
@@ -144,10 +154,12 @@ if [ "${REPORTS_ONLY:-0}" != 1 ]; then
     wait_boot "$before" 'systemctl is-system-running --wait'
     phase reboot
 fi
-service_failed=$failed failed=0
-
-# Another machine: the phases above compare the exact provider settings of theirs.
-boot reports
-phases install associate reports
-[ "$service_failed" = 0 ] || failed=1
+# Other machines: the phases above compare the exact provider settings of theirs.
+for name in reports resilience; do
+    selected "$name" || continue
+    machines_failed=$failed failed=0
+    boot "$name"
+    phases install associate "$name"
+    [ "$machines_failed" = 0 ] || failed=1
+done
 [ "$failed" = 0 ] && echo "All phases passed (${SECONDS} s)." || { echo "Some checks failed." >&2; exit 1; }

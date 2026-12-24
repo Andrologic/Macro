@@ -642,8 +642,9 @@ ou le refuse avec `78`.
 ### Recette du service sous systemd
 
 [`service.sh`](../../dev/macro-server/system-test/service.sh) installe le vrai paquet
-dans deux machines virtuelles Ubuntu 24.04 jetables. La première vérifie
-l’exploitation du service et la seconde les rapports personnels. L’hôte, `macro-server-setup`, les unités, la clé scellée et la politique de
+dans trois machines virtuelles Ubuntu 24.04 jetables. La première vérifie
+l’exploitation du service, la deuxième les rapports personnels et la troisième
+les interruptions et les mises à jour pendant un appel de modèle. L’hôte, `macro-server-setup`, les unités, la clé scellée et la politique de
 `root` sont ceux du paquet. L’unité exécute le programme installé. Le lien émis par l’installation
 est transmis à un appareil de recette utilisant le [canal de Desktop](desktop-session.md). Le client HTTPS utilise le certificat du
 relais local installé dans `/etc/macro-server/relay-ca.pem` dans la VM.
@@ -661,7 +662,9 @@ bash dev/macro-server/system-test/service.sh dist/macro-server/macro-server_*_"$
 L’[image vérifiée](installation.md#recette-système-q4) et les outils sont ceux de la
 recette Q4, avec Bun et Cargo en plus. `TMPDIR=/dev/shm` évite un disque chargé et
 `KEEP=1` conserve les disques des machines virtuelles. Pour ne rejouer
-que la seconde machine, utiliser `REPORTS_ONLY=1`.
+qu’une machine, utiliser `ONLY=service`, `ONLY=reports` ou `ONLY=resilience`.
+Un second paquet en dernier argument fournit le programme installé par les mises
+à jour. Sans lui, elles réinstallent le même programme sous un numéro supérieur.
 
 Sur ARM64, la première VM a réussi 103 contrôles, y compris la mise à jour
 signée avec des clés de test. La seconde a réussi 55 contrôles lors de sa
@@ -689,12 +692,42 @@ exécution avec le canal de Desktop et le service installé.
 | `SIGKILL`, puis révision de la politique | Un redémarrage à chaque fois, avec le code 74 pour la politique. L’espace répond de nouveau. |
 | Redémarrage de la machine | Unité et hôte actifs. Le relais a disparu, et aucune connexion n’est annoncée. |
 
+#### Interruptions et mises à jour pendant un appel
+
+La troisième machine garde sans réponse l’appel au modèle local, puis interrompt
+ou met à jour le service. Un seul horaire quotidien est créé au début. Il doit
+traverser toutes les étapes. La version 2 impose le second modèle, ce qui permet
+de savoir quelle version a produit un rapport.
+
+| Situation | Observé |
+| --- | --- |
+| `systemctl stop` pendant l’appel | Arrêt en moins d’une seconde, code 0, sans `SIGKILL` ni processus restant. L’appel est fermé et l’exécution est `interrupted`. |
+| `SIGKILL` pendant l’appel | Un redémarrage par systemd, une exécution interrompue signalée dans le journal. |
+| Reprise après ces deux arrêts | Aucun nouvel appel. La commande répétée rend la même exécution. L’horaire est conservé et un nouveau lancement aboutit. |
+| Mise à jour du paquet pendant l’appel | Refusée. Le programme, le processus, la politique et l’appel restent en place. |
+| Publication de la version 2 pendant l’appel | Même déploiement, révision 2, même échéance. Un second lancement est refusé (`deployment_busy`). Le travail admis finit avec la version 1, le suivant utilise la version 2. |
+| Travail admis pendant la fermeture des admissions | La mise à jour est annulée et le travail se termine dans le même processus. |
+| Version 3, puis nouveau paquet, sur un déploiement suspendu | Suspension, révision et échéance conservées. Le lancement reste refusé jusqu’à la reprise. |
+| Échéance convenue avant les mises à jour | Un seul départ, sur la version 3. Un redémarrage pendant son appel, dans la minute de tolérance, ne le répète pas. |
+
+Le 24 décembre 2026, ces **91 contrôles** ont réussi sur ARM64 avec le paquet de
+`9bc2fad53` (Argentic `eda18da2`), puis en passant à celui-ci depuis un paquet
+antérieur construit avec Argentic `30bdfa2`. La première machine a aussi réussi ses
+103 contrôles dans les deux cas, et la deuxième ses 55 contrôles avec le paquet de
+`9bc2fad53`. Cette recette n’a pas été exécutée sur x86-64. L’échéance est fixée
+120 secondes après le début. Sur une machine lente, augmenter `DUE_SECONDS` dans
+`service-guest.sh` si le contrôle `deadline still ahead` échoue.
+
+Empreinte SHA-256 du paquet
+`f94b37fa6d633985be4a7437535168f3edfb4d46c1022bbe0510aeef460efe45`.
+
 **Ce que la recette ne prouve pas**
 
 - Le relais et l’appareil sont des outils de recette. Les modèles de la
   seconde VM répondent en HTTP sur la boucle locale avec des données
   synthétiques. Aucun fournisseur externe ni service MCP réel n’est contacté.
-- L’arrêt sous systemd n’est pas testé pendant un appel de modèle.
+- Les appels interrompus sont ceux d’un modèle de recette. Aucun outil à effet externe
+  n’est en cours lors des interruptions.
 - Le script change lui-même la révision de la politique, à la place de l’hôte.
 - Le relais garde son état en mémoire. La reconnexion après un redémarrage de la machine
   n’est donc pas couverte.
