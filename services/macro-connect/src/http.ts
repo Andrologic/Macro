@@ -62,6 +62,11 @@ async function route(service: ConnectService, path: string, request: Request): P
     const { delivery_id, accepted } = await body(request, ['contract', 'delivery_id', 'accepted']);
     return service.decide(id, token, delivery_id, accepted);
   }
+  if (action === 'revocation/challenges') {
+    await body(request, ['contract']);
+    return service.challenge({ instance: id, revocation: true });
+  }
+  if (action === 'revocation') return service.revocation(id, await body(request, ['contract', 'challenge_id', 'subject', 'signature']));
   if (action === 'sessions/challenges') {
     await body(request, ['contract']);
     return service.challenge({ instance: id });
@@ -70,9 +75,13 @@ async function route(service: ConnectService, path: string, request: Request): P
 
   // The session is checked before the body is read, then again by each call.
   const [, delivery, effect] = /^deliveries\/([^/]+)\/(authorize|result)$/.exec(action) ?? [];
-  ensure(delivery || action === 'messages' || action === 'deliveries/poll', 'not_found');
+  ensure(delivery || action === 'recovery' || action === 'messages' || action === 'deliveries/poll', 'not_found');
   const token = bearer(request);
   service.session(id, token);
+  if (action === 'recovery') {
+    const { former_instance_ids } = await body(request, ['contract', 'former_instance_ids']);
+    return service.recovery(id, token, former_instance_ids);
+  }
   if (action === 'messages') return service.instanceMessage(id, token, await body(request));
   if (effect === 'result') {
     service.result(id, token, delivery, await body(request));

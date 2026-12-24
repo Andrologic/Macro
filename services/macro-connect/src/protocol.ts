@@ -47,7 +47,7 @@ export const isToken = (value: unknown): value is string => typeof value === 'st
 export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 export const matchesHash = (token: string, hash: string) => timingSafeEqual(Buffer.from(tokenHash(token), 'hex'), Buffer.from(hash, 'hex'));
 
-export type Proof = 'machine-offer-proof' | 'space-offer-proof' | 'service-session-proof';
+export type Proof = 'machine-offer-proof' | 'space-offer-proof' | 'service-session-proof' | 'instance-revocation-proof';
 
 /** Exact bytes covered by a proof of possession, as signed by the Rust producer. */
 export function proofBytes(domain: Proof, relayOrigin: string, challenge: Wire, subject: Wire) {

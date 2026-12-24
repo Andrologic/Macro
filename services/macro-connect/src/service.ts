@@ -108,15 +108,15 @@ export class ConnectService {
 
   // Challenges
 
-  challenge(purpose: 'offer' | { instance: string }): Wire {
+  challenge(purpose: 'offer' | { instance: string; revocation?: boolean }): Wire {
     const now = this.now();
     const challenge = {
       contract: CONTRACT, challenge_id: `challenge-${randomUUID()}`, nonce: randomBytes(32).toString('base64url'),
       issued_at: iso(now), expires_at: iso(now + CHALLENGE_MS),
     };
     // Same answer for an unknown instance, whose proof fails anyway. Not kept.
-    if (purpose !== 'offer' && !this.active(purpose.instance)) return challenge;
-    const key = purpose === 'offer' ? purpose : purpose.instance;
+    if (purpose !== 'offer' && !(purpose.revocation ? this.store.instance(purpose.instance) : this.active(purpose.instance))) return challenge;
+    const key = purpose === 'offer' ? purpose : purpose.revocation ? `revocation/${purpose.instance}` : purpose.instance;
     let waiting = 0;
     for (const [id, item] of this.challenges) {
       if (now >= Date.parse(item.challenge.expires_at)) this.challenges.delete(id);
@@ -395,6 +395,62 @@ export class ConnectService {
     const receipt = this.store.receipt(request.instance_id, request.body.operation_id);
     ensure(receipt, 'not_found');
     return this.answer(request, { receipt });
+  }
+
+  // Withdrawal and recovery
+
+  private instanceState({ binding, revokedAt, acknowledgedAt }: Instance, now: number): Wire {
+    ensure((revokedAt === null || revokedAt <= now) && (acknowledgedAt === null || acknowledgedAt <= now), 'unavailable');
+    return {
+      instance_id: binding.instance_id, state: revokedAt === null ? 'active' : 'revoked',
+      revoked_at: revokedAt === null ? null : iso(revokedAt),
+      acknowledged_at: acknowledgedAt === null ? null : iso(acknowledgedAt),
+    };
+  }
+
+  revocation(id: string, body: Wire): Wire {
+    const challenge = this.takeChallenge(`revocation/${id}`, body.challenge_id);
+    const subject = closed(body.subject, ['account_id', 'instance_id', 'space_id', 'applied']);
+    const { applied } = subject;
+    ensure(typeof applied === 'boolean', 'validation_failed');
+    return this.store.write(() => {
+      const instance = this.store.instance(id);
+      ensure(instance, 'unauthorized');
+      const { account_id, instance_id, space_id, instance_signing_public_key } = instance.binding;
+      ensure(same(subject, { account_id, instance_id, space_id, applied }), 'unauthorized');
+      verifyProof(instance_signing_public_key, proofBytes('instance-revocation-proof', this.origin, challenge, subject), body.signature);
+      const now = this.now();
+      if (applied) {
+        ensure(instance.revokedAt !== null, 'operation_conflict');
+        ensure(now >= instance.revokedAt, 'unavailable');
+        this.store.acknowledge(id, now);
+      }
+      return { contract: CONTRACT, challenge_id: challenge.challenge_id, observed_at: iso(now),
+        ...this.instanceState(applied ? this.store.instance(id)! : instance, now) };
+    });
+  }
+
+  /** One snapshot, including the session. Rust evaluates the 24-hour delay
+   * against observed_at. Reading the original receipt never renews rights. */
+  recovery(id: string, token: string, former: unknown): Wire {
+    ensure(Array.isArray(former) && former.length <= 32 && former.every(isId) && new Set(former).size === former.length, 'validation_failed');
+    return this.store.write(() => {
+      const { account_id, instance_id, association_id } = this.session(id, token).instance.binding;
+      ensure(!this.store.isWithdrawn(account_id), 'forbidden');
+      const receipt = this.store.offer(association_id)?.receipt;
+      const now = this.now();
+      ensure(receipt && receipt.instance_id === id && Date.parse(receipt.recorded_at) <= now, 'unavailable');
+      const states = former.map(previous => {
+        const instance = this.store.instance(previous);
+        ensure(instance && previous !== id && instance.binding.account_id === account_id, 'not_found');
+        return this.instanceState(instance, now);
+      });
+      return {
+        contract: CONTRACT, observed_at: iso(now),
+        association: { account_id, instance_id, rights_generation: receipt.result.rights.generation, rights_validated_at: receipt.recorded_at },
+        former: states,
+      };
+    });
   }
 
   // Service sessions

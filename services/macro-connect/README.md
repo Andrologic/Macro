@@ -65,6 +65,9 @@ Préfixe : `/pilot/v2/macro-server`. Tout est en `POST`, sauf la négociation.
 | `/offers` | Preuves Ed25519 de la machine et de l’espace |
 | `/offers/{id}/poll`, `/offers/{id}/decision` | Jeton de l’offre |
 | `/instances/{id}/sessions` | Preuve Ed25519 de l’instance |
+| `/instances/{id}/revocation/challenges` | Libre. Défi à usage unique de deux minutes. |
+| `/instances/{id}/revocation` | Preuve Ed25519 de l’instance, même révoquée |
+| `/instances/{id}/recovery` | Session de service de la nouvelle instance |
 | `/instances/{id}/messages`, `/deliveries/poll`, `/deliveries/{livraison}/authorize`, `/deliveries/{livraison}/result` | Session de service |
 | `/device/messages` | Session de l’appareil. `association.read`, `association.confirm`, `mandate.revoke` et lecture de son reçu. |
 | `/device/deliveries` | Session de l’appareil. Enveloppe scellée. |
@@ -87,6 +90,29 @@ est un message `error` avec le statut 200. Aucune route n’administre le servic
   par instance. Un effet n’est autorisé que pour cinq secondes.
 - **Révocation d’un mandat.** Elle est enregistrée même si le serveur est hors ligne.
   Son reçu devient `applied` seulement quand l’instance confirme la séquence.
+
+## Retrait et reprise sur un autre serveur
+
+Après `revoke-instance`, l’ancienne instance peut encore signer le sujet
+`{account_id, instance_id, space_id, applied}` avec le domaine
+`macro-server-1/instance-revocation-proof`. Elle lit son état avec `applied: false`,
+ferme localement les départs, puis confirme avec `applied: true` sur un nouveau
+défi. Un accusé sur une instance active reçoit un refus HTTP 409. SQLite conserve
+la première date de révocation et celle du premier accusé. La migration depuis la
+version 1 laisse les accusés à `null`.
+
+La nouvelle instance envoie `{contract, former_instance_ids}` à `/recovery`. Le
+service refuse un compte retiré et accepte jusqu’à 32 anciennes instances distinctes
+du même compte. Une instance étrangère ou inconnue donne le même refus HTTP 404.
+La réponse contient la génération et la date du reçu initial, puis les états dans
+l’ordre demandé. Cette lecture ne renouvelle aucun droit.
+
+Le [client Rust](../../src-tauri/crates/macro-server/src/connect/https/recovery.rs)
+utilise ces [preuves HTTPS](../../dev/macro-server/relay/attestations.md#levée-de-la-retenue)
+pour vérifier chaque ancienne instance susceptible de démarrer. La reprise reste
+bloquée tant que l’une d’elles est active. Après révocation, il faut son accusé
+ou 24 heures révolues entre `revoked_at` et `observed_at`, selon l’horloge du
+service. Le délai écoulé ne crée aucun accusé.
 
 ## Données conservées
 
@@ -115,8 +141,9 @@ bun services/macro-connect/src/admin.ts withdraw-account <account_id>
 ```
 
 **Ces deux dernières commandes sont définitives.** Une instance révoquée perd ses
-sessions, et ses clés ne peuvent plus servir. Le retrait d’un compte bloque ses
-appareils et le renouvellement de ses mandats.
+sessions. Sa clé de signature reste utilisable uniquement pour le retrait.
+Le retrait d’un compte bloque ses appareils, la reprise et le renouvellement
+de ses mandats.
 
 ## Limites
 
@@ -127,8 +154,8 @@ appareils et le renouvellement de ses mandats.
   appel d’un appareil. Utiliser `withdraw-account` pour arrêter les mandats.
 - **Mandats.** Ils sont créés dans une publication scellée. `mandate.validate` accepte
   donc tout mandat non révoqué de l’instance.
-- **Reprise et preuves pour l’hôte.** Les routes `/machines/*`, `/revocation` et
-  `/recovery` du relais de recette ne sont pas servies. Ce travail est mené séparément.
+- **Remplacement sur place.** Les routes `/machines/*` et les preuves transférables
+  à l’hôte restent hors périmètre.
 - **Débit.** Les quotas sont globaux, pas par adresse. Le proxy doit limiter le débit,
   car un jeton inconnu interroge aussi le service de comptes et les défis d’offre
   sont plafonnés à 1 024.

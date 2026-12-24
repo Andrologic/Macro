@@ -1,0 +1,134 @@
+import { Database } from 'bun:sqlite';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { Store } from '../src/store';
+import { contract, Harness, id, iso, type Associated } from './support';
+
+let connect: Harness;
+let admin: Store;
+beforeEach(() => {
+  connect = new Harness();
+  admin = new Store(connect.database);
+});
+afterEach(async () => {
+  admin.close();
+  await connect.stop();
+  expect(connect.failures).toEqual([]);
+});
+
+async function proof({ binding, path, key }: Associated, applied: boolean, change = {}, origin = connect.origin) {
+  const challenge = (await connect.send(`${path}/revocation/challenges`, { contract })).body;
+  const { account_id, instance_id, space_id } = binding;
+  const subject = { account_id, instance_id, space_id, applied, ...change };
+  return { contract, challenge_id: challenge.challenge_id, subject,
+    signature: connect.prove(key.privateKey, 'instance-revocation-proof', challenge, subject, origin) };
+}
+
+const read = (target: Associated, token: string, ...former: unknown[]) =>
+  connect.send(`${target.path}/recovery`, { contract, former_instance_ids: former }, token);
+
+test('withdrawal requires a fresh proof for this origin, instance, subject and purpose', async () => {
+  const old = await connect.associate();
+  const path = `${old.path}/revocation`;
+  const send = (body: unknown) => connect.send(path, body);
+  const challenge = await proof(old, false);
+  const active = await send(challenge);
+  expect(active.body).toEqual({ contract, challenge_id: challenge.challenge_id, observed_at: expect.any(String),
+    instance_id: old.binding.instance_id, state: 'active', revoked_at: null, acknowledged_at: null });
+  expect((await send(challenge)).status).toBe(401);
+  expect((await send(await proof(old, true))).status).toBe(409);
+  expect((await send(await proof(old, false, { account_id: id('account') }))).status).toBe(401);
+  expect((await send(await proof(old, false, {}, 'https://other.invalid'))).status).toBe(401);
+  expect((await send(await proof(old, false, { applied: 1 }))).status).toBe(400);
+  const session = await connect.sessionProof(old, id('generation'));
+  expect((await send({ ...challenge, challenge_id: session.challenge_id })).status).toBe(401);
+  expect((await connect.send(`${old.path}/sessions`, session)).status).toBe(401);
+  const stale = await proof(old, false);
+  connect.skew += 120_000;
+  expect((await send(stale)).status).toBe(401);
+});
+
+test('only signed withdrawal after revocation records a durable first acknowledgement', async () => {
+  const old = await connect.associate();
+  const former = old.binding.instance_id;
+  const oldToken = await connect.open(old);
+  const revoked = connect.now();
+  admin.revokeInstance(former, revoked);
+  expect((await read(old, oldToken)).status).toBe(401);
+  const current = await connect.associate(old.login);
+  const token = await connect.open(current);
+  const path = `${old.path}/revocation`;
+  const unsigned = await proof(old, false);
+  expect((await connect.send(path, { ...unsigned, subject: { ...unsigned.subject, applied: true } })).status).toBe(401);
+  expect((await connect.send(path, unsigned)).status).toBe(401);
+  expect((await connect.send(path, await proof({ ...old, key: current.key }, true))).status).toBe(401);
+  expect((await read(current, token, former)).body.former[0].acknowledged_at).toBeNull();
+  const first = (await connect.send(path, await proof(old, true))).body;
+  expect(first.acknowledged_at).toBe(first.observed_at);
+  connect.skew += 900_000;
+  await connect.restart();
+  admin.revokeInstance(former, connect.now());
+  const retry = (await connect.send(path, await proof(old, true))).body;
+  expect(retry.acknowledged_at).toBe(first.acknowledged_at);
+  expect((await read(current, token, former)).body.former).toEqual([
+    { instance_id: former, state: 'revoked', revoked_at: iso(revoked), acknowledged_at: first.acknowledged_at },
+  ]);
+});
+
+test('recovery reports the original receipt and ordered states, even after 24 hours without an acknowledgement', async () => {
+  const old = await connect.associate();
+  const other = await connect.associate(old.login);
+  const current = await connect.associate(old.login);
+  const token = await connect.open(current);
+  expect((await connect.publish(current, token, { generation: 2 })).type).toBe('response');
+  const former = old.binding.instance_id;
+  const revoked = connect.now();
+  admin.revokeInstance(former, revoked);
+  connect.skew += 86_400_000;
+  await connect.restart();
+  expect((await read(current, token)).status).toBe(401);
+  const fresh = await connect.open(current);
+  const { body } = await read(current, fresh, other.binding.instance_id, former);
+  expect(Date.parse(body.observed_at) - revoked).toBeGreaterThanOrEqual(86_400_000);
+  expect(body.association).toEqual({ account_id: current.device.account_id, instance_id: current.binding.instance_id,
+    rights_generation: 1, rights_validated_at: current.receipt.recorded_at });
+  expect(body.former).toEqual([
+    { instance_id: other.binding.instance_id, state: 'active', revoked_at: null, acknowledged_at: null },
+    { instance_id: former, state: 'revoked', revoked_at: iso(revoked), acknowledged_at: null },
+  ]);
+});
+
+test('recovery requires the current session and distinct former instances of its own account', async () => {
+  const current = await connect.associate();
+  const foreign = await connect.associate();
+  const token = await connect.open(current);
+  expect((await read(current, token)).body.former).toEqual([]);
+  expect((await read(foreign, token)).status).toBe(401);
+  const unknown = await read(current, token, id('instance'));
+  expect(unknown.status).toBe(404);
+  expect(await read(current, token, current.binding.instance_id)).toEqual(unknown);
+  const other = foreign.binding.instance_id;
+  expect(await read(current, token, other)).toEqual(unknown);
+  admin.revokeInstance(other, connect.now());
+  expect(await read(current, token, other)).toEqual(unknown);
+  expect((await read(current, token, other, other)).status).toBe(400);
+  expect((await read(current, token, ...Array.from({ length: 33 }, () => id('instance')))).status).toBe(400);
+  expect((await read(current, token, 1)).status).toBe(400);
+  admin.withdrawAccount(current.device.account_id, connect.now());
+  expect((await read(current, token)).status).toBe(403);
+});
+
+test('a v1 database retains the revoked key and date without inventing an acknowledgement', async () => {
+  const old = await connect.associate();
+  const revoked = connect.now();
+  admin.revokeInstance(old.binding.instance_id, revoked);
+  await connect.halt();
+  const db = new Database(connect.database);
+  try {
+    db.run('ALTER TABLE instances DROP COLUMN acknowledged_at');
+    db.run('PRAGMA user_version = 1');
+  } finally { db.close(); }
+  await connect.restart();
+  const { body } = await connect.send(`${old.path}/revocation`, await proof(old, false));
+  expect(body.revoked_at).toBe(iso(revoked));
+  expect(body.acknowledged_at).toBeNull();
+});

@@ -38,16 +38,19 @@ CREATE TABLE revocations(
   item TEXT NOT NULL, applied INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (instance_id, sequence)) STRICT;
 CREATE INDEX revoked_mandate ON revocations(instance_id, mandate_id);
 CREATE TABLE withdrawn_accounts(account_id TEXT PRIMARY KEY, withdrawn_at INTEGER NOT NULL) STRICT;
+`, `
+ALTER TABLE instances ADD COLUMN acknowledged_at INTEGER
+  CHECK (acknowledged_at IS NULL OR (revoked_at IS NOT NULL AND acknowledged_at >= revoked_at));
 `];
 
-export interface Instance { binding: Wire; associatedAt: number; revokedAt: number | null }
+export interface Instance { binding: Wire; associatedAt: number; revokedAt: number | null; acknowledgedAt: number | null }
 export interface Offer {
   offer: Wire; digest: string; tokenHash: string; expiresAt: number; refusals: number;
   receipt: Wire | null; deliveryId: string | null; request: Wire | null;
 }
 type Row = Record<string, any>;
 const json = (value: string | null) => value === null ? null : JSON.parse(value) as Wire;
-const instance = (row: Row): Instance => ({ binding: json(row.binding)!, associatedAt: row.associated_at, revokedAt: row.revoked_at });
+const instance = (row: Row): Instance => ({ binding: json(row.binding)!, associatedAt: row.associated_at, revokedAt: row.revoked_at, acknowledgedAt: row.acknowledged_at });
 
 export class Store {
   private readonly db: Database;
@@ -151,7 +154,7 @@ export class Store {
   associate(binding: Wire, rights: Wire, receipt: Wire, delivery: { id: string; request: Wire }, now: number) {
     this.run('INSERT OR IGNORE INTO machines VALUES (?, ?)', binding.machine_id, binding.machine_signing_public_key);
     ensure(this.machineKey(binding.machine_id) === binding.machine_signing_public_key, 'identity_mismatch');
-    this.run('INSERT INTO instances VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)', binding.instance_id, binding.association_id, binding.account_id,
+    this.run('INSERT INTO instances VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)', binding.instance_id, binding.association_id, binding.account_id,
       binding.machine_id, binding.space_id, binding.instance_signing_public_key, binding.instance_encryption_public_key, JSON.stringify(binding), now);
     this.saveRights(rights);
     this.run('UPDATE offers SET instance_id = ?, receipt = ?, delivery_id = ?, request = ? WHERE association_id = ?',
@@ -164,6 +167,11 @@ export class Store {
       this.run('DELETE FROM service_sessions WHERE instance_id = ?', id);
       return this.instance(id)?.revokedAt ?? null;
     });
+  }
+
+  /** Called after checking the signed withdrawal in the same transaction. */
+  acknowledge(id: string, now: number) {
+    this.run('UPDATE instances SET acknowledged_at = ? WHERE instance_id = ? AND revoked_at IS NOT NULL AND acknowledged_at IS NULL', now, id);
   }
 
   // Rights of the devices, as last published by the instance
