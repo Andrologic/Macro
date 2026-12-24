@@ -53,9 +53,11 @@ function testRelay() {
 }
 
 async function localConnect() {
-  const { Harness } = await import('../../../services/macro-connect/test/support');
+  const { Harness, signingKey } = await import('../../../services/macro-connect/test/support');
   const { Store } = await import('../../../services/macro-connect/src/store');
-  const connect = new Harness({ pollMs: 1_000 });
+  const replacement = mode === 'in-place' ? signingKey() : undefined;
+  if (replacement) writeFileSync(`${directory}/replacement.pub`, replacement.publicKey);
+  const connect = new Harness({ pollMs: 1_000, replacementKey: replacement?.privateKey });
   const { device, token } = connect.accounts.open();
   const admin = new Store(connect.database);
   return {
@@ -71,7 +73,7 @@ async function localConnect() {
   };
 }
 
-const relay = mode === 'connect' ? await localConnect() : testRelay();
+const relay = mode !== 'test' ? await localConnect() : testRelay();
 writeFileSync(`${directory}/relay.pem`, relay.certificate);
 writeFileSync(`${directory}/origin`, relay.origin);
 writeFileSync(`${directory}/model-port`, String(model.port));
@@ -146,6 +148,12 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
     if (!desktopServerContract.validateExchange(request, answer).valid || answer.type === 'error') throw new Error('invalid confirmation');
     bindings[machine as Name] = answer.result.receipt.result.binding;
     return 'confirmed';
+  },
+  async replaced() {
+    const { source, target } = bindings;
+    return source.machine_id === target.machine_id && source.space_id === target.space_id
+      && source.account_id === target.account_id && source.instance_id !== target.instance_id
+      && source.instance_signing_public_key !== target.instance_signing_public_key;
   },
   async distinct() {
     return (['machine_id', 'space_id', 'instance_id', 'instance_signing_public_key'] as const)

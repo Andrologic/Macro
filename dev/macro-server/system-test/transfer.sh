@@ -1,4 +1,5 @@
 #!/bin/bash
+# With --in-place, restore on one reinstalled machine. See restore.md.
 # Moves a personal space between two associated, disposable Ubuntu 24.04 virtual
 # machines: backup, restoration, revocation of the source, then return to work.
 # Local Connect or the test relay runs beside a synthetic model. See transfer.md.
@@ -8,14 +9,21 @@ set -euo pipefail
 export LC_ALL=C
 
 mode=test
-if [ "${1:-}" = --connect ]; then
+machines=(source target)
+if [ "${1:-}" = --in-place ]; then
+    mode=in-place
+    machines=(source)
+    EARLY_S=${EARLY_S:-20}
+    LATE_S=${LATE_S:-95}
+    shift
+elif [ "${1:-}" = --connect ]; then
     # The packaged client polls every ten seconds.
     mode=connect
     EARLY_S=${EARLY_S:-45}
     LATE_S=${LATE_S:-100}
     shift
 fi
-[ "$#" -eq 2 ] || { echo "usage: transfer.sh [--connect] <package.deb> <noble-server-cloudimg-ARCH.img>" >&2; exit 64; }
+[ "$#" -eq 2 ] || { echo "usage: transfer.sh [--connect|--in-place] <package.deb> <noble-server-cloudimg-ARCH.img>" >&2; exit 64; }
 package=$(realpath -- "$1") image=$(realpath -- "$2")
 sources=$(dirname -- "$(realpath -- "$0")")
 repository=$(realpath -- "$sources/../../..")
@@ -50,7 +58,7 @@ marker=MACRO_SERVER_TRANSFER_SPACE
 grep -q "$marker" "$work/steps" || fail "the marker of the steps has changed"
 ! grep -q "$marker" "$work/package/usr/lib/macro-server/macro-server" || fail "the package contains the steps"
 
-if [ "$mode" = connect ]; then
+if [ "$mode" != test ]; then
     touch "$work/input/connect"
 else
     install -m 755 "$work/steps" "$work/input/steps"
@@ -63,6 +71,9 @@ pids[relay]=$!
 for _ in $(seq 100); do [ ! -S "$work/relay/control.sock" ] || break; sleep 0.1; done
 [ -S "$work/relay/control.sock" ] || { cat "$work/relay.log" >&2; fail "the relay did not start"; }
 cp -- "$work/relay/relay.pem" "$work/relay/origin" "$work/input/"
+if [ "$mode" = in-place ]; then
+    cp -- "$work/relay/replacement.pub" "$sources/restore-guest.sh" "$work/input/"
+fi
 relay_port=$(sed 's/.*://' "$work/relay/origin") model_port=$(cat "$work/relay/model-port")
 
 ssh-keygen -q -t ed25519 -N '' -f "$work/ssh"
@@ -158,20 +169,39 @@ associate() {
 print(json.dumps({"do": "associate", "machine": sys.argv[1], "fragment": sys.stdin.readline().strip().lstrip("@")}))' "$1" | command
 }
 
+start_resume() {
+    # The packaged command retries on its own. Read its link directly from the pipe.
+    mkfifo -m 600 "$work/offer"
+    remote "$1" sudo bash /opt/transfer/transfer-guest.sh resume 2>"$work/resume.log" >"$work/offer" &
+    resuming_pid=$!
+    IFS= read -r -t 60 link <"$work/offer" || { cat "$work/resume.log" >&2; fail "no offer"; }
+    is "new instance confirmed" '"confirmed"' "$(printf '%s\n' "${link#*#}" | associate target)"
+    unset link
+    must
+}
+finish_resume() {
+    for _ in $(seq 450); do kill -0 "$resuming_pid" 2>/dev/null || break; sleep 0.1; done
+    if kill -0 "$resuming_pid" 2>/dev/null || ! wait "$resuming_pid"; then
+        cat "$work/resume.log" >&2
+        fail "resume did not finish successfully"
+    fi
+}
+
 ports[source]=$((20000 + RANDOM % 5000)) ports[target]=$((25000 + RANDOM % 5000))
-for machine in source target; do boot $machine; done
-for machine in source target; do
+for machine in "${machines[@]}"; do boot $machine; done
+for machine in "${machines[@]}"; do
     wait_boot $machine none
     tar -C "$work/input" -cf - . | remote $machine 'sudo install -d -m 755 /opt/transfer && sudo tar -C /opt/transfer --no-same-owner -xf - && sudo chmod 755 /opt/transfer'
     tunnel $machine relay
     tunnel $machine model
 done
-is "two machines" different "$([ "$(remote source cat /etc/machine-id)" != "$(remote target cat /etc/machine-id)" ] && echo different || echo same)"
-
 echo "== association of the source (${SECONDS} s)"
 remote source sudo bash /opt/transfer/transfer-guest.sh associate >"$work/link" &
 linking=$!
-phase target prepare
+if [ "$mode" != in-place ]; then
+    is "two machines" different "$([ "$(remote source cat /etc/machine-id)" != "$(remote target cat /etc/machine-id)" ] && echo different || echo same)"
+    phase target prepare
+fi
 wait $linking || failed=1
 is "source confirmed" '"confirmed"' "$(associate source <"$work/link")"
 rm -- "$work/link"
@@ -188,6 +218,11 @@ is "late deadline" '["applied",true]' "$(do_ schedule "\"report\":\"late\",\"at\
 must
 
 phase source backup
+must
+if [ "$mode" = in-place ]; then
+    source "$sources/restore.sh"
+    exit
+fi
 remote source sudo cat /opt/transfer/backup.tar >"$work/backup.tar"
 remote target 'sudo tee /opt/transfer/backup.tar >/dev/null' <"$work/backup.tar"
 phase target restore
@@ -195,14 +230,7 @@ must
 
 echo "== new instance of the target (${SECONDS} s)"
 if [ "$mode" = connect ]; then
-    # The packaged command retries on its own. Read its link directly from the pipe.
-    mkfifo -m 600 "$work/offer"
-    remote target sudo bash /opt/transfer/transfer-guest.sh resume 2>"$work/resume.log" >"$work/offer" &
-    resuming_pid=$!
-    IFS= read -r -t 60 link <"$work/offer" || { cat "$work/resume.log" >&2; fail "no offer"; }
-    is "target confirmed" '"confirmed"' "$(printf '%s\n' "${link#*#}" | associate target)"
-    unset link
-    must
+    start_resume target
     waiting() {
         local before=$1
         for _ in $(seq 200); do
@@ -247,11 +275,7 @@ phase source withdraw
 is "confirmation received by the relay" true "$(do_ acknowledged)"
 must
 if [ "$mode" = connect ]; then
-    for _ in $(seq 300); do kill -0 "$resuming_pid" 2>/dev/null || break; sleep 0.1; done
-    if kill -0 "$resuming_pid" 2>/dev/null || ! wait "$resuming_pid"; then
-        cat "$work/resume.log" >&2
-        fail "resume did not finish successfully"
-    fi
+    finish_resume
 else
     is "target back to work" Recorded "$(resume)"
     exec {requests}>&-

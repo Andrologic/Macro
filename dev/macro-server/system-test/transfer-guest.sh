@@ -44,7 +44,9 @@ departures() {
 configure() {
     install -d -m 755 /etc/macro-server
     install -m 644 relay.pem /etc/macro-server/relay-ca.pem
-    printf '{"v":1,"relayOrigin":"%s","retentionDays":30}\n' "$(cat origin)" >/etc/macro-server/host.json
+    local extra=''
+    if [ -f replacement.pub ]; then extra=',"replacementPublicKey":"'$(cat replacement.pub)'"'; fi
+    printf '{"v":1,"relayOrigin":"%s","retentionDays":30%s}\n' "$(cat origin)" "$extra" >/etc/macro-server/host.json
 }
 if [ -e space ]; then id=$(cat space) unit=macro-server@$(cat space).service; fi
 
@@ -149,6 +151,7 @@ target-ran)
     is "one departure of the target" "[('report-early', 'refused', 0), ('report-late', 'started', 1)]" "$(departures)"
     is "one run, finished" "[(1, 1)]" "$(query 'SELECT count(*), count(ended_at_ms) FROM server_runs')"
     ;;
+restore-*) source ./restore-guest.sh ;;
 *) exit 64 ;;
 esac
 if [ $failed = 1 ]; then
