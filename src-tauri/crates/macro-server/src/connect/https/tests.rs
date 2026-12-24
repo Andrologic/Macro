@@ -52,6 +52,44 @@ fn session() -> ServiceSession {
     ServiceSession::admit(&grant, &subject, 0, 0).unwrap()
 }
 
+fn trust_directory() -> tempfile::TempDir {
+    use std::os::unix::fs::PermissionsExt;
+    tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir()
+        .unwrap()
+}
+
+fn pem(cert: &rcgen::Certificate) -> String {
+    let encoded = crate::connect::canonical::encode_base64(cert.der());
+    format!("-----BEGIN CERTIFICATE-----\n{encoded}\n-----END CERTIFICATE-----\n")
+}
+
+#[test]
+fn private_relay_authorities_must_be_managed_by_the_host() {
+    use std::{
+        fs,
+        os::unix::fs::{symlink, PermissionsExt},
+    };
+    let dir = trust_directory();
+    let path = dir.path().join("relay-ca.pem");
+    let owner = crate::identity::effective_uid();
+    let load = || relay_trust(Client::builder(), &path, owner);
+    assert!(load().is_ok());
+    fs::write(&path, b"not a certificate").unwrap();
+    assert!(load().is_err());
+    let cert = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    fs::write(&path, pem(&cert.cert)).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(load().is_ok());
+    assert!(relay_trust(Client::builder(), &path, owner ^ 1).is_err());
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o666)).unwrap();
+    assert!(load().is_err());
+    fs::rename(&path, dir.path().join("other.pem")).unwrap();
+    symlink("other.pem", &path).unwrap();
+    assert!(load().is_err());
+}
+
 // Only the test client trusts this ephemeral certificate.
 async fn exchange(
     response: Vec<u8>,
@@ -64,8 +102,12 @@ async fn exchange(
     let pair = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
     let mut builder = Client::builder();
     if trusted {
-        builder =
-            builder.add_root_certificate(reqwest::Certificate::from_der(pair.cert.der()).unwrap());
+        let dir = trust_directory();
+        let path = dir.path().join("relay-ca.pem");
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(&path, pem(&pair.cert)).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        builder = relay_trust(builder, &path, crate::identity::effective_uid()).unwrap();
     }
     let client = HttpsRelay::build(origin.clone(), builder).unwrap();
     let config =

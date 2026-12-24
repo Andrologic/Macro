@@ -580,8 +580,8 @@ la lance. L’hôte, `macro-server-setup`, les unités, la clé scellée et la p
 monté à la place du programme dans son unité seulement.
 
 Sa [composition](../../src-tauri/crates/macro-server/src/cli/recipe.rs) n’existe que sous
-`cfg(test)`. Elle ajoute le raccord HPKE de test et un client HTTPS qui ne fait confiance
-qu’au certificat du relais local. Elle active les droits, les reçus et l’inventaire,
+`cfg(test)`. Elle ajoute le raccord HPKE de test. Le client de production `HttpsRelay` utilise
+le certificat du relais local installé dans `/etc/macro-server/relay-ca.pem` dans la VM. Elle active les droits, les reçus et l’inventaire,
 rien d’autre. Le reste suit le code installé, de la lecture des arguments au code de
 sortie, avec la bibliothèque compilée sans ses doubles. Le script refuse un paquet qui
 contient le marqueur de la recette, et s’arrête si `aws-lc` entre dans les dépendances normales.
@@ -624,8 +624,6 @@ Le programme de test remplace uniquement le processus de l’espace.
 **Ce que la recette ne prouve pas**
 
 - Le paquet ne sert toujours aucun espace. HPKE n’est pas qualifié pour la production.
-- `HttpsRelay` n’est pas exercé ici, car il n’accepte que les autorités publiques. Il
-  est testé avec le même relais dans `connect::https`.
 - Un processus de recette conduit l’association, avec le compte et la clé de l’espace.
   Le service ne le fait pas. Le [processus de configuration](../../src-tauri/crates/macro-server/src/cli/recipe/providers.rs)
   s’exécute hors réseau, unité arrêtée. Il utilise `PersonalSetup` pour les modèles

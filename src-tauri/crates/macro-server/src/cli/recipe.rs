@@ -11,6 +11,7 @@ use macro_server::connect::{
     association::PendingOffer,
     canonical::{decode_base64, encode_base64, sealed_associated_data, timestamp},
     host_client::{ActiveOwner, Owner},
+    https::HttpsRelay,
     identity::Binding,
     keys,
     message::Message,
@@ -20,13 +21,11 @@ use macro_server::connect::{
     rights::Device,
     sealed::{check_envelope, check_opened, Peers, SealedSuite, SUITE},
     session::{RelayOrigin, Secret},
-    transport::{Credential, Method, RelayReply, RelayRequest, RelayTransport, TransportError},
     Check, Code, CONTRACT,
 };
 use macro_server::store::SpaceStore;
-use reqwest::{redirect, Certificate, Client};
 use serde_json::{json, Value};
-use std::{fs, io::BufRead, sync::Arc, time::Duration};
+use std::{fs, io::BufRead, sync::Arc};
 
 #[path = "../connect/https/tests/hpke.rs"]
 mod hpke;
@@ -34,8 +33,6 @@ mod providers;
 
 /// Only set by the units of the recipe.
 const SPACE: &str = "MACRO_SERVER_RECIPE_SPACE";
-/// Certificate of the relay of the virtual machine.
-const CERTIFICATE: &str = "/opt/macro-recipe/relay.pem";
 /// Owner's device and binding, that the relay returned after the association.
 const CONFIRMED: &str = "/opt/macro-recipe/confirmed.json";
 const LABEL: &str = "Synthetic server";
@@ -70,70 +67,11 @@ fn say(line: impl fmt::Display) {
     println!("\n@{line}");
 }
 
-/// HTTPS to the local relay. The installed transport only trusts public
-/// authorities. It is tested with the same relay in `connect::https`.
-struct LocalRelay {
-    origin: RelayOrigin,
-    client: Client,
-}
-
-impl LocalRelay {
-    fn new(origin: &RelayOrigin) -> Self {
-        let certificate = Certificate::from_pem(&fs::read(CERTIFICATE).unwrap()).unwrap();
-        let client = Client::builder()
-            .tls_built_in_root_certs(false)
-            .add_root_certificate(certificate)
-            .https_only(true)
-            .no_proxy()
-            .redirect(redirect::Policy::none())
-            .timeout(Duration::from_secs(35))
-            .build()
-            .unwrap();
-        Self {
-            origin: origin.clone(),
-            client,
-        }
-    }
-}
-
-impl RelayTransport for LocalRelay {
-    async fn send(&self, request: RelayRequest<'_>) -> Result<RelayReply, TransportError> {
-        assert_eq!(request.origin, &self.origin);
-        let path = request.route.path().map_err(|_| TransportError::Offline)?;
-        let url = format!("{}{path}", self.origin.as_str());
-        let mut builder = match request.route.method() {
-            Method::Get => self.client.get(url),
-            Method::Post => self
-                .client
-                .post(url)
-                .header("content-type", "application/json")
-                .body(request.body.to_vec()),
-        };
-        if let Some(session) = request.session {
-            builder = builder.bearer_auth(match session {
-                Credential::Offer(token) => token.expose(),
-                Credential::Instance(session) => session.token().expose(),
-            });
-        }
-        let reply = builder.send().await.map_err(|error| {
-            if error.is_connect() {
-                TransportError::Offline
-            } else {
-                TransportError::Interrupted
-            }
-        })?;
-        let status = reply.status().as_u16();
-        let body = reply.bytes().await;
-        let body = body.map_err(|_| TransportError::Interrupted)?.to_vec();
-        Ok(RelayReply { status, body })
-    }
-}
-
 /// `discover` keeps its default: the real host answers on its own socket.
 struct Recipe;
 
 impl Composition for Recipe {
-    type Relay = LocalRelay;
+    type Relay = HttpsRelay;
     type Suite = hpke::Suite;
 
     fn settings(&self, owner: ActiveOwner) -> HostSettings {
@@ -150,8 +88,8 @@ impl Composition for Recipe {
             qualified: [].into(),
         }
     }
-    fn relay(&self, origin: &RelayOrigin) -> Check<LocalRelay> {
-        Ok(LocalRelay::new(origin))
+    fn relay(&self, origin: &RelayOrigin) -> Check<HttpsRelay> {
+        HttpsRelay::new(origin.clone()).map_err(|_| Code("unavailable"))
     }
     fn import(&self, private: &[u8; 32]) -> Check<hpke::Suite> {
         hpke::Suite::import(private)
@@ -183,7 +121,7 @@ fn associate() {
     with_space(async |store| {
         let space_id = store.space().context().space_id().clone();
         let owner = Owner::discover(&space_id).await.unwrap();
-        let relay = LocalRelay::new(owner.origin());
+        let relay = HttpsRelay::new(owner.origin().clone()).unwrap();
         let suite = hpke::Suite::generate().unwrap();
         let signing = keys::initialize(&store, &suite.export().unwrap())
             .await

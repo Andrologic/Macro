@@ -109,6 +109,15 @@ Créer le fichier, puis exécuter `macro-server-setup start`.
 | `/usr/lib/systemd/system/macro-server-host.socket` et `.service` | [Point d’écoute](../../dev/macro-server/package/macro-server-host.socket) et [service](../../dev/macro-server/package/macro-server-host.service) de l’hôte |
 | `/etc/apparmor.d/macro-server` | Autorise ce seul programme à créer les espaces de noms requis par Bubblewrap. La restriction globale d’Ubuntu reste active. |
 
+Pour un relais privé, l’administrateur peut installer ses certificats publics
+dans `/etc/macro-server/relay-ca.pem` (PEM, 256 Kio au maximum). Au démarrage,
+le client HTTPS du relais utilise exclusivement ces autorités et vérifie le nom
+du serveur. En l’absence du fichier, il conserve ses autorités publiques intégrées.
+Le répertoire et le fichier doivent appartenir à `root`, sans lien symbolique
+ni écriture pour le groupe ou les autres utilisateurs. Le compte de l’espace
+doit pouvoir lire le fichier. Un fichier vide ou illisible bloque la connexion.
+Ce réglage ne modifie pas les clients des fournisseurs ou des outils.
+
 L’unité reprend les propriétés du contrat et ajoute :
 
 - `HOME`, fixé à `home/` dans la racine de l’espace, car Argentic en a besoin ;

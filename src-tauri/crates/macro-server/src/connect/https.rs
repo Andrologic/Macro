@@ -18,7 +18,14 @@ pub struct HttpsRelay {
 
 impl HttpsRelay {
     pub fn new(origin: RelayOrigin) -> Result<Self, TransportError> {
-        Self::build(origin, Client::builder())
+        let builder = Client::builder();
+        #[cfg(target_os = "linux")]
+        let builder = relay_trust(
+            builder,
+            std::path::Path::new("/etc/macro-server/relay-ca.pem"),
+            0,
+        )?;
+        Self::build(origin, builder)
     }
 
     fn build(origin: RelayOrigin, builder: ClientBuilder) -> Result<Self, TransportError> {
@@ -43,6 +50,57 @@ impl HttpsRelay {
             .map_err(|_| Offline)?;
         Ok(Self { origin, client })
     }
+}
+
+/// A system administrator can restrict the relay client to a private trust
+/// store. Never merge its authorities into the clients of providers or tools.
+#[cfg(target_os = "linux")]
+fn relay_trust(
+    builder: ClientBuilder,
+    path: &std::path::Path,
+    owner: u32,
+) -> Result<ClientBuilder, TransportError> {
+    use std::{
+        fs,
+        io::{ErrorKind, Read},
+        os::unix::fs::{MetadataExt, OpenOptionsExt},
+    };
+    let trusted = |m: &fs::Metadata| m.uid() == owner && m.mode() & 0o022 == 0;
+    let directory = path.parent().ok_or(Offline)?;
+    match fs::symlink_metadata(directory) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(builder),
+        Ok(m) if m.is_dir() && trusted(&m) => (),
+        _ => return Err(Offline),
+    }
+    let file = match fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(builder),
+        Ok(file) => file,
+        Err(_) => return Err(Offline),
+    };
+    let metadata = file.metadata().map_err(|_| Offline)?;
+    if !metadata.is_file() || !trusted(&metadata) {
+        return Err(Offline);
+    }
+    const MAX_BYTES: u64 = 256 * 1024;
+    let mut pem = Vec::new();
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut pem)
+        .map_err(|_| Offline)?;
+    if pem.len() as u64 > MAX_BYTES {
+        return Err(Offline);
+    }
+    let roots = reqwest::Certificate::from_pem_bundle(&pem).map_err(|_| Offline)?;
+    if roots.is_empty() {
+        return Err(Offline);
+    }
+    Ok(roots.into_iter().fold(
+        builder.tls_built_in_root_certs(false),
+        ClientBuilder::add_root_certificate,
+    ))
 }
 
 impl RelayTransport for HttpsRelay {

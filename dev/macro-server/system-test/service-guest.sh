@@ -75,6 +75,7 @@ install)
     wait_for 15 test -S control.sock
     is "local relay" 0 "$(relay_state sessions)"
     install -d -m 755 /etc/macro-server
+    install -m 644 relay.pem /etc/macro-server/relay-ca.pem
     printf '{"v":1,"relayOrigin":"%s","retentionDays":30}\n' "$(cat origin)" >/etc/macro-server/host.json
     is "package" 0 "$(code env DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends ./server.deb)"
     is "space" 0 "$(code macro-server-setup prepare)"
