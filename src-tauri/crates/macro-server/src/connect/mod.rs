@@ -34,6 +34,8 @@ mod plan;
 pub mod producer;
 pub mod publication;
 #[cfg(target_os = "linux")]
+pub mod providers;
+#[cfg(target_os = "linux")]
 pub mod publications;
 pub mod receipt;
 pub mod rights;

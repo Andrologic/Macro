@@ -106,6 +106,7 @@ impl Composition for Installed {
                 Capability::Inventory,
                 Capability::Stop,
                 Capability::Decisions,
+                Capability::Providers,
             ]
             .into(),
             // Private files are only those that an agent reads in the folder of its

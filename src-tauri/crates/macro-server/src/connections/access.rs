@@ -135,6 +135,17 @@ impl PersonalModels {
         Ok(key)
     }
 
+    /// One consistent snapshot for the next publication, without any API keys.
+    pub(crate) fn publication_settings(&self) -> (Vec<ProviderDeclaration>, Option<String>) {
+        let current = self.declared.read().unwrap_or_else(PoisonError::into_inner);
+        let providers = current
+            .providers
+            .iter()
+            .map(|p| p.declaration.clone())
+            .collect();
+        (providers, current.default_model.clone())
+    }
+
     fn current(&self) -> Vec<PersonalProvider> {
         self.declared
             .read()

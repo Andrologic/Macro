@@ -7,8 +7,8 @@ import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
-// Horaires, lancements, inventaire, pilotage et droits de l'espace ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
-const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/', 'fixtures/space-rights/'];
+// Horaires, lancements, inventaire, pilotage, droits de l'espace et fournisseurs ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
+const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/', 'fixtures/space-rights/', 'fixtures/providers/'];
 const manifests = roots.map(root => read(`${root}manifest.json`));
 const manifest = { ...manifests[0], exchanges: manifests.flatMap(item => item.exchanges), invalid: Object.assign({}, ...manifests.map(item => item.invalid)) };
 const examples = kind => {

@@ -181,12 +181,14 @@ fn reply(status: u16, value: &Value) -> RelayReply {
 
 /// Owner of the space, who only knows the confirmed binding.
 pub(in crate::connect) struct Desktop {
-    suite: hpke::Suite,
+    pub(in crate::connect) suite: hpke::Suite,
     pub(in crate::connect) binding: Binding,
     device: Device,
     pub(in crate::connect) relay: Relay,
     answers: mpsc::UnboundedReceiver<Value>,
     sent: usize,
+    /// Generation of the rights that the device knows.
+    pub(in crate::connect) generation: i64,
 }
 
 impl Desktop {
@@ -196,6 +198,24 @@ impl Desktop {
         operation: &str,
         body: Value,
     ) -> Result<Value, String> {
+        let (request, envelope) = self.seal(operation, body, |_| {});
+        self.relay.deliveries.lock().unwrap().push_back(json!({
+            "contract": CONTRACT, "delivery_id": format!("delivery-{:04}", self.sent),
+            "actor": self.device, "message": envelope,
+        }));
+        let answer = self.answers.recv().await.unwrap();
+        assert_eq!(answer["outcome"], "answered", "{answer}");
+        self.open(&request, answer["message"].clone())
+    }
+
+    /// Seal a request as the associated device does. `change` alters the visible
+    /// envelope before the sealing.
+    pub(in crate::connect) fn seal(
+        &mut self,
+        operation: &str,
+        body: Value,
+        change: impl FnOnce(&mut Value),
+    ) -> (Message, Value) {
         self.sent += 1;
         let (binding, device) = (&self.binding, &self.device);
         let now = self.relay.clock.now();
@@ -203,7 +223,7 @@ impl Desktop {
             "contract": CONTRACT, "type": "request", "operation": operation,
             "request_id": format!("request-{:04}", self.sent),
             "account_id": binding.account_id, "instance_id": binding.instance_id,
-            "rights_generation": 1, "body": body,
+            "rights_generation": self.generation, "body": body,
         }))
         .unwrap();
         let mut envelope = json!({
@@ -215,6 +235,7 @@ impl Desktop {
             "sender_public_key": self.suite.public_key(),
             "recipient_public_key": binding.instance_encryption_public_key,
         });
+        change(&mut envelope);
         let (key, sealed) = self
             .suite
             .seal(
@@ -225,13 +246,18 @@ impl Desktop {
             .unwrap();
         envelope["encapsulated_key"] = key.into();
         envelope["ciphertext"] = encode_base64(&sealed).into();
-        self.relay.deliveries.lock().unwrap().push_back(json!({
-            "contract": CONTRACT, "delivery_id": format!("delivery-{:04}", self.sent),
-            "actor": device, "message": envelope,
-        }));
-        let answer = self.answers.recv().await.unwrap();
-        assert_eq!(answer["outcome"], "answered", "{answer}");
-        let envelope = Message::new(answer["message"].clone()).unwrap();
+        (request, envelope)
+    }
+
+    /// Result of a sealed answer, or the code of its sealed refusal.
+    pub(in crate::connect) fn open(
+        &self,
+        request: &Message,
+        envelope: Value,
+    ) -> Result<Value, String> {
+        let (binding, device) = (&self.binding, &self.device);
+        let now = self.relay.clock.now();
+        let envelope = Message::new(envelope).unwrap();
         let peers = Peers {
             device,
             binding,
@@ -311,6 +337,7 @@ pub(in crate::connect) fn settings(owner: ActiveOwner) -> HostSettings {
             Capability::Inventory,
             Capability::Stop,
             Capability::Decisions,
+            Capability::Providers,
         ]
         .into(),
         qualified: [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
@@ -327,6 +354,10 @@ pub(in crate::connect) struct Site {
 impl Site {
     /// Space associated by a previous process, with one connected model.
     pub(in crate::connect) async fn new() -> Self {
+        Self::with_model(true).await
+    }
+
+    async fn with_model(configured: bool) -> Self {
         let now = millis("2026-01-10T07:01:00Z").unwrap();
         let clock = TestClock(Arc::new(AtomicI64::new(now)));
         let (spaces, store) = installed_space().await;
@@ -337,7 +368,9 @@ impl Site {
         let device_key = decode_key(suite.public_key()).unwrap().try_into().unwrap();
         let space_keys = [signing.public_key(), server.public_key().to_owned()];
         let associated = confirm_owner(space_keys, device_key);
-        configure_model(&store).await;
+        if configured {
+            configure_model(&store).await;
+        }
         let store = restart_owner(store, &origin(), &associated, now).await;
         let (answer, answers) = mpsc::unbounded_channel();
         let relay = Relay::new(clock.clone(), answer);
@@ -348,6 +381,7 @@ impl Site {
             relay,
             answers,
             sent: 0,
+            generation: 1,
         };
         Self {
             spaces,
@@ -448,6 +482,36 @@ async fn configure_model(store: &SpaceStore) {
 }
 
 #[tokio::test]
+async fn first_provider_is_ready_for_publication_without_restarting_the_service() {
+    let mut site = Site::with_model(false).await;
+    let space = site.started().await;
+    let (stop, receiver) = watch::channel(false);
+    let resident = space.run(receiver, |_| {}, |_| {});
+    let desktop = &mut site.desktop;
+    let client = async {
+        let setup = json!({
+            "operation_id": "operation-first", "expected_generation": 0, "default_model": MODEL,
+            "providers": [{
+                "provider_id": "provider-demo", "connection_id": "conn_demo",
+                "protocol": "chat-completions", "destination": "https://models.example.test/v1",
+                "models": [{ "name": MODEL, "model_id": "model", "efforts": [] }],
+                "key": { "expected_generation": 0, "value": "fixture-demo" }
+            }]
+        });
+        let saved = desktop.call("providers.configure", setup).await.unwrap();
+        assert_eq!(saved["generation"], 1);
+        desktop.publish().await;
+        stop.send(true).unwrap();
+    };
+    let (stopped, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::join!(resident, client)
+    })
+    .await
+    .unwrap();
+    assert_eq!(stopped, Ok(()));
+}
+
+#[tokio::test]
 async fn a_restarted_space_serves_every_function_and_its_schedules_until_the_stop() {
     let mut site = Site::new().await;
     let space = site.started().await;
@@ -493,6 +557,15 @@ async fn a_restarted_space_serves_every_function_and_its_schedules_until_the_sto
         assert_eq!(missing.unwrap_err(), "not_found");
         let inventory = desktop.call("inventory.read", json!({})).await.unwrap();
         assert_eq!(inventory["server_label"], LABEL);
+        // The device changes the same providers as those of the launches.
+        let state = desktop.call("providers.read", json!({})).await.unwrap();
+        assert_eq!(state["default_model"], MODEL);
+        let renew = json!({
+            "operation_id": "operation-renew", "connection_id": "conn_demo",
+            "expected_generation": 1, "key": "fixture-renewed",
+        });
+        let renewed = desktop.call("providers.renew", renew).await.unwrap();
+        assert_eq!(renewed["generation"], 2);
         assert_eq!(inventory["deployments"][0]["schedule"]["next_at_ms"], due);
         stop.send(true).unwrap();
         activated

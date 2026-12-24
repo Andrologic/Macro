@@ -29,13 +29,14 @@ pub fn valid(name: &str) -> Message {
 }
 
 /// Folders replayed together, as in `test.mjs`.
-const ROOTS: [&str; 6] = [
+const ROOTS: [&str; 7] = [
     "",
     "schedule/",
     "launch/",
     "inventory/",
     "control/",
     "space-rights/",
+    "providers/",
 ];
 
 /// Valid example of the schedule folder.
@@ -56,6 +57,11 @@ pub fn inventory(name: &str) -> Message {
 /// Valid example of the folder of stops and answers.
 pub fn control(name: &str) -> Message {
     valid(&format!("../control/valid/{name}"))
+}
+
+/// Valid example of the folder of the providers.
+pub fn providers(name: &str) -> Message {
+    valid(&format!("../providers/valid/{name}"))
 }
 
 /// Examples of every folder, without a repeated name.
@@ -390,6 +396,7 @@ fn each_permission_and_capability_is_required_alone() {
         Capability::Inventory,
         Capability::Stop,
         Capability::Decisions,
+        Capability::Providers,
     ]
     .into();
     let mut checked = 0;

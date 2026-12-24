@@ -6,8 +6,8 @@
 //! default is none, and nothing in Macro Server enables any today. Publications,
 //! schedules, launches, the inventory, stops and answers also need a service, given
 //! with [`Producer::with_publications`], [`Producer::with_schedules`],
-//! [`Producer::with_launches`], [`Producer::with_inventory`] and
-//! [`Producer::with_controls`].
+//! [`Producer::with_launches`], [`Producer::with_inventory`],
+//! [`Producer::with_controls`] and [`Producer::with_providers`].
 use super::{
     association::{Associated, PendingOffer},
     canonical::{date, decode_key, integer, items, millis, text, timestamp, typed, untyped},
@@ -35,7 +35,11 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
     future::Future,
-    sync::atomic::{AtomicBool, Ordering},
+    pin::Pin,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
 };
 
 /// Functions whose effects exist in this module. Every other one needs an injected
@@ -566,6 +570,28 @@ impl ControlService for NoControls {
     }
 }
 
+/// Answer of a [`ProviderService`].
+pub type ProviderAnswer<'a> = Pin<Box<dyn Future<Output = Check<Message>> + Send + 'a>>;
+
+/// Operations on the personal providers, supplied by the host of a personal space.
+pub trait ProviderService: Send + Sync {
+    /// Whether the service writes in the space of this exact association.
+    fn serves(&self, origin: &RelayOrigin, binding: &Binding) -> bool;
+
+    /// Answer one opened and authorized request of `actor`. A change reads the
+    /// policy, the association and the rights again in each of its transactions,
+    /// and starts none from `execute_before` on. `None` when no relay is asked.
+    ///
+    /// The request may hold a clear key: never log it, and never put it or its
+    /// digest in an answer, a receipt or an error.
+    fn handle<'a>(
+        &'a self,
+        request: &'a Message,
+        actor: &'a Device,
+        execute_before: Option<i64>,
+    ) -> ProviderAnswer<'a>;
+}
+
 /// Outcome of one poll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -609,6 +635,8 @@ pub struct Producer<
     launches: L,
     inventory: I,
     controls: D,
+    /// `None` serves no provider, whatever the host enables.
+    providers: Option<Arc<dyn ProviderService>>,
     clock: C,
     instance: Instance<H>,
     capabilities: BTreeSet<Capability>,
@@ -646,6 +674,7 @@ where
             launches: NoLaunches,
             inventory: NoInventory,
             controls: NoControls,
+            providers: None,
             clock,
             instance,
             capabilities,
@@ -680,6 +709,7 @@ impl<T, S, H, C, G, L, I, D> Producer<T, S, H, C, NoPublications, G, L, I, D> {
             launches: self.launches,
             inventory: self.inventory,
             controls: self.controls,
+            providers: self.providers,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -717,6 +747,7 @@ impl<T, S, H, C, P, L, I, D> Producer<T, S, H, C, P, NoSchedules, L, I, D> {
             launches: self.launches,
             inventory: self.inventory,
             controls: self.controls,
+            providers: self.providers,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -754,6 +785,7 @@ impl<T, S, H, C, P, G, I, D> Producer<T, S, H, C, P, G, NoLaunches, I, D> {
             launches,
             inventory: self.inventory,
             controls: self.controls,
+            providers: self.providers,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -791,6 +823,7 @@ impl<T, S, H, C, P, G, L, D> Producer<T, S, H, C, P, G, L, NoInventory, D> {
             launches: self.launches,
             inventory,
             controls: self.controls,
+            providers: self.providers,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -831,6 +864,7 @@ impl<T, S, H, C, P, G, L, I> Producer<T, S, H, C, P, G, L, I, NoControls> {
             launches: self.launches,
             inventory: self.inventory,
             controls,
+            providers: self.providers,
             clock: self.clock,
             instance: self.instance,
             capabilities,
@@ -838,6 +872,26 @@ impl<T, S, H, C, P, G, L, I> Producer<T, S, H, C, P, G, L, I, NoControls> {
             session_synced: self.session_synced,
             session_refused: self.session_refused,
         })
+    }
+}
+
+impl<T, S, H, C, P, G, L, I, D> Producer<T, S, H, C, P, G, L, I, D> {
+    /// Configure the personal providers with this service. It is announced only if
+    /// the host enabled the function too, and never by a guest space. A service of
+    /// another association is refused.
+    pub fn with_providers(mut self, providers: Arc<dyn ProviderService>) -> Check<Self> {
+        let instance = &self.instance;
+        ensure(
+            providers.serves(&instance.origin, &instance.binding),
+            "identity_mismatch",
+        )?;
+        if instance.enabled.contains(&Capability::Providers)
+            && instance.binding.usage == Usage::Personal
+        {
+            self.capabilities.insert(Capability::Providers);
+        }
+        self.providers = Some(providers);
+        Ok(self)
     }
 }
 
@@ -1047,6 +1101,18 @@ where
                 self.controls.handle(request, scope, &authority).await
             }
             Operation::InventoryRead => self.inventory.handle(request, scope).await,
+            Operation::ProvidersRead
+            | Operation::ProvidersConfigure
+            | Operation::ProvidersRenew
+            | Operation::ProvidersRevoke => {
+                let providers = self.providers.as_ref();
+                let providers = providers.ok_or(Code("capability_unavailable"))?;
+                let before = match request.operation() {
+                    Operation::ProvidersRead => None,
+                    _ => Some(self.authority(&delivery.delivery_id).authorize().await?),
+                };
+                providers.handle(request, &delivery.actor, before).await
+            }
             _ => Err(Code("capability_unavailable")),
         }
     }

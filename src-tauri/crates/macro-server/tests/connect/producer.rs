@@ -19,7 +19,7 @@ use crate::{
         transport::*,
         Check, Code,
     },
-    examples::{code, control, device, from, inventory, launch, schedule, valid},
+    examples::{code, control, device, from, inventory, launch, providers, schedule, valid},
     session::{challenge, now, relay},
 };
 use serde_json::{json, Value};
@@ -415,7 +415,8 @@ fn bench_on<S: InstanceStore + Clone>(
     }
 }
 
-const ALL: [Capability; 9] = [
+const ALL: [Capability; 10] = [
+    Capability::Providers,
     Capability::Stop,
     Capability::Decisions,
     Capability::Inventory,
@@ -927,6 +928,92 @@ fn stops_and_answers_need_the_service_the_host_and_a_personal_space() {
     let bench = bench(&ALL);
     assert!(!NoControls.serves(&relay(), &bench.binding));
     let refused = bench.producer.with_controls(Controlling(false));
+    assert_eq!(code(refused), Some("identity_mismatch"));
+}
+
+/// Service that answers with the examples and keeps the limit it was given.
+struct Configuring(bool, Arc<Mutex<Vec<Option<i64>>>>);
+
+impl ProviderService for Configuring {
+    fn serves(&self, _: &RelayOrigin, _: &Binding) -> bool {
+        self.0
+    }
+    fn handle<'a>(
+        &'a self,
+        request: &'a Message,
+        _: &'a Device,
+        before: Option<i64>,
+    ) -> ProviderAnswer<'a> {
+        self.1.lock().unwrap().push(before);
+        let example = match request.operation() {
+            Operation::ProvidersConfigure => "response-providers-configure",
+            Operation::ProvidersRenew => "response-providers-renew",
+            Operation::ProvidersRevoke => "response-providers-revoke",
+            _ => "response-providers-read",
+        };
+        let result = providers(example).value()["result"].clone();
+        Box::pin(async move { Message::response(request, result) })
+    }
+}
+
+fn ask_configuring(
+    enabled: &[Capability],
+    usage: Usage,
+    status: u16,
+    request: &Value,
+) -> (Value, Vec<Option<i64>>) {
+    let (mut binding, signing_key, record) = association();
+    binding.usage = usage;
+    let owner = device(&json!(record.rights));
+    let store = MemoryStore::default();
+    let mut state = store.0.lock().unwrap();
+    state.devices.insert(owner.clone(), record);
+    drop(state);
+    let mut bench = bench_on(store, enabled, binding, signing_key, owner);
+    bench.relay.0.lock().unwrap().authorize_status = status;
+    let limits = Arc::new(Mutex::new(Vec::new()));
+    let service = Arc::new(Configuring(true, limits.clone()));
+    bench.producer = bench.producer.with_providers(service).unwrap();
+    let answer = bench.ask(request);
+    let limits = limits.lock().unwrap().clone();
+    (answer, limits)
+}
+
+#[test]
+fn the_providers_need_the_service_the_host_and_a_personal_space() {
+    let announced = |enabled: &[Capability], usage| {
+        let (announced, _) = ask_configuring(enabled, usage, 200, &capabilities_request());
+        let found: Vec<Capability> = from(&announced["result"]["capabilities"]);
+        found.contains(&Capability::Providers)
+    };
+    assert!(announced(&ALL, Usage::Personal));
+    assert!(!announced(&ALL, Usage::Invited));
+    assert!(!announced(&[], Usage::Personal));
+
+    let name = "macro-server-providers-1";
+    for operation in ["read", "configure", "renew", "revoke"] {
+        let request = providers(&format!("request-providers-{operation}"));
+        let request = request.value();
+        let (answer, limits) = ask_configuring(&ALL, Usage::Personal, 200, request);
+        let example = providers(&format!("response-providers-{operation}"));
+        assert_eq!(answer["result"], example.value()["result"]);
+        // Only a change asks the relay, and the service receives its limit.
+        let change = operation != "read";
+        assert!(matches!(limits[..], [limit] if limit.is_some() == change));
+        let (refused, limits) = ask_configuring(&ALL, Usage::Personal, 403, request);
+        assert_eq!(refused["code"] == "forbidden", change, "{refused}");
+        assert_eq!(limits.is_empty(), change);
+        for (enabled, usage) in [(&ALL[..], Usage::Invited), (&[], Usage::Personal)] {
+            let (answer, limits) = ask_configuring(enabled, usage, 200, request);
+            assert_eq!(answer["code"], "capability_unavailable");
+            assert_eq!(answer["capability"], name);
+            assert!(limits.is_empty());
+        }
+        // Enabled without a service.
+        assert_eq!(bench(&ALL).ask(request)["capability"], name);
+    }
+    let other = Arc::new(Configuring(false, Default::default()));
+    let refused = bench(&ALL).producer.with_providers(other);
     assert_eq!(code(refused), Some("identity_mismatch"));
 }
 

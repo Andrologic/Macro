@@ -1,0 +1,1431 @@
+[
+  {
+    "name": "fournisseurs configurés par un appareil autorisé",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "providers.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "providers.manage suffit pour lire les fournisseurs",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "providers.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "providers.read exige providers.manage",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "connections.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "providers.configure exige providers.manage",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "connections.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "providers.renew exige providers.manage",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.renew",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-03",
+          "connection_id": "conn_first",
+          "expected_generation": 1,
+          "key": "synthetic-key-renewed-0003"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "connections.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "providers.revoke exige providers.manage",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.revoke",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-04",
+          "connection_id": "conn_second"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "connections.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "fournisseurs refusés sans la capacité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "providers.manage"
+          ]
+        },
+        "capabilities": []
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "fournisseurs refusés à un espace invité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "providers.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "fournisseurs refusés avec une ancienne génération",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 2,
+          "state": "granted",
+          "permissions": [
+            "providers.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_rights"
+    }
+  },
+  {
+    "name": "fournisseurs refusés à l'appareil d'une autre session",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-02",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "providers.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "fournisseurs refusés à un appareil révoqué",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "revoked",
+          "permissions": []
+        },
+        "capabilities": [
+          "macro-server-providers-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "configuration rendue pour une autre opération",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "result": {
+          "operation_id": "operation-providers-09",
+          "generation": 1,
+          "default_model": "first/synthetic-model",
+          "connections": [
+            {
+              "connection_id": "conn_first",
+              "generation": 1,
+              "active": true
+            },
+            {
+              "connection_id": "conn_second",
+              "generation": 1,
+              "active": true
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "configuration rendue avec un autre modèle par défaut",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "result": {
+          "operation_id": "operation-providers-01",
+          "generation": 1,
+          "default_model": "second/synthetic-model",
+          "connections": [
+            {
+              "connection_id": "conn_first",
+              "generation": 1,
+              "active": true
+            },
+            {
+              "connection_id": "conn_second",
+              "generation": 1,
+              "active": true
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "configuration rendue avec une autre génération",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "result": {
+          "operation_id": "operation-providers-01",
+          "generation": 2,
+          "default_model": "first/synthetic-model",
+          "connections": [
+            {
+              "connection_id": "conn_first",
+              "generation": 1,
+              "active": true
+            },
+            {
+              "connection_id": "conn_second",
+              "generation": 1,
+              "active": true
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "configuration rendue sans une connexion",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "result": {
+          "operation_id": "operation-providers-01",
+          "generation": 1,
+          "default_model": "first/synthetic-model",
+          "connections": [
+            {
+              "connection_id": "conn_first",
+              "generation": 1,
+              "active": true
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "configuration rendue sans la nouvelle clé",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-01",
+          "expected_generation": 0,
+          "providers": [
+            {
+              "connection_id": "conn_first",
+              "provider_id": "provider-first",
+              "protocol": "openai-responses",
+              "destination": "https://first.example.test/v1",
+              "models": [
+                {
+                  "name": "first/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-first-0001"
+              }
+            },
+            {
+              "connection_id": "conn_second",
+              "provider_id": "provider-second",
+              "protocol": "openai-responses",
+              "destination": "https://second.example.test/v1",
+              "models": [
+                {
+                  "name": "second/synthetic-model",
+                  "model_id": "synthetic-model",
+                  "efforts": []
+                }
+              ],
+              "key": {
+                "expected_generation": 0,
+                "value": "synthetic-key-second-0002"
+              }
+            }
+          ],
+          "default_model": "first/synthetic-model"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-providers-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.configure",
+        "result": {
+          "operation_id": "operation-providers-01",
+          "generation": 1,
+          "default_model": "first/synthetic-model",
+          "connections": [
+            {
+              "connection_id": "conn_first",
+              "generation": 1,
+              "active": true
+            },
+            {
+              "connection_id": "conn_second",
+              "generation": 0,
+              "active": false
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "renouvellement rendu pour une autre connexion",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.renew",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-03",
+          "connection_id": "conn_first",
+          "expected_generation": 1,
+          "key": "synthetic-key-renewed-0003"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-providers-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.renew",
+        "result": {
+          "operation_id": "operation-providers-03",
+          "connection_id": "conn_second",
+          "generation": 2
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "renouvellement rendu avec une autre génération",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.renew",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-03",
+          "connection_id": "conn_first",
+          "expected_generation": 1,
+          "key": "synthetic-key-renewed-0003"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-providers-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.renew",
+        "result": {
+          "operation_id": "operation-providers-03",
+          "connection_id": "conn_first",
+          "generation": 3
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "révocation rendue pour une autre connexion",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-providers-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.revoke",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-providers-04",
+          "connection_id": "conn_second"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-providers-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "providers.revoke",
+        "result": {
+          "operation_id": "operation-providers-04",
+          "connection_id": "conn_first",
+          "generation": 2
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  }
+]

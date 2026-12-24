@@ -1,15 +1,9 @@
 //! Restart of an associated personal space: the durable identity, the models of
 //! the owner and every service of the producer, over one open [`SpaceStore`].
 //!
-//! Only [`super::service`] calls this module, and no installed command can reach it
-//! yet. The caller supplies the transport and the import of the [`SealedSuite`]. No
-//! encryption is chosen here.
-//!
-//! What this module does not do:
-//! - refresh space rights without an active mandate and a relay offering
-//!   the separate space proof. Without it, rights expire after 24 hours;
-//! - follow a change of the models or of their connections. The catalogue of the
-//!   publications is read once, so such a change needs another start.
+//! The installed service supplies the transport and imports the encryption key.
+//! Publications and launches share the current settings of the owner.
+//! Without a mandate and a relay offering the space proof, rights expire after 24 hours.
 use super::{
     controls::SpaceControls,
     ensure,
@@ -20,6 +14,7 @@ use super::{
     launches::SpaceLaunches,
     operation::Capability,
     producer::{Clock, Instance, Producer, Step},
+    providers::SpaceProviders,
     publications::SpacePublications,
     schedules::SpaceSchedules,
     sealed::SealedSuite,
@@ -30,10 +25,15 @@ use super::{
 };
 use crate::{
     connections::{
-        access::PersonalModels,
+        access::{
+            setup::{PersonalSetup, SetupError},
+            PersonalModels,
+        },
         providers::{ProviderCatalog, ProviderError},
     },
-    deployment::{HostInspector, Launches, ModelAccess, Publications, Qualified},
+    deployment::{
+        Inspection, Launches, Publications, Qualified, ReceivedVersion, VersionInspector,
+    },
     error::SpaceError,
     host::Kind,
     policy::{AdmissionError, ClosedReason, Policy, PolicyGate},
@@ -115,6 +115,16 @@ impl From<EngineFailure> for ReopenError {
     }
 }
 
+impl From<SetupError> for ReopenError {
+    fn from(error: SetupError) -> Self {
+        match error {
+            SetupError::Admission(error) => Self::Space(error),
+            SetupError::Provider(error) => Self::Models(error),
+            SetupError::Refused(code) => Self::Refused(code),
+        }
+    }
+}
+
 impl From<Code> for ReopenError {
     fn from(code: Code) -> Self {
         Self::Refused(code)
@@ -173,13 +183,36 @@ impl<T: RelayTransport + Sync> RelayTransport for AdmittedRelay<T> {
     }
 }
 
+/// A device may add the first provider while the service is already running.
+/// Recheck credentials for each plan. An approved plan stays bound to its model.
+struct PersonalInspector {
+    models: PersonalModels,
+    store: Arc<SpaceStore>,
+    entry_reviews: bool,
+}
+
+impl VersionInspector for PersonalInspector {
+    async fn inspect(&self, version: ReceivedVersion<'_>) -> Check<Inspection> {
+        let (providers, default_model) = self.models.publication_settings();
+        let catalog = ProviderCatalog::open(&self.store, Kind::Owner, &providers)
+            .await
+            .map_err(|_| Code("unavailable"))?;
+        catalog
+            .with_default_model(default_model.as_deref())
+            .inspector()
+            .with_entry_reviews(self.entry_reviews)
+            .inspect(version)
+            .await
+    }
+}
+
 /// Producer with the services of a personal space.
 type PersonalProducer<T, H, C> = Producer<
     AdmittedRelay<T>,
     SpaceInstanceStore,
     H,
     C,
-    SpacePublications<HostInspector, C>,
+    SpacePublications<PersonalInspector, C>,
     SpaceSchedules<PersonalModels, C>,
     SpaceLaunches<PersonalModels, C>,
     SpaceInventory<C>,
@@ -248,7 +281,15 @@ where
         )?;
         let (signing_key, suite) = keys::load(&store, Some(&binding), import).await?;
 
-        let (models, settings) = PersonalModels::restore(store.clone(), kind).await?;
+        // The launches follow the changes that a device makes with this setup.
+        let setup = PersonalSetup::open_under(
+            policy.clone(),
+            store.clone(),
+            instance.clone(),
+            clock.clone(),
+        )
+        .await?;
+        let models = setup.models().clone();
         let entry_reviews = [
             Capability::Decisions,
             Capability::Inventory,
@@ -256,11 +297,11 @@ where
         ]
         .iter()
         .all(|capability| host.enabled.contains(capability));
-        let inspector = ProviderCatalog::open(&store, kind, &models.declarations()?)
-            .await?
-            .with_default_model(settings.default_model())
-            .inspector()
-            .with_entry_reviews(entry_reviews);
+        let inspector = PersonalInspector {
+            models: models.clone(),
+            store: store.clone(),
+            entry_reviews,
+        };
         let inventory = SpaceInventory::new(
             store.clone(),
             instance.clone(),
@@ -299,7 +340,8 @@ where
         .with_publications(SpacePublications::new(
             Arc::new(publications),
             instance.clone(),
-        ))?;
+        ))?
+        .with_providers(Arc::new(SpaceProviders::new(setup, instance.clone())))?;
 
         let (launches, report) =
             Launches::open_under(policy, store, models, clock, host.qualified, entry_reviews)

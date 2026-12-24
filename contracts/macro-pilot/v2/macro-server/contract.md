@@ -5,7 +5,8 @@ instance Macro Server. **Il est inactif.** Aucun client, serveur ou relais ne
 l’annonce, et les protocoles v1 et v2 restent inchangés. Il couvre
 l’association, les capacités, les droits, les mandats, la publication, la création
 d’un horaire, le lancement manuel, l’arrêt d’une exécution, la réponse aux
-questions et approbations, la lecture de l’inventaire et les reçus.
+questions et approbations, la lecture de l’inventaire, les fournisseurs
+personnels et les reçus.
 Le comportement attendu vient du [cahier des charges](../../../../docs/macro-server.md).
 
 | Fichier | Usage |
@@ -20,6 +21,7 @@ Le comportement attendu vient du [cahier des charges](../../../../docs/macro-ser
 | `fixtures/launch` | Même organisation, pour le [lancement manuel](#lancement-manuel) et `run.launch`. |
 | `fixtures/inventory` | Même organisation, pour l’[inventaire](#inventaire) et `inventory.read`. |
 | `fixtures/control` | Même organisation, pour l’[arrêt et les réponses](#arrêt-et-réponses). |
+| `fixtures/providers` | Même organisation, pour les [fournisseurs personnels](#fournisseurs-personnels). |
 | `fixtures/space-rights` | Même organisation, pour la preuve des [droits de l’espace](#droits-de-lespace). |
 
 ```sh
@@ -58,7 +60,7 @@ Elle vient de sa configuration, pas d’un message.
 | Niveau | Opérations |
 | --- | --- |
 | Connect, lisible par le relais | `association.*`, `rights.publish`, `mandate.revoke`, `mandate.sync`, `mandate.validate` et lecture du reçu de `mandate.revoke` |
-| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `run.stop`, `question.answer`, `approval.resolve`, `inventory.read`, `mandate.read` et lecture des autres reçus |
+| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `run.stop`, `question.answer`, `approval.resolve`, `inventory.read`, `providers.*`, `mandate.read` et lecture des autres reçus |
 
 Les messages du premier niveau ne contiennent que des identifiants, des clés
 publiques, des empreintes, des dates et le nom de la machine. Les autres
@@ -113,6 +115,7 @@ Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque ef
 | `question.answer` | `decisions.respond` |
 | `approval.resolve` | `tools.approve` |
 | `inventory.read` | `server.read`, puis un droit par [section](#inventaire) |
+| `providers.read`, `configure`, `renew`, `revoke` | `providers.manage` |
 | `rights.set` | `devices.manage` |
 | `operation.read` | Celui de l’opération d’origine |
 | `rights.read` | Une session associée |
@@ -126,9 +129,8 @@ pour les contrôles faits par le relais. Connect refuse toute génération
 antérieure à celle qu’il connaît. Une référence d’un autre compte donne
 `not_found`, sans confirmer son existence.
 
-Les droits `connections.manage`, `providers.manage` et `invitations.manage`
-sont nommés pour séparer les pouvoirs dès l’association. Leurs opérations
-restent à définir.
+Les droits `connections.manage` et `invitations.manage` sont nommés pour séparer
+les pouvoirs dès l’association. Leurs opérations restent à définir.
 
 ## Publication
 
@@ -400,6 +402,47 @@ utilise un transport injecté. Le producteur ne doit annoncer chaque capacité
 que si le service correspondant est disponible. Le relais HTTPS de test permet à Operate de répondre à une approbation
 binaire produite par une version publiée. Les scénarios de questions utilisent
 encore des demandes simulées.
+
+## Fournisseurs personnels
+
+Ces opérations règlent les fournisseurs de modèles d’un espace personnel. Elles
+exigent `providers.manage`, qu’aucun autre droit ne remplace, et la capacité
+`macro-server-providers-1`. Les règles des [horaires](#horaires) sur les espaces
+invités et les clients antérieurs s’appliquent aussi à cette capacité.
+
+| Opération | `body` | Résultat |
+| --- | --- | --- |
+| `providers.read` | Vide | Réglages et connexions, avec leurs générations. Jamais de clé. |
+| `providers.configure` | `operation_id`, `expected_generation`, `providers`, `default_model` | Nouvelle génération et connexions, dans l’ordre demandé |
+| `providers.renew` | `operation_id`, `connection_id`, `expected_generation`, `key` | Nouvelle génération de la connexion |
+| `providers.revoke` | `operation_id`, `connection_id` | Génération révoquée |
+
+- **Clé.** Elle ne figure que dans une demande scellée, en ASCII visible sans espace,
+  8 192 caractères au plus. Aucune réponse ni erreur ne la contient.
+- **Configuration.** La liste remplace la précédente. `key: null` garde la connexion
+  telle quelle. `default_model` nomme un modèle déclaré et ne vaut `null` que sans fournisseur.
+- **Destination.** Adresse publique en HTTPS. L’appareil ne peut pas déclarer une
+  adresse locale : ce champ n’existe pas et la cible refuse les noms locaux.
+- **Révocation.** Elle n’attend aucune génération et reste possible avec des droits
+  validés depuis plus de 24 heures.
+
+**Répétition.** Ces opérations n’ont pas de [reçu](#reçus-et-répétitions) lisible par
+`operation.read` : `parameters_sha256` porterait sur la clé. La cible enregistre
+l’opération sans la clé ni son empreinte. Après une réponse perdue, renvoyer la même
+demande avec le même `operation_id` et les mêmes clés rend le même résultat. Des clés
+différentes ne sont pas détectées : le premier résultat est rendu.
+
+| Refus | Code |
+| --- | --- |
+| Génération dépassée | `stale_revision`. Relire avec `providers.read`. |
+| Droits validés depuis plus de 24 heures, ou autre génération de droits | `stale_rights` |
+| Droit absent, espace suspendu ou retenu | `forbidden` |
+| Modèle par défaut sans connexion active, déclaration refusée | `validation_failed` |
+| Coffre ou base indisponible | `unavailable`. Répéter la demande, puis relire l’état si l’échec persiste. |
+
+La même enveloppe peut passer par le relais ou être remise au serveur par son
+[propriétaire](../../../../docs/macro-server/providers-setup.md#commande-locale). Dans
+ce second cas, elle expire après cinq minutes au plus.
 
 ## Mandats
 

@@ -1,0 +1,15 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-providers-04",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "providers.renew",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-providers-03",
+    "connection_id": "conn_first",
+    "expected_generation": 1,
+    "key": ""
+  }
+}

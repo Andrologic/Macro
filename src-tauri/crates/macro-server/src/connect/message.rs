@@ -266,6 +266,27 @@ impl Message {
                     && result["plan"]["configuration_sha256"]
                         == configuration_digest(&body["configuration"])?
             }
+            Operation::ProvidersConfigure => {
+                let (asked, stored) = (items(&body["providers"]), items(&result["connections"]));
+                let mut matches = same(result, body, &["operation_id", "default_model"])
+                    && integer(&result["generation"])?
+                        == integer(&body["expected_generation"])? + 1
+                    && asked.len() == stored.len();
+                for (provider, connection) in asked.iter().zip(stored) {
+                    let key = &provider["key"];
+                    matches &= same(provider, connection, &["connection_id"])
+                        && (key.is_null()
+                            || (connection["active"] == true
+                                && integer(&connection["generation"])?
+                                    == integer(&key["expected_generation"])? + 1));
+                }
+                matches
+            }
+            Operation::ProvidersRenew => {
+                same(result, body, &["operation_id", "connection_id"])
+                    && integer(&result["generation"])? == integer(&body["expected_generation"])? + 1
+            }
+            Operation::ProvidersRevoke => same(result, body, &["operation_id", "connection_id"]),
             Operation::InventoryRead => {
                 result["rights"]["generation"] == self.value["rights_generation"]
             }
@@ -417,6 +438,14 @@ fn check_request(operation: Operation, message: &Value) -> Check {
             ensure(body["bytes"] == bytes.len(), "chunk_length")?;
             ensure(body["sha256"] == sha256_hex(&bytes), "integrity_failed")
         }
+        Operation::ProvidersConfigure => {
+            let secure = |item: &Value| text(&item["destination"]).starts_with("https://");
+            ensure(
+                items(&body["providers"]).iter().all(secure),
+                "insecure_destination",
+            )?;
+            check_providers(body)
+        }
         Operation::PublicationPrepare => check_configuration(&body["configuration"]),
         Operation::QuestionAnswer => ensure(
             body["answer"]["kind"] != "text" || filled(text(&body["answer"]["text"]), 16_384),
@@ -433,6 +462,26 @@ fn check_request(operation: Operation, message: &Value) -> Check {
         }
         _ => Ok(()),
     }
+}
+
+/// A default model is required as soon as a provider is declared.
+fn check_providers(value: &Value) -> Check {
+    let providers = items(&value["providers"]);
+    let models: Vec<_> = providers
+        .iter()
+        .flat_map(|provider| items(&provider["models"]))
+        .map(|model| text(&model["name"]))
+        .collect();
+    let unique = |field: &str| distinct(providers.iter().map(|item| text(&item[field])));
+    ensure(
+        unique("connection_id") && unique("provider_id") && distinct(&models),
+        "duplicate_provider",
+    )?;
+    let valid = match value["default_model"].as_str() {
+        None => providers.is_empty(),
+        Some(name) => models.contains(&name),
+    };
+    ensure(valid, "provider_default")
 }
 
 fn check_configuration(configuration: &Value) -> Check {
@@ -501,6 +550,14 @@ fn check_response(operation: Operation, message: &Value) -> Check {
         Operation::RightsRead => {
             ensure(scoped(result), "result_scope")?;
             typed::<Rights>(result)?.check()
+        }
+        Operation::ProvidersRead => {
+            let connections = items(&result["connections"]).iter();
+            ensure(
+                distinct(connections.map(|item| text(&item["connection_id"]))),
+                "duplicate_provider",
+            )?;
+            check_providers(result)
         }
         Operation::InventoryRead => {
             ensure(scoped(&result["rights"]), "result_scope")?;

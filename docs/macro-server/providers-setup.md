@@ -6,7 +6,15 @@ personnel : déclarations, clés et modèle par défaut. Le code est dans
 Il coordonne les [réglages et l’accès aux modèles](providers.md) avec le
 [coffre](spaces.md#coffre), sans second stockage.
 
-**Aucune commande et aucune opération Connect n’appelle encore ce module.**
+Le [producteur Connect](../../src-tauri/crates/macro-server/src/connect/providers.rs)
+expose `providers.read`, `providers.configure`, `providers.renew` et `providers.revoke`
+dans des enveloppes scellées. La capacité `macro-server-providers-1` et le droit
+`providers.manage` sont nécessaires. Desktop relit les générations à chaque
+modification. Seul l’appareil qui configure le fournisseur saisit la clé.
+La lecture de l’état ne permet pas de la récupérer.
+
+Après configuration, la publication suivante utilise le catalogue à jour.
+La commande d’installation ne coupe aucun travail pour changer de modèle.
 
 ## Interface
 
@@ -86,8 +94,6 @@ enregistrement, même si la suite de `configure` échoue.
   peut les révoquer.
 - La politique de l’hôte est un fichier, hors de SQLite. Elle est relue dans chaque
   transaction, mais l’hôte peut la remplacer entre cette lecture et la validation.
-- Le [catalogue des publications](providers.md#limites) doit toujours être rouvert
-  après un changement.
 - Les [tests du module](../../src-tauri/crates/macro-server/src/connections/access/setup/tests.rs)
   et l’[essai avec deux processus](../../src-tauri/crates/macro-server/tests/providers/restart.rs)
   utilisent des clés fictives. Ils n’appellent aucun fournisseur et ne valident pas

@@ -71,6 +71,18 @@
       "$ref": "#/$defs/request_inventory.read"
     },
     {
+      "$ref": "#/$defs/request_providers.read"
+    },
+    {
+      "$ref": "#/$defs/request_providers.configure"
+    },
+    {
+      "$ref": "#/$defs/request_providers.renew"
+    },
+    {
+      "$ref": "#/$defs/request_providers.revoke"
+    },
+    {
       "$ref": "#/$defs/request_operation.read"
     },
     {
@@ -138,6 +150,18 @@
     },
     {
       "$ref": "#/$defs/response_inventory.read"
+    },
+    {
+      "$ref": "#/$defs/response_providers.read"
+    },
+    {
+      "$ref": "#/$defs/response_providers.configure"
+    },
+    {
+      "$ref": "#/$defs/response_providers.renew"
+    },
+    {
+      "$ref": "#/$defs/response_providers.revoke"
     },
     {
       "$ref": "#/$defs/response_operation.read"
@@ -229,7 +253,8 @@
         "macro-server-launch-1",
         "macro-server-inventory-1",
         "macro-server-stop-1",
-        "macro-server-decisions-1"
+        "macro-server-decisions-1",
+        "macro-server-providers-1"
       ]
     },
     "agentCapability": {
@@ -1749,6 +1774,233 @@
         }
       }
     },
+    "connectionId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "providerOperationId": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "type": "string",
+          "maxLength": 120
+        }
+      ]
+    },
+    "providerKey": {
+      "type": "string",
+      "description": "Clé d'un fournisseur. Uniquement dans une demande scellée, jamais dans une réponse, un reçu ou une empreinte.",
+      "pattern": "^[!-~]{1,8192}$"
+    },
+    "providerProtocol": {
+      "enum": [
+        "chat-completions",
+        "anthropic-messages",
+        "openai-responses"
+      ]
+    },
+    "providerModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "model_id",
+        "efforts"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/sourceName"
+        },
+        "model_id": {
+          "$ref": "#/$defs/sourceName"
+        },
+        "efforts": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "connection_id",
+        "provider_id",
+        "protocol",
+        "destination",
+        "models"
+      ],
+      "properties": {
+        "connection_id": {
+          "$ref": "#/$defs/connectionId"
+        },
+        "provider_id": {
+          "$ref": "#/$defs/id"
+        },
+        "protocol": {
+          "$ref": "#/$defs/providerProtocol"
+        },
+        "destination": {
+          "$ref": "#/$defs/destination"
+        },
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/providerModel"
+          }
+        }
+      }
+    },
+    "providerWithKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "connection_id",
+        "provider_id",
+        "protocol",
+        "destination",
+        "models",
+        "key"
+      ],
+      "properties": {
+        "connection_id": {
+          "$ref": "#/$defs/connectionId"
+        },
+        "provider_id": {
+          "$ref": "#/$defs/id"
+        },
+        "protocol": {
+          "$ref": "#/$defs/providerProtocol"
+        },
+        "destination": {
+          "$ref": "#/$defs/destination"
+        },
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/providerModel"
+          }
+        },
+        "key": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "expected_generation",
+                "value"
+              ],
+              "properties": {
+                "expected_generation": {
+                  "$ref": "#/$defs/count"
+                },
+                "value": {
+                  "$ref": "#/$defs/providerKey"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "providerConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "connection_id",
+        "generation",
+        "state"
+      ],
+      "properties": {
+        "connection_id": {
+          "$ref": "#/$defs/connectionId"
+        },
+        "generation": {
+          "$ref": "#/$defs/count"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "reauth_required",
+            "revoked"
+          ]
+        }
+      }
+    },
+    "configuredConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "connection_id",
+        "generation",
+        "active"
+      ],
+      "properties": {
+        "connection_id": {
+          "$ref": "#/$defs/connectionId"
+        },
+        "generation": {
+          "$ref": "#/$defs/count"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "providerSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "generation",
+        "default_model",
+        "providers",
+        "connections"
+      ],
+      "properties": {
+        "generation": {
+          "$ref": "#/$defs/count"
+        },
+        "default_model": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sourceName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "providers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/provider"
+          }
+        },
+        "connections": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/providerConnection"
+          }
+        }
+      }
+    },
     "errorCode": {
       "enum": [
         "unsupported_version",
@@ -1799,6 +2051,10 @@
         "question.answer",
         "approval.resolve",
         "inventory.read",
+        "providers.read",
+        "providers.configure",
+        "providers.renew",
+        "providers.revoke",
         "operation.read"
       ]
     },
@@ -5606,6 +5862,445 @@
         },
         "result": {
           "$ref": "#/$defs/inventory"
+        }
+      }
+    },
+    "request_providers.read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "providers.read"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {}
+        }
+      }
+    },
+    "response_providers.read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "providers.read"
+        },
+        "result": {
+          "$ref": "#/$defs/providerSettings"
+        }
+      }
+    },
+    "request_providers.configure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "providers.configure"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "expected_generation",
+            "providers",
+            "default_model"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/providerOperationId"
+            },
+            "expected_generation": {
+              "$ref": "#/$defs/count"
+            },
+            "providers": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/$defs/providerWithKey"
+              }
+            },
+            "default_model": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/sourceName"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "response_providers.configure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "providers.configure"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "generation",
+            "default_model",
+            "connections"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/providerOperationId"
+            },
+            "generation": {
+              "$ref": "#/$defs/revision"
+            },
+            "default_model": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/sourceName"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "connections": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/$defs/configuredConnection"
+              }
+            }
+          }
+        }
+      }
+    },
+    "request_providers.renew": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "providers.renew"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "connection_id",
+            "expected_generation",
+            "key"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/providerOperationId"
+            },
+            "connection_id": {
+              "$ref": "#/$defs/connectionId"
+            },
+            "expected_generation": {
+              "$ref": "#/$defs/revision"
+            },
+            "key": {
+              "$ref": "#/$defs/providerKey"
+            }
+          }
+        }
+      }
+    },
+    "response_providers.renew": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "providers.renew"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "connection_id",
+            "generation"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/providerOperationId"
+            },
+            "connection_id": {
+              "$ref": "#/$defs/connectionId"
+            },
+            "generation": {
+              "$ref": "#/$defs/revision"
+            }
+          }
+        }
+      }
+    },
+    "request_providers.revoke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "providers.revoke"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "connection_id"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/providerOperationId"
+            },
+            "connection_id": {
+              "$ref": "#/$defs/connectionId"
+            }
+          }
+        }
+      }
+    },
+    "response_providers.revoke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "providers.revoke"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "connection_id",
+            "generation"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/providerOperationId"
+            },
+            "connection_id": {
+              "$ref": "#/$defs/connectionId"
+            },
+            "generation": {
+              "$ref": "#/$defs/revision"
+            }
+          }
         }
       }
     },

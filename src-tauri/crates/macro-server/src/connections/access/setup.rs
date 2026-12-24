@@ -6,8 +6,8 @@
 //! every connection and records the receipt. A stop before it leaves the previous
 //! settings in force. Repeating the same request then goes on from there.
 //!
-//! No Connect operation and no command leads here yet. The caller authenticates
-//! the session of the device. This module reads everything else again: the policy
+//! [`crate::connect::providers`] gives the sealed operations of the contract to
+//! this module. The caller authenticates the session of the device. This module reads everything else again: the policy
 //! of the host, the association and the rights of that device.
 use super::{
     super::{check_request, find, receipt, record, Connection, WRITE},
@@ -83,6 +83,30 @@ impl From<AdmissionError> for SetupError {
 impl<E: Into<ProviderError>> From<E> for SetupError {
     fn from(error: E) -> Self {
         Self::Provider(error.into())
+    }
+}
+
+/// Device that acts, authenticated by the caller.
+#[derive(Debug, Clone)]
+pub struct Author {
+    device: Device,
+    /// No transaction of a change starts from this instant on.
+    before: Option<i64>,
+}
+
+impl Author {
+    /// `before` is the limit that the relay gave for this delivery, if any.
+    pub(crate) fn until(device: &Device, before: Option<i64>) -> Self {
+        Self {
+            device: device.clone(),
+            before,
+        }
+    }
+}
+
+impl From<&Device> for Author {
+    fn from(device: &Device) -> Self {
+        Self::until(device, None)
     }
 }
 
@@ -199,7 +223,7 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         Self::open_under(gate, store, instance, clock).await
     }
 
-    async fn open_under(
+    pub(crate) async fn open_under(
         gate: PolicyGate,
         store: Arc<SpaceStore>,
         instance: SpaceInstanceStore,
@@ -224,9 +248,10 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
     }
 
     /// Current settings and connections, read together.
-    pub async fn state(&self, author: &Device) -> Result<SetupState> {
+    pub async fn state(&self, author: impl Into<Author>) -> Result<SetupState> {
+        let author = author.into();
         let mut tx = self.store.pool().begin().await?;
-        self.authorize(&mut tx, author, Access::Storage).await?;
+        self.authorize(&mut tx, &author, Access::Storage).await?;
         let settings = PersonalSettings::read_from(&mut tx, Kind::Owner).await?;
         let connections: Vec<(String, i64, String)> = sqlx::query_as(
             "SELECT connection_id, generation, state FROM server_connections
@@ -260,17 +285,21 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
     /// waiting does not stop the change.
     pub async fn configure(
         self: &Arc<Self>,
-        author: &Device,
+        author: impl Into<Author>,
         request: Configure,
     ) -> Result<Receipt> {
-        let (this, author) = (self.clone(), author.clone());
+        let (this, author) = (self.clone(), author.into());
         detached(async move { this.configure_once(&author, request).await }).await
     }
 
     /// Replace the key of an active connection. After a revocation, connect again
     /// with [`Self::configure`]. The receipt may record a failure of the vault.
-    pub async fn renew(self: &Arc<Self>, author: &Device, request: Renew) -> Result<Receipt> {
-        let (this, author) = (self.clone(), author.clone());
+    pub async fn renew(
+        self: &Arc<Self>,
+        author: impl Into<Author>,
+        request: Renew,
+    ) -> Result<Receipt> {
+        let (this, author) = (self.clone(), author.into());
         detached(async move { this.renew_once(&author, request).await }).await
     }
 
@@ -281,11 +310,11 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
     /// because it only removes an access.
     pub async fn revoke(
         self: &Arc<Self>,
-        author: &Device,
+        author: impl Into<Author>,
         operation_id: String,
         connection_id: String,
     ) -> Result<Receipt> {
-        let (this, author) = (self.clone(), author.clone());
+        let (this, author) = (self.clone(), author.into());
         detached(async move {
             this.revoke_once(&author, operation_id, &connection_id)
                 .await
@@ -293,8 +322,8 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         .await
     }
 
-    async fn configure_once(&self, author: &Device, request: Configure) -> Result<Receipt> {
-        let plan = Plan::new(author, request)?;
+    async fn configure_once(&self, author: &Author, request: Configure) -> Result<Receipt> {
+        let plan = Plan::new(&author.device, request)?;
         let _changing = self.changing.lock().await;
 
         let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
@@ -355,7 +384,7 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         })
     }
 
-    async fn renew_once(&self, author: &Device, request: Renew) -> Result<Receipt> {
+    async fn renew_once(&self, author: &Author, request: Renew) -> Result<Receipt> {
         let Renew {
             operation_id,
             connection_id,
@@ -379,7 +408,7 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
             connection.binding_sha256,
             connection.generation,
         ]);
-        let operation = operation(author, operation_id, &params)?;
+        let operation = operation(&author.device, operation_id, &params)?;
         self.store
             .write_secret_checked(
                 &operation,
@@ -393,12 +422,12 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
 
     async fn revoke_once(
         &self,
-        author: &Device,
+        author: &Author,
         operation_id: String,
         connection_id: &str,
     ) -> Result<Receipt> {
         let params = json!(["providers.revoke/1", connection_id]);
-        let operation = operation(author, operation_id, &params)?;
+        let operation = operation(&author.device, operation_id, &params)?;
         let _changing = self.changing.lock().await;
         self.store
             .revoke_connection_checked(&operation, connection_id, async |tx| {
@@ -419,9 +448,15 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
     async fn authorize(
         &self,
         tx: &mut SqliteConnection,
-        author: &Device,
+        author: &Author,
         access: Access,
     ) -> Result<()> {
+        if author
+            .before
+            .is_some_and(|before| self.clock.now() >= before)
+        {
+            return Err(refused("unavailable"));
+        }
         // A guest is refused first, even in a space that is closed.
         let mut policy = self.gate.storage()?;
         if policy.kind() == Kind::Owner && access == Access::Change {
@@ -447,7 +482,7 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         }
         let (device, _) = self
             .instance
-            .reread(tx, author)
+            .reread(tx, &author.device)
             .await
             .map_err(|error| SetupError::Refused(error.into()))?;
         let allowed = device.is_some_and(|device| {

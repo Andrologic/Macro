@@ -117,7 +117,7 @@ impl PersonalSettings {
         Ok(settings)
     }
 
-    pub(super) fn providers(&self) -> &[PersonalProvider] {
+    pub fn providers(&self) -> &[PersonalProvider] {
         &self.providers
     }
 

@@ -44,16 +44,20 @@ pub enum Capability {
     /// Never served by a guest space.
     #[serde(rename = "macro-server-decisions-1")]
     Decisions,
+    /// Never served by a guest space.
+    #[serde(rename = "macro-server-providers-1")]
+    Providers,
 }
 
 impl Capability {
     /// Functions that only a personal space may announce or serve.
-    pub(super) const PERSONAL: [Self; 5] = [
+    pub(super) const PERSONAL: [Self; 6] = [
         Self::Schedules,
         Self::Launch,
         Self::Inventory,
         Self::Stop,
         Self::Decisions,
+        Self::Providers,
     ];
 }
 
@@ -138,6 +142,14 @@ pub enum Operation {
     ApprovalResolve,
     #[serde(rename = "inventory.read")]
     InventoryRead,
+    #[serde(rename = "providers.read")]
+    ProvidersRead,
+    #[serde(rename = "providers.configure")]
+    ProvidersConfigure,
+    #[serde(rename = "providers.renew")]
+    ProvidersRenew,
+    #[serde(rename = "providers.revoke")]
+    ProvidersRevoke,
     #[serde(rename = "operation.read")]
     OperationRead,
 }
@@ -159,6 +171,18 @@ impl Operation {
 
     pub fn is_association(self) -> bool {
         matches!(self, Self::AssociationRead | Self::AssociationConfirm)
+    }
+
+    /// Operations on the personal providers. A request may hold a clear key once
+    /// it is opened.
+    pub fn is_provider(self) -> bool {
+        matches!(
+            self,
+            Self::ProvidersRead
+                | Self::ProvidersConfigure
+                | Self::ProvidersRenew
+                | Self::ProvidersRevoke
+        )
     }
 
     /// Policy of the operation itself. For `operation.read`, use `policy_of`.
@@ -191,6 +215,10 @@ impl Operation {
             Self::QuestionAnswer => (Instance, Some(P::DecisionsRespond), Some(C::Decisions)),
             Self::ApprovalResolve => (Instance, Some(P::ToolsApprove), Some(C::Decisions)),
             Self::InventoryRead => (Instance, Some(P::ServerRead), Some(C::Inventory)),
+            Self::ProvidersRead
+            | Self::ProvidersConfigure
+            | Self::ProvidersRenew
+            | Self::ProvidersRevoke => (Instance, Some(P::ProvidersManage), Some(C::Providers)),
             Self::OperationRead => (Instance, None, Some(C::Receipts)),
         };
         let principal = match self {

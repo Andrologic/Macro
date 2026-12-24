@@ -15,8 +15,9 @@ const LAUNCH = 'macro-server-launch-1';
 const INVENTORY = 'macro-server-inventory-1';
 const STOP = 'macro-server-stop-1';
 const DECISIONS = 'macro-server-decisions-1';
+const PROVIDERS = 'macro-server-providers-1';
 /** Capacités réservées à un espace personnel. */
-const PERSONAL = [SCHEDULES, LAUNCH, INVENTORY, STOP, DECISIONS];
+const PERSONAL = [SCHEDULES, LAUNCH, INVENTORY, STOP, DECISIONS, PROVIDERS];
 /** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
 export const OPERATIONS = Object.freeze({
   'association.read': policy('connect', null, null),
@@ -41,6 +42,10 @@ export const OPERATIONS = Object.freeze({
   'question.answer': policy('instance', 'decisions.respond', DECISIONS),
   'approval.resolve': policy('instance', 'tools.approve', DECISIONS),
   'inventory.read': policy('instance', 'server.read', INVENTORY),
+  'providers.read': policy('instance', 'providers.manage', PROVIDERS),
+  'providers.configure': policy('instance', 'providers.manage', PROVIDERS),
+  'providers.renew': policy('instance', 'providers.manage', PROVIDERS),
+  'providers.revoke': policy('instance', 'providers.manage', PROVIDERS),
   'operation.read': policy('instance', null, 'macro-server-receipts-1'),
 });
 
@@ -135,6 +140,13 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     if (listed.some(item => item.requests.length && !live.includes(item))) return 'inventory_run';
     // Une exécution en cours n'est jamais retirée de la liste, même tronquée.
     return occupied.every(id => live.some(item => item.run_id === id)) ? null : 'inventory_run';
+  }
+
+  /** Un modèle par défaut est obligatoire dès qu'un fournisseur est déclaré. */
+  function checkProviders(providers, defaultModel) {
+    const models = providers.flatMap(item => item.models.map(model => model.name));
+    if (![providers.map(item => item.connection_id), providers.map(item => item.provider_id), models].every(distinct)) return 'duplicate_provider';
+    return (defaultModel === null ? providers.length === 0 : models.includes(defaultModel)) ? null : 'provider_default';
   }
 
   function checkTransfer(value) {
@@ -254,6 +266,9 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         if (bytes.length !== body.bytes) return 'chunk_length';
         return sha256Hex(bytes) === body.sha256 ? null : 'integrity_failed';
       }
+      case 'providers.configure':
+        return body.providers.some(item => !item.destination.startsWith('https://')) ? 'insecure_destination'
+          : checkProviders(body.providers, body.default_model);
       case 'publication.prepare': {
         const { inputs, connections, start_message: start } = body.configuration;
         if (!distinct(inputs.map(item => item.key))) return 'duplicate_input';
@@ -277,6 +292,8 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       case 'association.read': return checkOffer(result);
       case 'capabilities.read': return result.instance_id === instanceId ? checkCapabilities(result) : 'result_scope';
       case 'rights.read': return result.account_id === accountId && result.instance_id === instanceId ? checkRights(result) : 'result_scope';
+      case 'providers.read':
+        return distinct(result.connections.map(item => item.connection_id)) ? checkProviders(result.providers, result.default_model) : 'duplicate_provider';
       case 'inventory.read': return same(result.rights, { account_id: accountId, instance_id: instanceId }, ['account_id', 'instance_id']) ? checkInventory(result) : 'result_scope';
       case 'rights.publish': return same(result.rights, { account_id: accountId, instance_id: instanceId }, ['account_id', 'instance_id']) ? checkRights(result.rights) : 'result_scope';
       case 'publication.chunk': case 'publication.status': return checkTransfer(result);
@@ -359,6 +376,15 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       'publication.status': () => result.publication_id === body.publication_id,
       'publication.prepare': () => result.outcome === 'blocked' ? result.publication_id === body.publication_id
         : result.plan.publication_id === body.publication_id && result.plan.configuration_sha256 === configurationDigest(body.configuration),
+      'providers.configure': () => same(result, body, ['operation_id', 'default_model'])
+        && result.generation === body.expected_generation + 1 && result.connections.length === body.providers.length
+        && body.providers.every(({ connection_id, key }, index) => {
+          const connection = result.connections[index];
+          return connection.connection_id === connection_id
+            && (key === null || (connection.active && connection.generation === key.expected_generation + 1));
+        }),
+      'providers.renew': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
+      'providers.revoke': () => same(result, body, ['operation_id', 'connection_id']),
       'inventory.read': () => result.rights.generation === request.rights_generation,
       'mandate.read': () => result.mandate.deployment_id === body.deployment_id,
       'mandate.sync': () => result.after_sequence === body.after_sequence,

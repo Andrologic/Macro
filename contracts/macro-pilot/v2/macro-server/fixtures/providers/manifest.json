@@ -1,0 +1,57 @@
+{
+  "exchanges": [
+    [
+      "request-providers-read-empty",
+      "response-providers-read-empty"
+    ],
+    [
+      "request-providers-read",
+      "response-providers-read"
+    ],
+    [
+      "request-providers-configure",
+      "response-providers-configure"
+    ],
+    [
+      "request-providers-configure-default",
+      "response-providers-configure-default"
+    ],
+    [
+      "request-providers-renew",
+      "response-providers-renew"
+    ],
+    [
+      "request-providers-revoke",
+      "response-providers-revoke"
+    ],
+    [
+      "request-providers-renew-stale",
+      "error-providers-renew-stale"
+    ],
+    [
+      "request-providers-without-capability",
+      "error-providers-without-capability"
+    ],
+    [
+      "request-capabilities-providers",
+      "response-capabilities-providers"
+    ]
+  ],
+  "invalid": {
+    "providers-read-exposes-key": "invalid_shape",
+    "providers-configure-response-exposes-key": "invalid_shape",
+    "providers-actor-self-declared": "invalid_shape",
+    "providers-local-network-self-declared": "invalid_shape",
+    "providers-key-with-space": "invalid_shape",
+    "providers-key-empty": "invalid_shape",
+    "providers-renew-without-key": "invalid_shape",
+    "providers-receipt-read": "invalid_shape",
+    "providers-default-unknown": "provider_default",
+    "providers-default-missing": "provider_default",
+    "providers-duplicate-connection": "duplicate_provider",
+    "providers-duplicate-model": "duplicate_provider",
+    "providers-clear-destination": "insecure_destination",
+    "providers-read-duplicate-connection": "duplicate_provider",
+    "capability-invited-providers": "capability_forbidden"
+  }
+}
