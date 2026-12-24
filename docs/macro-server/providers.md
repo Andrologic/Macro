@@ -141,3 +141,12 @@ Une exécution déjà admise garde le modèle approuvé.
   et [de la source](../../src-tauri/crates/macro-server/src/connections/access/tests.rs)
   utilisent des clés fictives. Ils vérifient la rotation, les destinations,
   la persistance et la qualification des modèles sans appeler de service tiers.
+
+## Recette sur sept jours
+
+La [recette de deux fournisseurs](../../dev/macro-server/providers-live/README.md)
+vérifie le modèle par défaut, le choix explicite d’un autre modèle, la reprise
+des réglages après redémarrage et la lecture des rapports quotidiens au retour
+de l’appareil. Elle propose une simulation locale et un essai facultatif avec
+deux services de test gratuits. L’horloge et les réponses de l’autorité Connect
+restent contrôlées dans les deux cas.

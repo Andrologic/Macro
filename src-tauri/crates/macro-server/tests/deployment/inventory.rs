@@ -26,7 +26,7 @@ impl Fixture {
     }
 
     /// Replace the rights of the device, as `rights.set` would.
-    async fn grant(&mut self, permissions: &[Permission]) {
+    pub(super) async fn grant(&mut self, permissions: &[Permission]) {
         let rights = &mut self.server.rights;
         rights.permissions = permissions.to_vec();
         rights.generation += 1;

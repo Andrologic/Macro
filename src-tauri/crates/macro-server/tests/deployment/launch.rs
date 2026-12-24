@@ -56,7 +56,12 @@ fn is_child(test: &str) -> bool {
     let home = tempfile::tempdir().unwrap();
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
-        .args(["--exact", &format!("launch::{test}"), "--nocapture"])
+        .args([
+            "--exact",
+            &format!("launch::{test}"),
+            "--nocapture",
+            "--include-ignored",
+        ])
         .env(CHILD, "1")
         .env("TZ", "UTC")
         // Argentic needs a home for the paths of permissions, even an empty one.
@@ -225,6 +230,8 @@ mod mcp;
 mod perimeter;
 #[path = "private_files.rs"]
 mod private_files;
+#[path = "providers.rs"]
+mod providers;
 #[path = "remote.rs"]
 mod remote;
 #[path = "../support/report.rs"]
@@ -232,15 +239,29 @@ mod report;
 use report::{archive, archive_for, archive_with};
 
 impl Fixture {
-    async fn new(provider: &Provider) -> Self {
+    async fn unconfigured() -> Self {
         let installation = Arc::new(Installation::new());
         std::env::set_var("MACRO_SERVER_TEST_OWNERS", installation.path("owners"));
         assert_eq!(file_helper::initialize().unwrap(), None);
         let root = installation.create(A);
-        let mut server = Server::at(root, installation.clone()).await;
+        let server = Server::at(root, installation.clone()).await;
         server
             .execute("UPDATE server_space SET rights_validated_at_ms = 1768028400000")
             .await;
+        installation.write_policy(A, &open_policy());
+        Self {
+            server,
+            installation,
+            launches: None,
+            default_model: DefaultModel::default(),
+            prepared: Hook::default(),
+            admitted: Hook::default(),
+        }
+    }
+
+    async fn new(provider: &Provider) -> Self {
+        let mut fixture = Self::unconfigured().await;
+        let server = &mut fixture.server;
         let declared = declaration("demo/model");
         let connection = ConnectionRef {
             id: declared.connection_id.clone(),
@@ -275,15 +296,6 @@ impl Fixture {
         );
         server.qualified = [AgentCapability::Models, AgentCapability::PrivateFiles].into();
         server.start().await;
-        installation.write_policy(A, &open_policy());
-        let mut fixture = Self {
-            server,
-            installation,
-            launches: None,
-            default_model: DefaultModel::default(),
-            prepared: Hook::default(),
-            admitted: Hook::default(),
-        };
         fixture.open(provider).await;
         fixture
     }

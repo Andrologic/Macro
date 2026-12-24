@@ -35,7 +35,12 @@ async fn qualify(fixture: &mut Fixture, sensitive: &[AgentCapability]) {
 }
 
 /// Receive a version and ask for its plan.
-async fn prepare(fixture: &Fixture, target: Value, version: i64, archive: &[u8]) -> Value {
+pub(super) async fn prepare(
+    fixture: &Fixture,
+    target: Value,
+    version: i64,
+    archive: &[u8],
+) -> Value {
     let server = &fixture.server;
     let begin = format!("operation-begin-{version}");
     let mut body = server.begin_body(&begin, target, version, archive);
