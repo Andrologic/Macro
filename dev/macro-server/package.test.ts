@@ -5,6 +5,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rename
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPackage, debianVersion, inspectBinary } from './build-package.mjs';
+import { checkDistribution, prepareDistribution } from './distribution.mjs';
+import { formatNotices, licenseFiles } from './licenses.mjs';
 import { debianArchitecture, Sandbox, sandboxProblem } from './sandbox';
 
 const problem = sandboxProblem();
@@ -24,8 +26,8 @@ afterAll(() => {
   rmSync(work, { recursive: true, force: true });
 });
 
-function command(name: string, args: string[]) {
-  const result = spawnSync(name, args, { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
+function command(name: string, args: string[], cwd?: string) {
+  const result = spawnSync(name, args, { cwd, encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
   if (result.status !== 0) throw new Error(`${name}: ${result.stderr}`);
   return result.stdout;
 }
@@ -43,8 +45,8 @@ function program(architecture: string, suffix = '') {
   return path;
 }
 
-function build({ architecture = debianArchitecture, version = '1.2.3', binary = program(architecture) } = {}) {
-  return buildPackage({ binary, output: mkdtempSync(join(work, 'output-')), version, epoch: 1_700_000_000 }) as string;
+function build({ architecture = debianArchitecture, version = '1.2.3', binary = program(architecture), revision = 'a'.repeat(40), notices = { thirdParty: 'Synthetic notices\n', rust: '<p>Synthetic</p>\n' } } = {}) {
+  return buildPackage({ binary, output: mkdtempSync(join(work, 'output-')), version, epoch: 1_700_000_000, revision, notices }) as string;
 }
 
 const gpg = (...args: string[]) => command('gpg', ['--homedir', gnupg, '--batch', '--quiet', '--no-tty', '--pinentry-mode', 'loopback', '--passphrase', '', ...args]);
@@ -72,6 +74,18 @@ function signingKey(name: string, time: string[] = []) {
 
 let sharedKey: ReturnType<typeof signingKey> | undefined;
 const trustedKey = () => (sharedKey ??= signingKey('Macro Server test'));
+
+/** What the maintainer does with the real key. */
+function signDistribution(directory: string, names: string[], key = trustedKey()) {
+  for (const name of names) renameSync(key.sign(join(directory, name)), join(directory, `${name}.sig`));
+  copyFileSync(key.keyring(), join(directory, 'macro-server.gpg'));
+}
+
+function gpgSecretKey(fingerprint: string) {
+  const path = join(work, 'secret');
+  gpg('--output', path, '--export-secret-keys', fingerprint);
+  return readFileSync(path);
+}
 
 function newSandbox() {
   const sandbox = new Sandbox();
@@ -110,6 +124,93 @@ describe('package version', () => {
   });
 });
 
+describe('licenses', () => {
+  function crate(name: string, files: Record<string, string>, extra = {}) {
+    const directory = mkdtempSync(join(work, 'crate-'));
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(join(directory, path, '..'), { recursive: true });
+      writeFileSync(join(directory, path), content);
+    }
+    return { name, version: '1.0.0', license: 'MIT', repository: `https://example.test/${name}`, source: `https://example.test/${name}/1.0.0`, directory, ...extra };
+  }
+
+  test('the texts of a crate and of the sources it bundles are kept, once each', () => {
+    const first = crate('first', {
+      'LICENSE-MIT': 'Shared text  \r\n', 'src/bundled/COPYING': 'Bundled text', LICENSES: 'List', 'LICENSE.rs': 'code', 'tests/LICENSE': 'test data', '.github/LICENSE': 'tool',
+    });
+    expect(licenseFiles(first.directory)).toEqual(['LICENSE-MIT', 'LICENSES', 'src/bundled/COPYING']);
+    expect(licenseFiles(crate('reuse', { 'LICENSES/MIT.txt': 'x' }).directory)).toEqual(['LICENSES/MIT.txt']);
+    const second = crate('second', { LICENSE: 'Shared text\n' });
+    // Published without its text, unlike another crate of the same sources.
+    const third = crate('third', { 'README.md': '' }, { repository: second.repository });
+    const notices = formatNotices([third, second, first]);
+    expect(notices.match(/^Shared text$/gm)).toHaveLength(1);
+    expect(notices).toContain('first 1.0.0 (LICENSE-MIT)\nsecond 1.0.0 (LICENSE)\nthird 1.0.0 (LICENSE)\n===');
+    expect(notices).toContain('\nBundled text\n');
+    expect(notices).toContain('first 1.0.0\n    License: MIT\n    Source: https://example.test/first/1.0.0');
+    expect(formatNotices([first, second, third])).toBe(notices);
+  });
+
+  test('a missing or empty text, or a license that nobody reviewed, stops the build', () => {
+    expect(() => formatNotices([crate('bare', {})])).toThrow('has no license text');
+    expect(() => formatNotices([crate('empty', { LICENSE: '\n' })])).toThrow('empty license text');
+    for (const license of ['SSPL-1.0', 'MIT OR GPL-2.0-only', '', null]) {
+      expect(() => formatNotices([crate('other', { LICENSE: 'x' }, { license })])).toThrow('was not reviewed');
+    }
+    for (const license of ['MIT/Apache-2.0', '(MIT OR Apache-2.0) AND Unicode-3.0', 'Apache-2.0 WITH LLVM-exception']) {
+      expect(formatNotices([crate('known', { LICENSE: 'x' }, { license })])).toContain(license);
+    }
+  });
+});
+
+supported('distribution', () => {
+  const packages = (options: [object, object] = [{}, {}]) => ['arm64', 'amd64'].map((architecture, index) => build({ architecture, ...options[index] }));
+  const prepared = () => {
+    const directory = mkdtempSync(join(work, 'distribution-'));
+    return { directory, ...prepareDistribution({ packages: packages(), output: directory }) };
+  };
+
+  test('it needs both architectures, from the same commit and version, with their notices', () => {
+    const output = join(work, 'refused');
+    const refused = (list: string[]) => expect(() => prepareDistribution({ packages: list, output }));
+    refused(packages().slice(1)).toThrow('for each architecture');
+    refused([build(), build()]).toThrow('for each architecture');
+    refused(packages([{}, { version: '1.2.4' }])).toThrow('different versions');
+    refused(packages([{}, { revision: 'b'.repeat(40) }])).toThrow('different revisions');
+    refused(packages([{}, { revision: `${'a'.repeat(40)} with local changes` }])).toThrow('not built from a commit');
+    refused(packages([{}, { notices: { thirdParty: '', rust: 'x' } }])).toThrow('does not contain third-party-licenses.txt');
+    expect(() => readdirSync(output)).toThrow();
+    expect(() => prepareDistribution({ packages: packages(), output: prepared().directory })).toThrow('is not empty');
+  });
+
+  test('only a complete directory signed by the announced key passes', () => {
+    const { directory, version, toSign } = prepared();
+    expect(version).toBe('1.2.3');
+    expect(toSign).toEqual(['SHA256SUMS', 'macro-server_1.2.3_amd64.deb', 'macro-server_1.2.3_arm64.deb']);
+    const { fingerprint } = trustedKey();
+    const check = () => checkDistribution({ directory, fingerprint });
+    expect(check).toThrow('must contain exactly');
+    signDistribution(directory, toSign);
+    expect(check()).toEqual({ version: '1.2.3', revision: 'a'.repeat(40) });
+    command('sha256sum', ['--check', '--strict', '--status', 'SHA256SUMS'], directory);
+
+    expect(() => checkDistribution({ directory, fingerprint: 'A'.repeat(40) })).toThrow('valid signature');
+    const signature = join(directory, `${toSign[1]}.sig`);
+    const genuine = readFileSync(signature);
+    copyFileSync(signingKey('Macro Server distribution other').sign(join(directory, toSign[1])), signature);
+    rmSync(join(directory, readdirSync(directory).find((name) => /\.[0-9A-F]{40}\.sig$/.test(name))!));
+    expect(check).toThrow('valid signature');
+    writeFileSync(signature, genuine);
+
+    const installer = join(directory, 'install.sh');
+    writeFileSync(installer, `${readFileSync(installer, 'utf8')}\n`);
+    expect(check).toThrow('does not match the files');
+    copyFileSync(join(import.meta.dir, 'install.sh'), installer);
+    writeFileSync(join(directory, 'macro-server.gpg'), gpgSecretKey(fingerprint));
+    expect(check).toThrow('contains a private key');
+  });
+});
+
 supported('package', () => {
   test('both architectures are recognised from the program', () => {
     for (const architecture of ['arm64', 'amd64']) {
@@ -134,7 +235,14 @@ supported('package', () => {
       '-rw-r--r-- ./usr/lib/systemd/system/macro-server@.service',
       '-rwxr-xr-x ./usr/sbin/macro-server-setup',
       '-rw-r--r-- ./usr/share/doc/macro-server/copyright',
+      '-rw-r--r-- ./usr/share/doc/macro-server/rust-standard-library.html',
+      '-rw-r--r-- ./usr/share/doc/macro-server/third-party-licenses.txt',
     ]);
+    const root = join(work, 'content');
+    command('dpkg-deb', ['--extract', deb, root]);
+    const copyright = readFileSync(join(root, 'usr/share/doc/macro-server/copyright'), 'utf8');
+    expect(copyright).toContain(`\nRevision: ${'a'.repeat(40)}\n`);
+    expect(copyright).toEndWith(readFileSync(join(import.meta.dir, '../../LICENSE'), 'utf8'));
   });
 
   test('a program that must not be distributed is refused', () => {
@@ -252,6 +360,151 @@ supported('signature', () => {
     for (const options of [[], ['--package', 'a'], ['--package', 'a', '--package', 'b'], ['--force', 'yes'], ['--package', '']]) {
       expect(sandbox.run(['sh', '/input/install.sh', ...options]).status).toBe(64);
     }
+  });
+});
+
+supported('installation from a distribution', () => {
+  const config = 'etc/macro-server/host.json';
+  const settings = ['--relay', 'https://relay.example', '--retention-days', '30'];
+  const written = { v: 1, relayOrigin: 'https://relay.example', retentionDays: 30 };
+
+  /** A new machine without a configuration, and a signed directory that it can read. */
+  function machine({ version = '1.2.3', key = trustedKey() } = {}) {
+    const sandbox = newSandbox();
+    rmSync(join(sandbox.path, 'etc/macro-server'), { recursive: true });
+    const offer = (offered: string, signer = key) => {
+      const directory = join(sandbox.path, 'input/dist');
+      rmSync(directory, { recursive: true, force: true });
+      const { toSign } = prepareDistribution({ packages: ['arm64', 'amd64'].map((architecture) => build({ architecture, version: offered })), output: directory });
+      signDistribution(directory, toSign, signer);
+    };
+    offer(version);
+    const run = (...options: string[]) => sandbox.run(['sh', '/input/install.sh', '--from', '/input/dist', ...options]);
+    return { sandbox, offer, run, pinned: ['--fingerprint', trustedKey().fingerprint] };
+  }
+
+  test('one command installs, configures and shows the association link, then updates', () => {
+    const { sandbox, offer, run, pinned } = machine();
+    sandbox.startStatus(78);
+    sandbox.write('run/test/on-associate', "echo 'https://relay.example/#association_id=synthetic'; echo 0 >/run/test/start-status; exit 0\n");
+    const result = run(...pinned, ...settings);
+    expect(result).toMatchObject({ status: 0, output: expect.stringContaining('https://relay.example/#association_id=synthetic') });
+    expect(JSON.parse(sandbox.read(config))).toEqual(written);
+    expect(statSync(join(sandbox.path, config)).mode & 0o777).toBe(0o644);
+    expect(statSync(join(sandbox.path, 'etc/macro-server')).mode & 0o777).toBe(0o755);
+    expect(readdirSync(join(sandbox.path, 'etc/macro-server'))).toEqual(['host.json']);
+    expect(readdirSync(join(sandbox.path, 'var/tmp'))).toEqual([]);
+
+    // The same command, then without the settings: no other link, and no other space.
+    const id = spaceId(sandbox);
+    // The operator may have enabled in-place restoration since installation.
+    const content = JSON.stringify({ ...written, replacementPublicKey: Buffer.alloc(32, 7).toString('base64url') });
+    sandbox.write(config, content);
+    for (const [version, options] of [['1.2.4', settings], ['1.2.5', []]] as const) {
+      offer(version);
+      expect(run(...pinned, ...options)).toMatchObject({ status: 0, output: expect.not.stringContaining('association_id') });
+      expect(sandbox.read('var/lib/dpkg/status')).toContain(`\nVersion: ${version}\n`);
+      expect(sandbox.read(config)).toBe(content);
+      expect(spaceId(sandbox)).toBe(id);
+    }
+  });
+
+  test('a key delivered with the package is only trusted if it is the announced one', () => {
+    const { sandbox, run, pinned } = machine({ key: signingKey('Macro Server replaced') });
+    const result = run(...pinned, ...settings);
+    expect(result).toMatchObject({ status: 1, output: expect.stringContaining('not by the expected key') });
+    expectNothingInstalled(sandbox);
+    expect(sandbox.exists('etc/macro-server')).toBe(false);
+    // The keyring of the administrator replaces the delivered one.
+    copyFileSync(trustedKey().keyring(), join(sandbox.path, 'input/key.gpg'));
+    expect(run('--keyring', '/input/key.gpg', ...settings).output).toContain('signature is invalid');
+    expectNothingInstalled(sandbox);
+    // As gpg prints a fingerprint.
+    const genuine = machine();
+    const spaced = trustedKey().fingerprint.toLowerCase().replace(/(.{4})/g, '$1 ');
+    expect(genuine.run('--fingerprint', spaced, ...settings).status).toBe(69);
+  });
+
+  test('a subkey signs for its primary key, but a foreign subkey added to that key does not', () => {
+    const parts = (name: string) => {
+      gpg('--quick-generate-key', name, 'ed25519', 'cert', '1d');
+      const primary = gpg('--with-colons', '--list-keys', `=${name}`).match(/^fpr:+([0-9A-F]+):/m)![1];
+      gpg('--quick-add-key', primary, 'ed25519', 'sign', '1d');
+      const subkey = [...gpg('--with-colons', '--list-keys', primary).matchAll(/^fpr:+([0-9A-F]+):/gm)][1][1];
+      const directory = mkdtempSync(join(work, 'parts-'));
+      const keyring = join(directory, 'key.gpg');
+      gpg('--output', keyring, '--export', primary);
+      command('gpgsplit', ['key.gpg'], directory);
+      const packets = readdirSync(directory).filter((file) => file !== 'key.gpg').sort().map((file) => readFileSync(join(directory, file)));
+      // Primary key, user, its signature, subkey, its certification.
+      expect(packets).toHaveLength(5);
+      return { primary, keyring, packets, key: { fingerprint: primary, keyring: () => keyring, sign: (path: string) => {
+        const signature = `${path}.sub`;
+        gpg('--local-user', `${subkey}!`, '--output', signature, '--detach-sign', path);
+        return signature;
+      } } };
+    };
+    const official = parts('Macro Server subkey');
+    const { run } = machine({ key: official.key });
+    expect(run('--fingerprint', official.primary, ...settings).status).toBe(69);
+
+    const foreign = parts('Macro Server foreign subkey');
+    const grafted = join(work, 'grafted.gpg');
+    for (const certification of [foreign.packets[4], official.packets[4]]) {
+      writeFileSync(grafted, Buffer.concat([...official.packets.slice(0, 3), foreign.packets[3], certification]));
+      const victim = machine({ key: { ...foreign.key, keyring: () => grafted } });
+      expect(victim.run('--fingerprint', official.primary)).toMatchObject({ status: 1, output: expect.stringContaining('signature is invalid') });
+      expectNothingInstalled(victim.sandbox);
+    }
+  });
+
+  test('a list without exactly one package for this machine is refused', () => {
+    const { sandbox, run, pinned } = machine();
+    const list = sandbox.read('input/dist/SHA256SUMS');
+    const line = list.split('\n').find((entry) => entry.includes(debianArchitecture))!;
+    for (const content of ['', list.replace(line, ''), `${list}${line}\n`, list.replace(line, line.replace('macro-server_', '../macro-server_'))]) {
+      sandbox.write('input/dist/SHA256SUMS', content);
+      expect(run(...pinned)).toMatchObject({ status: 1, output: expect.stringContaining('exactly one package') });
+    }
+    rmSync(join(sandbox.path, 'input/dist/SHA256SUMS'));
+    expect(run(...pinned)).toMatchObject({ status: 1, output: expect.stringContaining('SHA256SUMS cannot be read') });
+    expectNothingInstalled(sandbox);
+  });
+
+  test('existing settings are never replaced', () => {
+    for (const content of ['{"v":1,"relayOrigin":"https://other.example","retentionDays":30}\n', '{"v":1,"relayOrigin":"https://relay.example","retentionDays":31}\n', '{']) {
+      const { sandbox, run, pinned } = machine();
+      mkdirSync(join(sandbox.path, 'etc/macro-server'));
+      sandbox.write(config, content);
+      expect(run(...pinned, ...settings)).toMatchObject({ status: 1, output: expect.stringContaining('exists with other settings') });
+      expect(sandbox.read(config)).toBe(content);
+      expectNothingInstalled(sandbox);
+    }
+  });
+
+  test('a failed installation writes no configuration', () => {
+    const { sandbox, run, pinned } = machine();
+    sandbox.write('etc/apt/apt.conf.d/fail', 'DPkg::Pre-Invoke {"exit 1";};\n');
+    expect(run(...pinned, ...settings).status).toBe(100);
+    expect(sandbox.exists('etc/macro-server')).toBe(false);
+  });
+
+  test('unclear sources and invalid settings are refused as wrong options', () => {
+    const { sandbox, run, pinned } = machine();
+    const start = (...options: string[]) => sandbox.run(['sh', '/input/install.sh', ...options]);
+    for (const result of [
+      run(), run(...pinned, '--package', '/input/dist/x.deb'), run('--fingerprint', trustedKey().fingerprint.slice(8)),
+      start('--from', 'http://download.example', ...pinned), start('--from', 'https://download.example/a b', ...pinned),
+      start('--package', 'a', '--signature', 'b', ...pinned),
+      run(...pinned, '--relay', 'https://relay.example'), run(...pinned, '--retention-days', '30'),
+      ...['0', '030', '65536', '1.5', '-1', '30\n31'].map((days) => run(...pinned, '--relay', 'https://relay.example', '--retention-days', days)),
+      ...['http://relay.example', 'https://relay.example/', 'https://Relay.example', 'https://relay.example:443', 'https://relay.example:65536', 'https://relay.example:080',
+        'https://-relay.example', 'https://relay..example', 'https://user@relay.example', 'https://relay.example","x":"', `https://${'a.'.repeat(127)}a`, 'https://relay.example\nhttps://other.example']
+        .map((relay) => run(...pinned, '--relay', relay, '--retention-days', '30')),
+    ]) expect(result).toMatchObject({ status: 64, output: expect.stringContaining('usage:') });
+    expectNothingInstalled(sandbox);
+    expect(run(...pinned, '--relay', 'https://relay-1.example:8443', '--retention-days', '65535').status).toBe(69);
+    expect(JSON.parse(sandbox.read(config))).toEqual({ v: 1, relayOrigin: 'https://relay-1.example:8443', retentionDays: 65535 });
   });
 });
 

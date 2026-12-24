@@ -10,22 +10,68 @@ fail() {
 }
 
 usage() {
-    echo "usage: install.sh --package <file.deb> --signature <file.sig> --keyring <file.gpg>" >&2
+    [ "$#" -eq 0 ] || echo "macro-server: $*. Nothing was installed" >&2
+    cat >&2 <<'USAGE'
+usage: install.sh --from <https URL or directory> --fingerprint <signing key> [configuration]
+       install.sh --from <https URL or directory> --keyring <file.gpg> [configuration]
+       install.sh --package <file.deb> --signature <file.sig> --keyring <file.gpg> [configuration]
+configuration, for the first installation: --relay <https://host> --retention-days <1 to 65535>
+USAGE
     exit 64
 }
 
-package='' signature='' keyring=''
+from='' package='' signature='' keyring='' expected='' relay='' retention=''
 while [ "$#" -gt 0 ]; do
     [ "$#" -ge 2 ] && [ -n "$2" ] || usage
     case $1 in
         --package) [ -z "$package" ] || usage; package=$2 ;;
         --signature) [ -z "$signature" ] || usage; signature=$2 ;;
         --keyring) [ -z "$keyring" ] || usage; keyring=$2 ;;
+        --from) [ -z "$from" ] || usage; from=${2%/} ;;
+        --fingerprint) [ -z "$expected" ] || usage; expected=$2 ;;
+        --relay) [ -z "$relay" ] || usage; relay=$2 ;;
+        --retention-days) [ -z "$retention" ] || usage; retention=$2 ;;
         *) usage ;;
     esac
     shift 2
 done
-[ -n "$package" ] && [ -n "$signature" ] && [ -n "$keyring" ] || usage
+if [ -n "$from" ]; then
+    [ -z "$package$signature" ] && [ -n "$keyring$expected" ] || usage
+else
+    [ -n "$package" ] && [ -n "$signature" ] && [ -n "$keyring" ] || usage
+fi
+
+# matches VALUE PATTERN: the whole value, on one line, follows this expression.
+matches() {
+    case $1 in *'
+'*) return 1 ;; esac
+    printf '%s\n' "$1" | grep -qxE -- "$2"
+}
+
+case $from in
+    https://*) matches "$from" 'https://[!-~]+' || usage "the address of --from is invalid" ;;
+    *://*) usage "--from only accepts an https:// address or a directory" ;;
+esac
+if [ -n "$expected" ]; then
+    # As gpg prints it, with or without its spaces.
+    expected=$(printf '%s' "$expected" | tr -d ' ' | tr a-f A-F)
+    matches "$expected" '[0-9A-F]{40}' || usage "--fingerprint needs the 40 hexadecimal digits of the signing key"
+fi
+# Same rules as the host, which refuses to start with another value.
+if [ -n "$relay$retention" ]; then
+    [ -n "$relay" ] && [ -n "$retention" ] || usage "--relay and --retention-days go together"
+    label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
+    matches "$relay" "https://$label(\\.$label)*(:[1-9][0-9]{0,4})?" ||
+        usage "--relay must be https://host or https://host:port, in lowercase and without a final slash"
+    authority=${relay#https://}
+    port=${authority#"${authority%%:*}"}
+    port=${port#:}
+    host_name=${authority%%:*}
+    [ "${#host_name}" -le 253 ] && [ "${port:-1}" -le 65535 ] && [ "${port:-1}" -ne 443 ] ||
+        usage "the host or the port of --relay is invalid. Omit port 443"
+    matches "$retention" '[1-9][0-9]{0,4}' && [ "$retention" -le 65535 ] ||
+        usage "--retention-days must be between 1 and 65535"
+fi
 
 [ "$(id -u)" -eq 0 ] || fail "run this command as root"
 [ "$(. /etc/os-release && echo "$ID $VERSION_ID")" = "ubuntu 24.04" ] ||
@@ -36,6 +82,18 @@ case $architecture in
     *) fail "the architecture $architecture is not supported" ;;
 esac
 [ -d /run/systemd/system ] || fail "systemd is not running"
+
+config=/etc/macro-server/host.json
+# These settings belong to the administrator, and an association depends on the relay.
+if [ -n "$relay" ] && { [ -e "$config" ] || [ -L "$config" ]; }; then
+    python3 -I -c 'import json, sys
+with open(sys.argv[1]) as file: current = json.load(file)
+# The optional restoration key is set separately by the administrator.
+if isinstance(current, dict): current.pop("replacementPublicKey", None)
+sys.exit(current != {"v": 1, "relayOrigin": sys.argv[2], "retentionDays": int(sys.argv[3])})
+' "$config" "$relay" "$retention" 2>/dev/null ||
+        fail "$config exists with other settings, or cannot be read. To keep it, omit --relay and --retention-days. Nothing was installed"
+fi
 
 # Verify and install the same private copy: the originals may change meanwhile.
 work=$(mktemp -d /var/tmp/macro-server-install.XXXXXXXXXX)
@@ -50,9 +108,35 @@ finish() {
 }
 trap finish EXIT
 trap 'exit 1' HUP INT TERM
-cp -- "$package" "$work/macro-server.deb"
-cp -- "$signature" "$work/macro-server.deb.sig"
-cp -- "$keyring" "$work/keyring.gpg"
+
+# fetch NAME FILE BYTES: copy a file of the distribution, of this size at most.
+fetch() {
+    case $from in
+        https://*)
+            curl --disable --globoff --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+                --max-redirs 5 --connect-timeout 20 --speed-limit 1024 --speed-time 60 --retry 2 \
+                --max-filesize "$3" --output "$2" -- "$from/$1" </dev/null
+            ;;
+        *) cp -- "$from/$1" "$2" ;;
+    esac || fail "$1 cannot be read from $from. Nothing was installed"
+}
+if [ -n "$from" ]; then
+    case $from in
+        https://*) command -v curl >/dev/null || fail "curl is missing. Install it, then try again. Nothing was installed" ;;
+    esac
+    # This list only names the package. Its signature is what counts, below.
+    fetch SHA256SUMS "$work/list" 65536
+    name=$(sed -nE "s/^[0-9a-f]{64}  (macro-server_[0-9][0-9A-Za-z.~+-]*_$architecture\\.deb)\$/\\1/p" "$work/list")
+    matches "$name" 'macro-server_.*' ||
+        fail "$from does not offer exactly one package for $architecture. Nothing was installed"
+    fetch "$name" "$work/macro-server.deb" 536870912
+    fetch "$name.sig" "$work/macro-server.deb.sig" 65536
+    [ -n "$keyring" ] || fetch macro-server.gpg "$work/keyring.gpg" 65536
+else
+    cp -- "$package" "$work/macro-server.deb"
+    cp -- "$signature" "$work/macro-server.deb.sig"
+fi
+[ -z "$keyring" ] || cp -- "$keyring" "$work/keyring.gpg"
 
 # gpgv accepts every key of the keyring, and only those. An expired or revoked
 # key can still give a valid signature, so the detailed status is checked too.
@@ -66,8 +150,13 @@ case $signatures in
     '[GNUPG:] GOODSIG '*) ;;
     *) fail "the signing key is expired or revoked. Nothing was installed" ;;
 esac
-fingerprint=$(printf '%s\n' "$status" | sed -n 's/^\[GNUPG:\] VALIDSIG \([0-9A-F]*\) .*/\1/p')
+# The last field is the primary key, also when one of its subkeys signed. gpgv ignores a
+# subkey that the primary key did not certify.
+fingerprint=$(printf '%s\n' "$status" | sed -n 's/^\[GNUPG:\] VALIDSIG .* \([0-9A-F]\{40\}\)$/\1/p')
 [ -n "$fingerprint" ] || fail "the package signature is invalid. Nothing was installed"
+# A keyring that comes with the package proves nothing by itself.
+[ -z "$expected" ] || [ "$fingerprint" = "$expected" ] ||
+    fail "the package is signed by $fingerprint, not by the expected key. Nothing was installed"
 echo "Package signed by $fingerprint."
 
 [ "$(dpkg-deb --field "$work/macro-server.deb" Package)" = macro-server ] ||
@@ -257,11 +346,24 @@ complete_package() {
     esac
 }
 
+# Written once the package is installed, and never over existing settings.
+write_config() {
+    if [ -z "$relay" ] || [ -e "$config" ]; then return 0; fi
+    [ -d "${config%/*}" ] || mkdir -m 755 -- "${config%/*}"
+    printf '{ "v": 1, "relayOrigin": "%s", "retentionDays": %s }\n' "$relay" "$retention" >"$config.new"
+    chmod 644 -- "$config.new"
+    sync -- "$config.new"
+    mv -T -- "$config.new" "$config"
+    sync -- "${config%/*}"
+    echo "The configuration was written to $config."
+}
+
 cd /
 read_units || fail "the host service or a space is starting or stopping, or its state is unknown. Try again later. Nothing was installed"
 if [ -z "$units" ] && [ ! -e "$record" ]; then
     complete_package
     install_package
+    write_config
     macro-server-setup prepare
     macro-server-setup start
     exit 0
@@ -271,8 +373,8 @@ if [ ! -e "$record" ]; then
     { runs "$host.service" && runs "$host.socket"; } ||
         fail "only a part of the host service and its spaces is running. Start or stop all of it, then try again. Nothing was installed"
 fi
-[ -e /etc/macro-server/host.json ] ||
-    fail "/etc/macro-server/host.json is missing, so the host could not start again. Nothing was installed"
+[ -e "$config" ] ||
+    fail "$config is missing, so the host could not start again. Nothing was installed"
 require_known "Nothing was installed"
 require_idle "Nothing was installed"
 if [ -z "$units" ]; then

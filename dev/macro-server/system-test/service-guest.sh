@@ -5,6 +5,7 @@ export LC_ALL=C
 [ "$(systemd-detect-virt)" = kvm ] && cd /opt/macro-recipe || exit 1
 state=/var/lib/macro-server
 server=/usr/lib/macro-server/macro-server
+config=/etc/macro-server/host.json
 failed=0
 
 # is NAME EXPECTED ACTUAL
@@ -102,6 +103,18 @@ sealed_exchanges() {
     is "write" applied "$(call rights.set "$rights" | field receipt.state)"
 }
 if [ -e space ]; then id=$(cat space) unit=macro-server@$(cat space).service; fi
+# What a download address offers: offer NAME puts NAME.deb and its signature there. It
+# only has the architecture of this machine, unlike a real distribution.
+download=https://127.0.0.1:8444
+offer() {
+    local file
+    file=macro-server_$(dpkg-deb --field "$1.deb" Version)_$(dpkg --print-architecture).deb
+    rm -rf download; mkdir download
+    cp "$1.deb" "download/$file"; cp "$1.sig" "download/$file.sig"; cp trusted.gpg download/macro-server.gpg
+    (cd download && sha256sum "$file" >SHA256SUMS)
+}
+# Without the settings of the first installation, unless they are given.
+install_from() { sh install.sh --from "$download" --fingerprint "$(cat trusted.fpr)" "$@"; }
 rights='{"operation_id":"operation-rights-recipe","session_id":"session-second","device_id":"device-second","expected_generation":0,"permissions":["server.read"],"device_encryption_public_key":"BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU"}'
 
 case $1 in
@@ -114,14 +127,37 @@ install)
     is "local relay" 0 "$(relay_state sessions)"
     install -d -m 755 /etc/macro-server
     install -m 644 relay.pem /etc/macro-server/relay-ca.pem
-    printf '{"v":1,"relayOrigin":"%s","retentionDays":30}\n' "$(cat origin)" >/etc/macro-server/host.json
     is "fresh machine" absent "$([ -e "$state" ] && echo present || echo absent)"
+
+    echo "-- download over HTTPS, before anything is installed"
+    offer server
+    openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=macro-recipe -addext subjectAltName=IP:127.0.0.1 \
+        -keyout download.key -out download.crt 2>/dev/null
+    systemd-run --quiet --unit=macro-recipe-download --working-directory="$PWD/" python3 -Ic 'import functools, http.server, ssl
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if not self.path.startswith("/plain/"): return super().do_GET()
+        self.send_response(302); self.send_header("Location", "http://127.0.0.1:8445" + self.path[6:]); self.end_headers()
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 8444), functools.partial(Handler, directory="download"))
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain("download.crt", "download.key")
+server.socket = context.wrap_socket(server.socket, server_side=True); server.serve_forever()'
+    wait_for 15 curl --insecure --silent --fail --output /dev/null "$download/SHA256SUMS"
+    # Each refusal must have its own reason. They all return 1.
+    refused() { is "$1" "1 1" "$(code "${@:3}") $(grep -c -- "$2" last.log)"; }
+    refused "unknown certificate" 'SSL certificate problem' install_from
+    cp download.crt /usr/local/share/ca-certificates/macro-recipe.crt
+    update-ca-certificates >/dev/null 2>&1
+    refused "redirection to plain HTTP" 'Protocol "http"' sh install.sh --from "$download/plain" --fingerprint "$(cat trusted.fpr)"
+    refused "other announced key" 'not by the expected key' sh install.sh --from "$download" --fingerprint "$(cat other.fpr)"
+    is "still nothing installed" "absent absent" \
+        "$(dpkg -s macro-server >/dev/null 2>&1 && echo present || echo absent) $([ -e "$state" ] && echo present || echo absent)"
     ;;
 associate)
     # The link is a one-time credential. Keep it out of argv and the logs.
     install -m 600 /dev/null associate.out
     install -m 600 /dev/null associate.log
-    timeout 180 sh install.sh --package server.deb --signature server.sig --keyring trusted.gpg >associate.out 2>associate.log &
+    timeout 180 sh install.sh --from "$download" --fingerprint "$(cat trusted.fpr)" \
+        --relay "$(cat origin)" --retention-days 30 >associate.out 2>associate.log &
     process=$!
     link_ready() { grep -q '#association_id=' associate.out || ! kill -0 "$process" 2>/dev/null; }
     wait_for 110 link_ready
@@ -137,6 +173,9 @@ associate)
     unit=macro-server@$id.service
     mark
     is "package" "install ok installed" "$(dpkg-query -W -f '${Status}' macro-server)"
+    is "configuration" "$(cat origin) 30 0:0:644" \
+        "$(field relayOrigin <$config) $(field retentionDays <$config) $(stat -c %u:%g:%a $config)"
+    is "notices" 3 "$(find /usr/share/doc/macro-server -type f -size +0 | wc -l)"
     is "no readiness before confirmation" 0 "$(journal | grep -c '^Started ')"
     is "no session" 0 "$(relay_state sessions)"
     sed -n 's/^.*#\(association_id=.*\)/\1/p' associate.out | head -n1 |
@@ -612,7 +651,13 @@ open(sys.argv[1], "w").write(json.dumps(policy))' "$policy.new"
     echo "-- signed update of the associated service"
     pid=$(prop MainPID)
     key=$(sha256sum "$state/keys/$id.cred")
-    is "update" 0 "$(code sh install.sh --package newer.deb --signature newer.sig --keyring trusted.gpg)"
+    settings=$(sha256sum $config)
+    offer newer
+    is "update with another relay" 1 "$(code install_from --relay https://other.example --retention-days 30)"
+    is "still the same process" "$pid" "$(prop MainPID)"
+    is "update" 0 "$(code install_from)"
+    is "no new link" 0 "$(grep -c '#association_id=' last.log)"
+    is "configuration unchanged" "$settings" "$(sha256sum $config)"
     is "installed version" "$(dpkg-deb --field newer.deb Version)" "$(dpkg-query -W -f '${Version}' macro-server)"
     is "credential unchanged" "$key" "$(sha256sum "$state/keys/$id.cred")"
     is "new process" yes "$([ "$(prop MainPID)" != "$pid" ] && echo yes || echo no)"

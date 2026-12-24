@@ -93,8 +93,9 @@ servait déjà d’autres espaces continue.
 
 - Le relais, l’appareil et l’hôte sont des doubles dans les tests de la séquence.
   Le vrai espace, sa politique, son verrou et un socket Unix sont utilisés.
-  Le script est testé avec un `systemd-run` simulé. **Aucun essai n’a eu lieu dans
-  une VM ni avec Connect.**
+  Le script est testé avec un `systemd-run` simulé, puis
+  [en VM](installation.md#installation-et-mise-à-jour-en-une-commande) avec le relais de
+  test et Macro Connect local.
 - Le chemin du lien et son ouverture dans Desktop restent à valider avec C6.
 - Une instance créée mais non enregistrée ne peut pas être récupérée : le secret de
   l’offre est perdu avec le processus.

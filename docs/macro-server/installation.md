@@ -5,29 +5,54 @@ signature et la préparation de l’espace du propriétaire. Il applique le
 [contrat des espaces](spaces.md).
 
 > **Recette locale.** Le paquet contient le service personnel et la
-> [commande d’association](association.md). Le relais de test utilise des
-> comptes fictifs. Il reste à raccorder le service Macro Connect. Aucun
+> [commande d’association](association.md). Il a été essayé avec un relais de test et
+> avec le [service Macro Connect local](../../services/macro-connect/README.md#avec-le-vrai-macro-server),
+> toujours avec des comptes fictifs. Macro Connect n’est pas déployé. Aucun
 > paquet ni aucune clé de signature officielle ne sont publiés.
 
 ## Installer
 
-Créer d’abord la [configuration de l’hôte](#configuration-de-lhôte). Sur Ubuntu 24.04, définir `version` et `arch` (`arm64` ou `amd64`) selon le nom du paquet.
+Une seule commande télécharge l’installateur, contrôle et installe le paquet, écrit
+la configuration, puis affiche le lien d’association. Les valeurs entre `<>` sont à
+fournir. **Aucune adresse ni aucune empreinte officielle n’existe encore.**
+
+```sh
+curl --proto '=https' -fsSLO "<adresse>/install.sh" && sudo sh install.sh --from "<adresse>" \
+  --fingerprint "<empreinte de la clé>" --relay "https://<relais>" --retention-days <jours>
+```
+
+Garder le terminal ouvert, ouvrir le lien et confirmer la machine dans Desktop.
+L’installation se termine alors seule. **Ne pas rediriger la sortie** : le lien
+contient un secret.
+
+| Option | Rôle |
+| --- | --- |
+| `--from` | Adresse `https://` ou dossier local de la [distribution](#préparer-une-distribution). L’architecture est choisie automatiquement. |
+| `--fingerprint` | Empreinte complète (40 chiffres hexadécimaux) de la clé principale qui doit avoir signé le paquet, directement ou par une sous-clé. |
+| `--keyring` | Trousseau de confiance déjà présent sur la machine. Il remplace celui de la distribution. Avec `--from`, il faut cette option ou `--fingerprint`. Les deux peuvent être réunies. |
+| `--relay`, `--retention-days` | Écrivent la [configuration de l’hôte](#configuration-de-lhôte) à la première installation. Toujours ensemble. |
+| `--package`, `--signature` | Fichiers locaux, à la place de `--from`. Demandent `--keyring`. |
+
+Avec des fichiers déjà copiés, définir `version` et `arch` (`arm64` ou `amd64`) selon le nom du paquet.
 
 ```sh
 sudo sh install.sh --package "macro-server_${version}_${arch}.deb" \
-  --signature "macro-server_${version}_${arch}.deb.sig" --keyring macro-server.gpg
+  --signature "macro-server_${version}_${arch}.deb.sig" --keyring macro-server.gpg \
+  --relay "https://<relais>" --retention-days <jours>
 ```
 
 [`install.sh`](../../dev/macro-server/install.sh) effectue les opérations suivantes.
 
-1. Copier les trois fichiers dans un dossier privé. La suite n’utilise que ces copies.
+1. Télécharger ou copier les fichiers dans un dossier privé. La suite n’utilise que ces
+   copies. Seul HTTPS est accepté, y compris après une redirection.
 2. Vérifier la signature avec `gpgv`, fourni avec Ubuntu. Il faut une signature
    unique, d’une clé du trousseau indiqué, ni expirée ni révoquée. L’empreinte de la
-   clé est affichée.
+   clé est affichée et comparée à `--fingerprint`.
 3. Vérifier le nom et l’architecture du paquet. Si l’hôte fonctionne, suivre la
    [mise à jour d’un service actif](#mettre-à-jour-un-service-actif) à la place des
    étapes 4 à 6.
 4. Installer avec `apt-get`, qui ajoute les dépendances et refuse une version antérieure.
+   Écrire ensuite la configuration demandée, si elle n’existe pas.
 5. Préparer l’espace, puis démarrer le service de l’hôte. À la première installation,
    ouvrir le lien privé affiché dans le terminal et confirmer la machine dans Desktop.
    Le lien expire après 15 minutes. Pour reprendre après expiration ou interruption,
@@ -36,15 +61,24 @@ sudo sh install.sh --package "macro-server_${version}_${arch}.deb" \
    l’hôte et l’espace se sont déclarés prêts**. Sinon, les arrêter et les désactiver,
    même si elles étaient activées auparavant.
 
-Un refus aux étapes 1 à 3 ne modifie pas la machine. **Le trousseau désigne la clé
-de confiance.** Il doit venir d’une autre source que le paquet. La publication devra
-fournir la clé officielle avec la commande d’installation.
+Un refus aux étapes 1 à 3 ne modifie pas la machine. **La clé de confiance est
+désignée par `--fingerprint` ou `--keyring`.** L’un des deux doit venir d’une autre
+source que le paquet. Le trousseau joint à une distribution ne prouve rien seul.
+La publication devra fournir l’empreinte officielle avec la commande d’installation.
+
+`install.sh` est lui-même exécuté par `root` avant tout contrôle de signature. Sa
+provenance repose sur HTTPS. Pour la vérifier, télécharger aussi `SHA256SUMS` et
+`SHA256SUMS.sig`, et obtenir le trousseau par une autre voie :
+
+```sh
+gpgv --keyring ./macro-server.gpg SHA256SUMS.sig SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS
+```
 
 | Code | Sens |
 | --- | --- |
 | `0` | Installation : l’hôte et l’espace fonctionnent et démarreront avec la machine. Mise à jour : l’hôte fonctionne, avec les espaces actifs auparavant. |
 | `1` | Refus ou échec, expliqué sur la sortie d’erreur. |
-| `64` | Options incorrectes. |
+| `64` | Options ou réglages incorrects. Rien n’est modifié. |
 | `69` | Fonction ou contrat indisponible. |
 | `75` | Association expirée ou interrompue. Relancer `sudo macro-server-setup start`. |
 
@@ -52,8 +86,16 @@ fournir la clé officielle avec la commande d’installation.
 
 ### Mettre à jour un service actif
 
-La commande est la même. L’hôte et ses espaces s’arrêtent pendant le remplacement du
-paquet. **Un travail en cours fait refuser la mise à jour**, car le serveur
+La commande est la même, avec ou sans `--relay` et `--retention-days`. Elle installe
+la version que propose l’adresse. Il n’y a pas de mise à jour automatique.
+
+```sh
+curl --proto '=https' -fsSLO "<adresse>/install.sh" && sudo sh install.sh \
+  --from "<adresse>" --fingerprint "<empreinte de la clé>"
+```
+
+L’association, la configuration et les données sont conservées. L’hôte et ses espaces
+s’arrêtent pendant le remplacement du paquet. **Un travail en cours fait refuser la mise à jour**, car le serveur
 interrompt une exécution quand il s’arrête et ne la reprend jamais.
 
 1. **Contrôler sans rien arrêter.** Refuser si une unité démarre ou s’arrête, si un
@@ -95,7 +137,10 @@ fonctionne. Il n’y a pas de retour à une version antérieure.
 ### Configuration de l’hôte
 
 `/etc/macro-server/host.json` contient deux décisions sans valeur par défaut.
-Le paquet ne fournit pas ce fichier.
+Le paquet ne fournit pas ce fichier. `install.sh` l’écrit avec `--relay` et
+`--retention-days`, sans jamais remplacer un fichier existant. Si le relais ou la
+durée diffèrent des valeurs demandées, l’installation est refusée avant toute
+modification. Une clé de remplacement déjà configurée est conservée.
 
 ```json
 { "v": 1, "relayOrigin": "https://relay.example", "retentionDays": 30 }
@@ -120,6 +165,7 @@ Créer le fichier, puis exécuter `macro-server-setup start`.
 | `/usr/sbin/macro-server-setup` | Préparation (`prepare`) de l’espace du propriétaire et démarrage (`start`) de l’hôte |
 | `/usr/lib/systemd/system/macro-server@.service` | [Unité](../../dev/macro-server/package/macro-server@.service), une instance par espace |
 | `/usr/lib/systemd/system/macro-server-host.socket` et `.service` | [Point d’écoute](../../dev/macro-server/package/macro-server-host.socket) et [service](../../dev/macro-server/package/macro-server-host.service) de l’hôte |
+| `/usr/share/doc/macro-server/` | [Mentions de licence](#mentions-de-licence) |
 | `/etc/apparmor.d/macro-server` | Autorise ce seul programme à créer les espaces de noms requis par Bubblewrap. La restriction globale d’Ubuntu reste active. |
 
 Pour un relais privé, l’administrateur peut installer ses certificats publics
@@ -291,13 +337,58 @@ architecture. Le script déduit l’architecture et les dépendances du programm
 refuse la simulation `reference`, une bibliothèque imprévue ou une glibc plus récente
 que celle d’Ubuntu 24.04. À binaire et date identiques, le paquet est identique.
 
-Le script ne signe rien. Le responsable de la publication signe chaque paquet et
-exporte la clé publique, sans armure ASCII :
+Le script ne signe rien.
+
+### Mentions de licence
+
+[`licenses.mjs`](../../dev/macro-server/licenses.mjs) les tire de `Cargo.lock` et des
+sources utilisées par Cargo, pour l’architecture du paquet.
+
+| Fichier dans `/usr/share/doc/macro-server/` | Contenu |
+| --- | --- |
+| `copyright` | Licence de Macro, adresse des sources et commit de construction |
+| `third-party-licenses.txt` | Dépendances Rust, leurs versions, licences et sources, puis chaque texte une seule fois |
+| `rust-standard-library.html` | Mentions de la bibliothèque standard, fournies avec le compilateur |
+
+La construction échoue si une licence ne figure pas dans la liste relue du script, si un texte manque
+ou si le compilateur ne contient pas ses mentions. `uuid-simd` et `vsimd` sont
+publiés sans texte de licence. Leur copie vient des sources étiquetées `v0.8.0` et
+se trouve dans [`licenses/`](../../dev/macro-server/licenses/nugine-simd-0.8.0.txt).
+
+Avec `--binary`, le programme doit venir du même commit et du même compilateur que le dépôt. Le script ne
+peut pas le vérifier. Ce contrôle automatique ne remplace pas une relecture juridique.
+
+### Préparer une distribution
+
+Construire les deux paquets depuis le même commit, sans modification locale, puis les réunir :
 
 ```sh
-gpg --local-user <empreinte> --detach-sign "macro-server_${version}_${arch}.deb"
-gpg --export <empreinte> > macro-server.gpg
+bun dev/macro-server/distribution.mjs prepare --output dist/macro-server-release \
+  "macro-server_${version}_amd64.deb" "macro-server_${version}_arm64.deb"
 ```
+
+[`distribution.mjs`](../../dev/macro-server/distribution.mjs) exige les deux
+architectures, la même version, le même commit et les mentions de licence. Il
+ajoute `install.sh` et `SHA256SUMS`. Il ne crée aucune clé, ne signe rien et n’envoie rien.
+
+Le responsable de la publication signe ensuite dans ce dossier, puis exporte la clé
+publique, sans armure ASCII :
+
+```sh
+for file in SHA256SUMS macro-server_*.deb; do gpg --local-user "<empreinte>" --detach-sign "$file"; done
+gpg --export "<empreinte>" > macro-server.gpg
+```
+
+Contrôler enfin le dossier avant tout envoi. La commande refuse un fichier manquant,
+modifié ou imprévu, une signature d’une autre clé et un trousseau contenant une clé privée :
+
+```sh
+bun dev/macro-server/distribution.mjs check --fingerprint "<empreinte>" dist/macro-server-release
+```
+
+L’hébergement doit conserver les noms exacts, dont le `~` d’une préversion. Remplacer
+les fichiers d’une adresse n’est pas atomique : une installation lancée pendant l’envoi
+peut être refusée, sans modifier la machine.
 
 ## Tests
 
@@ -569,7 +660,42 @@ en 303 secondes et les 68 contrôles de transfert entre deux VM associées
 en 492 secondes. L’empreinte SHA-256 de `macro-server_0.1.8_amd64.deb` est
 `e0367a6726700c413d62e8a122fa6140d8cc54f16221cadbd6747c119d25e53d`.
 
+### Installation et mise à jour en une commande
+
+Le 25 décembre 2026, sur Ubuntu 24.04.5 ARM64 en VM, `service.sh` a installé le paquet
+depuis une adresse HTTPS locale, avec une clé et un certificat jetables. Le binaire est
+compilé en mode release depuis `b1a32d0dd`. Seule la seconde ligne utilise `run.sh`.
+
+| Machine | Contrôles réussis |
+| --- | ---: |
+| Service installé, mise à jour et redémarrage | 113 |
+| Paquet, isolation, coupures et suppression | 215 |
+| Interruptions et mises à jour pendant un appel | 97 |
+| Rapports et planification | 61 |
+| Macro Connect local | 81 |
+
+- Un certificat inconnu, une redirection vers HTTP et une autre clé que celle annoncée
+  sont refusés sans rien installer.
+- La commande écrit `host.json`, affiche un seul lien et rend `0` après la confirmation.
+- La mise à jour par la même adresse conserve la configuration, la clé et
+  l’association, sans nouveau lien. Un autre relais est refusé sans arrêter le service.
+
+**Un échec intermittent reste inexpliqué.** Un premier passage de la machine Macro
+Connect a échoué sur 6 contrôles : le Desktop simulé ne trouvait plus le déploiement
+dans Operate (`no deployment`), puis la révocation n’a pas eu lieu. Le passage suivant a
+réussi. Les deux passages de la recette précédente ont aussi réussi.
+
+Les tests sous Bubblewrap couvrent les deux architectures pour la distribution, les
+mentions et le choix du paquet. **Ces nouvelles étapes n’ont pas été rejouées sur une
+machine x86-64**, et aucun paquet amd64 réel n’a été construit avec ses mentions.
+
 ### Vérifications restantes
 
+- Construire le paquet amd64 et rejouer `service.sh` sur x86-64.
+
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
-  téléchargement et les mentions de licence des dépendances Rust du binaire.
+  téléchargement, le relais et la durée de conservation à annoncer.
+- Une signature ancienne reste valide. Une adresse compromise peut donc proposer une
+  version antérieure à une nouvelle machine. `apt-get` ne la refuse que si une version
+  plus récente est déjà installée.
+- Les mentions de licence doivent être relues avant la première publication.

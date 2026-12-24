@@ -10,6 +10,7 @@ export GNUPGHOME=$work/gpg
 for name in trusted other; do
     gpg --batch --quiet --passphrase '' --quick-generate-key "$name" ed25519 sign 1d 2>/dev/null
     gpg --batch --quiet --output "$work/input/$name.gpg" --export "=$name"
+    gpg --batch --with-colons --list-keys "=$name" | awk -F: '$1 == "fpr" { print $10; exit }' >"$work/input/$name.fpr"
 done
 cp -- "$package" "$work/input/server.deb"
 # The same content, or the one of another build, under a later version for the updates.

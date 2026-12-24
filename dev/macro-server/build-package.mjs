@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { serverNotices } from './licenses.mjs';
 
 const sources = join(dirname(fileURLToPath(import.meta.url)), 'package');
 const repository = resolve(sources, '../../..');
@@ -97,8 +98,27 @@ Description: Private host for Macro's agentic systems
 `;
 }
 
+/** The license of Macro, after where to find the corresponding source. */
+function copyrightFile(revision) {
+  return `Macro Server
+Source: https://github.com/Andrologic/Macro
+Revision: ${revision}
+License: AGPL-3.0-or-later, below
+
+third-party-licenses.txt and rust-standard-library.html, in this directory, cover
+the other software that the program contains.
+
+${readFileSync(join(repository, 'LICENSE'), 'utf8')}`;
+}
+
+/** Commit of the sources, marked when the working tree differs from it. */
+function sourceRevision() {
+  const revision = run('git', ['rev-parse', 'HEAD'], { cwd: repository }).trim();
+  return run('git', ['status', '--porcelain'], { cwd: repository }) ? `${revision} with local changes` : revision;
+}
+
 /** Assemble the package. The same inputs and date give the same bytes. */
-export function buildPackage({ binary, output, version, epoch }) {
+export function buildPackage({ binary, output, version, epoch, revision, notices }) {
   const { architecture, libraryPackages } = inspectBinary(binary);
   const packageVersion = debianVersion(version);
   const root = mkdtempSync(join(tmpdir(), 'macro-server-package-'));
@@ -129,10 +149,13 @@ export function buildPackage({ binary, output, version, epoch }) {
       install(join(sources, unit), `usr/lib/systemd/system/${unit}`);
     }
     install(join(sources, 'apparmor'), 'etc/apparmor.d/macro-server');
-    install(join(repository, 'LICENSE'), 'usr/share/doc/macro-server/copyright');
+    write(copyrightFile(revision), 'usr/share/doc/macro-server/copyright');
+    write(notices.thirdParty, 'usr/share/doc/macro-server/third-party-licenses.txt');
+    write(notices.rust, 'usr/share/doc/macro-server/rust-standard-library.html');
     for (const script of ['preinst', 'postinst', 'prerm', 'postrm']) install(join(sources, script), `DEBIAN/${script}`, 0o755);
     write('/etc/apparmor.d/macro-server\n', 'DEBIAN/conffiles');
-    const installedSize = Math.ceil(statSync(binary).size / 1024) + 64;
+    const noticesSize = Buffer.byteLength(notices.thirdParty) + Buffer.byteLength(notices.rust);
+    const installedSize = Math.ceil((statSync(binary).size + noticesSize) / 1024) + 64;
     write(controlFile({
       version: packageVersion, architecture, installedSize, depends: [...libraryPackages, ...REQUIRED_PACKAGES],
     }), 'DEBIAN/control');
@@ -157,8 +180,11 @@ if (import.meta.main) {
     }
     const { version } = JSON.parse(readFileSync(join(repository, 'package.json'), 'utf8'));
     const epoch = process.env.SOURCE_DATE_EPOCH || run('git', ['log', '-1', '--format=%ct'], { cwd: repository }).trim();
+    // Before the build, which lasts longer than a mistake should.
+    const revision = sourceRevision();
     const binary = values.binary ? resolve(values.binary) : compile();
-    const path = buildPackage({ binary, output: resolve(values.output), version, epoch });
+    const notices = serverNotices(repository, inspectBinary(binary).architecture);
+    const path = buildPackage({ binary, output: resolve(values.output), version, epoch, revision, notices });
     console.log(`Unsigned package: ${path}`);
   } catch (error) {
     console.error(`macro-server package: ${error.message}`);
