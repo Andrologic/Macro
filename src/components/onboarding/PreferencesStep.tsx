@@ -92,7 +92,7 @@ const AutonomySetting: React.FC = () => {
               {t(`tools.security.${item}`)}
               <Icon name="check" size={14} className={cn('text-primary', level !== item && 'invisible')} />
             </span>
-            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{t(`onboarding.preferences.autonomy.${item}`)}</span>
+            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{t(`tools.security.${item}Hint`)}</span>
           </button>
         ))}
       </div>

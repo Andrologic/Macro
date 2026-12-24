@@ -9,7 +9,7 @@ import {
   savePreference,
 } from '../../../services/preferences';
 import { getToolRiskLevelPresentation } from '../../../services/toolApprovalPresentation';
-import { DEFAULT_TOOL_RISK_LEVEL } from '../../../services/toolSecurityPolicy';
+import { DEFAULT_TOOL_RISK_LEVEL, TOOL_RISK_LEVELS } from '../../../services/toolSecurityPolicy';
 import type { ToolRiskLevel } from '../../../types';
 import { notify } from '../../ui/toastService';
 
@@ -21,6 +21,11 @@ export const ToolSecuritySettingsSection: React.FC<
   ToolSecuritySettingsSectionProps
 > = ({ className }) => {
   const { t } = useTranslation();
+  const labels = {
+    strict: t('tools.security.strict', 'Strict'),
+    balanced: t('tools.security.balanced', 'Balanced'),
+    yolo: t('tools.security.yolo', 'YOLO'),
+  };
   const [toolRiskLevel, setToolRiskLevel] =
     useState<ToolRiskLevel>(DEFAULT_TOOL_RISK_LEVEL);
   const riskTouchedRef = useRef(false);
@@ -86,17 +91,13 @@ export const ToolSecuritySettingsSection: React.FC<
           <p className="text-sm text-muted-foreground">
             {t(
               'tools.security.description',
-              'Choose how much freedom Macro has before it pauses for approval.'
+              'Choose the default level. You can change it in each conversation.'
             )}
           </p>
         </div>
 
         <div className="mt-4 grid gap-2 md:grid-cols-3">
-          {([
-            ['strict', t('tools.security.strict', 'Strict')],
-            ['balanced', t('tools.security.balanced', 'Balanced')],
-            ['yolo', t('tools.security.yolo', 'YOLO')],
-          ] as const).map(([level, label]) => {
+          {TOOL_RISK_LEVELS.map(level => {
             const riskPresentation = getToolRiskLevelPresentation(
               level,
               (key, fallback) => t(key, fallback)
@@ -106,6 +107,7 @@ export const ToolSecuritySettingsSection: React.FC<
               <button
                 key={level}
                 type="button"
+                aria-pressed={toolRiskLevel === level}
                 onClick={() => updateToolRiskLevel(level)}
                 className={cn(
                   'rounded-xl border px-4 py-3 text-left transition-colors',
@@ -132,22 +134,9 @@ export const ToolSecuritySettingsSection: React.FC<
                     />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-sm font-medium">{label}</div>
+                    <div className="text-sm font-medium">{labels[level]}</div>
                     <div className="mt-1 text-xs">
-                      {level === 'strict'
-                        ? t(
-                            'tools.security.strictHint',
-                            'Observe only by default, ask for changes, block escape actions.'
-                          )
-                        : level === 'balanced'
-                          ? t(
-                              'tools.security.balancedHint',
-                              'Allow most work, but ask before web, terminal, or destructive actions.'
-                            )
-                          : t(
-                              'tools.security.yoloHint',
-                              'Fewer Macro approval prompts. Terminal commands still require approval.'
-                            )}
+                      {t(`tools.security.${level}Hint`)}
                     </div>
                   </div>
                 </div>
@@ -163,46 +152,24 @@ export const ToolSecuritySettingsSection: React.FC<
           <div className="mt-2 overflow-hidden rounded-xl border border-border/70">
             <div className="grid grid-cols-4 bg-background/50 text-xs font-medium text-muted-foreground">
               <div className="px-3 py-2">{t('tools.security.group', 'Group')}</div>
-              <div className="px-3 py-2">{t('tools.security.strict', 'Strict')}</div>
-              <div className="px-3 py-2">{t('tools.security.balanced', 'Balanced')}</div>
-              <div className="px-3 py-2">{t('tools.security.yolo', 'YOLO')}</div>
+              {TOOL_RISK_LEVELS.map(level => <div key={level} className="px-3 py-2">{labels[level]}</div>)}
             </div>
-            {[
-              {
-                group: t('tools.security.observeGroup', 'Observe'),
-                strict: t('tools.security.observeStrict', 'Auto in workspace'),
-                balanced: t('tools.security.observeBalanced', 'Auto in workspace'),
-                yolo: t('tools.security.observeYolo', 'Auto'),
-              },
-              {
-                group: t('tools.security.changeGroup', 'Change'),
-                strict: t('tools.security.changeStrict', 'Ask every time'),
-                balanced: t(
-                  'tools.security.changeBalanced',
-                  'Auto unless destructive'
-                ),
-                yolo: t('tools.security.changeYolo', 'Auto'),
-              },
-              {
-                group: t('tools.security.escapeGroup', 'Escape'),
-                strict: t('tools.security.escapeStrict', 'Blocked'),
-                balanced: t(
-                  'tools.security.escapeBalanced',
-                  'Ask in workspace, block outside'
-                ),
-                yolo: t('tools.security.escapeYolo', 'Auto'),
-              },
-            ].map((row) => (
+            {([
+              ['observeGroup', 'allow', 'allow', 'allow'],
+              ['changeGroup', 'ask', 'allow', 'allow'],
+              ['escapeGroup', 'deny', 'ask', 'allow'],
+              ['terminalGroup', 'ask', 'ask', 'ask'],
+            ] as const).map(([group, ...decisions]) => (
               <div
-                key={row.group}
+                key={group}
                 className="grid grid-cols-4 border-t border-border/70 text-xs text-foreground"
               >
-                <div className="px-3 py-2 font-medium">{row.group}</div>
-                <div className="px-3 py-2 text-muted-foreground">{row.strict}</div>
-                <div className="px-3 py-2 text-muted-foreground">
-                  {row.balanced}
-                </div>
-                <div className="px-3 py-2 text-muted-foreground">{row.yolo}</div>
+                <div className="px-3 py-2 font-medium">{t(`tools.security.${group}`)}</div>
+                {decisions.map((decision, index) => (
+                  <div key={TOOL_RISK_LEVELS[index]} className="px-3 py-2 text-muted-foreground">
+                    {t(`tools.security.${decision}`)}
+                  </div>
+                ))}
               </div>
             ))}
           </div>
@@ -212,14 +179,10 @@ export const ToolSecuritySettingsSection: React.FC<
           {t('tools.security.scope', 'This default applies to the assistant in Chat and Architect. Project policies can restrict it. Blueprint agents have their own permissions and host limits.')}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          {t('tools.security.terminalException', 'Every terminal command requires a separate approval, including in YOLO. File tools remain limited to the workspace; the terminal is independent of it.')}
+          {t('tools.security.terminalException')}
         </p>
-
-        <p className="mt-3 text-xs text-muted-foreground">
-          {t(
-            'tools.security.sessionOnly',
-            'Approvals remembered from the chat footer last only for the current conversation. This is a UX authorization layer, not an OS sandbox.'
-          )}
+        <p className="mt-1 text-xs text-muted-foreground">
+          {t('tools.security.sessionOnly')}
         </p>
 
         {toolRiskLevel === 'yolo' && (

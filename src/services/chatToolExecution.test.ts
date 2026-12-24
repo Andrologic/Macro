@@ -199,6 +199,7 @@ describe("durable tool approvals", () => {
     expect(f.pending.get("conversation")?.canApproveForConversation).toBe(false);
     f.resolve({ kind: "allow_conversation" });
     expect(JSON.parse(String(await running)).output).toBe("ok");
+    expect(loadConfiguration).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "conversation" }));
     expect(f.events.slice(4)).toEqual(["trace:denied", "persist", "marker:closed", "clear", "trace:running"]);
     expect(f.grants.size).toBe(0);
     expect(f.ports.approvals.resolvers.size).toBe(0);

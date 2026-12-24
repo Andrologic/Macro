@@ -48,6 +48,7 @@ import type {
   ContextReference,
   PersistedContextReference,
   SkillManifest,
+  ToolRiskLevel,
   SkillTurnFeedback,
   WorkspaceFileReference,
 } from '../../types';
@@ -59,6 +60,7 @@ import { Icon, type IconName } from '../ui/Icon';
 import { SpinnerIcon } from '../ui/SpinnerIcon';
 import { cn } from '../../utils/cn';
 import { ModelDropdown } from '../ai/ModelDropdown';
+import { ConversationPermissionDropdown } from './ConversationPermissionDropdown';
 import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { SecretRequestCard } from '../ui/SecretRequestCard';
@@ -1893,7 +1895,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       setIsCopyingRestored(false);
     }
   }, [copyRestoredConversation, isCopyingRestored, selectedConversationId, t]);
-  const isComposerDisabled =
+  const [savingPermission, setSavingPermission] = useState(false);
+  const isComposerDisabled = savingPermission ||
     (libraryMode && (libraryDraftStatus !== "idle" || !libraryDraft || libraryDraft.archived ||
       libraryDraft.storageState === "recovery" || libraryDraft.conversationId !== selectedConversationId)) ||
     isConversationPending ||
@@ -2172,6 +2175,49 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
   };
 
+  const ensureComposerOwner = useCallback(async (originalContextKey: string) => {
+    const draftBeforeCreation = latestComposerDraftRef.current;
+    if (!selectedConversationId) {
+      saveComposerDraftForContext(originalContextKey, draftBeforeCreation);
+    }
+    const conversationId = await ensureConversation(true);
+    if (!conversationId) {
+      throw new Error(t('chat.contextToolbox.conversationRequired', 'Select a task or plan before attaching files.'));
+    }
+    const targetContextKey = `conversation:${conversationId}`;
+    if (useAppStore.getState().mode !== mode || useChatStore.getState().selectedConversationId !== conversationId) {
+      throw attachmentContextChanged();
+    }
+    if (!selectedConversationId) {
+      migrateComposerDraftContext(originalContextKey, targetContextKey);
+      // Selection can render before ensureConversation resolves. Restore the
+      // migrated snapshot only if this is still the newly created conversation.
+      if (renderedComposerDraftContextKeyRef.current === originalContextKey || renderedComposerDraftContextKeyRef.current === targetContextKey) {
+        setInputValue(draftBeforeCreation.text);
+        setComposerImages([...draftBeforeCreation.images]);
+        composerEditorRef.current?.setText(draftBeforeCreation.text, draftBeforeCreation.contextRefs);
+        clearComposerContextRefs();
+        draftBeforeCreation.contextRefs.forEach(addComposerContextRef);
+      }
+    }
+    return conversationId;
+  }, [addComposerContextRef, attachmentContextChanged, clearComposerContextRefs, ensureConversation,
+    migrateComposerDraftContext, mode, saveComposerDraftForContext, selectedConversationId, t]);
+
+  const permissionDisabled = isComposerDisabled || isBusySending || isContextOverflowRecovering || isActiveContextCompacting || isAttachingFiles;
+  const changePermission = async (level: ToolRiskLevel | null) => {
+    if (permissionDisabled) return;
+    setSavingPermission(true);
+    try {
+      const id = selectedConversationId ?? await ensureComposerOwner(composerDraftContextKey);
+      await useChatStore.getState().setConversationPermission(id, level);
+    } catch (error) {
+      notify.error(t('settings.configuration.saveFailed'), { description: toServiceError(error).message });
+    } finally {
+      setSavingPermission(false);
+    }
+  };
+
   const handleAttachConversationFiles = useCallback(async (
     files: FileList | readonly File[],
   ): Promise<string | null> => {
@@ -2190,30 +2236,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       if (originalContextKey !== renderedComposerDraftContextKeyRef.current) {
         throw attachmentContextChanged();
       }
-      const draftBeforeCreation = latestComposerDraftRef.current;
-      if (!selectedConversationId) {
-        saveComposerDraftForContext(originalContextKey, draftBeforeCreation);
-      }
-      const conversationId = await ensureConversation(true);
-      if (!conversationId) {
-        throw new Error(t('chat.contextToolbox.conversationRequired', 'Select a task or plan before attaching files.'));
-      }
+      const conversationId = await ensureComposerOwner(originalContextKey);
       const targetContextKey = `conversation:${conversationId}`;
-      if (useAppStore.getState().mode !== mode || useChatStore.getState().selectedConversationId !== conversationId) {
-        throw attachmentContextChanged();
-      }
-      if (!selectedConversationId) {
-        migrateComposerDraftContext(originalContextKey, targetContextKey);
-        // Selection can render before ensureConversation resolves. Restore the
-        // migrated snapshot only if this is still the newly created conversation.
-        if (renderedComposerDraftContextKeyRef.current === originalContextKey || renderedComposerDraftContextKeyRef.current === targetContextKey) {
-          setInputValue(draftBeforeCreation.text);
-          setComposerImages([...draftBeforeCreation.images]);
-          composerEditorRef.current?.setText(draftBeforeCreation.text, draftBeforeCreation.contextRefs);
-          clearComposerContextRefs();
-          draftBeforeCreation.contextRefs.forEach(addComposerContextRef);
-        }
-      }
       if (mode === 'Chat') useCitationsStore.getState().stageFiles(conversationId, prepared);
       else await persistConversationAttachments(prepared, conversationId, addCitationAndPersist);
       return targetContextKey;
@@ -2272,13 +2296,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     attachmentContextChanged,
     sharedFiles,
     stagedFiles,
-    ensureConversation,
+    ensureComposerOwner,
     mode,
-    selectedConversationId,
-    saveComposerDraftForContext,
-    migrateComposerDraftContext,
-    clearComposerContextRefs,
-    addComposerContextRef,
     t,
   ]);
 
@@ -2966,6 +2985,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         isOpen={openModelSelector === 'reasoning'}
         onOpenChange={(open) => setOpenModelSelector((current) => open ? 'reasoning' : current === 'reasoning' ? null : current)}
       />
+      {(mode === 'Chat' || mode === 'Architect') && isTauriAvailable() && !isBlueprintSelectionMissing && (
+        <ConversationPermissionDropdown key={composerDraftContextKey} conversationId={selectedConversationId}
+          disabled={permissionDisabled}
+          onChange={changePermission} />
+      )}
     </div>
   );
 

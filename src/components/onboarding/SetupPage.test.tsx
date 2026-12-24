@@ -267,7 +267,7 @@ describe('SetupPage', () => {
   it('applies the last settings at once', async () => {
     await render();
     await goToStep(2);
-    const texts3 = texts.preferences;
+    const hints = fr.tools.security;
     const toggle = () => page()!.querySelector<HTMLElement>('[role="switch"]')!;
     const modes = () => useAppStore.getState().notificationChannelModes;
     expect(toggle().getAttribute('aria-checked')).toBe('true');
@@ -279,10 +279,10 @@ describe('SetupPage', () => {
     expect(modes()).toMatchObject({ task_attention_required: 'both', task_run_completed: 'desktop' });
 
     const choice = (hint: string) => [...page()!.querySelectorAll<HTMLElement>('.pf-choice')].find((item) => item.textContent?.includes(hint))!;
-    expect(choice(texts3.autonomy.balanced).getAttribute('aria-pressed')).toBe('true');
-    act(() => choice(texts3.autonomy.strict).click());
+    expect(choice(hints.balancedHint).getAttribute('aria-pressed')).toBe('true');
+    act(() => choice(hints.strictHint).click());
     await settle();
-    expect(choice(texts3.autonomy.strict).getAttribute('aria-pressed')).toBe('true');
+    expect(choice(hints.strictHint).getAttribute('aria-pressed')).toBe('true');
     expect(await loadPersistedPreference<string>(PREF_KEYS.TOOL_RISK_LEVEL)).toBe('strict');
   });
 });
