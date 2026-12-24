@@ -2393,6 +2393,36 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     }
   });
 
+  it('expires inherited approvals on default changes and preserves explicit choices at the same level', async () => {
+    const { useConfigStore } = await import('./useConfigStore');
+    const { useChatStore } = await loadChatStore();
+    const before = useConfigStore.getState().snapshot;
+    const changeDefault = (riskLevel: string) => useConfigStore.setState({
+      snapshot: { schemaVersion: 1, effective: { tools: { riskLevel } }, documents: [], projectEffective: {},
+        diagnostics: [], provenance: [], pendingRestartPaths: [] },
+    });
+    const grant = { toolId: 'web_fetch', rememberKey: 'domain:example.invalid', createdAt: '2026-01-01T00:00:00Z' };
+    const grants = () => useChatStore.getState().conversationApprovalGrantsByConversationId;
+    try {
+      changeDefault('balanced');
+      useChatStore.setState(createIdleChatStoreState({
+        conversationApprovalGrantsByConversationId: {
+          inherited: [{ ...grant, permissionSource: 'default' }],
+          pinned: [{ ...grant, permissionSource: 'explicit' }],
+        },
+      }));
+      changeDefault('balanced');
+      expect(grants().inherited).toHaveLength(1);
+      changeDefault('strict');
+      expect(grants().inherited).toBeUndefined();
+      changeDefault('balanced');
+      expect(grants().inherited).toBeUndefined();
+      expect(grants().pinned).toHaveLength(1);
+    } finally {
+      useConfigStore.setState({ snapshot: before });
+    }
+  });
+
   it('changes only the selected conversation and clears its remembered approvals after a successful save', async () => {
     appState.mode = 'Chat';
     tauriAvailable = true;

@@ -601,6 +601,7 @@ export interface PendingToolApproval {
 }
 
 export interface ConversationApprovalGrant {
+  permissionSource?: 'default' | 'explicit';
   toolId: string;
   rememberKey: string;
   createdAt: string;

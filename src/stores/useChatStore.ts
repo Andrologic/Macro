@@ -84,6 +84,7 @@ import { createKeyedSerialQueue } from "../services/serialQueue";
 import {
   isContextOverflowErrorLike,
 } from "../services/contextOverflow";
+import { useConfigStore, selectEffectiveConfigDocument } from "./useConfigStore";
 import { providerHasCredentials, useProviderStore } from "./useProviderStore";
 import { useCitationsStore } from "./useCitationsStore";
 import type { Citation } from "./useCitationsStore";
@@ -1115,6 +1116,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
   >();
   const pendingToolApprovalQueues = new Map<string, Promise<void>>();
   let toolApprovalRuntimeEpoch = 0;
+  let defaultPermissionRevision = 0;
   let toolResultArtifactSequence = 0;
 
   const prepareConversationReplayForDeletion = async (
@@ -2426,6 +2428,26 @@ export const useChatStore = create<ChatStore>((set, get) => {
     lifecycle?.signal.addEventListener("abort", stop, { once: true });
     scope.own(() => lifecycle?.signal.removeEventListener("abort", stop));
     try {
+      scope.own(useConfigStore.subscribe((next, previous) => {
+        if (!scope.isActive() || next.snapshot === previous.snapshot) return;
+        const level = (snapshot: typeof next.snapshot) =>
+          selectEffectiveConfigDocument<{ riskLevel?: ToolRiskLevel }>(snapshot, "tools")?.riskLevel
+          ?? DEFAULT_TOOL_RISK_LEVEL;
+        if (level(next.snapshot) === level(previous.snapshot)) return;
+        defaultPermissionRevision++;
+        set(state => {
+          const grants = { ...state.conversationApprovalGrantsByConversationId };
+          let changed = false;
+          for (const [id, entries] of Object.entries(grants)) {
+            const explicit = entries.filter(grant => grant.permissionSource === "explicit");
+            if (explicit.length === entries.length) continue;
+            changed = true;
+            if (explicit.length) grants[id] = explicit;
+            else delete grants[id];
+          }
+          return changed ? { conversationApprovalGrantsByConversationId: grants } : state;
+        });
+      }));
       ensureProviderSelectionSync(scope);
       if (providerSelectionUnsubscribe) scope.own(providerSelectionUnsubscribe);
       ensureContextSelectionSync(scope);
@@ -3998,6 +4020,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
     approvals: {
       get epoch() { return toolApprovalRuntimeEpoch; },
+      get defaultPermissionRevision() { return defaultPermissionRevision; },
+      permissionSource: async id => tauriIpc.isTauriAvailable() && await readConversationPermission(id) !== null
+        ? "explicit" : "default",
       resolvers: pendingToolApprovalResolvers,
       settlements: pendingToolApprovalSettlements,
       beforeEffects: pendingToolApprovalBeforeEffects,

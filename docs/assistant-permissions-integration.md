@@ -29,11 +29,15 @@ blueprint ni la politique de son exécution.
 
 - Le premier choix explicite peut créer la conversation avant le premier envoi.
   Le brouillon est conservé. Le sélecteur est verrouillé pendant une réponse ou
-  une approbation. Après un changement réussi, Macro efface les accords
-  mémorisés pour cette conversation.
+  une approbation. Il indique le niveau du tour en cours. Si le défaut change,
+  le niveau du prochain message apparaît à côté. Modifier le choix du fil
+  efface ses accords mémorisés. Modifier le défaut efface ceux des seuls fils
+  qui le suivent, même si on rétablit ensuite le niveau précédent.
 - Le réglage SQLite `assistantPermission:<conversationId>` contient le niveau
   explicite. Le retour au défaut et la suppression de la conversation effacent
-  ce réglage. Une valeur illisible fait échouer le chargement de la politique.
+  ce réglage. Une valeur illisible bloque le chargement de la politique.
+  Le bouton de permissions permet alors de réinitialiser ce fil en mode Strict.
+  Une erreur de lecture temporaire permet de réessayer sans modifier le choix.
 - Pour chaque nouveau tour, `loadScopedTurnConfiguration` transmet l’identité
   de la conversation à `config_get_snapshot`. Rust remplace le seul champ
   utilisateur `tools.riskLevel` en mémoire, puis applique les restrictions de

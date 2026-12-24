@@ -71,6 +71,8 @@ function setup(tool = "read_file", riskLevel: ToolRiskLevel = "yolo", loadRuntim
     },
     approvals: {
       get epoch() { return epoch; },
+      defaultPermissionRevision: 0,
+      permissionSource: async () => "default",
       resolvers: new Map(), mutationVersions: new Map(),
       serialize: async (_id, run) => run(),
       pending: (id) => pending.get(id),
@@ -268,7 +270,7 @@ describe("durable tool approvals", () => {
     expect(f.pending.get("conversation")?.mcpIdentity).toEqual({ serverId: "server", toolName: "inspect" });
     f.resolve({ kind: "allow_conversation" });
     expect(await running).toBe("mcp result");
-    expect(f.grants.get("conversation")).toHaveLength(1);
+    expect(f.grants.get("conversation")).toMatchObject([{ permissionSource: "default" }]);
     expect(f.ports.handlers.mcp).toHaveBeenCalledWith(tool, {}, f.operation.mcpServers, { projectIds: ["project"], signal: f.abort.signal });
     f.grants.clear();
     const changed = f.run();
@@ -277,6 +279,24 @@ describe("durable tool approvals", () => {
     f.resolve({ kind: "allow_once" });
     expect(await changed).toMatchObject({ errorKind: "permission" });
     expect(f.ports.handlers.mcp).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(["explicit", "default"] as const)("a default change during approval only preserves %s grants when explicit", async source => {
+    const f = setup("agsdl_update", "strict");
+    f.operation.mode = "Architect";
+    let revision = 0;
+    f.ports.approvals = {
+      ...f.ports.approvals,
+      get defaultPermissionRevision() { return revision; },
+      permissionSource: async () => source,
+    };
+    const running = f.run();
+    await checkpoint();
+    revision++;
+    f.resolve({ kind: "allow_conversation" });
+    await running;
+    expect(f.ports.handlers.architect).toHaveBeenCalledTimes(1);
+    expect(f.grants.has("conversation")).toBe(source === "explicit");
   });
 
   test('revalidates the MCP schema after approval', async () => {

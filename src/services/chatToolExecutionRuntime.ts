@@ -247,6 +247,8 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
 
     if (securityEvaluation.decision === "ask") {
       const approvalEpoch = ports.approvals.epoch;
+      const defaultRevision = ports.approvals.defaultPermissionRevision;
+      let permissionSource: 'default' | 'explicit' | undefined;
       const resolvedToolCallId =
         toolCallId ??
         `${normalizedToolName}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -272,6 +274,9 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
       const resolution = await requestChatToolApproval({
         ports, pendingApproval, approvalEpoch, isCurrentOperation,
         revalidate: async (result) => {
+          if (result.kind === "allow_conversation" && pendingApproval.canApproveForConversation) {
+            permissionSource = await ports.approvals.permissionSource(conversationId);
+          }
           const currentExecutionContext = ports.policy.executionContext(conversationId);
           const currentConfiguration = await loadScopedTurnConfiguration({
             conversationId, projectIds: currentExecutionContext.projectIds,
@@ -337,12 +342,15 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
 
       if (
         resolution.kind === "allow_conversation" &&
-        pendingApproval.canApproveForConversation !== false
+        permissionSource !== undefined &&
+        // A change during approval persistence must not reinstate an old grant.
+        (permissionSource === "explicit" || defaultRevision === ports.approvals.defaultPermissionRevision)
       ) {
         const currentGrants = ports.approvals.grants(conversationId);
         if (!currentGrants.some((grant) =>
           grant.toolId === pendingApproval.toolId && grant.rememberKey === pendingApproval.rememberKey)) {
           ports.approvals.writeGrants(conversationId, [...currentGrants, {
+            permissionSource,
             toolId: pendingApproval.toolId,
             rememberKey: pendingApproval.rememberKey,
             createdAt: new Date().toISOString(),
