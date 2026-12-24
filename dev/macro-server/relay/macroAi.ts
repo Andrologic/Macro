@@ -1,6 +1,6 @@
 // Temporary HTTPS peer for the Linux integration test. All identities and
 // replies are synthetic. These routes are not a Macro AI protocol proposal.
-import { ephemeralCertificate } from './relay';
+import { ephemeralCertificate } from './certificate';
 
 const tls = ephemeralCertificate();
 const access = new Map<string, string>();

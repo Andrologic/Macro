@@ -6,11 +6,11 @@
 set -euo pipefail
 export LC_ALL=C
 
-usage() { echo "usage: [ONLY=service|reports|resilience] service.sh <package.deb> <noble-server-cloudimg-ARCH.img> [<newer.deb>]" >&2; exit 64; }
+usage() { echo "usage: [ONLY=service|reports|resilience|connect] service.sh <package.deb> <noble-server-cloudimg-ARCH.img> [<newer.deb>]" >&2; exit 64; }
 [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || usage
 only=${ONLY:-}
 [ "${REPORTS_ONLY:-0}" != 1 ] || only=reports
-case $only in '' | service | reports | resilience) ;; *) usage ;; esac
+case $only in '' | service | reports | resilience | connect) ;; *) usage ;; esac
 package=$(realpath -- "$1") image=$(realpath -- "$2")
 # Program of the updates. Without it, they install the same one under a later version.
 newer=$(realpath -- "${3:-$1}")
@@ -65,7 +65,18 @@ contracts=$repository/contracts/macro-pilot
 mkdir -p "$work/input/v1" "$work/input/v2/macro-server"
 cp -- "$contracts/v1/common.schema.json" "$work/input/v1/"
 cp -- "$contracts"/v2/macro-server/schema*.json "$work/input/v2/macro-server/"
-(cd "$repository" && bun build --target=bun --outfile "$work/input/v2/macro-server/relay.js" "$sources/service-relay.ts" >/dev/null)
+for name in service-relay connect-bench; do
+    (cd "$repository" && bun build --target=bun --outfile "$work/input/v2/macro-server/$name.js" "$sources/$name.ts" >/dev/null)
+done
+# The machine `connect` runs the real service from its sources, without the relay of the tests.
+if ! grep -q 'class TestRelay' "$work/input/v2/macro-server/service-relay.js" ||
+    grep -q 'class TestRelay' "$work/input/v2/macro-server/connect-bench.js"; then
+    echo "service.sh: the bench of the real service contains the relay of the tests" >&2
+    exit 1
+fi
+(cd "$repository" && cp -r --parents services/macro-connect/src contracts/macro-pilot/v1 \
+    contracts/macro-pilot/v2/strict-json.mjs contracts/macro-pilot/v2/macro-server/{rules.mjs,validate.mjs,schema.json,schema-set.json} \
+    node_modules/{ajv,ajv-formats,fast-deep-equal,fast-uri,json-schema-traverse,require-from-string,@noble/hashes} "$work/input/")
 cp -- "$(cd "$repository" && bun -e 'console.log(process.execPath)')" "$work/input/bun"
 
 ssh-keygen -q -t ed25519 -N '' -f "$work/ssh"
@@ -95,6 +106,7 @@ x86_64) emulator=(nice qemu-system-x86_64 -machine q35,accel=kvm) ;;
 esac
 # boot NAME: start a fresh machine, in place of the previous one.
 boot() {
+    machine=$1
     if [ -n "$vm" ]; then
         kill -KILL "$vm" 2>/dev/null || true
         wait "$vm" 2>/dev/null || true
@@ -135,7 +147,7 @@ wait_boot() {
     exit 1
 }
 failed=0
-phase() { echo "== $1 (${SECONDS} s)"; guest sudo bash /opt/macro-recipe/service-guest.sh "$1" || failed=1; }
+phase() { echo "== $1 (${SECONDS} s)"; guest sudo bash /opt/macro-recipe/service-guest.sh "$1" "$machine" || failed=1; }
 
 phases() {
     for name in "$@"; do
@@ -155,7 +167,7 @@ if selected service; then
     phase reboot
 fi
 # Other machines: the phases above compare the exact provider settings of theirs.
-for name in reports resilience; do
+for name in reports resilience connect; do
     selected "$name" || continue
     machines_failed=$failed failed=0
     boot "$name"

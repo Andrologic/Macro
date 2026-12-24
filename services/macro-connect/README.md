@@ -4,7 +4,8 @@ Socle local du service qui associe un serveur personnel à un compte et transmet
 ses échanges avec Desktop. Il applique le
 [contrat `macro-server-1`](../../contracts/macro-pilot/v2/macro-server/contract.md)
 et les routes de [`connect.md`](../../docs/macro-server/connect.md#routes-proposées).
-**Il n’est pas déployé** et n’a pas encore été essayé avec le producteur Rust.
+**Il n’est pas déployé.** Il a été [essayé avec le Macro Server installé](#avec-le-vrai-macro-server),
+en HTTPS local et avec des comptes synthétiques.
 
 | Fichier | Rôle |
 | --- | --- |
@@ -51,7 +52,7 @@ compte, la session et l’appareil, puis les compare au message.
 - La session est vérifiée de nouveau avant de créer l’instance, de remettre une
   livraison, d’autoriser un effet et de rendre une réponse.
 
-Les comptes synthétiques n’existent que dans [`test/`](test/support.ts), derrière un
+Les comptes synthétiques n’existent que dans [`test/`](test/accounts.ts), derrière un
 vrai serveur HTTPS séparé.
 
 ## Routes
@@ -160,6 +161,9 @@ de ses mandats.
   car un jeton inconnu interroge aussi le service de comptes et les défis d’offre
   sont plafonnés à 1 024.
 - **Un seul processus.** Les livraisons sont en mémoire.
+- **Instance révoquée.** Macro Server reçoit un 401, reste actif et réessaie sans fin,
+  comme pendant une panne. Ses départs hors ligne restent possibles tant que ses autorisations
+  locales sont valides, 24 heures au plus. L’arrêt immédiat dépend de `/revocation`.
 - **Hors périmètre.** Invitations, Macro AI, liste des appareils et récupération d’un
   serveur dont le seul appareil est perdu.
 
@@ -175,3 +179,44 @@ bun node_modules/typescript/bin/tsc -p services/macro-connect/tsconfig.json --no
 Les tests lancent le service en HTTPS sur un vrai fichier SQLite. Le
 [parcours Desktop](test/desktop.test.ts) utilise le client de l’application et HPKE.
 Son espace est un double en TypeScript, et son coffre est simulé.
+
+### Avec le vrai Macro Server
+
+[`service.sh`](../../dev/macro-server/system-test/service.sh) installe le paquet dans
+une machine virtuelle Ubuntu 24.04 jetable et y lance ce service depuis ses sources.
+Il faut KVM, Cargo, Bun et l’[image vérifiée](../../docs/macro-server/installation.md#recette-système-q4).
+
+```sh
+bun install --frozen-lockfile
+bun dev/macro-server/build-package.mjs --output dist/macro-server
+ONLY=connect bash dev/macro-server/system-test/service.sh dist/macro-server/macro-server_*.deb "$image"
+```
+
+| Partie | Dans cette recette |
+| --- | --- |
+| Macro Server | Paquet installé, hôte, unités systemd, HTTPS et HPKE du produit. |
+| Macro Connect | `main.ts` et `admin.ts` dans leurs propres processus, avec SQLite sur disque. Le script refuse un banc contenant le relais de recette. |
+| Desktop | Client natif, session, codes d’accès, Operate et publication de l’application. Le chiffrement vient du code Rust de Desktop. Tauri, le coffre et la fenêtre sont simulés. |
+| Comptes | Synthétiques, derrière `GET /pilot/v1/me` en HTTPS. |
+| Routage | Un [routeur local](../../dev/macro-server/system-test/connect-bench.ts) réunit les deux services sous une seule origine. |
+
+| Situation | Observé |
+| --- | --- |
+| Association | Desktop perd la réponse, redémarre et retrouve le reçu. Une seule instance existe. |
+| Échanges scellés | Lectures, `rights.set`, publication, lancement et rapport d’un modèle local. |
+| Second appareil | Il lit l’inventaire. Le service refuse le droit qu’il n’a pas. |
+| Service arrêté, puis tué | Macro Server se reconnecte avec le même processus et la même session. L’ancien reçu est relu. |
+| Macro Server tué | Nouvelle session, mandat validé de nouveau, aucun départ répété. |
+| Mandat révoqué, Macro Server arrêté | Le reçu reste `pending`, même après un `SIGKILL` du service. Il devient `applied` après la synchronisation, et le lancement est refusé. |
+| Session d’appareil terminée | Cet appareil est déconnecté, l’autre continue. |
+| Instance révoquée par l’opérateur | Macro Server et Desktop sont refusés, même après un redémarrage du service. |
+| Fichiers du service | Aucun jeton, secret du lien ou texte chiffré de l’essai. |
+
+Le 24 décembre 2026, ces **75 contrôles** ont réussi en 211 secondes sur ARM64, avec le
+paquet construit depuis `02c06dd17`. Aucun changement du service ou de Macro Server n’a
+été nécessaire. Empreinte SHA-256 du paquet :
+`dde4193764d16200a28671518cc86adf80997a5df025006652d340fdaa8efa53`.
+
+**Non couvert :** le vrai service de comptes, un proxy de production, deux machines
+distinctes, une révocation pendant une livraison en cours et le redémarrage de la machine
+qui héberge le service.

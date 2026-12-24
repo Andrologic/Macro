@@ -9,7 +9,10 @@ en cours.
 
 ## État des preuves au 24 décembre 2026
 
-**Le service personnel du paquet fonctionne sous systemd avec le relais de recette.**
+**Sur ARM64, le paquet installé sous systemd fonctionne avec Macro Connect local.**
+Les [75 contrôles du service persistant](../services/macro-connect/README.md#avec-le-vrai-macro-server)
+ont réussi avec le paquet de `02c06dd17`. Ils couvrent notamment la récupération
+des reçus après redémarrage et la révocation d’un mandat hors ligne.
 Le parcours utilise le canal de Desktop et les deux implémentations HPKE.
 Les comptes Connect et les services de modèles restent simulés. La validation
 avec les services réels et la diffusion du paquet restent ouvertes.

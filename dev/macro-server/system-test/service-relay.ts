@@ -1,18 +1,17 @@
 // Relay and device of the recipe `service.sh`, inside its virtual machine only.
 // The relay is the disposable one of `../relay`. It listens on the loopback and
 // is not Macro Connect. The commands come from root, over a private Unix socket.
-import { spawn } from 'node:child_process';
 import { createServerChannel } from '../../../src/services/macroPilot/serverChannel';
 import { desktopServerContract } from '../../../src/services/macroPilot/macroServerContract';
 import { confirmationRequest, parseAssociationLink } from '../../../src/services/macroPilot/serverRecord';
 import { ServerProviders } from '../../../src/services/macroPilot/serverProviders';
 import { ServerMcp } from '../../../src/services/macroPilot/serverMcp';
 import { chmodSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { deviceClient } from '../relay/device';
 import { TestRelay } from '../relay/relay';
+import { recipeDevice } from './recipe-device';
 import { reportCommands } from './service-reports';
 
 const [directory, recipe] = process.argv.slice(2);
@@ -39,25 +38,11 @@ relay['serve'] = async request => {
   return response;
 };
 
-// The Rust side seals and opens the messages of the device. It answers in order.
-const child = spawn(recipe, ['--exact', 'cli::recipe::device', '--ignored', '--nocapture'], {
-  stdio: ['pipe', 'pipe', 'inherit'], env: {},
-});
-child.on('exit', () => process.exit(1));
-const waiting: ((line: string) => void)[] = [];
-const next = () => new Promise<string>(resolve => waiting.push(resolve));
-const key = next();
-createInterface({ input: child.stdout }).on('line', line => {
-  if (line.startsWith('@')) waiting.shift()!(line.slice(1));
-});
+// The Rust side seals and opens the messages of the device.
+const rust = await recipeDevice(recipe);
 const device = relay.openDevice('account-recipe');
 const post = deviceClient(relay, device.session_id);
 let binding: Wire;
-async function deviceCrypto(work: Wire): Promise<Wire> {
-  const answer = next();
-  child.stdin.write(`${JSON.stringify(work)}\n`);
-  return JSON.parse(await answer);
-}
 
 const base = { contract: 'macro-server-1', type: 'request', account_id: device.account_id };
 
@@ -66,12 +51,10 @@ const base = { contract: 'macro-server-1', type: 'request', account_id: device.a
 const channel = createServerChannel({
   negotiate: async () => ({ contracts: ['macro-server-1'] }),
   send: (_, route, message) => post(route, message),
-  deviceKey: async () => key,
-  async seal(_, input) {
-    const { encapsulatedKey, ciphertext } = await deviceCrypto({ ...input });
-    return { encapsulatedKey, ciphertext };
-  },
-  async open(_, input) { return (await deviceCrypto({ ...input })).message; },
+  deviceKey: async () => rust.public,
+  seal: (_, { recipientPublicKey, associatedData, message }) => rust.seal(recipientPublicKey, associatedData, message),
+  open: (_, { senderPublicKey, encapsulatedKey, associatedData, ciphertext }) =>
+    rust.open(senderPublicKey, encapsulatedKey, associatedData, ciphertext),
 }, {
   accountId: device.account_id, deviceId: device.device_id, sessionId: device.session_id,
   key: 'recipe', configurationId: 'recipe', epoch: 1, relayOrigin: relay.origin,
@@ -107,7 +90,7 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
   async associate({ fragment }) {
     const link = parseAssociationLink(relay.origin + '/#' + fragment);
     if (!link) throw new Error('invalid association link');
-    const request = confirmationRequest(link, device.account_id, await key);
+    const request = confirmationRequest(link, device.account_id, rust.public);
     const answer = await channel.relay(request);
     if (!desktopServerContract.validateExchange(request, answer).valid) throw new Error('invalid confirmation');
     binding = answer.result.receipt.result.binding;
@@ -175,7 +158,7 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
   async state() { return { sessions, held }; },
   ...reportCommands({
     relayOrigin: relay.origin, device, settingsPort, exchange, ask,
-    async archive(model) { return Buffer.from((await deviceCrypto({ report: model })).archive, 'base64'); },
+    archive: rust.archive,
   }),
 };
 

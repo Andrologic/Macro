@@ -1,0 +1,53 @@
+// Synthetic account service: a separate HTTPS server that only knows `/me`. It
+// answers as docs/macro-pilot/native-transport.md describes, for the service and
+// for the client of Desktop.
+import { randomUUID } from 'node:crypto';
+import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { iso, newToken, type Device } from '../src/protocol';
+
+export class SyntheticAccounts {
+  readonly sessions = new Map<string, { account: Wire; device_session: Wire }>();
+  /** Replaces the next answers. */
+  override: (() => Response | Promise<Response>) | null = null;
+  readonly requests: string[] = [];
+  private readonly server: ReturnType<typeof Bun.serve>;
+  readonly origin: string;
+
+  constructor(tls: { key: string; cert: string }) {
+    this.server = Bun.serve({ hostname: '127.0.0.1', port: 0, tls, fetch: request => this.answer(request) });
+    this.origin = `https://127.0.0.1:${this.server.port}`;
+  }
+
+  private answer(request: Request) {
+    const { pathname } = new URL(request.url);
+    this.requests.push(`${request.method} ${pathname}`);
+    if (this.override) return this.override();
+    const request_id = request.headers.get('x-request-id') ?? `request:${randomUUID()}`;
+    const headers = { 'x-request-id': request_id, 'cache-control': 'no-store' };
+    const refuse = (status: number, code: string) => Response.json({ contract_version: '1.0', type: 'error', request_id,
+      error: { code, message: 'Refused', retryable: false } }, { status, headers });
+    if (request.method !== 'GET' || pathname !== '/pilot/v1/me') return refuse(404, 'not_found');
+    const session = this.sessions.get(request.headers.get('authorization')?.slice(7) ?? '');
+    return session ? Response.json({ transport_version: '1.0', ...session }, { headers }) : refuse(401, 'session_revoked');
+  }
+
+  open(account_id = `account:github:${Math.floor(Math.random() * 1e9)}`) {
+    const device: Device = { account_id, session_id: `session-${randomUUID()}`, device_id: `device-${randomUUID()}` };
+    const token = newToken();
+    this.sessions.set(token, {
+      account: { contract_version: '1.0', type: 'account', account_id, identity: { provider: 'github', subject: '1', login: 'octocat' }, revision: 1 },
+      device_session: { contract_version: '1.0', type: 'device_session', ref: { type: 'session', account_id, session_id: device.session_id },
+        device_id: device.device_id, state: 'active', issued_at: iso(Date.now() - 1_000), expires_at: iso(Date.now() + 86_400_000), revision: 1 },
+    });
+    return { device, token };
+  }
+  stop() { return this.server.stop(true); }
+}
+export type Login = ReturnType<SyntheticAccounts['open']>;
+
+export function freePort() {
+  const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() });
+  const { port } = probe;
+  void probe.stop(true);
+  return port!;
+}

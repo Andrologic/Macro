@@ -10,7 +10,9 @@ pour un propriétaire déjà associé. L’hôte et le relais doivent confirmer
 l’identité de l’instance pour que le producteur puisse traiter des demandes.
 **Les routes, les preuves et les durées restent à valider avec Macro Connect.**
 Un [premier service persistant](../../services/macro-connect/README.md) les applique
-localement. Il n’est ni déployé ni essayé avec le producteur Rust.
+localement. Il n’est pas déployé. Le Macro Server installé a été
+[essayé avec lui](../../services/macro-connect/README.md#avec-le-vrai-macro-server) et des
+comptes synthétiques.
 
 ## État
 
@@ -675,15 +677,17 @@ ou le refuse avec `78`.
 - Un espace propriétaire à associer, suspendu ou retenu après une restauration
   s’arrête avec `78`. L’hôte démarre pourtant aussi l’unité dans ces états. Le
   service ne conduit pas l’association.
-- Le service installé a été testé avec le relais local. La validation
-  avec Macro Connect reste ouverte.
+- Le service installé a été testé avec le relais local et avec le service persistant
+  local. La validation avec un Macro Connect déployé reste ouverte.
 
 ### Recette du service sous systemd
 
 [`service.sh`](../../dev/macro-server/system-test/service.sh) installe le vrai paquet
-dans trois machines virtuelles Ubuntu 24.04 jetables. La première vérifie
+dans quatre machines virtuelles Ubuntu 24.04 jetables. La première vérifie
 l’exploitation du service, la deuxième les rapports personnels et la troisième
-les interruptions et les mises à jour pendant un appel de modèle. L’hôte, `macro-server-setup`, les unités, la clé scellée et la politique de
+les interruptions et les mises à jour pendant un appel de modèle. La quatrième remplace
+le relais de recette par le [service persistant](../../services/macro-connect/README.md#avec-le-vrai-macro-server).
+L’hôte, `macro-server-setup`, les unités, la clé scellée et la politique de
 `root` sont ceux du paquet. L’unité exécute le programme installé. Le lien émis par l’installation
 est transmis à un appareil de recette utilisant le [canal de Desktop](desktop-session.md). Le client HTTPS utilise le certificat du
 relais local installé dans `/etc/macro-server/relay-ca.pem` dans la VM.
@@ -701,7 +705,7 @@ bash dev/macro-server/system-test/service.sh dist/macro-server/macro-server_*_"$
 L’[image vérifiée](installation.md#recette-système-q4) et les outils sont ceux de la
 recette Q4, avec Bun et Cargo en plus. `TMPDIR=/dev/shm` évite un disque chargé et
 `KEEP=1` conserve les disques des machines virtuelles. Pour ne rejouer
-qu’une machine, utiliser `ONLY=service`, `ONLY=reports` ou `ONLY=resilience`.
+qu’une machine, utiliser `ONLY=service`, `ONLY=reports`, `ONLY=resilience` ou `ONLY=connect`.
 Un second paquet en dernier argument fournit le programme installé par les mises
 à jour. Sans lui, elles réinstallent le même programme sous un numéro supérieur.
 
@@ -763,7 +767,7 @@ Empreinte SHA-256 du paquet
 
 **Ce que la recette ne prouve pas**
 
-- Le relais et l’appareil sont des outils de recette. Les modèles de la
+- L’appareil est simulé dans les quatre VM. Seule la quatrième utilise le service Connect persistant. Les modèles de la
   seconde VM répondent en HTTP sur la boucle locale avec des données
   synthétiques. Aucun fournisseur externe ni service MCP réel n’est contacté.
 - Les appels interrompus sont ceux d’un modèle de recette. Aucun outil à effet externe

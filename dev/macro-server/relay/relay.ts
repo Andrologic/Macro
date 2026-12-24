@@ -2,12 +2,12 @@
 // routes proposed in docs/macro-server/connect.md, on the loopback only.
 // It is not Macro Connect and proves nothing about the real service. State,
 // certificate and keys live in memory and disappear with `stop()`.
-import { spawnSync } from 'node:child_process';
 import { createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import schema from '../../../contracts/macro-pilot/v2/macro-server/schema.json';
 import { canonicalJson, CONTRACT, LIMITS, OPERATIONS, SPACE_RIGHTS_EXTENSION, type SessionActor, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { parseStoredJsonStrict } from '../../../contracts/macro-pilot/v2/strict-json.mjs';
+import { ephemeralCertificate } from './certificate';
 
 // Values shared with the Rust producer (`session.rs`, `transport.rs`, `sealed.rs`).
 export const PREFIX = '/pilot/v2/macro-server';
@@ -117,22 +117,6 @@ function verifyProof(key: string, bytes: Uint8Array, signature: unknown) {
     valid = verify(null, bytes, publicKey, Buffer.from(signature, 'base64url'));
   } catch { /* An invalid point is a refusal like any other. */ }
   ensure(valid, 'unauthorized');
-}
-
-/** Self-signed certificate of one day. The key never reaches the disk. */
-export function ephemeralCertificate() {
-  const { status, stdout, stderr, error } = spawnSync('openssl', [
-    'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1',
-    '-subj', '/CN=macro-server-test-relay', '-addext', 'subjectAltName=IP:127.0.0.1',
-    '-addext', 'basicConstraints=critical,CA:FALSE', '-keyout', '-', '-out', '-',
-  ], { encoding: 'utf8' });
-  if (status !== 0) throw new Error(`openssl: ${error?.message ?? stderr}`);
-  const block = (label: string) => {
-    const found = new RegExp(`-----BEGIN ${label}-----[^]+?-----END ${label}-----\n`).exec(stdout);
-    if (!found) throw new Error(`openssl: no ${label}`);
-    return found[0];
-  };
-  return { key: block('PRIVATE KEY'), cert: block('CERTIFICATE') };
 }
 
 export interface RelayOptions {

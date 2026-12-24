@@ -93,13 +93,23 @@ report() {
     report_is "$name" "$model"
     is "$name: departures" "$after" "$(departures)"
 }
+sealed_exchanges() {
+    is "capabilities" '["macro-server-connections-1", "macro-server-decisions-1", "macro-server-inventory-1", "macro-server-launch-1", "macro-server-lifecycle-1", "macro-server-mandates-1", "macro-server-providers-1", "macro-server-publication-1", "macro-server-receipts-1", "macro-server-rights-1", "macro-server-schedules-1", "macro-server-stop-1"]' \
+        "$(call capabilities.read '{}' | python3 -Ic 'import json, sys; print(json.dumps(sorted(json.load(sys.stdin).get("capabilities", []))))')"
+    is "rights" granted "$(call rights.read '{}' | field state)"
+    is "inventory" "$(hostname)" "$(label)"
+    is "stop of missing run" not_found "$(call run.stop '{"operation_id":"operation-stop-recipe","run_id":"run-missing"}' | field error)"
+    is "write" applied "$(call rights.set "$rights" | field receipt.state)"
+}
 if [ -e space ]; then id=$(cat space) unit=macro-server@$(cat space).service; fi
 rights='{"operation_id":"operation-rights-recipe","session_id":"session-second","device_id":"device-second","expected_generation":0,"permissions":["server.read"],"device_encryption_public_key":"BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU"}'
 
 case $1 in
 install)
     . /etc/os-release; echo "$PRETTY_NAME, $(uname -rm), $(systemctl --version | head -n1)"
-    systemd-run --quiet --unit=macro-recipe-relay --working-directory="$PWD" "$PWD/bun" v2/macro-server/relay.js "$PWD" "$PWD/recipe"
+    bench=service-relay
+    [ "${2:-}" != connect ] || bench=connect-bench
+    systemd-run --quiet --unit=macro-recipe-relay --working-directory="$PWD" "$PWD/bun" "v2/macro-server/$bench.js" "$PWD" "$PWD/recipe"
     wait_for 15 test -S control.sock
     is "local relay" 0 "$(relay_state sessions)"
     install -d -m 755 /etc/macro-server
@@ -156,12 +166,7 @@ exchange)
     is "journal" "macro-server: connected to the relay" "$(since | grep '^macro-server: connected')"
 
     echo "-- sealed exchanges"
-    is "capabilities" '["macro-server-connections-1", "macro-server-decisions-1", "macro-server-inventory-1", "macro-server-launch-1", "macro-server-lifecycle-1", "macro-server-mandates-1", "macro-server-providers-1", "macro-server-publication-1", "macro-server-receipts-1", "macro-server-rights-1", "macro-server-schedules-1", "macro-server-stop-1"]' \
-        "$(call capabilities.read '{}' | python3 -Ic 'import json, sys; print(json.dumps(sorted(json.load(sys.stdin).get("capabilities", []))))')"
-    is "rights" granted "$(call rights.read '{}' | field state)"
-    is "inventory" "$(hostname)" "$(label)"
-    is "stop of missing run" not_found "$(call run.stop '{"operation_id":"operation-stop-recipe","run_id":"run-missing"}' | field error)"
-    is "write" applied "$(call rights.set "$rights" | field receipt.state)"
+    sealed_exchanges
     ;;
 stop)
     pid=$(prop MainPID)
@@ -433,6 +438,102 @@ resilience)
     is "launch of version 3" applied "$(ask launch ',"report":"latest"')"
     verdict "version 3" latest "[\"succeeded\", \"succeeded\", \"report-default\", $first]"
     counts "one more run" '[1, 8, 9, 4]'
+    ;;
+connect)
+    # The service of services/macro-connect, in its own process. See connect-bench.ts.
+    # Its polls last 25 seconds, and the status only follows the end of one.
+    # `report` has its own `ask`.
+    bench() { command "{\"do\":\"$1\"${2:-}}" | field ''; }
+    # How many messages of this operation the service accepted from Macro Server.
+    seen() { command '{"do":"state"}' | python3 -Ic 'import json, sys; print(json.load(sys.stdin)["operations"].get(sys.argv[1], 0))' "$1"; }
+    admin() { bench admin ",\"args\":[$1]"; }
+    becomes 45 StatusText "$connected"
+
+    echo "-- association: Desktop lost the answer, closed, and finds its receipt"
+    is "Desktop" '["recover", "online"]' "$(bench desktop)"
+    is "identity only from the account service" '["GET /pilot/v1/me"]' "$(command '{"do":"state"}' | field routes)"
+    instance=$(admin '"instances"' | field 0.instance_id)
+    is "active instances" '[null]' "$(admin '"instances"' | python3 -Ic 'import json, sys; print(json.dumps([item["revoked_at"] for item in json.load(sys.stdin)]))')"
+    is "account in the policy of the host" "$(bench account)" "$(field account.accountId <"$state/policy/$id.json")"
+    is "one session" 1 "$(relay_state sessions)"
+    is "revocations synchronized" yes "$([ "$(seen mandate.sync)" -gt 0 ] && echo yes || echo no)"
+
+    echo "-- sealed exchanges"
+    sealed_exchanges
+
+    echo "-- another device of the account, with read access"
+    is "access given" '["applied", "accepted", ["server.read", "deployments.read", "runs.read"]]' "$(bench share ',"access":"read"')"
+    is "read, then a missing right" '["accepted", "forbidden", "connected"]' "$(bench secondDevice)"
+
+    echo "-- a report published and launched from Desktop"
+    is "models" '["first/synthetic-model", "active", "active"]' "$(bench models)"
+    report default first '[0, 0, 0, 0]' '[1, 0, 0, 0]' '[1, 1, 2, 0]'
+
+    echo "-- the service stops, then crashes"
+    pid=$(prop MainPID)
+    for signal in SIGTERM SIGKILL; do
+        [ $signal = SIGTERM ] && expected=0 || expected=SIGKILL
+        is "$signal" $expected "$(bench stopService ",\"signal\":\"$signal\"")"
+        becomes 45 StatusText "$offline"
+        is "start" started "$(bench startService)"
+        becomes 45 StatusText "$connected"
+        is "same process, same session" "$pid 1" "$(prop MainPID) $(relay_state sessions)"
+        is "inventory" "$(hostname)" "$(label)"
+        is "earlier receipt" applied "$(call operation.read '{"operation_id":"operation-rights-recipe","operation":"rights.set"}' | field receipt.state)"
+    done
+    is "association kept by a new Desktop" '["online", "online"]' "$(bench desktop)"
+
+    echo "-- Macro Server crashes, then renews the mandate in a new session"
+    validated=$(seen mandate.validate)
+    kill -KILL "$pid"
+    restarted() { [ "$(prop MainPID)" -gt 0 ] && [ "$(prop MainPID)" != "$pid" ] && [ "$(prop ActiveState)" = active ]; }
+    wait_for 20 restarted
+    becomes 45 StatusText "$connected"
+    is "new session" 2 "$(relay_state sessions)"
+    renewed() { [ "$(seen mandate.validate)" -gt "$validated" ]; }
+    wait_for 10 renewed
+    is "mandate validated again" yes "$(renewed && echo yes || echo no)"
+    is "mandates refused" 0 "$(journal | grep -c 'mandate was not renewed')"
+    report_is default first
+    is "nothing started again" '[1, 1, 2, 0]' "$(departures)"
+
+    echo "-- the mandate is revoked while Macro Server is stopped"
+    is "Operate" '["online", true]' "$(bench refresh)"
+    is "stop" 0 "$(code systemctl stop "$unit")"
+    is "revocation recorded" '[true, "pending"]' "$(bench revoke)"
+    bench stopService ',"signal":"SIGKILL"' >/dev/null
+    bench startService >/dev/null
+    is "receipt after a crash of the service" pending "$(bench receipt)"
+    start
+    becomes 45 StatusText "$connected"
+    applied() { [ "$(bench receipt)" != pending ]; }
+    wait_for 40 applied
+    is "receipt after the synchronization" revoked "$(bench receipt)"
+    is "launch" mandate_revoked "$(bench launch ',"report":"default"')"
+    is "no departure" '[1, 1, 2, 0]' "$(departures)"
+
+    echo "-- the account service ends the session of the other device"
+    is "session" closed "$(bench closeSecondDevice)"
+    is "second device" '["unauthorized", "no server", "signed_out"]' "$(bench secondDevice)"
+    is "first device" "$(hostname)" "$(label)"
+
+    echo "-- nothing secret in the files of the service"
+    is "instance found, secrets known, secrets found" '[true, true, 0]' "$(bench stored)"
+
+    echo "-- the operator revokes the instance"
+    pid=$(prop MainPID) before=$(relay_state sessions)
+    admin "\"revoke-instance\",\"$instance\"" >/dev/null
+    becomes 45 StatusText "$offline"
+    is "Desktop" not_found "$(bench refused)"
+    bench stopService ',"signal":"SIGTERM"' >/dev/null
+    bench startService >/dev/null
+    # Longer than several retries of Macro Server.
+    sleep 20
+    is "still refused after a restart" "active $pid $before" "$(prop ActiveState) $(prop MainPID) $(relay_state sessions)"
+    is "StatusText" "$offline" "$(prop StatusText)"
+    is "Desktop" not_found "$(bench refused)"
+    bench stopService ',"signal":"SIGTERM"' >/dev/null
+    is "unexpected failures of the service" "" "$(bench failures)"
     ;;
 recover)
     echo "-- the host is absent"
