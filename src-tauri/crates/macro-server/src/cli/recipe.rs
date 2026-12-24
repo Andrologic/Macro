@@ -11,6 +11,9 @@ use macro_server::connect::{
 };
 #[path = "../../../../src/connect/sealed.rs"]
 mod desktop;
+#[allow(dead_code, reason = "shared by several test targets")]
+#[path = "../../tests/support/report.rs"]
+mod report;
 use macro_server::store::SpaceStore;
 use serde_json::{json, Value};
 use std::{fs, io::BufRead, sync::Arc};
@@ -73,7 +76,7 @@ async fn associated(store: SpaceStore) -> (Arc<SpaceStore>, RelayOrigin, provide
 }
 
 /// Encryption of the owner's device, for the process of the relay. Each line gives
-/// a request to seal, or an answer to open.
+/// a request to seal, an answer to open, or the model of a report to archive.
 #[test]
 #[ignore = "started by the relay of the recipe"]
 fn device() {
@@ -81,6 +84,11 @@ fn device() {
     say(key.public());
     for line in std::io::stdin().lock().lines() {
         let line: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        if let Some(model) = line.get("report") {
+            let archive = report::archive_for(model.clone());
+            say(json!({"archive": encode_base64(&archive)}));
+            continue;
+        }
         let field = |name: &str| line[name].as_str().unwrap();
         let aad = field("associatedData").as_bytes();
         if line.get("message").is_some() {

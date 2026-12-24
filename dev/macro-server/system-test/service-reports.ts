@@ -1,0 +1,199 @@
+// Two personal reports of the recipe `service.sh`, each with its own local model.
+// The models listen on the loopback of the virtual machine and are synthetic.
+// Publications go through the code of Desktop, over the channel it is given.
+import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { ArchitectPublication, type Review } from '../../../src/services/architectPublication';
+import { withPublicationTransfer } from '../../../src/services/architectPublicationTransfer';
+import { desktopServerContract } from '../../../src/services/macroPilot/macroServerContract';
+import { ServerProviders, type ServerProvidersPort } from '../../../src/services/macroPilot/serverProviders';
+
+const MODEL = 'synthetic-model';
+const SETTINGS = '{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}';
+/** Model that each version names. The first one leaves the choice to the space. */
+const REPORTS: Record<string, Wire> = { default: {}, explicit: { name: `second/${MODEL}` } };
+
+/** Lists the folder of the run, then submits the report. Counts every request,
+ * even one that it refuses: any contact is a departure. */
+function localModel(name: string, key: string) {
+  let calls = 0;
+  const server = Bun.serve({
+    hostname: '127.0.0.1', port: 0, development: false,
+    async fetch(request) {
+      calls++;
+      if (request.method !== 'POST' || new URL(request.url).pathname !== '/v1/chat/completions'
+        || request.headers.get('authorization') !== `Bearer ${key}`) return new Response(null, { status: 403 });
+      const { model, stream, messages } = await request.json() as Wire;
+      const sent = JSON.stringify(messages);
+      const orders = /orders\W+(\d+)/.exec(sent)?.[1];
+      // Only what the published version and its confirmed input produce.
+      if (model !== MODEL || !stream || !orders || !sent.includes('Report the orders.')
+        || !sent.includes('Count every order once.')) return new Response(null, { status: 400 });
+      const listed = messages.some((message: Wire) => message.role === 'tool');
+      const [id, tool, input] = listed
+        ? ['submit-1', 'agsdl_submit_result', { results: { report: `${orders} orders, from the ${name} model` } }]
+        : ['list-1', 'list', { path: '.' }];
+      const chunk = { choices: [{ index: 0, finish_reason: 'tool_calls', delta: { tool_calls: [
+        { index: 0, id, function: { name: tool, arguments: JSON.stringify(input) } }] } }] };
+      return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`,
+        { headers: { 'content-type': 'text/event-stream' } });
+    },
+  });
+  return { name, key, destination: `http://127.0.0.1:${server.port}/v1`, calls: () => calls };
+}
+
+interface Desktop {
+  relayOrigin: string;
+  device: { account_id: string; session_id: string; device_id: string };
+  settingsPort(): Promise<ServerProvidersPort>;
+  /** One complete request, sealed, and the whole opened answer. */
+  exchange(request: Wire): Promise<Wire>;
+  /** The same for an operation and its body. */
+  ask(operation: string, body: Wire): Promise<Wire>;
+  /** Archive of the shared report, with this `model` for its agent. */
+  archive(model: Wire): Promise<Uint8Array>;
+}
+
+export function reportCommands(desktop: Desktop): Record<string, (input: Wire) => Promise<unknown>> {
+  let models: ReturnType<typeof localModel>[] = [];
+  const reports = new Map<string, { publication: ArchitectPublication; review: Review; runId?: string }>();
+  const version = (report: string) => ({ blueprintId: `report-${report}`, number: 1 });
+  const nameOf = (destination: string | null) => models.find(item => item.destination === destination)?.name ?? destination;
+  const approvals = (review: Review) => review.plan.permissions.flatMap(item => item.approval_id ?? []);
+
+  function known(report: string) {
+    const found = reports.get(report);
+    if (!found) throw new Error(`no plan for ${report}`);
+    return found;
+  }
+  async function send(operation: string, body: Wire) {
+    const answer = await desktop.ask(operation, body);
+    return answer.type === 'error' ? { error: answer.code } : answer.result;
+  }
+  const inventory = async () => {
+    const result = await send('inventory.read', {});
+    if (result.error) throw new Error(`inventory: ${result.error}`);
+    return result;
+  };
+
+  return {
+    /** Declare both models as the settings of Desktop do. The first is the default. */
+    async models() {
+      models = ['first', 'second'].map((name, index) => localModel(name, `synthetic-key-local-${name}-000${index + 5}`));
+      const service = new ServerProviders(await desktop.settingsPort());
+      await service.refresh();
+      for (const { name, key, destination } of models) {
+        const draft = { alias: name, protocol: 'chat-completions' as const, destination, models: [MODEL], makeDefault: false };
+        if (!await service.add(draft, key)) throw new Error(`${name}: ${service.snapshot().notice}`);
+      }
+      const { settings } = service.snapshot();
+      if (JSON.stringify(settings).includes('synthetic-key-')) throw new Error('secret in read');
+      return [settings?.default_model, ...settings?.connections.map(item => item.state) ?? []];
+    },
+    /** Send a version and read its plan: its provider, and each local address to approve. */
+    async propose({ report }) {
+      const capabilities = await desktop.ask('capabilities.read', {});
+      const { binding, permissions, generation } = await desktop.settingsPort();
+      const archive = await desktop.archive(REPORTS[report]);
+      const port = withPublicationTransfer({
+        ...desktop.device, contract: desktopServerContract, server: 'Recipe', relayOrigin: desktop.relayOrigin,
+        instance_id: binding.instance_id as string, space_id: binding.space_id as string, library_id: 'library-recipe',
+        permissions, rights_generation: generation, capabilities, now: Date.now, id: () => crypto.randomUUID(),
+        describe: () => ({ configuration: { start_message: null, inputs: [], connections: [] },
+          missing: [{ key: 'orders', type: 'number' }], requiresMessage: false, target: null }),
+        exchange: desktop.exchange,
+      }, async () => ({ archive, settings: new TextEncoder().encode(SETTINGS) }));
+      const publication = new ArchitectPublication(port, new Map());
+      const prepared = await publication.prepare(version(report), new Map([['orders', '3']]));
+      if (prepared.kind !== 'ready') return prepared;
+      reports.set(report, { publication, review: prepared.review });
+      const { plan } = prepared.review;
+      return [plan.models.map(item => item.provider_id), plan.permissions.filter(item => item.approval_id)
+        .map(item => [item.capability, item.component, nameOf(item.destination)])];
+    },
+    /** Confirm without the right approval: none, or the one of another report.
+     * Desktop must refuse to send it, and the server must refuse it too. */
+    async refuse({ report, approved }) {
+      const { publication, review } = known(report);
+      const given = approved ? approvals(known(approved).review) : [];
+      const local = await publication.confirm(version(report), review, given);
+      const { plan, plan_sha256 } = review;
+      const remote = await send('publication.confirm', {
+        operation_id: crypto.randomUUID(), publication_id: plan.publication_id, plan_id: plan.plan_id, plan_sha256,
+        deployment_id: plan.deployment.deployment_id, expected_revision: plan.deployment.base_revision,
+        approvals: given, confirmation: 'activate_deployment',
+      });
+      return [local.kind === 'rejected' ? local.code : local.kind,
+        remote.error ?? [remote.receipt.state, remote.receipt.failure]];
+    },
+    /** Give the approvals of this plan. */
+    async approve({ report }) {
+      const { publication, review } = known(report);
+      const state = await publication.confirm(version(report), review, approvals(review));
+      return state.kind === 'rejected' ? state : state.kind;
+    },
+    async launch({ report }) {
+      const found = known(report);
+      const { deployment_id, next_revision } = found.review.plan.deployment;
+      const result = await send('run.launch', { operation_id: crypto.randomUUID(), deployment_id, expected_revision: next_revision });
+      if (result.error) return result.error;
+      found.runId = result.receipt.result?.run_id;
+      return result.receipt.state;
+    },
+    /** The report as the inventory shows it: result of the deployment, then its run. */
+    async report({ report }) {
+      const { review, runId } = known(report);
+      const { deployments, runs } = await inventory();
+      const deployment = deployments.find((item: Wire) => item.deployment_id === review.plan.deployment.deployment_id);
+      const run = runs.find((item: Wire) => item.run_id === runId);
+      return [deployment?.last_result ?? null, run?.status ?? null, run?.label ?? null, run?.report_summary ?? null];
+    },
+    /** Change the same deployment through the sealed channel. Check each receipt
+     * independently, and inspect what the next Desktop inventory would show. */
+    async lifecycle({ report }) {
+      const { deployment_id, next_revision } = known(report).review.plan.deployment;
+      const due = Date.now() + 3_600_000;
+      const seen = [];
+      for (const operation of ['schedule.create', 'deployment.suspend', 'deployment.resume', 'schedule.clear']) {
+        const operation_id = crypto.randomUUID();
+        const body = { operation_id, deployment_id, expected_revision: next_revision,
+          ...(operation === 'schedule.create' && { timing: { first_at_ms: due, time_zone: 'Europe/Paris', repeat: { kind: 'daily' } } }) };
+        const written = await send(operation, body);
+        if (written.receipt?.state !== 'applied') throw new Error(operation + ': ' + (written.error ?? written.receipt?.failure));
+        const read = await send('operation.read', { operation_id, operation });
+        if (read.receipt?.state !== 'applied' || read.receipt.operation_id !== operation_id) throw new Error(operation + ': receipt');
+        const found = (await inventory()).deployments.find((item: Wire) => item.deployment_id === deployment_id);
+        seen.push([found.state, found.schedule === null ? 'manual' : found.schedule.next_at_ms === due ? 'daily' : 'moved']);
+        if (operation === 'deployment.suspend') {
+          const denied = await send('run.launch', { operation_id: crypto.randomUUID(), deployment_id, expected_revision: next_revision });
+          // The internal deployment_suspended reason is mapped to the public wire code.
+          if (denied.error !== 'validation_failed') throw new Error('unexpected launch result: ' + (denied.error ?? denied.receipt?.state));
+        }
+      }
+      return seen;
+    },
+    async schedule({ report }) {
+      const { deployment_id, next_revision } = known(report).review.plan.deployment;
+      const first_at_ms = Date.now() + 15_000;
+      const result = await send('schedule.create', {
+        operation_id: crypto.randomUUID(), deployment_id, expected_revision: next_revision,
+        timing: { first_at_ms, time_zone: 'Europe/Paris', repeat: { kind: 'daily' } },
+      });
+      return [result.receipt?.state, result.receipt?.result?.first_at_ms === first_at_ms];
+    },
+    // Observe the models without sending any device request while the relay is offline.
+    async modelCalls() { return models.map(item => item.calls()); },
+    async scheduledReport({ report }) {
+      const manual = new Set([...reports.values()].map(item => item.runId));
+      const { runs, deployments } = await inventory();
+      const scheduled = runs.filter((item: Wire) => !manual.has(item.run_id));
+      const id = known(report).review.plan.deployment.deployment_id;
+      const next = deployments.find((item: Wire) => item.deployment_id === id)?.schedule?.next_at_ms;
+      return [scheduled.length, scheduled[0]?.status, scheduled[0]?.report_summary, next > Date.now()];
+    },
+    /** Deployments and runs of the space, then the requests that each model received. */
+    async departures() {
+      const { deployments, runs } = await inventory();
+      return [deployments.length, runs.length, ...models.map(item => item.calls())];
+    },
+  };
+}

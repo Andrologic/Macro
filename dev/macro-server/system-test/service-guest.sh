@@ -60,9 +60,38 @@ offline() {
 }
 # Nothing readable in the space or in the journal, once a declaration is found there.
 sealed() {
-    is "declarations stored" yes "$(grep -rqs conn_first "$state/spaces/$id" && echo yes || echo no)"
+    is "declarations stored" yes "$(grep -rqs "${1:-conn_first}" "$state/spaces/$id" && echo yes || echo no)"
     is "keys readable in the space" 0 "$(grep -rls synthetic-key "$state/spaces/$id" | wc -l)"
     is "keys in the journal" 0 "$(journal | grep -c synthetic-key)"
+}
+# Read back a finished report: report_is NAME MODEL
+report_is() {
+    is "$1: report in the inventory" "[\"succeeded\", \"succeeded\", \"report-$1\", \"3 orders, from the $2 model\"]" \
+        "$(command "{\"do\":\"report\",\"report\":\"$1\"}" | field '')"
+}
+# Deployments, runs, requests to the first model, requests to the second one.
+departures() { command '{"do":"departures"}' | field ''; }
+# From the plan to the report: report NAME MODEL BEFORE PUBLISHED AFTER [APPROVED-REPORT]
+report() {
+    local name=$1 model=$2 before=$3 published=$4 after=$5 other=${6:-}
+    ask() { command "{\"do\":\"$1\",\"report\":\"$name\"${2:-}}" | field ''; }
+    local refused='["forbidden", ["rejected", "forbidden"]]'
+    is "$name: address to approve" "[[\"provider-$model\"], [[\"local_network\", \"agents/analyst\", \"$model\"]]]" "$(ask propose)"
+    is "$name: no approval" "$refused" "$(ask refuse)"
+    [ -z "$other" ] || is "$name: approval of the report $other" "$refused" "$(ask refuse ",\"approved\":\"$other\"")"
+    is "$name: launch without approval" not_found "$(ask launch)"
+    # Longer than a pass of the service.
+    sleep 3
+    is "$name: no departure without approval" "$before" "$(departures)"
+    is "$name: approved" applied "$(ask approve)"
+    sleep 3
+    is "$name: publication starts nothing" "$published" "$(departures)"
+    is "$name: launch" applied "$(ask launch)"
+    # A failed run or an error also ends the wait, then shows in the check.
+    over() { [ "$(command "{\"do\":\"report\",\"report\":\"$name\"}" | field 1)" != active ]; }
+    wait_for 60 over
+    report_is "$name" "$model"
+    is "$name: departures" "$after" "$(departures)"
 }
 if [ -e space ]; then id=$(cat space) unit=macro-server@$(cat space).service; fi
 rights='{"operation_id":"operation-rights-recipe","session_id":"session-second","device_id":"device-second","expected_generation":0,"permissions":["server.read"],"device_encryption_public_key":"BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU"}'
@@ -127,7 +156,7 @@ exchange)
     is "journal" "macro-server: connected to the relay" "$(since | grep '^macro-server: connected')"
 
     echo "-- sealed exchanges"
-    is "capabilities" '["macro-server-connections-1", "macro-server-decisions-1", "macro-server-inventory-1", "macro-server-launch-1", "macro-server-mandates-1", "macro-server-providers-1", "macro-server-publication-1", "macro-server-receipts-1", "macro-server-rights-1", "macro-server-schedules-1", "macro-server-stop-1"]' \
+    is "capabilities" '["macro-server-connections-1", "macro-server-decisions-1", "macro-server-inventory-1", "macro-server-launch-1", "macro-server-lifecycle-1", "macro-server-mandates-1", "macro-server-providers-1", "macro-server-publication-1", "macro-server-receipts-1", "macro-server-rights-1", "macro-server-schedules-1", "macro-server-stop-1"]' \
         "$(call capabilities.read '{}' | python3 -Ic 'import json, sys; print(json.dumps(sorted(json.load(sys.stdin).get("capabilities", []))))')"
     is "rights" granted "$(call rights.read '{}' | field state)"
     is "inventory" "$(hostname)" "$(label)"
@@ -207,6 +236,56 @@ configure)
     is "stop" 0 "$(code systemctl stop "$unit")"
     stopped
     offline restored restored
+    ;;
+reports)
+    echo "-- two local models, declared from the device"
+    becomes 15 StatusText "$connected"
+    is "local network" approval_required "$(call capabilities.read '{}' | python3 -Ic 'import json, sys
+print({item["capability"]: item["state"] for item in json.load(sys.stdin).get("agent_capabilities", [])}.get("local_network"))')"
+    is "models" '["first/synthetic-model", "active", "active"]' "$(command '{"do":"models"}' | field '')"
+
+    echo "-- reopen the configured providers before launching either report"
+    is "stop after model setup" 0 "$(code systemctl stop "$unit")"
+    stopped
+    start
+    becomes 15 StatusText "$connected"
+
+    echo "-- a report with the default model"
+    report default first '[0, 0, 0, 0]' '[1, 0, 0, 0]' '[1, 1, 2, 0]'
+    echo "-- a report that names its model, at another address"
+    report explicit second '[1, 1, 2, 0]' '[2, 1, 2, 0]' '[2, 2, 2, 2]' default
+
+    echo "-- suspend and resume without losing the schedule, then remove it"
+    is "deployment lifecycle" '[["active", "daily"], ["suspended", "daily"], ["active", "daily"], ["active", "manual"]]' \
+        "$(command '{"do":"lifecycle","report":"default"}' | field '')"
+    is "no launch during lifecycle changes" '[2, 2, 2, 2]' "$(departures)"
+
+    echo "-- the reports after a restart of the service"
+    is "stop" 0 "$(code systemctl stop "$unit")"
+    stopped
+    sealed provider-first
+    start
+    becomes 15 StatusText "$connected"
+    report_is default first
+    report_is explicit second
+    sleep 3
+    is "nothing started again" '[2, 2, 2, 2]' "$(departures)"
+
+    echo "-- a daily report while the relay is unavailable"
+    is "daily schedule" '["applied", true]' "$(command '{"do":"schedule","report":"default"}' | field '')"
+    command '{"do":"disconnect","offline":true}' >/dev/null
+    becomes 10 StatusText "$offline"
+    calls() { command '{"do":"modelCalls"}' | field ''; }
+    is "no early call" '[2, 2]' "$(calls)"
+    delivered() { [ "$(calls)" = '[4, 2]' ]; }
+    wait_for 45 delivered
+    is "model reached while offline" '[4, 2]' "$(calls)"
+    command '{"do":"disconnect","offline":false}' >/dev/null
+    becomes 45 StatusText "$connected"
+    sleep 6
+    is "one scheduled report and a future date" '[1, "succeeded", "3 orders, from the first model", true]' \
+        "$(command '{"do":"scheduledReport","report":"default"}' | field '')"
+    is "no replay on reconnect" '[2, 3, 4, 2]' "$(departures)"
     ;;
 recover)
     echo "-- the host is absent"

@@ -69,9 +69,7 @@ package_update: true
 package_upgrade: false
 CLOUD
 xorriso -as mkisofs -quiet -V CIDATA -J -r -o "$work/seed.iso" "$work/seed" 2>/dev/null
-qemu-img create -q -f qcow2 -F qcow2 -b "$image" "$work/disk.qcow2" 8G
 
-port=$((20000 + RANDOM % 10000))
 case $(uname -m) in
 aarch64)
     # One kind of core only: KVM cannot move a virtual CPU between different ones.
@@ -86,13 +84,26 @@ aarch64)
 x86_64) emulator=(nice qemu-system-x86_64 -machine q35,accel=kvm) ;;
 *) echo "service.sh: unsupported architecture" >&2; exit 1 ;;
 esac
-# SSH only listens on the loopback of the host.
-"${emulator[@]}" -cpu host -smp 2 -m "${VM_RAM_MB:-3072}" \
-    -drive "if=virtio,format=qcow2,file=$work/disk.qcow2" \
-    -drive "if=virtio,format=raw,readonly=on,file=$work/seed.iso" \
-    -netdev "user,id=net,hostfwd=tcp:127.0.0.1:$port-:22" -device virtio-net-pci,netdev=net,romfile= \
-    -display none -monitor none -serial "file:$work/serial.log" &
-vm=$!
+# boot NAME: start a fresh machine, in place of the previous one.
+boot() {
+    if [ -n "$vm" ]; then
+        kill -KILL "$vm" 2>/dev/null || true
+        wait "$vm" 2>/dev/null || true
+        [ -n "${KEEP:-}" ] || rm -f -- "$work"/*.qcow2
+    fi
+    rm -f -- "$work/known"
+    qemu-img create -q -f qcow2 -F qcow2 -b "$image" "$work/$1.qcow2" 8G
+    port=$((20000 + RANDOM % 10000))
+    # SSH only listens on the loopback of the host.
+    "${emulator[@]}" -cpu host -smp 2 -m "${VM_RAM_MB:-3072}" \
+        -drive "if=virtio,format=qcow2,file=$work/$1.qcow2" \
+        -drive "if=virtio,format=raw,readonly=on,file=$work/seed.iso" \
+        -netdev "user,id=net,hostfwd=tcp:127.0.0.1:$port-:22" -device virtio-net-pci,netdev=net,romfile= \
+        -display none -monitor none -serial "file:$work/$1.log" &
+    vm=$!
+    wait_boot none 'cloud-init status --wait >/dev/null'
+    tar -C "$work/input" -cf - . | guest 'sudo install -d -m 755 /opt/macro-recipe && sudo tar -C /opt/macro-recipe --no-same-owner -xf -'
+}
 
 options=(-i "$work/ssh" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o "UserKnownHostsFile=$work/known"
     -o LogLevel=ERROR -o ConnectTimeout=2 -F /dev/null)
@@ -117,15 +128,26 @@ wait_boot() {
 failed=0
 phase() { echo "== $1 (${SECONDS} s)"; guest sudo bash /opt/macro-recipe/service-guest.sh "$1" || failed=1; }
 
-wait_boot none 'cloud-init status --wait >/dev/null'
-tar -C "$work/input" -cf - . | guest 'sudo install -d -m 755 /opt/macro-recipe && sudo tar -C /opt/macro-recipe --no-same-owner -xf -'
-for name in install associate exchange stop configure recover; do
-    phase "$name"
-    # Without an association, nothing else can run. Later failures are all shown.
-    case $name in install | associate) [ "$failed" = 0 ] || exit 1 ;; esac
-done
-before=$(boot_id)
-guest sudo systemctl reboot || true
-wait_boot "$before" 'systemctl is-system-running --wait'
-phase reboot
+phases() {
+    for name in "$@"; do
+        phase "$name"
+        # Without an association, nothing else can run. Later failures are all shown.
+        case $name in install | associate) [ "$failed" = 0 ] || exit 1 ;; esac
+    done
+}
+
+if [ "${REPORTS_ONLY:-0}" != 1 ]; then
+    boot service
+    phases install associate exchange stop configure recover
+    before=$(boot_id)
+    guest sudo systemctl reboot || true
+    wait_boot "$before" 'systemctl is-system-running --wait'
+    phase reboot
+fi
+service_failed=$failed failed=0
+
+# Another machine: the phases above compare the exact provider settings of theirs.
+boot reports
+phases install associate reports
+[ "$service_failed" = 0 ] || failed=1
 [ "$failed" = 0 ] && echo "All phases passed (${SECONDS} s)." || { echo "Some checks failed." >&2; exit 1; }

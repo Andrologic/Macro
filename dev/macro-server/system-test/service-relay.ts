@@ -13,6 +13,7 @@ import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { deviceClient } from '../relay/device';
 import { TestRelay } from '../relay/relay';
+import { reportCommands } from './service-reports';
 
 const [directory, recipe] = process.argv.slice(2);
 // Short polls keep the recipe short. `poll` restores the real duration.
@@ -22,11 +23,13 @@ writeFileSync(`${directory}/origin`, relay.origin, { mode: 0o644 });
 
 // Hold the answers of the space on demand, and count its sessions.
 const serve = relay['serve'].bind(relay);
+let disconnected = false;
 let sessions = 0;
 let held = 0;
 let release: (() => void) | undefined;
 let gate: Promise<void> | undefined;
 relay['serve'] = async request => {
+  if (disconnected) return new Response(null, { status: 503 });
   if (gate && request.url.endsWith('/result')) {
     held++;
     await gate;
@@ -80,6 +83,23 @@ async function settingsPort() {
   return { contract: desktopServerContract, scope: base, binding, generation: rights.generation,
     permissions: rights.permissions, capabilities: { result: capabilities }, isCurrent: () => true,
     sealed: (request: Wire) => channel.sealed(request, binding) };
+}
+
+/** One sealed request of the owner's device, and the whole opened answer. */
+async function exchange(request: Wire): Promise<Wire> {
+  const valid = rules.validateMessage(request);
+  if (!valid.valid) throw new Error(`invalid request: ${valid.code}`);
+  const answer = await channel.sealed(request, binding);
+  const checked = rules.validateExchange(request, answer);
+  if (!checked.valid) throw new Error(`invalid answer: ${checked.code}`);
+  return answer;
+}
+
+async function ask(operation: string, body: Wire): Promise<Wire> {
+  return exchange({
+    ...base, request_id: crypto.randomUUID(), instance_id: binding.instance_id,
+    operation, body, ...(operation !== 'rights.read' && { rights_generation: 1 }),
+  });
 }
 
 const commands: Record<string, (input: Wire) => Promise<unknown>> = {
@@ -139,17 +159,10 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
   },
   /** One sealed request of the owner's device, and the opened answer. */
   async call({ operation, body }) {
-    const request = {
-      ...base, request_id: crypto.randomUUID(), instance_id: binding.instance_id,
-      operation, body, ...(operation !== 'rights.read' && { rights_generation: 1 }),
-    };
-    const valid = rules.validateMessage(request);
-    if (!valid.valid) throw new Error(`invalid request: ${valid.code}`);
-    const answer = await channel.sealed(request, binding);
-    const exchange = rules.validateExchange(request, answer);
-    if (!exchange.valid) throw new Error(`invalid answer: ${exchange.code}`);
+    const answer = await ask(operation, body);
     return answer.type === 'error' ? { error: answer.code } : answer.result;
   },
+  async disconnect({ offline }) { disconnected = offline; },
   async hold() {
     held = 0;
     gate = new Promise(resolve => { release = resolve; });
@@ -160,6 +173,10 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
   },
   async poll({ ms }) { (relay as unknown as { pollMs: number }).pollMs = ms; },
   async state() { return { sessions, held }; },
+  ...reportCommands({
+    relayOrigin: relay.origin, device, settingsPort, exchange, ask,
+    async archive(model) { return Buffer.from((await deviceCrypto({ report: model })).archive, 'base64'); },
+  }),
 };
 
 const socket = `${directory}/control.sock`;
