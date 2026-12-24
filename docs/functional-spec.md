@@ -725,6 +725,14 @@ Le mode Chat peut accéder :
 - aux skills activées par l'utilisateur
 - au terminal agentique généraliste
 
+Sur ordinateur, la mise en route et les réglages généraux définissent le niveau
+de permission par défaut de l’assistant. Dans la zone de saisie de Chat et
+d’Architect, chaque conversation peut suivre ce défaut ou retenir son propre
+niveau Strict, Équilibré ou YOLO. Un choix plus permissif reste soumis aux
+restrictions de projet. Le passage à YOLO exige une confirmation. Les
+[permissions de la conversation](assistant-permissions-integration.md)
+ne modifient pas les droits des agents définis par le blueprint AgSDL.
+
 La disponibilité de ces outils doit être configurable. Le terminal apparaît comme un seul outil dans l'interface, même si son contrat technique distingue la création de session, l'exécution, la lecture et l'arrêt. L'outil terminal agentique n'a aucune identité de projet ou de workspace dans son contrat. Il peut démarrer dans n'importe quel répertoire existant, que la conversation possède ou non un workspace de contexte. Chaque commande exige une approbation explicite et distincte dans tous les modes où l'outil est disponible, y compris au niveau de risque YOLO. Une approbation terminal ne peut jamais être mémorisée pour la conversation.
 
 Les terminaux d’une exécution sont distincts de ceux de l’outil terminal agentique.
