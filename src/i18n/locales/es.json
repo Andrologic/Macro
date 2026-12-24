@@ -323,6 +323,10 @@
       "ai": {
         "title": "Conecte una IA.",
         "body": "Haga clic en la que ya utiliza."
+      },
+      "preferences": {
+        "title": "Últimos ajustes.",
+        "body": "Podrá cambiarlos en cualquier momento."
       }
     },
     "welcome": {
@@ -345,6 +349,25 @@
       "connected": "Conectada",
       "keyLabel": "Clave de API de {{name}}",
       "keyUnverified": "La clave está guardada, pero {{name}} no ha podido confirmarla. Compruébela en los ajustes."
+    },
+    "preferences": {
+      "notifications": {
+        "title": "Avisarme",
+        "hint": "Cuando un agente espera su respuesta o termina una ejecución.",
+        "denied": "Su ordenador bloquea las notificaciones de Macro. Permítalas en sus ajustes. Mientras tanto, las solicitudes aparecen en Macro."
+      },
+      "autonomy": {
+        "title": "Libertad de los agentes",
+        "hint": "Lo que pueden hacer sin preguntarle, en Chat y Architect.",
+        "balanced": "Trabajan solos y preguntan antes de usar la web, sus herramientas conectadas o un script.",
+        "strict": "Preguntan antes de cada cambio. La web y sus herramientas conectadas están bloqueadas."
+      },
+      "folder": {
+        "title": "Carpeta de las ejecuciones",
+        "hint": "Cada lanzamiento guarda allí sus archivos en su propia carpeta.",
+        "change": "Cambiar",
+        "error": "No se pudo cargar ni cambiar esta carpeta."
+      }
     },
     "scene": {
       "request": {
@@ -1374,8 +1397,8 @@
     "desktopNotificationsPermissionHint": "Macro solicita permiso para las notificaciones de escritorio la primera vez que se envía una notificación elegible en segundo plano.",
     "notificationCategoryTaskAttention": "Esperando su respuesta",
     "notificationCategoryTaskAttentionDesc": "Una pregunta o una aprobación necesita su respuesta.",
-    "notificationCategoryTaskRunCompleted": "Ejecuciones de comandos de tarea completadas",
-    "notificationCategoryTaskRunCompletedDesc": "Los comandos largos de los repositorios de la tarea terminaron correctamente.",
+    "notificationCategoryTaskRunCompleted": "Ejecución terminada",
+    "notificationCategoryTaskRunCompletedDesc": "Una ejecución terminó bien, falló o se interrumpió.",
     "notificationCategoryTaskCompleted": "Tareas completadas",
     "notificationCategoryTaskCompletedDesc": "Una tarea se completó correctamente.",
     "notificationCategoryGitSyncCompleted": "Sincronización de Git completada",
@@ -1960,7 +1983,10 @@
       "questionnaireTitle": "Pregunta pendiente",
       "questionnaireBody": "{{conversation}} espera tu respuesta: {{prompt}}",
       "approvalTitle": "Aprobación requerida",
-      "approvalBody": "{{conversation}} necesita tu aprobación: {{summary}}"
+      "approvalBody": "{{conversation}} necesita tu aprobación: {{summary}}",
+      "runSucceededTitle": "Ejecución terminada",
+      "runFailedTitle": "Ejecución fallida",
+      "runInterruptedTitle": "Ejecución interrumpida"
     },
     "emptyTitle": "Sin notificaciones",
     "allRead": "todos atrapados",

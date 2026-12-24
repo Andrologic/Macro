@@ -1251,7 +1251,7 @@
 @keyframes sc-swap { from { opacity: 0; transform: translateY(5px); } }
 
 /* First-run setup: page, and one card per AI on the second step. */
-.su-dots, .su-page[data-step='ai'] {
+.su-dots, .su-page:not([data-step='welcome']) {
   background-image: radial-gradient(rgb(var(--muted-foreground) / 0.28) 1px, transparent 1.2px);
   background-size: 22px 22px;
 }
@@ -1285,6 +1285,14 @@ button.ag-card:hover .ag-action, button.ag-card:focus-visible .ag-action { backg
 .ag-link { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 0.25rem; font-size: 0.75rem; color: rgb(var(--foreground) / 0.8); text-decoration: underline; text-underline-offset: 2px; }
 .ag-link:hover { color: rgb(var(--foreground)); }
 .ag-link:focus-visible { outline: 2px solid rgb(var(--ring)); outline-offset: 2px; }
+
+.pf-card { padding: 1.125rem; border: 1px solid rgb(var(--muted-foreground) / 0.3); border-radius: 1rem; background: rgb(var(--card)); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 10px 20px -14px rgb(0 0 0 / 0.3); }
+.pf-tile { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 0.8rem; background: rgb(var(--primary) / 0.14); color: rgb(var(--primary)); }
+.pf-note { margin-top: 0.875rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: rgb(var(--muted) / 0.6); font-size: 0.75rem; color: rgb(var(--foreground) / 0.85); }
+.pf-choice { padding: 0.75rem 0.875rem; text-align: left; border: 1px solid rgb(var(--muted-foreground) / 0.3); border-radius: 0.75rem; }
+.pf-choice:hover { border-color: rgb(var(--primary) / 0.6); }
+.pf-choice[aria-pressed='true'] { border-color: rgb(var(--primary) / 0.7); background: rgb(var(--primary) / 0.09); }
+.pf-choice:focus-visible { outline: 2px solid rgb(var(--ring)); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .su-step { animation: sc-swap 320ms ease-out backwards; transition: transform 360ms ease-in 160ms, opacity 320ms ease-in 200ms; }

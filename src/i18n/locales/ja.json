@@ -323,6 +323,10 @@
       "ai": {
         "title": "AI を接続しましょう。",
         "body": "すでにお使いの AI をクリックしてください。"
+      },
+      "preferences": {
+        "title": "最後の設定です。",
+        "body": "いつでも変更できます。"
       }
     },
     "welcome": {
@@ -345,6 +349,25 @@
       "connected": "接続済み",
       "keyLabel": "{{name}} の API キー",
       "keyUnverified": "キーは保存されましたが、{{name}} で確認できませんでした。設定で確認してください。"
+    },
+    "preferences": {
+      "notifications": {
+        "title": "通知を受け取る",
+        "hint": "エージェントが回答を待っているとき、または実行が終わったとき。",
+        "denied": "お使いのコンピューターが Macro の通知をブロックしています。設定で許可してください。それまで依頼は Macro 内に表示されます。"
+      },
+      "autonomy": {
+        "title": "エージェントの自由度",
+        "hint": "Chat と Architect で、確認なしにできること。",
+        "balanced": "自分で作業を進め、ウェブ、接続済みツール、スクリプトを使う前に確認します。",
+        "strict": "変更のたびに確認します。ウェブと接続済みツールは使えません。"
+      },
+      "folder": {
+        "title": "実行フォルダー",
+        "hint": "起動ごとに専用フォルダーを作り、ファイルを保存します。",
+        "change": "変更",
+        "error": "このフォルダーを読み込めないか、変更できませんでした。"
+      }
     },
     "scene": {
       "request": {
@@ -1374,8 +1397,8 @@
     "desktopNotificationsPermissionHint": "Macro は、対象となるバックグラウンド通知を最初に送信するときにデスクトップ通知の許可を求めます。",
     "notificationCategoryTaskAttention": "回答待ち",
     "notificationCategoryTaskAttentionDesc": "質問または承認への回答が必要です。",
-    "notificationCategoryTaskRunCompleted": "タスクコマンドの完了",
-    "notificationCategoryTaskRunCompletedDesc": "タスク内の長時間実行されるプロジェクトコマンドが正常に完了しました。",
+    "notificationCategoryTaskRunCompleted": "実行の終了",
+    "notificationCategoryTaskRunCompletedDesc": "実行が成功、失敗、または中断しました。",
     "notificationCategoryTaskCompleted": "タスク完了",
     "notificationCategoryTaskCompletedDesc": "タスクが正常に完了しました。",
     "notificationCategoryGitSyncCompleted": "Git 同期完了",
@@ -1960,7 +1983,10 @@
       "questionnaireTitle": "回答待ちの質問",
       "questionnaireBody": "{{conversation}} が回答を待っています: {{prompt}}",
       "approvalTitle": "承認が必要です",
-      "approvalBody": "{{conversation}} が承認を求めています: {{summary}}"
+      "approvalBody": "{{conversation}} が承認を求めています: {{summary}}",
+      "runSucceededTitle": "実行が完了しました",
+      "runFailedTitle": "実行に失敗しました",
+      "runInterruptedTitle": "実行が中断されました"
     },
     "emptyTitle": "通知はありません",
     "allRead": "全部追いついた",

@@ -1,39 +1,11 @@
-import { useEffect, useState } from "react";
-import { architectLaunch } from "../../../services/ipc/architectLaunch";
-import { open } from "../../../services/tauriDialog";
 import { useAgsdlTranslation } from "../../agsdl/useAgsdlTranslation";
 import { Button } from "../../ui/Button";
 import { SettingsSectionHeader } from "../SettingsSectionHeader";
+import { useLaunchFolder } from "./useLaunchFolder";
 
 export function LaunchFolderSettings() {
   const { t } = useAgsdlTranslation();
-  const [folder, setFolder] = useState<Awaited<ReturnType<typeof architectLaunch.getAutomaticFolder>>>();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void architectLaunch.getAutomaticFolder().then(
-      value => { if (active) setFolder(value); },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, []);
-
-  const changeFolder = async (reset: boolean) => {
-    setBusy(true);
-    try {
-      const path = reset ? null : await open({ directory: true });
-      if (reset || path) {
-        setFolder(await architectLaunch.setAutomaticFolder(path));
-        setFailed(false);
-      }
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { folder, busy, failed, changeFolder } = useLaunchFolder();
 
   return <section className="space-y-4">
     <SettingsSectionHeader title={t("agsdl.launch.automaticFolderSettings")} />

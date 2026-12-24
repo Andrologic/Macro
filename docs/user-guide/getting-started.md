@@ -2,7 +2,7 @@
 
 Cet exercice crée un blueprint dans Architect. Il prend une courte note et en tire trois actions. Vous enregistrerez une première version, puis vous pourrez la consulter ou en tirer un autre blueprint.
 
-Au premier lancement, une page de mise en route permet déjà de choisir la langue et le thème, puis de connecter une IA en cliquant sur sa carte. Elle ne revient plus une fois terminée. Ces choix restent modifiables dans les **Paramètres**.
+Au premier lancement, une page de mise en route permet déjà de choisir la langue et le thème, de connecter une IA en cliquant sur sa carte, puis de régler les notifications, la liberté des agents et le dossier des exécutions. Elle ne revient plus une fois terminée. Ces choix restent modifiables dans les **Paramètres**.
 
 ## 1. Vérifier la connexion à l'IA
 

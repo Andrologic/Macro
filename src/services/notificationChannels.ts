@@ -64,7 +64,7 @@ const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
 ];
 
 /** The other categories belonged to the former Operate tasks. Their stored choices are kept. */
-export const CONFIGURABLE_NOTIFICATION_CATEGORIES: NotificationCategory[] = ['task_attention_required'];
+export const CONFIGURABLE_NOTIFICATION_CATEGORIES: NotificationCategory[] = ['task_attention_required', 'task_run_completed'];
 
 export const DEFAULT_NOTIFICATION_CHANNEL_MODES: NotificationChannelModes =
   NOTIFICATION_CATEGORIES.reduce<NotificationChannelModes>(

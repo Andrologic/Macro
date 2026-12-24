@@ -323,6 +323,10 @@
       "ai": {
         "title": "Connect an AI.",
         "body": "Click the one you already use."
+      },
+      "preferences": {
+        "title": "A few last settings.",
+        "body": "You can change them at any time."
       }
     },
     "welcome": {
@@ -345,6 +349,25 @@
       "connected": "Connected",
       "keyLabel": "{{name}} API key",
       "keyUnverified": "The key is saved, but {{name}} could not confirm it. Check it in the settings."
+    },
+    "preferences": {
+      "notifications": {
+        "title": "Notify me",
+        "hint": "When an agent is waiting for your answer or a run ends.",
+        "denied": "Your computer blocks notifications from Macro. Allow them in its settings. Meanwhile, requests appear in Macro."
+      },
+      "autonomy": {
+        "title": "Agent freedom",
+        "hint": "What agents can do without asking you, in Chat and Architect.",
+        "balanced": "They work on their own and ask before using the web, your connected tools or a script.",
+        "strict": "They ask before every change. The web and your connected tools are blocked."
+      },
+      "folder": {
+        "title": "Run folder",
+        "hint": "Each launch keeps its files there, in its own folder.",
+        "change": "Change",
+        "error": "This folder could not be loaded or changed."
+      }
     },
     "scene": {
       "request": {
@@ -1313,8 +1336,8 @@
     "desktopNotificationsPermissionHint": "Macro asks for desktop notification permission the first time an eligible background notification is sent.",
     "notificationCategoryTaskAttention": "Waiting for you",
     "notificationCategoryTaskAttentionDesc": "A question or an approval needs your answer.",
-    "notificationCategoryTaskRunCompleted": "Task command runs completed",
-    "notificationCategoryTaskRunCompletedDesc": "Long-running task project commands finished successfully.",
+    "notificationCategoryTaskRunCompleted": "Run ended",
+    "notificationCategoryTaskRunCompletedDesc": "A run succeeded, failed or was interrupted.",
     "notificationCategoryTaskCompleted": "Tasks completed",
     "notificationCategoryTaskCompletedDesc": "A task reached completion successfully.",
     "notificationCategoryGitSyncCompleted": "Git sync completed",
@@ -1960,7 +1983,10 @@
       "questionnaireTitle": "Question waiting",
       "questionnaireBody": "{{conversation}} is waiting for your answer: {{prompt}}",
       "approvalTitle": "Approval required",
-      "approvalBody": "{{conversation}} needs your approval: {{summary}}"
+      "approvalBody": "{{conversation}} needs your approval: {{summary}}",
+      "runSucceededTitle": "Run completed",
+      "runFailedTitle": "Run failed",
+      "runInterruptedTitle": "Run interrupted"
     },
     "emptyTitle": "No notifications",
     "allRead": "All caught up",

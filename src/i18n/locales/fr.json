@@ -323,6 +323,10 @@
       "ai": {
         "title": "Connectez une IA.",
         "body": "Cliquez sur celle que vous utilisez déjà."
+      },
+      "preferences": {
+        "title": "Derniers réglages.",
+        "body": "Vous pourrez les changer à tout moment."
       }
     },
     "welcome": {
@@ -345,6 +349,25 @@
       "connected": "Connectée",
       "keyLabel": "Clé API {{name}}",
       "keyUnverified": "La clé est enregistrée, mais {{name}} n’a pas pu la confirmer. Vérifiez-la dans les paramètres."
+    },
+    "preferences": {
+      "notifications": {
+        "title": "Me prévenir",
+        "hint": "Quand un agent attend votre réponse ou qu’une exécution se termine.",
+        "denied": "Votre ordinateur bloque les notifications de Macro. Autorisez-les dans ses réglages. En attendant, les demandes s’affichent dans Macro."
+      },
+      "autonomy": {
+        "title": "Liberté des agents",
+        "hint": "Ce qu’ils peuvent faire sans vous demander, dans Chat et Architect.",
+        "balanced": "Ils travaillent seuls et demandent avant d’utiliser le web, vos outils connectés ou un script.",
+        "strict": "Ils demandent avant chaque modification. Le web et vos outils connectés sont bloqués."
+      },
+      "folder": {
+        "title": "Dossier des exécutions",
+        "hint": "Chaque lancement y range ses fichiers dans son propre dossier.",
+        "change": "Changer",
+        "error": "Impossible de charger ou de modifier ce dossier."
+      }
     },
     "scene": {
       "request": {
@@ -1374,8 +1397,8 @@
     "desktopNotificationsPermissionHint": "Macro demandera votre autorisation lors du premier envoi en arrière-plan.",
     "notificationCategoryTaskAttention": "Réponse attendue",
     "notificationCategoryTaskAttentionDesc": "Une question ou une approbation attend votre réponse.",
-    "notificationCategoryTaskRunCompleted": "Commandes terminées",
-    "notificationCategoryTaskRunCompletedDesc": "Fin des commandes longues lancées par une tâche.",
+    "notificationCategoryTaskRunCompleted": "Exécution terminée",
+    "notificationCategoryTaskRunCompletedDesc": "Une exécution a réussi, échoué ou a été interrompue.",
     "notificationCategoryTaskCompleted": "Tâches terminées",
     "notificationCategoryTaskCompletedDesc": "La tâche a réussi.",
     "notificationCategoryGitSyncCompleted": "Synchronisation Git terminée",
@@ -1960,7 +1983,10 @@
       "questionnaireTitle": "Question en attente",
       "questionnaireBody": "{{conversation}} attend votre réponse : {{prompt}}",
       "approvalTitle": "Approbation requise",
-      "approvalBody": "{{conversation}} attend votre approbation : {{summary}}"
+      "approvalBody": "{{conversation}} attend votre approbation : {{summary}}",
+      "runSucceededTitle": "Exécution terminée",
+      "runFailedTitle": "Exécution en échec",
+      "runInterruptedTitle": "Exécution interrompue"
     },
     "emptyTitle": "Aucune notification",
     "allRead": "Tous rattrapés",

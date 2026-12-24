@@ -323,6 +323,10 @@
       "ai": {
         "title": "AI를 연결하세요.",
         "body": "이미 사용 중인 AI를 클릭하세요."
+      },
+      "preferences": {
+        "title": "마지막 설정입니다.",
+        "body": "언제든지 변경할 수 있습니다."
       }
     },
     "welcome": {
@@ -345,6 +349,25 @@
       "connected": "연결됨",
       "keyLabel": "{{name}} API 키",
       "keyUnverified": "키가 저장되었지만 {{name}}에서 확인하지 못했습니다. 설정에서 확인하세요."
+    },
+    "preferences": {
+      "notifications": {
+        "title": "알림 받기",
+        "hint": "에이전트가 답변을 기다리거나 실행이 끝났을 때.",
+        "denied": "컴퓨터에서 Macro 알림을 차단하고 있습니다. 컴퓨터 설정에서 허용하세요. 그동안 요청은 Macro 안에 표시됩니다."
+      },
+      "autonomy": {
+        "title": "에이전트의 자율성",
+        "hint": "Chat과 Architect에서 묻지 않고 할 수 있는 일.",
+        "balanced": "스스로 작업하고 웹, 연결된 도구 또는 스크립트를 사용하기 전에 묻습니다.",
+        "strict": "변경할 때마다 묻습니다. 웹과 연결된 도구는 차단됩니다."
+      },
+      "folder": {
+        "title": "실행 폴더",
+        "hint": "실행할 때마다 전용 폴더에 파일을 보관합니다.",
+        "change": "변경",
+        "error": "이 폴더를 불러오거나 변경할 수 없습니다."
+      }
     },
     "scene": {
       "request": {
@@ -1374,8 +1397,8 @@
     "desktopNotificationsPermissionHint": "Macro는 자격이 있는 백그라운드 알림을 처음 보낼 때 데스크톱 알림 권한을 요청합니다.",
     "notificationCategoryTaskAttention": "응답 대기",
     "notificationCategoryTaskAttentionDesc": "질문이나 승인에 대한 응답이 필요합니다.",
-    "notificationCategoryTaskRunCompleted": "작업 명령 실행 완료",
-    "notificationCategoryTaskRunCompletedDesc": "장시간 실행되는 작업 저장소 명령이 성공적으로 완료되었습니다.",
+    "notificationCategoryTaskRunCompleted": "실행 종료",
+    "notificationCategoryTaskRunCompletedDesc": "실행이 성공, 실패 또는 중단되었습니다.",
     "notificationCategoryTaskCompleted": "작업 완료",
     "notificationCategoryTaskCompletedDesc": "작업이 성공적으로 완료되었습니다.",
     "notificationCategoryGitSyncCompleted": "Git 동기화 완료",
@@ -1960,7 +1983,10 @@
       "questionnaireTitle": "답변 대기 중인 질문",
       "questionnaireBody": "{{conversation}}에서 답변을 기다리고 있습니다: {{prompt}}",
       "approvalTitle": "승인 필요",
-      "approvalBody": "{{conversation}}에서 승인이 필요합니다: {{summary}}"
+      "approvalBody": "{{conversation}}에서 승인이 필요합니다: {{summary}}",
+      "runSucceededTitle": "실행 완료",
+      "runFailedTitle": "실행 실패",
+      "runInterruptedTitle": "실행 중단됨"
     },
     "emptyTitle": "알림 없음",
     "allRead": "모두 따라잡았어",

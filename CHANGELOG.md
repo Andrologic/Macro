@@ -15,7 +15,8 @@ the previous workflow.
 - Replaced Implement with Operate. Architect now manages local projects, editable system drafts and read-only versions. Adapting a version preserves its origin.
 - Removed the earlier code projects from the interface: their manager, their skill folders, file search from the Chat composer and their configuration scope. Their folders and records stay on disk.
 - An execution now belongs to the project of its blueprint. The launch window no longer asks for a project, and the Operate filter lists the Architect projects.
-- Replaced the guided tour with a full-page setup on first launch: language and theme (all bundled themes), next to a sample blueprint that takes the theme's colours, then AI connection, with one card per AI that connects it in place (ChatGPT and GitHub Copilot with an account, the others with a key). Removed its button from the title bar.
+- A run that waits for an answer or has ended now sends a notification, which opens it in Operate. Both can be set in the notification settings.
+- Replaced the guided tour with a full-page setup on first launch: language and theme (all bundled themes), next to a sample blueprint that takes the theme's colours, then AI connection, with one card per AI that connects it in place (ChatGPT and GitHub Copilot with an account, the others with a key), then notifications, agent freedom and the run folder. Removed its button from the title bar.
 - Made hovered and selected rows, secondary text and delete buttons readable in every bundled theme.
 - Adopted the AgSDL 0.5.0 contract and made Argentic the default agent harness.
 - Scoped Chat tool switches to each conversation. Files selected in a draft enter conversation context only when submission is accepted.

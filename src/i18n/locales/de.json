@@ -323,6 +323,10 @@
       "ai": {
         "title": "KI verbinden.",
         "body": "Klicken Sie auf die, die Sie bereits nutzen."
+      },
+      "preferences": {
+        "title": "Letzte Einstellungen.",
+        "body": "Sie können sie jederzeit ändern."
       }
     },
     "welcome": {
@@ -345,6 +349,25 @@
       "connected": "Verbunden",
       "keyLabel": "API-Schlüssel für {{name}}",
       "keyUnverified": "Der Schlüssel ist gespeichert, aber {{name}} konnte ihn nicht bestätigen. Prüfen Sie ihn in den Einstellungen."
+    },
+    "preferences": {
+      "notifications": {
+        "title": "Benachrichtigen",
+        "hint": "Wenn ein Agent auf Ihre Antwort wartet oder eine Ausführung endet.",
+        "denied": "Ihr Computer blockiert Benachrichtigungen von Macro. Erlauben Sie sie in dessen Einstellungen. Bis dahin erscheinen Anfragen in Macro."
+      },
+      "autonomy": {
+        "title": "Freiraum der Agenten",
+        "hint": "Was sie in Chat und Architect ohne Rückfrage tun dürfen.",
+        "balanced": "Sie arbeiten selbstständig und fragen, bevor sie das Web, verbundene Werkzeuge oder ein Skript nutzen.",
+        "strict": "Sie fragen vor jeder Änderung. Das Web und verbundene Werkzeuge sind gesperrt."
+      },
+      "folder": {
+        "title": "Ordner für Ausführungen",
+        "hint": "Jeder Start legt seine Dateien dort in einem eigenen Ordner ab.",
+        "change": "Ändern",
+        "error": "Dieser Ordner konnte nicht geladen oder geändert werden."
+      }
     },
     "scene": {
       "request": {
@@ -1374,8 +1397,8 @@
     "desktopNotificationsPermissionHint": "Macro fragt beim ersten zulässigen Hintergrundereignis nach der Berechtigung für Desktop-Benachrichtigungen.",
     "notificationCategoryTaskAttention": "Wartet auf Sie",
     "notificationCategoryTaskAttentionDesc": "Eine Frage oder Freigabe benötigt Ihre Antwort.",
-    "notificationCategoryTaskRunCompleted": "Abgeschlossene Aufgabenbefehle",
-    "notificationCategoryTaskRunCompletedDesc": "Länger laufende Befehle für Aufgaben-Repositories wurden erfolgreich abgeschlossen.",
+    "notificationCategoryTaskRunCompleted": "Ausführung beendet",
+    "notificationCategoryTaskRunCompletedDesc": "Eine Ausführung war erfolgreich, ist fehlgeschlagen oder wurde unterbrochen.",
     "notificationCategoryTaskCompleted": "Abgeschlossene Aufgaben",
     "notificationCategoryTaskCompletedDesc": "Eine Aufgabe wurde erfolgreich abgeschlossen.",
     "notificationCategoryGitSyncCompleted": "Git-Synchronisierung abgeschlossen",
@@ -1960,7 +1983,10 @@
       "questionnaireTitle": "Frage wartet",
       "questionnaireBody": "{{conversation}} wartet auf Ihre Antwort: {{prompt}}",
       "approvalTitle": "Genehmigung erforderlich",
-      "approvalBody": "{{conversation}} benötigt Ihre Genehmigung: {{summary}}"
+      "approvalBody": "{{conversation}} benötigt Ihre Genehmigung: {{summary}}",
+      "runSucceededTitle": "Ausführung abgeschlossen",
+      "runFailedTitle": "Ausführung fehlgeschlagen",
+      "runInterruptedTitle": "Ausführung unterbrochen"
     },
     "emptyTitle": "Keine Benachrichtigungen",
     "allRead": "Alles eingeholt",

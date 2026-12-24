@@ -6,11 +6,12 @@ import { useAppStore } from '../../stores/useAppStore';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/Button';
 import { AgentGallery } from './AgentGallery';
+import { PreferencesStep } from './PreferencesStep';
 import { SetupScene, prefersReducedMotion } from './SetupScene';
 import { WelcomeStep } from './WelcomeStep';
 import { ONBOARDING_VERSION, type OnboardingPreferenceState } from './onboardingPreference';
 
-const STEP_IDS = ['welcome', 'ai'] as const;
+const STEP_IDS = ['welcome', 'ai', 'preferences'] as const;
 const SEND_OFF_MS = 600;
 
 const saveProgress = (lastStepId: string, completedAt: string | null = null) =>
@@ -72,6 +73,7 @@ export const SetupPage: React.FC<{ initialStepId?: string | null; onFinish: () =
 
           {stepId === 'welcome' && <WelcomeStep />}
           {stepId === 'ai' && <AgentGallery />}
+          {stepId === 'preferences' && <PreferencesStep />}
 
           <footer className="mt-5 flex shrink-0 items-center justify-end gap-2 border-t border-border/60 pt-4">
             {stepIndex > 0 && (

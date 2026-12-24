@@ -65,6 +65,12 @@ const WorkflowAttentionNotifications = lazy(() =>
   ),
 );
 
+const RunAttentionNotifications = lazy(() =>
+  import("./components/notifications/RunAttentionNotifications").then(
+    (module) => ({ default: module.RunAttentionNotifications }),
+  ),
+);
+
 const ConnectAttentionNotifications = lazy(() =>
   import("./components/notifications/ConnectAttentionNotifications").then(
     (module) => ({ default: module.ConnectAttentionNotifications }),
@@ -657,6 +663,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       {isTauriAvailable() && <McpFormHostView />}
       <Suspense fallback={null}>
         <WorkflowAttentionNotifications />
+        <RunAttentionNotifications />
         <ConnectAttentionNotifications />
       </Suspense>
     </div>

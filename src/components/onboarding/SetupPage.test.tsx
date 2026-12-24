@@ -107,12 +107,12 @@ describe('SetupPage', () => {
   it('asks one question per page, without a dialog, and opens Architect at the end', async () => {
     await render();
     const steps = Object.values(texts.steps);
-    expect(steps).toHaveLength(2);
+    expect(steps).toHaveLength(3);
     for (const [index, step] of steps.entries()) {
       expect(title()).toBe(titleOf(step));
-      expect(page()?.textContent).toContain(`Étape ${index + 1} sur 2`);
+      expect(page()?.textContent).toContain(`Étape ${index + 1} sur 3`);
       expect(document.querySelector('[role="dialog"]')).toBeNull();
-      if (index === 1) {
+      if (index === 2) {
         await click(texts.start);
         expect(page()?.dataset.leaving).toBe('true');
         await sendOff();
@@ -262,5 +262,27 @@ describe('SetupPage', () => {
     await settle();
     expect(page()?.querySelector('[role="alert"]')?.textContent).toBe('offline');
     expect(card('chatgpt').tagName).toBe('BUTTON');
+  });
+
+  it('applies the last settings at once', async () => {
+    await render();
+    await goToStep(2);
+    const texts3 = texts.preferences;
+    const toggle = () => page()!.querySelector<HTMLElement>('[role="switch"]')!;
+    const modes = () => useAppStore.getState().notificationChannelModes;
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    act(() => toggle().click());
+    await settle();
+    expect(modes()).toMatchObject({ task_attention_required: 'toast', task_run_completed: 'off' });
+    act(() => toggle().click());
+    await settle();
+    expect(modes()).toMatchObject({ task_attention_required: 'both', task_run_completed: 'desktop' });
+
+    const choice = (hint: string) => [...page()!.querySelectorAll<HTMLElement>('.pf-choice')].find((item) => item.textContent?.includes(hint))!;
+    expect(choice(texts3.autonomy.balanced).getAttribute('aria-pressed')).toBe('true');
+    act(() => choice(texts3.autonomy.strict).click());
+    await settle();
+    expect(choice(texts3.autonomy.strict).getAttribute('aria-pressed')).toBe('true');
+    expect(await loadPersistedPreference<string>(PREF_KEYS.TOOL_RISK_LEVEL)).toBe('strict');
   });
 });
