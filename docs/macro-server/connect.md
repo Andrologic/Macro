@@ -653,11 +653,9 @@ que la seconde machine, utiliser `REPORTS_ONLY=1`.
 
 Sur ARM64, la première VM a réussi 103 contrôles, y compris la mise à jour
 signée avec des clés de test. La seconde a réussi 55 contrôles lors de sa
-relance séparée avec le même paquet. Les 95 contrôles antérieurs sur
-[x86-64](installation.md#recette-x86-64) utilisaient un processus de test pour
-l’espace. Sur cette architecture, les sept phases de la révision
-`780845a55` ont ensuite réussi avec le binaire installé. La seconde VM et
-le canal de Desktop ont été ajoutés après cette révision.
+relance séparée avec le même paquet. Sur [x86-64](installation.md#service-installé-et-mise-à-jour),
+la révision `ceb0d2952` a passé les 158 contrôles des deux VM en une seule
+exécution avec le canal de Desktop et le service installé.
 
 | Situation | Observé |
 | --- | --- |

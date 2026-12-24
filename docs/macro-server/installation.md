@@ -534,9 +534,14 @@ KVM Ubuntu 24.04, les sept phases de `service.sh` ont réussi en 224 secondes
 avec le service installé. Les huit phases de `run.sh` ont réussi en 359 secondes.
 Cette révision précède la seconde VM consacrée aux rapports.
 
+Avec Macro `ceb0d2952` et la même révision d’Argentic, la compilation native
+a pris 4 min 15 s. Sous Ubuntu 24.04.5 x86-64 avec KVM, la version étendue de
+`service.sh` a réussi ses 158 contrôles en 408 secondes (code de sortie 0).
+La première VM a passé les 103 contrôles du service installé. La seconde a
+passé les 55 contrôles des rapports et de la planification, dont la suspension,
+la reprise et le départ hors ligne sans doublon à la reconnexion.
+
 ### Vérifications restantes
 
-- Rejouer la version étendue de `service.sh` sur x86-64 avec le canal de
-  Desktop, les deux modèles locaux et le rapport quotidien hors ligne.
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement et les mentions de licence des dépendances Rust du binaire.
