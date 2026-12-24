@@ -839,3 +839,26 @@ test('the authorization of a machine is its current one', async () => {
   expect(await current()).toEqual({ authorization: 'withdrawn' });
   expect(refusal(() => relay.authorizeGuests(id('machine'), true))).toBe('not_found');
 });
+
+test('device HTTP routes bind the bearer to its account and reject closed sessions', async () => {
+  const target = await associate();
+  const { device, subject } = target;
+  const token = relay.deviceToken(device.session_id);
+  const read = { contract, type: 'request', request_id: id('request'), account_id: device.account_id,
+    operation: 'association.read', body: { association_id: subject.association_id } };
+  const path = '/device/messages';
+  expect((await send(path, read)).status).toBe(401);
+  expect((await send(path, read, device.session_id)).status).toBe(401);
+  const answer = await send(path, read, token);
+  expect(answer.status).toBe(200);
+  expect(answer.body.code).toBe('association_used');
+  expect(rules.validateExchange(read, answer.body).valid).toBe(true);
+  expect((await send(path, { ...read, account_id: id('other') }, token)).status).toBe(404);
+  expect((await send(path, envelope(target), token)).status).toBe(400);
+  expect((await send('/device/deliveries', read, token)).status).toBe(400);
+  const other = relay.openDevice(device.account_id);
+  expect((await send('/device/deliveries', envelope(target), relay.deviceToken(other.session_id))).status).toBe(403);
+  relay.closeDevice(device.session_id);
+  expect((await send(path, read, token)).status).toBe(401);
+  expect((await send('/device/deliveries', envelope(target), token)).status).toBe(401);
+});

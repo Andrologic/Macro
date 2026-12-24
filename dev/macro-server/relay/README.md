@@ -118,10 +118,17 @@ l'activent pas.
 Les onze routes de `connect.md` sont servies sous `/pilot/v2/macro-server`.
 Les preuves Ed25519 sont vérifiées avec `node:crypto`.
 
+### Routes HTTPS de l’appareil
+
+Sous le même préfixe, `POST /device/messages` traite les demandes du plan
+Connect et `POST /device/deliveries` transmet les enveloppes scellées.
+Le test croisé les appelle en HTTPS. Après `openDevice`, la méthode locale
+`deviceToken(session_id)` fournit un jeton Bearer synthétique valable jusqu’à
+`closeDevice`. Aucune route ne délivre ces jetons.
+
 ### Appels locaux
 
-Le contrat ne définit aucune route pour les appareils ni pour l’administration.
-Ces méthodes restent locales. Les [attestations de recette](attestations.md)
+L’administration du banc reste locale. Les [attestations de recette](attestations.md)
 exposent en HTTPS le résultat de certaines décisions à la machine concernée.
 
 | Méthode | Rôle |

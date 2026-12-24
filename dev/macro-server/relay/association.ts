@@ -19,7 +19,7 @@ import { persistentLaunches } from '../../../src/services/operateLaunchJournal';
 import { localRevocation, operateMandates, type MandatePort } from '../../../src/services/operateMandates';
 import { operateLaunches } from '../../../src/services/operateLaunches';
 import { operateSchedules } from '../../../src/services/operateSchedules';
-import { TestRelay } from './relay';
+import { PREFIX, TestRelay } from './relay';
 
 const lines = createInterface({ input: process.stdin });
 const input = lines[Symbol.asyncIterator]();
@@ -65,12 +65,23 @@ try {
   const link = { association_id: fragment.get('association_id')!, offer_sha256: fragment.get('offer_sha256')! };
   const deviceKey = await receive();
   const device = relay.openDevice('account-local');
+  const token = relay.deviceToken(device.session_id);
+  async function post(route: 'messages' | 'deliveries', message: Wire): Promise<Wire> {
+    const response = await fetch(relay.origin + PREFIX + '/device/' + route, {
+      method: 'POST', redirect: 'error', tls: { ca: relay.certificate },
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json',
+        'x-request-id': message.request_id },
+      body: JSON.stringify(message), signal: AbortSignal.timeout(65_000),
+    });
+    if (response.status !== 200) throw new Error('device exchange failed: ' + response.status);
+    return await response.json() as Wire;
+  }
   let capabilities: Wire | undefined;
   let rights: Wire | undefined;
   async function sealed(request: Wire): Promise<Wire> {
     console.log(JSON.stringify(request));
     const envelope = JSON.parse(await receive());
-    const answer = await relay.submit(device.session_id, envelope);
+    const answer = await post('deliveries', envelope);
     if (answer.outcome !== 'answered') throw new Error('delivery refused');
     console.log(JSON.stringify(answer.message));
     return JSON.parse(await receive());
@@ -87,14 +98,14 @@ try {
       return request;
     },
     async exchange(request) {
-      if (request.operation === 'association.read') return relay.request(device.session_id, request);
+      if (request.operation === 'association.read') return post('messages', request);
       if (request.operation !== 'association.confirm') {
         const reply = await sealed(request);
         if (request.operation === 'capabilities.read') capabilities = reply;
         if (request.operation === 'rights.read') rights = reply.result;
         return reply;
       }
-      return relay.confirmThroughSpace(device.session_id, request);
+      return post('messages', request);
     },
   });
   await desktop.open();
@@ -155,7 +166,7 @@ try {
     contract: macroServerContract, permissions: rights.permissions,
     capabilities: capabilities.result.capabilities, isCurrent: () => true, sealed,
     async relay(request) {
-      const response = relay.request(device.session_id, request);
+      const response = await post('messages', request);
       // The relay recorded the intent. Operate must recover it by operation ID.
       if (request.operation === 'mandate.revoke') {
         connected = false;

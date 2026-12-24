@@ -157,6 +157,7 @@ export class TestRelay {
   private readonly retired = new Map<string, Retired>();
   private readonly machines = new Map<string, Machine>();
   private readonly invitations = new Map<string, Invitation>();
+  private readonly deviceTokens = new Map<string, string>();
   private readonly devices = new Map<string, Device>();
   /** Never emptied: a withdrawn account stays withdrawn. */
   private readonly withdrawn = new Set<string>();
@@ -170,7 +171,7 @@ export class TestRelay {
     this.certificate = cert;
     this.server = Bun.serve({
       hostname: '127.0.0.1', port: 0, tls: { key, cert },
-      maxRequestBodySize: BODY_BYTES, idleTimeout: 60, development: false,
+      maxRequestBodySize: BODY_BYTES, idleTimeout: 75, development: false,
       fetch: request => this.serve(request),
     });
     this.origin = `https://127.0.0.1:${this.server.port}`;
@@ -206,6 +207,39 @@ export class TestRelay {
   }
 
   private async route(path: string, request: Request): Promise<Wire | null | void> {
+    if (path === '/device/messages' || path === '/device/deliveries') {
+      const token = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')?.[1];
+      const session = token && this.deviceTokens.get(token);
+      ensure(session, 'unauthorized');
+      this.device(session);
+      const message = await this.body(request);
+      const device = this.device(session);
+      check(rules.validateMessage(message));
+      const correlation = request.headers.get('x-request-id');
+      ensure(correlation === null || correlation === message.request_id, 'validation_failed');
+      if (path === '/device/deliveries') {
+        const outcome = await this.submit(session, message);
+        return outcome.outcome === 'answered'
+          ? { contract: CONTRACT, outcome: 'answered', message: outcome.message }
+          : { contract: CONTRACT, outcome: 'refused', code: outcome.code };
+      }
+      ensure(message.type === 'request', 'validation_failed');
+      ensure(device.account_id === message.account_id, 'not_found');
+      const { operation, request_id, account_id, instance_id } = message;
+      ensure(operation === 'association.read' || operation === 'association.confirm'
+        || operation === 'mandate.revoke' || (operation === 'operation.read'
+          && message.body.operation === 'mandate.revoke'), 'validation_failed');
+      try {
+        return operation === 'association.confirm'
+          ? await this.confirmThroughSpace(session, message) : this.request(session, message);
+      } catch (error) {
+        if (!(error instanceof Refusal) || !ERROR_CODES.includes(error.code) || error.code === 'unauthorized') throw error;
+        const reply = { contract: CONTRACT, type: 'error', request_id, account_id, operation,
+          ...(instance_id && { instance_id }), code: error.code, retryable: error.code === 'unavailable' };
+        check(rules.validateExchange(message, reply));
+        return reply;
+      }
+    }
     if (path === '/offers/challenges') {
       await this.body(request, ['contract']);
       return this.challenge('offer');
@@ -574,8 +608,13 @@ export class TestRelay {
     delivery.settle({ outcome: 'answered', message });
   }
 
-  // Device side and administration. The contract defines no route for them, so
-  // they are plain calls for the test process and are not reachable over HTTP.
+  // Session management is private to the harness. A public session ID is never a bearer.
+  deviceToken(sessionId: string): string {
+    this.device(sessionId);
+    const token = randomBytes(32).toString('base64url');
+    this.deviceTokens.set(token, sessionId);
+    return token;
+  }
 
   /** Open a synthetic device session. */
   openDevice(accountId: string): Device {
@@ -587,6 +626,9 @@ export class TestRelay {
   /** Close it. A delivery already given to the instance loses its next effects. */
   closeDevice(sessionId: string) {
     this.devices.delete(sessionId);
+    for (const [token, session] of this.deviceTokens) {
+      if (session === sessionId) this.deviceTokens.delete(token);
+    }
     for (const instance of this.instances.values()) {
       for (const delivery of [...instance.deliveries.values()]) {
         if (delivery.device.session_id === sessionId && delivery.generation === null) delivery.settle({ outcome: 'refused', code: 'session_revoked', source: 'relay' });

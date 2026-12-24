@@ -253,6 +253,14 @@ par `/pilot/v2/macro-server`. Les routes v2 existantes ne changent pas.
 | `POST /instances/{id}/deliveries/poll` | Session de service | 200 avec une livraison, ou 204 après 25 secondes. |
 | `POST /instances/{id}/deliveries/{delivery}/authorize` | Session de service | `{contract, execute_before}`, juste avant un effet. |
 | `POST /instances/{id}/deliveries/{delivery}/result` | Session de service | Réponse scellée, ou refus de la livraison. 204. |
+| `POST /device/messages` | Session Pilot de l’appareil | `association.read`, `association.confirm`, `mandate.revoke` et lecture du reçu de révocation. Réponse F3 ou erreur F3 en HTTP 200. |
+| `POST /device/deliveries` | Session Pilot de l’appareil | Enveloppe scellée de demande. Résultat de livraison en HTTP 200. |
+
+Pour ces deux routes proposées, le relais déduit le compte, la session et
+l’appareil du jeton Bearer. Si `X-Request-Id` est présent, il doit correspondre
+à `request_id`. La confirmation et la livraison peuvent attendre jusqu’à 60 s.
+Le banc local émet ses propres jetons temporaires pour des comptes fictifs.
+L’intégration à la session réelle de Pilot reste à valider avec Connect.
 
 Une livraison contient `contract`, `delivery_id`, `actor` et `message`. Le relais
 déduit `actor` de la session de l’appareil. Le résultat vaut
