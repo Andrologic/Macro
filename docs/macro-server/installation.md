@@ -424,8 +424,8 @@ le banc vérifie que le travail reste en quarantaine, que le mandat est révoqu�
 et que la commande conserve `OUTCOME_UNKNOWN`. Il contrôle aussi la réservation
 de l’échéance, le nouveau chemin du dossier de travail et le contenu du rapport.
 
-Ces deux machines ne sont pas associées à Connect. La révocation de l’ancienne
-instance et le départ unique sont testés [séparément avec le relais local](../../dev/macro-server/relay/attestations.md#restauration-entre-deux-espaces).
+Ces deux machines ne sont pas associées à Connect. Une [autre recette](../../dev/macro-server/relay/attestations.md#transfert-entre-deux-machines-associées)
+associe les deux VM au relais local, révoque la source et vérifie le départ unique.
 
 ### Recette de la mise à jour en activité
 

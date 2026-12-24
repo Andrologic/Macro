@@ -1,6 +1,9 @@
 //! Hold of a restored space, until it is associated again.
 use super::{last_restore, now_ms, RecoveryError, Result};
-use crate::{connect::MANDATE_MS, store::SpaceStore};
+use crate::{
+    connect::{canonical::timestamp, MANDATE_MS},
+    store::SpaceStore,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
@@ -161,6 +164,47 @@ pub(crate) async fn release_in(
     .bind(now)
     .execute(tx)
     .await?;
+    Ok(())
+}
+
+/// Close for good a space whose instance Connect revoked, for instance once another
+/// server took over its work. Repeating the call changes nothing.
+///
+/// Its mandates may outlive the revocation by 24 hours, and an unreachable relay
+/// does not stop them. After this call, no start of the server admits a departure,
+/// with or without the relay. **Confirm the stop to Connect only once it succeeded.**
+///
+/// The caller read the revocation from Connect. An open `store` holds the lock, so
+/// the service is stopped. The instance stays recorded: a later restoration still
+/// names it. Only a restoration can put this space back to work.
+pub async fn withdraw(store: &SpaceStore) -> Result<()> {
+    let mut tx = store.pool().begin_with("BEGIN IMMEDIATE").await?;
+    let (associated, clock_floor): (bool, i64) = sqlx::query_as(
+        "SELECT hold <> 'restore' AND instance_id IS NOT NULL, clock_floor_ms
+         FROM server_space WHERE singleton = 1",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if !associated {
+        return Err(RecoveryError::InvalidRequest);
+    }
+    let now = now_ms().max(clock_floor);
+    let at = timestamp(now).map_err(|_| crate::error::SpaceError::InvalidStorage)?;
+    sqlx::query(
+        "UPDATE server_space
+         SET hold = 'association', rights_validated_at_ms = NULL, clock_floor_ms = ?",
+    )
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("UPDATE server_deployments SET mandate = 'revoked' WHERE mandate = 'active'")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE server_mandates SET revoked_at = ? WHERE revoked_at IS NULL")
+        .bind(at)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(())
 }
 

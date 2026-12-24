@@ -625,6 +625,48 @@ async fn an_acknowledged_revocation_needs_no_delay_and_a_hold_is_inherited() {
 }
 
 #[tokio::test]
+async fn a_withdrawn_space_stays_closed_and_a_later_restoration_still_names_it() {
+    let spaces = Spaces::new();
+    let (a, b) = (spaces.create(A), spaces.create(B));
+    populate(A, &a).await;
+    let hash = "c".repeat(64);
+    let store = open(A, &a).await;
+    execute(
+        &store,
+        &format!(
+            "INSERT INTO server_mandates VALUES
+                 ('instance_old', 'mandate-old', 1, 'deploy-live', 1, '{hash}',
+                  '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', NULL, 0)"
+        ),
+    )
+    .await;
+    withdraw(&store).await.unwrap();
+    let closed = "SELECT hold || instance_id || mandate || (SELECT revoked_at FROM server_mandates)
+                  FROM server_space, server_deployments";
+    let state = text(&store, closed).await;
+    assert!(state.starts_with("associationinstance_oldrevoked20"));
+    store.close().await;
+
+    // Neither a restart nor a repetition opens it, nor changes the first date.
+    let store = open(A, &a).await;
+    assert_eq!(admission(&store).await, "SPACE_ADMISSION_CLOSED");
+    withdraw(&store).await.unwrap();
+    assert_eq!(text(&store, closed).await, state);
+    let released = release_hold(&store, &association("instance_new"), &[]).await;
+    assert_eq!(code(released), "RESTORE_HOLD_ABSENT");
+    store.close().await;
+
+    let backup = spaces.path().join("backup");
+    back_up(lock(A, &a), &backup).await.unwrap();
+    let report = restore(lock(B, &b), &backup).await.unwrap();
+    assert_eq!(report.former_instances[0].instance_id, "instance_old");
+    // A restored space keeps its own hold, which asks for more proofs.
+    let store = open(B, &b).await;
+    assert_eq!(code(withdraw(&store).await), "INVALID_REQUEST");
+    assert_eq!(admission(&store).await, "SPACE_ADMISSION_CLOSED");
+}
+
+#[tokio::test]
 async fn a_damaged_backup_changes_nothing() {
     let spaces = Spaces::new();
     let a = spaces.create(A);

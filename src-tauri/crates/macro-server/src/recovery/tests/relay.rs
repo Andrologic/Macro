@@ -38,6 +38,7 @@ use std::{
 };
 
 mod departures;
+mod machines;
 
 struct Wall;
 impl Clock for Wall {
@@ -197,8 +198,9 @@ impl Https {
             .clone()
     }
 
-    async fn acknowledge(&self, server: &Server) {
-        let binding = server.associated.binding();
+    /// Ask the relay whether it revoked this instance, with the key of the instance.
+    /// `applied` also confirms that its space can no longer start work.
+    async fn revocation(&self, key: &SigningKey, binding: &Binding, applied: bool) -> Check<Value> {
         let path = format!("{PREFIX}/instances/{}/revocation", binding.instance_id);
         let challenge = self
             .post(
@@ -206,15 +208,16 @@ impl Https {
                 None,
                 json!({"contract":CONTRACT}),
             )
-            .await
-            .unwrap();
-        let body = server
-            .key
-            .acknowledge_revocation(binding, &self.origin, &challenge, now_ms())
-            .unwrap();
-        let reply: Value = self.post(&path, None, body).await.unwrap();
+            .await?;
+        let body = key.prove_revocation(binding, applied, &self.origin, &challenge, now_ms())?;
+        let reply: Value = self.post(&path, None, body).await?;
         assert_eq!(reply["challenge_id"], challenge.challenge_id);
         assert_eq!(reply["instance_id"], binding.instance_id);
+        Ok(reply)
+    }
+
+    async fn acknowledge(&self, key: &SigningKey, binding: &Binding) {
+        let reply = self.revocation(key, binding, true).await.unwrap();
         assert_eq!(reply["state"], "revoked");
         assert!(reply["acknowledged_at"].is_string());
     }
@@ -552,21 +555,16 @@ async fn restore_with_relay(acknowledge: bool) {
     }
 
     if acknowledge {
-        // Simulate the former host applying withdrawal with its scheduler stopped.
+        // The former server applies its withdrawal with its scheduler stopped.
         let old = open(B, &b).await;
-        execute(
-            &old,
-            "BEGIN IMMEDIATE;
-            UPDATE server_space SET hold = 'association', rights_validated_at_ms = NULL;
-            UPDATE server_deployments SET mandate = 'revoked';
-            COMMIT;",
-        )
-        .await;
+        withdraw(&old).await.unwrap();
         old.close().await;
         let old = open(B, &b).await;
         assert_eq!(admission(&old).await, "SPACE_ADMISSION_CLOSED");
         old.close().await;
-        https.acknowledge(&former).await;
+        https
+            .acknowledge(&former.key, former.associated.binding())
+            .await;
     } else {
         // Opened 24 hours before the next reading, and the latest of this instance.
         relay.send(json!({ "action": "elapse", "ms": 0 }));

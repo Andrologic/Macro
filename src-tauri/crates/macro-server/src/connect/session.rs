@@ -206,11 +206,13 @@ impl SigningKey {
         encode_key(self.0.public_key().as_ref())
     }
 
-    /// Test-only acknowledgement after the former instance closed admission.
+    /// Test-only question about the revocation of this instance. `applied` also
+    /// confirms its stop, once the space closed its admission.
     #[cfg(all(test, target_os = "linux"))]
-    pub(crate) fn acknowledge_revocation(
+    pub(crate) fn prove_revocation(
         &self,
         binding: &super::identity::Binding,
+        applied: bool,
         relay: &RelayOrigin,
         challenge: &Challenge,
         now: i64,
@@ -221,7 +223,7 @@ impl SigningKey {
             "identity_mismatch",
         )?;
         let subject = json!({"instance_id": binding.instance_id, "account_id": binding.account_id,
-            "space_id": binding.space_id, "applied": true});
+            "space_id": binding.space_id, "applied": applied});
         let bytes = domain_bytes(
             "instance-revocation-proof",
             &json!({

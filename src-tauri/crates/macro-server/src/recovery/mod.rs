@@ -8,6 +8,7 @@
 //!   mandates are revoked and the work it had in progress is never resumed.
 //! - [`release_hold`] requires a new Connect instance and the proof that the
 //!   former server can no longer start the same work.
+//! - [`withdraw`] closes the former server for good. **No command calls it yet.**
 //! - [`reconcile`] applies to every start, before the scheduler.
 //!
 //! At startup, call [`resume_and_open`]. The admission
@@ -23,7 +24,9 @@ mod startup;
 pub(crate) mod tests;
 
 pub use backup::{back_up, BackupReport};
-pub use hold::{check_hold, release_hold, FormerInstance, FormerStop, Reassociation, StopProof};
+pub use hold::{
+    check_hold, release_hold, withdraw, FormerInstance, FormerStop, Reassociation, StopProof,
+};
 pub(crate) use hold::{held_instances, release_in};
 pub use restore::{restore, resume_and_open, resume_restore, RestoreReport};
 pub use startup::{reconcile, StartedOperation, StartupReport};

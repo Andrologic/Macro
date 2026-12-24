@@ -130,8 +130,8 @@ Après révocation, deux scénarios vérifient la levée de la retenue.
 - Sans réponse de l’ancienne instance, le refus persiste à 24 heures moins
   une milliseconde. La retenue peut être levée à 24 heures exactement.
 - Si l’ancienne instance confirme le retrait, la reprise est immédiate.
-  Le test simule la fermeture de l’admission dans SQLite, la contrôle après
-  réouverture et envoie un accusé signé à `/revocation`. La nouvelle instance
+  Le test ferme l’ancien espace avec [`recovery::withdraw`](../../../docs/macro-server/spaces.md#fermer-lancien-serveur),
+  contrôle l’admission après réouverture et envoie un accusé signé à `/revocation`. La nouvelle instance
   obtient cette confirmation par sa propre session HTTPS.
 
 Dans les deux cas, les mandats restent révoqués et les connexions doivent
@@ -154,8 +154,49 @@ traitent la même échéance, puis recommencent avec de nouveaux objets.
 Sur la source, l’admission est fermée après accusé ou le mandat a expiré après
 le délai. Dans les deux cas, SQLite contient un seul nouveau départ sur la
 cible et aucun sur la source. Les lanceurs de test écrivent les reçus sans
-appeler de modèle. Le [transfert entre deux VM](../../../docs/macro-server/installation.md#transfert-hors-ligne-entre-deux-machines-virtuelles)
-vérifie séparément les commandes du paquet.
+appeler de modèle. La recette suivante réunit ces étapes avec le paquet installé.
+
+### Transfert entre deux machines associées
+
+[`transfer.sh`](../system-test/transfer.sh) déplace un espace personnel entre deux
+VM Ubuntu 24.04 jetables. Chacune a son paquet, son hôte, son coffre et son compte
+Linux. Le relais de recette et un modèle synthétique restent sur la machine de
+développement. Les VM ne les joignent que par des tunnels SSH, que la recette coupe
+à volonté. Le modèle compte les requêtes de chaque machine.
+
+```bash
+TMPDIR=/dev/shm bash dev/macro-server/system-test/transfer.sh <paquet.deb> <image Ubuntu>
+```
+
+Deux rapports quotidiens sont publiés sur la source, à deux échéances. La sauvegarde
+les contient tous les deux, puis la source reprend son service.
+
+| Étape | Source | Cible | Requêtes au modèle (source, cible) |
+| --- | --- | --- | --- |
+| Restauration, puis `macro-server-setup start` | Active | Refus `SPACE_ADMISSION_CLOSED`, aucun lien, service arrêté (78) | 0, 0 |
+| Nouvelle instance confirmée | Active | `FORMER_SERVER_ACTIVE` | 0, 0 |
+| Révocation, tunnel de la source coupé | Active hors ligne | `FORMER_SERVER_ACTIVE` | 0, 0 |
+| Première échéance | Un départ, mandat encore valide | Retenue, aucun départ | 2, 0 |
+| Tunnel rétabli, retrait puis accusé | Service refusé (78), aucun mandat | `Recorded`, service actif | 2, 0 |
+| Clé du modèle et second rapport réautorisés | Refusée | Même échéance conservée | 2, 0 |
+| Seconde échéance | Aucun départ | Un départ | 2, 2 |
+| Redémarrage des deux VM | Refusée | Active, aucun nouveau départ | 2, 2 |
+
+Un rapport demande deux requêtes au modèle. La cible inscrit la première échéance
+comme refusée et ne la rattrape pas. Avant la révocation, la source refuse aussi de
+se retirer.
+
+Le paquet n’offre ni le retrait de la source, ni la reprise de la cible. Un
+[binaire de test](../../../src-tauri/crates/macro-server/src/recovery/tests/relay/machines.rs)
+exécute ces deux étapes sous le compte de l’espace, avec sa clé systemd, l’hôte
+installé et sa politique. La recette vérifie que le paquet ne le contient pas.
+Le délai de 24 heures sans accusé reste vérifié par le test Rust ci-dessus.
+
+Le 24 décembre 2026, **68 contrôles ont réussi** en 179 secondes sur ARM64, avec un
+paquet contenant un binaire de développement. Les 68 contrôles ont également
+réussi en 185 secondes avec le paquet optimisé de `9bc2fad53` (Argentic
+`eda18da2`) et l’installateur de `b85dc7b1f`. Dans les deux cas, le retrait et
+la reprise ont utilisé le binaire de test. La recette reste à exécuter sur x86-64.
 
 ### Remplacement par le socket de l’hôte
 

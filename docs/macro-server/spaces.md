@@ -410,6 +410,22 @@ Si elle est perdue, révoquer cette instance et en créer une autre.
 Après la reprise, le propriétaire réautorise chaque connexion et chaque mandat.
 Un espace suspendu est refusé : lever d’abord la suspension.
 
+### Fermer l’ancien serveur
+
+Un mandat déjà validé survit jusqu’à 24 heures à la révocation de l’instance. Un
+serveur coupé du relais continue donc ses départs.
+[`recovery::withdraw`](../../src-tauri/crates/macro-server/src/recovery/hold.rs)
+ferme son espace, service arrêté : retenue `association`, droits effacés, mandats
+révoqués, dans une seule transaction. Le service refuse ensuite de démarrer avec le
+code 78. L’instance reste enregistrée, ce qui interdit une nouvelle association et
+permet à une restauration ultérieure de la citer. Seule une restauration remet cet
+espace en service.
+
+L’appelant lit d’abord la révocation auprès du relais. Il n’envoie l’accusé d’arrêt
+**qu’après** le succès de `withdraw`. **Aucune commande ne l’appelle**, faute de
+format convenu avec Macro Connect. La [recette entre deux machines](../../dev/macro-server/relay/attestations.md#transfert-entre-deux-machines-associées)
+l’exécute avec le relais de test.
+
 ### Sauvegarde et reprise hors ligne (I4)
 
 La bibliothèque Rust travaille sous le verrou exclusif de l’espace arrêté.
