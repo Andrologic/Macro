@@ -2393,6 +2393,57 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     }
   });
 
+  it('expires inherited approvals on default changes and preserves explicit choices at the same level', async () => {
+    const { useConfigStore } = await import('./useConfigStore');
+    const { useChatStore } = await loadChatStore();
+    const before = useConfigStore.getState().snapshot;
+    const changeDefault = (riskLevel: string) => useConfigStore.setState({
+      snapshot: { schemaVersion: 1, effective: { tools: { riskLevel } }, documents: [], projectEffective: {},
+        diagnostics: [], provenance: [], pendingRestartPaths: [] },
+    });
+    const grant = { toolId: 'web_fetch', rememberKey: 'domain:example.invalid', createdAt: '2026-01-01T00:00:00Z' };
+    const grants = () => useChatStore.getState().conversationApprovalGrantsByConversationId;
+    try {
+      changeDefault('balanced');
+      useChatStore.setState(createIdleChatStoreState({
+        conversationApprovalGrantsByConversationId: {
+          inherited: [{ ...grant, permissionSource: 'default' }],
+          pinned: [{ ...grant, permissionSource: 'explicit' }],
+        },
+      }));
+      changeDefault('balanced');
+      expect(grants().inherited).toHaveLength(1);
+      changeDefault('strict');
+      expect(grants().inherited).toBeUndefined();
+      changeDefault('balanced');
+      expect(grants().inherited).toBeUndefined();
+      expect(grants().pinned).toHaveLength(1);
+    } finally {
+      useConfigStore.setState({ snapshot: before });
+    }
+  });
+
+  it('changes only the selected conversation and clears its remembered approvals after a successful save', async () => {
+    appState.mode = 'Chat';
+    tauriAvailable = true;
+    const conversation = { ...createConversation('permission-chat'), scope_mode: 'Chat' as const };
+    const grant = { toolId: 'web_fetch', rememberKey: 'example', createdAt: '2026-01-01T00:00:00Z' };
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState(createIdleChatStoreState({
+      conversations: [conversation], selectedConversationId: conversation.id,
+      conversationApprovalGrantsByConversationId: { [conversation.id]: [grant], other: [grant] },
+    }));
+    const change = useChatStore.getState().setConversationPermission;
+    await expect(change('other', 'yolo')).rejects.toThrow();
+    expect(appSettingValues.has('assistantPermission:other')).toBe(false);
+    dbSetAppSettingMock.mockRejectedValueOnce(new Error('Save failed'));
+    await expect(change(conversation.id, 'strict')).rejects.toThrow('Save failed');
+    expect(useChatStore.getState().conversationApprovalGrantsByConversationId[conversation.id]).toEqual([grant]);
+    await change(conversation.id, 'strict');
+    expect(appSettingValues.get('assistantPermission:permission-chat')).toBe('"strict"');
+    expect(useChatStore.getState().conversationApprovalGrantsByConversationId).toEqual({ other: [grant] });
+  });
+
   it('inspects actual questionnaire history and removes a stale draft after a saved human reply without sending', async () => {
     appState.mode = 'Chat'; tauriAvailable = true;
     const conversation = { ...createConversation('inspection-chat'), scope_mode: 'Chat' as const };

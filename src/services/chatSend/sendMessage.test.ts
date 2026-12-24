@@ -20,7 +20,7 @@ describe('sendMessage use case without UI stores', () => {
     f.ports.configuration.selectScoped = () => ({ providerId: 'changed', modelId: 'changed', reasoningEffort: null });
     await sendMessage({ ...f.input, submissionTurnId: 'accepted-turn' }, f.snapshot, f.ports);
     expect(f.createMessage.mock.calls[0]?.[3]?.turnId).toBe('accepted-turn');
-    expect(f.ports.configuration.load).toHaveBeenCalled();
+    expect(f.ports.configuration.load).toHaveBeenCalledWith(expect.objectContaining({ conversationId: f.input.conversationId }));
     expect(f.ports.configuration.resolveApiKey).toHaveBeenCalledWith('provider-1');
     expect(f.ports.stream.prepare).toHaveBeenCalledWith(expect.objectContaining({ providerId: 'provider-1', modelId: 'model-1' }));
   });

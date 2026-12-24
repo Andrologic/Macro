@@ -221,7 +221,7 @@ async fn record_legacy_chat_claims(db: &mut sqlx::SqliteConnection) -> crate::db
 }
 
 pub(crate) async fn bootstrap_profile(
-    pool: &sqlx::SqlitePool,
+    ready: &crate::core::db_state::DbReady,
     storage: &Storage,
     workspace_paths: Result<Vec<PathBuf>, LegacyImportIssue>,
     fallback_workspace: Option<PathBuf>,
@@ -230,8 +230,11 @@ pub(crate) async fn bootstrap_profile(
 ) -> crate::db::DbResult<LegacyImportReport> {
     // SQLite already owns these rows. Their cutover can finish even if a
     // separate historical source cannot be read on this launch.
-    let cutover =
-        migration::migrate_with_progress(pool, storage, |update| progress(Some(update))).await;
+    let pool = &ready.pool;
+    let cutover = migration::migrate_with_progress(pool, Some(ready), storage, |update| {
+        progress(Some(update))
+    })
+    .await;
     progress(None);
     cutover?;
     import_profile(

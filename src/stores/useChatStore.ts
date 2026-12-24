@@ -30,6 +30,7 @@ import type { PendingToolApprovalResolution } from "../services/chatToolExecutio
 import { createChatToolExecution } from "../services/chatToolExecution";
 import { chatToolInvocationJournal } from "../services/chatToolInvocationJournal";
 import { prepareAssistantStreamLaunch as prepareChatRequest } from "../services/chatRequestPreparation";
+import { saveConversationPermission, readConversationPermission } from "../services/conversationPermission";
 import { canOfferChatPrivateCall } from "../services/chatPrivateCall";
 import { retryAssistantPersistence } from "../services/chatAssistantPersistenceRuntime";
 import { sendMessage as sendChatMessage } from "../services/chatSend/sendMessage";
@@ -83,6 +84,7 @@ import { createKeyedSerialQueue } from "../services/serialQueue";
 import {
   isContextOverflowErrorLike,
 } from "../services/contextOverflow";
+import { useConfigStore, selectEffectiveConfigDocument } from "./useConfigStore";
 import { providerHasCredentials, useProviderStore } from "./useProviderStore";
 import { useCitationsStore } from "./useCitationsStore";
 import type { Citation } from "./useCitationsStore";
@@ -678,6 +680,7 @@ interface ChatStore {
       beforeEffect?: () => Promise<void>;
     },
   ) => Promise<ChatSendResult | ChatSendCancelledResult | null>;
+  setConversationPermission: (id: string, level: ToolRiskLevel | null) => Promise<void>;
   sendMessage: (payload: {
     conversationId: string;
     content: string;
@@ -1113,6 +1116,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
   >();
   const pendingToolApprovalQueues = new Map<string, Promise<void>>();
   let toolApprovalRuntimeEpoch = 0;
+  let defaultPermissionRevision = 0;
   let toolResultArtifactSequence = 0;
 
   const prepareConversationReplayForDeletion = async (
@@ -1158,6 +1162,11 @@ export const useChatStore = create<ChatStore>((set, get) => {
     const value = await loadPreference<ToolRiskLevel>(PREF_KEYS.TOOL_RISK_LEVEL);
     return value || DEFAULT_TOOL_RISK_LEVEL;
   };
+
+  // Standalone diagnostics and manual compaction do not prepare a send.
+  const loadConversationRisk = async (id: string) =>
+    (tauriIpc.isTauriAvailable() ? await readConversationPermission(id) : null)
+      ?? await loadToolRiskLevelPreference();
 
   const resolveConversationExecutionContext = (conversationId: string) => {
     const appState = useAppStore.getState();
@@ -2419,6 +2428,26 @@ export const useChatStore = create<ChatStore>((set, get) => {
     lifecycle?.signal.addEventListener("abort", stop, { once: true });
     scope.own(() => lifecycle?.signal.removeEventListener("abort", stop));
     try {
+      scope.own(useConfigStore.subscribe((next, previous) => {
+        if (!scope.isActive() || next.snapshot === previous.snapshot) return;
+        const level = (snapshot: typeof next.snapshot) =>
+          selectEffectiveConfigDocument<{ riskLevel?: ToolRiskLevel }>(snapshot, "tools")?.riskLevel
+          ?? DEFAULT_TOOL_RISK_LEVEL;
+        if (level(next.snapshot) === level(previous.snapshot)) return;
+        defaultPermissionRevision++;
+        set(state => {
+          const grants = { ...state.conversationApprovalGrantsByConversationId };
+          let changed = false;
+          for (const [id, entries] of Object.entries(grants)) {
+            const explicit = entries.filter(grant => grant.permissionSource === "explicit");
+            if (explicit.length === entries.length) continue;
+            changed = true;
+            if (explicit.length) grants[id] = explicit;
+            else delete grants[id];
+          }
+          return changed ? { conversationApprovalGrantsByConversationId: grants } : state;
+        });
+      }));
       ensureProviderSelectionSync(scope);
       if (providerSelectionUnsubscribe) scope.own(providerSelectionUnsubscribe);
       ensureContextSelectionSync(scope);
@@ -3991,6 +4020,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
     approvals: {
       get epoch() { return toolApprovalRuntimeEpoch; },
+      get defaultPermissionRevision() { return defaultPermissionRevision; },
+      permissionSource: async id => tauriIpc.isTauriAvailable() && await readConversationPermission(id) !== null
+        ? "explicit" : "default",
       resolvers: pendingToolApprovalResolvers,
       settlements: pendingToolApprovalSettlements,
       beforeEffects: pendingToolApprovalBeforeEffects,
@@ -4634,7 +4666,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const prepared = await prepareChatMessages({
         conversationId, allowedToolIds, internalAgentProfile, modeAtSend,
         messageWithImagesId, skillPermissionSnapshot, executionContextOverride,
-        riskLevelOverride,
+        riskLevelOverride: riskLevelOverride ?? await loadConversationRisk(conversationId),
       }, {
         ...messagePreparationPorts,
         messageImages: () => admitted.images,
@@ -5220,7 +5252,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       return [];
     }
 
-    const riskLevel = riskLevelOverride ?? await loadToolRiskLevelPreference();
+    const riskLevel = riskLevelOverride ?? await loadConversationRisk(conversationId);
     const providerState = useProviderStore.getState();
     const selectedProvider =
       providerSnapshot?.providerConfig ??
@@ -6169,6 +6201,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           runtime.abortController === params.abortController
             ? {
                 ...runtime,
+                turnRiskLevel: streamLaunch.riskLevel,
                 assistantMessageId: assistantMessage.id,
               }
             : runtime,
@@ -8656,6 +8689,23 @@ export const useChatStore = create<ChatStore>((set, get) => {
       });
     },
 
+    setConversationPermission: async (id, level) => {
+      assertPilotConversationActionAllowed(id);
+      const state = get();
+      if (state.selectedConversationId !== id || isConversationRuntimeActive(turnRuntime.read(id)) ||
+          state.pendingToolApprovalByConversationId[id] || deletedConversationIds.has(id) ||
+          useConversationArchiveStore.getState().archivedConversationIds.has(id)) {
+        throw buildSendError("The conversation is no longer available for a permission change.");
+      }
+      assertConversationCanSend(id);
+      await saveConversationPermission(id, level);
+      set(current => {
+        const grants = { ...current.conversationApprovalGrantsByConversationId };
+        delete grants[id];
+        return { conversationApprovalGrantsByConversationId: grants };
+      });
+    },
+
     getPendingToolApproval: (conversationId) =>
       get().pendingToolApprovalByConversationId[conversationId] ?? null,
 
@@ -9100,6 +9150,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           throw buildSendError('Select a blueprint before sending an Architect message.');
         }
         const config = await loadScopedTurnConfiguration({
+          conversationId: payload.conversationId,
           projectIds: entry.intent.executionContext.projectIds,
           focusProjectId: entry.intent.executionContext.focusedProjectId,
           mode: entry.intent.mode,

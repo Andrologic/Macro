@@ -87,22 +87,29 @@ pub(crate) async fn validate_source_opening(
         lease.cleanup_started = cleanup_started;
     }
     let mut tx = lease.begin().await?;
+    let opening = validate_source_schema(&mut tx).await?;
+    tx.commit().await?;
+    lease.committed = true;
+    Ok(opening)
+}
+
+pub(crate) async fn validate_source_schema(
+    tx: &mut SqliteConnection,
+) -> DbResult<ValidatedSourceOpening> {
     // Establish the read snapshot before checking every relevant namespace.
     let schema_cookie: i64 = sqlx::query_scalar("PRAGMA schema_version")
         .fetch_one(&mut *tx)
         .await?;
-    conversation_content::validate_schema(&mut tx).await?;
-    conversation_catalog::validate_schema(&mut tx).await?;
-    source_capture::validate_schema(&mut tx).await?;
-    chat_admission::validate_schema(&mut tx).await?;
-    connect_transfer::validate_schema(&mut tx).await?;
+    conversation_content::validate_schema(tx).await?;
+    conversation_catalog::validate_schema(tx).await?;
+    source_capture::validate_schema(tx).await?;
+    chat_admission::validate_schema(tx).await?;
+    connect_transfer::validate_schema(tx).await?;
     let stamps: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schema_migrations WHERE (version=13 AND name='013_conversation_content_versions') OR (version=14 AND name='014_conversation_catalog_version') OR (version=15 AND name='015_inactive_storage') OR (version=16 AND name='016_source_capture') OR (version=17 AND name='017_chat_admission') OR (version=18 AND name='018_connect_transfer') OR (version=19 AND name='019_connect_publication')")
         .fetch_one(&mut *tx).await?;
     if stamps != 7 {
         return Err(DbError::Migration("Invalid source opening stamps".into()));
     }
-    tx.commit().await?;
-    lease.committed = true;
     Ok(ValidatedSourceOpening { schema_cookie })
 }
 

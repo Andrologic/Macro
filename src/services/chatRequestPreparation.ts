@@ -183,6 +183,7 @@ export const prepareAssistantStreamLaunch = async (
   const scopedTurnConfiguration = captured ? captured.scopedTurnConfiguration : params.scopedTurnConfigurationOverride !== undefined
     ? params.scopedTurnConfigurationOverride
     : await waitForCurrent(ports.configuration.loadScoped({
+        conversationId: params.conversationId,
         projectIds: executionContext.projectIds,
         focusProjectId: executionContext.focusedProjectId,
         mode: params.modeAtSend,

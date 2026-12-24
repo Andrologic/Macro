@@ -199,9 +199,41 @@ pub async fn config_delete_orphan_secret(
     delete_orphan_secret(manager.inner(), request).await
 }
 
+/// Private tools use the admitted conversation identity. A caller never
+/// supplies a permission level as part of a tool invocation.
+pub(crate) async fn conversation_snapshot(
+    manager: &ConfigManager,
+    pool: &crate::commands::DbPool,
+    project_ids: &[String],
+    conversation_id: Option<&str>,
+) -> Result<ConfigSnapshot, ConfigApiError> {
+    let Some(id) = conversation_id else {
+        return manager.get_snapshot(project_ids).await;
+    };
+    let unavailable = || ConfigApiError {
+        code: "config.conversation.permission".into(),
+        message: "Impossible de vérifier les permissions de la conversation.".into(),
+        document: None,
+        diagnostics: vec![],
+    };
+    let db = pool.wait_until_ready().await.map_err(|_| unavailable())?;
+    let key = crate::db::repository::conversation_permission_key(id);
+    let permission = crate::db::repository::get_app_setting(&db, &key)
+        .await
+        .map_err(|_| unavailable())?
+        .map(|row| serde_json::from_str(&row.value_json))
+        .transpose()
+        .map_err(|_| unavailable())?;
+    manager
+        .snapshot_with_permission(project_ids, permission)
+        .await
+}
+
 #[tauri::command]
 pub async fn config_get_snapshot(
     manager: State<'_, ConfigManager>,
+    pool: State<'_, crate::commands::DbPool>,
+    conversation_id: Option<String>,
     project_ids: Option<Vec<String>>,
     observe_only: Option<bool>,
 ) -> Result<ConfigSnapshot, ConfigApiError> {
@@ -209,7 +241,7 @@ pub async fn config_get_snapshot(
     if observe_only.unwrap_or(false) {
         manager.get_loaded_snapshot(&project_ids).await
     } else {
-        manager.get_snapshot(&project_ids).await
+        conversation_snapshot(&manager, &pool, &project_ids, conversation_id.as_deref()).await
     }
 }
 

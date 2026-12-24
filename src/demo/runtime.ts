@@ -261,7 +261,12 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'profile_startup_recovery': return null;
       case 'local_backup_status': return { browser: null };
       case 'config_get_snapshot':
-      case 'config_list': return { ...structuredClone(config), documents: Object.keys(config.effective).map(k => document(k as ConfigDocumentKind)) };
+      case 'config_list': {
+        const snapshot = structuredClone(config);
+        const choice = args.conversationId && settings.get(`assistantPermission:${args.conversationId}`);
+        if (typeof choice === 'string') object(snapshot.effective.tools).riskLevel = JSON.parse(choice);
+        return { ...snapshot, documents: Object.keys(config.effective).map(k => document(k as ConfigDocumentKind)) };
+      }
       case 'config_get_document':
       case 'config_get':
       case 'config_reload': return document(args.kind as ConfigDocumentKind);

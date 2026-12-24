@@ -54,6 +54,7 @@ describe("chat request preparation", () => {
     const skills = spyOn(f.ports.skills, "toolIdsForRequest");
     const metadata = spyOn(f.ports.provider, "ensureContextMetadata");
     const persist = spyOn(f.ports.persistence, "providerInputItems");
+    const scoped = spyOn(f.ports.configuration, "loadScoped");
     const fallbackRisk = spyOn(f.ports.configuration, "loadRiskLevel");
     const fallbackTurns = spyOn(f.ports.configuration, "loadMaxTurns");
     const result = await f.run();
@@ -61,6 +62,7 @@ describe("chat request preparation", () => {
     expect(result.mcpTools.map(t => t.id)).toEqual(["mcp__server__read"]);
     expect(result.riskLevel).toBe("balanced");
     expect(result.maxTurns).toBe(7);
+    expect(scoped).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "conversation" }));
     expect(fallbackRisk).not.toHaveBeenCalled();
     expect(fallbackTurns).not.toHaveBeenCalled();
     expect(prepare).toHaveBeenCalledWith("conversation", result.allowedToolIds, null, "Chat",

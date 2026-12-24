@@ -28,6 +28,8 @@ export interface ChatToolExecutionPorts {
   approvals: {
     /** Live epoch, shared with reset/hydration and the existing approval actions. */
     readonly epoch: number;
+    readonly defaultPermissionRevision: number;
+    permissionSource(conversationId: string): Promise<'default' | 'explicit'>;
     resolvers: Map<string, (resolution: PendingToolApprovalResolution) => void>;
     settlements?: Map<string, Promise<PendingToolApprovalResolution>>;
     beforeEffects?: Map<string, () => Promise<void>>;

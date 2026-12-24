@@ -114,7 +114,7 @@ fn resolve_target(tools: &Value, reference: &str) -> Option<StoreTarget> {
     })
 }
 
-/// Chat has no project: the global tools document decides. The request stays
+/// Chat has no project. Its effective permission applies to the global tools. The request stays
 /// unavailable at the strict risk level or when the tool is turned off.
 ///
 /// AI provider keys share the vault table, keyed by the bare provider id. A
@@ -240,17 +240,26 @@ fn storable_references(effective: &BTreeMap<String, Value>, projects: &[Value]) 
 #[tauri::command]
 pub(crate) async fn secret_request_storable_refs(
     manager: State<'_, ConfigManager>,
+    pool: State<'_, crate::commands::DbPool>,
+    conversation_id: Option<String>,
 ) -> Result<Vec<String>, McpRuntimeError> {
-    let snapshot = manager.get_snapshot(&[]).await.map_err(|_| unavailable())?;
+    let snapshot =
+        crate::config::conversation_snapshot(&manager, &pool, &[], conversation_id.as_deref())
+            .await
+            .map_err(|_| unavailable())?;
     let projects = manager.loaded_project_mcp_servers().await;
     Ok(storable_references(&snapshot.effective, &projects))
 }
 
 async fn current_approval(
     manager: &ConfigManager,
+    pool: &crate::commands::DbPool,
+    conversation_id: Option<&str>,
     references: &[String],
 ) -> Result<Approval, McpRuntimeError> {
-    let snapshot = manager.get_snapshot(&[]).await.map_err(|_| unavailable())?;
+    let snapshot = crate::config::conversation_snapshot(manager, pool, &[], conversation_id)
+        .await
+        .map_err(|_| unavailable())?;
     let projects = manager.loaded_project_mcp_servers().await;
     approval(&snapshot.effective, &projects, references).ok_or_else(unavailable)
 }
@@ -280,6 +289,7 @@ pub(crate) struct SecretStorePrompt {
 )]
 pub(crate) async fn secret_request_store(
     manager: State<'_, ConfigManager>,
+    pool: State<'_, crate::commands::DbPool>,
     runtime: State<'_, McpRuntimeManager>,
     calls: State<'_, PrivateCalls>,
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
@@ -293,7 +303,11 @@ pub(crate) async fn secret_request_store(
     if !valid_fields(&fields) || secret_refs.len() != fields.len() {
         return Err(unavailable());
     }
-    let approved = current_approval(&manager, &secret_refs).await?;
+    let conversation_id = chat_admission
+        .as_ref()
+        .map(|admission| admission.identity.conversation_id.clone());
+    let approved =
+        current_approval(&manager, &pool, conversation_id.as_deref(), &secret_refs).await?;
     let mut views = Vec::with_capacity(approved.targets.len());
     // Places the card shows as empty: the write is refused if one is filled meanwhile.
     let mut empty = Vec::new();
@@ -335,6 +349,7 @@ pub(crate) async fn secret_request_store(
     };
 
     let manager = manager.inner().clone();
+    let pool = pool.inner().clone();
     let runtime = runtime.inner().clone();
     let operation = move |native_cancel: CancellationToken| async move {
         // An interruption already pending wins over the lock.
@@ -346,7 +361,9 @@ pub(crate) async fn secret_request_store(
         };
         crate::secrets::blocking::with_guard(authority, async {
             // The configuration may have changed while the user was typing.
-            if current_approval(&manager, &secret_refs).await? != approved {
+            if current_approval(&manager, &pool, conversation_id.as_deref(), &secret_refs).await?
+                != approved
+            {
                 return Err(unavailable());
             }
             // Last point where an interruption stops the write; past it, the

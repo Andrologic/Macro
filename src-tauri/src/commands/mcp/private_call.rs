@@ -333,13 +333,15 @@ fn private_server(tools: &Value, server_id: &str, tool_id: &str) -> Option<Value
 
 async fn current_definition(
     manager: &ConfigManager,
+    pool: &crate::commands::DbPool,
+    conversation_id: Option<&str>,
     key: &McpRuntimeKey,
     tool_id: &str,
 ) -> Result<(Value, McpServerDefinition), McpRuntimeError> {
-    let snapshot = manager
-        .get_snapshot(&key.project_ids)
-        .await
-        .map_err(|_| unavailable())?;
+    let snapshot =
+        crate::config::conversation_snapshot(manager, pool, &key.project_ids, conversation_id)
+            .await
+            .map_err(|_| unavailable())?;
     let lookup = |document: &BTreeMap<String, Value>| {
         private_server(document.get("tools")?, &key.server_id, tool_id)
     };
@@ -358,6 +360,7 @@ async fn current_definition(
 #[tauri::command]
 pub(crate) async fn mcp_private_call(
     manager: State<'_, ConfigManager>,
+    pool: State<'_, crate::commands::DbPool>,
     calls: State<'_, PrivateCalls>,
     admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
     ai_state: State<'_, crate::ai::AiState>,
@@ -400,7 +403,11 @@ pub(crate) async fn mcp_private_call(
         config_generation: 0,
     };
     let tool_id = build_mcp_tool_id(&key.server_id, &tool_name);
-    let (approved_definition, definition) = current_definition(&manager, &key, &tool_id).await?;
+    let conversation_id = chat_admission
+        .as_ref()
+        .map(|admission| admission.identity.conversation_id.clone());
+    let (approved_definition, definition) =
+        current_definition(&manager, &pool, conversation_id.as_deref(), &key, &tool_id).await?;
     let destination =
         destination(&definition, &tool_name, &delivery.name).ok_or_else(unavailable)?;
 
@@ -427,13 +434,15 @@ pub(crate) async fn mcp_private_call(
     };
 
     let manager = manager.inner().clone();
+    let pool = pool.inner().clone();
     let operation = move |native_cancel: CancellationToken| async move {
         let _authority = tokio::select! {
             guard = manager.lock_mcp_runtime_configuration() => guard,
             _ = cancel.cancelled() => return Err(failed()),
             _ = native_cancel.cancelled() => return Err(failed()),
         };
-        let (current_definition, current) = current_definition(&manager, &key, &tool_id).await?;
+        let (current_definition, current) =
+            current_definition(&manager, &pool, conversation_id.as_deref(), &key, &tool_id).await?;
         if current_definition != approved_definition {
             return Err(unavailable());
         }

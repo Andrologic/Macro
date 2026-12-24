@@ -726,6 +726,7 @@ async fn delete_conversations_in(
             format!("agentCodeCheckpoints:{}", id),
             format!("agentCodeReplayRecovery:{}", id),
             replay_recovery_key(id),
+            conversation_permission_key(id),
         ] {
             sqlx::query("DELETE FROM app_settings WHERE key = ?")
                 .bind(key)
@@ -2920,6 +2921,10 @@ pub async fn get_provider_settings(
 }
 
 // ============ APP SETTINGS ============
+
+pub(crate) fn conversation_permission_key(id: &str) -> String {
+    format!("assistantPermission:{id}")
+}
 
 pub async fn get_app_setting(pool: &SqlitePool, key: &str) -> DbResult<Option<AppSettingRecord>> {
     let row = sqlx::query(

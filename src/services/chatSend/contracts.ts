@@ -128,7 +128,7 @@ export interface ChatSendPorts<Launch> {
     generateMetadata(params: SendModel & { providerAdmission: ProviderAdmission; signal: AbortSignal; conversationId: string; firstUserContent: string }): Promise<void>;
   };
   configuration: {
-    load(params: { projectIds: string[]; focusProjectId: string | null; mode: AppMode }): Promise<ScopedTurnConfiguration | null>;
+    load(params: { conversationId: string; projectIds: string[]; focusProjectId: string | null; mode: AppMode }): Promise<ScopedTurnConfiguration | null>;
     selectScoped(config: ScopedTurnConfiguration | null, snapshot: ChatSendSnapshot, profile?: InternalAgentProfile | null): ScopedModelSelection | null;
     hasAuthSession(provider: ProviderConfig): boolean;
     resolveApiKey(providerId: string): Promise<string | undefined>;

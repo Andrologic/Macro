@@ -104,7 +104,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
     if (params.providerAdmission.kind === 'globalChat') {
       await ports.admission.reserveResponse(params.providerAdmission.context, params.conversationId, params.assistantMessage.id);
     }
-    const shouldAcceptStreamUpdate = ports.owner.claimStream(identity, abortController);
+    const shouldAcceptStreamUpdate = ports.owner.claimStream(identity, abortController, params.riskLevel);
     if (!shouldAcceptStreamUpdate) throw new Error("Assistant preparation no longer owns this turn.");
     const admissionHandle = params.providerAdmission.kind === 'globalChat' ? params.providerAdmission.context.handle : null;
     let group = admissionHandle ? admittedStreams.get(admissionHandle) : undefined;
@@ -265,6 +265,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
         params.sessionId,
         () => ({
           phase: "overflow_recovery",
+          turnRiskLevel: params.riskLevel,
           sessionId: params.sessionId,
           turnId: streamTurnId,
           assistantMessageId: params.assistantMessage.id,
@@ -328,6 +329,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
             runtime.assistantMessageId === params.assistantMessage.id
               ? {
                   phase: "preparing",
+                  turnRiskLevel: params.riskLevel,
                   sessionId: params.sessionId,
                   turnId: streamTurnId,
                   assistantMessageId: params.assistantMessage.id,

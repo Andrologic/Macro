@@ -601,6 +601,7 @@ export interface PendingToolApproval {
 }
 
 export interface ConversationApprovalGrant {
+  permissionSource?: 'default' | 'explicit';
   toolId: string;
   rememberKey: string;
   createdAt: string;
@@ -866,6 +867,7 @@ export interface ProviderFailure {
 }
 
 export interface ConversationRuntimeState {
+  turnRiskLevel?: ToolRiskLevel;
   providerFailure?: ProviderFailure | null;
   phase: ConversationExecutionPhase;
   sessionId: string | null;
