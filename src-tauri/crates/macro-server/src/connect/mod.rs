@@ -1,8 +1,8 @@
-//! Connect side of a space, following the **inactive** `macro-server-1` contract
+//! Connect side of a space, following the `macro-server-1` contract
 //! (`contracts/macro-pilot/v2/macro-server/contract.md`).
 //!
 //! `service` serves an associated personal space with `hpke` and `https`. Only the
-//! HTTPS transport opens a connection. No command associates a space yet. The
+//! HTTPS transport opens a connection. Setup handles association. The
 //! rules are those of the contract's `rules.mjs`, checked against the same
 //! examples. A valid message proves neither its author, nor a right, nor its
 //! freshness: contexts always come from verified state, never from the message.

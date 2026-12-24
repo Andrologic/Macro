@@ -1,7 +1,4 @@
 //! [`PublicationService`] over the [`Publications`] of a space.
-//!
-//! **Inactive.** No command builds this service. Without it, a producer serves
-//! no publication, even if the host enables the function.
 use super::{
     ensure,
     identity::Binding,

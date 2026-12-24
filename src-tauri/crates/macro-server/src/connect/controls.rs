@@ -1,7 +1,4 @@
 //! [`ControlService`] over the [`Launches`] of a space.
-//!
-//! **Inactive.** No command builds this service. Without it, a producer stops no
-//! run and answers no request, even if the host enables the functions.
 use super::{
     identity::Binding,
     message::Message,

@@ -1,7 +1,4 @@
 //! [`LaunchService`] over the [`Launches`] of a space.
-//!
-//! **Inactive.** No command builds this service. Without it, a producer starts
-//! nothing, even if the host enables the function.
 use super::{
     identity::Binding,
     message::Message,

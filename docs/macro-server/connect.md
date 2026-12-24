@@ -96,9 +96,9 @@ plus anciennes peuvent être écartées pour respecter les [limites du contrat](
 Si les autres éléments ne tiennent pas, la lecture échoue.
 
 L’extrait d’un rapport provient du champ `results.report` d’une exécution
-terminée. Les titres et extraits sont limités à 200 caractères. Les essais
-de requêtes humaines utilisent des lignes de test dans les tables du moteur.
-Les versions actuellement admises ne produisent pas encore ces requêtes.
+terminée. Les titres et extraits sont limités à 200 caractères. L’inventaire
+expose les approbations des versions publiées. Pour les questions MCP, la
+recette lance directement le moteur et transmet la réponse d’Operate.
 
 Sur une instance personnelle qui annonce `macro-server-inventory-1`,
 [Operate](../../src/services/operateInventory.ts) demande un inventaire
@@ -624,20 +624,21 @@ ou le refuse avec `78`.
 - Un espace propriétaire à associer, suspendu ou retenu après une restauration
   s’arrête avec `78`. L’hôte démarre pourtant aussi l’unité dans ces états. Le
   service ne conduit pas l’association.
-- Aucun essai n’a eu lieu avec Connect. Sous systemd, seule la
-  [composition de recette](#recette-du-service-sous-systemd) a servi un espace.
+- Le service installé a été testé avec le relais local. La validation
+  avec Macro Connect reste ouverte.
 
 ### Recette du service sous systemd
 
 [`service.sh`](../../dev/macro-server/system-test/service.sh) installe le vrai paquet
-dans une machine virtuelle Ubuntu 24.04 jetable, sans modifier la machine qui
-la lance. L’hôte, `macro-server-setup`, les unités, la clé scellée et la politique de
+dans deux machines virtuelles Ubuntu 24.04 jetables. La première vérifie
+l’exploitation du service et la seconde les rapports personnels. L’hôte, `macro-server-setup`, les unités, la clé scellée et la politique de
 `root` sont ceux du paquet. L’unité exécute le programme installé. Le lien émis par l’installation
 est transmis à un appareil de recette utilisant le [canal de Desktop](desktop-session.md). Le client HTTPS utilise le certificat du
 relais local installé dans `/etc/macro-server/relay-ca.pem` dans la VM.
 
 Le [binaire de test](../../src-tauri/crates/macro-server/src/cli/recipe.rs)
-sert uniquement à simuler l’appareil et à relire le coffre après l’arrêt.
+fournit les opérations cryptographiques de l’appareil et les archives de
+publication. Il vérifie aussi le contenu du coffre après l’arrêt.
 Le script refuse un paquet contenant le marqueur de recette.
 
 ```sh
@@ -647,10 +648,12 @@ bash dev/macro-server/system-test/service.sh dist/macro-server/macro-server_*_"$
 
 L’[image vérifiée](installation.md#recette-système-q4) et les outils sont ceux de la
 recette Q4, avec Bun et Cargo en plus. `TMPDIR=/dev/shm` évite un disque chargé et
-`KEEP=1` conserve la machine virtuelle.
+`KEEP=1` conserve les disques des machines virtuelles. Pour ne rejouer
+que la seconde machine, utiliser `REPORTS_ONLY=1`.
 
-Sur ARM64, la recette du service installé a réussi 103 contrôles, y compris
-la mise à jour signée avec des clés de test. Les 95 contrôles antérieurs sur
+Sur ARM64, la première VM a réussi 103 contrôles, y compris la mise à jour
+signée avec des clés de test. La seconde a réussi 55 contrôles lors de sa
+relance séparée avec le même paquet. Les 95 contrôles antérieurs sur
 [x86-64](installation.md#recette-x86-64) utilisaient un processus de test pour
 l’espace. Le parcours avec le binaire installé reste à rejouer sur x86-64.
 
@@ -663,6 +666,10 @@ l’espace. Le parcours avec le binaire installé reste à rejouer sur x86-64.
 | `systemctl stop` pendant une réponse retenue | L’unité reste en `stop-sigterm`, la réponse arrive, puis code 0 sans `SIGKILL`. |
 | Configuration personnelle | Deux fournisseurs fictifs, un modèle par défaut, une clé renouvelée et une déclaration MCP. L’appareil utilise les opérations scellées pendant que le service tourne. |
 | Relecture après redémarrage du service puis de la VM | Le compte de l’espace retrouve les réglages, les générations et les trois clés avec le coffre déverrouillé par systemd. Le marqueur des clés fictives est absent des fichiers en clair et du journal de l’unité. |
+| Modèles locaux après redémarrage du service | Le modèle par défaut puis le modèle imposé par la version produisent chacun un rapport. Chaque modèle reçoit deux appels, pour lister le dossier privé puis remettre le résultat. |
+| Accords | Sans accord, ou avec celui de l’autre modèle, aucun départ. Avec l’accord attendu, la publication seule ne lance rien. |
+| Suspension et reprise | Le lancement est refusé pendant la suspension. La reprise conserve l’échéance. Le retrait de l’horaire revient au mode manuel. Chaque reçu est relu et aucun modèle n’est appelé. |
+| Rapport quotidien hors ligne | Après enregistrement de l’horaire Europe/Paris, le relais renvoie HTTP 503. Le modèle par défaut reçoit deux appels pendant la coupure. Après reconnexion, l’inventaire contient un seul rapport supplémentaire et une échéance future. Les compteurs des modèles restent inchangés. |
 | Nouveau démarrage | Autre processus, seconde session. Le reçu précédent est relu et la même écriture n’est pas refaite. |
 | `SIGTERM` envoyé au processus | Code 0, aucun redémarrage automatique. |
 | Hôte absent | Prêt localement, sans contact avec le relais, puis connecté au retour de l’hôte. |
@@ -672,9 +679,10 @@ l’espace. Le parcours avec le binaire installé reste à rejouer sur x86-64.
 
 **Ce que la recette ne prouve pas**
 
-- Le relais et l’appareil sont des outils de recette. Les fournisseurs et le
-  service MCP déclarés ne sont pas contactés pendant cet essai.
-- Aucun modèle, outil, départ planifié ou travail en cours pendant l’arrêt.
+- Le relais et l’appareil sont des outils de recette. Les modèles de la
+  seconde VM répondent en HTTP sur la boucle locale avec des données
+  synthétiques. Aucun fournisseur externe ni service MCP réel n’est contacté.
+- L’arrêt sous systemd n’est pas testé pendant un appel de modèle.
 - Le script change lui-même la révision de la politique, à la place de l’hôte.
 - Le relais garde son état en mémoire. La reconnexion après un redémarrage de la machine
   n’est donc pas couverte.

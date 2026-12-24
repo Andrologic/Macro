@@ -1,7 +1,7 @@
 //! Recording of a confirmed association in the database of its space.
 //!
 //! The association, the first device and the receipt are written in one
-//! transaction, or not at all. **No command calls this module yet.**
+//! transaction, or not at all.
 use super::{
     association::Associated,
     canonical::{millis, untyped},

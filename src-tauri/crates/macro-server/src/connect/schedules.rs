@@ -1,7 +1,4 @@
 //! [`ScheduleService`] over the [`Launches`] of a space.
-//!
-//! **Inactive.** No command builds this service. Without it, a producer serves
-//! no schedule, even if the host enables the function.
 use super::{
     identity::Binding,
     message::Message,

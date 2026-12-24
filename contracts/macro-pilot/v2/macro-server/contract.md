@@ -1,8 +1,9 @@
 # Contrat Connect de Macro Server · `macro-server-1`
 
 Ce contrat définit les échanges entre Macro Desktop, Macro Connect et une
-instance Macro Server. **Il est inactif.** Aucun client, serveur ou relais ne
-l’annonce, et les protocoles v1 et v2 restent inchangés. Il couvre
+instance Macro Server. Desktop et le serveur personnel l’utilisent avec
+le relais de recette. Son activation dans Macro Connect reste à valider.
+Les protocoles v1 et v2 restent inchangés. Il couvre
 l’association, les capacités, les droits, les mandats, la publication, la création
 d’un horaire, la suspension d’un déploiement, le lancement manuel, l’arrêt d’une exécution, la réponse aux
 questions et approbations, la lecture de l’inventaire, les fournisseurs

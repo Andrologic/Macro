@@ -1,7 +1,4 @@
 //! [`InventoryService`] over the database of a space.
-//!
-//! **Inactive.** No command builds this service. Without it, a producer gives no
-//! inventory, even if the host enables the function.
 use super::{
     ensure,
     identity::Binding,

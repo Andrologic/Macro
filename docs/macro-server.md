@@ -7,11 +7,10 @@ des invités. Chaque utilisateur exécute et suit ses propres tâches sans voir
 celles des autres. Cette cible remplace la proposition du 23 novembre et précise la
 [section 3.10 du cahier des charges général](agentic-systems.md#310-serveur-macro).
 
-Les fonctions serveur décrites ici restent à réaliser. Le
-[parcours disponible dans le code intégré](functional-spec.md) repose sur
-l’application locale. L’administration du serveur, les invitations, les
-connexions privées et les opérations AgSDL à distance devront être ajoutées
-au contrat de Macro Connect.
+Le [service personnel](macro-server/connect.md) et le [client Desktop](macro-server/desktop-session.md)
+sont en recette avec un relais local. Le [plan de réalisation](macro-server-implementation-plan.md)
+distingue les parcours vérifiés des intégrations qui dépendent encore de
+Macro Connect et, pour les invités, de Macro AI.
 
 [Accéder au serveur](#accéder-au-serveur) · [Capacités des agents](#capacités-des-agents) ·
 [Connecter un service](#connecter-un-service-depuis-macro-desktop) · [Limites de la bêta](#limites-et-coûts) ·

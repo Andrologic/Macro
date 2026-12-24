@@ -224,8 +224,8 @@ Une révocation pendant la préparation annule le départ avant tout appel au mo
 Le test de lancement utilise un coffre réel avec une clé fictive et un
 fournisseur HTTP simulé. Sur la branche d’intégration locale,
 [`PersonalModels`](providers.md) transmet à Argentic une source de clés
-limitée aux modèles approuvés. La [configuration des connexions](providers-setup.md)
-reste à exposer à l’utilisateur. La révision d’Argentic nécessaire à ce parcours
+limitée aux modèles approuvés. Les [réglages de Desktop](providers-setup.md)
+permettent de configurer ces connexions sans redémarrage. La révision d’Argentic nécessaire à ce parcours
 n’est pas publiée.
 
 ## Démarrage personnel depuis une version publiée
