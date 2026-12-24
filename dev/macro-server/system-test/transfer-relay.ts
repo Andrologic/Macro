@@ -1,6 +1,6 @@
 // Relay, device and model of the recipe `transfer.sh`. They run beside the two
-// virtual machines, which only reach them through SSH tunnels. The relay is the
-// disposable one of `../relay`, not Macro Connect. All keys are synthetic.
+// virtual machines, which only reach them through SSH tunnels. Use Macro Connect with
+// synthetic accounts or the original test relay. All keys are synthetic.
 import { spawn } from 'node:child_process';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -14,7 +14,7 @@ import { confirmationRequest, parseAssociationLink } from '../../../src/services
 import { deviceClient } from '../relay/device';
 import { TestRelay } from '../relay/relay';
 
-const [directory, recipe] = process.argv.slice(2);
+const [directory, recipe, mode] = process.argv.slice(2);
 const MODEL = 'synthetic-model';
 const SETTINGS = '{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}';
 type Name = 'source' | 'target';
@@ -41,7 +41,37 @@ const model = Bun.serve({
   },
 });
 
-const relay = new TestRelay({ pollMs: 1_000 });
+function testRelay() {
+  const relay = new TestRelay({ pollMs: 1_000 });
+  const device = relay.openDevice('account-recipe');
+  return {
+    ...device, origin: relay.origin, certificate: relay.certificate,
+    post: deviceClient(relay, device.session_id),
+    revoke: (id: string) => relay.revokeInstance(id),
+    acknowledged: (id: string) => Boolean(relay['retired'].get(id)?.acknowledgedAt),
+  };
+}
+
+async function localConnect() {
+  const { Harness } = await import('../../../services/macro-connect/test/support');
+  const { Store } = await import('../../../services/macro-connect/src/store');
+  const connect = new Harness({ pollMs: 1_000 });
+  const { device, token } = connect.accounts.open();
+  const admin = new Store(connect.database);
+  return {
+    ...device, origin: connect.origin, certificate: connect.certificate,
+    async post(route: 'messages' | 'deliveries', message: Wire) {
+      const { status, body } = await connect.send('/device/' + route, message, token,
+        { headers: { 'x-request-id': message.request_id } });
+      if (status !== 200) throw new Error('device exchange failed: ' + status);
+      return body;
+    },
+    revoke: (id: string) => admin.revokeInstance(id, connect.now()),
+    acknowledged: (id: string) => admin.instance(id)?.acknowledgedAt != null,
+  };
+}
+
+const relay = mode === 'connect' ? await localConnect() : testRelay();
 writeFileSync(`${directory}/relay.pem`, relay.certificate);
 writeFileSync(`${directory}/origin`, relay.origin);
 writeFileSync(`${directory}/model-port`, String(model.port));
@@ -62,8 +92,8 @@ async function deviceCrypto(work: Wire): Promise<Wire> {
   return JSON.parse(await answer);
 }
 
-const device = relay.openDevice('account-recipe');
-const post = deviceClient(relay, device.session_id);
+const { account_id, device_id, session_id, post } = relay;
+const device = { account_id, device_id, session_id };
 const channel = createServerChannel({
   negotiate: async () => ({ contracts: ['macro-server-1'] }),
   send: (_, route, message) => post(route, message),
@@ -168,8 +198,8 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
     return found?.schedule?.next_at_ms ?? null;
   },
   async calls() { return [calls.source, calls.target, calls.other]; },
-  async revoke() { relay.revokeInstance(bindings.source.instance_id); return 'revoked'; },
-  async acknowledged() { return Boolean(relay['retired'].get(bindings.source.instance_id)?.acknowledgedAt); },
+  async revoke() { relay.revoke(bindings.source.instance_id); return 'revoked'; },
+  async acknowledged() { return relay.acknowledged(bindings.source.instance_id); },
 };
 
 const socket = `${directory}/control.sock`;

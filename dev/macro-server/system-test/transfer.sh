@@ -1,19 +1,27 @@
 #!/bin/bash
 # Moves a personal space between two associated, disposable Ubuntu 24.04 virtual
 # machines: backup, restoration, revocation of the source, then return to work.
-# The local test relay and a synthetic model stay outside and count every request.
+# Local Connect or the test relay runs beside a synthetic model. See transfer.md.
 # Needs KVM, Bun, the frontend dependencies and Cargo, not root. See
 # dev/macro-server/relay/attestations.md.
 set -euo pipefail
 export LC_ALL=C
 
-[ "$#" -eq 2 ] || { echo "usage: transfer.sh <package.deb> <noble-server-cloudimg-ARCH.img>" >&2; exit 64; }
+mode=test
+if [ "${1:-}" = --connect ]; then
+    # The packaged client polls every ten seconds.
+    mode=connect
+    EARLY_S=${EARLY_S:-45}
+    LATE_S=${LATE_S:-100}
+    shift
+fi
+[ "$#" -eq 2 ] || { echo "usage: transfer.sh [--connect] <package.deb> <noble-server-cloudimg-ARCH.img>" >&2; exit 64; }
 package=$(realpath -- "$1") image=$(realpath -- "$2")
 sources=$(dirname -- "$(realpath -- "$0")")
 repository=$(realpath -- "$sources/../../..")
 [ -w /dev/kvm ] || { echo "transfer.sh: /dev/kvm is not accessible" >&2; exit 1; }
 
-work=$(mktemp -d "${TMPDIR:-/var/tmp}/macro-transfer-vm.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/var/tmp}/t.XXXXXX")
 declare -A pids=() ports=()
 cleanup() {
     [ "${#pids[@]}" -eq 0 ] || { kill -KILL "${pids[@]}"; wait "${pids[@]}"; } 2>/dev/null || true
@@ -34,18 +42,23 @@ for line in open(sys.argv[1]):
     item = json.loads(line)
     if item.get("executable") and item["target"]["kind"] == [sys.argv[2]]: print(item["executable"])' "$work/cargo.json" "$1"
 }
-strip -o "$work/input/steps" "$(binary lib)"
+strip -o "$work/steps" "$(binary lib)"
 strip -o "$work/device" "$(binary bin)"
-# The package must not contain what ends the hold here.
+# The package must not contain the interactive test steps.
 dpkg-deb --extract "$package" "$work/package"
 marker=MACRO_SERVER_TRANSFER_SPACE
-grep -q "$marker" "$work/input/steps" || fail "the marker of the steps has changed"
+grep -q "$marker" "$work/steps" || fail "the marker of the steps has changed"
 ! grep -q "$marker" "$work/package/usr/lib/macro-server/macro-server" || fail "the package contains the steps"
 
+if [ "$mode" = connect ]; then
+    touch "$work/input/connect"
+else
+    install -m 755 "$work/steps" "$work/input/steps"
+fi
 bash "$sources/sign-fixtures.sh" "$work" "$package"
 rm -- "$work/input"/newer.* "$work/input/other.gpg"
 cp -- "$sources/transfer-guest.sh" "$sources/../install.sh" "$work/input/"
-(cd "$repository" && exec bun "$sources/transfer-relay.ts" "$work/relay" "$work/device") >"$work/relay.log" 2>&1 &
+(cd "$repository" && TMPDIR="$work" exec bun "$sources/transfer-relay.ts" "$work/relay" "$work/device" "$mode") >"$work/relay.log" 2>&1 &
 pids[relay]=$!
 for _ in $(seq 100); do [ ! -S "$work/relay/control.sock" ] || break; sleep 0.1; done
 [ -S "$work/relay/control.sock" ] || { cat "$work/relay.log" >&2; fail "the relay did not start"; }
@@ -149,7 +162,7 @@ ports[source]=$((20000 + RANDOM % 5000)) ports[target]=$((25000 + RANDOM % 5000)
 for machine in source target; do boot $machine; done
 for machine in source target; do
     wait_boot $machine none
-    tar -C "$work/input" -cf - . | remote $machine 'sudo install -d -m 755 /opt/transfer && sudo tar -C /opt/transfer --no-same-owner -xf - && sudo chmod 755 /opt/transfer /opt/transfer/steps'
+    tar -C "$work/input" -cf - . | remote $machine 'sudo install -d -m 755 /opt/transfer && sudo tar -C /opt/transfer --no-same-owner -xf - && sudo chmod 755 /opt/transfer'
     tunnel $machine relay
     tunnel $machine model
 done
@@ -181,15 +194,36 @@ phase target restore
 must
 
 echo "== new instance of the target (${SECONDS} s)"
-coproc RESUMING { remote target sudo bash /opt/transfer/transfer-guest.sh resume 2>"$work/resume.log"; }
-resuming_pid=$RESUMING_PID
-exec {answers}<&"${RESUMING[0]}" {requests}>&"${RESUMING[1]}"
-# The test harness prints other lines, never with this mark.
-answer() { local line; while read -r -t 60 -u "$answers" line; do case $line in @*) echo "${line#@}"; return ;; esac; done; echo "no answer"; }
-resume() { echo resume >&"$requests"; answer; }
-is "target confirmed" '"confirmed"' "$(answer | associate target)"
-is "association received" confirmed "$(answer)"
-must
+if [ "$mode" = connect ]; then
+    # The packaged command retries on its own. Read its link directly from the pipe.
+    mkfifo -m 600 "$work/offer"
+    remote target sudo bash /opt/transfer/transfer-guest.sh resume 2>"$work/resume.log" >"$work/offer" &
+    resuming_pid=$!
+    IFS= read -r -t 60 link <"$work/offer" || { cat "$work/resume.log" >&2; fail "no offer"; }
+    is "target confirmed" '"confirmed"' "$(printf '%s\n' "${link#*#}" | associate target)"
+    unset link
+    must
+    waiting() {
+        local before=$1
+        for _ in $(seq 200); do
+            if [ "$(waits)" -gt "$before" ]; then echo FORMER_SERVER_ACTIVE; return; fi
+            sleep 0.1
+        done
+        echo "no new refusal"
+    }
+    waits() { grep -c FORMER_SERVER_ACTIVE "$work/resume.log" || true; }
+    resume() { waiting "$(waits)"; }
+else
+    coproc RESUMING { remote target sudo bash /opt/transfer/transfer-guest.sh resume 2>"$work/resume.log"; }
+    resuming_pid=$RESUMING_PID
+    exec {answers}<&"${RESUMING[0]}" {requests}>&"${RESUMING[1]}"
+    # The test harness prints other lines, never with this mark.
+    answer() { local line; while read -r -t 60 -u "$answers" line; do case $line in @*) echo "${line#@}"; return ;; esac; done; echo "no answer"; }
+    resume() { echo resume >&"$requests"; answer; }
+    is "target confirmed" '"confirmed"' "$(answer | associate target)"
+    is "association received" confirmed "$(answer)"
+    must
+fi
 is "other machine, space, instance and key" true "$(do_ distinct)"
 is "source active: hold kept" FORMER_SERVER_ACTIVE "$(resume)"
 
@@ -212,9 +246,17 @@ tunnel source relay
 phase source withdraw
 is "confirmation received by the relay" true "$(do_ acknowledged)"
 must
-is "target back to work" Recorded "$(resume)"
-exec {requests}>&-
-wait "$resuming_pid" 2>/dev/null || true
+if [ "$mode" = connect ]; then
+    for _ in $(seq 300); do kill -0 "$resuming_pid" 2>/dev/null || break; sleep 0.1; done
+    if kill -0 "$resuming_pid" 2>/dev/null || ! wait "$resuming_pid"; then
+        cat "$work/resume.log" >&2
+        fail "resume did not finish successfully"
+    fi
+else
+    is "target back to work" Recorded "$(resume)"
+    exec {requests}>&-
+    wait "$resuming_pid" 2>/dev/null || true
+fi
 phase target resumed
 is "connection to authorize again" '[["reauth_required"],["active"]]' "$(do_ connect '"machine":"target"')"
 is "late report approved again" '["applied",2]' "$(do_ publish '"machine":"target","report":"late"')"

@@ -24,6 +24,13 @@ step() {
         -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p ProtectSystem=strict -p ReadWritePaths="$state/spaces/$id" \
         /opt/transfer/steps --ignored --nocapture --exact "recovery::tests::relay::machines::$1"
 }
+# Same credential and account as the installed service. Keep the link off the journal.
+installed() {
+    systemd-run --quiet --pipe --wait --collect -p User="ms-$id" -p Group="ms-$id" \
+        -p LoadCredentialEncrypted="space-kek:$state/keys/$id.cred" -p LimitCORE=0 \
+        -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p ProtectSystem=strict -p ReadWritePaths="$state/spaces/$id" \
+        "$server" "$1" --space-id "$id" --root "$state/spaces/$id" </dev/null
+}
 query() {
     as python3 -Ic 'import sqlite3, sys
 print(sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True, timeout=10).execute(sys.argv[2]).fetchall())' "$state/spaces/$id/data/macro.db" "$1"
@@ -64,8 +71,13 @@ associated)
     ;;
 backup)
     is "stop" 0 "$(code systemctl stop "$unit")"
-    step source_withdraws >step.log 2>&1
-    is "no withdrawal without a revocation" "not revoked" "$(sed -n 's/^@//p' step.log)"
+    if [ -e connect ]; then
+        is "active instance refuses withdrawal" 78 "$(code installed withdraw)"
+        is "proof refused" 1 "$(grep -c proof_refused last.log)"
+    else
+        step source_withdraws >step.log 2>&1
+        is "no withdrawal without a revocation" "not revoked" "$(sed -n 's/^@//p' step.log)"
+    fi
     is "space still open" "[('none', 2)]" "$(query "SELECT hold, (SELECT count(*) FROM server_deployments WHERE mandate = 'active') FROM server_space")"
     work=$(as mktemp -d /var/tmp/transfer.XXXXXXXX) || exit 1
     is "offline backup" 0 "$(code as "$server" backup --space-id "$id" --root "$state/spaces/$id" --to "$work/copy")"
@@ -84,9 +96,14 @@ source-ran)
     ;;
 withdraw)
     is "stop" 0 "$(code systemctl stop "$unit")"
-    step source_withdraws >step.log 2>&1
-    is "withdrawal, then its confirmation" withdrawn "$(sed -n 's/^@//p' step.log)"
-    grep -q '^@withdrawn$' step.log || tail -n 20 step.log
+    if [ -e connect ]; then
+        is "withdrawal" 0 "$(code installed withdraw)"
+        is "confirmation" 1 "$(grep -c 'withdrawal acknowledged' last.log)"
+    else
+        step source_withdraws >step.log 2>&1
+        is "withdrawal, then its confirmation" withdrawn "$(sed -n 's/^@//p' step.log)"
+        grep -q '^@withdrawn$' step.log || tail -n 20 step.log
+    fi
     ;&
 withdrawn)
     systemctl reset-failed "$unit" 2>/dev/null
@@ -119,7 +136,7 @@ held)
     is "no departure" "[]" "$(departures)"
     ;;
 resume)
-    step target_resumes
+    if [ -e connect ]; then installed resume; else step target_resumes; fi
     exit
     ;;
 resumed)

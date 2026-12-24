@@ -187,6 +187,8 @@ comme refusée et ne la rattrape pas. Avant la révocation, la source refuse aus
 se retirer.
 
 Le binaire Rust propose désormais [`withdraw` et `resume`](../../../docs/macro-server/connect.md#transfert-dun-espace-personnel).
+La [variante `--connect`](../system-test/transfer.md) utilise ces commandes du
+paquet avec le service Macro Connect local et des comptes synthétiques.
 La recette historique pilote chaque lecture à la demande. Un
 [binaire de test](../../../src-tauri/crates/macro-server/src/recovery/tests/relay/machines.rs)
 exécute ces deux étapes sous le compte de l’espace, avec sa clé systemd, l’hôte
