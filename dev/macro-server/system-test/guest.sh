@@ -303,7 +303,8 @@ service)
 
     echo "-- crash, then repeated failure"
     pid=$(prop "$a" MainPID); kill -KILL "$pid"
-    restarted() { [ "$(systemctl is-active "macro-server@$a")" = active ] && [ "$(prop "$a" MainPID)" != "$pid" ]; }
+    # Right after the signal, the unit can still be active without any process.
+    restarted() { local next; next=$(prop "$a" MainPID); [ "$next" -gt 0 ] && [ "$next" != "$pid" ] && [ "$(systemctl is-active "macro-server@$a")" = active ]; }
     wait_for 15 restarted; is "restart after SIGKILL" "active 1" "$(systemctl is-active "macro-server@$a") $(prop "$a" NRestarts)"
     systemctl stop "macro-server@$b"; systemctl reset-failed 'macro-server@*'
     echo 74 >"exit-$b"; systemctl start "macro-server@$b" 2>/dev/null

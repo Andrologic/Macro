@@ -680,10 +680,11 @@ compilé en mode release depuis `b1a32d0dd`. Seule la seconde ligne utilise `run
 - La mise à jour par la même adresse conserve la configuration, la clé et
   l’association, sans nouveau lien. Un autre relais est refusé sans arrêter le service.
 
-**Un échec intermittent reste inexpliqué.** Un premier passage de la machine Macro
-Connect a échoué sur 6 contrôles : le Desktop simulé ne trouvait plus le déploiement
-dans Operate (`no deployment`), puis la révocation n’a pas eu lieu. Le passage suivant a
-réussi. Les deux passages de la recette précédente ont aussi réussi.
+Deux courses de la recette ont été corrigées, sans changer le serveur. Si Macro Server
+était tué pendant la première lecture d’Operate, le Desktop simulé ne relisait jamais et
+la machine Macro Connect échouait sur 6 contrôles (`no deployment`). Perdre cette lecture
+volontairement reproduit l’échec avec l’ancien banc, pas avec le nouveau. Dans `run.sh`,
+l’attente après `SIGKILL` pouvait finir avant le redémarrage de l’unité.
 
 Les tests sous Bubblewrap couvrent les deux architectures pour la distribution, les
 mentions et le choix du paquet. **Ces nouvelles étapes n’ont pas été rejouées sur une

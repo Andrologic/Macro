@@ -138,6 +138,11 @@ function newDesktop(login: Login) {
       return this.exchange({ contract: 'macro-server-1', type: 'request', request_id: crypto.randomUUID(), account_id: scope.account_id,
         instance_id: binding.instance_id, operation, body, ...(operation !== 'rights.read' && { rights_generation: generation }) });
     },
+    /** Works without any earlier read, that a crash of Macro Server may have lost. */
+    stream() {
+      if (!operate) throw new Error('no Operate');
+      return operate.stream;
+    },
     /** The only deployment, as Operate shows it. */
     operate() {
       if (!operate) throw new Error('no Operate');
@@ -211,7 +216,7 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
   },
   async refresh() {
     await owner.app().association()!.refresh();
-    return [owner.app().phase(), await owner.operate().stream.refresh()];
+    return [owner.app().phase(), await owner.stream().refresh()];
   },
   async stopService({ signal }) {
     const child = running!;
