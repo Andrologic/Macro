@@ -22,6 +22,10 @@ import { createLoadImplementTaskCatalog } from '../../services/loadImplementTask
 import type { ArchitectPlanRecord } from '../../services/architectPlanService';
 import { useAppStore } from '../../stores/useAppStore';
 import { useTaskStore } from '../../stores/useTaskStore';
+import { macroServerContract as contract } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
+import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import inventory from '../../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-runs.json';
+import answered from '../../../contracts/macro-pilot/v2/macro-server/fixtures/control/valid/response-question-answer.json';
 import { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
 import { serverExample, observed } from '../../services/operateServerInbox.testSupport';
 import { localDailyTiming, type DailyTiming } from '../../services/operateSchedules';
@@ -528,6 +532,72 @@ it('shows translated missing titles and one partial history notice until a compl
     await act(async () => { await stream.refresh(); });
     expect(host.textContent).not.toContain(notice);
   } finally {
+    removeTauriRuntimeMock();
+  }
+});
+
+it('shows a personal MCP question on refresh and sends one answer to its run and thread', async () => {
+  installTauriRuntimeMock();
+  const response = structuredClone(inventory);
+  const { rights, runs, observed_at } = response.result;
+  rights.permissions.push('decisions.respond');
+  const binding = { ...serverExample().current[0], generation: rights.generation };
+  const [question] = runs[0].requests;
+  runs[0].requests = [];
+  const now = Date.parse(observed_at);
+  const clock = spyOn(Date, 'now').mockReturnValue(now);
+  const { connect, inbox } = createOperateServerInboxStore(() => now, null);
+  const answers: Wire[] = [];
+  const stream = connect({
+    binding, async syncRevocations() {},
+    mandates: {
+      contract, usage: 'personal', permissions: rights.permissions, isCurrent: () => true,
+      capabilities: ['macro-server-inventory-1', 'macro-server-decisions-1', 'macro-server-receipts-1'],
+      async relay() { throw new Error('Unexpected relay request'); },
+      async sealed(request) {
+        if (request.operation === 'inventory.read') return { ...structuredClone(response), request_id: request.request_id };
+        answers.push(request);
+        const reply = structuredClone(answered);
+        reply.request_id = request.request_id;
+        reply.result.receipt.operation_id = request.body.operation_id;
+        reply.result.receipt.parameters_sha256 = contract.parametersDigest(request);
+        return reply;
+      },
+    },
+  });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const row = () => host.querySelector<HTMLElement>('[data-operate-server="request"]');
+  try {
+    await stream.refresh();
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    expect(row()).toBeNull();
+    runs[0].requests = [{ ...question, title: 'Quel jour ?' }];
+    await act(async () => { expect(await stream.refresh()).toBe(true); });
+    expect(row()?.textContent).toContain('Quel jour ?');
+    const input = row()!.querySelector('input')!;
+    const send = [...row()!.querySelectorAll('button')].find(button =>
+      button.textContent === i18n.t('agsdl.inbox.server.control.send', { ns: 'agsdl' }))!;
+    expect(send.disabled).toBe(true);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Lundi');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => send.click());
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ operation: 'question.answer', body: {
+      run_id: runs[0].run_id, thread_id: question.thread_id, request_id: question.request_id,
+      answer: { kind: 'text', text: 'Lundi' },
+    } });
+    expect(contract.validateMessage(answers[0]).valid).toBe(true);
+    expect(row()?.textContent).toContain(i18n.t('agsdl.inbox.server.control.answered', { ns: 'agsdl' }));
+    runs[0].requests = [];
+    await act(async () => { await stream.refresh(); });
+    expect(row()).toBeNull();
+    expect(answers).toHaveLength(1);
+  } finally {
+    clock.mockRestore();
     removeTauriRuntimeMock();
   }
 });
