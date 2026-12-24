@@ -1,7 +1,9 @@
-import { createContext, useEffect, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ServerAssociation } from '../../../services/macroPilot/serverAssociation';
 import { Invitations, McpConnections } from './ServerAccessPanels';
+import { ServerMcpContext, ServerMcpSection } from './ServerMcpSection';
+import { ServerProvidersContext, ServerProvidersSection } from './ServerProvidersSection';
 import { Button } from '../../ui/Button';
 
 export const ServerAssociationContext = createContext<ServerAssociation | null>(null);
@@ -9,6 +11,8 @@ export const ServerAssociationContext = createContext<ServerAssociation | null>(
 export function ServerAssociationSection({ service }: { service: ServerAssociation }) {
   const { t, i18n } = useTranslation();
   const state = useSyncExternalStore(service.subscribe, service.snapshot);
+  const mcp = useContext(ServerMcpContext);
+  const providers = useContext(ServerProvidersContext);
   const deadline = state.phase === 'review' ? state.offer.expires_at : state.phase === 'online' ? state.expires : null;
   useEffect(() => {
     if (!deadline) return;
@@ -46,7 +50,12 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
       {(phase === 'ready' || phase === 'unavailable') && <Button size="sm" onClick={service.open}>{t('settings.server.open')}</Button>}
       {phase === 'recover' && <Button size="sm" onClick={service.confirm}>{t('settings.server.retry')}</Button>}
       {phase === 'online' && <ul className="break-all font-mono">{state.capabilities.map(id => <li key={id}>{id}</li>)}</ul>}
-      {phase === 'online' && state.access.mcp && <McpConnections key={state.access.mcp.key} panel={state.access.mcp} />}
+      {phase === 'online' && state.access.mcp && mcp?.instanceId !== state.instance && <McpConnections key={state.access.mcp.key} panel={state.access.mcp} />}
+      {/* Stays mounted while the rights are read again, to keep an open form. */}
+      {'instance' in state && phase !== 'denied' && providers?.instanceId === state.instance
+        && <ServerProvidersSection key={`providers-${state.instance}`} service={providers} />}
+      {'instance' in state && phase !== 'denied' && mcp?.instanceId === state.instance
+        && <ServerMcpSection key={`mcp-${state.instance}`} service={mcp} />}
       {invitations && <Invitations key={`guests-${invitations.key}`} panel={invitations} />}
       {'instance' in state && <Button size="sm" variant="secondary" disabled={phase === 'refreshing'} onClick={service.refresh}>
         {t('settings.server.refresh')}

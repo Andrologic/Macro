@@ -1242,6 +1242,65 @@
     "moreDiagnostics": "+{{count}} more diagnostics"
   },
   "settings": {
+    "serverDevices": {
+      "start": "Associate a server",
+      "title": "Personal server",
+      "link": "Association link",
+      "linkPrivate": "Paste the link shown by your server. It is private: anyone who has it can associate with the server. Macro does not keep it.",
+      "otherLink": "Use another link",
+      "join": "This server is already associated with another of your devices",
+      "joinHelp": "A device allowed to manage access must approve this computer.",
+      "showCode": "Show this computer’s code",
+      "stepGive": "1. On the authorized device, open Macro Connect in Settings and paste this code.",
+      "stepReceive": "2. Paste the code you get in return here.",
+      "check": "Fingerprint:",
+      "compare": "Check that the other device shows the same fingerprint.",
+      "connect": "Connect to this server",
+      "copied": "Copied",
+      "devices": "Authorized devices",
+      "none": "No other device authorized from this computer.",
+      "localList": "Only access granted from this computer is listed.",
+      "add": "Authorize another device",
+      "pasteCode": "Code shown by the other device",
+      "level": "Access",
+      "allow": "Authorize",
+      "answer": "Reply code",
+      "answerHelp": "Paste this code on the other device to finish.",
+      "revoke": "Remove access",
+      "confirmRevoke": "Confirm removal",
+      "revokeEffect": "This device will no longer be able to view or control the server. Running work continues.",
+      "checkResult": "Check the result",
+      "resend": "Send the request again",
+      "access": {
+        "read": "View only",
+        "use": "Use, without managing access",
+        "full": "Full control, including devices"
+      },
+      "state": {
+        "unknown": "Result to check",
+        "missing": "Request not received by the server",
+        "revoking": "Removal not confirmed",
+        "revoked": "Access removed"
+      },
+      "problem": {
+        "invalid_link": "This link is incomplete or incorrect. Copy it again from the server.",
+        "signed_out": "Sign in to Macro Connect, then try again.",
+        "relay_mismatch": "This link uses a different relay from your Macro Connect session.",
+        "unavailable": "The operation did not complete. Try again.",
+        "invalid_code": "This code is incomplete or incorrect.",
+        "other_device": "This code is for another device or an earlier session.",
+        "already_associated": "A server is already associated with this computer.",
+        "other_account": "This code comes from this computer or from another account."
+      },
+      "outcome": {
+        "applied": "Change confirmed by the server.",
+        "unknown": "The result is unknown. Check it before trying again.",
+        "changed": "This device’s rights were changed elsewhere. Use the device that granted them.",
+        "rights": "The server refused: this computer no longer has the required rights.",
+        "refused": "The server refused this change.",
+        "unavailable": "The server is not available. Refresh, then try again."
+      }
+    },
     "connectReader": {
       "title": "Computers · Read only",
       "help": "Conversations stay on their source computer. Reading does not mark replies as read.",
@@ -1384,6 +1443,49 @@
         "confirm": "Confirm",
         "failed": "Status unverified. Refresh the list before trying again."
       },
+      "providers": {
+        "title": "Personal providers",
+        "privacy": "Keys are sealed on this device for your server. Macro does not keep them and cannot display them again.",
+        "reading": "Reading providers…",
+        "empty": "No provider yet. Add one so your workflows can use a model.",
+        "unsupported": "This server does not offer provider setup.",
+        "forbidden": "This device is not allowed to manage providers.",
+        "default": "Default model",
+        "defaultDisabled": "The default model’s provider is disabled. Reconnect it or choose another model.",
+        "active": "Active",
+        "reauth_required": "Key required",
+        "revoked": "Disabled",
+        "add": "Add a provider",
+        "rotate": "Replace key",
+        "reconnect": "Reconnect",
+        "disable": "Disable",
+        "remove": "Remove",
+        "unused": "Stored key without a provider",
+        "alias": "Short name",
+        "protocol": "Protocol",
+        "address": "HTTPS address or HTTP on the server’s loopback",
+        "fixedAddress": "To change the address, remove this provider and add it again with its key.",
+        "models": "Model IDs, one per line",
+        "key": "API key",
+        "newKey": "New API key",
+        "makeDefault": "Use the first model as the default",
+        "invalid": {
+          "alias": "Use a unique name with letters, digits, dots, hyphens or underscores.",
+          "destination": "Use HTTPS or HTTP on the server’s 127.0.0.1 or [::1], without credentials or query parameters.",
+          "models": "Enter 1 to 64 different model IDs.",
+          "key": "Enter a key without spaces or accented characters."
+        },
+        "notice": {
+          "saved": "Changes saved on the server.",
+          "unread": "Could not read the providers. The information shown may be out of date.",
+          "unconfirmed": "The outcome is unknown. Refresh and check the providers before trying again.",
+          "changed": "The configuration changed in the meantime. Check it, then try again.",
+          "rights": "The server refused this change. Check this device’s access, then refresh the server.",
+          "refused": "The server does not accept this configuration. Check the address, protocol and models.",
+          "default_required": "Choose a default model from an active provider first.",
+          "unavailable": "The server could not complete the request. Check the providers before trying again."
+        }
+      },
       "ready": "A server link is ready to review.",
       "reading": "Reading the offer…",
       "expired": "This link has expired. Get a new link from the server.",
@@ -1402,7 +1504,55 @@
       "confirm": "Pair this server",
       "open": "Review server",
       "retry": "Retrieve receipt",
-      "refresh": "Refresh"
+      "refresh": "Refresh",
+      "mcp": {
+        "title": "MCP services",
+        "privacy": "The secret goes straight to your server's vault. Macro does not keep it on this computer.",
+        "unsupported": "This server cannot manage MCP services remotely.",
+        "forbidden": "This device is not allowed to manage the server's connections.",
+        "agentsUnavailable": "This server does not let agents use MCP services yet. You can still prepare or revoke connections.",
+        "reading": "Reading connections…",
+        "empty": "No MCP service is connected.",
+        "incomplete": "Incomplete connection. Connect the service again from its system, or revoke it.",
+        "duplicate": "Several active connections serve this service. Revoke the extra ones before publishing.",
+        "tools": "Allowed tools",
+        "newSecret": "New secret",
+        "add": "Connect a service",
+        "system": "System",
+        "service": "Service",
+        "choose": "Choose…",
+        "loading": "Reading the version…",
+        "sourceFailed": "Could not read this computer's systems.",
+        "noSystem": "Save a version of a system to connect its services.",
+        "noService": "This version uses no remote MCP service.",
+        "issue": {
+          "name": "The server cannot use this service name. Rename it in the system.",
+          "address": "This service needs a public HTTPS address.",
+          "secret": "This service must require exactly one secret.",
+          "tools": "Every agent that uses this service must name each allowed tool exactly. Patterns and direct calls are not supported."
+        },
+        "delivery": "Send the secret as",
+        "bearer": "Bearer token",
+        "header": "HTTP header",
+        "headerName": "Header name",
+        "legacy": "The service only supports the older MCP protocol",
+        "readOnly": "I confirm that these tools only read data",
+        "invalid": {
+          "header": "Enter a header name that MCP does not reserve.",
+          "readOnly": "Check these tools and confirm to continue.",
+          "secret": "Enter a secret without line breaks or accented characters."
+        },
+        "notice": {
+          "saved": "Change confirmed by the server.",
+          "observed": "The server shows this change, but its confirmation was lost. If in doubt, renew the secret.",
+          "unconfirmed": "The server did not confirm this change. Refresh, then try again with the same secret.",
+          "changed": "The connection changed on the server. Check its current state before trying again.",
+          "rights": "The server refused: this device's rights have changed.",
+          "refused": "These details were refused. Check them and try again.",
+          "unavailable": "The server cannot make this change right now.",
+          "unread": "Could not read the current connections. Refresh the list."
+        }
+      }
     },
     "pilot": {
       "sessionVerification": {

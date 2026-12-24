@@ -4,6 +4,8 @@ import { ConnectConsumerLauncher } from '../../connect/ConnectConsumerLauncher';
 import { macroConnectReaderPorts } from '../../../composition/macroConnectReader';
 import { macroPilotNativeClient } from '../../../services/macroPilot/nativeClient';
 import { ServerAssociationContext, ServerAssociationSection } from './ServerAssociationSection';
+import { ServerDevicesSection } from './ServerDevicesSection';
+import { ServerPairingSection } from './ServerPairingSection';
 import { PilotActions } from './PilotActions';
 import { SettingsSectionHeader } from '../SettingsSectionHeader';
 import { useTranslation } from 'react-i18next';
@@ -464,6 +466,11 @@ export const PilotView: React.FC = () => {
           relayOrigin: store.relayOrigin, account_id: store.account.account_id,
           session_id: deviceSession.ref.session_id, device_id: deviceSession.device_id,
         }) && <ServerAssociationSection service={server} />}
+
+      {store.status === 'connected' && deviceSession?.state === 'active' && !store.sessionVerification && store.vaultStatus === 'ready' && <>
+        <ServerPairingSection />
+        <ServerDevicesSection />
+      </>}
 
       {store.account && store.deviceSession?.state === 'active' && !store.sessionVerification && store.vaultStatus === 'ready' && (
         <ConnectConsumerLauncher enabled={!store.busy || store.reading} createPorts={() => macroConnectReaderPorts(macroPilotNativeClient)} />

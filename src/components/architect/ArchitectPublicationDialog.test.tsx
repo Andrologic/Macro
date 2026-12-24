@@ -1,3 +1,4 @@
+import { ready, confirm, applied, refused, recovered, unknown, scripts } from "../../services/architectPublication.testSupport";
 import { afterEach, expect, it } from "bun:test";
 import { macroServerContract } from "../../../contracts/macro-pilot/v2/macro-server/validate.mjs";
 import type { Wire } from "../../../contracts/macro-pilot/v2/macro-server/rules.mjs";
@@ -6,13 +7,7 @@ import invited from "../../../contracts/macro-pilot/v2/macro-server/fixtures/val
 import available from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-personal.json";
 import absent from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-without-publication.json";
 import prepare from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-publication-prepare-ready.json";
-import ready from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-ready.json";
 import blocked from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-blocked.json";
-import confirm from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-publication-confirm.json";
-import applied from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-confirm.json";
-import refused from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-confirm-rejected.json";
-import unknown from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-operation-read-unknown.json";
-import recovered from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-operation-read-applied.json";
 import type { PublicationTransport } from "../../services/architectPublication";
 import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import ArchitectLaunchDialog from "../operate/ArchitectLaunchDialog";
@@ -37,7 +32,7 @@ function bind(...responses: (Wire | null)[]) {
     permissions: ["deployments.publish", "deployments.activate"],
     instance_id: plan.instance_id, library_id: plan.source.library_id,
     space_id: plan.space_id, rights_generation: 1, now: () => Date.parse(plan.prepared_at), id: () => ids.shift()!,
-    describe: () => ({ requiresMessage: false, configuration: { start_message: null, inputs: [], connections: prepare.body.configuration.connections },
+    describe: () => ({ scripts, requiresMessage: false, configuration: { start_message: null, inputs: [], connections: prepare.body.configuration.connections },
       missing: [{ key: "boutique", type: "text" }, { key: "seuil", type: "number" }], target: null }),
     stage: async () => ({ publication_id: plan.publication_id, ...plan.version }),
     exchange: async request => {
@@ -92,8 +87,9 @@ it("shows F3 blockers without offering activation", async () => {
 it("requires approval and sends exactly F3 prepare and confirm, with no run or schedule", async () => {
   const { calls } = bind(ready, applied);
   await requestPlan();
+  expect(document.querySelector("label pre")?.textContent).toBe(scripts[0].command);
   expect(calls).toEqual([prepare]);
-  for (const value of ["model-demo", "connection-catalogue", "Démonstration", "tools/rapport"]) {
+  for (const value of ["model-demo", "connection-catalogue", "Démonstration", "agents/rapport"]) {
     expect(document.body.textContent).toContain(value);
   }
   await approve();

@@ -1242,6 +1242,65 @@
     "moreDiagnostics": "+{{count}} weitere Diagnosen"
   },
   "settings": {
+    "serverDevices": {
+      "start": "Server verknüpfen",
+      "title": "Persönlicher Server",
+      "link": "Verknüpfungslink",
+      "linkPrivate": "Fügen Sie den von Ihrem Server angezeigten Link ein. Er ist privat: Wer ihn besitzt, kann sich mit dem Server verknüpfen. Macro speichert ihn nicht.",
+      "otherLink": "Anderen Link verwenden",
+      "join": "Dieser Server ist bereits mit einem anderen Ihrer Geräte verknüpft",
+      "joinHelp": "Ein Gerät, das Zugriffe verwalten darf, muss diesen Computer freigeben.",
+      "showCode": "Code dieses Computers anzeigen",
+      "stepGive": "1. Öffnen Sie auf dem berechtigten Gerät Macro Connect in den Einstellungen und fügen Sie diesen Code ein.",
+      "stepReceive": "2. Fügen Sie hier den Antwortcode ein.",
+      "check": "Fingerabdruck:",
+      "compare": "Prüfen Sie, ob das andere Gerät denselben Fingerabdruck anzeigt.",
+      "connect": "Mit diesem Server verbinden",
+      "copied": "Kopiert",
+      "devices": "Berechtigte Geräte",
+      "none": "Von diesem Computer aus wurde kein anderes Gerät berechtigt.",
+      "localList": "Nur von diesem Computer erteilte Zugriffe werden angezeigt.",
+      "add": "Weiteres Gerät berechtigen",
+      "pasteCode": "Vom anderen Gerät angezeigter Code",
+      "level": "Zugriff",
+      "allow": "Berechtigen",
+      "answer": "Antwortcode",
+      "answerHelp": "Fügen Sie diesen Code auf dem anderen Gerät ein, um abzuschließen.",
+      "revoke": "Zugriff entziehen",
+      "confirmRevoke": "Entzug bestätigen",
+      "revokeEffect": "Dieses Gerät kann den Server nicht mehr einsehen oder steuern. Laufende Arbeiten werden fortgesetzt.",
+      "checkResult": "Ergebnis prüfen",
+      "resend": "Anfrage erneut senden",
+      "access": {
+        "read": "Nur ansehen",
+        "use": "Nutzen, ohne Zugriffsverwaltung",
+        "full": "Vollzugriff einschließlich Geräteverwaltung"
+      },
+      "state": {
+        "unknown": "Ergebnis zu prüfen",
+        "missing": "Anfrage nicht beim Server eingegangen",
+        "revoking": "Entzug nicht bestätigt",
+        "revoked": "Zugriff entzogen"
+      },
+      "problem": {
+        "invalid_link": "Dieser Link ist unvollständig oder falsch. Kopieren Sie ihn erneut vom Server.",
+        "signed_out": "Melden Sie sich bei Macro Connect an und versuchen Sie es erneut.",
+        "relay_mismatch": "Dieser Link verwendet ein anderes Relay als Ihre Macro-Connect-Sitzung.",
+        "unavailable": "Der Vorgang wurde nicht abgeschlossen. Versuchen Sie es erneut.",
+        "invalid_code": "Dieser Code ist unvollständig oder falsch.",
+        "other_device": "Dieser Code gilt für ein anderes Gerät oder eine frühere Sitzung.",
+        "already_associated": "Mit diesem Computer ist bereits ein Server verknüpft.",
+        "other_account": "Dieser Code stammt von diesem Computer oder einem anderen Konto."
+      },
+      "outcome": {
+        "applied": "Änderung vom Server bestätigt.",
+        "unknown": "Das Ergebnis ist unbekannt. Prüfen Sie es, bevor Sie es erneut versuchen.",
+        "changed": "Die Rechte dieses Geräts wurden anderswo geändert. Verwenden Sie das Gerät, das sie erteilt hat.",
+        "rights": "Der Server hat abgelehnt: Dieser Computer hat nicht mehr die nötigen Rechte.",
+        "refused": "Der Server hat diese Änderung abgelehnt.",
+        "unavailable": "Der Server ist nicht verfügbar. Aktualisieren Sie und versuchen Sie es erneut."
+      }
+    },
     "connectReader": {
       "title": "Computer · Nur lesen",
       "help": "Gespräche bleiben auf dem Quellcomputer. Antworten werden beim Lesen nicht als gelesen markiert.",
@@ -1383,6 +1442,49 @@
         "confirm": "Bestätigen",
         "failed": "Status ungeprüft. Aktualisiere die Liste vor dem nächsten Versuch."
       },
+      "providers": {
+        "title": "Persönliche Anbieter",
+        "privacy": "Schlüssel werden auf diesem Gerät für deinen Server versiegelt. Macro speichert sie nicht und kann sie nicht erneut anzeigen.",
+        "reading": "Anbieter werden gelesen…",
+        "empty": "Noch kein Anbieter. Füge einen hinzu, damit deine Workflows ein Modell nutzen können.",
+        "unsupported": "Dieser Server bietet keine Anbieterkonfiguration.",
+        "forbidden": "Dieses Gerät darf keine Anbieter verwalten.",
+        "default": "Standardmodell",
+        "defaultDisabled": "Der Anbieter des Standardmodells ist deaktiviert. Verbinde ihn erneut oder wähle ein anderes Modell.",
+        "active": "Aktiv",
+        "reauth_required": "Schlüssel erforderlich",
+        "revoked": "Deaktiviert",
+        "add": "Anbieter hinzufügen",
+        "rotate": "Schlüssel ersetzen",
+        "reconnect": "Erneut verbinden",
+        "disable": "Deaktivieren",
+        "remove": "Entfernen",
+        "unused": "Gespeicherter Schlüssel ohne Anbieter",
+        "alias": "Kurzname",
+        "protocol": "Protokoll",
+        "address": "HTTPS-Adresse oder HTTP auf dem Server selbst",
+        "fixedAddress": "Um die Adresse zu ändern, entferne diesen Anbieter und füge ihn mit seinem Schlüssel neu hinzu.",
+        "models": "Modell-IDs, eine pro Zeile",
+        "key": "API-Schlüssel",
+        "newKey": "Neuer API-Schlüssel",
+        "makeDefault": "Erstes Modell als Standard verwenden",
+        "invalid": {
+          "alias": "Verwende einen eindeutigen Namen aus Buchstaben, Ziffern, Punkten, Binde- oder Unterstrichen.",
+          "destination": "Verwende HTTPS oder HTTP auf 127.0.0.1 oder [::1] des Servers, ohne Zugangsdaten oder Abfrageparameter.",
+          "models": "Gib 1 bis 64 verschiedene Modell-IDs ein.",
+          "key": "Gib einen Schlüssel ohne Leerzeichen oder Umlaute ein."
+        },
+        "notice": {
+          "saved": "Änderungen auf dem Server gespeichert.",
+          "unread": "Anbieter konnten nicht gelesen werden. Die angezeigten Angaben sind möglicherweise veraltet.",
+          "unconfirmed": "Das Ergebnis ist unbekannt. Aktualisiere und prüfe die Anbieter vor dem nächsten Versuch.",
+          "changed": "Die Konfiguration wurde inzwischen geändert. Prüfe sie und versuche es erneut.",
+          "rights": "Der Server hat diese Änderung abgelehnt. Prüfe die Rechte dieses Geräts und aktualisiere dann den Server.",
+          "refused": "Der Server akzeptiert diese Konfiguration nicht. Prüfe Adresse, Protokoll und Modelle.",
+          "default_required": "Wähle zuerst ein Standardmodell eines aktiven Anbieters.",
+          "unavailable": "Der Server konnte die Anfrage nicht abschließen. Prüfe die Anbieter vor dem nächsten Versuch."
+        }
+      },
       "ready": "Ein Serverlink liegt zur Prüfung vor.",
       "reading": "Angebot wird gelesen…",
       "expired": "Dieser Link ist abgelaufen. Fordern Sie einen neuen Link vom Server an.",
@@ -1401,7 +1503,55 @@
       "confirm": "Server koppeln",
       "open": "Server prüfen",
       "retry": "Beleg abrufen",
-      "refresh": "Aktualisieren"
+      "refresh": "Aktualisieren",
+      "mcp": {
+        "title": "MCP-Dienste",
+        "privacy": "Das Geheimnis geht direkt in den Tresor Ihres Servers. Macro speichert es nicht auf diesem Computer.",
+        "unsupported": "Dieser Server unterstützt keine Fernverwaltung von MCP-Diensten.",
+        "forbidden": "Dieses Gerät darf die Verbindungen des Servers nicht verwalten.",
+        "agentsUnavailable": "Agenten können auf diesem Server noch keine MCP-Dienste nutzen. Sie können Verbindungen trotzdem vorbereiten oder widerrufen.",
+        "reading": "Verbindungen werden gelesen…",
+        "empty": "Kein MCP-Dienst ist verbunden.",
+        "incomplete": "Unvollständige Verbindung. Verbinden Sie den Dienst erneut über sein System oder widerrufen Sie sie.",
+        "duplicate": "Mehrere aktive Verbindungen gehören zu diesem Dienst. Widerrufen Sie die überzähligen vor dem Veröffentlichen.",
+        "tools": "Erlaubte Tools",
+        "newSecret": "Neues Geheimnis",
+        "add": "Dienst verbinden",
+        "system": "Gespeichertes System",
+        "service": "Dienst",
+        "choose": "Auswählen…",
+        "loading": "Version wird gelesen…",
+        "sourceFailed": "Die Systeme dieses Computers konnten nicht gelesen werden.",
+        "noSystem": "Speichern Sie eine Version eines Systems, um dessen Dienste zu verbinden.",
+        "noService": "Diese Version verwendet keinen entfernten MCP-Dienst.",
+        "issue": {
+          "name": "Der Server kann diesen Dienstnamen nicht verwenden. Benennen Sie ihn im System um.",
+          "address": "Dieser Dienst benötigt eine öffentliche HTTPS-Adresse.",
+          "secret": "Dieser Dienst muss genau ein Geheimnis verlangen.",
+          "tools": "Jeder Agent, der diesen Dienst nutzt, muss jedes erlaubte Tool genau benennen. Muster und direkte Aufrufe werden nicht unterstützt."
+        },
+        "delivery": "Geheimnis senden als",
+        "bearer": "Bearer-Token",
+        "header": "HTTP-Header",
+        "headerName": "Name des Headers",
+        "legacy": "Der Dienst unterstützt nur das ältere MCP-Protokoll",
+        "readOnly": "Ich bestätige, dass diese Tools nur Daten lesen",
+        "invalid": {
+          "header": "Geben Sie einen Headernamen ein, der nicht für MCP reserviert ist.",
+          "readOnly": "Prüfen Sie diese Tools und bestätigen Sie, um fortzufahren.",
+          "secret": "Geben Sie ein Geheimnis ohne Zeilenumbrüche oder Sonderzeichen mit Akzent ein."
+        },
+        "notice": {
+          "saved": "Änderung vom Server bestätigt.",
+          "observed": "Der Server zeigt diese Änderung an, aber die Bestätigung ging verloren. Erneuern Sie im Zweifel das Geheimnis.",
+          "unconfirmed": "Der Server hat diese Änderung nicht bestätigt. Aktualisieren Sie und versuchen Sie es mit demselben Geheimnis erneut.",
+          "changed": "Die Verbindung wurde auf dem Server geändert. Prüfen Sie den aktuellen Status vor einem neuen Versuch.",
+          "rights": "Der Server hat abgelehnt: Die Berechtigungen dieses Geräts haben sich geändert.",
+          "refused": "Diese Angaben wurden abgelehnt. Prüfen Sie sie und versuchen Sie es erneut.",
+          "unavailable": "Der Server kann diese Änderung derzeit nicht vornehmen.",
+          "unread": "Die aktuellen Verbindungen konnten nicht gelesen werden. Aktualisieren Sie die Liste."
+        }
+      }
     },
     "pilot": {
       "sessionVerification": {

@@ -30,7 +30,7 @@ const taskQueueLoader = createModePanelLoader({
   mode: 'Implement',
   panel: 'left',
   importComponent: async () => demoJourney ? (await import('../demo/DemoTaskQueue')).default
-    : (await import('../components/operate/OperateNavigator')).default,
+    : (await import('../components/operate/OperateServerNavigator')).default,
 });
 
 const implementCenterLoader = createModePanelLoader({

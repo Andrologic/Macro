@@ -10,11 +10,15 @@ import { capabilityCompatibilityError, type ConsumerSessionObservation } from '.
 import { PilotAccountClient, type PilotAccountConfirmation } from './accountClient';
 import { validateContentMessage, validateContentResponse } from './contentProtocol';
 export type { PilotAccountCatalog, PilotAccountConfirmation } from './accountClient';
+import { SERVER_BODY_BYTES, SERVER_EXCHANGE_MS, SERVER_PATHS, SERVER_PREFIX, type ServerIdentity, type ServerTransport } from './serverTransport';
 import { tauriFetch } from '../tauriHttp';
 import { validateA1 } from './protocol';
 import { validDirectoryRequest, type ConsumerDirectoryTransport } from './consumerDirectory';
 import { consumerWire, validConsumerResponse, type ConsumerTransport, type ConsumerIdentity, type ConsumerDispatch } from './consumerTransport';
 import {
+  macroServerDeviceKey,
+  macroServerOpen,
+  macroServerSeal,
   pilotDeviceName,
   pilotSecretDelete,
   pilotSecretRead,
@@ -153,6 +157,8 @@ interface PersistedPilotState {
   pendingInstanceLabel: string | null;
   pendingSecretCleanup: PilotSecretScope[];
   attempt: PilotAuthAttempt | null;
+  /** Session that owns a sealing key and a pinned server association in the vault. */
+  serverSessionId?: string | null;
 }
 
 export interface PilotRequestOptions {
@@ -190,6 +196,10 @@ export interface PilotClientDependencies {
   sha256: (value: Uint8Array) => Promise<Uint8Array>;
   now: () => Date;
   deviceName?: () => Promise<string>;
+  // Absent from synthetic transports, which then cannot reach a personal server.
+  serverDeviceKey?: typeof macroServerDeviceKey;
+  serverSeal?: typeof macroServerSeal;
+  serverOpen?: typeof macroServerOpen;
 }
 
 const base64Url = (bytes: Uint8Array): string => {
@@ -216,6 +226,9 @@ const defaultDependencies: PilotClientDependencies = {
   vaultInvalidate: pilotVaultInvalidate,
   vaultResume: pilotVaultResume,
   vaultSubscribe: pilotVaultSubscribe,
+  serverDeviceKey: macroServerDeviceKey,
+  serverSeal: macroServerSeal,
+  serverOpen: macroServerOpen,
   randomBytes,
   sha256: async (value) =>
     new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(value).buffer)),
@@ -814,6 +827,93 @@ export class MacroPilotNativeClient {
     };
   }
 
+  /** Personal servers. Routes and sizes are fixed here, and neither the session
+   * token nor the private sealing key is handed to the caller. */
+  serverTransport(): ServerTransport {
+    const native = async <T>(context: ServerIdentity, kind: 'server_device_key' | 'server_binding',
+      work: (scope: PilotSecretScope, generation: string) => Promise<T>): Promise<T> => {
+      this.checkConsumerContext(context);
+      try {
+        const lease = await this.ensureVault();
+        this.checkConsumerContext(context);
+        if (!lease) throw new PilotClientError('vault_unavailable');
+        if (lease.status !== 'ready') throw this.vaultFailure(lease.status);
+        const result = await work(this.secretScope(kind, context.sessionId), lease.generation);
+        this.checkConsumerContext(context);
+        return result;
+      } catch (error) {
+        this.checkConsumerContext(context);
+        // A refused message says nothing about the vault, which stays open.
+        if (error === 'integrity_failed') throw new PilotClientError('invalid_response');
+        throw this.vaultFailure(error);
+      }
+    };
+    // The durable reference precedes the first entry, so logout always finds it.
+    const own = async (context: ServerIdentity) => {
+      this.checkConsumerContext(context);
+      if (this.persisted?.serverSessionId !== context.sessionId) await this.persist({ serverSessionId: context.sessionId });
+      this.checkConsumerContext(context);
+    };
+    return {
+      // Never throws, and never reports a vault failure: listeners call it.
+      context: () => {
+        if (!['connected', 'offline'].includes(this.publicState.status) || this.sessionVerification
+          || (this.vaultLease && this.vaultLease.status !== 'ready')) return null;
+        const deviceId = this.persisted?.deviceSession?.device_id;
+        try { return deviceId ? { ...this.consumerIdentity(), deviceId } : null; }
+        catch { return null; }
+      },
+      connected: () => this.publicState.status === 'connected',
+      isCurrent: context => {
+        try { this.checkConsumerContext(context); return true; } catch { return false; }
+      },
+      subscribe: listener => this.subscribe(listener),
+      negotiate: async context => {
+        this.checkConsumerContext(context);
+        const { data } = await this.sendRequest('GET', SERVER_PREFIX, undefined, {}, 'server');
+        this.checkConsumerContext(context);
+        return data;
+      },
+      send: async (context, route, message) => {
+        this.checkConsumerContext(context);
+        const saved = structuredClone(message);
+        try {
+          const { data } = await this.sendRequest('POST', SERVER_PATHS[route], saved,
+            { authenticated: true, beforeSend: async () => { this.checkConsumerContext(context); } }, 'server', saved.request_id);
+          this.checkConsumerContext(context);
+          return data;
+        } catch (error) {
+          // Only /me can prove that this session has ended.
+          if (error instanceof PilotClientError && ['unauthorized', 'session_revoked'].includes(error.code)) {
+            await this.verifyConsumerSession(context, AbortSignal.timeout(30_000));
+          }
+          throw error;
+        }
+      },
+      deviceKey: async (context, create) => {
+        const { serverDeviceKey } = this.dependencies;
+        if (!serverDeviceKey) throw new PilotClientError('invalid_configuration');
+        if (create) await own(context);
+        return native(context, 'server_device_key', (scope, generation) => serverDeviceKey(scope, generation, create));
+      },
+      seal: async (context, input) => {
+        const { serverSeal } = this.dependencies;
+        if (!serverSeal) throw new PilotClientError('invalid_configuration');
+        return native(context, 'server_device_key', (scope, generation) => serverSeal(scope, generation, input));
+      },
+      open: async (context, input) => {
+        const { serverOpen } = this.dependencies;
+        if (!serverOpen) throw new PilotClientError('invalid_configuration');
+        return native(context, 'server_device_key', (scope, generation) => serverOpen(scope, generation, input));
+      },
+      readPin: context => native(context, 'server_binding', (scope, generation) => this.dependencies.secretRead(scope, generation)),
+      writePin: async (context, digest) => {
+        await own(context);
+        await native(context, 'server_binding', (scope, generation) => this.dependencies.secretWrite(scope, digest, generation));
+      },
+    };
+  }
+
   private consumerIdentity(): ConsumerIdentity {
     const state = this.persisted;
     if (!state?.relayOrigin || !state.account || !state.deviceSession || this.publicState.deviceSession?.state !== 'active') {
@@ -913,7 +1013,7 @@ export class MacroPilotNativeClient {
 
   private async sendRequest<T = unknown>(
     method: string, path: string, body: unknown, options: PilotRequestOptions,
-    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'transfer' = false, requestId = createOpaqueId('request', this.dependencies), consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
+    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'transfer' | 'server' = false, requestId = createOpaqueId('request', this.dependencies), consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
   ): Promise<PilotResponse<T>> {
     const readController = method === 'GET' ? new AbortController() : null;
     if (readController) this.pendingReads.add(readController);
@@ -926,11 +1026,11 @@ export class MacroPilotNativeClient {
 
   private async sendRequestOnce<T = unknown>(
     method: string, path: string, body: unknown, options: PilotRequestOptions,
-    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'transfer', requestId: string, consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
+    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'transfer' | 'server', requestId: string, consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
   ): Promise<PilotResponse<T>> {
     if (!this.persisted?.relayOrigin) throw new PilotClientError('invalid_configuration');
     const context = this.contextKey();
-    const targetOnly = extension === 'consumer' || extension === 'session-check' || extension === 'consumer-directory';
+    const targetOnly = extension === 'consumer' || extension === 'session-check' || extension === 'consumer-directory' || extension === 'server';
     const v2 = Boolean(extension) && extension !== 'session-check' && extension !== 'consumer-directory';
     const signals = [this.scopeController.signal];
     if (options.signal) signals.push(options.signal);
@@ -972,7 +1072,7 @@ export class MacroPilotNativeClient {
       if (Date.parse(String(resource.observed_at)) > now || Date.parse(String(resource.expires_at)) <= now) throw new PilotClientError('snapshot_expired');
     }
     // Start the transport deadline only after the native credential read settles.
-    if (extension) signal = AbortSignal.any([...signals, AbortSignal.timeout(30_000)]);
+    if (extension) signal = AbortSignal.any([...signals, AbortSignal.timeout(extension === 'server' ? SERVER_EXCHANGE_MS : 30_000)]);
     check();
     let response: Response;
     let dispatchFailed = false;
@@ -1032,7 +1132,8 @@ export class MacroPilotNativeClient {
           consumeTransfer: () => { throw new PilotClientError('extension_unavailable'); } });
         if (union.branch === 'transfer') throw new PilotClientError('extension_unavailable');
         data = union.data;
-      } else data = await readBoundedJson(response, extension && extension !== 'consumer-directory' ? 256 * 1024 : MAX_BODY_BYTES, signal);
+      } else if (extension === 'server') data = await readBoundedJson(response, SERVER_BODY_BYTES, signal);
+      else data = await readBoundedJson(response, extension && extension !== 'consumer-directory' ? 256 * 1024 : MAX_BODY_BYTES, signal);
     } catch (error) {
       void response.body?.cancel().catch(() => undefined);
       check();
@@ -1042,6 +1143,12 @@ export class MacroPilotNativeClient {
     check();
     const responseHeader = response.headers.get('x-request-id');
     const responseRequestId = responseHeader || requestId;
+    if (extension === 'server') {
+      if (responseHeader && responseHeader !== requestId) throw new PilotClientError('invalid_response', response.status);
+      if (!response.ok) throw new PilotClientError(errorCodeForStatus(response.status, data), response.status, response.status === 429 || response.status === 503, requestId);
+      // The caller checks every message against the F3 contract, errors included.
+      return { status: response.status, data: data as T, requestId };
+    }
     if (extension === 'transfer') {
       const wire = data as { type: string; code?: string; retryable?: boolean; result?: { kind: string; error?: { code: string; retryable: boolean } } };
       const failure = wire.type === 'error' ? wire : wire.type === 'decision.reply' && wire.result?.kind === 'error' ? wire.result.error : null;
@@ -1434,7 +1541,9 @@ export class MacroPilotNativeClient {
       pending.push(this.secretScope('claim_secret', this.persisted.attempt.attemptKey));
       pending.push(this.secretScope('poll_secret', this.persisted.attempt.attemptKey));
     }
-    const cleared = { account: null, deviceSession: null, instanceAccess: null, attempt: null,
+    const serverSession = this.persisted?.serverSessionId;
+    if (serverSession) pending.push(this.secretScope('server_device_key', serverSession), this.secretScope('server_binding', serverSession));
+    const cleared = { ...(serverSession && { serverSessionId: null }), account: null, deviceSession: null, instanceAccess: null, attempt: null,
       instance: null, instanceCreationId: null, pendingInstanceLabel: null, pendingSecretCleanup: pending };
     // Stop new credential consumers before waiting for durable metadata or IPC.
     if (this.persisted) this.persisted = { ...this.persisted, ...cleared };

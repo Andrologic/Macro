@@ -35,6 +35,7 @@ function desktopTransport(port: PublicationPort, get: () => ArchitectLaunchState
     now: () => port.now(),
     id: () => port.id(),
     describe: key => port.describe(key),
+    ...(port.load && { load: (key: VersionKey) => port.load!(key) }),
     exchange: request => port.exchange(request),
   };
   return withPublicationTransfer(bound, readArchivedPublication);
@@ -82,11 +83,21 @@ export function createArchitectLaunchStore(storage?: RevocationStorage | null) {
       };
       set({ journal: durable.journal, publication: new ArchitectPublication(bound, durable.journal, save, active) });
     },
-    deploy: (saved, name) => set(({ publication }) => {
-      if (!publication?.canOpen(saved)) return {};
-      const version = { ...saved, number: publication.pendingVersion(saved) ?? saved.number };
-      return { window: { version, deployment: { version, name, service: publication } } };
-    }),
+    deploy: (saved, name) => {
+      const { publication } = get();
+      if (!publication?.canOpen(saved)) return;
+      const pending = publication.pendingVersion(saved);
+      const version = { ...saved, number: pending ?? saved.number };
+      const show = () => set({ window: { version, deployment: { version, name, service: publication } } });
+      const { transport } = publication;
+      // A pending receipt needs no description of the version.
+      if (pending !== undefined || !transport.load) return show();
+      const { window } = get();
+      transport.load(version).then(() => {
+        // The person may have moved on, or the session may have changed.
+        if (get().publication === publication && get().window === window && publication.canOpen(saved)) show();
+      }, () => { /* The adapter reports its own failure. */ });
+    },
     window: null,
     open: version => set({ window: { version } }),
     close: () => set({ window: null }),

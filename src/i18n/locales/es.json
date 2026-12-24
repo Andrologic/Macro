@@ -1242,6 +1242,65 @@
     "moreDiagnostics": "+{{count}} diagnósticos más"
   },
   "settings": {
+    "serverDevices": {
+      "start": "Asociar un servidor",
+      "title": "Servidor personal",
+      "link": "Enlace de asociación",
+      "linkPrivate": "Pega el enlace que muestra tu servidor. Es privado: quien lo tenga puede asociarse al servidor. Macro no lo guarda.",
+      "otherLink": "Usar otro enlace",
+      "join": "Este servidor ya está asociado a otro de tus dispositivos",
+      "joinHelp": "Un dispositivo autorizado para gestionar accesos debe aprobar este ordenador.",
+      "showCode": "Mostrar el código de este ordenador",
+      "stepGive": "1. En el dispositivo autorizado, abre Macro Connect en los ajustes y pega este código.",
+      "stepReceive": "2. Pega aquí el código de respuesta.",
+      "check": "Huella:",
+      "compare": "Comprueba que el otro dispositivo muestra la misma huella.",
+      "connect": "Conectar con este servidor",
+      "copied": "Copiado",
+      "devices": "Dispositivos autorizados",
+      "none": "Ningún otro dispositivo autorizado desde este ordenador.",
+      "localList": "Solo se muestran los accesos concedidos desde este ordenador.",
+      "add": "Autorizar otro dispositivo",
+      "pasteCode": "Código que muestra el otro dispositivo",
+      "level": "Acceso",
+      "allow": "Autorizar",
+      "answer": "Código de respuesta",
+      "answerHelp": "Pega este código en el otro dispositivo para terminar.",
+      "revoke": "Retirar el acceso",
+      "confirmRevoke": "Confirmar la retirada",
+      "revokeEffect": "Este dispositivo ya no podrá consultar ni controlar el servidor. Los trabajos en curso continúan.",
+      "checkResult": "Comprobar el resultado",
+      "resend": "Reenviar la solicitud",
+      "access": {
+        "read": "Solo consulta",
+        "use": "Uso, sin gestionar accesos",
+        "full": "Control total, incluidos los dispositivos"
+      },
+      "state": {
+        "unknown": "Resultado por comprobar",
+        "missing": "Solicitud no recibida por el servidor",
+        "revoking": "Retirada sin confirmar",
+        "revoked": "Acceso retirado"
+      },
+      "problem": {
+        "invalid_link": "Este enlace está incompleto o es incorrecto. Cópialo de nuevo desde el servidor.",
+        "signed_out": "Inicia sesión en Macro Connect y vuelve a intentarlo.",
+        "relay_mismatch": "Este enlace usa un relé distinto al de tu sesión de Macro Connect.",
+        "unavailable": "La operación no se completó. Inténtalo de nuevo.",
+        "invalid_code": "Este código está incompleto o es incorrecto.",
+        "other_device": "Este código es para otro dispositivo o una sesión anterior.",
+        "already_associated": "Ya hay un servidor asociado a este ordenador.",
+        "other_account": "Este código procede de este ordenador o de otra cuenta."
+      },
+      "outcome": {
+        "applied": "Cambio confirmado por el servidor.",
+        "unknown": "El resultado es desconocido. Compruébalo antes de repetir.",
+        "changed": "Los derechos de este dispositivo se cambiaron en otro lugar. Usa el dispositivo que los concedió.",
+        "rights": "El servidor lo rechazó: este ordenador ya no tiene los derechos necesarios.",
+        "refused": "El servidor rechazó este cambio.",
+        "unavailable": "El servidor no está disponible. Actualiza y vuelve a intentarlo."
+      }
+    },
     "connectReader": {
       "title": "Ordenadores · Solo lectura",
       "help": "Las conversaciones permanecen en el ordenador de origen. La consulta no marca las respuestas como leídas.",
@@ -1383,6 +1442,49 @@
         "confirm": "Confirmar",
         "failed": "Estado sin verificar. Actualiza la lista antes de volver a intentarlo."
       },
+      "providers": {
+        "title": "Proveedores personales",
+        "privacy": "Las claves se sellan en este dispositivo para tu servidor. Macro no las conserva ni puede volver a mostrarlas.",
+        "reading": "Leyendo los proveedores…",
+        "empty": "Aún no hay proveedores. Añade uno para que tus flujos de trabajo puedan usar un modelo.",
+        "unsupported": "Este servidor no ofrece la configuración de proveedores.",
+        "forbidden": "Este dispositivo no tiene permiso para gestionar proveedores.",
+        "default": "Modelo predeterminado",
+        "defaultDisabled": "El proveedor del modelo predeterminado está desactivado. Vuelve a conectarlo o elige otro modelo.",
+        "active": "Activo",
+        "reauth_required": "Clave necesaria",
+        "revoked": "Desactivado",
+        "add": "Añadir un proveedor",
+        "rotate": "Sustituir la clave",
+        "reconnect": "Volver a conectar",
+        "disable": "Desactivar",
+        "remove": "Quitar",
+        "unused": "Clave guardada sin proveedor",
+        "alias": "Nombre corto",
+        "protocol": "Protocolo",
+        "address": "Dirección HTTPS o HTTP en el propio servidor",
+        "fixedAddress": "Para cambiar la dirección, quita este proveedor y vuelve a añadirlo con su clave.",
+        "models": "ID de los modelos, uno por línea",
+        "key": "Clave de API",
+        "newKey": "Nueva clave de API",
+        "makeDefault": "Usar el primer modelo como predeterminado",
+        "invalid": {
+          "alias": "Usa un nombre único con letras, números, puntos, guiones o guiones bajos.",
+          "destination": "Usa HTTPS o HTTP en 127.0.0.1 o [::1] del servidor, sin credenciales ni parámetros.",
+          "models": "Introduce de 1 a 64 ID de modelos diferentes.",
+          "key": "Introduce una clave sin espacios ni caracteres acentuados."
+        },
+        "notice": {
+          "saved": "Cambios guardados en el servidor.",
+          "unread": "No se pudieron leer los proveedores. La información mostrada puede estar desactualizada.",
+          "unconfirmed": "El resultado es desconocido. Actualiza y comprueba los proveedores antes de volver a intentarlo.",
+          "changed": "La configuración ha cambiado mientras tanto. Compruébala y vuelve a intentarlo.",
+          "rights": "El servidor rechazó este cambio. Comprueba los permisos de este dispositivo y actualiza el servidor.",
+          "refused": "El servidor no acepta esta configuración. Comprueba la dirección, el protocolo y los modelos.",
+          "default_required": "Elige primero un modelo predeterminado de un proveedor activo.",
+          "unavailable": "El servidor no pudo completar la solicitud. Comprueba los proveedores antes de volver a intentarlo."
+        }
+      },
       "ready": "Hay un enlace de asociación pendiente de revisión.",
       "reading": "Leyendo la oferta…",
       "expired": "Este enlace ha caducado. Obtén uno nuevo del servidor.",
@@ -1401,7 +1503,55 @@
       "confirm": "Asociar este servidor",
       "open": "Verificar servidor",
       "retry": "Recuperar recibo",
-      "refresh": "Actualizar"
+      "refresh": "Actualizar",
+      "mcp": {
+        "title": "Servicios MCP",
+        "privacy": "El secreto va directamente a la bóveda de tu servidor. Macro no lo guarda en este ordenador.",
+        "unsupported": "Este servidor no permite gestionar servicios MCP a distancia.",
+        "forbidden": "Este dispositivo no tiene permiso para gestionar las conexiones del servidor.",
+        "agentsUnavailable": "Este servidor aún no permite que los agentes usen servicios MCP. Aun así, puedes preparar o revocar conexiones.",
+        "reading": "Leyendo las conexiones…",
+        "empty": "No hay ningún servicio MCP conectado.",
+        "incomplete": "Conexión incompleta. Vuelve a conectar el servicio desde su sistema o revócala.",
+        "duplicate": "Varias conexiones activas corresponden a este servicio. Revoca las sobrantes antes de publicar.",
+        "tools": "Herramientas permitidas",
+        "newSecret": "Nuevo secreto",
+        "add": "Conectar un servicio",
+        "system": "Sistema",
+        "service": "Servicio",
+        "choose": "Elegir…",
+        "loading": "Leyendo la versión…",
+        "sourceFailed": "No se pudieron leer los sistemas de este ordenador.",
+        "noSystem": "Guarda una versión de un sistema para conectar sus servicios.",
+        "noService": "Esta versión no usa ningún servicio MCP remoto.",
+        "issue": {
+          "name": "El servidor no puede usar este nombre de servicio. Cámbialo en el sistema.",
+          "address": "Este servicio necesita una dirección HTTPS pública.",
+          "secret": "Este servicio debe requerir un único secreto.",
+          "tools": "Cada agente que usa este servicio debe nombrar con exactitud cada herramienta permitida. No se admiten patrones ni llamadas directas."
+        },
+        "delivery": "Enviar el secreto como",
+        "bearer": "Token Bearer",
+        "header": "Cabecera HTTP",
+        "headerName": "Nombre de la cabecera",
+        "legacy": "El servicio solo admite el protocolo MCP antiguo",
+        "readOnly": "Confirmo que estas herramientas solo leen datos",
+        "invalid": {
+          "header": "Introduce un nombre de cabecera que MCP no reserve.",
+          "readOnly": "Comprueba estas herramientas y confirma para continuar.",
+          "secret": "Introduce un secreto sin saltos de línea ni caracteres acentuados."
+        },
+        "notice": {
+          "saved": "Cambio confirmado por el servidor.",
+          "observed": "El servidor muestra este cambio, pero se perdió la confirmación. En caso de duda, renueva el secreto.",
+          "unconfirmed": "El servidor no confirmó este cambio. Actualiza y vuelve a intentarlo con el mismo secreto.",
+          "changed": "La conexión cambió en el servidor. Comprueba su estado actual antes de reintentarlo.",
+          "rights": "El servidor lo rechazó: los permisos de este dispositivo han cambiado.",
+          "refused": "Estos datos fueron rechazados. Compruébalos y vuelve a intentarlo.",
+          "unavailable": "El servidor no puede realizar este cambio ahora.",
+          "unread": "No se pudieron leer las conexiones actuales. Actualiza la lista."
+        }
+      }
     },
     "pilot": {
       "sessionVerification": {

@@ -80,7 +80,9 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
           const detail = [p.component, p.capability, p.access, p.destination, p.subject_sha256].filter(Boolean).join(" · ");
           return id ? <label key={id} className="block"><input type="checkbox" disabled={busy} checked={approvals.includes(id)}
             onChange={event => setApprovals(event.target.checked ? [...approvals, id] : approvals.filter(value => value !== id))} />
-            {" "}{t("agsdl.deploy.allow")} · {detail}</label> : <div key={i}>{detail}</div>;
+            {" "}{t("agsdl.deploy.allow")} · {detail}
+            {review.commands.has(id) && <pre dir="ltr" className="select-text whitespace-pre-wrap">{review.commands.get(id)}</pre>}
+          </label> : <div key={i}>{detail}</div>;
         })}
       </section>
     </div>}

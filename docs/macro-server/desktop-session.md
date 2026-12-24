@@ -1,0 +1,185 @@
+# Session du serveur personnel dans Desktop
+
+Desktop associe un serveur personnel depuis son lien, le retrouve au redémarrage et
+fournit la même session authentifiée aux réglages, à Architect et à Operate.
+Le [contrat F3](../../contracts/macro-pilot/v2/macro-server/contract.md) reste la
+référence des messages. [`connect.md`](connect.md) décrit le côté serveur.
+
+**Aucun essai n’a eu lieu avec un relais réel.** Les routes de l’appareil
+ci-dessous sont proposées par ce client. Tant que le relais n’annonce pas
+`macro-server-1`, Desktop n’envoie aucune preuve ni aucun message.
+
+## Composants
+
+| Fichier | Rôle |
+| --- | --- |
+| [`macroServerSession.ts`](../../src/composition/macroServerSession.ts) | Démarrage depuis `App` et raccord des ports de production. |
+| [`serverSession.ts`](../../src/services/macroPilot/serverSession.ts) | Association, reprise, renouvellement et fin de session. |
+| [`serverChannel.ts`](../../src/services/macroPilot/serverChannel.ts) | Échanges en clair avec Connect, échanges scellés avec l’instance. |
+| [`serverRecord.ts`](../../src/services/macroPilot/serverRecord.ts) | Lecture du lien, preuve HMAC et enregistrement local. |
+| [`nativeClient.ts`](../../src/services/macroPilot/nativeClient.ts) | `serverTransport()` : jeton de session, routes, coffre et déconnexion. |
+| [`macroServerSurfaces.ts`](../../src/composition/macroServerSurfaces.ts) | Ports d’Architect et d’Operate. |
+| [`architectPublicationTargets.ts`](../../src/services/architectPublicationTargets.ts) | Champs à remplir et déploiement à mettre à jour. |
+| [`sealed.rs`](../../src-tauri/src/connect/sealed.rs), [`server.rs`](../../src-tauri/src/commands/pilot_secrets/server.rs) | HPKE et clé de l’appareil. |
+
+## Raccord des trois surfaces
+
+[`useMacroServerStore`](../../src/stores/useMacroServerStore.ts) publie l’état.
+
+| Champ | Consommateur |
+| --- | --- |
+| `association` | `ServerAssociationContext`, fourni autour des réglages par [`ServerSettingsModal`](../../src/composition/settings/ServerSettingsModal.tsx). |
+| `operate` | [`OperateServerNavigator`](../../src/components/operate/OperateServerNavigator.tsx) le transmet à `OperateNavigator`. |
+| `session` | `openLink(texte)`, `dismiss()` et `forget()`, pour l’écran de saisie du lien. |
+
+Architect reçoit son port par `useArchitectLaunchStore.bindPublication`.
+
+[`ServerPairingSection`](../../src/components/settings/views/ServerPairingSection.tsx),
+dans les réglages Macro Connect, reçoit le lien dans un champ masqué, le vide avant l’envoi et ne
+garde pas le texte. `openLink` renvoie `opened`, `invalid_link`, `signed_out` ou
+`relay_mismatch`. La vérification de la machine s’affiche ensuite dans la section
+d’association. `dismiss()` quitte un lien expiré ou refusé et réaffiche le serveur
+déjà connu.
+
+Le lien est une adresse HTTPS à l’origine du relais de la session Connect. Son
+fragment contient exactement `association_id`, `offer_sha256` et `secret`. Le chemin
+est ignoré.
+
+## Routes de l’appareil
+
+| Méthode et route | Corps | Réponse 200 |
+| --- | --- | --- |
+| `GET /pilot/v2/macro-server` | Aucun, sans authentification | `{contracts: ["macro-server-1"]}` |
+| `POST /pilot/v2/macro-server/device/messages` | Message en clair du plan Connect | Message `response` ou `error`. Un refus de règle est un message `error`. |
+| `POST /pilot/v2/macro-server/device/deliveries` | Enveloppe `sealed` | `{contract, outcome: "answered", message}` ou `{contract, outcome: "refused", code}` |
+
+- Les deux `POST` portent le jeton de la session Macro Connect existante. Le relais
+  en déduit le compte, la session et l’appareil.
+- `X-Request-Id` reprend le `request_id` du message. S’il revient, il doit être identique.
+- Un refus HTTP contient `{contract, code}`. Après un 401, seule une réponse de `/me`
+  peut mettre fin à la session Connect.
+- Une réponse dépasse au plus 270 336 octets et 75 secondes. Aucune redirection n’est suivie.
+- Le client ne lit jamais un `refused` comme une réponse de l’instance.
+
+## Secrets et stockage
+
+| Donnée | Emplacement |
+| --- | --- |
+| Clé privée X25519 de l’appareil | Coffre du système, par session. Créée et utilisée dans Rust. Aucune commande ne la renvoie et `pilot_secret_read` la refuse. |
+| Empreinte de l’association confirmée | Coffre du système. |
+| Association et nom de la machine | `app_settings`, sans secret. Une entrée qui ne correspond pas à l’empreinte apparaît comme invalide et n’est pas utilisée. |
+| Confirmation en attente de reçu | `app_settings`, jusqu’au reçu. Elle contient le HMAC de cette offre, jamais le secret du lien. |
+| Secret du lien | Mémoire, jusqu’au calcul du HMAC. |
+| Lien entre un système et son déploiement, identité de la bibliothèque | `app_settings`. |
+
+La déconnexion supprime la clé et l’empreinte. Une nouvelle session Connect est un
+nouvel appareil pour le serveur. Un [appareil autorisé](#autoriser-un-autre-appareil)
+doit lui accorder ses droits.
+
+HPKE utilise la caisse `hpke` 0.15.3, avec les mêmes options que `macro-server`.
+Elle n’a pas d’audit formel connu. Une ouverture refusée ne ferme pas le coffre.
+
+## Comportement
+
+- **Confirmation perdue.** La demande est enregistrée avant l’envoi. Au redémarrage,
+  Desktop renvoie la même opération et retrouve le même reçu, même après
+  l’expiration de l’offre.
+- **Renouvellement.** Les droits et les capacités sont relus une minute avant leur
+  expiration. Hors ligne, les essais s’espacent de 15 secondes à 5 minutes et
+  reprennent dès le retour de Connect.
+- **Fin de session.** Un changement de compte, de session ou de coffre ferme les
+  flux. Un port déjà distribué ne peut plus rien envoyer.
+- **Droits retirés.** Si l’instance ne reconnaît plus l’appareil, l’inventaire disparaît.
+  Si la liaison est seulement coupée, la dernière lecture reste affichée hors
+  ligne et la révocation d’un mandat reste possible par le relais.
+- **Inventaire.** Il est relu chaque minute quand Operate est affiché, et après chaque
+  commande. Une commande en cours suspend la relecture.
+- **Publication.** Architect lit les champs de la version et l’inventaire avant
+  d’ouvrir la fenêtre. Un déploiement connu n’est jamais recréé parce que
+  l’inventaire manque : la publication est alors refusée.
+
+## Autoriser un autre appareil
+
+F3 définit `rights.set`, mais aucune opération pour annoncer un appareil ou
+retrouver un serveur. Deux codes copiés par la personne remplacent ces échanges.
+
+1. Le nouvel appareil affiche son code : relais, compte, session, appareil, nom et
+   clé publique.
+2. L’appareil qui détient `devices.manage` colle ce code, compare l’empreinte affichée
+   sur les deux écrans, choisit l’accès et envoie `rights.set`.
+3. Il affiche un code de réponse avec l’association et le nom de la machine. Le
+   nouvel appareil le colle, vérifie la machine et se connecte.
+
+Les codes ne contiennent aucun secret. Les substituer serait le vrai risque, d’où
+l’empreinte de 64 bits. Le code de réponse n’est accepté que par la session et l’appareil
+nommés. Les réponses du serveur sont ensuite authentifiées avec la clé qu’il contient.
+
+| Accès | Droits accordés, parmi ceux que détient l’auteur |
+| --- | --- |
+| Consultation | `server.read`, `deployments.read`, `runs.read` |
+| Utilisation | Tous, sauf les droits `*.manage` sur les appareils, fournisseurs, connexions et invitations |
+| Contrôle complet | Tous |
+
+[`serverDevices.ts`](../../src/services/macroPilot/serverDevices.ts) enregistre chaque
+demande dans `app_settings` avant l’envoi, avec la génération attendue. Après une
+réponse perdue, il lit le reçu. Il ne renvoie la même opération qu’à la demande de
+l’utilisateur et après un `not_found`. Tant que le résultat est inconnu, aucune autre
+modification de cet appareil n’est possible.
+
+| Fichier | Rôle |
+| --- | --- |
+| [`ServerDevicesSection.tsx`](../../src/components/settings/views/ServerDevicesSection.tsx) | Liste, autorisation et retrait. |
+| [`serverAccessCodes.ts`](../../src/services/macroPilot/serverAccessCodes.ts) | Format et contrôle des deux codes. |
+| [`useServerDevicesStore.ts`](../../src/stores/useServerDevicesStore.ts), [`serverDevices.ts`](../../src/composition/serverDevices.ts) | Raccord, séparé de `useMacroServerStore`. |
+
+### Blocages à lever avec Connect ou le contrat
+
+- **Seul appareil déconnecté.** Si l’unique appareil autorisé se déconnecte, personne ne
+  peut accorder de droits à sa nouvelle session. Il faut un parcours de
+  récupération depuis la machine ou Connect.
+- **Liste des appareils.** Aucune opération ne donne les appareils d’une instance ni leur
+  génération. Desktop ne montre que les accès accordés depuis cet ordinateur. Un
+  accès accordé ailleurs, y compris celui du premier appareil, ne peut pas être
+  retiré ici : la demande échoue avec `stale_revision`.
+- **Annonce et découverte.** Une opération Connect qui publie la clé d’un appareil et
+  une autre qui renvoie l’association du compte supprimeraient les deux codes.
+- **Refus du relais.** Un appareil sans droit reçoit du relais un refus non authentifié.
+  Desktop affiche « Serveur injoignable » au lieu d’un défaut de droits, et garde
+  la dernière lecture visible hors ligne.
+
+## Limites
+
+- Un seul serveur par session Connect. Confirmer un autre lien remplace le précédent
+  sur ce poste, sans retirer ses droits sur le serveur.
+- `forget()` oublie le serveur sur ce poste seulement.
+- Pendant chaque relecture, Operate présente brièvement les lignes comme hors ligne.
+- Les champs facultatifs d’une version ne sont pas proposés, car la fenêtre actuelle
+  exige une valeur pour chaque champ affiché.
+- Les [connexions MCP](desktop-mcp.md) et les [fournisseurs](providers-setup.md)
+  se règlent pour l’instance personnelle associée. Les invitations sont hors de ce parcours.
+- Pour chaque script, Desktop retrouve la commande dans la version sélectionnée,
+  vérifie son empreinte et son agent, puis affiche son texte intégral. La commande
+  reste en mémoire pendant la revue et ne figure pas dans le journal des confirmations.
+- Le mode navigateur (`tauri:dev:browser`) n’a pas accès au coffre et ne peut donc pas
+  associer de serveur.
+- Sous Linux, le coffre dépend d’un Secret Service déverrouillé.
+
+## Vérification
+
+```bash
+bun test src/services/macroPilot/serverSession.test.ts src/services/macroPilot/serverTransport.test.ts src/composition/macroServerSurfaces.test.ts
+bun test src/services/macroPilot/serverDevices.test.ts src/components/settings/views/ServerDevicesSection.test.tsx
+bun test ./dev/generate-macro-server-validator.test.ts
+cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- connect::sealed pilot_secrets
+```
+
+Les tests unitaires TypeScript simulent l’instance. La [recette en VM](connect.md#recette-du-service-sous-systemd)
+utilise le lecteur du lien, la confirmation, le canal TypeScript, le validateur et le
+chiffrement Rust de Desktop contre le paquet installé. Elle renouvelle une clé
+avec `ServerProviders` et relit une connexion avec `ServerMcp`. Le relais local
+fournit une session synthétique et le processus de recette garde la clé de
+l’appareil en mémoire. Le trousseau natif et la fenêtre graphique ne font pas
+partie de cet essai. Les tests du coffre et de l’interface les couvrent séparément.
+
+Après une modification du schéma F3, régénérer le validateur embarqué avec
+`bun dev/generate-macro-server-validator.ts`.

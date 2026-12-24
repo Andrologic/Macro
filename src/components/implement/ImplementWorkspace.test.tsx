@@ -13,6 +13,7 @@ import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-util
 import type { ImplementTaskCatalog } from '../../services/implementTaskCatalog';
 import ImplementCenter from './ImplementCenter';
 import OperateNavigator from '../operate/OperateNavigator';
+import OperateServerNavigator from '../operate/OperateServerNavigator';
 import { configureProductionWorkflowRunAccess030, configureWorkflowRunAccess030, refreshArchiveRunAccess } from '../../services/workflowAgentTasks';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { openClassicTasks, openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
@@ -21,7 +22,7 @@ import OperateDetailsPanel from './OperateDetailsPanel';
 it('loads the normal workspace and reopens the existing chat when switching tasks', async () => {
   const panel = modePanelLoaders.Implement;
   expect(await panel.center?.load()).toBe(ImplementCenter);
-  expect(await panel.left?.load()).toBe(OperateNavigator);
+  expect(await panel.left?.load()).toBe(OperateServerNavigator);
   expect(await panel.right?.load()).toBe(OperateDetailsPanel);
 
   const { invoke } = createDemoRuntime();

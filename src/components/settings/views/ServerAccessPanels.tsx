@@ -48,7 +48,7 @@ function ListHeader({ title, busy, failed, refresh }: {
   </>;
 }
 
-function Confirm({ label, confirm }: { label: string; confirm: () => Promise<unknown> }) {
+export function Confirm({ label, confirm }: { label: string; confirm: () => Promise<unknown> }) {
   const { t } = useTranslation();
   const [review, setReview] = useState(false);
   return review ? <>

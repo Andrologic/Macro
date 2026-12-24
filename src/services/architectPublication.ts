@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { hasCapability, publicationRequest } from "./architectPublicationTransfer";
 import { serverAccess, type ServerAccessPort } from "./macroPilot/serverAccess";
 import type { MacroServerContract, Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
@@ -11,7 +13,22 @@ type Configuration = {
 };
 type Permission = { component: string; capability: string; access: string; destination: string | null;
   subject_sha256: string | null; approval_id: string | null };
+type Script = { component: string; command: string };
+function approvedScripts(permissions: Permission[], scripts: Script[] = []) {
+  const commands = new Map<string, string>();
+  for (const permission of permissions) {
+    if (permission.capability !== "custom_scripts") continue;
+    const match = scripts.find(({ component, command }) => component === permission.component
+      && bytesToHex(sha256(utf8ToBytes(command))) === permission.subject_sha256);
+    if (!match || !permission.approval_id || commands.has(permission.approval_id)) return null;
+    commands.set(permission.approval_id, match.command);
+  }
+  return commands;
+}
+
 export type Review = {
+  /** Local preview only. Never copied into the confirmation or its journal. */
+  commands: Map<string, string>;
   configuration: Configuration;
   plan_sha256: string;
   plan: {
@@ -49,11 +66,14 @@ export interface PublicationTransport {
   now(): number;
   id(): string;
   describe(version: VersionKey): {
+    scripts?: Script[];
     configuration: Configuration;
     missing: Field[];
     requiresMessage: boolean;
     target: { deployment_id: string; revision: number } | null;
   };
+  /** Read what `describe` needs before a publication opens. */
+  load?(version: VersionKey): Promise<void>;
   stage(version: VersionKey): Promise<{ publication_id: string; archive_sha256: string; settings_sha256: string }>;
   exchange(request: Wire): Promise<Wire>;
 }
@@ -121,7 +141,7 @@ export class ArchitectPublication {
   async prepare(key: VersionKey, values: Map<string, string>, message = ""): Promise<PublicationState> {
     const t = this.transport;
     if (!this.available() || this.pendingVersion(key) !== undefined) return { kind: "rejected", code: "capability_unavailable" };
-    const { configuration, missing, target, requiresMessage } = structuredClone(t.describe(key));
+    const { configuration, missing, target, requiresMessage, scripts } = structuredClone(t.describe(key));
     if (requiresMessage) {
       if (!message.trim()) return { kind: "rejected", code: "validation_failed" };
       configuration.start_message = message;
@@ -145,7 +165,9 @@ export class ArchitectPublication {
       || plan.version.archive_sha256 !== staged.archive_sha256 || plan.version.settings_sha256 !== staged.settings_sha256
       || plan.deployment.base_revision !== (target?.revision ?? null)
       || (target && plan.deployment.deployment_id !== target.deployment_id)) return { kind: "rejected", code: "plan_changed" };
-    return { kind: "ready", review: { configuration, plan, plan_sha256 } };
+    const commands = approvedScripts(plan.permissions, scripts);
+    if (!commands) return { kind: "rejected", code: "plan_changed" };
+    return { kind: "ready", review: { configuration, plan, plan_sha256, commands } };
   }
 
   async confirm(key: VersionKey, review: Review, approvals: string[]): Promise<PublicationState> {
@@ -153,7 +175,12 @@ export class ArchitectPublication {
     if (this.pendingVersion(key) !== undefined) return { kind: "unknown" };
     if (!this.available()) return { kind: "rejected", code: "capability_unavailable" };
     const { plan, plan_sha256 } = review;
-    const target = t.describe(key).target;
+    const { target, scripts } = t.describe(key);
+    const commands = approvedScripts(plan.permissions, scripts);
+    if (!commands || commands.size !== review.commands.size
+      || [...commands].some(([id, command]) => review.commands.get(id) !== command)) {
+      return { kind: "rejected", code: "plan_changed" };
+    }
     if (plan.source.version !== key.number || plan.source.system_id !== key.blueprintId
       || plan.space_id !== t.space_id || plan.source.library_id !== t.library_id
       || (target && plan.deployment.deployment_id !== target.deployment_id)

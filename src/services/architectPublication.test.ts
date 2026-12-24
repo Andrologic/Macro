@@ -1,3 +1,4 @@
+import { ready, confirm, applied, unknown, scripts } from "./architectPublication.testSupport";
 import { expect, it } from "bun:test";
 import { createArchitectLaunchStore } from "../stores/useArchitectLaunchStore";
 import { database } from "./operateServerInbox.testSupport";
@@ -5,10 +6,6 @@ import { macroServerContract as contract } from "../../contracts/macro-pilot/v2/
 import type { Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
 import capabilities from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-personal.json";
 import prepare from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-publication-prepare-ready.json";
-import ready from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-ready.json";
-import confirm from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-publication-confirm.json";
-import applied from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-confirm.json";
-import unknown from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-operation-read-unknown.json";
 import { ArchitectPublication, type PublicationJournal, type PublicationTransport } from "./architectPublication";
 
 const { plan } = ready.result;
@@ -44,7 +41,7 @@ async function setup(baseRevision: number | null = null) {
     instance_id: plan.instance_id, library_id: plan.source.library_id, space_id: plan.space_id,
     now: () => Date.parse(plan.prepared_at),
     id: () => ++sequence === 2 ? confirm.body.operation_id : `request-test-${sequence}`,
-    describe: () => ({ configuration: prepare.body.configuration as ReturnType<PublicationTransport["describe"]>["configuration"],
+    describe: () => ({ scripts, configuration: prepare.body.configuration as ReturnType<PublicationTransport["describe"]>["configuration"],
       requiresMessage: false, missing: [], target }),
     stage: async () => ({ publication_id: plan.publication_id, ...plan.version }),
     exchange: async request => {
@@ -233,4 +230,15 @@ it("waits for the outgoing write on rebind without sending from the old session"
   expect(await submission).toEqual({ kind: "unknown" });
   expect(test.store.getState().publication!.pendingVersion(key)).toBe(key.number);
   expect(test.calls).toHaveLength(1);
+});
+
+it("refuses a script from another agent or changed whitespace before consent", async () => {
+  for (const script of [{ ...scripts[0], component: "agents/other" }, { ...scripts[0], command: scripts[0].command + " " }]) {
+    const test = await setup();
+    const describe = test.transport.describe;
+    test.service.transport.describe = version => ({ ...describe(version), scripts: [script] });
+    expect(await test.activate()).toEqual({ kind: "rejected", code: "plan_changed" });
+    expect(await test.service.prepare(key, new Map())).toEqual({ kind: "rejected", code: "plan_changed" });
+    expect(test.calls.some(call => call.operation === "publication.confirm")).toBe(false);
+  }
 });

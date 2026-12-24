@@ -15,7 +15,7 @@ import {
 type Snapshot = OperateServerRead['snapshot'];
 type DeploymentRow = Extract<OperateServerRow, { kind: 'deployment' }>;
 
-// Internal port for one authenticated stream. No production transport is registered.
+// Internal port for one authenticated stream, supplied by composition/macroServerSurfaces.ts.
 // The server owns renewal and must apply revocations before it can renew.
 interface Stream {
   binding: Binding;

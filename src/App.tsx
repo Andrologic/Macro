@@ -43,7 +43,7 @@ import { BROWSER_RUNTIME_SESSION_REPLACED_EVENT } from "./services/browserRuntim
 // These modals are not needed immediately on startup and can be loaded on-demand
 
 const ArchitectLaunchDialog = lazy(() => import("./components/operate/ArchitectLaunchDialog"));
-const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
+const SettingsModal = lazy(() => import("./composition/settings/ServerSettingsModal"));
 const ProjectModal = lazy(() => import("./components/modals/ProjectModal"));
 const ProjectNavigator = lazy(() =>
   import("./components/modals/ProjectNavigator").then((module) => ({
@@ -269,6 +269,16 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       if (active && application?.isActive() !== false) unsubscribe = subscribeToTaskSnoozeWake();
     });
     const stop = () => { active = false; unsubscribe?.(); unsubscribe = undefined; };
+    return application?.own(stop) ?? stop;
+  }, [application]);
+
+  useEffect(() => {
+    let active = true;
+    let stopSession: (() => void) | undefined;
+    void import("./composition/macroServerSession").then(({ startMacroServerSession }) => {
+      if (active && application?.isActive() !== false) stopSession = startMacroServerSession();
+    }).catch((error) => console.error("Personal server session unavailable:", error));
+    const stop = () => { active = false; stopSession?.(); stopSession = undefined; };
     return application?.own(stop) ?? stop;
   }, [application]);
 
