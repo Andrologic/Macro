@@ -435,12 +435,13 @@ impl PublicationService for NoPublications {
     }
 }
 
-/// Effects of `schedule.create`, supplied by the host of a personal space.
+/// Effects of `schedule.create`, `schedule.clear`, `deployment.suspend` and
+/// `deployment.resume`, supplied by the host of a personal space.
 pub trait ScheduleService {
     /// Whether the service writes in the space of this exact association.
     fn serves(&self, origin: &RelayOrigin, binding: &Binding) -> bool;
 
-    /// Answer one opened request. A new schedule asks `authority` first, then
+    /// Answer one opened request. A new effect asks `authority` first, then
     /// reads the instance and the rights again in the transaction that writes it.
     fn handle(
         &self,
@@ -450,7 +451,7 @@ pub trait ScheduleService {
     ) -> impl Future<Output = Check<Message>> + Send;
 }
 
-/// Default of a producer: no schedule is created, whatever the host enables.
+/// Default of a producer: no departure is changed, whatever the host enables.
 #[derive(Debug, Clone, Copy)]
 pub struct NoSchedules;
 
@@ -753,9 +754,10 @@ impl<T, S, H, C, G, L, I, D> Producer<T, S, H, C, NoPublications, G, L, I, D> {
 }
 
 impl<T, S, H, C, P, L, I, D> Producer<T, S, H, C, P, NoSchedules, L, I, D> {
-    /// Create schedules with this service. It is announced only if the host
-    /// enabled the function too, and never by a guest space: the contract refuses
-    /// that announcement. A service of another association is refused.
+    /// Change schedules and suspensions with this service. Each function is
+    /// announced only if the host enabled it too, and never by a guest space: the
+    /// contract refuses that announcement. A service of another association is
+    /// refused.
     pub fn with_schedules<G: ScheduleService>(
         self,
         schedules: G,
@@ -766,10 +768,12 @@ impl<T, S, H, C, P, L, I, D> Producer<T, S, H, C, P, NoSchedules, L, I, D> {
             "identity_mismatch",
         )?;
         let mut capabilities = self.capabilities;
-        if instance.enabled.contains(&Capability::Schedules)
-            && instance.binding.usage == Usage::Personal
-        {
-            capabilities.insert(Capability::Schedules);
+        if instance.binding.usage == Usage::Personal {
+            capabilities.extend(
+                [Capability::Schedules, Capability::Lifecycle]
+                    .into_iter()
+                    .filter(|capability| instance.enabled.contains(capability)),
+            );
         }
         Ok(Producer {
             transport: self.transport,
@@ -1167,7 +1171,10 @@ where
                 };
                 connections.handle(request, &delivery.actor, before).await
             }
-            Operation::ScheduleCreate => {
+            Operation::ScheduleCreate
+            | Operation::ScheduleClear
+            | Operation::DeploymentSuspend
+            | Operation::DeploymentResume => {
                 let authority = self.authority(&delivery.delivery_id);
                 self.schedules.handle(request, scope, &authority).await
             }

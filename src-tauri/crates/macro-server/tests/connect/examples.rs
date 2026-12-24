@@ -29,7 +29,7 @@ pub fn valid(name: &str) -> Message {
 }
 
 /// Folders replayed together, as in `test.mjs`.
-const ROOTS: [&str; 8] = [
+const ROOTS: [&str; 9] = [
     "",
     "schedule/",
     "launch/",
@@ -38,6 +38,7 @@ const ROOTS: [&str; 8] = [
     "control/",
     "space-rights/",
     "providers/",
+    "lifecycle/",
 ];
 
 /// Valid example of the schedule folder.
@@ -68,6 +69,11 @@ pub fn providers(name: &str) -> Message {
 /// Valid example of the folder of the MCP connections.
 pub fn connections(name: &str) -> Message {
     valid(&format!("../connections/valid/{name}"))
+}
+
+/// Valid example of the folder of suspensions and cleared schedules.
+pub fn lifecycle(name: &str) -> Message {
+    valid(&format!("../lifecycle/valid/{name}"))
 }
 
 /// Examples of every folder, without a repeated name.
@@ -355,10 +361,11 @@ fn every_scenario_gives_the_expected_decision() {
         assert_eq!(decision, scenario["expected"], "{}", scenario["name"]);
     }
     // Connect runs `inspectMandateValidation` and the client `inspectRelaunch`,
-    // never the instance. The two others read the database: `remote.rs` and
-    // `manual.rs` in `tests/deployment` replay their scenarios.
+    // never the instance. The others read the database: `remote.rs`,
+    // `lifecycle.rs` and `manual.rs` in `tests/deployment` replay their scenarios.
     let known = [
         "inspectLaunch",
+        "inspectLifecycle",
         "inspectMandateValidation",
         "inspectRelaunch",
         "inspectSchedule",
@@ -398,6 +405,7 @@ fn each_permission_and_capability_is_required_alone() {
         Capability::Mandates,
         Capability::Receipts,
         Capability::Schedules,
+        Capability::Lifecycle,
         Capability::Launch,
         Capability::Connections,
         Capability::Inventory,

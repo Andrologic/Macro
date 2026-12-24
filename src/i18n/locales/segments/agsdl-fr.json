@@ -1438,6 +1438,22 @@
         "stale": "L’exécution ou la demande a changé.",
         "refused": "Commande refusée."
       },
+      "lifecycle": {
+        "suspend": "Suspendre le déploiement",
+        "suspendEffect": "Bloque les nouveaux départs, même manuels. Les travaux en cours continuent.",
+        "resume": "Réactiver le déploiement",
+        "resumeEffect": "Vérifie les accès, puis attend le prochain horaire. Les départs manqués ne sont pas rattrapés.",
+        "clear": "Effacer l’horaire",
+        "clearEffect": "Revient au lancement à la demande. Les travaux en cours et l’historique sont conservés.",
+        "resend": "Renvoyer",
+        "sending": "Envoi en cours…",
+        "uncertain": "Confirmation non reçue.",
+        "missing": "Aucun reçu sur le serveur.",
+        "pending": "Demande enregistrée. Effet en attente.",
+        "unknown": "Résultat inconnu.",
+        "stale": "Le déploiement a changé. Vérifiez son état.",
+        "refused": "Commande refusée."
+      },
       "launchStatus": {
         "sending": "Envoi de la demande…",
         "uncertain": "Lancement non confirmé. Vérifiez les exécutions.",

@@ -68,6 +68,15 @@
       "$ref": "#/$defs/request_schedule.create"
     },
     {
+      "$ref": "#/$defs/request_deployment.suspend"
+    },
+    {
+      "$ref": "#/$defs/request_deployment.resume"
+    },
+    {
+      "$ref": "#/$defs/request_schedule.clear"
+    },
+    {
       "$ref": "#/$defs/request_run.launch"
     },
     {
@@ -159,6 +168,15 @@
     },
     {
       "$ref": "#/$defs/response_schedule.create"
+    },
+    {
+      "$ref": "#/$defs/response_deployment.suspend"
+    },
+    {
+      "$ref": "#/$defs/response_deployment.resume"
+    },
+    {
+      "$ref": "#/$defs/response_schedule.clear"
     },
     {
       "$ref": "#/$defs/response_run.launch"
@@ -274,6 +292,7 @@
         "macro-server-mandates-1",
         "macro-server-receipts-1",
         "macro-server-schedules-1",
+        "macro-server-lifecycle-1",
         "macro-server-launch-1",
         "macro-server-connections-1",
         "macro-server-inventory-1",
@@ -1390,6 +1409,70 @@
         }
       }
     },
+    "suspendedDeployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "deployment_id",
+        "deployment_revision",
+        "state"
+      ],
+      "properties": {
+        "deployment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "deployment_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "state": {
+          "const": "suspended"
+        }
+      }
+    },
+    "resumedDeployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "deployment_id",
+        "deployment_revision",
+        "state",
+        "run_started"
+      ],
+      "properties": {
+        "deployment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "deployment_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "state": {
+          "const": "active"
+        },
+        "run_started": {
+          "const": false
+        }
+      }
+    },
+    "clearedSchedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "deployment_id",
+        "deployment_revision",
+        "schedule"
+      ],
+      "properties": {
+        "deployment_id": {
+          "$ref": "#/$defs/id"
+        },
+        "deployment_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "schedule": {
+          "const": "none"
+        }
+      }
+    },
     "launchedRun": {
       "type": "object",
       "additionalProperties": false,
@@ -2234,6 +2317,9 @@
         "connections.renew",
         "connections.revoke",
         "schedule.create",
+        "deployment.suspend",
+        "deployment.resume",
+        "schedule.clear",
         "run.launch",
         "run.stop",
         "question.answer",
@@ -5323,6 +5409,366 @@
         }
       ]
     },
+    "receipt_deployment.suspend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "operation",
+        "actor",
+        "instance_id",
+        "parameters_sha256",
+        "state",
+        "recorded_at",
+        "completed_at",
+        "result",
+        "failure"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "deployment.suspend"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "applied",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/time"
+        },
+        "completed_at": true,
+        "result": true,
+        "failure": true
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "pending"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "applied"
+            },
+            "result": {
+              "$ref": "#/$defs/suspendedDeployment"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "rejected"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "$ref": "#/$defs/errorCode"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "receipt_deployment.resume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "operation",
+        "actor",
+        "instance_id",
+        "parameters_sha256",
+        "state",
+        "recorded_at",
+        "completed_at",
+        "result",
+        "failure"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "deployment.resume"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "applied",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/time"
+        },
+        "completed_at": true,
+        "result": true,
+        "failure": true
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "pending"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "applied"
+            },
+            "result": {
+              "$ref": "#/$defs/resumedDeployment"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "rejected"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "$ref": "#/$defs/errorCode"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "receipt_schedule.clear": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "operation",
+        "actor",
+        "instance_id",
+        "parameters_sha256",
+        "state",
+        "recorded_at",
+        "completed_at",
+        "result",
+        "failure"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "schedule.clear"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "applied",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/time"
+        },
+        "completed_at": true,
+        "result": true,
+        "failure": true
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "pending"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "applied"
+            },
+            "result": {
+              "$ref": "#/$defs/clearedSchedule"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "rejected"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "$ref": "#/$defs/errorCode"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "result": {
+              "type": "null"
+            },
+            "failure": {
+              "type": "null"
+            },
+            "completed_at": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
     "request_schedule.create": {
       "type": "object",
       "additionalProperties": false,
@@ -5384,6 +5830,177 @@
         }
       }
     },
+    "request_deployment.suspend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "deployment.suspend"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "deployment_id",
+            "expected_revision"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "deployment_id": {
+              "$ref": "#/$defs/id"
+            },
+            "expected_revision": {
+              "$ref": "#/$defs/revision"
+            }
+          }
+        }
+      }
+    },
+    "request_deployment.resume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "deployment.resume"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "deployment_id",
+            "expected_revision"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "deployment_id": {
+              "$ref": "#/$defs/id"
+            },
+            "expected_revision": {
+              "$ref": "#/$defs/revision"
+            }
+          }
+        }
+      }
+    },
+    "request_schedule.clear": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "schedule.clear"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "operation_id",
+            "deployment_id",
+            "expected_revision"
+          ],
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "deployment_id": {
+              "$ref": "#/$defs/id"
+            },
+            "expected_revision": {
+              "$ref": "#/$defs/revision"
+            }
+          }
+        }
+      }
+    },
     "response_schedule.create": {
       "type": "object",
       "additionalProperties": false,
@@ -5425,6 +6042,153 @@
           "properties": {
             "receipt": {
               "$ref": "#/$defs/receipt_schedule.create"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "response_deployment.suspend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "deployment.suspend"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "receipt",
+            "replayed"
+          ],
+          "properties": {
+            "receipt": {
+              "$ref": "#/$defs/receipt_deployment.suspend"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "response_deployment.resume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "deployment.resume"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "receipt",
+            "replayed"
+          ],
+          "properties": {
+            "receipt": {
+              "$ref": "#/$defs/receipt_deployment.resume"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "response_schedule.clear": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "schedule.clear"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "receipt",
+            "replayed"
+          ],
+          "properties": {
+            "receipt": {
+              "$ref": "#/$defs/receipt_schedule.clear"
             },
             "replayed": {
               "type": "boolean"
@@ -6929,6 +7693,9 @@
                 "publication.abort",
                 "mandate.revoke",
                 "schedule.create",
+                "deployment.suspend",
+                "deployment.resume",
+                "schedule.clear",
                 "run.launch",
                 "run.stop",
                 "question.answer",
@@ -6996,6 +7763,15 @@
                 },
                 {
                   "$ref": "#/$defs/receipt_schedule.create"
+                },
+                {
+                  "$ref": "#/$defs/receipt_deployment.suspend"
+                },
+                {
+                  "$ref": "#/$defs/receipt_deployment.resume"
+                },
+                {
+                  "$ref": "#/$defs/receipt_schedule.clear"
                 },
                 {
                   "$ref": "#/$defs/receipt_run.launch"

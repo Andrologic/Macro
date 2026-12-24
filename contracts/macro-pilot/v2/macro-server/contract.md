@@ -4,7 +4,7 @@ Ce contrat définit les échanges entre Macro Desktop, Macro Connect et une
 instance Macro Server. **Il est inactif.** Aucun client, serveur ou relais ne
 l’annonce, et les protocoles v1 et v2 restent inchangés. Il couvre
 l’association, les capacités, les droits, les mandats, la publication, la création
-d’un horaire, le lancement manuel, l’arrêt d’une exécution, la réponse aux
+d’un horaire, la suspension d’un déploiement, le lancement manuel, l’arrêt d’une exécution, la réponse aux
 questions et approbations, la lecture de l’inventaire, les fournisseurs
 personnels et les reçus.
 Le comportement attendu vient du [cahier des charges](../../../../docs/macro-server.md).
@@ -18,6 +18,7 @@ Le comportement attendu vient du [cahier des charges](../../../../docs/macro-ser
 | `fixtures/manifest.json` | Paires requête/réponse, code attendu de chaque refus et secret d’association factice. |
 | `fixtures/scenarios.json` | Décisions qui dépendent d’un état. `check` nomme la fonction, `args` ses arguments et `expected` son résultat. |
 | `fixtures/schedule` | Même organisation, pour les [horaires](#horaires). Un hôte rejoue ce lot quand il intègre `schedule.create`. |
+| `fixtures/lifecycle` | Même organisation, pour [suspendre, réactiver ou effacer l’horaire](#suspension-et-retour-à-la-demande). |
 | `fixtures/launch` | Même organisation, pour le [lancement manuel](#lancement-manuel) et `run.launch`. |
 | `fixtures/connections` | Même organisation, pour les [connexions MCP](#connexions-mcp) et `connections.*`. |
 | `fixtures/inventory` | Même organisation, pour l’[inventaire](#inventaire) et `inventory.read`. |
@@ -61,7 +62,7 @@ Elle vient de sa configuration, pas d’un message.
 | Niveau | Opérations |
 | --- | --- |
 | Connect, lisible par le relais | `association.*`, `rights.publish`, `mandate.revoke`, `mandate.sync`, `mandate.validate` et lecture du reçu de `mandate.revoke` |
-| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `run.launch`, `run.stop`, `question.answer`, `approval.resolve`, `inventory.read`, `providers.*`, `connections.*`, `mandate.read` et lecture des autres reçus |
+| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `schedule.clear`, `deployment.*`, `run.launch`, `run.stop`, `question.answer`, `approval.resolve`, `inventory.read`, `providers.*`, `connections.*`, `mandate.read` et lecture des autres reçus |
 
 Les messages du premier niveau ne contiennent que des identifiants, des clés
 publiques, des empreintes, des dates et le nom de la machine. Les autres
@@ -111,7 +112,8 @@ Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque ef
 | `mandate.read` | `deployments.read` |
 | `mandate.revoke` | `mandates.revoke` |
 | `connections.read`, `add`, `renew`, `revoke` | `connections.manage` |
-| `schedule.create` | `schedules.manage` |
+| `schedule.create`, `schedule.clear` | `schedules.manage` |
+| `deployment.suspend`, `deployment.resume` | `deployments.activate` |
 | `run.launch` | `runs.launch` |
 | `run.stop` | `runs.stop` |
 | `question.answer` | `decisions.respond` |
@@ -223,8 +225,8 @@ la taille du message.
 
 `schedule.create` crée un horaire pour la révision en vigueur d’un déploiement
 personnel confirmé. Elle ne lance aucun travail et ne prolonge aucun mandat.
-Modifier, suspendre ou supprimer un horaire reste à définir. Son prochain
-départ se lit dans l’[inventaire](#inventaire).
+L’[effacer](#suspension-et-retour-à-la-demande) passe par une autre opération.
+Modifier un horaire reste à définir. Son prochain départ se lit dans l’[inventaire](#inventaire).
 
 L’opération exige `schedules.manage` et la capacité `macro-server-schedules-1`.
 Un espace invité ne peut ni l’annoncer (`capability_forbidden`) ni l’utiliser
@@ -260,6 +262,60 @@ Un refus arrive dans un message `error`, sans reçu ni horaire. Le même
 `deployment_suspended`, `mandate_expired` ou `schedule_date`, deviennent
 `validation_failed` sur le réseau. Après une réponse perdue, renvoyer la même
 demande ou lire le reçu avec `operation.read`.
+
+## Suspension et retour à la demande
+
+Ces trois opérations changent les départs d’un déploiement personnel confirmé.
+Aucune ne lance, n’arrête ni ne répète une exécution. Les travaux en cours
+continuent, et l’historique reste.
+
+| Opération | Droit | Effet | Résultat, avec `deployment_id` et `deployment_revision` |
+| --- | --- | --- | --- |
+| `deployment.suspend` | `deployments.activate` | Refuse les nouveaux départs, même manuels. Garde l’horaire. | `state: "suspended"` |
+| `deployment.resume` | `deployments.activate` | Admet les départs à partir du prochain horaire. | `state: "active"`, `run_started: false` |
+| `schedule.clear` | `schedules.manage` | Efface tous les horaires du déploiement, suspendu ou non. | `schedule: "none"` |
+
+Elles exigent la capacité `macro-server-lifecycle-1`, distincte de celle des
+horaires. Un serveur peut donc créer un horaire sans proposer ces opérations. Les
+règles des [horaires](#horaires) sur les espaces invités et les clients antérieurs
+s’appliquent. Desktop exige aussi `macro-server-receipts-1`.
+
+`body` contient `operation_id`, `deployment_id` et `expected_revision`, jamais
+`null`. La cible traite la demande dans cet ordre, sous un même verrou d’écriture à
+partir de l’étape 2 :
+
+1. `authorizeRequest`, avec les droits et la capacité actuels. Pour une reprise, la
+   cible relit aussi la version installée, sans rien enregistrer.
+2. `inspectRetry`. Une répétition rend le reçu, sans nouvel effet, même si l’état a
+   changé depuis.
+3. `inspectLifecycle` : déploiement, révision, puis état actuel. Un déploiement déjà
+   dans l’état demandé, ou sans horaire à effacer, donne `stale_revision`. Relire
+   l’inventaire.
+4. Pour une reprise seulement, les contrôles d’un départ : politique de l’espace,
+   mandat valide, droits de moins de 24 heures, connexions et modèles approuvés.
+5. L’effet et son reçu dans la même transaction.
+
+Suspendre et effacer ne font que retirer des départs. Un mandat expiré, des droits
+anciens ou un espace suspendu par l’administrateur ne les empêchent donc pas. Une
+reprise ne prolonge aucun mandat. Après une révocation, il faut un nouvel accord.
+
+**Échéances passées.** La reprise écarte les échéances atteintes pendant la
+suspension, dans sa propre transaction, avec le motif `deployment_suspended`. Sans
+cela, le planificateur lancerait une échéance passée depuis moins d’une minute.
+
+**Départ réservé.** Une échéance réservée dont l’exécution n’est pas encore
+enregistrée n’est pas un travail admis. Suspendre ou effacer l’annule, avec le motif
+`deployment_suspended` ou `SCHEDULE_CANCELLED`.
+
+Un refus arrive dans `error`, sans reçu ni effet. Après une réponse perdue, lire le
+reçu avec `operation.read` ou renvoyer le même `body`, y compris depuis une autre
+session : le même `operation_id` n’a qu’un effet. Desktop attend cette réponse avant
+de proposer une autre commande sur ce déploiement.
+
+**Limite.** La révision ne change ni avec une suspension ni avec un horaire. Une
+demande retardée peut donc agir si l’état est revenu à celui qu’elle attendait, par
+exemple après une reprise et une nouvelle suspension depuis un autre appareil. Seule
+l’expiration de l’enveloppe et de l’autorisation du relais borne ce délai.
 
 ## Lancement manuel
 

@@ -370,7 +370,10 @@ impl Message {
                     && result["deployment_revision"] == body["expected_revision"]
                     && integer(&result["first_at_ms"])? <= integer(&body["timing"]["first_at_ms"])?
             }
-            Operation::RunLaunch => {
+            Operation::RunLaunch
+            | Operation::DeploymentSuspend
+            | Operation::DeploymentResume
+            | Operation::ScheduleClear => {
                 result["deployment_id"] == body["deployment_id"]
                     && result["deployment_revision"] == body["expected_revision"]
             }

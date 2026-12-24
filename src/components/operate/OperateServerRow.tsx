@@ -8,7 +8,7 @@ import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
 type Stream = ReturnType<ReturnType<typeof createOperateServerInboxStore>['connect']>;
 export type ServerActions = Pick<Stream, 'createDaily' | 'scheduleReceipt' | 'launch' | 'launchReceipt' | 'revoke' | 'receipt'>
-  & Partial<Pick<Stream, 'stop' | 'answer' | 'controlReceipt'>>;
+  & Partial<Pick<Stream, 'stop' | 'answer' | 'controlReceipt' | 'changeDeployment'>>;
 type DeploymentRow = Extract<OperateServerRow, { kind: 'deployment' }>;
 
 function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerActions }) {
@@ -117,6 +117,25 @@ function ManualLaunch({ row, actions, focusRun }: { row: DeploymentRow; actions:
   </div>;
 }
 
+function LifecycleControl({ row, change }: { row: DeploymentRow; change: NonNullable<ServerActions['changeDeployment']> }) {
+  const { t } = useAgsdlTranslation();
+  const link = 'text-foreground underline decoration-muted-foreground underline-offset-2 hover:decoration-current';
+  const command = row.canReadLifecycleReceipt ? 'receipt' : row.canResendLifecycle ? 'resend' : undefined;
+  return <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+    {row.lifecycle && <span role="status">
+      {t(`agsdl.inbox.server.lifecycle.${row.lifecycle.operation.split('.')[1]}`)} · {t(`agsdl.inbox.server.lifecycle.${row.lifecycle.state}`)}
+    </span>}
+    {command && <button type="button" className={link} onClick={() => void change(row, command)}>
+      {t(command === 'receipt' ? 'agsdl.inbox.server.checkReceipt' : 'agsdl.inbox.server.lifecycle.resend')}
+    </button>}
+    {row.lifecycleActions.map(operation => {
+      const name = operation.split('.')[1];
+      return <button key={operation} type="button" className={link} title={t(`agsdl.inbox.server.lifecycle.${name}Effect`)}
+        onClick={() => void change(row, operation)}>{t(`agsdl.inbox.server.lifecycle.${name}`)}</button>;
+    })}
+  </div>;
+}
+
 function RunControl({ row, actions }: { row: Exclude<OperateServerRow, DeploymentRow>; actions: ServerActions }) {
   const { t } = useAgsdlTranslation();
   const [text, setText] = useState('');
@@ -200,6 +219,8 @@ export function OperateServerRowView({ row, actions, focusRun }: {
         row.kind === 'request' && row.title, row.offline])} />}
     {actions && row.kind === 'deployment' && (row.canLaunch || row.launch) &&
       <ManualLaunch row={row} actions={actions} focusRun={focusRun} />}
+    {actions?.changeDeployment && row.kind === 'deployment' && (row.lifecycle || row.lifecycleActions.length > 0) &&
+      <LifecycleControl row={row} change={actions.changeDeployment} />}
     {actions && row.kind === 'deployment' && (row.canSchedule || row.canReadScheduleReceipt) &&
       <DailySchedule row={row} actions={actions} />}
   </div>;

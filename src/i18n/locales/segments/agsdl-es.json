@@ -1438,6 +1438,22 @@
         "stale": "La ejecución o la solicitud ha cambiado.",
         "refused": "Comando rechazado."
       },
+      "lifecycle": {
+        "suspend": "Suspender el despliegue",
+        "suspendEffect": "Bloquea las nuevas ejecuciones, incluso las manuales. El trabajo en curso continúa.",
+        "resume": "Reactivar el despliegue",
+        "resumeEffect": "Comprueba los accesos y espera al próximo horario. Las ejecuciones perdidas no se recuperan.",
+        "clear": "Borrar el horario",
+        "clearEffect": "Vuelve al inicio manual. El trabajo en curso y el historial se conservan.",
+        "resend": "Reenviar",
+        "sending": "Enviando…",
+        "uncertain": "Confirmación no recibida.",
+        "missing": "No hay recibo en el servidor.",
+        "pending": "Solicitud registrada. Efecto pendiente.",
+        "unknown": "Resultado desconocido.",
+        "stale": "El despliegue ha cambiado. Comprueba su estado.",
+        "refused": "Comando rechazado."
+      },
       "launchStatus": {
         "sending": "Enviando la solicitud…",
         "uncertain": "Inicio sin confirmar. Comprueba las ejecuciones.",

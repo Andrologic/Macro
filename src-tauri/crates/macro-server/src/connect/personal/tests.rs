@@ -349,6 +349,7 @@ pub(in crate::connect) fn settings(owner: ActiveOwner) -> HostSettings {
             Capability::Mandates,
             Capability::Receipts,
             Capability::Schedules,
+            Capability::Lifecycle,
             Capability::Launch,
             Capability::Connections,
             Capability::Inventory,
@@ -665,6 +666,34 @@ async fn a_restarted_space_serves_every_function_and_its_schedules_until_the_sto
         let renewed = desktop.call("providers.renew", renew).await.unwrap();
         assert_eq!(renewed["generation"], 2);
         assert_eq!(inventory["deployments"][0]["schedule"]["next_at_ms"], due);
+        // Suspended, resumed, then back on demand: each receipt can be read again.
+        for (operation, state, schedule) in [
+            ("deployment.suspend", "suspended", json!(due)),
+            ("deployment.resume", "active", json!(due)),
+            ("schedule.clear", "active", Value::Null),
+        ] {
+            let id = format!("operation-{}", operation.replace('.', "-"));
+            let change = json!({
+                "operation_id": id, "deployment_id": deployment["deployment_id"],
+                "expected_revision": deployment["revision"],
+            });
+            let changed = desktop.call(operation, change).await.unwrap();
+            let read = json!({ "operation_id": id, "operation": operation });
+            let read = desktop.call("operation.read", read).await.unwrap();
+            assert_eq!(read["receipt"], changed["receipt"]);
+            let inventory = desktop.call("inventory.read", json!({})).await.unwrap();
+            let found = &inventory["deployments"][0];
+            assert_eq!(found["state"], state, "{operation}");
+            assert_eq!(found["schedule"]["next_at_ms"], schedule, "{operation}");
+        }
+        // The rest of the test revokes the mandate of a scheduled deployment.
+        let schedule = json!({
+            "operation_id": "operation-schedule-again",
+            "deployment_id": deployment["deployment_id"],
+            "expected_revision": deployment["revision"],
+            "timing": { "first_at_ms": due, "time_zone": "Europe/Paris", "repeat": { "kind": "daily" } },
+        });
+        desktop.call("schedule.create", schedule).await.unwrap();
         stop.send(true).unwrap();
         activated
     };

@@ -209,6 +209,51 @@ pub async fn insert_schedule(
     Ok(())
 }
 
+/// Schedules of a deployment, whatever their timing.
+pub async fn schedule_ids(db: &mut SqliteConnection, deployment_id: &str) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT schedule_id FROM server_schedules WHERE deployment_id = ? ORDER BY schedule_id",
+    )
+    .bind(deployment_id)
+    .fetch_all(db)
+    .await?)
+}
+
+/// Remove the schedules of a deployment and tell whether it had any. The results
+/// of their departures and the runs remain.
+pub async fn clear_schedules(db: &mut SqliteConnection, deployment_id: &str) -> Result<bool> {
+    let removed = sqlx::query(
+        "DELETE FROM architect_launch_schedules WHERE id IN
+             (SELECT schedule_id FROM server_schedules WHERE deployment_id = ?)",
+    )
+    .bind(deployment_id)
+    .execute(db)
+    .await?;
+    Ok(removed.rows_affected() > 0)
+}
+
+/// Close or open the departures of a deployment. `false` if it was already so.
+pub async fn set_suspended(
+    db: &mut SqliteConnection,
+    deployment_id: &str,
+    suspended: bool,
+) -> Result<bool> {
+    let (from, to) = if suspended {
+        ("enabled", "suspended")
+    } else {
+        ("suspended", "enabled")
+    };
+    let changed = sqlx::query(
+        "UPDATE server_deployments SET state = ? WHERE deployment_id = ? AND state = ?",
+    )
+    .bind(to)
+    .bind(deployment_id)
+    .bind(from)
+    .execute(db)
+    .await?;
+    Ok(changed.rows_affected() == 1)
+}
+
 /// Receipt of a local command, in the same transaction as the schedule.
 pub async fn record_schedule(
     db: &mut SqliteConnection,

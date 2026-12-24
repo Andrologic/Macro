@@ -1,5 +1,6 @@
 import { freshControls, operateControls, persistentControls, type Answer, type ControlJournal, type ControlRow } from '../services/operateControls';
 import { operateLaunches, type LaunchJournal } from '../services/operateLaunches';
+import { operateLifecycle, persistentLifecycle, type LifecycleJournal, type LifecycleOperation } from '../services/operateLifecycle';
 import { persistentLaunches } from '../services/operateLaunchJournal';
 import { operateSchedules, type DailyTiming, type ScheduleJournal } from '../services/operateSchedules';
 import { persistentSchedules } from '../services/operateScheduleJournal';
@@ -51,6 +52,7 @@ export function createOperateServerInboxStore(now = Date.now,
   const memory: RevocationJournal = new Map();
   const scheduleMemory: ScheduleJournal = new Map();
   const launchMemory: LaunchJournal = new Map();
+  const lifecycleMemory: LifecycleJournal = new Map();
   const controlMemory = new Map<string, ControlJournal>();
   let epoch = 0;
   const writes = new Set<Promise<void>>();
@@ -82,6 +84,7 @@ export function createOperateServerInboxStore(now = Date.now,
     const controlJournal = controlStorage?.journal ?? controlMemory.get(scope) ?? new Map();
     if (!storage) controlMemory.set(scope, controlJournal);
     const launchStorage = storage && adapter && persistentLaunches(storage, binding, adapter);
+    const lifecycleStorage = storage && adapter && persistentLifecycle(storage, binding, adapter);
     function save(target: { save(): Promise<void> } | null | undefined) {
       if (!target) return;
       return async () => {
@@ -108,17 +111,19 @@ export function createOperateServerInboxStore(now = Date.now,
       });
     const launches = adapter && operateLaunches(adapter, binding, active, launchStorage?.journal ?? launchMemory,
       project, now, save(launchStorage));
+    const lifecycle = adapter && operateLifecycle(adapter, binding, active, lifecycleStorage?.journal ?? lifecycleMemory,
+      project, now, save(lifecycleStorage));
     function projected(snapshot: Snapshot, online: boolean): OperateServerRead {
       return { online, controls: controls?.project(snapshot.rights.permissions), instanceCanLaunch: launches?.available(), canReadLaunchReceipt: launches?.readable(),
         relayCanRevoke: mandates?.canRevoke() ?? false, relayCanReadRevocation: mandates?.canReadReceipt(),
-        instanceCanSchedule: schedules?.available(), snapshot: { ...snapshot,
+        instanceCanSchedule: schedules?.available(), lifecycleAvailable: lifecycle?.available(), snapshot: { ...snapshot,
         deployments: snapshot.deployments.map(item => {
           const status = schedules?.status(item);
           const launch = launches?.readable() && snapshot.rights.permissions.includes('runs.launch')
             ? launches.status(item) : undefined;
           const showRun = adapter?.permissions.includes('runs.read') && snapshot.rights.permissions.includes('runs.read');
           return { ...item, launch: launch && { ...launch, runId: showRun ? launch.runId : undefined },
-            localRevocation: localRevocation(journal, binding, item),
+            localRevocation: localRevocation(journal, binding, item), lifecycle: lifecycle?.status(item),
             schedulePending: status === 'pending', schedule: item.schedule ?? (status === 'pending' ? undefined : status) };
         }) } };
     }
@@ -153,12 +158,15 @@ export function createOperateServerInboxStore(now = Date.now,
           await scheduleStorage?.restore();
           await launchStorage?.restore();
           await controlStorage?.restore();
+          await lifecycleStorage?.restore();
           if (!active() || request !== epoch) return false;
         }
         if (mandates) {
           await mandates.reconcile(() => active() && request === epoch);
           if (!active() || request !== epoch) return false;
         }
+        // Before the inventory, which then shows the confirmed state.
+        await lifecycle?.reconcile(() => active() && request === epoch);
         await port.syncRevocations();
         if (!active() || request !== epoch) return false;
         let snapshot: Snapshot;
@@ -183,6 +191,8 @@ export function createOperateServerInboxStore(now = Date.now,
                 await schedules.resume(deployment);
                 if (!active() || request !== epoch) return false;
               }
+              await schedules?.forgetCleared(deployment, inventory.observedAtMs);
+              if (!active() || request !== epoch) return false;
               if (launches && inventory.rights.permissions.includes('runs.launch') && launches.status(deployment)?.unresolved) {
                 await launches.resume(deployment, () => active() && request === epoch);
                 if (!active() || request !== epoch) return false;
@@ -257,6 +267,30 @@ export function createOperateServerInboxStore(now = Date.now,
       });
     }
 
+    async function changeDeployment(row: DeploymentRow, action: LifecycleOperation | 'receipt' | 'resend') {
+      const match = target(row);
+      if (!lifecycle || !match || match.current.lifecycle?.state !== row.lifecycle?.state
+        || match.current.lifecycle?.operation !== row.lifecycle?.operation) return false;
+      const { item, current } = match;
+      const request = epoch;
+      const live = () => active() && request === epoch;
+      let applied = false;
+      if (action === 'receipt' || action === 'resend') {
+        if (action === 'receipt' ? !current.canReadLifecycleReceipt : !current.canResendLifecycle) return false;
+        applied = await lifecycle.resume(item, live, action === 'resend');
+      } else {
+        if (!current.lifecycleActions.includes(action)) return false;
+        applied = await lifecycle.change(item, action, live, () => {
+          const read = inbox.getState().reads[0];
+          return !!read?.online && read.snapshot.observedAtMs <= now() && read.snapshot.deployments.some(d =>
+            d.deployment_id === item.deployment_id && d.mandateRead === item.mandateRead && !d.localRevocation);
+        });
+      }
+      // The row only changes with the state that the server confirms.
+      if (live() && (applied || lifecycle.status(item)?.state === 'stale')) await refresh();
+      return applied;
+    }
+
     async function control(row: Exclude<OperateServerRow, DeploymentRow>, action: Answer | 'stop' | 'receipt') {
       if (!controls || !active() || row.binding !== binding) return false;
       const state = inbox.getState();
@@ -291,6 +325,7 @@ export function createOperateServerInboxStore(now = Date.now,
       stop: (row: Extract<ControlRow, { kind: 'run' }>) => control(row, 'stop'),
       answer: (row: Extract<ControlRow, { kind: 'request' }>, answer: Answer) => control(row, answer),
       controlReceipt: (row: Exclude<OperateServerRow, DeploymentRow>) => control(row, 'receipt'),
+      changeDeployment,
       launch: (row: DeploymentRow) => launch(row),
       launchReceipt: (row: DeploymentRow) => launch(row, true),
       createDaily: (row: DeploymentRow, timing: DailyTiming) => schedule(row, timing),

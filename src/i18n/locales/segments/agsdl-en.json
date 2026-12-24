@@ -1438,6 +1438,22 @@
         "stale": "Run or request has changed.",
         "refused": "Command refused."
       },
+      "lifecycle": {
+        "suspend": "Suspend deployment",
+        "suspendEffect": "Blocks new runs, including manual ones. Work in progress continues.",
+        "resume": "Resume deployment",
+        "resumeEffect": "Checks access, then waits for the next scheduled time. Missed runs are not started.",
+        "clear": "Clear schedule",
+        "clearEffect": "Returns to manual runs. Work in progress and history are kept.",
+        "resend": "Send again",
+        "sending": "Sending…",
+        "uncertain": "Confirmation not received.",
+        "missing": "No receipt on the server.",
+        "pending": "Request recorded. Effect pending.",
+        "unknown": "Unknown outcome.",
+        "stale": "The deployment changed. Check its state.",
+        "refused": "Command refused."
+      },
       "launchStatus": {
         "sending": "Sending launch request…",
         "uncertain": "Launch unconfirmed. Check the runs.",

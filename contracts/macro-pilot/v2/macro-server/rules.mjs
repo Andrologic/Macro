@@ -11,6 +11,7 @@ const policy = (plane, permission, capability, principal = 'session') => Object.
 const PUBLICATION = 'macro-server-publication-1';
 const MANDATES = 'macro-server-mandates-1';
 const SCHEDULES = 'macro-server-schedules-1';
+const LIFECYCLE = 'macro-server-lifecycle-1';
 const LAUNCH = 'macro-server-launch-1';
 const CONNECTIONS = 'macro-server-connections-1';
 const INVENTORY = 'macro-server-inventory-1';
@@ -23,7 +24,7 @@ const clearLoopback = destination => {
   return port !== null && Number(port[1] ?? 80) <= 65_535;
 };
 /** Capacités réservées à un espace personnel. */
-const PERSONAL = [SCHEDULES, LAUNCH, INVENTORY, STOP, DECISIONS, PROVIDERS, CONNECTIONS];
+const PERSONAL = [SCHEDULES, LIFECYCLE, LAUNCH, INVENTORY, STOP, DECISIONS, PROVIDERS, CONNECTIONS];
 /** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
 export const OPERATIONS = Object.freeze({
   'association.read': policy('connect', null, null),
@@ -47,6 +48,9 @@ export const OPERATIONS = Object.freeze({
   'connections.renew': policy('instance', 'connections.manage', CONNECTIONS),
   'connections.revoke': policy('instance', 'connections.manage', CONNECTIONS),
   'schedule.create': policy('instance', 'schedules.manage', SCHEDULES),
+  'deployment.suspend': policy('instance', 'deployments.activate', LIFECYCLE),
+  'deployment.resume': policy('instance', 'deployments.activate', LIFECYCLE),
+  'schedule.clear': policy('instance', 'schedules.manage', LIFECYCLE),
   'run.launch': policy('instance', 'runs.launch', LAUNCH),
   'run.stop': policy('instance', 'runs.stop', STOP),
   'question.answer': policy('instance', 'decisions.respond', DECISIONS),
@@ -61,6 +65,8 @@ export const OPERATIONS = Object.freeze({
 
 /** Annoncée par le relais à la négociation, jamais par `capabilities.read`. Absente par défaut. */
 export const SPACE_RIGHTS_EXTENSION = 'macro-server-space-rights-1';
+
+const LIFECYCLE_OPERATIONS = Object.keys(OPERATIONS).filter(name => OPERATIONS[name].capability === LIFECYCLE);
 
 /** La lecture d'un reçu suit le plan et le droit de l'opération d'origine. */
 export function operationPolicy(request) {
@@ -427,7 +433,8 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       // Une heure répétée au changement d'heure ramène le départ à sa première occurrence, jamais plus tard.
       case 'schedule.create': return result.deployment_id === body.deployment_id && result.deployment_revision === body.expected_revision
         && result.first_at_ms <= body.timing.first_at_ms;
-      case 'run.launch': return result.deployment_id === body.deployment_id && result.deployment_revision === body.expected_revision;
+      case 'run.launch': case 'deployment.suspend': case 'deployment.resume': case 'schedule.clear':
+        return result.deployment_id === body.deployment_id && result.deployment_revision === body.expected_revision;
       case 'run.stop': return result.run_id === body.run_id;
       case 'question.answer': case 'approval.resolve': return same(result, body, ['run_id', 'thread_id', 'request_id']);
       case 'mandate.revoke': return same(result, body, ['mandate_id', 'mandate_revision', 'deployment_id']);
@@ -541,13 +548,20 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     return now < ms(mandate.expires_at) ? ok() : fail('mandate_expired');
   }
 
+  function targets(request, deployment) {
+    return !!deployment && same(deployment, request, ['account_id', 'instance_id']) && deployment.deployment_id === request.body.deployment_id;
+  }
+
   /** `deployment` est relu sur la cible, ou null s'il n'existe pas. */
-  function inspectDeployment(request, operation, { deployment, mandate, now, lastObservedAt }) {
+  function inspectDeployment(request, operation, { deployment, ...state }) {
     if (!validateMessage(request).valid || request.operation !== operation) return fail('validation_failed');
-    const body = request.body;
-    if (!deployment || !same(deployment, request, ['account_id', 'instance_id']) || deployment.deployment_id !== body.deployment_id) return fail('not_found');
+    if (!targets(request, deployment)) return fail('not_found');
     if (deployment.state !== 'active') return fail('deployment_suspended');
-    if (deployment.deployment_revision !== body.expected_revision) return fail('stale_revision');
+    if (deployment.deployment_revision !== request.body.expected_revision) return fail('stale_revision');
+    return inspectMandate(deployment, state);
+  }
+
+  function inspectMandate(deployment, { mandate, now, lastObservedAt }) {
     if (!mandate) return fail('mandate_missing');
     return evaluateDeparture(mandate, { scope: deployment, now, lastObservedAt });
   }
@@ -558,6 +572,17 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     const departure = inspectDeployment(request, 'schedule.create', state);
     if (!departure.valid) return departure;
     return request.body.timing.first_at_ms > state.now ? ok() : fail('schedule_date');
+  }
+
+  /** Suspendre, réactiver ou effacer l'horaire, avant d'écrire et après `inspectRetry`. `scheduled` : le déploiement a un horaire.
+   * Un état déjà atteint donne `stale_revision`. Seule la reprise exige un mandat valide. La cible vérifie alors encore ses droits,
+   * la version, les connexions et les modèles approuvés, puis écarte les échéances passées. */
+  function inspectLifecycle(request, { deployment, scheduled, ...state }) {
+    if (!validateMessage(request).valid || !LIFECYCLE_OPERATIONS.includes(request.operation)) return fail('validation_failed');
+    if (!targets(request, deployment)) return fail('not_found');
+    const changes = { 'deployment.suspend': deployment.state === 'active', 'deployment.resume': deployment.state === 'suspended', 'schedule.clear': scheduled === true };
+    if (deployment.deployment_revision !== request.body.expected_revision || !changes[request.operation]) return fail('stale_revision');
+    return request.operation === 'deployment.resume' ? inspectMandate(deployment, state) : ok();
   }
 
   /** Dans la transaction de départ, après `inspectRetry`. `occupied` couvre une exécution active et une échéance réservée.
@@ -685,7 +710,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
 
   return {
     validateMessage, validateExchange, validateAssociation, validateBindings, authorizeRequest, inspectRetry, inspectChunk,
-    inspectConfirmation, inspectSchedule, inspectLaunch, inspectStop, inspectAnswer, inspectRelaunch, evaluateDeparture, inspectMandateValidation, admitMandateValidation,
+    inspectConfirmation, inspectSchedule, inspectLifecycle, inspectLaunch, inspectStop, inspectAnswer, inspectRelaunch, evaluateDeparture, inspectMandateValidation, admitMandateValidation,
     inspectSpaceRightsValidation, admitSpaceRightsValidation, validateOpened,
     offerDigest, planDigest, configurationDigest, parametersDigest,
   };

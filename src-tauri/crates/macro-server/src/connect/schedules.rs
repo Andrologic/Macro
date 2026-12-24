@@ -15,7 +15,7 @@ use super::{
 use crate::deployment::{Launches, ModelAccess};
 use std::sync::Arc;
 
-/// Schedules of one personal space, for the instance recorded in its database.
+/// Schedules and suspensions of one personal space, for the instance recorded in its database.
 pub struct SpaceSchedules<M, C> {
     launches: Arc<Launches<M, C>>,
     instance: SpaceInstanceStore,

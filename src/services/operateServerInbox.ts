@@ -1,6 +1,7 @@
 import { operationPolicy } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { freshControls, unresolved, type Controls, type ControlStatus } from './operateControls';
 import type { LaunchStatus } from './operateLaunches';
+import type { LifecycleOperation, LifecycleStatus } from './operateLifecycle';
 import type { OperateInboxFilter, OperateRunStatus } from './operateInboxModel';
 import { isFinishedOperateRun, searchKey } from './operateInboxModel';
 
@@ -40,6 +41,7 @@ export interface Deployment {
   localRevocation?: 'pending' | 'applied';
   revocation?: 'pending' | 'applied';
   launch?: LaunchStatus;
+  lifecycle?: LifecycleStatus;
   schedulePending?: boolean;
   schedule?: { nextAtMs: number; timeZone: string };
   lastResult?: OperateRunStatus;
@@ -68,6 +70,7 @@ export interface OperateServerRead {
   instanceCanLaunch?: boolean;
   canReadLaunchReceipt?: boolean;
   instanceCanSchedule?: boolean;
+  lifecycleAvailable?: readonly LifecycleOperation[];
   snapshot: {
     origin: string;
     space_id: string;
@@ -113,7 +116,9 @@ export type OperateServerRow = Summary & (
       schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
       canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean;
-      canReadRevocationReceipt: boolean }
+      canReadRevocationReceipt: boolean;
+      lifecycle?: LifecycleStatus; lifecycleActions: readonly LifecycleOperation[];
+      canReadLifecycleReceipt: boolean; canResendLifecycle: boolean }
   | { kind: 'receipt'; control: ControlStatus; canReadControl: boolean }
   | { kind: 'run'; control?: ControlStatus; canReadControl: boolean; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
   | { kind: 'request'; control?: ControlStatus; canReadControl: boolean; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string | null;
@@ -151,7 +156,7 @@ export function selectOperateServerRows(
   if (filter.systemId || filter.runKey) return [];
   const rows = new Map<string, OperateServerRow>();
   const query = searchKey(filter.query?.trim() ?? '');
-  for (const [current, { online, controls, relayCanRevoke, relayCanReadRevocation, instanceCanSchedule, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latestServerReads(inbox)) {
+  for (const [current, { online, controls, relayCanRevoke, relayCanReadRevocation, instanceCanSchedule, lifecycleAvailable, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latestServerReads(inbox)) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
     const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);
@@ -161,11 +166,23 @@ export function selectOperateServerRows(
       const detail = row.kind === 'request' ? row.title : row.kind === 'run' ? row.reportSummary : '';
       if (!query || searchKey([serverLabel, row.label, detail].join(' ')).includes(query)) rows.set(row.key, row);
     };
+    const permitted = (operation: string) => {
+      const { permission } = operationPolicy({ operation });
+      return !!permission && has(permission);
+    };
     if (has('deployments.read')) for (const item of snapshot.deployments) {
       const mandate = mandateStatus(item, current, Math.max(now, observedAtMs));
       const ready = online && mandate === 'allowed' && item.state === 'active';
       const launch = has('runs.launch') && canReadLaunchReceipt ? item.launch : undefined;
       const schedulable = ready && !!instanceCanSchedule && !item.schedule && has('schedules.manage');
+      const lifecycle = item.lifecycle && permitted(item.lifecycle.operation) ? item.lifecycle : undefined;
+      const settled = !item.lifecycle || item.lifecycle.state === 'stale' || item.lifecycle.state === 'refused';
+      // Suspending or clearing only removes departures, so an expired mandate does not prevent them.
+      const possible = {
+        'deployment.suspend': item.state === 'active' && (mandate === 'allowed' || mandate === 'expired'),
+        'deployment.resume': item.state === 'suspended' && mandate === 'allowed',
+        'schedule.clear': !!item.schedule && !item.schedulePending && (mandate === 'allowed' || mandate === 'expired'),
+      };
       add({ ...base, kind: 'deployment', key: key('deployment', item.deployment_id), label: item.label,
         deploymentId: item.deployment_id, mandateId: item.mandate_id, mandateRevision: item.mandateRead.mandate.revision,
         revision: item.revision,
@@ -176,16 +193,17 @@ export function selectOperateServerRows(
         canLaunch: ready && !!instanceCanLaunch && !item.activeRunId && !item.launch?.unresolved && has('runs.launch'),
         canSchedule: schedulable && !item.schedulePending,
         canReadScheduleReceipt: schedulable && !!item.schedulePending,
+        lifecycle,
+        lifecycleActions: online && settled
+          ? (lifecycleAvailable ?? []).filter(operation => permitted(operation) && possible[operation]) : [],
+        canReadLifecycleReceipt: online && !!lifecycle && ['uncertain', 'pending', 'unknown'].includes(lifecycle.state),
+        canResendLifecycle: online && lifecycle?.state === 'missing' && !!lifecycleAvailable?.includes(lifecycle.operation),
         canReadRevocationReceipt: mandate === 'pending' && item.localRevocation === 'pending'
           && !!relayCanReadRevocation && has('mandates.revoke'),
         canRevoke: (relayCanRevoke ?? online) && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });
     }
     if (!has('runs.read')) continue;
     const fresh = online && freshControls(observedAtMs, now);
-    const permitted = (operation: ControlStatus['operation']) => {
-      const { permission } = operationPolicy({ operation });
-      return !!permission && has(permission);
-    };
     const statuses = new Map(controls?.statuses.filter(item => permitted(item.operation)).map(item =>
       [key(item.operation, item.run_id, item.request_id ?? ''), item]));
     const remaining = new Set(statuses.values());

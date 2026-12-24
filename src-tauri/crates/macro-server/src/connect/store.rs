@@ -240,7 +240,8 @@ impl SpaceInstanceStore {
              WHERE instance_id = ?1 AND operation_id = ?2
              UNION ALL
              SELECT receipt_json FROM server_operations
-             WHERE operation_id = ?2 AND (kind GLOB 'publication.*' OR kind = 'schedule.create')
+             WHERE operation_id = ?2 AND (kind GLOB 'publication.*' OR kind IN
+                 ('schedule.create', 'schedule.clear', 'deployment.suspend', 'deployment.resume'))
                AND json_extract(receipt_json, '$.instance_id') = ?1",
         )
         .bind(&self.instance_id)

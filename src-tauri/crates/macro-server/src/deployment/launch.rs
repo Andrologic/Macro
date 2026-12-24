@@ -17,6 +17,7 @@
 mod control;
 mod departures;
 mod host;
+mod lifecycle;
 mod manual;
 mod receipt;
 mod remote;
@@ -355,19 +356,12 @@ where
         if self.engine.shutdown_started() {
             return Err(refusal("unavailable", "launch"));
         }
-        let policy = self.gate.storage().map_err(admission)?;
-        if policy.kind() != Kind::Owner {
-            return Err(refusal("provider_forbidden", "usage"));
-        }
-        let catalog =
-            ProviderCatalog::open(&self.store, policy.kind(), &self.models.declarations()?)
-                .await
-                .map_err(|error| refusal(error.code(), "providers"))?
-                .with_default_model(self.models.default_model()?.as_deref());
-        let servers = McpCatalog::open(&self.store, policy.kind())
-            .await
-            .map_err(mcp_refused)?;
-        let version = self.read_version(cause, &catalog, servers).await?;
+        let catalog = self.catalog().await?;
+        let deployment = {
+            let mut db = self.store.pool().acquire().await?;
+            in_force(&mut db, cause.deployment_id(), cause.revision()?).await?
+        };
+        let version = self.read_version(deployment, &catalog).await?;
         let mcp = RunMcp::open(
             self.store.clone(),
             version.source.clone(),
@@ -553,12 +547,13 @@ where
     /// what the user approved. Nothing here admits the run.
     async fn read_version(
         &self,
-        cause: &Cause,
+        deployment: store::Deployment,
         catalog: &ProviderCatalog,
-        servers: McpCatalog,
     ) -> Result<InstalledVersion> {
+        let servers = McpCatalog::open(&self.store, Kind::Owner)
+            .await
+            .map_err(mcp_refused)?;
         let mut db = self.store.pool().acquire().await?;
-        let deployment = in_force(&mut db, cause.deployment_id(), cause.revision()?).await?;
         let installed = &deployment.installed;
         check_installed(installed)?;
         let (plan, configuration) = (&installed.plan, &installed.configuration);
@@ -754,6 +749,67 @@ async fn in_force(
     Ok(deployment)
 }
 
+impl<M, C> Launches<M, C>
+where
+    M: ModelAccess,
+    C: Clock + Send + Sync,
+{
+    /// Providers declared by the owner, with the current default model.
+    async fn catalog(&self) -> Result<ProviderCatalog> {
+        let policy = self.gate.storage().map_err(admission)?;
+        if policy.kind() != Kind::Owner {
+            return Err(refusal("provider_forbidden", "usage"));
+        }
+        Ok(
+            ProviderCatalog::open(&self.store, policy.kind(), &self.models.declarations()?)
+                .await
+                .map_err(|error| refusal(error.code(), "providers"))?
+                .with_default_model(self.models.default_model()?.as_deref()),
+        )
+    }
+
+    /// The connections and the models approved for this version still have the
+    /// same access. Called in the transaction that relies on it.
+    async fn check_access(
+        &self,
+        db: &mut SqliteConnection,
+        catalog: &ProviderCatalog,
+        version: &InstalledVersion,
+    ) -> Result<()> {
+        for used in &version.mcp {
+            used.recheck(db).await.map_err(mcp_refused)?;
+        }
+        still_usable(
+            db,
+            &version.plan,
+            Usage::Personal,
+            &self.qualified,
+            Secrets::Renewed,
+        )
+        .await
+        .map_err(refused)?;
+
+        let declared = self.models.declarations()?;
+        let default_model = self.models.default_model()?;
+        for model in &version.models {
+            if model.host_default && default_model.as_ref() != Some(&model.name) {
+                return Err(refusal("plan_changed", "providers"));
+            }
+            let planned = PlannedModel {
+                name: &model.name,
+                effort: model.effort.as_deref(),
+                local_network: model.local_network,
+                approved: &model.approved,
+            };
+            catalog
+                .recheck(db, &declared, planned)
+                .await
+                .map_err(|error| refusal(error.code(), "providers"))?;
+        }
+        Ok(())
+    }
+}
+
 /// Checks and rows of one departure, in the transaction of the engine.
 struct Departure<'a, M, C> {
     launches: &'a Launches<M, C>,
@@ -810,36 +866,7 @@ where
         }
         drop(tx);
         check_rights(rights_validated, now)?;
-        for used in &version.mcp {
-            used.recheck(db).await.map_err(mcp_refused)?;
-        }
-        still_usable(
-            db,
-            &version.plan,
-            Usage::Personal,
-            &launches.qualified,
-            Secrets::Renewed,
-        )
-        .await
-        .map_err(refused)?;
-
-        let declared = launches.models.declarations()?;
-        let default_model = launches.models.default_model()?;
-        for model in &version.models {
-            if model.host_default && default_model.as_ref() != Some(&model.name) {
-                return Err(refusal("plan_changed", "providers"));
-            }
-            let planned = PlannedModel {
-                name: &model.name,
-                effort: model.effort.as_deref(),
-                local_network: model.local_network,
-                approved: &model.approved,
-            };
-            self.catalog
-                .recheck(db, &declared, planned)
-                .await
-                .map_err(|error| refusal(error.code(), "providers"))?;
-        }
+        launches.check_access(db, self.catalog, version).await?;
 
         let system_id = &capture.identity.system_start_id;
         rows::NewRun {

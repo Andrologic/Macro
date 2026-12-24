@@ -1,5 +1,9 @@
-//! `schedule.create` of the contract, with the receipt of its remote author.
-use super::{Launches, ModelAccess, ScheduleRequest};
+//! `schedule.create` of the contract, and the operations of [`super::lifecycle`],
+//! with the receipt of their remote author.
+use super::{
+    lifecycle::{Change, Resumption},
+    Launches, ModelAccess, ScheduleRequest,
+};
 use crate::{
     connect::{
         canonical::canonical_json,
@@ -21,13 +25,35 @@ use macro_engine::schedule::{Repeat, TimingInput};
 use serde::Deserialize;
 use serde_json::json;
 
+/// Effect of an opened request.
+enum Command {
+    Create(ScheduleRequest),
+    Change(Change),
+}
+
+impl Command {
+    fn read(request: &Message, caller: &Caller<'_>) -> Check<Self> {
+        match request.operation() {
+            Operation::ScheduleCreate => schedule_request(request, caller).map(Self::Create),
+            _ => Change::read(request).map(Self::Change),
+        }
+    }
+
+    fn deployment_id(&self) -> &str {
+        match self {
+            Self::Create(schedule) => &schedule.deployment_id,
+            Self::Change(change) => &change.deployment_id,
+        }
+    }
+}
+
 impl<M, C> Launches<M, C>
 where
     M: ModelAccess + 'static,
     C: Clock + Send + Sync + 'static,
 {
     /// Answer one opened request. The scope comes from verified state, never from
-    /// the message. A refusal leaves neither a schedule nor a receipt, so the same
+    /// the message. A refusal leaves neither an effect nor a receipt, so the same
     /// operation may be sent again. Nothing starts here.
     pub async fn handle_schedule(
         &self,
@@ -36,10 +62,6 @@ where
         gate: &impl Gate,
     ) -> Check<Message> {
         authorize(request, scope)?;
-        check(
-            request.operation() == Operation::ScheduleCreate,
-            "capability_unavailable",
-        )?;
         let (Actor::Session { device, .. }, Some(rights)) = (scope.actor, scope.rights) else {
             return Err(Code("forbidden"));
         };
@@ -48,7 +70,7 @@ where
             binding: scope.binding,
             generation: rights.generation,
         };
-        let schedule = schedule_request(request, &caller)?;
+        let command = Command::read(request, &caller)?;
         let mut db = self.store.pool().acquire().await?;
         store::check_space(&mut db, caller.binding).await?;
         // A repetition has no effect, so the relay has nothing to authorize.
@@ -57,9 +79,16 @@ where
         }
         // The relay answers while nothing is locked.
         drop(db);
+        // Reading the version takes time that the authorization would not leave.
+        let ready = match &command {
+            Command::Change(change) if change.operation == Operation::DeploymentResume => {
+                Some(self.read_resumption(change).await.map_err(refused)?)
+            }
+            _ => None,
+        };
         let permit = Permit::ask(&self.clock, gate).await?;
         let result = self
-            .create_remote(request, &schedule, &caller, gate, &permit)
+            .apply_remote(request, &command, ready.as_ref(), &caller, gate, &permit)
             .await;
         if result.is_err() {
             // As for a local command, the refusal rolled back the time it was
@@ -72,34 +101,44 @@ where
 
     /// The write lock covers the rights, the replay, every check, the rows and the
     /// receipt.
-    async fn create_remote(
+    async fn apply_remote(
         &self,
         request: &Message,
-        schedule: &ScheduleRequest,
+        command: &Command,
+        ready: Option<&Resumption>,
         caller: &Caller<'_>,
         gate: &impl Gate,
         permit: &Permit,
     ) -> Check<Message> {
         let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
-        permit.recheck(&mut tx, &self.clock, caller, gate).await?;
+        let (now, _) = permit.recheck(&mut tx, &self.clock, caller, gate).await?;
         // Another attempt may have finished during the authorization.
         if let Some(answer) = replay(&mut tx, Family::Schedule, request, caller.device).await? {
             return Ok(answer);
         }
-        let inserted = self
-            .insert_schedule(&mut tx, schedule)
-            .await
-            .map_err(refused)?;
-        check(inserted.now < permit.deadline, "unavailable")?;
-        let result = json!({
-            "schedule_id": inserted.schedule_id,
-            "deployment_id": schedule.deployment_id,
-            "deployment_revision": schedule.revision,
-            "first_at_ms": inserted.first_at_ms,
-            "run_started": false,
-        });
-        let receipt = Receipt::applied(request, caller.device, inserted.now, result)?;
-        commit(tx, request, &receipt, &schedule.deployment_id, inserted.now).await
+        let (now, result) = match command {
+            Command::Create(schedule) => {
+                let inserted = self
+                    .insert_schedule(&mut tx, schedule)
+                    .await
+                    .map_err(refused)?;
+                let result = json!({
+                    "schedule_id": inserted.schedule_id,
+                    "deployment_id": schedule.deployment_id,
+                    "deployment_revision": schedule.revision,
+                    "first_at_ms": inserted.first_at_ms,
+                    "run_started": false,
+                });
+                (inserted.now, result)
+            }
+            Command::Change(change) => {
+                let changed = self.change(&mut tx, change, ready, now).await;
+                (now, changed.map_err(refused)?)
+            }
+        };
+        check(self.clock.now() < permit.deadline, "unavailable")?;
+        let receipt = Receipt::applied(request, caller.device, now, result)?;
+        commit(tx, request, &receipt, command.deployment_id(), now).await
     }
 }
 

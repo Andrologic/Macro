@@ -1438,6 +1438,22 @@
         "stale": "Ausführung oder Anfrage hat sich geändert.",
         "refused": "Befehl abgelehnt."
       },
+      "lifecycle": {
+        "suspend": "Bereitstellung aussetzen",
+        "suspendEffect": "Blockiert neue Starts, auch manuelle. Laufende Arbeiten werden fortgesetzt.",
+        "resume": "Bereitstellung reaktivieren",
+        "resumeEffect": "Prüft die Zugriffe und wartet auf den nächsten geplanten Zeitpunkt. Verpasste Starts werden nicht nachgeholt.",
+        "clear": "Zeitplan löschen",
+        "clearEffect": "Danach sind nur noch manuelle Starts möglich. Laufende Arbeiten und der Verlauf bleiben erhalten.",
+        "resend": "Erneut senden",
+        "sending": "Wird gesendet…",
+        "uncertain": "Keine Bestätigung erhalten.",
+        "missing": "Kein Beleg auf dem Server.",
+        "pending": "Anfrage gespeichert. Wirkung ausstehend.",
+        "unknown": "Ergebnis unbekannt.",
+        "stale": "Die Bereitstellung wurde geändert. Prüfe ihren Status.",
+        "refused": "Befehl abgelehnt."
+      },
       "launchStatus": {
         "sending": "Startanfrage wird gesendet…",
         "uncertain": "Start unbestätigt. Prüfen Sie die Ausführungen.",

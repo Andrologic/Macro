@@ -352,6 +352,22 @@ Les tests rejouent les exemples de `fixtures/schedule` et appliquent les scénar
 le producteur et le planificateur pour vérifier la perte du reçu et une
 révocation avant le premier départ.
 
+### Suspendre, réactiver et effacer l’horaire
+
+`Launches::handle_schedule` reçoit aussi `deployment.suspend`, `deployment.resume` et
+`schedule.clear`, avec la même autorisation tardive, le même rejeu et les mêmes
+reçus. Le [module `lifecycle`](../../src-tauri/crates/macro-server/src/deployment/launch/lifecycle.rs)
+applique l’effet. Le producteur annonce `macro-server-lifecycle-1` si l’hôte l’active
+et si `with_schedules` a reçu le service.
+
+- **Suspension.** `server_deployments.state` passe à `suspended`. Le lanceur et le
+  planificateur lisaient déjà cet état. Une mise à jour le conserve.
+- **Reprise.** La version installée est relue avant l’autorisation du relais. La
+  transaction applique ensuite les contrôles d’un départ, sauf l’occupation, puis
+  marque comme refusées les échéances atteintes.
+- **Effacement.** Les lignes de l’horaire disparaissent. `server_departures` et
+  `server_runs` gardent les résultats.
+
 ### Départs programmés
 
 `Launches::planner` fournit le `Planner` de l’espace, avec l’horloge, la base et la

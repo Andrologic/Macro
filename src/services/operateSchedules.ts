@@ -155,5 +155,14 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
     }
     return resolve(item, entry, false);
   }
-  return { createDaily, resume, status, available };
+
+  /** A later inventory without this schedule proves that it was cleared, here or on another device. */
+  async function forgetCleared(item: Deployment, observedAtMs: number) {
+    const entry = journal.get(key(item));
+    if (!entry || busy.has(entry) || entry.state !== 'applied' || item.schedule
+      || !(observedAtMs > Date.parse(entry.receipt?.recorded_at))) return;
+    journal.delete(key(item));
+    if (save) await save();
+  }
+  return { createDaily, resume, status, available, forgetCleared };
 }

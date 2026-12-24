@@ -33,6 +33,9 @@ pub enum Capability {
     #[serde(rename = "macro-server-schedules-1")]
     Schedules,
     /// Never served by a guest space.
+    #[serde(rename = "macro-server-lifecycle-1")]
+    Lifecycle,
+    /// Never served by a guest space.
     #[serde(rename = "macro-server-launch-1")]
     Launch,
     /// Never served by a guest space.
@@ -54,8 +57,9 @@ pub enum Capability {
 
 impl Capability {
     /// Functions that only a personal space may announce or serve.
-    pub(super) const PERSONAL: [Self; 7] = [
+    pub(super) const PERSONAL: [Self; 8] = [
         Self::Schedules,
+        Self::Lifecycle,
         Self::Launch,
         Self::Connections,
         Self::Inventory,
@@ -144,6 +148,12 @@ pub enum Operation {
     ConnectionsRevoke,
     #[serde(rename = "schedule.create")]
     ScheduleCreate,
+    #[serde(rename = "deployment.suspend")]
+    DeploymentSuspend,
+    #[serde(rename = "deployment.resume")]
+    DeploymentResume,
+    #[serde(rename = "schedule.clear")]
+    ScheduleClear,
     #[serde(rename = "run.launch")]
     RunLaunch,
     #[serde(rename = "run.stop")]
@@ -228,6 +238,10 @@ impl Operation {
                 (Instance, Some(P::ConnectionsManage), Some(C::Connections))
             }
             Self::ScheduleCreate => (Instance, Some(P::SchedulesManage), Some(C::Schedules)),
+            Self::DeploymentSuspend | Self::DeploymentResume => {
+                (Instance, Some(P::DeploymentsActivate), Some(C::Lifecycle))
+            }
+            Self::ScheduleClear => (Instance, Some(P::SchedulesManage), Some(C::Lifecycle)),
             Self::RunLaunch => (Instance, Some(P::RunsLaunch), Some(C::Launch)),
             Self::RunStop => (Instance, Some(P::RunsStop), Some(C::Stop)),
             Self::QuestionAnswer => (Instance, Some(P::DecisionsRespond), Some(C::Decisions)),

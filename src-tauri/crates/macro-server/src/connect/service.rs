@@ -112,6 +112,7 @@ impl Composition for Installed {
                 Capability::Mandates,
                 Capability::Receipts,
                 Capability::Schedules,
+                Capability::Lifecycle,
                 Capability::Launch,
                 Capability::Inventory,
                 Capability::Stop,

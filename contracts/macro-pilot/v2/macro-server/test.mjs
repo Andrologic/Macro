@@ -7,8 +7,8 @@ import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
-// Horaires, lancements, connexions MCP, inventaire, pilotage, droits de l'espace et fournisseurs ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
-const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/', 'fixtures/space-rights/', 'fixtures/providers/', 'fixtures/connections/'];
+// Horaires, suspension, lancements, connexions MCP, inventaire, pilotage, droits de l'espace et fournisseurs ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
+const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/', 'fixtures/space-rights/', 'fixtures/providers/', 'fixtures/connections/', 'fixtures/lifecycle/'];
 const manifests = roots.map(root => read(`${root}manifest.json`));
 const manifest = { ...manifests[0], exchanges: manifests.flatMap(item => item.exchanges), invalid: Object.assign({}, ...manifests.map(item => item.invalid)) };
 const examples = kind => {
@@ -105,6 +105,16 @@ const toward = destination => contract.validateMessage({ ...configured, body: { 
 for (const address of ['http://127.0.0.1', 'http://127.255.0.9:65535/v1', 'http://[::1]:11434/v1']) assert.equal(toward(address).valid, true, address);
 for (const address of ['http://localhost:11434/v1', 'http://10.0.0.1/v1', 'http://[fd00::1]/v1', 'http://127.0.0.1.example.test/v1', 'http://127.1/v1', 'http://127.0.0.01/v1', 'http://127.0.0.256/v1', 'http://127.0.0.1:0/v1', 'http://127.0.0.1:65536/v1', 'http://127.0.0.1:/v1', 'http://[::ffff:127.0.0.1]/v1']) assert.equal(toward(address).code, 'insecure_destination', address);
 
+// Suspension, reprise et horaire effacé : chaque paramètre compte, et l'opération aussi. Elles voyagent scellées.
+const changesOf = ['request-deployment-suspend', 'request-deployment-resume', 'request-schedule-clear'].map(name => valid[name]);
+const changed = changesOf.flatMap(request => [{}, { deployment_id: 'deployment-02' }, { expected_revision: 2 }]
+  .map(change => contract.parametersDigest({ ...request, body: { ...request.body, ...change } })));
+assert.equal(new Set(changed).size, changed.length);
+for (const request of changesOf) {
+  assert.equal(contract.parametersDigest({ ...request, request_id: 'request-retry-01', rights_generation: 2 }), contract.parametersDigest(request));
+  assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: request.operation }).valid, true);
+}
+
 // Lancement : une répétition garde l'empreinte, et chaque paramètre y compte.
 const launch = valid['request-run-launch'];
 assert.equal(contract.parametersDigest({ ...launch, request_id: 'request-retry-01', rights_generation: 2 }), contract.parametersDigest(launch));
@@ -179,6 +189,10 @@ for (const operation of Object.keys(OPERATIONS).filter(name => name.startsWith('
 // Bornes et domaine canonique.
 assert.equal(canonicalJson({ b: [1, null], a: 'é' }), '{"a":"é","b":[1,null]}');
 for (const value of [1.5, NaN, undefined, '\ud800', 2 ** 53]) assert.throws(() => canonicalJson(value), TypeError);
+// Un serveur peut annoncer toutes ses fonctions à la fois.
+const every = structuredClone(valid['response-capabilities-providers']);
+every.result.capabilities = read('schema.json').$defs.capability.enum;
+assert.equal(contract.validateMessage(every).valid, true);
 const chunk = valid['request-publication-chunk-first'];
 const sized = async bytes => {
   const data = Buffer.alloc(bytes, 7);

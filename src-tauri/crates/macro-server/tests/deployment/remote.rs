@@ -97,7 +97,7 @@ impl Fixture {
             .unwrap()
     }
 
-    async fn send(
+    pub(super) async fn send(
         &self,
         request: &Message,
         relay: &impl DeliveryAuthority,

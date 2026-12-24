@@ -20,7 +20,8 @@ use crate::{
         Check, Code,
     },
     examples::{
-        code, connections, control, device, from, inventory, launch, providers, schedule, valid,
+        code, connections, control, device, from, inventory, launch, lifecycle, providers,
+        schedule, valid,
     },
     session::{challenge, now, relay},
 };
@@ -417,7 +418,7 @@ fn bench_on<S: InstanceStore + Clone>(
     }
 }
 
-const ALL: [Capability; 11] = [
+const ALL: [Capability; 12] = [
     Capability::Providers,
     Capability::Stop,
     Capability::Decisions,
@@ -425,6 +426,7 @@ const ALL: [Capability; 11] = [
     Capability::Launch,
     Capability::Connections,
     Capability::Schedules,
+    Capability::Lifecycle,
     Capability::Rights,
     Capability::Publication,
     Capability::Mandates,
@@ -545,7 +547,12 @@ impl ScheduleService for Scheduling {
         authority: &impl DeliveryAuthority,
     ) -> Check<Message> {
         authority.authorize().await?;
-        let example = schedule("response-schedule-create-daily");
+        let example = match request.operation() {
+            Operation::DeploymentSuspend => lifecycle("response-deployment-suspend"),
+            Operation::DeploymentResume => lifecycle("response-deployment-resume"),
+            Operation::ScheduleClear => lifecycle("response-schedule-clear"),
+            _ => schedule("response-schedule-create-daily"),
+        };
         Message::response(request, example.value()["result"].clone())
     }
 }
@@ -583,6 +590,36 @@ fn ask_scheduling(
     };
     let authorized = bench.relay.0.lock().unwrap().authorized.clone();
     (bench.opened(), authorized)
+}
+
+/// The service of the schedules also changes the suspension, under a function that
+/// the host enables apart.
+#[test]
+fn the_lifecycle_is_announced_and_served_apart_from_the_schedules() {
+    let ask = |enabled: &[Capability], usage, request: &Value| {
+        let (announced, _) = ask_scheduling(enabled, usage, 200, &capabilities_request());
+        let capabilities: Vec<Capability> = from(&announced["result"]["capabilities"]);
+        (capabilities, ask_scheduling(enabled, usage, 200, request))
+    };
+    for name in ["deployment-suspend", "deployment-resume", "schedule-clear"] {
+        let request = lifecycle(&format!("request-{name}"));
+        let example = lifecycle(&format!("response-{name}"));
+        let alone = [Capability::Lifecycle];
+        let (announced, (answer, authorized)) = ask(&alone, Usage::Personal, request.value());
+        assert_eq!(announced, alone);
+        assert_eq!(answer["result"], example.value()["result"], "{name}");
+        assert_eq!(authorized, ["delivery-01"]);
+        for (enabled, usage) in [
+            (&ALL[..], Usage::Invited),
+            (&[Capability::Schedules][..], Usage::Personal),
+        ] {
+            let (announced, (answer, authorized)) = ask(enabled, usage, request.value());
+            assert!(!announced.contains(&Capability::Lifecycle));
+            assert_eq!(answer["code"], "capability_unavailable");
+            assert_eq!(answer["capability"], "macro-server-lifecycle-1");
+            assert!(authorized.is_empty());
+        }
+    }
 }
 
 #[test]

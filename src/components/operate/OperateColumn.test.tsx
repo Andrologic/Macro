@@ -832,3 +832,49 @@ it('requires explicit server actions and withholds positive answers for incomple
   await click(button('checkReceipt'));
   expect(calls).toEqual(['stop', { kind: 'accept' }, { kind: 'decline' }, { kind: 'refuse' }, 'receipt']);
 });
+
+it('suspends, resumes and clears a server schedule, and only checks an unconfirmed command', async () => {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  read.lifecycleAvailable = ['deployment.suspend', 'deployment.resume', 'schedule.clear'];
+  const item = read.snapshot.deployments[0];
+  item.schedule = { nextAtMs: observed + 3600000, timeZone: 'Europe/Paris' };
+  const calls: string[] = [];
+  const actions = {
+    launch: async () => false, launchReceipt: async () => false,
+    createDaily: async () => undefined, scheduleReceipt: async () => undefined,
+    revoke: async () => false, receipt: async () => false,
+    changeDeployment: async (_row: unknown, action: string) => { calls.push(action); return false; },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const render = () => act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed}
+    loading={false} readFailed={false} setFilter={() => {}} serverInbox={inbox} serverActions={actions} />));
+  const button = (key: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-operate-server="deployment"] button')]
+    .find(element => element.textContent === text('server.' + key));
+  await render();
+  expect(button('lifecycle.resume')).toBeUndefined();
+  expect(button('lifecycle.suspend')?.title).toBe(text('server.lifecycle.suspendEffect'));
+  await click(button('lifecycle.suspend'));
+  await click(button('lifecycle.clear'));
+  item.lifecycle = { operation: 'deployment.suspend', state: 'uncertain' };
+  await render();
+  expect(host.textContent).toContain(text('server.lifecycle.uncertain'));
+  expect(host.textContent).not.toContain(text('server.suspended') + ' ·');
+  expect(button('lifecycle.suspend')).toBeUndefined();
+  await click(button('checkReceipt'));
+  item.lifecycle = { operation: 'deployment.suspend', state: 'missing' };
+  await render();
+  await click(button('lifecycle.resend'));
+  item.lifecycle = undefined;
+  item.state = 'suspended';
+  await render();
+  expect(host.textContent).toContain(text('server.suspended'));
+  expect(button('launchNow')).toBeUndefined();
+  await click(button('lifecycle.resume'));
+  expect(calls).toEqual(['deployment.suspend', 'schedule.clear', 'receipt', 'resend', 'deployment.resume']);
+  read.online = false;
+  await render();
+  expect(button('lifecycle.resume')).toBeUndefined();
+});

@@ -1,0 +1,31 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-lifecycle-01",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "deployment.suspend",
+  "result": {
+    "receipt": {
+      "operation_id": "operation-suspend-1",
+      "operation": "deployment.suspend",
+      "actor": {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      },
+      "instance_id": "instance-alice-01",
+      "parameters_sha256": "5288338b82000fba63e851aace15635954769b25b08a61313feef21914d9453a",
+      "state": "applied",
+      "recorded_at": "2026-01-10T07:05:00Z",
+      "completed_at": "2026-01-10T07:05:00Z",
+      "result": {
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "state": "suspended"
+      },
+      "failure": null
+    },
+    "replayed": false
+  }
+}

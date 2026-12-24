@@ -219,6 +219,24 @@ permet de vérifier le reçu sans renvoyer la demande. Ces commandes sont
 testées avec un flux injecté. La [session de Desktop](desktop-session.md) fournit
 le flux de production, pas encore essayé avec un relais réel.
 
+## Suspendre, réactiver et effacer l’horaire dans Operate
+
+Le [client du cycle de vie](../../src/services/operateLifecycle.ts) applique les
+[opérations du contrat](../../contracts/macro-pilot/v2/macro-server/contract.md#suspension-et-retour-à-la-demande).
+La ligne du déploiement ne propose que les actions permises par les droits, la
+capacité et le dernier inventaire. Réactiver exige un mandat valide. Le retrait
+passe toujours par la révocation du mandat.
+
+La ligne ne change qu’avec l’inventaire relu après la confirmation du serveur. Tant
+que l’effet est inconnu, elle ne propose que de vérifier le reçu. La commande est
+enregistrée avant l’envoi et son reçu est relu à chaque reconnexion, jamais la
+commande elle-même. Si le serveur n’a pas de reçu, l’utilisateur peut renvoyer la
+même opération.
+
+Quand un inventaire plus récent ne contient plus un horaire confirmé, le journal
+local l’oublie. Un nouvel horaire peut alors être créé, même si l’effacement vient
+d’un autre appareil.
+
 ## Raccord des publications
 
 `Producer::new` ne sert aucune publication. `Producer::with_publications` reçoit

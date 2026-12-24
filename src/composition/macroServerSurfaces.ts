@@ -85,7 +85,7 @@ export function createServerSurfaces({ storage, architect, preview, mcpSource, s
     publish({
       inbox: operate.inbox,
       stream: { ...stream, refresh, stop: acts(stream.stop), answer: acts(stream.answer), controlReceipt: acts(stream.controlReceipt),
-        launch: acts(stream.launch), launchReceipt: acts(stream.launchReceipt), createDaily: acts(stream.createDaily),
+        changeDeployment: acts(stream.changeDeployment), launch: acts(stream.launch), launchReceipt: acts(stream.launchReceipt), createDaily: acts(stream.createDaily),
         scheduleReceipt: acts(stream.scheduleReceipt), resendSchedule: acts(stream.resendSchedule),
         revoke: acts(stream.revoke), receipt: acts(stream.receipt), resend: acts(stream.resend) },
       watch() {

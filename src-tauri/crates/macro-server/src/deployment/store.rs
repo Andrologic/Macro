@@ -90,6 +90,7 @@ pub(super) async fn check_connect_id(db: &mut SqliteConnection, id: &str) -> Che
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Family {
     Publication,
+    /// Schedule and suspension of a deployment.
     Schedule,
 }
 
@@ -115,7 +116,10 @@ pub(super) async fn receipt(
     let kind: &str = row.try_get("kind")?;
     let expected = match family {
         Family::Publication => kind.starts_with("publication."),
-        Family::Schedule => kind == "schedule.create",
+        Family::Schedule => matches!(
+            kind,
+            "schedule.create" | "schedule.clear" | "deployment.suspend" | "deployment.resume"
+        ),
     };
     check(expected, "operation_conflict")?;
     let receipt: Option<&str> = row.try_get("receipt_json")?;

@@ -1,0 +1,15 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-lifecycle-03",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "schedule.clear",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-clear-1",
+    "deployment_id": "deployment-01",
+    "expected_revision": 1,
+    "delete_runs": true
+  }
+}
