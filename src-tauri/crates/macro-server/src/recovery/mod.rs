@@ -13,6 +13,7 @@
 //!
 //! At startup, call [`resume_and_open`]. The admission
 //! of a departure calls [`check_hold`] in its own transaction.
+mod archive;
 mod backup;
 mod files;
 mod hold;
@@ -23,6 +24,7 @@ mod startup;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use archive::archive_run;
 pub use backup::{back_up, BackupReport};
 pub use hold::{
     check_hold, release_hold, withdraw, FormerInstance, FormerStop, Reassociation, StopProof,

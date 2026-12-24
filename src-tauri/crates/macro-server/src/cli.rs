@@ -41,6 +41,7 @@ const HELP: &str = "usage: macro-server space --space-id <id> --root <path>
        macro-server withdraw --space-id <id> --root <path>
        macro-server resume --space-id <id> --root <path>
        macro-server diagnose --space-id <id> --root <path>
+       macro-server archive-run --space-id <id> --root <path> --run-id <id> --to <directory>
        macro-server backup --space-id <id> --root <path> --to <directory>
        macro-server restore --space-id <id> --root <path> --from <directory>
        macro-server host --state <directory> --config <file>";
@@ -60,6 +61,7 @@ enum Action {
 enum LockedAction {
     Space,
     Withdraw,
+    ArchiveRun(String, PathBuf),
     Backup(PathBuf),
     Restore(PathBuf),
 }
@@ -76,12 +78,14 @@ struct SpaceArgs {
 /// arguments are never echoed.
 fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
     let command = args.next()?;
+    let mut run = None;
     let (mut space_id, mut root, mut directory) = (None, None, None);
     while let Some(option) = args.next() {
         let slot = match option.to_str()? {
             "--space-id" => &mut space_id,
             "--root" => &mut root,
-            "--to" if command == "backup" => &mut directory,
+            "--run-id" if command == "archive-run" => &mut run,
+            "--to" if command == "backup" || command == "archive-run" => &mut directory,
             "--from" if command == "restore" => &mut directory,
             _ => return None,
         };
@@ -98,6 +102,10 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
         "associate" => Action::Associate,
         "resume" => Action::Resume,
         "withdraw" => Action::Locked(LockedAction::Withdraw),
+        "archive-run" => Action::Locked(LockedAction::ArchiveRun(
+            run?.into_string().ok().filter(|id| !id.is_empty())?,
+            directory?,
+        )),
         "backup" => Action::Locked(LockedAction::Backup(directory?)),
         "restore" => Action::Locked(LockedAction::Restore(directory?)),
         _ => return None,
@@ -187,10 +195,9 @@ fn runtime() -> Result<Runtime, StartError> {
 }
 
 /// Before the key and the storage. It admits no departure.
-fn check_policy(space: &LockedSpace) -> Result<(), StartError> {
+fn check_policy(space: &LockedSpace) -> Result<macro_server::policy::Policy, StartError> {
     PolicyGate::new(space)
         .and_then(|gate| gate.storage())
-        .map(drop)
         .map_err(StartError::Policy)
 }
 
@@ -221,7 +228,7 @@ fn execute(
     let space = context.lock()?;
     // Keep only a lock guard through runtime shutdown and the final diagnostic.
     std::mem::forget(space.retain_lock());
-    check_policy(&space)?;
+    let policy = check_policy(&space)?;
     forbid_tracing()?;
     runtime()?.block_on(async {
             match action {
@@ -242,6 +249,15 @@ fn execute(
                     store.close().await;
                     result.map_err(|error| StartError::Association(AssociateError::Refused(error)))?;
                     eprintln!("macro-server: withdrawal acknowledged.");
+                    Ok(Done::Offline)
+                }
+                LockedAction::ArchiveRun(run, destination) => {
+                    if policy.kind() != macro_server::host::Kind::Owner || policy.closed().is_some() {
+                        return Err(RecoveryError::AdmissionClosed.into());
+                    }
+                    let account = policy.account().ok_or(RecoveryError::AccountMismatch)?;
+                    macro_server::recovery::archive_run(space, account, &run, &destination).await?;
+                    eprintln!("macro-server: the completed run folder was moved, its history was kept.");
                     Ok(Done::Offline)
                 }
                 LockedAction::Backup(destination) => {
@@ -384,6 +400,30 @@ mod tests {
                 assert_eq!(parse_words(&more), None);
             }
         }
+    }
+
+    #[test]
+    fn moving_a_folder_needs_a_run_and_an_absolute_destination() {
+        let mut args = vec![
+            "archive-run",
+            "--space-id",
+            "id",
+            "--root",
+            "/root",
+            "--to",
+            "/private/archive",
+        ];
+        assert!(parse_words(&args).is_none());
+        args.extend(["--run-id", "run-id"]);
+        assert_eq!(
+            parse_words(&args).unwrap().action,
+            Action::Locked(LockedAction::ArchiveRun(
+                "run-id".into(),
+                "/private/archive".into()
+            ))
+        );
+        args[6] = "relative";
+        assert!(parse_words(&args).is_none());
     }
 
     #[test]

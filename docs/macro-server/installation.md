@@ -252,6 +252,9 @@ fournisseur. Elle n’affiche aucun chemin, identifiant, compte ou secret.
 | --- | --- | --- |
 | `policy` | Politique de l’hôte valide. Un refus laisse la base et le coffre fermés. | |
 | `sqlite.*` | Appartenance à l’espace, historique des migrations et `integrity_check`, limité à 10 secondes. | L’état d’un journal à récupérer. Seul un démarrage peut le faire. |
+| `storage.free` | Espace libre sur le volume de données, avec le seuil de 512 Mio appliqué aux départs. | La taille des sauvegardes futures. |
+| `runs.completed` | Nombre d’exécutions avec date de fin. | La présence de leurs [dossiers archivés](engine.md#plafonds-et-nettoyage-du-stockage). |
+| `operations` | Nombre d’opérations au résultat incertain, à vérifier avant toute répétition. | Leurs effets externes. |
 | `vault.*` | Format des fichiers et déchiffrement de chaque entrée avec la clé. | La validité d’un secret chez son fournisseur. |
 | `association` | Même compte que chez l’hôte, droits de moins de 24 heures, clé d’instance enregistrée. | L’état du côté de Connect (`association.relay`). |
 | `models` | Déclarations personnelles et modèle par défaut valides, correspondance avec les destinations actives et les entrées du coffre, ou limite Macro AI d’un invité. | La réponse du fournisseur (`models.provider`). |

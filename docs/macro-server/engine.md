@@ -168,8 +168,23 @@ la fin du départ en cours et ne suit aucun lien. Une copie est renommée avant 
 suppression : après une coupure, aucun départ ne peut réutiliser une copie incomplète.
 
 Une exécution enregistrée garde son dossier, sa copie et son reçu, même terminée.
-Sa suppression à la demande n’existe pas encore sur le serveur. Les 30 jours de
-conservation du cahier ne concernent que les invités et ne sont pas appliqués ici.
+
+Pour déplacer un seul dossier, arrêter le service de l’espace personnel et lancer
+la commande sous son compte Linux, avec le `run_id` de l’inventaire et une
+destination absolue encore absente.
+
+```sh
+macro-server archive-run --space-id "$id" --root "$root" --run-id "$run_id" --to "$destination"
+```
+
+Le répertoire parent de la destination doit appartenir à ce compte, être en
+`0700`, hors de la racine et sur le même système de fichiers. Le déplacement
+est atomique, sans écrasement. Il ne suit pas les liens du dossier. La commande
+refuse les espaces retenus, les dossiers partagés et les exécutions sans date
+de fin ou encore détenues par le moteur. Elle conserve l’historique, le chemin
+d’origine, la version et le reçu. Les sauvegardes suivantes ne contiennent plus
+ce dossier. Le déplacement seul ne libère pas de place sur le volume. Conserver
+l’archive séparément et vérifier son contenu avant toute autre intervention.
 
 ### Scripts et réseau local
 

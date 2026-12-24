@@ -1,8 +1,7 @@
 //! Disk used by the runs of a space: the size of one folder, the room left on the
 //! volume and the copies that no run owns.
 //!
-//! Finished runs keep their folder and their version. Only an explicit deletion of
-//! their history could release them, and no command offers it yet.
+//! Only an explicit offline archive may move a finished run’s folder.
 use super::{refusal, Launches, ModelAccess, WORKING_FOLDERS};
 use crate::{connect::producer::Clock, recovery::remove_tree};
 use argentic_runtime::persistence::Result;
@@ -23,7 +22,7 @@ pub(super) const MAX_FOLDER_ENTRIES: usize = 10_000;
 /// Largest file that one tool call of Argentic writes.
 const MAX_WRITE_BYTES: u64 = 8 * 1024 * 1024;
 /// Room that the runs leave on the volume, for SQLite, the vault and the machine.
-const RESERVED_BYTES: u64 = 512 * 1024 * 1024;
+pub const RESERVED_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Copies of the versions that Argentic executes, below its own root.
 const SNAPSHOTS: &str = "agsdl-snapshots";
@@ -65,6 +64,11 @@ fn fits(folder: &Path, bytes: u64, entries: usize) -> io::Result<bool> {
 
 /// Whether the volume keeps this many bytes for an ordinary account.
 fn has_room(path: &Path, reserved: u64) -> io::Result<bool> {
+    Ok(available_bytes(path)? >= reserved)
+}
+
+/// Space available to the service account, measured as for a departure.
+pub fn available_bytes(path: &Path) -> io::Result<u64> {
     let path = CString::new(path.as_os_str().as_bytes())?;
     let mut found = std::mem::MaybeUninit::<libc::statvfs>::uninit();
     // SAFETY: the path is a valid C string and `found` a writable structure, both
@@ -74,7 +78,7 @@ fn has_room(path: &Path, reserved: u64) -> io::Result<bool> {
     }
     // SAFETY: the call succeeded, so it filled the structure.
     let found = unsafe { found.assume_init() };
-    Ok(found.f_bavail.saturating_mul(found.f_frsize) >= reserved)
+    Ok(found.f_bavail.saturating_mul(found.f_frsize))
 }
 
 /// What the rows of the runs still refer to.

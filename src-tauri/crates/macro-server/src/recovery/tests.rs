@@ -1123,3 +1123,72 @@ async fn startup_never_cleans_through_a_link_to_another_staging_area() {
     assert!(resume_restore(lock(A, &a)).await.is_err());
     assert!(b.join("restore").is_dir());
 }
+
+#[tokio::test]
+async fn archive_moves_only_a_finished_private_run_without_overwriting_or_following_links() {
+    let spaces = Spaces::new();
+    let a = spaces.create(A);
+    populate(A, &a).await;
+    let parent = a.join("data/agsdl-working-folders");
+    let source = parent.join("run-live");
+    let outside = spaces.path().join("archive");
+    files::create_private_directory(&outside).unwrap();
+    files::create_private_directory(&outside.join("data")).unwrap();
+    let account = crate::host::Account {
+        relay_origin: RELAY.into(),
+        account_id: "account_demo".into(),
+    };
+    let destination = outside.join("saved");
+    for path in [&parent, &source] {
+        set_mode(path, 0o700);
+    }
+    assert!(archive_run(lock(A, &a), &account, "live", &destination)
+        .await
+        .is_err());
+    let store = open(A, &a).await;
+    execute(&store, "UPDATE server_runs SET ended_at_ms = 9").await;
+    store.close().await;
+    assert!(archive_run(lock(A, &a), &account, "live", &destination)
+        .await
+        .is_err());
+    let store = open(A, &a).await;
+    execute(
+        &store,
+        "UPDATE engine_flow030_owners SET status = 'revoked'",
+    )
+    .await;
+    store.close().await;
+    assert!(
+        archive_run(lock(A, &a), &account, "live", &a.join("inside"))
+            .await
+            .is_err()
+    );
+    assert!(
+        archive_run(lock(A, &a), &account, "live", &outside.join("data"))
+            .await
+            .is_err()
+    );
+    let hidden = parent.join("other");
+    fs::rename(&source, &hidden).unwrap();
+    symlink(&outside, &source).unwrap();
+    assert!(archive_run(lock(A, &a), &account, "live", &destination)
+        .await
+        .is_err());
+    fs::remove_file(&source).unwrap();
+    fs::rename(&hidden, &source).unwrap();
+    archive_run(lock(A, &a), &account, "live", &destination)
+        .await
+        .unwrap();
+    assert!(!source.exists());
+    assert_eq!(fs::read(destination.join("script")).unwrap(), b"run");
+    assert_eq!(
+        fs::read_link(destination.join("outside")).unwrap(),
+        Path::new("/outside/target")
+    );
+    let store = open(A, &a).await;
+    assert_eq!(
+        text(&store, "SELECT system_id FROM server_runs").await,
+        "live"
+    );
+    store.close().await;
+}

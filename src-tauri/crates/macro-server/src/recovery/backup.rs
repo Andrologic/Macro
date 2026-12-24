@@ -101,7 +101,7 @@ pub async fn back_up(space: LockedSpace, destination: &Path) -> Result<BackupRep
     Ok(report)
 }
 
-fn check_destination(root: &Path, destination: &Path) -> Result<PathBuf> {
+pub(super) fn check_destination(root: &Path, destination: &Path) -> Result<PathBuf> {
     let invalid = || RecoveryError::InvalidDestination;
     let name = destination.file_name().ok_or_else(invalid)?;
     let parent = destination

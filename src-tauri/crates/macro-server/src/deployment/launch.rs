@@ -23,6 +23,7 @@ mod receipt;
 mod remote;
 mod rows;
 mod storage;
+pub use storage::{available_bytes, RESERVED_BYTES};
 
 pub(crate) use control::recorded_control;
 pub use departures::{ScheduleRequest, Scheduled};
@@ -95,7 +96,7 @@ const BRANCH: &str = "versions";
 /// Kind of the operation that creates a run.
 const KIND: &str = "run.launch";
 /// Also saved by a backup of the space.
-const WORKING_FOLDERS: &str = "agsdl-working-folders";
+pub(crate) const WORKING_FOLDERS: &str = "agsdl-working-folders";
 
 /// Model that the user approved with the plan.
 #[derive(Debug, Clone, PartialEq, Eq)]

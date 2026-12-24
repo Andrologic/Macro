@@ -50,6 +50,8 @@ pub(super) enum Database {
 
 /// State of the server tables, read in one transaction.
 pub(super) struct Snapshot {
+    pub completed_runs: i64,
+    pub uncertain_operations: i64,
     pub hold: String,
     pub account: Option<Account>,
     pub rights_validated_at_ms: Option<i64>,
@@ -368,7 +370,15 @@ async fn read_snapshot(
             }
             _ => unknown("cannot check the saved model declarations"),
         });
+    let (completed_runs, uncertain_operations) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM server_runs WHERE ended_at_ms IS NOT NULL),
+                (SELECT count(*) FROM server_operations WHERE state = 'unknown')",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     Ok(Snapshot {
+        completed_runs,
+        uncertain_operations,
         settings,
         hold: row.try_get("hold")?,
         account,

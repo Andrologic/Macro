@@ -260,6 +260,11 @@ async fn a_space_in_use_is_read_beside_its_writer_then_at_rest() {
         .unwrap();
     let report = diagnose(&spaces, &root, true);
     report.expect(&HEALTHY);
+    report.expect(&[
+        ("storage.free", "ok"),
+        ("runs.completed", "ok"),
+        ("operations", "ok"),
+    ]);
     assert_ne!(report.code, Some(1), "{}", report.text);
     tx.commit().await.unwrap();
     diagnose(&spaces, &root, true).expect(&[("association", "defect")]);

@@ -211,6 +211,26 @@ fn storage(space: &SpaceContext, policy: &Policy, report: &mut Report) {
         }
         return;
     };
+    use macro_server::deployment::{available_bytes, RESERVED_BYTES};
+    let disk = match available_bytes(&space.root().join("data")) {
+        Ok(bytes) if bytes >= RESERVED_BYTES => ok(format!("{} MiB available", bytes / 1_048_576)),
+        Ok(_) => defect("insufficient free space for new runs"),
+        Err(_) => unknown("cannot measure free space"),
+    };
+    report.add("storage.free", disk);
+    report.add(
+        "runs.completed",
+        ok(format!("{} completed runs", snapshot.completed_runs)),
+    );
+    report.add(
+        "operations",
+        match snapshot.uncertain_operations {
+            0 => ok("no uncertain operations"),
+            count => unverified(format!(
+                "{count} uncertain operations require review before retrying"
+            )),
+        },
+    );
     report.add("association", association(snapshot, policy, now_ms()));
     if snapshot.hold == "none" {
         report.add("association.key", instance_key(&vault));

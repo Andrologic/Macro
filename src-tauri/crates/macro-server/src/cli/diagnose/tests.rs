@@ -10,6 +10,8 @@ fn account(id: &str) -> Option<Account> {
 
 fn status(hold: &str, bound: Option<Account>, validated: Option<i64>, now: i64) -> Status {
     let snapshot = Snapshot {
+        completed_runs: 0,
+        uncertain_operations: 0,
         hold: hold.into(),
         account: account("a"),
         rights_validated_at_ms: validated,
