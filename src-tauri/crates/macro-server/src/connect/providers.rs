@@ -1,9 +1,10 @@
 //! [`ProviderService`] over the [`PersonalSetup`] of a space, for the sealed
 //! `providers.*` operations.
 //!
-//! A device describes a provider, but never decides that an address is local: only
-//! a public HTTPS name passes the checks of the declarations. No key leaves this
-//! module, not even in a refusal.
+//! A device describes a provider, but never decides that an address is local: this
+//! module classifies it. A local provider is only declared here. Each publication
+//! still needs an approval for its address. No key leaves this module, not even in
+//! a refusal.
 use super::{
     canonical::{integer, items, text, typed},
     identity::Binding,
@@ -24,6 +25,7 @@ use crate::{
             },
             PersonalProvider,
         },
+        destination::declared_local,
         providers::{ProviderDeclaration, ProviderError},
         Receipt,
     },
@@ -110,13 +112,14 @@ impl<C: Clock + Send + Sync + 'static> ProviderService for SpaceProviders<C> {
 fn configuration(body: &Value) -> Check<Configure> {
     let provider = |value: &Value| {
         let key = &value["key"];
+        let destination = text(&value["destination"]);
         Ok(ConfiguredProvider {
             provider: PersonalProvider {
                 declaration: ProviderDeclaration {
                     connection_id: text(&value["connection_id"]).to_owned(),
                     provider_id: text(&value["provider_id"]).to_owned(),
-                    destination: text(&value["destination"]).to_owned(),
-                    local_network: false,
+                    destination: destination.to_owned(),
+                    local_network: declared_local(destination),
                     models: typed(&value["models"])?,
                 },
                 protocol: typed(&value["protocol"])?,

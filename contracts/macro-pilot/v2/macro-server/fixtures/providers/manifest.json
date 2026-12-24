@@ -17,6 +17,10 @@
       "response-providers-configure-default"
     ],
     [
+      "request-providers-configure-local",
+      "response-providers-configure-local"
+    ],
+    [
       "request-providers-renew",
       "response-providers-renew"
     ],
@@ -51,6 +55,7 @@
     "providers-duplicate-connection": "duplicate_provider",
     "providers-duplicate-model": "duplicate_provider",
     "providers-clear-destination": "insecure_destination",
+    "providers-clear-local-network": "insecure_destination",
     "providers-read-duplicate-connection": "duplicate_provider",
     "capability-invited-providers": "capability_forbidden"
   }

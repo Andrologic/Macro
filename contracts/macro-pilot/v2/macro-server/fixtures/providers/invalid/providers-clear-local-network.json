@@ -1,0 +1,30 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-providers-02",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "providers.configure",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-providers-01",
+    "expected_generation": 0,
+    "providers": [
+      {
+        "connection_id": "conn_first",
+        "provider_id": "provider-first",
+        "protocol": "openai-responses",
+        "destination": "http://192.168.1.20:8080/v1",
+        "models": [
+          {
+            "name": "first/synthetic-model",
+            "model_id": "synthetic-model",
+            "efforts": []
+          }
+        ],
+        "key": null
+      }
+    ],
+    "default_model": "first/synthetic-model"
+  }
+}

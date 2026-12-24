@@ -284,8 +284,8 @@ impl Desktop {
         }
     }
 
-    /// Publish a version that names no model, then activate it.
-    async fn publish(&mut self) -> Value {
+    /// Send a version that names no model, then ask for its plan.
+    async fn prepare(&mut self) -> Value {
         let archive = report::archive_for(json!({}));
         let part = |bytes: &[u8]| json!({ "bytes": bytes.len(), "sha256": sha256_hex(bytes) });
         let begin = json!({
@@ -305,8 +305,14 @@ impl Desktop {
         let configuration = json!({ "start_message": null, "connections": [],
             "inputs": [{ "key": "orders", "type": "number", "value": "3" }] });
         let prepare = json!({ "publication_id": id, "configuration": configuration });
-        let prepared = self.call("publication.prepare", prepare).await.unwrap();
+        self.call("publication.prepare", prepare).await.unwrap()
+    }
+
+    /// Publish a version that names no model, then activate it.
+    async fn publish(&mut self) -> Value {
+        let prepared = self.prepare().await;
         assert_eq!(prepared["outcome"], "ready", "{prepared}");
+        let id = &prepared["plan"]["publication_id"];
         let plan = &prepared["plan"];
         assert_eq!(plan["models"][0]["provider_id"], "provider-demo");
         assert_eq!(plan["models"][0]["model_id"], "model");
@@ -510,6 +516,67 @@ async fn first_provider_is_ready_for_publication_without_restarting_the_service(
     .await
     .unwrap();
     assert_eq!(stopped, Ok(()));
+}
+
+#[tokio::test]
+async fn a_local_provider_is_declared_but_no_publication_uses_it_without_an_approval() {
+    // Stands for a local model: it must never receive a connection.
+    let model = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    model.set_nonblocking(true).unwrap();
+    let local = format!("http://{}/v1", model.local_addr().unwrap());
+    let mut site = Site::with_model(false).await;
+    let space = site.started().await;
+    let (stop, receiver) = watch::channel(false);
+    let resident = space.run(receiver, |_| {}, |_| {});
+    let desktop = &mut site.desktop;
+    let client = async {
+        let setup = |destination: &str| {
+            json!({
+                "operation_id": "operation-local", "expected_generation": 0, "default_model": MODEL,
+                "providers": [{
+                    "provider_id": "provider-demo", "connection_id": "conn_demo",
+                    "protocol": "chat-completions", "destination": destination,
+                    "models": [{ "name": MODEL, "model_id": "model", "efforts": [] }],
+                    "key": { "expected_generation": 0, "value": "fixture-demo" }
+                }]
+            })
+        };
+        for refused in [
+            "https://localhost/v1",
+            "https://model.local/v1",
+            "https://8.8.8.8/v1",
+            "https://169.254.169.254/v1",
+            "https://192.168.001.020/v1",
+        ] {
+            let answer = desktop.call("providers.configure", setup(refused)).await;
+            assert_eq!(answer.unwrap_err(), "validation_failed", "{refused}");
+        }
+        // The refusals stored nothing: the same operation and generations apply.
+        let saved = desktop.call("providers.configure", setup(&local)).await;
+        assert_eq!(saved.unwrap()["generation"], 1);
+        let state = desktop.call("providers.read", json!({})).await.unwrap();
+        assert_eq!(state["providers"][0]["destination"], *local);
+        assert_eq!(state["connections"][0]["state"], "active");
+
+        let prepared = desktop.prepare().await;
+        assert_eq!(prepared["outcome"], "blocked", "{prepared}");
+        let blockers = prepared["blockers"].as_array().unwrap();
+        assert!(
+            blockers
+                .iter()
+                .any(|found| found["capability"] == "local_network"),
+            "{prepared}"
+        );
+        stop.send(true).unwrap();
+    };
+    let (stopped, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::join!(resident, client)
+    })
+    .await
+    .unwrap();
+    assert_eq!(stopped, Ok(()));
+    let silent = model.accept().unwrap_err();
+    assert_eq!(silent.kind(), std::io::ErrorKind::WouldBlock);
 }
 
 #[tokio::test]

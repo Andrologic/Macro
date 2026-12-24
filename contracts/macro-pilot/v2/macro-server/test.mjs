@@ -99,6 +99,12 @@ const digests = [daily, timed({ first_at_ms: daily.body.timing.first_at_ms + 1 }
 assert.equal(new Set(digests).size, digests.length);
 assert.equal(contract.parametersDigest({ ...daily, request_id: 'request-retry-01', rights_generation: 2 }), digests[0]);
 
+// Fournisseur local : HTTP ne vise que la machine du serveur, par son adresse littérale.
+const configured = valid['request-providers-configure-default'];
+const toward = destination => contract.validateMessage({ ...configured, body: { ...configured.body, providers: configured.body.providers.map((item, index) => index ? item : { ...item, destination }) } });
+for (const address of ['http://127.0.0.1', 'http://127.255.0.9:65535/v1', 'http://[::1]:11434/v1']) assert.equal(toward(address).valid, true, address);
+for (const address of ['http://localhost:11434/v1', 'http://10.0.0.1/v1', 'http://[fd00::1]/v1', 'http://127.0.0.1.example.test/v1', 'http://127.1/v1', 'http://127.0.0.01/v1', 'http://127.0.0.256/v1', 'http://127.0.0.1:0/v1', 'http://127.0.0.1:65536/v1', 'http://127.0.0.1:/v1', 'http://[::ffff:127.0.0.1]/v1']) assert.equal(toward(address).code, 'insecure_destination', address);
+
 // Lancement : une répétition garde l'empreinte, et chaque paramètre y compte.
 const launch = valid['request-run-launch'];
 assert.equal(contract.parametersDigest({ ...launch, request_id: 'request-retry-01', rights_generation: 2 }), contract.parametersDigest(launch));

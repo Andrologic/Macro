@@ -484,10 +484,27 @@ invités et les clients antérieurs s’appliquent aussi à cette capacité.
   8 192 caractères au plus. Aucune réponse ni erreur ne la contient.
 - **Configuration.** La liste remplace la précédente. `key: null` garde la connexion
   telle quelle. `default_model` nomme un modèle déclaré et ne vaut `null` que sans fournisseur.
-- **Destination.** Adresse publique en HTTPS. L’appareil ne peut pas déclarer une
-  adresse locale : ce champ n’existe pas et la cible refuse les noms locaux.
+- **Destination.** Nom public en HTTPS, ou adresse du [réseau local](#fournisseur-du-réseau-local).
+  Aucun champ ne déclare une adresse locale : la cible la classe elle-même.
 - **Révocation.** Elle n’attend aucune génération et reste possible avec des droits
   validés depuis plus de 24 heures.
+
+### Fournisseur du réseau local
+
+La forme des messages ne change pas. `destination` contient une adresse IP littérale
+sous sa forme canonique, avec un port facultatif. Tout nom local est refusé, `localhost` compris.
+
+| Adresse | Schéma |
+| --- | --- |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` | HTTPS |
+| Machine du serveur : `127.0.0.0/8`, `::1` | HTTPS ou HTTP |
+
+- **Refus.** HTTP vers une autre machine donne `insecure_destination`. Une adresse
+  publique, de lien local, partagée (`100.64.0.0/10`) ou IPv4 dans IPv6 donne `validation_failed`.
+- **Clé.** Elle reste exigée. Si le fournisseur n’en demande pas, envoyer une valeur factice.
+- **Accord.** La configuration n’autorise aucun appel. Chaque publication exige un
+  accord `local_network` pour l’adresse de chaque agent. Si l’hôte ne qualifie pas
+  cette capacité, la publication est bloquée.
 
 **Répétition.** Ces opérations n’ont pas de [reçu](#reçus-et-répétitions) lisible par
 `operation.read` : `parameters_sha256` porterait sur la clé. La cible enregistre

@@ -17,6 +17,11 @@ const INVENTORY = 'macro-server-inventory-1';
 const STOP = 'macro-server-stop-1';
 const DECISIONS = 'macro-server-decisions-1';
 const PROVIDERS = 'macro-server-providers-1';
+/** HTTP n'est admis que vers la machine du serveur, par une adresse IP littérale canonique. */
+const clearLoopback = destination => {
+  const port = /^http:\/\/(?:127(?:\.(?:0|[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])){3}|\[::1\])(?::([1-9]\d{0,4}))?(?:\/|$)/.exec(destination);
+  return port !== null && Number(port[1] ?? 80) <= 65_535;
+};
 /** Capacités réservées à un espace personnel. */
 const PERSONAL = [SCHEDULES, LAUNCH, INVENTORY, STOP, DECISIONS, PROVIDERS, CONNECTIONS];
 /** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
@@ -273,7 +278,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         return sha256Hex(bytes) === body.sha256 ? null : 'integrity_failed';
       }
       case 'providers.configure':
-        return body.providers.some(item => !item.destination.startsWith('https://')) ? 'insecure_destination'
+        return body.providers.some(item => !item.destination.startsWith('https://') && !clearLoopback(item.destination)) ? 'insecure_destination'
           : checkProviders(body.providers, body.default_model);
       case 'publication.prepare': {
         const { inputs, connections, start_message: start } = body.configuration;

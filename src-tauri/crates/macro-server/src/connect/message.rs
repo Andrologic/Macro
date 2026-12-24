@@ -13,6 +13,7 @@ use super::{
     Check, Code, CAPABILITIES_MS, CONTRACT, DEPLOYMENT_BUSY, MANDATE_MS, MESSAGE_BYTES,
     SCHEDULE_END_MS, SEALED_BYTES,
 };
+use crate::connections::destination::declared_local;
 use jsonschema::{Registry, Validator};
 use serde_json::{json, Value};
 use std::sync::LazyLock;
@@ -448,7 +449,10 @@ fn check_request(operation: Operation, message: &Value) -> Check {
             ensure(body["sha256"] == sha256_hex(&bytes), "integrity_failed")
         }
         Operation::ProvidersConfigure => {
-            let secure = |item: &Value| text(&item["destination"]).starts_with("https://");
+            let secure = |item: &Value| {
+                let destination = text(&item["destination"]);
+                destination.starts_with("https://") || declared_local(destination)
+            };
             ensure(
                 items(&body["providers"]).iter().all(secure),
                 "insecure_destination",
