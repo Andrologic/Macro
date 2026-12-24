@@ -5,8 +5,7 @@
 //! stays, whatever the host answers. Nothing here restarts a former run: the
 //! mandates stay revoked and the connections wait for the owner.
 //!
-//! The installed HTTPS client refuses an in-place replacement: the offline host
-//! has no contract for authenticating a forwarded relay response.
+//! For replacement the offline host verifies its own nonce and the relay signature.
 use super::{bind_request, check_bound, exchange, ActiveOwner, Owner, INVALID, OFFLINE, SOCKET};
 use crate::{
     connect::{
@@ -261,7 +260,7 @@ async fn record<H: SealedSuite>(
             && suite.public_key() == binding.instance_encryption_public_key,
         "identity_mismatch",
     )?;
-    let origin = identify(host, store, binding, &key, relay, former.is_some()).await?;
+    let origin = identify(host, store, associated, &key, relay, former.as_deref()).await?;
     let stops = match &former {
         // An earlier call already ended the hold.
         None => Vec::new(),
@@ -285,11 +284,12 @@ async fn record<H: SealedSuite>(
 async fn identify(
     host: HostSocket<'_>,
     store: &SpaceStore,
-    binding: &Binding,
+    associated: &Associated,
     key: &SigningKey,
     relay: &impl RecoveryRelay,
-    held: bool,
-) -> Check<RelayOrigin> {
+    held: Option<&[FormerInstance]>,
+) -> Result<RelayOrigin, AssociationError> {
+    let binding = associated.binding();
     let space_id = store.space().context().space_id();
     let read = async || exchange(host.path, host.uid, json!({"op":"space.self"})).await;
     let same_machine = |machine_id: &str, public_key: &str| {
@@ -311,19 +311,42 @@ async fn identify(
     if owner.instance_id == binding.instance_id {
         return Ok(owner.origin);
     }
-    ensure(held, "already_associated")?;
+    let former = held.ok_or(Code("already_associated"))?;
+    if !former
+        .iter()
+        .any(|item| item.instance_id == owner.instance_id)
+    {
+        // The host may have committed a replacement before the previous
+        // process stopped, or the database may have been unreadable. Never
+        // assume that an instance absent from the restoration stopped here.
+        let extra = [FormerInstance {
+            instance_id: owner.instance_id.clone(),
+            relay_origin: owner.origin.as_str().into(),
+            account_id: binding.account_id.clone(),
+            may_still_run: true,
+        }];
+        let state = relay.state(key, binding, &extra).await?;
+        if !check_stops(&owner.origin, associated, &extra, &state)?
+            .iter()
+            .any(|stop| stop.covers(&extra[0]))
+        {
+            return Err(AssociationError::Recovery(
+                crate::recovery::RecoveryError::FormerServerActive,
+            ));
+        }
+    }
     let proof = relay.replacement(key, binding, &owner.instance_id).await?;
     let replaced = owner.replace_at(host.path, host.uid, binding, &proof).await;
     // The answer may be lost after the replacement. Only the host can tell.
     let lost = match replaced {
         Ok(()) => INVALID,
         Err(code @ (OFFLINE | INVALID)) => code,
-        Err(code) => return Err(code),
+        Err(code) => return Err(code.into()),
     };
     let current = ActiveOwner::from_host(space_id, read().await?)?;
     same_machine(&current.machine_id, &current.public_key)?;
     if current.instance_id != binding.instance_id || current.origin != owner.origin {
-        return Err(lost);
+        return Err(lost.into());
     }
     Ok(current.origin)
 }

@@ -145,7 +145,7 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
         account: &Account,
         instance_id: &str,
         proof: &[u8],
-        now: i64,
+        _now: i64,
     ) -> Result<HostedSpace, HostError> {
         let space = self.space_to_bind(peer, account, instance_id).await?;
         let former = match (space.state, &space.instance_id) {
@@ -183,7 +183,13 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
             self.files.update_policy(&mut self.system, &closed, false)?;
             tx.commit().await?;
         }
-        self.advance(&space.space_id, now).await
+        // The restoring process still holds the space lock. Only the final
+        // bind, after recording the association and releasing it, starts the unit.
+        let current = self.space(&space.space_id).await?;
+        let guests_allowed = database::guests_allowed(&mut self.db).await?;
+        self.files
+            .update_policy(&mut self.system, &current, guests_allowed)?;
+        Ok(current)
     }
 
     /// Space of the caller, if this account may be bound to it.

@@ -1,8 +1,7 @@
 //! What the host asks of the machine and of the relay.
 //!
 //! [`super::UbuntuSystem`] implements [`System`] for the package. The relay has
-//! not agreed on any invitation proof yet, so [`RelayVerifier`] has no working
-//! implementation.
+//! not agreed on any invitation proof yet. Only replacement is supported.
 use super::{Account, HostError, Kind};
 use crate::identity::ServerSpaceId;
 use std::{io, path::Path};
@@ -83,6 +82,13 @@ pub enum GuestAuthorization {
 /// Verifies what the relay attests. The space that carries a proof is not
 /// trusted, so an implementation must check its origin and its freshness.
 pub trait RelayVerifier {
+    fn supports_replacement(&self) -> bool {
+        false
+    }
+    fn replacement_challenge(&self) -> Result<String, HostError> {
+        Err(HostError::ProofRefused)
+    }
+
     /// Accept only a proof of exactly this claim.
     fn acceptance(&self, claim: &AcceptanceClaim, proof: &[u8]) -> Result<(), HostError>;
 
@@ -100,7 +106,7 @@ pub trait RelayVerifier {
     ) -> Result<GuestAuthorization, HostError>;
 }
 
-/// Refuses every proof, until the relay and the server agree on a format.
+/// Refuses every proof when no relay verifier is available.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoRelayProof;
 

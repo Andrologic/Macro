@@ -97,10 +97,10 @@ n’accepte de chemin, d’UID, d’unité ou de commande.
 | `invitation.create`, `.cancel`, `.accept`, `.list` | Oui, si la machine est autorisée | Non | `.cancel`, `.list` |
 | `space.retire` | Invités et lui-même | Lui-même | Oui |
 | `space.suspend`, `space.resume` | Invités | Non | Oui |
-| `machine.sign` | Oui, défi typé et borné de C4 | Non | Non |
+| `machine.sign` | Première association seulement | Non | Non |
+| `machine.signReplacement`, `space.replacementChallenge` | Propriétaire actif uniquement | Non | Non |
 
-Le gestionnaire accepte actuellement `space.self`, `machine.sign`, la première
-liaison `space.bind` et le remplacement `space.replace`. L’origine du relais vient
+L’origine du relais vient
 de la configuration de l’hôte.
 Une connexion transporte une demande et une réponse. Le délai de trois secondes
 sur chaque lecture et écriture ne s’applique pas à la transaction de liaison.
@@ -355,10 +355,13 @@ refuse toujours une autre instance que celle enregistrée.
 L’hôte vérifie que la preuve porte sur la machine, l’espace, le compte,
 l’instance enregistrée désormais révoquée et la nouvelle instance active. La preuve d’un ancien
 remplacement ne permet donc pas de revenir en arrière. L’espace la transmet avec
-[`space.replace`](#commandes-locales-vers-lhôte). **Son format reste à définir
-avec le relais.** Le service utilise `NoRelayProof`, qui refuse tout remplacement
-en attendant. Les essais du socket emploient un vérificateur simulé. L’un d’eux
-[interroge directement le relais de recette](../../dev/macro-server/relay/attestations.md#remplacement-par-le-socket-de-lhôte).
+[`space.replace`](#commandes-locales-vers-lhôte). L’hôte vérifie la
+[signature du relais](../../services/macro-connect/README.md#preuve-de-remplacement)
+avec la clé publique configurée par l’administrateur. Son défi aléatoire de 32 octets
+est valable moins de 60 secondes, consommé dès la vérification et perdu au
+redémarrage ou à l’émission du défi suivant. L’attestation décrit l’état lors
+de la signature. Une révocation ultérieure reste possible, d’où la lecture
+indépendante de l’état avant de lever la retenue.
 
 1. Vérifier l’appelant, le compte, l’état `active` ou `suspended`, puis la preuve.
 2. Dans une transaction, enregistrer la nouvelle instance et augmenter la révision.
@@ -381,8 +384,8 @@ La [reprise après restauration](#reprendre-un-espace-restauré) suit cet ordre.
 
 [`reassociation::resume`](../../src-tauri/crates/macro-server/src/connect/host_client/reassociation.rs)
 remet en service un espace propriétaire restauré, après confirmation de sa nouvelle
-instance. **Aucune commande ne l’appelle.** Les réponses du relais passent par
-`RecoveryRelay`, dont seuls les tests ont une implémentation.
+instance. La commande [`resume`](connect.md#restauration-sur-place) suit cette
+séquence avec le client HTTPS et le verrou exclusif de l’espace.
 
 1. Vérifier que les clés de l’espace sont celles de l’association confirmée.
 2. Lire l’identité auprès de l’hôte. S’il connaît encore l’ancienne instance, lui
@@ -399,7 +402,7 @@ instance. **Aucune commande ne l’appelle.** Les réponses du relais passent pa
 | --- | --- |
 | Ancienne instance active, ou révoquée depuis moins de 24 heures sur un serveur qui peut encore fonctionner | `FORMER_SERVER_ACTIVE`, retenue maintenue |
 | Réponse incomplète, incohérente ou relative à une autre instance | Refus, retenue maintenue |
-| Preuve refusée par l’hôte | `proof_refused`. Le relais n’est pas interrogé sur les arrêts. |
+| Preuve refusée par l’hôte | `proof_refused`. La retenue reste en place. |
 | Hôte déjà passé à la nouvelle instance, retenue maintenue | Répéter l’appel avec la même association |
 | Association enregistrée, `space.bind` sans réponse | `Unbound`. Répéter l’appel, sans nouvelle preuve. |
 
@@ -423,8 +426,8 @@ permet à une restauration ultérieure de la citer. Seule une restauration remet
 espace en service.
 
 L’appelant lit d’abord la révocation auprès du relais. Il n’envoie l’accusé d’arrêt
-**qu’après** le succès de `withdraw`. **Aucune commande ne l’appelle**, faute de
-format convenu avec Macro Connect. La [recette entre deux machines](../../dev/macro-server/relay/attestations.md#transfert-entre-deux-machines-associées)
+**qu’après** le succès de `withdraw`. La commande `macro-server withdraw`
+suit ce protocole avec Macro Connect. La [recette entre deux machines](../../dev/macro-server/relay/attestations.md#transfert-entre-deux-machines-associées)
 l’exécute avec le relais de test.
 
 ### Sauvegarde et reprise hors ligne (I4)

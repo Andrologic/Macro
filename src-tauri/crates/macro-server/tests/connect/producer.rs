@@ -316,6 +316,8 @@ impl RelayTransport for MemoryRelay {
             Route::RevocationChallenge { .. }
             | Route::Revocation { .. }
             | Route::Recovery { .. }
+            | Route::ReplacementOffer { .. }
+            | Route::Replacement { .. }
             | Route::OfferChallenge
             | Route::OfferRegister
             | Route::OfferPoll { .. }

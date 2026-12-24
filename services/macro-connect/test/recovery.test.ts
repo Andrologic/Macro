@@ -124,6 +124,7 @@ test('a v1 database retains the revoked key and date without inventing an acknow
   await connect.halt();
   const db = new Database(connect.database);
   try {
+    db.run('ALTER TABLE offers DROP COLUMN previous');
     db.run('ALTER TABLE instances DROP COLUMN acknowledged_at');
     db.run('PRAGMA user_version = 1');
   } finally { db.close(); }

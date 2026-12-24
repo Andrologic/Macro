@@ -52,7 +52,7 @@ pub enum StopProof {
 }
 
 impl FormerStop {
-    fn covers(&self, former: &FormerInstance) -> bool {
+    pub(crate) fn covers(&self, former: &FormerInstance) -> bool {
         self.relay_origin == former.relay_origin
             && self.instance_id == former.instance_id
             && match self.proof {

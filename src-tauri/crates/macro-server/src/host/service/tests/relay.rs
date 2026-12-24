@@ -3,7 +3,7 @@
 //!
 //! The verifier exists only here. It asks the relay itself during the decision and
 //! never reads the bytes that the space sent. The installed host has no network
-//! and keeps [`NoRelayProof`].
+//! and verifies a signed challenge locally.
 use super::{
     listen,
     machine::{self, assert_same, FakeSystem, Machine, OLIVE, OWNER_UID, RETENTION},

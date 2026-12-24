@@ -34,6 +34,16 @@ enum Request {
         subject: OfferSubject,
         challenge: Challenge,
     },
+    #[serde(rename = "machine.signReplacement")]
+    SignReplacement {
+        v: u8,
+        operation_id: String,
+        subject: OfferSubject,
+        challenge: Challenge,
+        revoked_instance_id: String,
+    },
+    #[serde(rename = "space.replacementChallenge")]
+    ReplacementChallenge { v: u8, operation_id: String },
     #[serde(rename = "space.bind")]
     Bind {
         v: u8,
@@ -72,6 +82,10 @@ fn parse(line: &[u8]) -> Result<Request, HostError> {
         | Request::Sign {
             v: 1, operation_id, ..
         }
+        | Request::SignReplacement {
+            v: 1, operation_id, ..
+        }
+        | Request::ReplacementChallenge { v: 1, operation_id }
         | Request::Bind {
             v: 1, operation_id, ..
         }
@@ -187,6 +201,35 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
                     .sign_offer(peer, origin, &subject, &challenge, now)
                     .await?;
                 (operation_id, json!({"signature":signature}))
+            }
+            Request::SignReplacement {
+                operation_id,
+                subject,
+                challenge,
+                revoked_instance_id,
+                ..
+            } => {
+                let signature = self
+                    .sign_for(
+                        peer,
+                        origin,
+                        &subject,
+                        &challenge,
+                        now,
+                        Some(&revoked_instance_id),
+                    )
+                    .await?;
+                (operation_id, json!({"signature":signature}))
+            }
+            Request::ReplacementChallenge { operation_id, .. } => {
+                let space = self.own_space(peer).await?;
+                if space.kind != super::Kind::Owner || space.state != super::State::Active {
+                    return Err(HostError::Forbidden);
+                }
+                (
+                    operation_id,
+                    json!({"nonce":self.relay.replacement_challenge()?}),
+                )
             }
             Request::Bind {
                 operation_id,

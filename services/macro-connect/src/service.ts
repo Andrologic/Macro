@@ -1,7 +1,8 @@
 // Decisions of the service. HTTP stays in http.ts, SQL in store.ts and the rules
 // of the messages in the contract. State needed after a restart is in SQLite.
 // Challenges and exchanges in progress are not: losing them is safe.
-import { randomBytes, randomUUID } from 'node:crypto';
+import { attest, predecessor } from './replacement';
+import { randomBytes, randomUUID, type KeyObject } from 'node:crypto';
 import { CONTRACT, LIMITS, OPERATIONS, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import type { AccountSessions } from './accounts';
@@ -33,6 +34,7 @@ export interface Caller { device: Device; token: string }
 /** An unauthenticated `refused` never proves what the instance did. */
 export type Outcome = { outcome: 'answered'; message: Wire } | { outcome: 'refused'; code: string };
 export interface ServiceOptions {
+  replacementKey?: KeyObject;
   store: Store; accounts: AccountSessions;
   /** Public origin, signed in every proof. */
   origin: string;
@@ -76,6 +78,7 @@ class Waiters {
 }
 
 export class ConnectService {
+  private readonly replacementKey?: KeyObject;
   private readonly store: Store;
   private readonly accounts: AccountSessions;
   private readonly origin: string;
@@ -90,7 +93,8 @@ export class ConnectService {
   private readonly polls = new Map<string, symbol>();
   private closing = false;
 
-  constructor({ store, accounts, origin, now = Date.now, pollMs = 25_000, deliveryMs = 60_000, syncPage = 128 }: ServiceOptions) {
+  constructor({ replacementKey, store, accounts, origin, now = Date.now, pollMs = 25_000, deliveryMs = 60_000, syncPage = 128 }: ServiceOptions) {
+    this.replacementKey = replacementKey;
     this.store = store; this.accounts = accounts; this.origin = origin; this.now = now;
     this.pollMs = pollMs; this.deliveryMs = deliveryMs; this.syncPage = syncPage;
     store.write(() => store.purgeOffers(now()));
@@ -137,26 +141,33 @@ export class ConnectService {
 
   // Offers, on the side of the space
 
-  registerOffer(body: Wire): Wire {
+  registerOffer(body: Wire, previous: string | null = null): Wire {
     const { offer, offer_sha256 } = body;
     const challenge = this.takeChallenge('offer', body.challenge_id);
     // The contract only checks an offer inside this answer.
     check(rules.validateMessage(this.offerAnswer('request-offer', 'account-offer', offer, offer_sha256)));
     const { machine, space, association_id } = offer;
     const subject = { association_id, offer_sha256, machine_id: machine.machine_id, space_id: space.space_id };
-    verifyProof(machine.signing_public_key, proofBytes('machine-offer-proof', this.origin, challenge, subject), body.machine_signature);
+    verifyProof(machine.signing_public_key, previous
+      ? proofBytes('machine-replacement-offer-proof', this.origin, challenge, { offer: subject, revoked_instance_id: previous })
+      : proofBytes('machine-offer-proof', this.origin, challenge, subject), body.machine_signature);
     verifyProof(space.signing_public_key, proofBytes('space-offer-proof', this.origin, challenge, subject), body.space_signature);
     const token = newToken();
     this.store.write(() => {
       const now = this.now();
       ensure(now >= Date.parse(offer.issued_at) && now < Date.parse(offer.expires_at), 'association_expired');
       this.store.purgeOffers(now);
+      if (previous) {
+        ensure(this.replacementKey, 'unavailable');
+        const account = predecessor(this.store, previous, offer, now);
+        ensure(!this.store.isWithdrawn(account), 'forbidden');
+      }
       const known = this.store.offer(association_id);
-      ensure(!known || known.digest === offer_sha256, 'operation_conflict');
+      ensure(!known || (known.digest === offer_sha256 && known.previous === previous), 'operation_conflict');
       if (known) ensure(known.refusals < OFFER_REFUSALS, 'association_expired');
       else ensure(this.store.openOffers() < OPEN_OFFERS, 'resource_limit');
       // Only a digest is kept: registering again replaces a lost token.
-      this.store.saveOffer(offer, offer_sha256, tokenHash(token));
+      this.store.saveOffer(offer, offer_sha256, tokenHash(token), previous);
     });
     return { contract: CONTRACT, association_id, offer_sha256, offer_token: token };
   }
@@ -271,6 +282,11 @@ export class ConnectService {
     if (offer.receipt) {
       ensure(rules.inspectRetry(offer.receipt, request, device).valid, 'association_used');
       return offer;
+    }
+    if (offer.previous) {
+      ensure(this.replacementKey, 'unavailable');
+      ensure(predecessor(this.store, offer.previous, offer.offer, this.now()) === device.account_id &&
+        !this.store.isWithdrawn(device.account_id), 'forbidden');
     }
     ensure(this.live(offer), 'association_expired');
     ensure(request.body.offer_sha256 === offer.digest, 'integrity_failed');
@@ -428,6 +444,11 @@ export class ConnectService {
       return { contract: CONTRACT, challenge_id: challenge.challenge_id, observed_at: iso(now),
         ...this.instanceState(applied ? this.store.instance(id)! : instance, now) };
     });
+  }
+
+  replacement(id: string, token: string, body: Wire): Wire {
+    return this.store.write(() => attest(this.store, this.replacementKey, this.origin,
+      this.session(id, token).instance.binding, body, this.now()));
   }
 
   /** One snapshot, including the session. Rust evaluates the 24-hour delay

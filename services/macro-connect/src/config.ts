@@ -1,8 +1,10 @@
 // Everything comes from the environment and nothing sensitive has a default.
+import { createPrivateKey, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
 export interface Config {
+  replacementKey?: KeyObject;
   origin: string; accountOrigin: string; accountCa?: string; database: string;
   hostname: string; port: number; tls?: { key: string; cert: string };
 }
@@ -31,6 +33,9 @@ export function databasePath(environment: Environment): string {
 
 export function readConfig(environment: Environment): Config {
   const { MACRO_CONNECT_TLS_CERT: cert, MACRO_CONNECT_TLS_KEY: key, MACRO_CONNECT_ACCOUNT_CA: ca } = environment;
+  const path = environment.MACRO_CONNECT_REPLACEMENT_KEY;
+  const replacementKey = path ? createPrivateKey(readFileSync(path)) : undefined;
+  if (replacementKey && replacementKey.asymmetricKeyType !== 'ed25519') throw new Error('Expected an Ed25519 replacement key');
   const hostname = environment.MACRO_CONNECT_HOST || '127.0.0.1';
   const port = Number(environment.MACRO_CONNECT_PORT || 8787);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('MACRO_CONNECT_PORT must be a port number');
@@ -38,7 +43,7 @@ export function readConfig(environment: Environment): Config {
   if (!cert && !LOOPBACK.includes(hostname)) throw new Error('Without TLS, MACRO_CONNECT_HOST must be a loopback address');
   return {
     origin: httpsOrigin(environment, 'MACRO_CONNECT_ORIGIN'), accountOrigin: httpsOrigin(environment, 'MACRO_CONNECT_ACCOUNT_ORIGIN'),
-    database: databasePath(environment), hostname, port,
+    replacementKey, database: databasePath(environment), hostname, port,
     ...(ca && { accountCa: readFileSync(ca, 'utf8') }),
     ...(cert && key && { tls: { cert: readFileSync(cert, 'utf8'), key: readFileSync(key, 'utf8') } }),
   };

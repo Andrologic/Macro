@@ -95,7 +95,7 @@ fonctionne. Il n’y a pas de retour à une version antérieure.
 ### Configuration de l’hôte
 
 `/etc/macro-server/host.json` contient deux décisions sans valeur par défaut.
-Le paquet ne la fournit pas.
+Le paquet ne fournit pas ce fichier.
 
 ```json
 { "v": 1, "relayOrigin": "https://relay.example", "retentionDays": 30 }
@@ -103,6 +103,10 @@ Le paquet ne la fournit pas.
 
 - `relayOrigin` : origine HTTPS du relais, en minuscules et sans barre finale.
 - `retentionDays` : durée de conservation des données d’un espace retiré, de 1 à 65535.
+- `replacementPublicKey` (facultatif) permet la [restauration sur place](connect.md#restauration-sur-place).
+  Obtenir la clé publique Ed25519 dédiée auprès de l’administrateur du relais
+  par un canal de confiance. Inscrire ses 32 octets en base64url sans remplissage.
+  Son absence bloque le remplacement et laisse fonctionner la première association.
 
 Le fichier doit appartenir à `root`, qui seul peut le modifier (par exemple `0644`).
 S’il manque, l’espace est préparé, rien n’est démarré et l’installation rend `1`.

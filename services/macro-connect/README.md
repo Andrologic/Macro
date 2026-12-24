@@ -32,6 +32,7 @@ bun services/macro-connect/src/main.ts
 | `MACRO_CONNECT_ORIGIN` | Obligatoire. Origine HTTPS publique, incluse dans chaque preuve signée. |
 | `MACRO_CONNECT_ACCOUNT_ORIGIN` | Obligatoire. Origine HTTPS du service qui répond à `GET /pilot/v1/me`. |
 | `MACRO_CONNECT_DATABASE` | Obligatoire. Chemin absolu de la base. Son dossier doit exister. |
+| `MACRO_CONNECT_REPLACEMENT_KEY` | Chemin de la clé privée Ed25519 dédiée au remplacement, au format PEM. Facultatif. Sans elle, les deux routes de remplacement sont indisponibles. |
 | `MACRO_CONNECT_TLS_CERT`, `MACRO_CONNECT_TLS_KEY` | Fichiers PEM, toujours ensemble. Sans eux, l’écoute se limite à la boucle locale, derrière un proxy TLS. |
 | `MACRO_CONNECT_ACCOUNT_CA` | Facultatif. Autorité PEM à la place de celles du système, pour le service de comptes. |
 | `MACRO_CONNECT_HOST`, `MACRO_CONNECT_PORT` | `127.0.0.1` et `8787` par défaut. |
@@ -68,6 +69,8 @@ Préfixe : `/pilot/v2/macro-server`. Tout est en `POST`, sauf la négociation.
 | `/instances/{id}/sessions` | Preuve Ed25519 de l’instance |
 | `/instances/{id}/revocation/challenges` | Libre. Défi à usage unique de deux minutes. |
 | `/instances/{id}/revocation` | Preuve Ed25519 de l’instance, même révoquée |
+| `/instances/{ancienne}/offers` | Offre de remplacement signée par la machine et l’espace |
+| `/instances/{nouvelle}/replacement` | Session de la nouvelle instance |
 | `/instances/{id}/recovery` | Session de service de la nouvelle instance |
 | `/instances/{id}/messages`, `/deliveries/poll`, `/deliveries/{livraison}/authorize`, `/deliveries/{livraison}/result` | Session de service |
 | `/device/messages` | Session de l’appareil. `association.read`, `association.confirm`, `mandate.revoke` et lecture de son reçu. |
@@ -115,6 +118,26 @@ bloquée tant que l’une d’elles est active. Après révocation, il faut son 
 ou 24 heures révolues entre `revoked_at` et `observed_at`, selon l’horloge du
 service. Le délai écoulé ne crée aucun accusé.
 
+### Preuve de remplacement
+
+L’offre emploie le même défi et les mêmes champs que `/offers`. La machine
+signe dans le domaine `macro-server-1/machine-replacement-offer-proof` avec
+le sujet `{offer: sujet_initial, revoked_instance_id}`. Le relais vérifie
+l’identité de la machine, sa clé, l’espace personnel et la révocation. Il
+conserve le prédécesseur dans `offers.previous` et exige le même compte à
+la confirmation, y compris après redémarrage. La clé privée du relais reste
+hors de SQLite et distincte de TLS. Transmettre sa clé publique à l’administrateur
+de l’hôte par un canal de confiance.
+
+La nouvelle instance envoie `{contract, revoked_instance_id, nonce}` à
+`/replacement`. Le relais relit la session active, le reçu, le prédécesseur
+révoqué et le compte dans la même transaction. Il renvoie `{contract, signature}`.
+La signature Ed25519 en base64url sans remplissage couvre le JSON canonique
+de `{domain: "macro-server-1/instance-replacement", value}`, où `value` contient
+`relay_origin`, `machine_id`, `space_id`, `account_id`, `revoked_instance_id`,
+`instance_id` et le `nonce` à usage unique de l’hôte. L’espace ne transmet
+à l’hôte que la signature. L’hôte reconstruit toutes les données à vérifier.
+
 ## Données conservées
 
 SQLite garde les offres, instances, clés publiques, droits, reçus et révocations. Les
@@ -155,8 +178,7 @@ de ses mandats.
   appel d’un appareil. Utiliser `withdraw-account` pour arrêter les mandats.
 - **Mandats.** Ils sont créés dans une publication scellée. `mandate.validate` accepte
   donc tout mandat non révoqué de l’instance.
-- **Remplacement sur place.** Les routes `/machines/*` et les preuves transférables
-  à l’hôte restent hors périmètre.
+- **Invitations.** La preuve de remplacement ne donne aucun droit sur un espace invité.
 - **Débit.** Les quotas sont globaux, pas par adresse. Le proxy doit limiter le débit,
   car un jeton inconnu interroge aussi le service de comptes et les défis d’offre
   sont plafonnés à 1 024.

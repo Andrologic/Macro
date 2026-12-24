@@ -46,6 +46,12 @@ pub enum Route<'a> {
     Support,
     OfferChallenge,
     OfferRegister,
+    ReplacementOffer {
+        instance: &'a str,
+    },
+    Replacement {
+        instance: &'a str,
+    },
     OfferPoll {
         association: &'a str,
     },
@@ -98,9 +104,10 @@ impl Route<'_> {
             | Self::Support
             | Self::OfferChallenge
             | Self::SessionChallenge { .. } => Access::Open,
-            Self::Revocation { .. } | Self::OfferRegister | Self::SessionOpen { .. } => {
-                Access::Proof
-            }
+            Self::Revocation { .. }
+            | Self::ReplacementOffer { .. }
+            | Self::OfferRegister
+            | Self::SessionOpen { .. } => Access::Proof,
             _ => Access::Session,
         }
     }
@@ -115,6 +122,8 @@ impl Route<'_> {
         match self {
             Self::Support => Ok(PREFIX.to_owned()),
             Self::OfferChallenge => Ok(format!("{PREFIX}/offers/challenges")),
+            Self::ReplacementOffer { instance } => instance_path(instance, "offers"),
+            Self::Replacement { instance } => instance_path(instance, "replacement"),
             Self::OfferRegister => Ok(format!("{PREFIX}/offers")),
             Self::OfferPoll { association } | Self::OfferDecision { association } => {
                 segment(association)?;

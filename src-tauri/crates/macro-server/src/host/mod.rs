@@ -16,12 +16,14 @@ mod files;
 mod invitations;
 mod lifecycle;
 mod local;
+mod replacement;
 mod service;
 mod system;
 mod ubuntu;
 
 pub use error::HostError;
 pub use invitations::{Acceptance, Invitation, InvitationState};
+pub use replacement::ReplacementVerifier;
 pub use system::{
     AcceptanceClaim, GuestAuthorization, NoRelayProof, RelayVerifier, ReplacementClaim, System,
 };

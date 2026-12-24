@@ -69,6 +69,18 @@ pub async fn register_offer(
     space: &SigningKey,
     sign_machine: impl AsyncFnOnce(&OfferSubject, &Challenge) -> Check<String>,
 ) -> Check<OfferSession> {
+    register_for(transport, origin, clock, pending, space, None, sign_machine).await
+}
+
+pub(super) async fn register_for(
+    transport: &(impl RelayTransport + Sync),
+    origin: &RelayOrigin,
+    clock: &impl Clock,
+    pending: &PendingOffer,
+    space: &SigningKey,
+    previous: Option<&str>,
+    sign_machine: impl AsyncFnOnce(&OfferSubject, &Challenge) -> Check<String>,
+) -> Check<OfferSession> {
     let offer = pending.public_offer();
     let subject = pending.subject();
     ensure(
@@ -101,9 +113,19 @@ pub async fn register_offer(
     live()?;
     challenge.check(clock.now())?;
     let machine_signature = sign_machine(&subject, &challenge).await?;
+    let (statement, route) = match previous {
+        Some(instance) => (
+            Statement::ReplacementOffer(subject.clone(), instance.into()),
+            Route::ReplacementOffer { instance },
+        ),
+        None => (
+            Statement::MachineOffer(subject.clone()),
+            Route::OfferRegister,
+        ),
+    };
     verify(
         text(&offer["machine"]["signing_public_key"]),
-        &Statement::MachineOffer(subject.clone()).bytes(origin, &challenge)?,
+        &statement.bytes(origin, &challenge)?,
         &machine_signature,
     )?;
     let space_signature = space.sign(
@@ -115,7 +137,7 @@ pub async fn register_offer(
     live()?;
     let mut reply: Value = link
         .exchange(
-            Route::OfferRegister,
+            route,
             None,
             &json!({
                 "contract": CONTRACT, "challenge_id": challenge.challenge_id,

@@ -3,7 +3,7 @@
 use super::HttpsRelay;
 use crate::{
     connect::{
-        canonical::millis,
+        canonical::{decode_key, millis},
         ensure,
         host_client::reassociation::{FormerState, RecoveryRelay, RelayState},
         identity::Binding,
@@ -229,9 +229,36 @@ impl RecoveryRelay for HttpsRelay {
         self.recovery(new, &session, former).await
     }
 
-    async fn replacement(&self, _: &SigningKey, _: &Binding, _: &str) -> Check<Vec<u8>> {
-        // TLS evidence is not transferable to the offline host.
-        Err(Code("proof_refused"))
+    async fn replacement(&self, key: &SigningKey, new: &Binding, former: &str) -> Check<Vec<u8>> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Proof {
+            contract: String,
+            signature: String,
+        }
+        ensure(
+            new.instance_id != former && key.public_key() == new.instance_signing_public_key,
+            "identity_mismatch",
+        )?;
+        let generation = format!("generation-{}", Secret::generate()?.expose());
+        let session = open_session(self, &self.origin, &SystemClock, new, key, &generation).await?;
+        let challenge =
+            crate::connect::host_client::call(json!({"op":"space.replacementChallenge"})).await?;
+        let nonce = challenge["nonce"].as_str().ok_or(Code("proof_refused"))?;
+        ensure(crate::connect::session::is_32_bytes(nonce), "proof_refused")?;
+        let proof: Proof = self
+            .post(
+                Route::Replacement {
+                    instance: &new.instance_id,
+                },
+                Some(&session),
+                json!({"contract":CONTRACT, "nonce":nonce, "revoked_instance_id":former}),
+            )
+            .await?;
+        ensure(proof.contract == CONTRACT, "unsupported_version")?;
+        decode_key(&proof.signature)
+            .filter(|bytes| bytes.len() == 64)
+            .ok_or(Code("proof_refused"))
     }
 }
 

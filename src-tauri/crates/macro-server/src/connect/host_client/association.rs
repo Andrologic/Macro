@@ -311,6 +311,7 @@ async fn prepare(
             .fetch_one(store.pool())
             .await
             .map_err(SpaceError::from)?;
+    let mut replacement = None;
     let label = match offer {
         Offer::First(_) if hold == "restore" => return Err(AdmissionError::Held.into()),
         Offer::First(label) => label,
@@ -319,8 +320,19 @@ async fn prepare(
                 .await
                 .map_err(AssociationError::Recovery)?
             {
-                // An active host cannot yet sign a replacement offer.
-                ensure(bound.is_none(), "proof_refused")?;
+                if let Some(old) = &bound {
+                    let policy = PolicyGate::new(store.space())?.storage()?;
+                    let account = policy.account().ok_or(Code("identity_mismatch"))?;
+                    ensure(
+                        policy.closed().is_none()
+                            && account.relay_origin == owner.origin.as_str()
+                            && former
+                                .iter()
+                                .all(|item| item.account_id == account.account_id),
+                        "identity_mismatch",
+                    )?;
+                    replacement = Some(old.clone());
+                }
                 ensure(
                     former.len() <= 32
                         && former
@@ -343,12 +355,16 @@ async fn prepare(
         owner.check(&binding)?;
         return Ok(Ready::Recorded(owner, Box::new(binding)));
     }
-    ensure(bound.is_none(), "already_associated")?;
+    ensure(bound == replacement, "already_associated")?;
     // For the same reason, check now what `record_association` will require.
     let policy = PolicyGate::new(store.space())?.storage()?;
     ensure(policy.kind() == Kind::Owner, "identity_mismatch")?;
     ensure(
-        policy.closed() == Some(ClosedReason::AssociationRequired),
+        if replacement.is_some() {
+            policy.closed().is_none()
+        } else {
+            policy.closed() == Some(ClosedReason::AssociationRequired)
+        },
         "already_associated",
     )?;
 
@@ -378,7 +394,7 @@ async fn prepare(
     let session = tokio::select! {
         biased;
         _ = stop.wait_for(|stop| *stop) => return Err(AssociateError::Interrupted),
-        session = owner.register(&relay, clock, &pending, &signing) => session?,
+        session = owner.register_for(&relay, clock, &pending, &signing, replacement.as_deref()) => session?,
     };
     observe(Event::Link {
         // The query and the path reach the relay. The fragment never does.

@@ -442,3 +442,50 @@ fn one_account_cannot_take_the_connections_of_another() {
     drop(slots);
     assert!(connections.0.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn an_active_owner_signs_only_a_replacement_for_its_current_instance() {
+    use crate::connect::session::{verify, Challenge, OfferSubject, Statement};
+    use crate::host::ReplacementVerifier;
+    let machine = Machine::new();
+    machine.ready().await.close().await.unwrap();
+    let relay = ReplacementVerifier::new(Some(encode_key(&[5; 32]))).unwrap();
+    let mut host = Host::open(machine.base(), machine.system(), relay, RETENTION, 1)
+        .await
+        .unwrap();
+    let owner = Peer(OWNER_UID);
+    let subject = OfferSubject {
+        association_id: "association-demo".into(),
+        offer_sha256: "d".repeat(64),
+        machine_id: host.machine_id().into(),
+        space_id: support::A.into(),
+    };
+    let challenge = Challenge {
+        contract: crate::connect::CONTRACT.into(),
+        challenge_id: "challenge-test".into(),
+        nonce: encode_key(&[3; 32]),
+        issued_at: "2026-01-01T00:00:00.000Z".into(),
+        expires_at: "2026-01-01T00:01:00.000Z".into(),
+    };
+    let now = crate::connect::canonical::millis(&challenge.issued_at).unwrap();
+    for previous in [None, Some("instance-other")] {
+        assert!(host
+            .sign_for(owner, &origin(), &subject, &challenge, now, previous)
+            .await
+            .is_err());
+    }
+    let old = "instance-olive";
+    let signature = host
+        .sign_for(owner, &origin(), &subject, &challenge, now, Some(old))
+        .await
+        .unwrap();
+    let key = host.machine_public_key().await.unwrap();
+    let bytes = |statement: Statement| statement.bytes(&origin(), &challenge).unwrap();
+    verify(
+        &key,
+        &bytes(Statement::ReplacementOffer(subject.clone(), old.into())),
+        &signature,
+    )
+    .unwrap();
+    assert!(verify(&key, &bytes(Statement::MachineOffer(subject)), &signature).is_err());
+}

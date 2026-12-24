@@ -6,7 +6,7 @@ use super::{
     canonical::encode_key,
     ensure,
     identity::{Binding, Usage},
-    producer::{register_offer, Clock, OfferSession},
+    producer::{register_for, Clock, OfferSession},
     session::{is_32_bytes, is_opaque_id, RelayOrigin, Secret, SigningKey},
     transport::RelayTransport,
     Check, Code,
@@ -85,7 +85,7 @@ async fn exchange(socket: &Path, uid: u32, mut request: Value) -> Check<Value> {
     .map_err(|_| OFFLINE)?
 }
 
-async fn call(request: Value) -> Check<Value> {
+pub(super) async fn call(request: Value) -> Check<Value> {
     #[cfg(test)]
     if let Some(socket) = association::tests::HOST.get() {
         return exchange(socket, crate::identity::effective_uid(), request).await;
@@ -241,6 +241,18 @@ impl Owner {
         pending: &PendingOffer,
         signing: &SigningKey,
     ) -> Check<OfferSession> {
+        self.register_for(transport, clock, pending, signing, None)
+            .await
+    }
+
+    async fn register_for(
+        &self,
+        transport: &(impl RelayTransport + Sync),
+        clock: &impl Clock,
+        pending: &PendingOffer,
+        signing: &SigningKey,
+        previous: Option<&str>,
+    ) -> Check<OfferSession> {
         let subject = pending.subject();
         ensure(
             subject.machine_id == self.machine_id
@@ -248,16 +260,21 @@ impl Owner {
                 && pending.public_offer()["machine"]["signing_public_key"] == self.public_key,
             "identity_mismatch",
         )?;
-        register_offer(
+        register_for(
             transport,
             &self.origin,
             clock,
             pending,
             signing,
+            previous,
             async |subject, challenge| {
-                let result =
-                    call(json!({"op":"machine.sign", "subject":subject, "challenge":challenge}))
-                        .await?;
+                let mut request =
+                    json!({"op":"machine.sign", "subject":subject, "challenge":challenge});
+                if let Some(old) = previous {
+                    request["op"] = json!("machine.signReplacement");
+                    request["revokedInstanceId"] = json!(old);
+                }
+                let result = call(request).await?;
                 result["signature"]
                     .as_str()
                     .map(str::to_owned)

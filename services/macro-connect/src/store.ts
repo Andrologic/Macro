@@ -41,10 +41,11 @@ CREATE TABLE withdrawn_accounts(account_id TEXT PRIMARY KEY, withdrawn_at INTEGE
 `, `
 ALTER TABLE instances ADD COLUMN acknowledged_at INTEGER
   CHECK (acknowledged_at IS NULL OR (revoked_at IS NOT NULL AND acknowledged_at >= revoked_at));
-`];
+`, `ALTER TABLE offers ADD COLUMN previous TEXT REFERENCES instances(instance_id);`];
 
 export interface Instance { binding: Wire; associatedAt: number; revokedAt: number | null; acknowledgedAt: number | null }
 export interface Offer {
+  previous: string | null;
   offer: Wire; digest: string; tokenHash: string; expiresAt: number; refusals: number;
   receipt: Wire | null; deliveryId: string | null; request: Wire | null;
 }
@@ -114,7 +115,7 @@ export class Store {
 
   offer(id: string): Offer | null {
     const row = this.get('SELECT * FROM offers WHERE association_id = ?', id);
-    return row && { offer: json(row.offer)!, digest: row.digest, tokenHash: row.token_hash, expiresAt: row.expires_at, refusals: row.refusals,
+    return row && { previous: row.previous, offer: json(row.offer)!, digest: row.digest, tokenHash: row.token_hash, expiresAt: row.expires_at, refusals: row.refusals,
       receipt: json(row.receipt), deliveryId: row.delivery_id, request: json(row.request) };
   }
   /** Forget what an expired offer no longer needs. */
@@ -123,10 +124,10 @@ export class Store {
     this.run('UPDATE offers SET request = NULL, delivery_id = NULL WHERE expires_at <= ? AND request IS NOT NULL', now);
   }
   openOffers() { return this.get('SELECT count(*) AS total FROM offers WHERE instance_id IS NULL')!.total as number; }
-  saveOffer(offer: Wire, digest: string, hash: string) {
-    this.run(`INSERT INTO offers(association_id, offer, digest, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)
+  saveOffer(offer: Wire, digest: string, hash: string, previous: string | null) {
+    this.run(`INSERT INTO offers(association_id, offer, digest, token_hash, expires_at, previous) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(association_id) DO UPDATE SET token_hash = excluded.token_hash`,
-    offer.association_id, JSON.stringify(offer), digest, hash, Date.parse(offer.expires_at));
+    offer.association_id, JSON.stringify(offer), digest, hash, Date.parse(offer.expires_at), previous);
   }
   refuseOffer(id: string) { this.run('UPDATE offers SET refusals = refusals + 1 WHERE association_id = ?', id); }
 

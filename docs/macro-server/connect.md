@@ -563,9 +563,31 @@ doit rester accessible. Chaque commande prend le verrou exclusif de son espace.
 Si la commande est interrompue après confirmation et avant enregistrement,
 révoquer la nouvelle instance avant de recommencer. Si seul le démarrage a
 échoué après enregistrement, relancer `resume` sans nouvelle confirmation.
-Une restauration sur place reçoit `proof_refused` avant toute offre lorsque
-l’hôte connaît encore l’ancienne instance. Il manque la signature d’une offre
-de remplacement et une preuve authentifiable par l’hôte privé de réseau.
+
+### Restauration sur place
+
+Après réinstallation du paquet, vérifier que la base de l’hôte, la clé de la
+machine, le compte Linux, la clé du coffre et l’identité de l’espace ont été
+conservés. Si seule la réinstallation était nécessaire, les données restent en
+place. Ne restaurer une sauvegarde que pour revenir à son contenu.
+
+1. Configurer la [clé dédiée du relais](../../services/macro-connect/README.md#preuve-de-remplacement)
+   et sa partie publique dans la [configuration de l’hôte](installation.md).
+   Redémarrer l’hôte pour prendre en compte la clé, puis arrêter l’unité de l’espace.
+2. Révoquer l’ancienne instance dans Connect. Si elle est encore accessible,
+   exécuter `withdraw` avant de restaurer. La base remplacée sur place prouve
+   l’arrêt local. Si un serveur peut encore fonctionner ailleurs, obtenir son
+   accusé ou attendre 24 heures après révocation avant de confirmer l’offre.
+3. Exécuter [`restore`](spaces.md#sauvegarde-et-reprise-hors-ligne-i4), puis
+   `macro-server resume --space-id <id> --root <chemin>` sous l’identité de
+   l’espace avec son coffre. Confirmer le lien confidentiel avec le compte initial.
+   L’hôte signe une offre limitée à l’instance qu’il connaît et vérifie ensuite
+   la preuve du relais hors réseau. Seul le dernier `space.bind` démarre l’unité.
+4. Si la confirmation est perdue avant son enregistrement, révoquer aussi cette
+   instance avant de recommencer. Si l’hôte l’a déjà adoptée et que la sauvegarde
+   l’ignore, la reprise exige son accusé ou les 24 heures de sécurité.
+   Une clé absente ou incorrecte ne permet aucune reprise sans preuve.
+   Les mandats et connexions restent à réautoriser.
 
 ## Reprise d’un espace personnel
 
@@ -784,8 +806,7 @@ Empreinte SHA-256 du paquet
   et vérifie l’espace et l’instance de la réponse. La
   [reprise d’un espace restauré](spaces.md#reprendre-un-espace-restauré) l’envoie avant
   la levée de la retenue, puis relit l’identité auprès de l’hôte. Le [client HTTPS](../../src-tauri/crates/macro-server/src/connect/https/recovery.rs)
-  implémente `RecoveryRelay` pour le transfert. Le remplacement sur place exige
-  encore un vérificateur de production chez l’hôte.
+  implémente `RecoveryRelay` pour le transfert et le remplacement sur place.
 - **F1.** Documenter le niveau d’audit de la bibliothèque HPKE avant diffusion.
 
 ## À décider avec le relais
@@ -796,9 +817,8 @@ Empreinte SHA-256 du paquet
 3. Durées du défi et de la session, limites de débit des routes libres.
 4. Fermeture de l’ancienne session quand la génération change.
 5. Contrôle de `actor`, des droits publiés et de `execute_before` à chaque effet.
-6. Format et durée de validité de la preuve de remplacement pour la machine,
-   l’espace, le compte, l’ancienne instance révoquée et la nouvelle instance
-   active. Le relais doit garantir qu’un identifiant révoqué ne sera jamais réattribué.
+6. Distribution et rotation de la clé de remplacement pour les relais externes.
+   Un identifiant révoqué ne doit jamais être réattribué.
 7. Lecture par la nouvelle instance de l’état des anciennes, et accusé d’arrêt par
    l’ancien serveur. Le relais de recette
    [en propose une forme](../../dev/macro-server/relay/attestations.md#levée-de-la-retenue).

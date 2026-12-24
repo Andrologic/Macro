@@ -6,7 +6,7 @@
 //! path, an account or an identifier.
 use macro_server::{
     connect::{producer::Clock, session::RelayOrigin},
-    host::{Host, HostError, NoRelayProof, UbuntuSystem},
+    host::{Host, HostError, ReplacementVerifier, UbuntuSystem},
 };
 use serde::Deserialize;
 use std::{
@@ -55,6 +55,7 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 struct Config {
     v: u8,
     relay_origin: String,
+    replacement_public_key: Option<String>,
     /// How long the data of a withdrawn space is kept.
     retention_days: NonZeroU16,
 }
@@ -124,7 +125,7 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<(PathBuf, PathBuf)>
 }
 
 /// Only the account of the service may have written this file.
-fn read_config(path: &Path) -> Result<(RelayOrigin, i64), Failure> {
+fn read_config(path: &Path) -> Result<(RelayOrigin, i64, ReplacementVerifier), Failure> {
     let file = OpenOptions::new()
         .read(true)
         // `O_NONBLOCK` only matters if the path is a pipe.
@@ -145,7 +146,7 @@ fn read_config(path: &Path) -> Result<(RelayOrigin, i64), Failure> {
         .read_to_end(&mut contents)
         .map_err(|error| Failure::Io(step, error))?;
     let invalid = Failure::Invalid(
-        "the configuration must only contain v (1), relayOrigin (https://host) and retentionDays (1 to 65535)",
+        "the configuration must only contain v (1), relayOrigin (https://host), retentionDays (1 to 65535) and optional replacementPublicKey (Ed25519)",
     );
     if contents.len() as u64 > MAX_CONFIG {
         return Err(invalid);
@@ -153,13 +154,18 @@ fn read_config(path: &Path) -> Result<(RelayOrigin, i64), Failure> {
     let Ok(Config {
         v: 1,
         relay_origin,
+        replacement_public_key,
         retention_days,
     }) = serde_json::from_slice(&contents)
     else {
         return Err(invalid);
     };
     let origin = RelayOrigin::parse(&relay_origin).map_err(|_| invalid)?;
-    Ok((origin, i64::from(retention_days.get()) * DAY_MS))
+    Ok((
+        origin,
+        i64::from(retention_days.get()) * DAY_MS,
+        ReplacementVerifier::new(replacement_public_key)?,
+    ))
 }
 
 fn socket_option(option: libc::c_int) -> Option<libc::c_int> {
@@ -232,6 +238,7 @@ async fn serve(
     state: PathBuf,
     origin: RelayOrigin,
     retention_ms: i64,
+    verifier: ReplacementVerifier,
     listener: UnixListener,
 ) -> Result<(), Failure> {
     let clock = SystemClock;
@@ -240,7 +247,7 @@ async fn serve(
     let mut host = Host::open(
         state,
         UbuntuSystem::new(),
-        NoRelayProof,
+        verifier,
         retention_ms,
         clock.now(),
     )
@@ -281,7 +288,7 @@ fn execute(state: PathBuf, config: &Path) -> Result<(), Failure> {
         env::var_os("LISTEN_PID").as_deref(),
         env::var_os("LISTEN_FDS").as_deref(),
     )?;
-    let (origin, retention_ms) = read_config(config)?;
+    let (origin, retention_ms, verifier) = read_config(config)?;
     // Keep the machine key out of core dumps.
     // SAFETY: this option takes one integer and touches no memory.
     if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
@@ -294,7 +301,7 @@ fn execute(state: PathBuf, config: &Path) -> Result<(), Failure> {
         .enable_all()
         .build()
         .map_err(|error| Failure::Io("starting", error))?
-        .block_on(serve(state, origin, retention_ms, listener))
+        .block_on(serve(state, origin, retention_ms, verifier, listener))
 }
 
 pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {

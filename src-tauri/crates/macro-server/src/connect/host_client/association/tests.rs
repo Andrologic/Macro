@@ -174,12 +174,19 @@ impl Site {
                     "relayOrigin": ORIGIN}),
                 )
             }
-            "machine.sign" => {
+            "machine.sign" | "machine.signReplacement" => {
                 let subject: OfferSubject =
                     serde_json::from_value(request["subject"].clone()).unwrap();
                 let challenge: Challenge =
                     serde_json::from_value(request["challenge"].clone()).unwrap();
-                let statement = Statement::MachineOffer(subject);
+                let statement = if request["op"] == "machine.signReplacement" {
+                    let old = self.bound.borrow().clone().unwrap();
+                    assert_eq!(request["revokedInstanceId"], old);
+                    Statement::ReplacementOffer(subject, old)
+                } else {
+                    assert!(self.bound.borrow().is_none());
+                    Statement::MachineOffer(subject)
+                };
                 let origin = RelayOrigin::parse(ORIGIN).unwrap();
                 let now = SystemClock.now();
                 let signature = self.machine.sign(&statement, &origin, &challenge, now);
@@ -391,7 +398,13 @@ impl Bench {
                     "issued_at": timestamp(now).unwrap(),
                     "expires_at": timestamp(now + 60_000).unwrap()}),
             ),
-            Route::OfferRegister => {
+            Route::OfferRegister
+            | Route::ReplacementOffer {
+                instance: "instance-local",
+            } => {
+                if matches!(request.route, Route::ReplacementOffer { .. }) {
+                    self.note("replacement".into());
+                }
                 *self.offer.lock().unwrap() = body["offer"].clone();
                 let reply = json!({"contract": CONTRACT,
                     "association_id": body["offer"]["association_id"],
@@ -652,6 +665,46 @@ fn a_space_that_could_not_record_the_instance_never_creates_an_offer() {
             };
             assert_eq!(error.code(), "SPACE_ADMISSION_CLOSED");
             assert!(relay.offer.lock().unwrap().is_null());
+        },
+    );
+}
+
+#[test]
+fn an_in_place_restore_signs_a_distinct_offer_and_stays_held_until_confirmation() {
+    isolated(
+        "an_in_place_restore_signs_a_distinct_offer_and_stays_held_until_confirmation",
+        async |site| {
+            let first = Bench::new([Turn::Confirm]);
+            site.attempt(&first).await.unwrap();
+            let backup = site.state.join("backup");
+            crate::recovery::back_up(site.lock(), &backup)
+                .await
+                .unwrap();
+            crate::recovery::restore(site.lock(), &backup)
+                .await
+                .unwrap();
+            let store = site.open().await;
+            let relay = Bench::new([Turn::Silent]);
+            let composition = Doubles(relay.clone());
+            let observe = |event| {
+                if let Event::Link { url, .. } = event {
+                    relay.links.lock().unwrap().push(url);
+                }
+            };
+            let result = tokio::select! {
+                result = prepare(&store, Offer::Restored("Synthetic server"), &SystemClock, &composition,
+                    new_keys, relay.stop.subscribe(), &observe) => result,
+                () = site.serve() => unreachable!(),
+            };
+            assert!(matches!(result, Err(AssociateError::Interrupted)));
+            assert_eq!(relay.notes(), ["replacement"]);
+            assert_ne!(
+                relay.offer.lock().unwrap()["space"]["signing_public_key"],
+                first.offer.lock().unwrap()["space"]["signing_public_key"]
+            );
+            store.close().await;
+            assert_eq!(site.stored().await, ("restore".into(), None));
+            assert_eq!(site.binds.get(), 1);
         },
     );
 }

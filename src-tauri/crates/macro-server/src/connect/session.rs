@@ -138,6 +138,7 @@ pub enum Statement {
     /// The machine accepts to carry this offer. Only the host process holds the
     /// machine key: this is the typed challenge behind `machine.sign`.
     MachineOffer(OfferSubject),
+    ReplacementOffer(OfferSubject, String),
     /// The space holds the signing key of the same offer.
     SpaceOffer(OfferSubject),
     /// The instance opens a service session.
@@ -169,6 +170,10 @@ impl Statement {
     pub fn bytes(&self, relay: &RelayOrigin, challenge: &Challenge) -> Check<Vec<u8>> {
         let (domain, subject): (_, Value) = match self {
             Self::MachineOffer(subject) => ("machine-offer-proof", json!(subject)),
+            Self::ReplacementOffer(subject, former) => (
+                "machine-replacement-offer-proof",
+                json!({"offer":subject,"revoked_instance_id":former}),
+            ),
             Self::SpaceOffer(subject) => ("space-offer-proof", json!(subject)),
             Self::Session(subject) => ("service-session-proof", json!(subject)),
         };

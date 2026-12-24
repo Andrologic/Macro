@@ -42,7 +42,7 @@ export class Harness {
   private store!: Store;
   private server!: ReturnType<typeof serveConnect>;
 
-  constructor(private readonly options: { pollMs?: number; deliveryMs?: number; syncPage?: number } = {}) { this.start(); }
+  constructor(private readonly options: { replacementKey?: KeyObject; pollMs?: number; deliveryMs?: number; syncPage?: number } = {}) { this.start(); }
 
   private start() {
     this.running = true;
