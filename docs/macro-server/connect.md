@@ -9,6 +9,8 @@ reste la référence des messages et des droits.
 pour un propriétaire déjà associé. L’hôte et le relais doivent confirmer
 l’identité de l’instance pour que le producteur puisse traiter des demandes.
 **Les routes, les preuves et les durées restent à valider avec Macro Connect.**
+Un [premier service persistant](../../services/macro-connect/README.md) les applique
+localement. Il n’est ni déployé ni essayé avec le producteur Rust.
 
 ## État
 
