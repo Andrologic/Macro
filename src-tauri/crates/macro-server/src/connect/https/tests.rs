@@ -1,4 +1,4 @@
-use crate::connect::test_hpke as hpke;
+use crate::connect::{hpke::Suite, test_hpke as hpke};
 #[path = "../../../tests/support/elicitation.rs"]
 mod elicitation;
 #[path = "../../../tests/support/provider.rs"]
@@ -503,7 +503,7 @@ async fn exercise_publication(case: Report) {
         store::SpaceInstanceStore,
     };
     let device = hpke::Suite::generate().unwrap();
-    let server = hpke::Suite::generate().unwrap();
+    let server = Suite::generate().unwrap();
     let (_spaces, store) = installed_space().await;
     let space = keys::initialize(&store, &server.export().unwrap())
         .await
@@ -579,10 +579,10 @@ async fn exercise_publication(case: Report) {
     let binding = &recovered;
     let mut wrong = recovered.clone();
     wrong.instance_encryption_public_key = device.public_key().to_owned();
-    assert!(keys::load(&store, Some(&wrong), hpke::Suite::import)
+    assert!(keys::load(&store, Some(&wrong), Suite::import)
         .await
         .is_err());
-    let (space, server) = keys::load(&store, Some(binding), hpke::Suite::import)
+    let (space, server) = keys::load(&store, Some(binding), Suite::import)
         .await
         .unwrap();
     use crate::{
@@ -1136,7 +1136,7 @@ async fn exercise_publication(case: Report) {
         settings,
         transport,
         RelayClock(elapsed.clone()),
-        hpke::Suite::import,
+        Suite::import,
     )
     .await
     .unwrap();

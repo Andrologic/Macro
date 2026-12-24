@@ -504,7 +504,7 @@ fn a_running_service_is_recognized_and_keeps_its_lock() {
     assert!(child.try_wait().unwrap().is_none());
     let mut output = String::new();
     reader.read_to_string(&mut output).unwrap();
-    assert_eq!(child.wait().unwrap().code(), Some(69));
+    assert_unassociated(child.wait().unwrap().code(), &output);
     let report = diagnose(&spaces, &root, true);
     report.expect(&[("service", "unverified")]);
 }

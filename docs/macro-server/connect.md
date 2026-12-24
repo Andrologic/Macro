@@ -1,14 +1,14 @@
 # Producteur Connect de Macro Server
 
-**Livrable C4, inactif.** Ce document décrit le module Rust
+**Producteur du serveur personnel.** Ce document décrit le module Rust
 [`connect`](../../src-tauri/crates/macro-server/src/connect/mod.rs) et les
 échanges à valider avec le relais. Le [contrat F3](../../contracts/macro-pilot/v2/macro-server/contract.md)
 reste la référence des messages et des droits.
 
-Aucune commande de `macro-server` ne démarre le producteur. `space` contient
-l’appel au [service de l’espace](#service-de-lespace), mais aucune composition
-qualifiée ne lui est fournie et la commande quitte avec le code 69. Le binaire
-n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, les preuves et les durées restent à valider avec Macro Connect.**
+`macro-server space` démarre le [service de l’espace](#service-de-lespace)
+pour un propriétaire déjà associé. L’hôte et le relais doivent confirmer
+l’identité de l’instance pour que le producteur puisse traiter des demandes.
+**Les routes, les preuves et les durées restent à valider avec Macro Connect.**
 
 ## État
 
@@ -18,12 +18,12 @@ n’ouvre donc aucune connexion et n’annonce aucune capacité. **Les routes, l
 | Lecture des capacités et des droits, `rights.set`, `operation.read` | Implémentés, avec un relais en mémoire dans les tests. |
 | `mandate.read` | Lecture sous enveloppe du mandat courant depuis SQLite. Une lecture ne renouvelle aucune autorisation. |
 | `rights.publish`, `mandate.sync`, `mandate.validate` | Implémentés côté instance, avec les mêmes limites. |
-| Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) si l’hôte lui [injecte un service](#raccord-des-publications). Aucune commande ne le fait. |
+| Publication | Le producteur transmet les six opérations au [module de déploiement](../../src-tauri/crates/macro-server/src/deployment/mod.rs) via le [service de publication](#raccord-des-publications) de l’espace personnel. |
 | Association | Offre, preuve HMAC, contrôle de l’instance créée et [enregistrement local](#enregistrement-de-lassociation). Dépôt HTTPS et session vérifiés avec le relais de recette. La confirmation et le reçu empruntent une session HTTPS limitée à l’offre. |
-| Chiffrement HPKE | Implémentation AWS-LC réservée au test Linux. Le service ordinaire ne dispose pas encore de cette capacité. |
-| Service de l’espace | [`service`](../../src-tauri/crates/macro-server/src/connect/service.rs) relie systemd, l’hôte et `PersonalSpace`. Testé dans un processus séparé avec des doubles. Inaccessible depuis le binaire installé. |
+| Chiffrement HPKE | Le service utilise [hpke](../../src-tauri/crates/macro-server/src/connect/hpke.rs) 0.15.3. Les tests comparent les deux sens de transmission avec AWS-LC. |
+| Service de l’espace | [`service`](../../src-tauri/crates/macro-server/src/connect/service.rs) relie systemd, l’hôte et `PersonalSpace`. Le paquet exécute ce service sous systemd. |
 | Client HTTPS | [`HttpsRelay`](../../src-tauri/crates/macro-server/src/connect/https.rs) implémente `RelayTransport`. Testé avec un relais TLS local éphémère. |
-| Reprise d’un espace personnel | [`PersonalSpace`](#reprise-dun-espace-personnel) réunit les services réels. Aucune commande ne l’appelle. |
+| Reprise d’un espace personnel | [`PersonalSpace`](#reprise-dun-espace-personnel) réunit les services appelés au démarrage de `space`. |
 | Stockage SQLite | Implémenté par [`SpaceInstanceStore`](../../src-tauri/crates/macro-server/src/connect/store.rs) sur la base de l’espace. Voir [Stockage](#stockage). |
 
 Une capacité n’est annoncée que si le producteur l’implémente **et** si l’hôte
@@ -551,10 +551,10 @@ conduit un processus depuis le stockage ouvert jusqu’à sa fermeture.
    est libéré avec le processus.
 
 `Composition` fournit le transport, l’importateur HPKE et les capacités qualifiées.
-`service::qualified()` renvoie `None` car aucune bibliothèque HPKE n’est qualifiée et
-l’implémentation des tests n’est pas liée au binaire. La commande `space` ferme alors
-le stockage et quitte avec le code 69, sans notification. Quand une composition
-existera, `service::qualified()` sera le seul point à changer dans le démarrage.
+`service::qualified()` associe `HttpsRelay` et la suite HPKE du paquet.
+Le serveur personnel reprend les publications, les mandats, les horaires,
+les demandes de lancement et d’arrêt, les décisions et les reçus. Le nom de
+la machine sert de libellé s’il respecte le contrat.
 
 | Fin du service | Code | Redémarrage par systemd |
 | --- | --- | --- |
@@ -689,7 +689,9 @@ Un second processus reprend le même espace et s’arrête pendant que l’hôte
 sans contacter le relais. Le deuxième essai change la politique pendant le service
 et vérifie qu’un espace suspendu ou invité n’envoie jamais `READY=1`. Le relais,
 HPKE, l’horloge et le propriétaire du fichier de politique sont des doubles.
-`space_service` lance le vrai binaire et vérifie le code 69 sans notification.
+`space_service` lance le binaire ordinaire. Une identité absente ou incohérente
+donne le code 78 avant toute notification. Un propriétaire associé reçoit la
+notification de disponibilité locale puis peut arrêter le service sans l’hôte.
 
 Pour tester l’association entre Rust et Bun sous Linux, installer les dépendances
 avec `bun install --frozen-lockfile` et disposer de `openssl`. Le test démarre un

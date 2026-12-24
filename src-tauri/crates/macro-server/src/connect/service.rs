@@ -1,8 +1,9 @@
 //! Life of the process of an associated personal space, between systemd and
 //! [`PersonalSpace`]: local readiness, identity from the host, restart, stop.
 //!
-//! **No qualified [`Composition`] exists**, so [`qualified`] returns `None` and the
-//! ordinary command still ends with code 69, without any notification.
+//! [`qualified`] gives the ordinary command its [`Composition`]. It serves a space
+//! whose owner is already associated. **Nothing here associates a space**, and no
+//! exchange with the real Connect took place yet.
 //!
 //! `READY=1` only means that the storage is open and locked, that the policy
 //! admits this owner and that a stop signal is now handled. The host waits for
@@ -12,7 +13,10 @@
 use super::{
     ensure,
     host_client::ActiveOwner,
+    hpke::Suite,
     https::HttpsRelay,
+    message::is_label,
+    operation::Capability,
     personal::{admitted_policy, HostSettings, PersonalSpace, ReopenError},
     producer::{Clock, Step},
     sealed::SealedSuite,
@@ -22,6 +26,7 @@ use super::{
 };
 use crate::{
     connections::providers::ProviderError,
+    deployment::AgentCapability,
     error::SpaceError,
     host::Kind,
     identity::ServerSpaceId,
@@ -32,7 +37,7 @@ use crate::{
 use macro_engine::schedule::TickReport;
 use std::{
     cell::Cell,
-    env, fmt,
+    env, fmt, fs,
     future::Future,
     io,
     os::{
@@ -53,8 +58,8 @@ use tokio::{
 const RETRY: Duration = Duration::from_secs(1);
 const LONGEST_RETRY: Duration = Duration::from_secs(30);
 
-/// What this machine must provide to serve a space. Nothing has a default value,
-/// except the identity, which only comes from the host.
+/// What this machine must provide to serve a space. The identity has a default,
+/// because it only comes from the host.
 pub trait Composition {
     type Relay: RelayTransport + Sync;
     type Suite: SealedSuite;
@@ -71,40 +76,65 @@ pub trait Composition {
     fn import(&self, private: &[u8; 32]) -> Check<Self::Suite>;
 }
 
-/// Composition of the installed server. `None` until an HPKE library and the
-/// functions of the space are qualified.
+/// Composition of the installed server. The caller handles `None`, that no build
+/// for Linux returns any more.
 pub fn qualified() -> Option<impl Composition> {
-    None::<Unqualified>
+    Some(Installed)
 }
 
-/// Has no value, so it can neither seal a message nor serve a space.
-enum Unqualified {}
+/// The host over its own socket, HTTPS to the relay with public authorities, HPKE
+/// of the package, and the functions of a personal space that are implemented.
+struct Installed;
 
-impl Composition for Unqualified {
+impl Composition for Installed {
     type Relay = HttpsRelay;
-    type Suite = Self;
+    type Suite = Suite;
 
-    fn settings(&self, _: ActiveOwner) -> HostSettings {
-        match *self {}
+    fn settings(&self, owner: ActiveOwner) -> HostSettings {
+        HostSettings {
+            owner,
+            server_label: server_label(),
+            // Each one has a service in `PersonalSpace`. A producer announces none
+            // without its service.
+            enabled: [
+                Capability::Rights,
+                Capability::Publication,
+                Capability::Mandates,
+                Capability::Receipts,
+                Capability::Schedules,
+                Capability::Launch,
+                Capability::Inventory,
+                Capability::Stop,
+                Capability::Decisions,
+            ]
+            .into(),
+            // Private files are only those that an agent reads in the folder of its
+            // run. `HostInspector` refuses every version that needs more: remote MCP
+            // servers, scripts, writes, the local network or a browser.
+            qualified: [AgentCapability::Models, AgentCapability::PrivateFiles].into(),
+        }
     }
-    fn relay(&self, _: &RelayOrigin) -> Check<HttpsRelay> {
-        match *self {}
+    fn relay(&self, origin: &RelayOrigin) -> Check<HttpsRelay> {
+        // It only prepares the client. Another try with this origin cannot help.
+        HttpsRelay::new(origin.clone()).map_err(|_| Code("validation_failed"))
     }
-    fn import(&self, _: &[u8; 32]) -> Check<Self> {
-        match *self {}
+    fn import(&self, private: &[u8; 32]) -> Check<Suite> {
+        Suite::import(private)
     }
 }
 
-impl SealedSuite for Unqualified {
-    fn public_key(&self) -> &str {
-        match *self {}
-    }
-    fn seal(&self, _: &str, _: &[u8], _: &[u8]) -> Check<(String, Vec<u8>)> {
-        match *self {}
-    }
-    fn open(&self, _: &str, _: &str, _: &[u8], _: &[u8]) -> Check<Vec<u8>> {
-        match *self {}
-    }
+/// Name of this machine for its owner, who may change it. It identifies nothing.
+/// An association offer must use it too, so that both show the same name.
+pub fn server_label() -> String {
+    label_of(fs::read_to_string("/proc/sys/kernel/hostname").ok())
+}
+
+/// A name that the contract cannot carry must not keep a space closed.
+fn label_of(hostname: Option<String>) -> String {
+    hostname
+        .map(|name| name.trim().to_owned())
+        .filter(|name| is_label(name))
+        .unwrap_or_else(|| "Macro Server".into())
 }
 
 /// Clock of the machine.

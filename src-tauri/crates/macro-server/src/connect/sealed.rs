@@ -1,9 +1,8 @@
 //! Sealed envelopes between a device and the instance.
 //!
-//! The contract requires HPKE (RFC 9180) in Auth mode. No audited HPKE library
-//! is among the locked dependencies, and Macro does not assemble its own from
-//! primitives. [`SealedSuite`] is therefore only a boundary: without
-//! an implementation, no producer can be built.
+//! The contract requires HPKE (RFC 9180) in Auth mode. Macro does not assemble its
+//! own from primitives: [`SealedSuite`] is only a boundary, that `connect::hpke`
+//! implements with a library for the installed service.
 use super::{
     canonical::{date, decode_base64, encode_base64, sealed_associated_data, text, timestamp},
     ensure,
@@ -23,7 +22,7 @@ pub const INFO: &[u8] = b"macro-server-1/sealed";
 pub const ANSWER_MS: i64 = 60_000;
 
 /// HPKE Auth with the instance's private key. An implementation must use an
-/// audited library, a new encapsulation per message and [`INFO`]. Its errors
+/// established library, a new encapsulation per message and [`INFO`]. Its errors
 /// must not tell which step failed.
 pub trait SealedSuite {
     /// Public key of the instance, as confirmed by the association.

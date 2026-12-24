@@ -1,13 +1,12 @@
 //! The service in its own process, with real signals and a real notification
-//! socket. Each test starts this test binary again as the service. The host, the
-//! relay, the HPKE library and the owner of the policy file are doubles, so
-//! nothing here qualifies the installed command.
+//! socket. Each test starts this test binary again as the service, with the settings
+//! and the HPKE of the installed command. The device seals with AWS-LC. The host,
+//! the relay, the clock and the owner of the policy file are doubles.
 use super::*;
 use crate::{
     connect::{
         canonical::millis,
-        personal::tests::{origin, settings, Relay, Site, TestClock},
-        test_hpke as hpke,
+        personal::tests::{origin, Relay, Site, TestClock},
         transport::{RelayReply, RelayRequest, Route, TransportError},
     },
     identity::{effective_uid, SpaceContext},
@@ -93,14 +92,14 @@ struct Doubles {
 
 impl Composition for Doubles {
     type Relay = FileRelay;
-    type Suite = hpke::Suite;
+    type Suite = Suite;
 
     fn discover(&self, space: &ServerSpaceId) -> impl Future<Output = Check<ActiveOwner>> {
         let socket = self.state.join("host.sock");
         async move { ActiveOwner::discover_at(space, &socket).await }
     }
     fn settings(&self, owner: ActiveOwner) -> HostSettings {
-        settings(owner)
+        Installed.settings(owner)
     }
     fn relay(&self, origin: &RelayOrigin) -> Check<FileRelay> {
         assert_eq!(origin.as_str(), self::origin().as_str());
@@ -109,8 +108,8 @@ impl Composition for Doubles {
             state: self.state.clone(),
         })
     }
-    fn import(&self, private: &[u8; 32]) -> Check<hpke::Suite> {
-        hpke::Suite::import(private)
+    fn import(&self, private: &[u8; 32]) -> Check<Suite> {
+        Installed.import(private)
     }
 }
 
@@ -316,7 +315,7 @@ async fn sigterm_finishes_the_delivery_and_leaves_a_space_that_restarts() {
         relay.answers.send(answer).unwrap();
     };
     let (inventory, ()) = tokio::join!(desktop.call("inventory.read", json!({})), exchange);
-    assert_eq!(inventory.unwrap()["server_label"], "Synthetic server");
+    assert_eq!(inventory.unwrap()["server_label"], server_label());
     assert_eq!(process.ended(&machine).await, None);
     assert_eq!(machine.notified().await, "STOPPING=1");
 
@@ -403,8 +402,22 @@ async fn failed_readiness_never_contacts_the_host_or_relay() {
 }
 
 #[test]
-fn the_installed_server_has_no_composition() {
-    assert!(qualified().is_none());
+fn the_installed_server_only_reaches_the_relay_of_the_host_with_its_own_key() {
+    let installed = qualified().unwrap();
+    assert!(installed.relay(&origin()).is_ok());
+    let suite = Suite::generate().unwrap();
+    let imported = installed.import(&suite.export().unwrap()).unwrap();
+    assert_eq!(imported.public_key(), suite.public_key());
+}
+
+#[test]
+fn an_unusable_machine_name_does_not_close_the_space() {
+    assert!(is_label(&server_label()));
+    assert_eq!(label_of(Some("atelier\n".into())), "atelier");
+    for name in [None, Some("\n"), Some("/home/demo")] {
+        assert_eq!(label_of(name.map(Into::into)), "Macro Server");
+    }
+    assert_eq!(label_of(Some("a".repeat(121))), "Macro Server");
 }
 
 #[test]

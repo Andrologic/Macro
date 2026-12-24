@@ -756,7 +756,7 @@ supported('preparation', () => {
   });
 
   // Needs a compiled server: MACRO_SERVER_TEST_BINARY=<program> bun test dev/macro-server
-  test.skipIf(!process.env.MACRO_SERVER_TEST_BINARY)('the real server accepts the prepared policy, root and key, then says it cannot serve', () => {
+  test.skipIf(!process.env.MACRO_SERVER_TEST_BINARY)('the real server opens storage with its key and waits for association', () => {
     const sandbox = newSandbox();
     install(sandbox, build({ binary: process.env.MACRO_SERVER_TEST_BINARY! }));
     const id = spaceId(sandbox);
@@ -776,8 +776,9 @@ supported('preparation', () => {
     renameSync(`${policy}.lost`, policy);
 
     const result = open();
-    expect(result.output).toContain(`of space ${id} is valid`);
-    expect(result.status).toBe(69);
+    expect(result.output).toContain('SPACE_ADMISSION_CLOSED: the space is not associated yet');
+    expect(result.status).toBe(78);
+    expect(readdirSync(join(sandbox.path, root, 'data'))).toContain('macro.db');
     expect(setup(sandbox, 'prepare').status).toBe(0);
     expect(open()).toEqual(result);
   }, 120_000); // Packaging a debug build takes a while.

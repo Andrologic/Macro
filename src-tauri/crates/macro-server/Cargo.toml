@@ -29,6 +29,9 @@ optional = true
 [target.'cfg(target_os = "linux")'.dependencies]
 # Error type required by the scheduler interface of `macro-engine`.
 argentic-runtime.workspace = true
+# RFC 9180 for the sealed messages. Pinned: read its changelog, its advisories and
+# docs/macro-server/connect.md before changing it.
+hpke = { version = "=0.15.3", default-features = false, features = ["alloc", "chacha", "getrandom", "x25519"] }
 ipnet = "2"
 libc = "0.2"
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }
@@ -37,6 +40,7 @@ tokio = { version = "1", features = ["rt", "sync", "time", "net", "io-util", "si
 zeroize = "1"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+# Second HPKE implementation, that the package must never link.
 aws-lc-sys = "=0.47.0"
 tokio = { version = "1", features = ["macros", "time"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["ring"] }

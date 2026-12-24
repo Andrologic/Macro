@@ -71,6 +71,18 @@ impl Installation {
     }
 }
 
+/// Outcome of `space` once its identity, key and storage are accepted, while its
+/// owner is not associated yet. The code alone would also match a refused storage:
+/// only this message comes after the opening.
+#[track_caller]
+pub fn assert_unassociated(code: Option<i32>, error: &str) {
+    assert!(is_unassociated(code, error), "{code:?}: {error}");
+}
+
+pub fn is_unassociated(code: Option<i32>, error: &str) -> bool {
+    code == Some(78) && error.contains("SPACE_ADMISSION_CLOSED: the space is not associated yet")
+}
+
 pub fn closed_policy(id: &str, reason: &str) -> String {
     format!(
         r#"{{"v":1,"spaceId":"{id}","revision":1,"kind":"owner","account":null,"admission":"closed","reason":"{reason}"}}"#

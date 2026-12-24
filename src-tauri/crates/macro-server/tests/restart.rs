@@ -83,7 +83,18 @@ impl Site {
         (output.status.code(), error)
     }
 
-    /// Exit code of a complete start. 69 means that the storage was accepted.
+    /// A complete start accepts the storage, then finds no associated owner.
+    #[track_caller]
+    fn expect_opened(&self) {
+        let (code, error) = self.start_with(&self.credentials);
+        assert!(
+            is_unassociated(code, &error),
+            "{}: {code:?}: {error}",
+            self.id
+        );
+    }
+
+    /// Exit code of a start that is refused earlier.
     #[track_caller]
     fn expect(&self, code: i32) {
         let (found, error) = self.start_with(&self.credentials);
@@ -254,10 +265,11 @@ async fn restarts_leave_both_filled_spaces_as_they_were() {
     for _ in 0..3 {
         // Both at once, then one alone.
         let running = b.command(&b.credentials).spawn().unwrap();
-        a.expect(69);
+        a.expect_opened();
         let output = running.wait_with_output().unwrap();
-        assert_eq!(output.status.code(), Some(69));
-        a.expect(69);
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert_unassociated(output.status.code(), &error);
+        a.expect_opened();
         assert!(snapshot(spaces.spaces()) == before);
     }
     assert_filled(&a).await;
@@ -287,11 +299,11 @@ async fn a_space_that_cannot_restart_does_not_affect_the_other() {
         fs::write(&path, vec![b'x'; 8192]).unwrap();
         let damaged = snapshot(spaces.spaces());
         a.expect(78);
-        b.expect(69);
+        b.expect_opened();
         assert!(snapshot(spaces.spaces()) == damaged, "{file}");
         fs::write(&path, original).unwrap();
     }
-    a.expect(69);
+    a.expect_opened();
     assert!(snapshot(spaces.spaces()) == before);
     assert_filled(&a).await;
     assert_filled(&b).await;
@@ -339,7 +351,7 @@ async fn the_binary_settles_a_write_interrupted_before_it_started() {
         fs::write(&vault, entries.to_string()).unwrap();
         let other = snapshot(&b.root);
 
-        a.expect(69);
+        a.expect_opened();
         let generation = if stored { 2 } else { 1 };
         let mut found = a.database().await;
         let state = "SELECT state || generation || coalesce(pending_generation, '')
@@ -500,13 +512,13 @@ async fn a_killed_process_restarts_while_the_other_space_keeps_running() {
         drop(writer);
 
         let progress = confirmed(&b);
-        a.expect(69);
+        a.expect_opened();
         assert_settled(&a).await;
         b.expect(73);
         other.progress(progress);
     }
     drop(other);
-    b.expect(69);
+    b.expect_opened();
     assert_settled(&b).await;
 
     for site in [&a, &b] {
@@ -546,7 +558,7 @@ async fn the_binary_killed_at_any_time_starts_again() {
             }
             if round == 0 {
                 let clock = Instant::now();
-                a.expect(69);
+                a.expect_opened();
                 whole = clock.elapsed();
                 continue;
             }
@@ -554,13 +566,13 @@ async fn the_binary_killed_at_any_time_starts_again() {
             std::thread::sleep(whole * round / ROUNDS);
             child.kill().unwrap();
             child.wait().unwrap();
-            a.expect(69);
+            a.expect_opened();
             if filled {
                 assert_filled(&a).await;
             }
         }
     }
-    b.expect(69);
+    b.expect_opened();
     assert!(snapshot(&b.root) == before);
 }
 
@@ -596,7 +608,7 @@ async fn a_first_start_killed_during_the_switch_to_wal_starts_again() {
         // The second start shows that the refusal is not temporary.
         for _ in 0..2 {
             let (code, error) = a.start_with(&a.credentials);
-            if code != Some(69) {
+            if !is_unassociated(code, &error) {
                 refused.push(format!("page written: {page_written}, {code:?}: {error}"));
             }
         }
@@ -635,7 +647,9 @@ async fn a_space_killed_after_the_header_of_its_journal_starts_again() {
     // The second start shows that the refusal is not temporary.
     let starts = [(); 2].map(|_| a.start_with(&a.credentials));
     assert!(
-        starts.iter().all(|(code, _)| *code == Some(69)),
+        starts
+            .iter()
+            .all(|(code, error)| is_unassociated(*code, error)),
         "{starts:#?}"
     );
     assert_filled(&a).await;

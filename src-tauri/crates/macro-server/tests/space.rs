@@ -63,6 +63,12 @@ fn finish(mut command: Command) -> (Option<i32>, String) {
     )
 }
 
+/// The start accepted the storage, then found no associated owner.
+#[track_caller]
+fn assert_opened((code, error): (Option<i32>, String)) {
+    assert_unassociated(code, &error);
+}
+
 /// Names and modes of everything below a directory.
 fn tree(directory: &Path) -> Vec<(String, u32)> {
     let mut found = Vec::new();
@@ -81,14 +87,12 @@ fn tree(directory: &Path) -> Vec<(String, u32)> {
 }
 
 #[test]
-fn a_valid_space_is_opened_twice_without_claiming_a_running_service() {
+fn a_valid_space_is_opened_twice_and_waits_for_its_association() {
     let spaces = Installation::new();
     let root = spaces.create(A);
     for _ in 0..2 {
         let (code, error) = run(A, &root);
-        assert_eq!(code, Some(69), "{error}");
-        assert!(error.contains(&format!("the storage of space {A} is valid")));
-        assert!(error.contains("not implemented"));
+        assert_unassociated(code, &error);
         // A clean stop leaves no journal and an unused vault leaves no file.
         let expected = [
             ("config", 0o700),
@@ -115,7 +119,7 @@ fn a_space_without_its_key_or_with_a_foreign_database_stops() {
         assert!(error.contains("VAULT_UNAVAILABLE"), "{error}");
         assert!(!a.join("data/macro.db").exists());
     }
-    assert_eq!(run(B, &b).0, Some(69));
+    assert_opened(run(B, &b));
     fs::copy(b.join("data/macro.db"), a.join("data/macro.db")).unwrap();
     let (code, error) = run(A, &a);
     assert_eq!(code, Some(78));
@@ -207,7 +211,7 @@ fn a_refused_policy_stops_before_the_key_and_the_storage() {
             let spaces = Installation::new();
             let root = spaces.create(A);
             if opened {
-                assert_eq!(run(A, &root).0, Some(69));
+                assert_opened(run(A, &root));
             } else {
                 // The lock comes first, and is the only file it creates.
                 fs::write(root.join("space.lock"), "").unwrap();
@@ -226,7 +230,10 @@ fn a_suspended_space_still_opens_its_storage() {
     let root = spaces.create(A);
     spaces.write_policy(A, &closed_policy(A, "suspended"));
     let (code, error) = run(A, &root);
-    assert_eq!(code, Some(69), "{error}");
+    // Refused by the service, after the storage.
+    assert_eq!(code, Some(78), "{error}");
+    assert!(error.contains("the space is suspended"), "{error}");
+    assert!(root.join("data/macro.db").exists());
 }
 
 /// Without the simulated owners, the files of this user are not a policy. No
@@ -284,8 +291,8 @@ fn a_second_process_is_refused_until_the_first_one_is_killed() {
 
     assert_eq!(refused.0, Some(73), "{}", refused.1);
     assert!(refused.1.contains("SPACE_LOCKED"));
-    assert_eq!(other.0, Some(69), "{}", other.1);
-    assert_eq!(run(A, &a).0, Some(69));
+    assert_opened(other);
+    assert_opened(run(A, &a));
 }
 
 #[test]
@@ -318,16 +325,15 @@ fn the_lock_is_held_until_the_diagnostic_is_written() {
 
     let mut output = String::new();
     reader.read_to_string(&mut output).unwrap();
-    assert_eq!(child.wait().unwrap().code(), Some(69));
-    assert!(output.contains("the storage of space"));
-    assert_eq!(run(A, &a).0, Some(69));
+    assert_unassociated(child.wait().unwrap().code(), &output);
+    assert_opened(run(A, &a));
 }
 
 #[test]
 fn offline_backup_and_restore_need_the_lock_and_leave_departures_on_hold() {
     let spaces = Installation::new();
     let root = spaces.create(A);
-    assert_eq!(run(A, &root).0, Some(69));
+    assert_opened(run(A, &root));
     let backup = spaces.path("offline-copy");
     let offline = |action: &str, option: &str| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_macro-server"));
@@ -359,7 +365,7 @@ fn offline_backup_and_restore_need_the_lock_and_leave_departures_on_hold() {
     assert_eq!(status, Some(0), "{message}");
     assert!(message.contains("restored on hold"));
     assert!(!message.contains("offline-copy"));
-    assert_eq!(run(A, &root).0, Some(69));
+    assert_opened(run(A, &root));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
