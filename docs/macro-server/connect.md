@@ -714,7 +714,8 @@ Le 24 décembre 2026, ces **91 contrôles** ont réussi sur ARM64 avec le paquet
 `9bc2fad53` (Argentic `eda18da2`), puis en passant à celui-ci depuis un paquet
 antérieur construit avec Argentic `30bdfa2`. La première machine a aussi réussi ses
 103 contrôles dans les deux cas, et la deuxième ses 55 contrôles avec le paquet de
-`9bc2fad53`. Cette recette n’a pas été exécutée sur x86-64. L’échéance est fixée
+`9bc2fad53`. Sur x86-64, les 91 contrôles ont réussi en 303 secondes avec le
+[paquet de `02b0eb898`](installation.md#recette-x86-64). L’échéance est fixée
 120 secondes après le début. Sur une machine lente, augmenter `DUE_SECONDS` dans
 `service-guest.sh` si le contrôle `deadline still ahead` échoue.
 

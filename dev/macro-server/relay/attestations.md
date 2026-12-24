@@ -196,7 +196,8 @@ Le 24 décembre 2026, **68 contrôles ont réussi** en 179 secondes sur ARM64, a
 paquet contenant un binaire de développement. Les 68 contrôles ont également
 réussi en 185 secondes avec le paquet optimisé de `9bc2fad53` (Argentic
 `eda18da2`) et l’installateur de `b85dc7b1f`. Dans les deux cas, le retrait et
-la reprise ont utilisé le binaire de test. La recette reste à exécuter sur x86-64.
+la reprise ont utilisé le binaire de test. Sur x86-64, les 68 contrôles
+ont réussi en 492 secondes avec le paquet de `02b0eb898` (Argentic `eda18da2`).
 
 ### Remplacement par le socket de l’hôte
 

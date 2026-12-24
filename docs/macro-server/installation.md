@@ -556,6 +556,12 @@ passé les 103 contrôles du service et les 55 contrôles des rapports en 390
 secondes sur x86-64. Cet essai précède les scénarios d’interruption en
 activité et de transfert entre deux machines associées.
 
+Sous Ubuntu 24.04.5 x86-64 avec KVM, le paquet recompilé depuis Macro
+`02b0eb898` avec Argentic `eda18da2` a passé les 91 contrôles de résilience
+en 303 secondes et les 68 contrôles de transfert entre deux VM associées
+en 492 secondes. L’empreinte SHA-256 de `macro-server_0.1.8_amd64.deb` est
+`e0367a6726700c413d62e8a122fa6140d8cc54f16221cadbd6747c119d25e53d`.
+
 ### Vérifications restantes
 
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
