@@ -10,7 +10,7 @@ use std::{
 
 type ReadGate = (mpsc::Sender<()>, mpsc::Receiver<()>);
 #[derive(Default)]
-struct Fake {
+pub(super) struct Fake {
     values: Mutex<HashMap<String, String>>,
     failures: Mutex<HashMap<usize, PilotSecretError>>,
     resumes: AtomicUsize,
@@ -75,7 +75,7 @@ impl Vault for Arc<Fake> {
         Ok(())
     }
 }
-fn scope() -> PilotSecretScope {
+pub(super) fn scope() -> PilotSecretScope {
     PilotSecretScope {
         configuration_id: "config:test-01".into(),
         relay_origin: "https://relay.example".into(),
@@ -83,14 +83,14 @@ fn scope() -> PilotSecretScope {
         resource_id: "session:test-01".into(),
     }
 }
-fn context() -> PilotVaultContext {
+pub(super) fn context() -> PilotVaultContext {
     PilotVaultContext {
         configuration_id: scope().configuration_id,
         relay_origin: scope().relay_origin,
         owner_id: "owner:test-01".into(),
     }
 }
-fn setup() -> (Arc<Manager<Arc<Fake>>>, Arc<Fake>, String) {
+pub(super) fn setup() -> (Arc<Manager<Arc<Fake>>>, Arc<Fake>, String) {
     let fake = Arc::new(Fake::default());
     let manager = Arc::new(Manager::new(fake.clone()));
     let generation = manager.activate(context(), None).unwrap().generation;
@@ -462,7 +462,7 @@ fn osstatus_mapping_does_not_invent_causes() {
     }
 }
 
-struct FakeInteraction {
+pub(super) struct FakeInteraction {
     allowed: AtomicBool,
     changes: Mutex<Vec<bool>>,
     fail_get: bool,

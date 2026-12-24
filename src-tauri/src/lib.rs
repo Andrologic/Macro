@@ -913,6 +913,9 @@ pub fn run() {
             commands::pilot_secrets::pilot_secret_read,
             commands::pilot_secrets::pilot_secret_write,
             commands::pilot_secrets::pilot_secret_delete,
+            commands::pilot_secrets::server::macro_server_device_key,
+            commands::pilot_secrets::server::macro_server_seal,
+            commands::pilot_secrets::server::macro_server_open,
             // Database commands
             commands::db_get_initialization_status,
             commands::db_retry_initialize,

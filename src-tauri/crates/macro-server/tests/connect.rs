@@ -2,6 +2,10 @@
 //! They validate no relay, account, machine or key.
 use macro_server::connect;
 
+#[cfg(target_os = "linux")]
+#[path = "connect/desktop.rs"]
+mod desktop;
+
 #[path = "connect/examples.rs"]
 mod examples;
 
