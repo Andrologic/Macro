@@ -438,9 +438,9 @@ pub(crate) async fn architect_migrate_legacy(
         active.inner().read().await.clone(),
     ];
     let data = app_data(&app)?;
-    let pool = get_pool(&pool).await?;
+    let ready = pool.wait_until_ready_context().await?;
     Ok(crate::legacy_agsdl_import::bootstrap_profile(
-        &pool,
+        &ready,
         &Storage::new(&data),
         crate::legacy_agsdl_import::configured_roots(&config, roots).await,
         Some(crate::core::config::resolve_desktop_default_workspace_path(
