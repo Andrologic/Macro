@@ -1304,8 +1304,7 @@ const OPEN: &str = "SELECT hold = 'none' AND (SELECT count(*) = 1 FROM server_de
 #[tokio::test]
 async fn only_a_confirmed_revocation_closes_the_space_then_stops_its_work_and_confirms() {
     // The run reads a file of its archive.
-    let helper = argentic_runtime::content_io::file_helper::initialize();
-    assert_eq!(helper.unwrap(), None);
+    crate::connect::initialize_test_file_helper();
     let (local, model) = silent_provider().await;
     let mut site = Site::with_model(false).await;
     let space = site.started().await;

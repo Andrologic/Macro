@@ -152,3 +152,15 @@ impl std::error::Error for Code {}
 fn ensure(condition: bool, code: &'static str) -> Check {
     condition.then_some(()).ok_or(Code(code))
 }
+
+/// Argentic registers its file helper once per test process, across runtimes.
+#[cfg(test)]
+fn initialize_test_file_helper() {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        assert_eq!(
+            argentic_runtime::content_io::file_helper::initialize().unwrap(),
+            None
+        );
+    });
+}

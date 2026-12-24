@@ -69,7 +69,11 @@ impl Peer {
         self.next()
     }
     /// Move both ends together. TLS still uses real time.
-    fn advance(&mut self, elapsed: i64) {
+    // Absolute deadlines keep the time spent running reports out of the
+    // planner's one-minute tolerance, even on a slow machine.
+    fn advance_to(&mut self, target: i64) {
+        let elapsed = target - self.clock.now();
+        assert!(elapsed > 0);
         self.ask(&format!("advance {elapsed}"));
         self.clock.0.fetch_add(elapsed, Ordering::Relaxed);
     }
@@ -78,6 +82,7 @@ impl Peer {
 #[tokio::test]
 #[ignore = "requires Bun, openssl and frontend dependencies"]
 async fn renew_for_weeks_against_macro_connect() {
+    crate::connect::initialize_test_file_helper();
     let clock = Skewed::default();
     let mut peer = Peer::start(clock.clone());
     let (url, pem): (String, String) = serde_json::from_value(peer.next()).unwrap();
@@ -119,6 +124,7 @@ async fn renew_for_weeks_against_macro_connect() {
     };
     drop((offer, key, suite, channel));
     let instance = associated.binding().instance_id.clone();
+    configure_owner_models(&store).await;
     let store = restart_owner(store, &origin, &associated, clock.now()).await;
     let (instances, binding) = SpaceInstanceStore::resume(&store, &origin, &instance)
         .await
@@ -127,34 +133,32 @@ async fn renew_for_weeks_against_macro_connect() {
         .await
         .unwrap();
 
-    // A published deployment is replaced by its three rows.
-    let (deployment, mandate_id) = ("deployment-renewal", "mandate-renewal");
+    let store = Arc::new(store);
+    let provider = provider::Provider::working();
     let started = clock.now();
-    let mut db = store.pool().acquire().await.unwrap();
-    for (sql, values) in [
-        ("PRAGMA foreign_keys = OFF", vec![]),
-        ("INSERT INTO server_deployments (deployment_id, system_key, mandate, active_revision) VALUES (?1, ?1, 'active', 1)",
-            vec![deployment.to_owned()]),
-        ("INSERT INTO server_deployment_revisions (deployment_id, revision, blueprint_id, number, plan_sha256, configuration_json)
-            VALUES (?, 1, 'blueprint-renewal', 1, ?, json_object('mandate', json_object('mandate_id', ?, 'instance_id', ?)))",
-            vec![deployment.to_owned(), "a".repeat(64), mandate_id.into(), instance.clone()]),
-        ("INSERT INTO server_mandates (instance_id, mandate_id, revision, deployment_id, deployment_revision,
-            plan_sha256, validated_at, expires_at, applied_through_sequence) VALUES (?, ?, 1, ?, 1, ?, ?, ?, 0)",
-            vec![instance.clone(), mandate_id.into(), deployment.into(), "a".repeat(64),
-                timestamp(started).unwrap(), timestamp(started + DAY).unwrap()]),
-        ("PRAGMA foreign_keys = ON", vec![]),
-    ] {
-        let query = values.into_iter().fold(sqlx::query(sql), |query, value| query.bind(value));
-        query.execute(&mut *db).await.unwrap();
-    }
-    drop(db);
+    let mut due = started + 37 * HOUR;
+    let launches = daily::schedule(
+        store.clone(),
+        instances.clone(),
+        &origin,
+        &associated,
+        &provider,
+        clock.clone(),
+        due,
+    )
+    .await;
+    let mut planner = launches.planner().unwrap();
+    let initial = instances.active_mandates().await.unwrap().pop().unwrap();
+    assert!(due > initial.validated_ms().unwrap() + DAY);
+    let mandate_id = &initial.mandate_id;
+    let deployment = &initial.deployment_id;
     let scope = DepartureScope {
         account_id: binding.account_id.clone(),
         instance_id: instance,
         space_id: binding.space_id.clone(),
-        deployment_id: deployment.into(),
-        deployment_revision: 1,
-        plan_sha256: "a".repeat(64),
+        deployment_id: deployment.clone(),
+        deployment_revision: initial.deployment_revision,
+        plan_sha256: initial.plan_sha256.clone(),
     };
     let reader = instances.clone();
     let state = async || {
@@ -212,7 +216,13 @@ async fn renew_for_weeks_against_macro_connect() {
         if turn % 14 == 13 {
             peer.ask("restart");
         }
-        peer.advance(12 * HOUR);
+        // The report falls one hour after the second validation of each day.
+        if turn >= 3 && turn % 2 == 1 {
+            peer.advance_to(due);
+            daily::report_due(&mut planner, &store, due).await;
+            due += DAY;
+        }
+        peer.advance_to(started + (turn + 1) * 12 * HOUR);
     }
     assert_eq!(peer.ask("counts"), json!([0, 42]));
     assert!(clock.now() > started + 20 * DAY);
@@ -225,12 +235,15 @@ async fn renew_for_weeks_against_macro_connect() {
     let end = last.1.min(last.0.as_ref().unwrap().validated_ms().unwrap()) + DAY;
     assert!(departs(end - 1).await);
     assert!(!departs(end).await);
-    peer.advance(13 * HOUR);
+    peer.advance_to(due);
     assert_eq!(pass().await, ["unavailable"]);
     assert_eq!(state().await, last);
     assert!(!departs(clock.now()).await);
 
-    // An inactive account is refused. An active one departs again.
+    daily::refused(&mut planner, due, "mandate_expired").await;
+    due += DAY;
+
+    // Only the active account can restore eligibility for the next departure.
     peer.ask("source up");
     peer.ask("account inactive");
     assert_eq!(pass().await, ["forbidden"]);
@@ -239,17 +252,31 @@ async fn renew_for_weeks_against_macro_connect() {
     assert!(pass().await.is_empty());
     assert!(departs(clock.now()).await);
 
+    peer.advance_to(due - 12 * HOUR);
+    assert!(pass().await.is_empty());
+    assert!(departs(due).await);
     // A revocation made while the server was away comes before any renewal.
     let rights = state().await.1;
     let questions = peer.ask("counts")[1].clone();
-    peer.advance(HOUR);
+    peer.advance_to(due);
     assert_eq!(
         peer.ask(&format!("revoke {mandate_id} {deployment}")),
         "pending"
     );
-    pass().await;
+    assert!(pass().await.is_empty());
     assert_eq!(state().await, (None, rights));
     assert_eq!(peer.ask("counts")[1], questions);
+    daily::refused(&mut planner, due, "mandate_revoked").await;
+    assert_eq!(provider.requests().len(), 40);
+    let totals: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM server_runs),
+                (SELECT count(*) FROM engine_flow030_runs),
+                (SELECT count(DISTINCT due_at_ms) FROM architect_launch_schedule_runs)",
+    )
+    .fetch_one(store.pool())
+    .await
+    .unwrap();
+    assert_eq!(totals, (20, 20, 20));
     peer.send("end");
     assert!(peer.child.wait().unwrap().success());
 }

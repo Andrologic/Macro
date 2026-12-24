@@ -298,16 +298,41 @@ Son espace est un double en TypeScript, et son coffre est simulé.
 
 [`renewal.test.ts`](test/renewal.test.ts) avance l’horloge de trois semaines sans aucune
 session d’appareil, puis coupe la source et vérifie la limite de 24 heures à la
-milliseconde. La source y est synthétique. Le même parcours existe avec le producteur
-Rust, sa boucle résidente et sa base SQLite :
+milliseconde. La source y est synthétique.
+
+### Rapports quotidiens sans Desktop
+
+Sous Linux, avec Bun, OpenSSL et Rust, lancer depuis la racine du dépôt
 
 ```sh
+bun install --frozen-lockfile
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib renew_for_weeks_against_macro_connect -- --ignored
 ```
 
-Ce test insère le déploiement et le mandat directement en base. Il évalue les deux
-conditions d’un départ sans lancer le planificateur, et chaque passage de la boucle est
-déclenché par le test au lieu d’attendre 30 minutes.
+La [recette Rust](../../src-tauri/crates/macro-server/src/connect/https/tests/renewal.rs)
+associe un espace au service HTTPS local. Elle publie le rapport et crée son
+horaire quotidien par les API locales. Elle simule l’autorisation de livraison
+initiale. Ensuite, seul le producteur Rust renouvelle le mandat et les droits
+de l’espace auprès de Connect. Le test ne modifie aucune date en base.
+
+- Sur trois semaines simulées, Connect interroge 42 fois la source de statut,
+  sans aucune requête d’appareil. Le premier départ a lieu à la 37ᵉ heure.
+  Le test relit 20 rapports réussis pour 20 échéances distinctes et repasse
+  le planificateur à chaque échéance pour détecter les doublons.
+- Quand la source tombe, les dates restent inchangées. Le test vérifie les
+  conditions de départ à la milliseconde près autour de la limite de 24 h.
+  À l’échéance suivante, 25 h après la dernière preuve, le planificateur
+  refuse le départ avec `mandate_expired`.
+- Un compte inactif ne rétablit aucun droit. Après réactivation et renouvellement,
+  une session synthétique revient pour révoquer le mandat. Le producteur applique
+  la révocation avant toute nouvelle consultation du statut. Le planificateur
+  refuse le départ avec `mandate_revoked`, sans appel au modèle.
+
+Le service, SQLite, le planificateur et le moteur sont réels. Les comptes,
+la source de statut et le modèle sont synthétiques. Le test avance les horloges
+applicatives ensemble et déclenche les passages du producteur et du planificateur
+séparément. Il ne couvre ni la cadence réelle du service installé ni la publication
+depuis Desktop. TLS conserve l’heure réelle.
 
 ### Avec le vrai Macro Server
 

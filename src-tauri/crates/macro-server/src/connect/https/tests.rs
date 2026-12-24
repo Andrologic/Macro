@@ -1,4 +1,10 @@
-use crate::connect::{hpke::Suite, test_hpke as hpke};
+use crate::{
+    connect::{hpke::Suite, test_hpke as hpke},
+    connections::{access::PersonalModels, providers::ProviderDeclaration},
+    deployment::{ApprovedModel, ModelAccess},
+};
+use argentic_runtime::{harness::ArgenticAdapter030, persistence::Result as EngineResult};
+mod daily;
 #[path = "../../../tests/support/elicitation.rs"]
 mod elicitation;
 #[path = "../../../tests/support/provider.rs"]
@@ -406,10 +412,7 @@ async fn machine_state(
 #[tokio::test]
 #[ignore = "requires Bun, openssl and frontend dependencies"]
 async fn register_offer_against_bun_relay() {
-    assert_eq!(
-        argentic_runtime::content_io::file_helper::initialize().unwrap(),
-        None
-    );
+    crate::connect::initialize_test_file_helper();
     for case in [
         Report::Manual,
         Report::Cancelled,
@@ -419,6 +422,43 @@ async fn register_offer_against_bun_relay() {
         Report::Scheduled,
     ] {
         exercise_publication(case).await;
+    }
+}
+
+// Keep the host declarations and admission checks. Only the model transport
+// is replaced, so no request can reach an external provider.
+struct LocalModels(PersonalModels, String, bool);
+impl ModelAccess for LocalModels {
+    fn declarations(&self) -> EngineResult<Vec<ProviderDeclaration>> {
+        self.0.declarations()
+    }
+    fn default_model(&self) -> EngineResult<Option<String>> {
+        self.0.default_model()
+    }
+    fn adapter(&self, approved: &[ApprovedModel]) -> EngineResult<Arc<ArgenticAdapter030>> {
+        self.0.adapter(approved)?;
+        assert_eq!(approved.len(), 1);
+        let (prefix, host) = if self.2 {
+            ("second", "other")
+        } else {
+            ("demo", "models")
+        };
+        assert_eq!(approved[0].name, format!("{prefix}/model"));
+        assert_eq!(
+            approved[0].approved.provider_id,
+            format!("provider-{prefix}")
+        );
+        assert_eq!(
+            approved[0].approved.destination,
+            format!("https://{host}.example.test/v1")
+        );
+        assert_eq!(approved[0].host_default, self.2);
+        let mut config = json!({"providers":{(prefix):{"protocol":"chat-completions",
+                "baseUrl":self.1,"models":["model"]}}});
+        if approved[0].host_default {
+            config["defaultModel"] = json!(approved[0].name);
+        }
+        ArgenticAdapter030::new(serde_json::from_value(config).unwrap()).map(Arc::new)
     }
 }
 
@@ -588,9 +628,9 @@ async fn exercise_publication(case: Report) {
         .unwrap();
     use crate::{
         connect::{publications::SpacePublications, schedules::SpaceSchedules},
-        connections::{access::PersonalModels, providers::ProviderCatalog},
+        connections::providers::ProviderCatalog,
         deployment::Launches,
-        deployment::{AgentCapability, ModelAccess, Publications},
+        deployment::{AgentCapability, Publications},
         host::Kind,
     };
     let store = Arc::new(store);
@@ -624,44 +664,6 @@ async fn exercise_publication(case: Report) {
         }
     }
     let deadline = Arc::new(AtomicI64::new(0));
-    // Keep the host declarations and admission checks. Only the model transport
-    // is replaced, so no request can reach an external provider.
-    use crate::{connections::providers::ProviderDeclaration, deployment::ApprovedModel};
-    use argentic_runtime::{harness::ArgenticAdapter030, persistence::Result as EngineResult};
-    struct LocalModels(PersonalModels, String, bool);
-    impl ModelAccess for LocalModels {
-        fn declarations(&self) -> EngineResult<Vec<ProviderDeclaration>> {
-            self.0.declarations()
-        }
-        fn default_model(&self) -> EngineResult<Option<String>> {
-            self.0.default_model()
-        }
-        fn adapter(&self, approved: &[ApprovedModel]) -> EngineResult<Arc<ArgenticAdapter030>> {
-            self.0.adapter(approved)?;
-            assert_eq!(approved.len(), 1);
-            let (prefix, host) = if self.2 {
-                ("second", "other")
-            } else {
-                ("demo", "models")
-            };
-            assert_eq!(approved[0].name, format!("{prefix}/model"));
-            assert_eq!(
-                approved[0].approved.provider_id,
-                format!("provider-{prefix}")
-            );
-            assert_eq!(
-                approved[0].approved.destination,
-                format!("https://{host}.example.test/v1")
-            );
-            assert_eq!(approved[0].host_default, self.2);
-            let mut config = json!({"providers":{(prefix):{"protocol":"chat-completions",
-                "baseUrl":self.1,"models":["model"]}}});
-            if approved[0].host_default {
-                config["defaultModel"] = json!(approved[0].name);
-            }
-            ArgenticAdapter030::new(serde_json::from_value(config).unwrap()).map(Arc::new)
-        }
-    }
     let provider = if cancel {
         provider::Provider::start(|_| None)
     } else {
