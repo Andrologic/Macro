@@ -866,6 +866,7 @@ export interface ProviderFailure {
 }
 
 export interface ConversationRuntimeState {
+  turnRiskLevel?: ToolRiskLevel;
   providerFailure?: ProviderFailure | null;
   phase: ConversationExecutionPhase;
   sessionId: string | null;

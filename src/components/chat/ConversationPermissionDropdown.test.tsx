@@ -6,6 +6,8 @@ import { changeLanguage } from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { configurationGetSnapshot, loadScopedTurnConfiguration } from '../../services/configurationClient';
 import { readConversationPermission, saveConversationPermission } from '../../services/conversationPermission';
+import { dbSetAppSetting } from '../../services/tauriIpc';
+import type { ToolRiskLevel } from '../../types';
 import { useConfigStore } from '../../stores/useConfigStore';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import { ConversationPermissionDropdown } from './ConversationPermissionDropdown';
@@ -33,11 +35,11 @@ afterEach(async () => {
   await changeLanguage('en');
 });
 
-const render = (id: string, disabled = false) => act(async () => {
-  root.render(<ConversationPermissionDropdown key={id} conversationId={id} disabled={disabled}
+const render = (id: string, disabled = false, activeLevel?: ToolRiskLevel) => act(async () => {
+  root.render(<ConversationPermissionDropdown key={id} conversationId={id} disabled={disabled} activeLevel={activeLevel}
     onChange={choice => saveConversationPermission(id, choice)} />);
 });
-const trigger = () => host.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!;
+const trigger = () => host.querySelector<HTMLButtonElement>('[data-tour-id="conversation-permissions"] > button')!;
 const click = (button: HTMLButtonElement) => act(async () => { button.click(); });
 const choose = async (label: string) => {
   await click(trigger());
@@ -83,4 +85,47 @@ test('an explicit choice survives a default change and resetting to YOLO needs c
   await respond(labels.yoloConfirmCta);
   expect(await readConversationPermission('chat')).toBeNull();
   expect(trigger().textContent).toBe(labels.yolo);
+});
+
+test('shows the running turn until completion when the default changes', async () => {
+  const snapshot = await configurationGetSnapshot();
+  snapshot.effective.tools = { riskLevel: 'yolo' };
+  useConfigStore.setState({ snapshot });
+  await render('chat', true, 'yolo');
+  expect(host.querySelector('[role=status]')).toBeNull();
+  const updated = await configurationGetSnapshot();
+  updated.effective.tools = { riskLevel: 'strict' };
+  act(() => useConfigStore.setState({ snapshot: updated }));
+  expect(trigger().disabled).toBe(true);
+  expect(trigger().textContent).toBe(labels.yolo);
+  expect(host.querySelector('[role=status]')?.textContent).toContain(labels.strict);
+  await render('chat');
+  expect(trigger().textContent).toBe(labels.strict);
+  expect(host.querySelector('[role=status]')).toBeNull();
+});
+
+test.each(['{broken', '"unknown"'])('repairs invalid setting %s only on explicit reset to Strict', async valueJson => {
+  await dbSetAppSetting({ key: 'assistantPermission:chat', valueJson });
+  await render('chat');
+  expect(trigger().textContent).toBe(labels.resetStrict);
+  await expect(readConversationPermission('chat')).rejects.toThrow();
+  await click(trigger());
+  expect(await risk('Chat', 'chat')).toBe('strict');
+  expect(trigger().textContent).toBe(labels.strict);
+  await choose('Par défaut');
+  expect(await readConversationPermission('chat')).toBeNull();
+});
+
+test('a transient read failure only offers retry and preserves the saved choice', async () => {
+  let offline = true;
+  installTauriRuntimeMock(async command => {
+    if (command !== 'db_get_app_setting') throw new Error('unexpected write');
+    if (offline) throw new Error('offline');
+    return { value_json: '"strict"' };
+  });
+  await render('chat');
+  expect(trigger().textContent).toBe(fr.common.retry);
+  offline = false;
+  await click(trigger());
+  expect(trigger().textContent).toBe(labels.strict);
 });

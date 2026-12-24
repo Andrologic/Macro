@@ -2991,6 +2991,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       />
       {(mode === 'Chat' || mode === 'Architect') && isTauriAvailable() && !isBlueprintSelectionMissing && (
         <ConversationPermissionDropdown key={composerDraftContextKey} conversationId={selectedConversationId}
+          activeLevel={isConversationMutationPending || isContextOverflowRecovering
+            ? selectedConversationRuntime.turnRiskLevel ?? null : undefined}
           disabled={permissionDisabled}
           onChange={changePermission} />
       )}

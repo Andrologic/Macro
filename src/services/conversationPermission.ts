@@ -12,12 +12,19 @@ export function subscribeConversationPermission(listener: Listener) {
   return () => { listeners.delete(listener); };
 }
 
+export class InvalidConversationPermissionError extends Error {}
+
 export async function readConversationPermission(id: string): Promise<ToolRiskLevel | null> {
   const setting = await dbGetAppSetting(keyFor(id));
   if (!setting) return null;
-  const value: unknown = JSON.parse(setting.value_json);
+  let value: unknown;
+  try {
+    value = JSON.parse(setting.value_json);
+  } catch {
+    throw new InvalidConversationPermissionError('Invalid conversation permission');
+  }
   const level = TOOL_RISK_LEVELS.find(item => item === value);
-  if (!level) throw new Error('Invalid conversation permission');
+  if (!level) throw new InvalidConversationPermissionError('Invalid conversation permission');
   return level;
 }
 

@@ -538,7 +538,7 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
       old.options.onError(new Error(`maximum context length is ${contextLimit} tokens`));
       await checkpoint();
 
-      expect(h.owner.read("a").phase).toBe("overflow_recovery");
+      expect(h.owner.read("a")).toMatchObject({ phase: "overflow_recovery", turnRiskLevel: params.riskLevel });
       expect(h.statuses.get("a")?.phase).toBe("recovering_overflow");
       expect(h.prepare).toHaveBeenCalledTimes(1);
       expect(h.prepare.mock.calls[0][0]).toMatchObject({
@@ -759,9 +759,11 @@ for (const changeGeneration of [false, true]) {
       });
     });
     const first = await h.start(params);
+    expect(h.owner.read("a").turnRiskLevel).toBe("yolo");
     if (changeGeneration) mcp.advance();
     first.options.onError(new Error("maximum context length is 128000 tokens"));
     await checkpoint();
+    expect(h.owner.read("a").turnRiskLevel).toBe("yolo");
     expect(h.calls).toHaveLength(2);
     const recovered = h.calls[1];
     expect(recovered.options.allowedToolIds).toEqual(params.allowedToolIds);

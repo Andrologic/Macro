@@ -11,14 +11,16 @@ import { Icon } from '../ui/Icon';
 
 const choices = [null, ...TOOL_RISK_LEVELS] as const;
 
-export function ConversationPermissionDropdown({ conversationId, disabled, onChange }: {
+export function ConversationPermissionDropdown({ conversationId, disabled, activeLevel, onChange }: {
   conversationId: string | null;
   disabled: boolean;
+  // null means preparation has begun but the turn has no resolved policy yet.
+  activeLevel?: ToolRiskLevel | null;
   onChange: (choice: ToolRiskLevel | null) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const { level, defaultLevel, selected, failed, retry } = useConversationPermission(conversationId);
+  const { level, defaultLevel, selected, failed, invalid, retry } = useConversationPermission(conversationId);
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<'yolo' | null>();
   if (disabled && (open || confirm !== undefined)) {
@@ -62,22 +64,32 @@ export function ConversationPermissionDropdown({ conversationId, disabled, onCha
   const title = t('tools.security.conversation');
   const label = (value: ToolRiskLevel) => t(`tools.security.${value}`);
   const icon = (value: ToolRiskLevel) => getToolRiskLevelPresentation(value, (key, fallback) => t(key, fallback)).riskIcon;
-  const current = failed ? t('common.retry') : selected === undefined ? '…' : label(level);
+  const shown = activeLevel === undefined ? selected === undefined ? null : level : activeLevel;
+  const next = activeLevel && selected !== undefined && activeLevel !== level
+    ? t('tools.security.nextMessage', { level: label(level) }) : null;
+  const errorLabel = invalid ? t('tools.security.resetStrict') : t('common.retry');
+  const current = shown ? label(shown) : failed && activeLevel === undefined ? errorLabel : '…';
 
   return (
-    <div className="relative" data-tour-id="conversation-permissions"
+    <div className="relative flex items-center gap-2" data-tour-id="conversation-permissions"
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}>
-      <button type="button" ref={triggerRef} aria-haspopup="listbox" aria-expanded={expanded}
-        aria-controls={expanded ? id : undefined} aria-label={`${title} · ${current}`} title={title}
+      <button type="button" ref={triggerRef} aria-haspopup={failed ? undefined : 'listbox'} aria-expanded={failed ? undefined : expanded}
+        aria-controls={expanded ? id : undefined} aria-label={`${title} · ${current}`} title={invalid ? t('tools.security.invalidPermission') : title}
         disabled={disabled || (selected === undefined && !failed)}
-        onClick={() => failed ? retry() : expanded ? close() : openMenu()}
+        onClick={() => {
+          if (invalid) onChange('strict');
+          else if (failed) retry();
+          else if (expanded) close();
+          else openMenu();
+        }}
         onKeyDown={failed ? undefined : handleTriggerKeyDown}
         className={cn('flex items-center gap-2 rounded-lg border border-border bg-muted/80 px-3 py-1.5 text-xs hover:border-primary/50 disabled:opacity-60',
-          level === 'yolo' && 'text-red-600 dark:text-red-300')}>
-        <Icon name={selected === undefined ? 'shield' : icon(level)} size={13} />
+          shown === 'yolo' && 'text-red-600 dark:text-red-300')}>
+        <Icon name={shown ? icon(shown) : 'shield'} size={13} />
         {current}
-        <Icon name="chevron-down" size={10} className="text-muted-foreground" />
+        {!failed && <Icon name="chevron-down" size={10} className="text-muted-foreground" />}
       </button>
+      {next && <span role="status" className="text-xs text-muted-foreground">{next}</span>}
       {expanded && (
         <div ref={panel} className="absolute bottom-full z-50 mb-1 w-72 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-xl max-h-[60vh]">
           <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{title}</div>

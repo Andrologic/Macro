@@ -6176,6 +6176,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           runtime.abortController === params.abortController
             ? {
                 ...runtime,
+                turnRiskLevel: streamLaunch.riskLevel,
                 assistantMessageId: assistantMessage.id,
               }
             : runtime,

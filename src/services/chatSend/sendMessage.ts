@@ -1,5 +1,5 @@
 import type { ProviderAdmission } from '../ipc/chatAdmission';
-import type { ChatMessage } from '../../types';
+import type { ChatMessage, ToolRiskLevel } from '../../types';
 import type { PrepareAssistantStreamParams } from '../chatStreamContracts';
 import {
   createAssistantPlaceholderMessage, createUserMessage, deleteMessagesAfter,
@@ -52,9 +52,10 @@ export async function sendMessage<Launch>(
   };
   const isCurrent = (id = conversationId) => ownsTurn(id) && owner.read(id).phase === 'preparing' &&
     (!snapshot.blueprintId || preparation.isBlueprintCurrent?.(snapshot.blueprintId, id) === true);
+  let turnRiskLevel: ToolRiskLevel | undefined;
   const setPreparing = (id: string, current: SendLease, assistantId: string | null = null) =>
     owner.set(id, {
-      phase: 'preparing', ...current, assistantMessageId: assistantId, lastError: null,
+      phase: 'preparing', ...current, turnRiskLevel, assistantMessageId: assistantId, lastError: null,
     }, { globalLastError: null });
   const sentWithoutAssistant = (message: ChatMessage): ChatSendResult => ({
     status: 'sent', conversationId, turnId: lease?.turnId ?? '',
@@ -124,6 +125,10 @@ export async function sendMessage<Launch>(
       conversationId, projectIds: executionContext.projectIds, focusProjectId: executionContext.focusedProjectId, mode,
     });
     if (!isCurrent()) return cancelled();
+    if (scopedConfiguration) {
+      turnRiskLevel = scopedConfiguration.riskLevel;
+      setPreparing(conversationId, current);
+    }
     const scopedModel = snapshot.modelSelectionCaptured
       ? null : configuration.selectScoped(scopedConfiguration, snapshot, internalAgentProfile);
     const providerId = scopedModel?.providerId ?? provider.selectedProviderId;
