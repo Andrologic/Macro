@@ -21,21 +21,8 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# Throwaway keys: one signs the package, the other must be refused.
-mkdir -m 700 "$work/gpg" "$work/input"
-export GNUPGHOME=$work/gpg
-for name in trusted other; do
-    gpg --batch --quiet --passphrase '' --quick-generate-key "$name" ed25519 sign 1d 2>/dev/null
-    gpg --batch --quiet --output "$work/input/$name.gpg" --export "=$name"
-done
-cp -- "$package" "$work/input/server.deb"
-# The same content under a later version, for the updates.
-dpkg-deb --raw-extract "$package" "$work/newer"
-sed -i 's/^Version: .*/&+q4/' "$work/newer/DEBIAN/control"
-dpkg-deb --root-owner-group -Zgzip --build "$work/newer" "$work/input/newer.deb" >/dev/null
-for name in server newer; do
-    gpg --batch --quiet --local-user '=trusted' --output "$work/input/$name.sig" --detach-sign "$work/input/$name.deb"
-done
+mkdir -m 700 "$work/input"
+bash "$sources/sign-fixtures.sh" "$work" "$package"
 cp -- "$sources/../package/guest-network-check.sh" "$sources/../install.sh" "$sources/guest.sh" "$sources/witness.py" "$sources/ask.py" "$work/input/"
 
 ssh-keygen -q -t ed25519 -N '' -f "$work/ssh"

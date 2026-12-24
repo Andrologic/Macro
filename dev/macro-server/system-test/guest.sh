@@ -81,15 +81,20 @@ install)
     is "host units" "inactive inactive disabled disabled" "$(units)"
     install -d -m 755 /etc/macro-server
     echo '{"v":1,"relayOrigin":"https://relay.example","retentionDays":30}' >/etc/macro-server/host.json
-    is "installation" 69 "$(code install_package)"; sed 's/^/     | /' last.log | tail -n 5
+    # Fail before any offer or outbound request. This VM exercises a signed
+    # installation with an invalid relay CA. service.sh covers a valid relay.
+    touch /etc/macro-server/relay-ca.pem
+    is "installation with invalid trust store" 1 "$(code install_package)"; sed 's/^/     | /' last.log | tail -n 5
     is "package" "install ok installed" "$(dpkg-query -W -f '${Status}' macro-server)"
     is "host units after the failure" "inactive inactive disabled disabled" "$(units)"
     is "owner taken over by the host" "host.db machine.key owner-imported" "$(ls $state/host | paste -sd' ')"
     read -r _ a <$state/host/owner-imported
     is "unit enabled" disabled "$(systemctl is-enabled "macro-server@$a.service")"
-    is "unit status" 69 "$(prop "$a" ExecMainStatus)"
+    # Setup clears the failed unit before offering an association.
+    is "unit inactive" inactive "$(prop "$a" ActiveState)"
+    is "association required before startup" 1 "$(journalctl -b -u "macro-server@$a.service" -o cat | grep -c 'SPACE_ADMISSION_CLOSED: the space is not associated yet')"
     is "automatic restarts" 0 "$(prop "$a" NRestarts)"
-    is "server opened the storage" 1 "$(journalctl -u "macro-server@$a.service" -o cat | grep -c "storage of space $a is valid")"
+    is "storage initialized" yes "$([ -s "$state/spaces/$a/data/macro.db" ] && echo yes)"
     is "profile loaded" 1 "$(grep -c '^macro-server ' /sys/kernel/security/apparmor/profiles)"
     before=$(fingerprint "$a")
     # The real service opened SQLite but did not yet associate or create secrets.
@@ -102,7 +107,8 @@ install)
     is "diagnosis reports missing association" 1 "$(grep -c '^defect .*association .*space is not associated' last.log)"
     is "diagnosis discloses no space ID" 0 "$(grep -Fc "$a" last.log)"
     is "diagnosis leaves SQLite intact" yes "$([ "$snapshot" = "$(sha256sum "$state/spaces/$a/data/macro.db")" ] && echo yes || echo no)"
-    is "second installation" 69 "$(code install_package)"
+    is "second installation" 1 "$(code install_package)"
+    rm /etc/macro-server/relay-ca.pem
     is "same identifier, key and policy" "$before" "$(fingerprint "$a")"
     echo "$a" >spaces
     ;;
@@ -171,7 +177,7 @@ restore)
     ;&
 restored)
     root=$state/spaces/$a
-    real_start "$a" 69
+    real_start "$a" 78
     query() { as "$a" python3 -I sql.py "$root/data/macro.db" "$1"; }
     is "one interrupted run" "[(1, 1)]" "$(query 'SELECT count(*), count(ended_at_ms) FROM server_runs')"
     is "engine quarantine" "[('live',)]" "$(query 'SELECT system_id FROM engine_stop_quarantine')"
@@ -192,7 +198,7 @@ isolation)
     read -r _ b <$state/host/owner-space
     mv $state/host host-b; mv host-a $state/host
     echo "$a $b" >spaces
-    real_start "$b" 69
+    real_start "$b" 78
     is "UIDs" "70000 70001" "$(id -u "ms-$a") $(id -u "ms-$b")"
     for id in "$a" "$b"; do
         uid=$(id -u "ms-$id")
@@ -224,10 +230,10 @@ service)
         flock --exclusive --no-fork $state/spaces/$a/space.lock sleep 300 & holder=$!
     sleep 1
     real_start "$a" 73
-    real_start "$b" 69
+    real_start "$b" 78
     kill -KILL $holder; wait $holder 2>/dev/null
     echo "-- lock released by SIGKILL"
-    real_start "$a" 69
+    real_start "$a" 78
 
     echo "-- witness"
     use_witness
@@ -319,20 +325,24 @@ reboot)
     systemctl stop "macro-server@$a"; use_server
     is "same identifier, key and policy" "$(cat fingerprint)" "$(fingerprint "$a")"
     is "prepare" 0 "$(code macro-server-setup prepare)"
-    real_start "$a" 69
-    real_start "$b" 69
+    # The earlier bind belongs to a witness. There is no matching instance
+    # in SQLite, so an open policy alone must never produce READY=1.
+    real_start "$a" 78
+    real_start "$b" 78
     # The unit stays enabled: the power cut must start the real server at boot.
     sync; is "real unit enabled" enabled "$(systemctl is-enabled "macro-server@$a")"
     ;;
 power-cut)
-    is "real server at startup" "69 0" "$(prop "$a" ExecMainStatus) $(prop "$a" NRestarts)"
+    refused() { [ "$(prop "$a" ActiveState)" = failed ]; }
+    wait_for 20 refused
+    is "real server at startup" "78 0" "$(prop "$a" ExecMainStatus) $(prop "$a" NRestarts)"
     # Once by itself, and perhaps once more by the host.
-    is "storage opened during this boot" yes "$([ "$(journalctl -b -u "macro-server@$a.service" -o cat | grep -c "storage of space $a is valid")" -ge 1 ] && echo yes || echo no)"
+    is "incomplete binding rejected" yes "$([ "$(journalctl -b -u "macro-server@$a.service" -o cat | grep -c 'the space is held until it is associated again')" -ge 1 ] && echo yes)"
     is "host units" "active active enabled enabled" "$(units)"
     is "space reported by the host" 1 "$(journalctl -b -u macro-server-host.service -o cat | grep -c "space $a needs attention: HOST_SYSTEM_FAILED")"
     is "host without a working space" "$a active instance-q4" "$(ask "$(id -u "ms-$a")" space.self)"
     is "same identifier, key and policy" "$(cat fingerprint)" "$(fingerprint "$a")"
-    real_start "$b" 69
+    real_start "$b" 78
     ;;
 update)
     is "update beside spaces that cannot run" 0 "$(code update)"; sed 's/^/     | /' last.log | tail -n 1
@@ -439,7 +449,7 @@ removal)
     is "host links and socket removed" "" "$(ls /etc/systemd/system/*.wants/macro-server-host.* /run/macro-server/host.sock 2>/dev/null)"
     is "purge" 0 "$(code apt-get purge --yes macro-server)"; grep kept last.log | sed 's/^/     | /'
     is "data and accounts kept" "$(cat fingerprint) 70000 70001" "$(fingerprint "$a") $(id -u "ms-$a") $(id -u "ms-$b")"
-    is "installation after a purge" 69 "$(code install_package)"
+    is "installation after a purge" 1 "$(code install_package)"
     is "same identifier, key and policy" "$(cat fingerprint)" "$(fingerprint "$a")"
     ;;
 tools)
