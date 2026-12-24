@@ -178,7 +178,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/chatRequestPreparation.ts",
-    "sha256": "fa348b4d739bdf76fd3c4022e0febe7cec14ec07de45c04bafd0b05923eac10d"
+    "sha256": "1b5fa83af812b0fc77d02bbf7260755bd474471b48d4162c75cd6daced06d437"
   },
   {
     "path": "src/services/chatStreamCompactionMessages.ts",
@@ -460,5 +460,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "f385c0071f606b8a6ad6e2c9f36c60773010b2143d3e7db1b6cc3fb4e93ac50a"
+  "preparation_set_sha256": "ecd845b4a094bd091e99d360cad9c2853456d85d496823fcb41833b3a3cae665"
 } as const;

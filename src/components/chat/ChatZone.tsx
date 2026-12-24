@@ -2081,8 +2081,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       const conversation = await createConversation(t('chat.newConversation', 'New Conversation'), null, null,
         { selectConversation: false });
       const current = useChatStore.getState();
+      if (useAppStore.getState().mode !== mode) throw attachmentContextChanged();
+      // The sidebar can select the first row as soon as the store publishes
+      // it. Keep that selection and its in-flight model restoration.
+      if (current.selectedConversationId === conversation.id) return conversation.id;
       if (current.selectionRequestId !== before.selectionRequestId || current.selectedConversationId ||
-          useAppStore.getState().mode !== mode || !await current.selectConversation(conversation.id)) {
+          !await current.selectConversation(conversation.id)) {
         throw attachmentContextChanged();
       }
       return conversation.id;

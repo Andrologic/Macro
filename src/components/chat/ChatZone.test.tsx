@@ -143,6 +143,7 @@ export type MockChatState = {
     lastErrorDisplayTarget?: 'composer' | 'transcript' | null;
   };
   createConversation: ReturnType<typeof mock>;
+  setConversationPermission?: ReturnType<typeof mock>;
   ensureConversationForCurrentMode: ReturnType<typeof mock>;
   getConversationMessages: (conversationId: string) => MockMessage[];
   questionnaireDraftsByConversationId: Record<
@@ -1744,6 +1745,32 @@ describe('ChatZone', () => {
     expect(notifyErrorMock).toHaveBeenCalled();
     expect(useCitationsStore.getState().draftFiles).toHaveLength(0);
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
+  });
+
+  it('keeps the first permission and draft when the sidebar selects the newly created Chat', async () => {
+    const setConversationPermission = mock(async () => undefined);
+    const conversation = buildConversation();
+    chatState = {
+      ...chatState,
+      conversations: [],
+      selectedConversationId: null,
+      ensureConversationForCurrentMode: mock(async () => null),
+      createConversation: mock(async () => {
+        useChatStore.setState({ conversations: [conversation], selectedConversationId: conversation.id });
+        return conversation;
+      }),
+      setConversationPermission,
+    };
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    await setComposerText('Keep the first question');
+    const selector = requireContainer().querySelector<HTMLElement>('[data-tour-id="conversation-permissions"]')!;
+    await act(async () => selector.querySelector('button')!.click());
+    const strict = [...selector.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find(button => button.textContent?.includes('tools.security.strict'))!;
+    await act(async () => { strict.click(); });
+    expect(setConversationPermission).toHaveBeenCalledWith(conversation.id, 'strict');
+    expect(getComposerEditor().value).toBe('Keep the first question');
+    expect(chatState.sendMessage).not.toHaveBeenCalled();
   });
 
   it('migrates the whole draft and imports mixed-batch images when attachments create the conversation', async () => {
