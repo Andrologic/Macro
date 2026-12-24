@@ -521,9 +521,15 @@ en 195 secondes** avec `VM_RAM_MB=1536`. Il couvre les refus entre comptes,
 Bubblewrap dans les unités témoins, le redémarrage, la coupure de la VM et
 la réinstallation. Les limites du témoin ARM64 s’appliquent aussi sur x86-64.
 
+### Service installé et mise à jour
+
+La [recette du service installé](connect.md#recette-du-service-sous-systemd)
+a depuis vérifié sur ARM64 l’association, la mise à jour signée d’un espace
+actif, le redémarrage de la VM et la relecture du coffre. Le service du paquet
+émet lui-même `READY=1`.
+
 ### Vérifications restantes
 
-- Rejouer la mise à jour avec un espace actif et ses propres outils. Seule
-  la composition de recette envoie actuellement `READY=1`.
+- Rejouer ce parcours avec le paquet x86-64.
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement et les mentions de licence des dépendances Rust du binaire.

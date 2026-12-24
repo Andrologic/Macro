@@ -5,17 +5,12 @@
 //! and checks of synthetic connections use this test executable.
 use super::*;
 use macro_server::connect::{
-    canonical::{decode_base64, encode_base64, sealed_associated_data, timestamp},
+    canonical::{decode_base64, encode_base64},
     host_client::ActiveOwner,
-    hpke,
-    identity::Binding,
-    message::Message,
-    producer::Clock,
-    rights::Device,
-    sealed::{check_envelope, check_opened, Peers, SealedSuite, SUITE},
     session::RelayOrigin,
-    Check, Code, CONTRACT,
 };
+#[path = "../../../../src/connect/sealed.rs"]
+mod desktop;
 use macro_server::store::SpaceStore;
 use serde_json::{json, Value};
 use std::{fs, io::BufRead, sync::Arc};
@@ -82,56 +77,31 @@ async fn associated(store: SpaceStore) -> (Arc<SpaceStore>, RelayOrigin, provide
 #[test]
 #[ignore = "started by the relay of the recipe"]
 fn device() {
-    let suite = hpke::Suite::generate().unwrap();
-    say(suite.public_key());
+    let key = desktop::DeviceKey::import(&desktop::DeviceKey::generate()).unwrap();
+    say(key.public());
     for line in std::io::stdin().lock().lines() {
         let line: Value = serde_json::from_str(&line.unwrap()).unwrap();
-        let binding: Binding = serde_json::from_value(line["binding"].clone()).unwrap();
-        let device: Device = serde_json::from_value(line["device"].clone()).unwrap();
-        let answer = if line["seal"].is_null() {
-            open(&suite, &binding, &device, &line["open"])
+        let field = |name: &str| line[name].as_str().unwrap();
+        let aad = field("associatedData").as_bytes();
+        if line.get("message").is_some() {
+            let (encapsulated, ciphertext) = key
+                .seal(
+                    field("recipientPublicKey"),
+                    aad,
+                    field("message").as_bytes(),
+                )
+                .unwrap();
+            say(json!({"encapsulatedKey": encapsulated, "ciphertext": encode_base64(&ciphertext)}));
         } else {
-            seal(&suite, &binding, &device, &line["seal"])
-        };
-        say(answer.unwrap());
+            let clear = key
+                .open(
+                    field("senderPublicKey"),
+                    field("encapsulatedKey"),
+                    aad,
+                    &decode_base64(field("ciphertext")).unwrap(),
+                )
+                .unwrap();
+            say(json!({"message": String::from_utf8(clear).unwrap()}));
+        }
     }
-}
-
-fn seal(suite: &hpke::Suite, binding: &Binding, device: &Device, request: &Value) -> Check<Value> {
-    let request = Message::new(request.clone())?;
-    let recipient = &binding.instance_encryption_public_key;
-    let mut envelope = json!({
-        "contract": CONTRACT, "type": "sealed", "direction": "request",
-        "request_id": request.value()["request_id"], "account_id": device.account_id,
-        "session_id": device.session_id, "device_id": device.device_id,
-        "instance_id": binding.instance_id, "operation": request.value()["operation"],
-        "expires_at": timestamp(SystemClock.now() + 60_000)?, "suite": SUITE,
-        "sender_public_key": suite.public_key(), "recipient_public_key": recipient,
-    });
-    let associated = sealed_associated_data(&envelope)?;
-    let (key, sealed) = suite.seal(recipient, &associated, &request.to_bytes()?)?;
-    envelope["encapsulated_key"] = key.into();
-    envelope["ciphertext"] = encode_base64(&sealed).into();
-    Ok(envelope)
-}
-
-fn open(suite: &hpke::Suite, binding: &Binding, device: &Device, answer: &Value) -> Check<Value> {
-    let envelope = Message::new(answer.clone())?;
-    let peers = Peers {
-        device,
-        binding,
-        device_key: suite.public_key(),
-        now: SystemClock.now(),
-    };
-    check_envelope(&envelope, peers)?;
-    let field = |name: &str| answer[name].as_str().ok_or(Code("validation_failed"));
-    let clear = suite.open(
-        &binding.instance_encryption_public_key,
-        field("encapsulated_key")?,
-        &sealed_associated_data(answer)?,
-        &decode_base64(field("ciphertext")?).ok_or(Code("validation_failed"))?,
-    )?;
-    let message = Message::parse(&clear)?;
-    check_opened(&envelope, &message, peers)?;
-    Ok(message.value().clone())
 }

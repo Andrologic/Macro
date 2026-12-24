@@ -8,8 +8,8 @@ espace sont [réalisés par C3](#réalisation-c3). Le [module hôte](../../src-t
 [`UbuntuSystem`](#opérations-sur-ubuntu), testé avec des outils simulés et en [VM Ubuntu](installation.md#recette-de-la-mise-à-jour-en-activité).
 La commande `space` contrôle la politique avant d’ouvrir le stockage. La commande
 [`host`](installation.md#service-de-lhôte) sert le socket local. Le [lanceur personnel](engine.md#démarrage-personnel-depuis-une-version-publiée)
-contrôle l’admission pendant la transaction de départ. Le service ordinaire
-ne déclenche pas encore ces départs. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
+contrôle l’admission pendant la transaction de départ. Le service installé
+traite les départs manuels et les échéances. Les schémas SQL ont été [essayés](#preuves-et-limites) sur des
 données synthétiques. Les messages échangés avec Connect relèvent de F3.
 
 [Identités](#identités) · [Processus](#processus-et-privilèges) ·
@@ -901,7 +901,7 @@ ce document et créé des bases avec des données fictives. Il a été supprimé
   utilisent le binaire Rust sur deux espaces temporaires et des clés distinctes.
   Ils couvrent les interruptions par `SIGKILL`, la continuité des écritures dans
   le second espace et la reprise après interruption de la création ou du premier
-  journal WAL. Le code 69 indique que le stockage a pu être ouvert. Les deux
+  journal WAL. Les deux
   espaces partagent un UID et les propriétaires des politiques sont simulés.
   Ces essais ne couvrent ni une coupure électrique ni un redémarrage de la
   machine par systemd.

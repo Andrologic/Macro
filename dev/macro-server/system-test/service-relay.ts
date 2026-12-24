@@ -2,10 +2,14 @@
 // The relay is the disposable one of `../relay`. It listens on the loopback and
 // is not Macro Connect. The commands come from root, over a private Unix socket.
 import { spawn } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createServerChannel } from '../../../src/services/macroPilot/serverChannel';
+import { desktopServerContract } from '../../../src/services/macroPilot/macroServerContract';
+import { confirmationRequest, parseAssociationLink } from '../../../src/services/macroPilot/serverRecord';
+import { ServerProviders } from '../../../src/services/macroPilot/serverProviders';
+import { ServerMcp } from '../../../src/services/macroPilot/serverMcp';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { associationTranscript, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { deviceClient } from '../relay/device';
 import { TestRelay } from '../relay/relay';
@@ -48,25 +52,44 @@ const post = deviceClient(relay, device.session_id);
 let binding: Wire;
 async function deviceCrypto(work: Wire): Promise<Wire> {
   const answer = next();
-  child.stdin.write(`${JSON.stringify({ ...work, binding, device })}\n`);
+  child.stdin.write(`${JSON.stringify(work)}\n`);
   return JSON.parse(await answer);
 }
 
 const base = { contract: 'macro-server-1', type: 'request', account_id: device.account_id };
 
+// Exercise the Desktop channel itself. Only the transport and the key storage
+// are supplied by the bench, which has no Tauri session or desktop keyring.
+const channel = createServerChannel({
+  negotiate: async () => ({ contracts: ['macro-server-1'] }),
+  send: (_, route, message) => post(route, message),
+  deviceKey: async () => key,
+  async seal(_, input) {
+    const { encapsulatedKey, ciphertext } = await deviceCrypto({ ...input });
+    return { encapsulatedKey, ciphertext };
+  },
+  async open(_, input) { return (await deviceCrypto({ ...input })).message; },
+}, {
+  accountId: device.account_id, deviceId: device.device_id, sessionId: device.session_id,
+  key: 'recipe', configurationId: 'recipe', epoch: 1, relayOrigin: relay.origin,
+}, desktopServerContract, Date.now);
+
+async function settingsPort() {
+  const rights = await commands.call({ operation: 'rights.read', body: {} }) as Wire;
+  const capabilities = await commands.call({ operation: 'capabilities.read', body: {} });
+  return { contract: desktopServerContract, scope: base, binding, generation: rights.generation,
+    permissions: rights.permissions, capabilities: { result: capabilities }, isCurrent: () => true,
+    sealed: (request: Wire) => channel.sealed(request, binding) };
+}
+
 const commands: Record<string, (input: Wire) => Promise<unknown>> = {
   /** Confirm the link that the space printed. */
   async associate({ fragment }) {
-    const link = new URLSearchParams(fragment);
-    const request: Wire = {
-      ...base, request_id: crypto.randomUUID(), operation: 'association.confirm',
-      body: {
-        association_id: link.get('association_id'), offer_sha256: link.get('offer_sha256'),
-        operation_id: crypto.randomUUID(), device_encryption_public_key: await key,
-      },
-    };
-    request.body.confirmation_hmac = createHmac('sha256', link.get('secret')!).update(associationTranscript(request)).digest('hex');
-    const answer = await post('messages', request);
+    const link = parseAssociationLink(relay.origin + '/#' + fragment);
+    if (!link) throw new Error('invalid association link');
+    const request = confirmationRequest(link, device.account_id, await key);
+    const answer = await channel.relay(request);
+    if (!desktopServerContract.validateExchange(request, answer).valid) throw new Error('invalid confirmation');
     binding = answer.result.receipt.result.binding;
     return binding.instance_id;
   },
@@ -82,7 +105,10 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
       secret: 'synthetic-key-mcp-0004',
     } }) as Wire;
     if (written.generation !== 1) throw new Error('MCP setup failed');
-    const state = await commands.call({ operation: 'connections.read', body: {} }) as Wire;
+    const service = new ServerMcp(await settingsPort());
+    await service.refresh();
+    const state = service.snapshot();
+    if (!state.connections?.length) throw new Error('MCP read failed');
     if (JSON.stringify(state).includes('synthetic-key-')) throw new Error('secret in MCP read');
     return state.connections[0].state;
   },
@@ -102,11 +128,9 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
     };
     const first = await commands.call(configure) as Wire;
     if (first.generation !== 1) throw new Error('configure failed');
-    const renewed = await commands.call({ operation: 'providers.renew', body: {
-      operation_id: 'operation-renewal-recipe', connection_id: 'conn_first',
-      expected_generation: 1, key: 'synthetic-key-renewed-0003',
-    } }) as Wire;
-    if (renewed.generation !== 2) throw new Error('renew failed');
+    const service = new ServerProviders(await settingsPort());
+    await service.refresh();
+    if (!await service.setKey('conn_first', 'synthetic-key-renewed-0003')) throw new Error('renew failed');
     const replay = await commands.call(configure) as Wire;
     if (replay.generation !== 1) throw new Error('receipt lost');
     const state = await commands.call({ operation: 'providers.read', body: {} }) as Wire;
@@ -121,9 +145,7 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
     };
     const valid = rules.validateMessage(request);
     if (!valid.valid) throw new Error(`invalid request: ${valid.code}`);
-    const outcome = await post('deliveries', await deviceCrypto({ seal: request }));
-    if (outcome.outcome !== 'answered') return { refused: outcome.code };
-    const answer = await deviceCrypto({ open: outcome.message });
+    const answer = await channel.sealed(request, binding);
     const exchange = rules.validateExchange(request, answer);
     if (!exchange.valid) throw new Error(`invalid answer: ${exchange.code}`);
     return answer.type === 'error' ? { error: answer.code } : answer.result;

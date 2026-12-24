@@ -166,8 +166,9 @@ relais, compte, instance et espace a son propre journal. Il ne contient que
 des identifiants, la génération des droits, la révision du mandat et l’état.
 Une écriture concurrente en conflit ferme la connexion au lieu d’écraser
 le journal. À la réouverture, Operate consulte les reçus sans renvoyer les
-commandes. Les tests recréent le store avec un stockage simulé. Le transport
-de production et l’essai sur deux démarrages réels de Desktop restent à faire.
+commandes. Les tests recréent le store avec un stockage simulé. La
+[session de Desktop](desktop-session.md) fournit le transport de production.
+L’essai sur deux démarrages réels de Desktop reste à faire.
 
 ## Lancement manuel dans Operate
 
@@ -199,8 +200,8 @@ même opération après un `not_found` vérifié dans la session courante. Une
 reconnexion ne renvoie jamais la commande automatiquement. La [ligne du déploiement](../../src/components/operate/OperateServerRow.tsx)
 propose 8 h par défaut, heure locale modifiable. En cas de doute, le bouton
 permet de vérifier le reçu sans renvoyer la demande. Ces commandes sont
-testées avec un flux injecté. Le navigateur Operate attend encore le flux
-de production de Connect.
+testées avec un flux injecté. La [session de Desktop](desktop-session.md) fournit
+le flux de production, pas encore essayé avec un relais réel.
 
 ## Raccord des publications
 
@@ -450,11 +451,10 @@ premier appareil avec sa clé, puis le reçu de Connect sans le modifier.
   Sur la même machine, appeler d’abord
   [`Host::replace_instance`](spaces.md#remplacer-une-instance-révoquée) avec
   la preuve du relais. La retenue bloque les départs pendant le remplacement.
-  Ensuite, `release_hold` vérifie la nouvelle instance et les preuves d’arrêt
-  des anciennes.
-  Un appel distinct à `record_association` vérifie que la génération des droits
-  et la date du reçu correspondent à cette validation, puis ajoute l’appareil
-  et le reçu. Entre les deux, aucun appareil n’est reconnu.
+  Ensuite, `record_restored` applique les règles de `release_hold` à la nouvelle
+  instance et aux preuves d’arrêt des anciennes, puis ajoute l’appareil et le
+  reçu dans la même transaction. La [reprise](spaces.md#reprendre-un-espace-restauré)
+  enchaîne ces étapes.
 
 ### Vérifications à la charge de l’appelant
 
@@ -497,8 +497,7 @@ le signal de disponibilité locale. Seul un propriétaire actif et déjà associ
 peut reprendre. Avant de charger les clés de l’espace, `reopen` compare l’origine,
 l’espace, l’instance, la machine et sa clé publique au reçu enregistré.
 `HostSettings` rassemble cette identité, le nom du serveur et les capacités qualifiées. Aucune valeur n’est fournie par défaut.
-L’appelant fournit aussi le transport et l’importateur de `SealedSuite`. Le choix
-d’une bibliothèque HPKE de production reste ouvert.
+L’appelant fournit aussi le transport et l’importateur de `SealedSuite`.
 
 La boucle compare la politique locale à celle du démarrage avant chaque envoi,
 au retour du relais et chaque seconde pendant les attentes. Une suspension
@@ -525,6 +524,23 @@ restées incertaines.
   catalogue des publications n’est lu qu’une fois.
 - Les réceptions expirées sont purgées à la reprise et à chaque nouvelle
   publication, sans passage périodique.
+
+### Chiffrement HPKE
+
+[`connect::hpke`](../../src-tauri/crates/macro-server/src/connect/hpke.rs) appelle la
+bibliothèque [`hpke`](https://github.com/rozbb/rust-hpke) 0.15.3, écrite en Rust, pour
+la suite du [contrat](../../contracts/macro-pilot/v2/macro-server/contract.md#deux-niveaux-de-confidentialité).
+Macro n’assemble aucune primitive. La version est épinglée et seules les options
+nécessaires à cette suite sont activées.
+
+| Vérifié par les [tests](../../src-tauri/crates/macro-server/src/connect/hpke/tests.rs) | Portée |
+| --- | --- |
+| Vecteur A.2.3 du RFC 9180 | Ouverture du premier message en mode Auth avec cette suite exacte. |
+| AWS-LC | Messages scellés par l’une et ouverts par l’autre, dans les deux sens, jusqu’à la taille maximale du contrat. Clés privées échangées dans les deux sens. |
+| Refus | Expéditeur, destinataire, en-tête, encapsulation ou octet modifié, texte tronqué, clé mal formée ou nulle. Le code est toujours `integrity_failed`. |
+| Encapsulation | Nouvelle pour chaque message, même si le contenu est identique. |
+
+Ces contrôles d’interopérabilité ne constituent pas un audit indépendant.
 
 ## Service de l’espace
 
@@ -584,15 +600,13 @@ ou le refuse avec `78`.
 [`service.sh`](../../dev/macro-server/system-test/service.sh) installe le vrai paquet
 dans une machine virtuelle Ubuntu 24.04 jetable, sans modifier la machine qui
 la lance. L’hôte, `macro-server-setup`, les unités, la clé scellée et la politique de
-`root` sont ceux du paquet. L’espace exécute le binaire de test de `macro-server`,
-monté à la place du programme dans son unité seulement.
+`root` sont ceux du paquet. L’unité exécute le programme installé. Le lien émis par l’installation
+est transmis à un appareil de recette utilisant le [canal de Desktop](desktop-session.md). Le client HTTPS utilise le certificat du
+relais local installé dans `/etc/macro-server/relay-ca.pem` dans la VM.
 
-Sa [composition](../../src-tauri/crates/macro-server/src/cli/recipe.rs) n’existe que sous
-`cfg(test)`. Elle ajoute le raccord HPKE de test. Le client de production `HttpsRelay` utilise
-le certificat du relais local installé dans `/etc/macro-server/relay-ca.pem` dans la VM. Elle active les droits, les reçus et l’inventaire,
-rien d’autre. Le reste suit le code installé, de la lecture des arguments au code de
-sortie, avec la bibliothèque compilée sans ses doubles. Le script refuse un paquet qui
-contient le marqueur de la recette, et s’arrête si `aws-lc` entre dans les dépendances normales.
+Le [binaire de test](../../src-tauri/crates/macro-server/src/cli/recipe.rs)
+sert uniquement à simuler l’appareil et à relire le coffre après l’arrêt.
+Le script refuse un paquet contenant le marqueur de recette.
 
 ```sh
 bun install --frozen-lockfile
@@ -603,24 +617,19 @@ L’[image vérifiée](installation.md#recette-système-q4) et les outils sont c
 recette Q4, avec Bun et Cargo en plus. `TMPDIR=/dev/shm` évite un disque chargé et
 `KEEP=1` conserve la machine virtuelle.
 
-Les sept phases de la recette ont réussi sur les deux architectures avec
-Ubuntu 24.04.5, le noyau 6.8.0-155, systemd 255.4 et le paquet `0.1.8`.
-Le programme de test remplace uniquement le processus de l’espace.
-
-| Architecture | Révision du paquet | Contrôles réussis | Durée |
-| --- | --- | ---: | ---: |
-| ARM64 | `1c10e282d` | 95 sur 95 | 162 s |
-| [x86-64](installation.md#recette-x86-64) | `9b39eb7a7` | 95 sur 95 | 341 s |
+Sur ARM64, la recette du service installé a réussi 103 contrôles, y compris
+la mise à jour signée avec des clés de test. Les 95 contrôles antérieurs sur
+[x86-64](installation.md#recette-x86-64) utilisaient un processus de test pour
+l’espace. Le parcours avec le binaire installé reste à rejouer sur x86-64.
 
 | Situation | Observé |
 | --- | --- |
-| Paquet seul, avant et après la recette | Code 69, jamais prêt. À la fin, il rouvre la base écrite par la recette. |
 | Espace pas encore associé | Code 78, jamais prêt, aucune session. |
 | Association | Offre signée par l’hôte, confirmée par le relais local, politique ouverte, réponse confirmée dès le premier démarrage sans relancer l’hôte. |
 | Démarrage par l’hôte | Unité active et activée, compte de l’espace, profil AppArmor, une session HTTPS. |
-| Échanges scellés | `capabilities.read`, `rights.read`, `inventory.read` et `rights.set` aboutissent. `run.stop`, non qualifié, est refusé. |
+| Échanges scellés | `capabilities.read`, `rights.read`, `inventory.read` et `rights.set` aboutissent. La demande d’arrêt d’un travail inexistant renvoie `not_found`. |
 | `systemctl stop` pendant une réponse retenue | L’unité reste en `stop-sigterm`, la réponse arrive, puis code 0 sans `SIGKILL`. |
-| Configuration personnelle | Deux fournisseurs fictifs, un modèle par défaut, une clé renouvelée et une déclaration MCP. Le diagnostic du paquet retrouve deux connexions actives avec leurs clés. |
+| Configuration personnelle | Deux fournisseurs fictifs, un modèle par défaut, une clé renouvelée et une déclaration MCP. L’appareil utilise les opérations scellées pendant que le service tourne. |
 | Relecture après redémarrage du service puis de la VM | Le compte de l’espace retrouve les réglages, les générations et les trois clés avec le coffre déverrouillé par systemd. Le marqueur des clés fictives est absent des fichiers en clair et du journal de l’unité. |
 | Nouveau démarrage | Autre processus, seconde session. Le reçu précédent est relu et la même écriture n’est pas refaite. |
 | `SIGTERM` envoyé au processus | Code 0, aucun redémarrage automatique. |
@@ -631,12 +640,8 @@ Le programme de test remplace uniquement le processus de l’espace.
 
 **Ce que la recette ne prouve pas**
 
-- Le paquet ne sert toujours aucun espace. HPKE n’est pas qualifié pour la production.
-- Un processus de recette conduit l’association, avec le compte et la clé de l’espace.
-  Le service ne le fait pas. Le [processus de configuration](../../src-tauri/crates/macro-server/src/cli/recipe/providers.rs)
-  s’exécute hors réseau, unité arrêtée. Il utilise `PersonalSetup` pour les modèles
-  et écrit le secret MCP directement dans le coffre. Il ne consulte aucun
-  fournisseur et ne lit pas la liste des outils MCP.
+- Le relais et l’appareil sont des outils de recette. Les fournisseurs et le
+  service MCP déclarés ne sont pas contactés pendant cet essai.
 - Aucun modèle, outil, départ planifié ou travail en cours pendant l’arrêt.
 - Le script change lui-même la révision de la politique, à la place de l’hôte.
 - Le relais garde son état en mémoire. La reconnexion après un redémarrage de la machine
@@ -647,18 +652,13 @@ Le programme de test remplace uniquement le processus de l’espace.
 - **Association (C2).** Le socket de l’hôte réserve `space.bind` à la première
   association et transmet `space.replace` à `Host::replace_instance`. La preuve du
   relais est obligatoire. Le client `ActiveOwner::replace` effectue un seul envoi
-  et vérifie l’espace et l’instance de la réponse. Il reste à l’appeler avant la
-  levée de la retenue, puis à relire l’identité auprès de l’hôte.
+  et vérifie l’espace et l’instance de la réponse. La
+  [reprise d’un espace restauré](spaces.md#reprendre-un-espace-restauré) l’envoie avant
+  la levée de la retenue, puis relit l’identité auprès de l’hôte. Il reste à lui
+  donner une commande et une implémentation de `RecoveryRelay`.
   Le vérificateur de production reste à raccorder avant
   de pouvoir autoriser un nouveau remplacement sur une installation.
-- **F1.** Qualifier une bibliothèque HPKE auditée pour le service et Desktop.
-  Le [raccord de test](../../src-tauri/crates/macro-server/src/connect/https/tests/hpke.rs)
-  appelle directement les opérations Auth de la bibliothèque AWS-LC. La
-  dépendance `aws-lc-sys` est verrouillée uniquement pour les essais Linux.
-  La qualification de cette version pour la production reste ouverte.
-- **C2.** Rejouer la [recette du service](#recette-du-service-sous-systemd) avec le
-  programme du paquet dès qu’une composition est qualifiée. Décider du comportement
-  de l’unité pour un espace à associer ou suspendu.
+- **F1.** Documenter le niveau d’audit de la bibliothèque HPKE avant diffusion.
 
 ## À décider avec le relais
 
@@ -671,6 +671,9 @@ Le programme de test remplace uniquement le processus de l’espace.
 6. Format et durée de validité de la preuve de remplacement pour la machine,
    l’espace, le compte, l’ancienne instance révoquée et la nouvelle instance
    active. Le relais doit garantir qu’un identifiant révoqué ne sera jamais réattribué.
+7. Lecture par la nouvelle instance de l’état des anciennes, et accusé d’arrêt par
+   l’ancien serveur. Le relais de recette
+   [en propose une forme](../../dev/macro-server/relay/attestations.md#levée-de-la-retenue).
 
 ## Vérification
 
@@ -678,6 +681,7 @@ Le programme de test remplace uniquement le processus de l’espace.
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --test connect
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- association_store personal policy::tests
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- connect::service
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib -- reassociation
 cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --test space_service
 ```
 

@@ -1,8 +1,8 @@
 # Frontière du moteur commun
 
-**État après C1.** Desktop et l’hôte de référence partagent la compilation,
+Desktop et le serveur personnel partagent la compilation,
 la vérification des captures, l’admission transactionnelle et le rattachement au
-superviseur. Le service ordinaire ne lance encore aucun système. Voir le [cahier des charges](../macro-server.md) et le
+superviseur. Le service installé utilise ce moteur pour les départs manuels et planifiés. Voir le [cahier des charges](../macro-server.md) et le
 [plan](../macro-server-implementation-plan.md).
 
 ## Découpage Cargo
@@ -11,7 +11,7 @@ superviseur. Le service ordinaire ne lance encore aucun système. Voir le [cahie
 | --- | --- |
 | `macro` (`src-tauri/`) | Application Desktop, commandes IPC et adaptateur Tauri. |
 | [`macro-engine`](../../src-tauri/crates/macro-engine/src/lib.rs) | Interface de l’hôte et lancement commun des archives. Ne dépend ni de Tauri ni de `macro`. |
-| [`macro-server`](../../src-tauri/crates/macro-server/src/main.rs) | Hôte Linux en cours de réalisation (C2). `space --space-id <id> --root <chemin>` vérifie l’identité, verrouille la racine et contrôle la politique de l’hôte avant de lire la clé et d’ouvrir le stockage. Une racine déjà verrouillée donne le code 73 et un refus de la politique donne le code 78. Le service quitte avec le code 69 tant que le lancement ordinaire n’est pas raccordé. |
+| [`macro-server`](../../src-tauri/crates/macro-server/src/main.rs) | Hôte Linux en cours de réalisation (C2). `space --space-id <id> --root <chemin>` vérifie l’identité, verrouille la racine et contrôle la politique de l’hôte avant de lire la clé et d’ouvrir le stockage. Une racine déjà verrouillée donne le code 73 et un refus de la politique donne le code 78. Un espace personnel associé démarre le [service résident](connect.md#service-de-lespace). |
 
 Les trois paquets partagent `Cargo.lock` et la révision Argentic déclarée dans
 `[workspace.dependencies]`. Sans option `-p`, Cargo continue de cibler Desktop.
@@ -158,7 +158,7 @@ après la préparation. La transaction contrôle à nouveau les droits et la
 validité de cette autorisation. Un déploiement occupé renvoie
 `deployment_busy` avec l’identifiant du travail en cours s’il est connu.
 Les démarrages sont sérialisés dans un espace. Un relais lent peut donc
-retarder une échéance. Le service ordinaire n’annonce pas encore cette capacité.
+retarder une échéance.
 
 Le [test de lancement](../../src-tauri/crates/macro-server/tests/deployment/launch.rs)
 publie une version, rouvre le stockage et vérifie le verdict du moteur. Il simule
@@ -172,8 +172,7 @@ jusqu’à leur expiration. Un refus ou une synchronisation incomplète bloque l
 démarrage. Le test hors ligne vérifie un départ unique puis l’arrêt de la boucle.
 
 [`PersonalSpace`](connect.md#reprise-dun-espace-personnel) construit l’adaptateur
-`ModelAccess` et appelle cette boucle, mais le service ordinaire ne l’utilise pas
-encore. La boucle renouvelle les mandats. Le contrôle distinct des droits de
+`ModelAccess` et appelle cette boucle dans le service installé. La boucle renouvelle les mandats. Le contrôle distinct des droits de
 l’espace bloque encore les départs après 24 heures sans nouvelle validation.
 Le relais de test fournit cette preuve sur demande. Il reste à la vérifier avec
 Connect et à nettoyer les copies d’archives retenues par le moteur.
