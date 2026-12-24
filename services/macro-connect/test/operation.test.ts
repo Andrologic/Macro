@@ -68,11 +68,17 @@ test('the operator revokes an instance or withdraws an account while the service
   expect((await connect.send(`${alice.path}/sessions`, await connect.sessionProof(alice, id('generation')))).status).toBe(401);
   expect((await connect.deliver(alice.login, connect.envelope(alice))).status).toBe(404);
 
-  expect((await admin('withdraw-account', bruno.binding.account_id)).code).toBe(0);
+  const withdrawal = await admin('withdraw-account', bruno.binding.account_id);
+  expect(withdrawal.code).toBe(0);
+  const { withdrawn_at } = JSON.parse(withdrawal.output);
+  expect(JSON.parse(withdrawal.output)).toEqual({ account_id: bruno.binding.account_id, withdrawn_at: expect.any(String),
+    instances: [{ instance_id: bruno.binding.instance_id, revoked_at: withdrawn_at, acknowledged_at: null }] });
+  // The caller may have lost the answer: repeating changes nothing.
+  expect(await admin('withdraw-account', bruno.binding.account_id)).toEqual(withdrawal);
   expect((await connect.deliver(bruno.login, connect.envelope(bruno))).status).toBe(401);
   const validate = connect.request(bruno, 'mandate.validate', { mandate_id: id('mandate'), mandate_revision: 1, deployment_id: id('deployment'),
     deployment_revision: 1, plan_sha256: 'a'.repeat(64), applied_through_sequence: 0 });
-  expect((await connect.send(`${bruno.path}/messages`, validate, second)).body.code).toBe('forbidden');
+  expect((await connect.send(`${bruno.path}/messages`, validate, second)).status).toBe(401);
   expect((await admin('revoke-instance', id('instance'))).code).toBe(1);
   expect((await admin('open-session', id('account'))).code).toBe(1);
   await connect.restart();

@@ -136,6 +136,18 @@ impl ActiveOwner {
         &self.origin
     }
 
+    /// Whether the host and the space name the same personal instance and machine.
+    pub(super) fn check(&self, binding: &Binding) -> Check {
+        ensure(
+            binding.usage == Usage::Personal
+                && binding.space_id == self.space_id.as_str()
+                && binding.instance_id == self.instance_id
+                && binding.machine_id == self.machine_id
+                && binding.machine_signing_public_key == self.public_key,
+            "identity_mismatch",
+        )
+    }
+
     /// Ask the host to replace the revoked instance of this space, after
     /// authenticating the confirmation of the new one from this relay. `proof`
     /// holds the bytes of the relay, which only the host interprets.

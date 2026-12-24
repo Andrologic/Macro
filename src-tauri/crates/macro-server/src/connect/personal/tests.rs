@@ -66,6 +66,41 @@ impl Clock for TestClock {
     }
 }
 
+/// What the relay says of a session and of the revocation of the instance.
+#[derive(Default)]
+pub(in crate::connect) struct Withdrawal {
+    /// Answer 401 to the sessions, for any reason.
+    pub(in crate::connect) refused: bool,
+    offline: bool,
+    pub(in crate::connect) revoked: bool,
+    /// The next questions about the revocation that fail, with this status.
+    failures: VecDeque<u16>,
+    /// Signed questions, true for a confirmation.
+    pub(in crate::connect) asked: Vec<bool>,
+}
+
+impl Withdrawal {
+    fn refuses(&mut self, route: Route<'_>) -> Option<u16> {
+        match route {
+            Route::RevocationChallenge { .. } => self.failures.pop_front(),
+            Route::Revocation { .. } | Route::Support | Route::SessionChallenge { .. } => None,
+            _ => self.refused.then_some(401),
+        }
+    }
+
+    fn answer(&mut self, body: &Value, at: &str) -> Value {
+        self.asked
+            .push(body["subject"]["applied"].as_bool().unwrap());
+        json!({
+            "contract": CONTRACT, "challenge_id": body["challenge_id"], "observed_at": at,
+            "instance_id": body["subject"]["instance_id"],
+            "state": if self.revoked { "revoked" } else { "active" },
+            "revoked_at": self.revoked.then_some(at),
+            "acknowledged_at": self.asked.contains(&true).then_some(at),
+        })
+    }
+}
+
 /// Relay in memory. It gives each queued delivery once.
 #[derive(Clone)]
 pub(in crate::connect) struct Relay {
@@ -77,6 +112,7 @@ pub(in crate::connect) struct Relay {
     /// Time of each validation, by the relay's clock.
     validated: Arc<Mutex<Vec<i64>>>,
     waiting: Option<Arc<tokio::sync::Notify>>,
+    pub(in crate::connect) withdrawal: Arc<Mutex<Withdrawal>>,
     pub(in crate::connect) answers: mpsc::UnboundedSender<Value>,
 }
 
@@ -89,6 +125,7 @@ impl Relay {
             generations: Default::default(),
             validated: Default::default(),
             waiting: None,
+            withdrawal: Default::default(),
             answers,
         }
     }
@@ -100,15 +137,24 @@ impl RelayTransport for Relay {
         let now = self.clock.now();
         let at = |ms| timestamp(ms).unwrap();
         let body: Value = serde_json::from_slice(request.body).unwrap_or_default();
+        if self.withdrawal.lock().unwrap().offline {
+            return Err(TransportError::Offline);
+        }
+        if let Some(status) = self.withdrawal.lock().unwrap().refuses(request.route) {
+            return Ok(reply(status, &Value::Null));
+        }
         let value = match request.route {
             Route::Support => json!({ "contracts": [CONTRACT] }),
-            Route::SessionChallenge { .. } => json!(Challenge {
-                contract: CONTRACT.into(),
-                challenge_id: "challenge-0001".into(),
-                nonce: encode_key(&[8; 32]),
-                issued_at: at(now),
-                expires_at: at(now + 60_000),
-            }),
+            Route::Revocation { .. } => self.withdrawal.lock().unwrap().answer(&body, &at(now)),
+            Route::SessionChallenge { .. } | Route::RevocationChallenge { .. } => {
+                json!(Challenge {
+                    contract: CONTRACT.into(),
+                    challenge_id: "challenge-0001".into(),
+                    nonce: encode_key(&[8; 32]),
+                    issued_at: at(now),
+                    expires_at: at(now + 60_000),
+                })
+            }
             Route::SessionOpen { .. } => {
                 let subject: SessionSubject =
                     serde_json::from_value(body["subject"].clone()).unwrap();
@@ -1235,4 +1281,240 @@ async fn an_idle_space_discards_expired_uploads_but_keeps_the_receipt() {
     .await
     .unwrap();
     assert_eq!(result, Ok(()));
+}
+
+/// Provider that receives a call and never answers it.
+async fn silent_provider() -> (String, tokio::net::TcpListener) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    (
+        format!("http://{}/v1", listener.local_addr().unwrap()),
+        listener,
+    )
+}
+
+const CLOSED: &str = "SELECT hold = 'association' AND rights_validated_at_ms IS NULL
+        AND NOT EXISTS (SELECT 1 FROM server_deployments WHERE mandate = 'active')
+        AND NOT EXISTS (SELECT 1 FROM server_mandates WHERE revoked_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM server_connections WHERE state <> 'revoked')
+    FROM server_space";
+const OPEN: &str = "SELECT hold = 'none' AND (SELECT count(*) = 1 FROM server_deployments
+        WHERE mandate = 'active') FROM server_space";
+
+/// The whole cycle, with a run in progress and a publication being received.
+#[tokio::test]
+async fn only_a_confirmed_revocation_closes_the_space_then_stops_its_work_and_confirms() {
+    // The run reads a file of its archive.
+    let helper = argentic_runtime::content_io::file_helper::initialize();
+    assert_eq!(helper.unwrap(), None);
+    let (local, model) = silent_provider().await;
+    let mut site = Site::with_model(false).await;
+    let space = site.started().await;
+    let (_stop, receiver) = watch::channel(false);
+    let withdrawal = site.desktop.relay.withdrawal.clone();
+    let refusals = std::cell::Cell::new(0);
+    let outcomes = std::cell::RefCell::new(Vec::new());
+    let store = site.store.clone();
+    let resident = space.run(
+        receiver,
+        |outcome| match outcome {
+            Err(Code("unauthorized")) => refusals.set(refusals.get() + 1),
+            Ok(Step::Idle | Step::Answered) => {}
+            other => {
+                outcomes.borrow_mut().push(other);
+                let asked = withdrawal.lock().unwrap().asked.clone();
+                // Never confirmed before the closure and the end of the work.
+                assert_eq!(asked.contains(&true), other == Ok(Step::Acknowledged));
+            }
+        },
+        |_| {},
+    );
+    let desktop = &mut site.desktop;
+    let client = async {
+        let setup = json!({
+            "operation_id": "operation-first", "expected_generation": 0, "default_model": MODEL,
+            "providers": [{
+                "provider_id": "provider-demo", "connection_id": "conn_demo",
+                "protocol": "chat-completions", "destination": local,
+                "models": [{ "name": MODEL, "model_id": "model", "efforts": [] }],
+                "key": { "expected_generation": 0, "value": "fixture-demo" }
+            }]
+        });
+        desktop.call("providers.configure", setup).await.unwrap();
+        let configuration = json!({ "start_message": null, "connections": [],
+            "inputs": [{ "key": "orders", "type": "number", "value": "3" }] });
+        let archive = report::archive_for(json!({}));
+        let prepared = desktop.prepare("operation-begin", archive, SETTINGS, configuration);
+        let prepared = prepared.await;
+        let plan = &prepared["plan"];
+        let approvals: Vec<_> = plan["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|grant| grant["approval_id"].as_str())
+            .collect();
+        assert_eq!(approvals.len(), 1);
+        let confirm = json!({
+            "operation_id": "operation-confirm", "publication_id": plan["publication_id"],
+            "plan_id": plan["plan_id"], "plan_sha256": prepared["plan_sha256"],
+            "deployment_id": plan["deployment"]["deployment_id"],
+            "expected_revision": null, "approvals": approvals, "confirmation": "activate_deployment",
+        });
+        let confirmed = desktop.call("publication.confirm", confirm).await.unwrap();
+        let deployment = &confirmed["receipt"]["result"]["deployment"];
+        let launch = json!({ "operation_id": "operation-launch",
+            "deployment_id": deployment["deployment_id"], "expected_revision": deployment["revision"] });
+        let launched = desktop.call("run.launch", launch).await.unwrap();
+        assert_eq!(launched["receipt"]["state"], "applied", "{launched}");
+        let _call = model.accept().await.unwrap();
+        // Another version is being received.
+        let part = json!({ "bytes": 10, "sha256": sha256_hex(b"unfinished") });
+        let begin = json!({
+            "operation_id": "operation-unfinished", "target": { "kind": "new" },
+            "source": { "library_id": "library-demo", "system_id": "other", "version": 1 },
+            "archive": part, "settings": part,
+        });
+        desktop.call("publication.begin", begin).await.unwrap();
+
+        // Refused sessions of an active instance, then an outage: nothing closes.
+        {
+            let mut state = desktop.relay.withdrawal.lock().unwrap();
+            state.refused = true;
+            state.failures = [503, 404].into();
+        }
+        while refusals.get() < 3 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let open: bool = sqlx::query_scalar(OPEN)
+            .fetch_one(store.pool())
+            .await
+            .unwrap();
+        assert!(open && outcomes.borrow().is_empty());
+        assert_eq!(desktop.relay.withdrawal.lock().unwrap().asked, [false]);
+        // The relay returns, and later revokes the instance.
+        desktop.relay.withdrawal.lock().unwrap().refused = false;
+        desktop.call("inventory.read", json!({})).await.unwrap();
+        let mut state = desktop.relay.withdrawal.lock().unwrap();
+        (state.refused, state.revoked) = (true, true);
+        (state.asked.clear(), _call)
+    };
+    let (result, _) = tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::join!(resident, client)
+    })
+    .await
+    .unwrap();
+    assert_eq!(result, Err(INSTANCE_REVOKED));
+    assert_eq!(
+        *outcomes.borrow(),
+        [Ok(Step::Withdrawn), Ok(Step::Acknowledged)]
+    );
+    assert_eq!(site.count(CLOSED).await, 1);
+    let ended = "SELECT count(*) = 1 AND count(ended_at_ms) = 1 FROM server_runs";
+    assert_eq!(site.count(ended).await, 1);
+    let received = site
+        .store
+        .space()
+        .context()
+        .root()
+        .join("staging/publications");
+    let left = std::fs::read_dir(received).unwrap();
+    assert!(left.flatten().all(|entry| entry.file_name() == ".lock"));
+
+    // A new process finds the same closure, and no departure passes.
+    drop(store);
+    let site = site.restart().await;
+    assert_eq!(site.count(CLOSED).await, 1);
+    let refused = site.reopen(site.policy(), site.host(), hpke::Suite::import);
+    assert_eq!(
+        refused.await.err().unwrap().code(),
+        "SPACE_ADMISSION_CLOSED"
+    );
+    let known = crate::connections::ConnectionRef {
+        id: "conn_demo".into(),
+        class: crate::connections::ConnectionClass::Model,
+        binding_sha256: "a".repeat(64),
+        generation: 1,
+    };
+    let secret = site.store.read_secret(&known);
+    assert_eq!(
+        secret.await.err().unwrap().code(),
+        "CONNECTION_REAUTH_REQUIRED"
+    );
+}
+
+#[tokio::test]
+async fn a_revocation_known_at_the_start_opens_no_planner() {
+    let site = Site::new().await;
+    let space = site.started().await;
+    {
+        let mut state = site.desktop.relay.withdrawal.lock().unwrap();
+        (state.refused, state.revoked) = (true, true);
+    }
+    let (_stop, receiver) = watch::channel(false);
+    let mut steps = Vec::new();
+    let resident = space.run(
+        receiver,
+        |outcome| steps.push(outcome),
+        |_| panic!("no departure of a withdrawn space"),
+    );
+    let result = tokio::time::timeout(Duration::from_secs(30), resident).await;
+    assert_eq!(result.unwrap(), Err(INSTANCE_REVOKED));
+    assert_eq!(steps, [Ok(Step::Withdrawn), Ok(Step::Acknowledged)]);
+    assert_eq!(site.count(CLOSED).await, 1);
+}
+
+/// An unexplained refusal neither starts the planner nor ends the service.
+#[tokio::test]
+async fn a_refusal_at_the_start_is_tried_again_until_the_relay_accepts() {
+    let site = Site::new().await;
+    let space = site.started().await;
+    let withdrawal = site.desktop.relay.withdrawal.clone();
+    withdrawal.lock().unwrap().refused = true;
+    let (stop, receiver) = watch::channel(false);
+    let mut steps = Vec::new();
+    let resident = space.run(
+        receiver,
+        |outcome| {
+            steps.push(outcome);
+            withdrawal.lock().unwrap().refused = false;
+            if outcome == Ok(Step::Idle) {
+                stop.send_replace(true);
+            }
+        },
+        |_| {},
+    );
+    let result = tokio::time::timeout(Duration::from_secs(30), resident).await;
+    assert_eq!(result.unwrap(), Ok(()));
+    assert_eq!(steps[0], Err(Code("unauthorized")));
+    assert_eq!(steps[1], Ok(Step::Idle));
+    assert_eq!(
+        site.count("SELECT hold = 'none' FROM server_space").await,
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_outage_after_a_session_refusal_does_not_start_the_planner() {
+    let site = Site::new().await;
+    let space = site.started().await;
+    let withdrawal = site.desktop.relay.withdrawal.clone();
+    withdrawal.lock().unwrap().refused = true;
+    let (stop, receiver) = watch::channel(false);
+    let mut outages = 0;
+    let resident = space.run(
+        receiver,
+        |outcome| match outcome {
+            Err(Code("unauthorized")) => withdrawal.lock().unwrap().offline = true,
+            Err(Code("unavailable")) => {
+                outages += 1;
+                if outages == 2 {
+                    stop.send_replace(true);
+                }
+            }
+            _ => panic!("unexpected initial session outcome"),
+        },
+        |_| panic!("the planner started before the refusal was resolved"),
+    );
+    let result = tokio::time::timeout(Duration::from_secs(30), resident).await;
+    assert_eq!(result.unwrap(), Ok(()));
+    assert_eq!(outages, 2);
 }

@@ -420,6 +420,43 @@ Le stockage vérifie à nouveau l’association, la génération, la date et les
 révocations avant de valider les deux écritures ensemble. Si la preuve demandée
 manque, aucune date ne change. Les droits des appareils restent indépendants.
 
+### Retrait confirmé par Connect
+
+Un refus de session (`unauthorized` ou `session_revoked`) ne prouve rien. Le service
+résident pose alors la question signée `/revocation` avec `applied: false`.
+
+| Réponse | Effet |
+| --- | --- |
+| `active` | Aucun. La session est rouverte après le délai habituel. |
+| Panne, 4xx, 5xx, réponse illisible ou relative à un autre défi | Aucun. Les mandats restent valides jusqu’à leur échéance. La question est reposée au prochain refus. |
+| `revoked` | Retrait confirmé. L’espace se ferme définitivement. |
+
+Le retrait d’un compte et la révocation d’une instance donnent la même réponse. Le
+service agit dans cet ordre, sans commande locale :
+
+1. **Une transaction SQLite** retient l’espace, efface la validation de ses droits,
+   révoque ses mandats et ses connexions et annule un secret en cours d’écriture.
+   Tout départ ultérieur est refusé, même après un redémarrage.
+2. Le producteur et le planificateur s’arrêtent. Le moteur arrête les travaux en cours.
+   Les effets externes déjà produits subsistent.
+3. Les secrets des connexions et les publications en cours de réception sont supprimés.
+   Les reçus et les historiques restent.
+4. L’accusé `applied: true` est envoyé sur un nouveau défi et répété, avec une attente de
+   30 secondes au plus, jusqu’à la réponse de Connect.
+5. Le processus se termine avec le code `78`, que systemd ne relance pas.
+
+Si le processus s’interrompt entre les étapes 1 et 4, systemd le relance. Après un arrêt
+demandé, le démarrage suivant prend le relais. Le service marque les anciens travaux comme interrompus et confirme
+de nouveau, sans démarrer le moteur ni ouvrir de session. `READY=1` signifie alors
+seulement que l’hôte peut répondre à l’unité. `StatusText` indique
+`Access withdrawn. Confirming the stop to the relay.`
+
+Si Connect refuse la session au démarrage, le serveur réessaie sans lancer le
+planificateur. Même si une panne suit ce refus, le planificateur attend une
+synchronisation réussie.
+
+### Erreurs de transport
+
 Après une erreur de transport, la boucle attend une seconde et double le
 délai à chaque échec consécutif, jusqu’à 30 secondes. Un arrêt interrompt ce délai et laisse
 une livraison en cours se terminer. La boucle est exercée avec le relais
@@ -546,6 +583,8 @@ doit rester accessible. Chaque commande prend le verrou exclusif de son espace.
    Desktop et garder la commande ouverte.
 2. Révoquer l’ancienne instance auprès de Connect. Le client Rust ne dispose
    d’aucun droit de révocation administrative.
+   Une source connectée [se ferme et confirme seule](#retrait-confirmé-par-connect).
+   L’étape 3 ne concerne que celle dont le service est arrêté.
 3. Sur la source arrêtée, lancer `macro-server withdraw --space-id <id> --root <chemin>`.
    Le client vérifie la révocation avec la clé de l’instance, ferme l’admission
    et révoque les mandats en transaction, puis signe l’accusé sur un nouveau
@@ -685,6 +724,7 @@ la machine sert de libellé s’il respecte le contrat.
 | Capacité absente, dont un espace invité | `69` | Non |
 | Panne passagère, ou politique changée pendant le service | `74` | Oui, 5 démarrages en 300 secondes au plus |
 | Politique fermée, identité ou stockage refusés | `78` | Non |
+| Retrait confirmé par Connect, puis arrêt accusé (`instance_revoked`) | `78` | Non |
 
 Une politique changée pendant le service donne `74`, car l’hôte ne relance pas une
 unité encore active. Le démarrage suivant relit la politique et reprend l’espace

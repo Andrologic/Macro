@@ -114,7 +114,68 @@ test('recovery requires the current session and distinct former instances of its
   expect((await read(current, token, ...Array.from({ length: 33 }, () => id('instance')))).status).toBe(400);
   expect((await read(current, token, 1)).status).toBe(400);
   admin.withdrawAccount(current.device.account_id, connect.now());
-  expect((await read(current, token)).status).toBe(403);
+  expect((await read(current, token)).status).toBe(401);
+});
+
+test('an explicit withdrawal revokes every instance of the account, and only these', async () => {
+  const first = await connect.associate();
+  const second = await connect.associate(first.login);
+  const other = await connect.associate();
+  const [firstToken, otherToken] = [await connect.open(first), await connect.open(other)];
+  const earlier = connect.now();
+  admin.revokeInstance(second.binding.instance_id, earlier);
+  connect.skew += 60_000;
+  const at = connect.now();
+  admin.withdrawAccount(first.device.account_id, at);
+  expect((await connect.poll(first, firstToken)).status).toBe(401);
+  expect((await connect.poll(other, otherToken)).status).toBe(204);
+  const state = async (target: Associated, applied: boolean) => (await connect.send(`${target.path}/revocation`, await proof(target, applied))).body;
+  expect(await state(first, false)).toMatchObject({ state: 'revoked', revoked_at: iso(at), acknowledged_at: null });
+  expect((await state(second, false)).revoked_at).toBe(iso(earlier));
+  expect((await state(other, false)).state).toBe('active');
+  const { acknowledged_at } = await state(first, true);
+  // Repeating the withdrawal reads the confirmation and keeps the first dates.
+  const again = admin.withdrawAccount(first.device.account_id, connect.now() + 60_000);
+  expect(again.withdrawnAt).toBe(at);
+  expect(again.instances.map(item => [item.binding.instance_id, item.revokedAt, item.acknowledgedAt])).toEqual([
+    [first.binding.instance_id, at, Date.parse(acknowledged_at)], [second.binding.instance_id, earlier, null],
+  ]);
+});
+
+test('a refused device session or an account service outage never withdraws a server', async () => {
+  const target = await connect.associate();
+  const token = await connect.open(target);
+  for (const status of [401, 503]) {
+    connect.accounts.override = () => new Response(null, { status });
+    expect((await connect.message(target.login, connect.command(target, 'association.read', {}))).status).toBe(status);
+    expect((await connect.send(`${target.path}/revocation`, await proof(target, false))).body.state).toBe('active');
+    expect((await connect.poll(target, token)).status).toBe(204);
+  }
+});
+
+test('an account withdrawn by an earlier version loses its instances at startup', async () => {
+  const target = await connect.associate();
+  await connect.halt();
+  const at = connect.now();
+  const db = new Database(connect.database);
+  try { db.run('INSERT INTO withdrawn_accounts VALUES (?, ?)', [target.device.account_id, at]); } finally { db.close(); }
+  await connect.restart();
+  const { body } = await connect.send(`${target.path}/revocation`, await proof(target, false));
+  expect(body).toMatchObject({ state: 'revoked', revoked_at: iso(at), acknowledged_at: null });
+});
+
+test('an account withdrawn during its association gets no instance', async () => {
+  const login = connect.accounts.open();
+  const created = connect.newOffer();
+  const offerToken = await connect.register(created);
+  const answer = connect.message(login, connect.confirmation(login, created));
+  let delivery = null;
+  while (!delivery) delivery = (await connect.send(`/offers/${created.subject.association_id}/poll`, { contract }, offerToken)).body;
+  admin.withdrawAccount(login.device.account_id, connect.now());
+  const decision = { contract, delivery_id: delivery.delivery_id, accepted: true };
+  expect((await connect.send(`/offers/${created.subject.association_id}/decision`, decision, offerToken)).status).toBe(403);
+  expect((await answer).status).toBe(401);
+  expect(admin.instances()).toEqual([]);
 });
 
 test('a v1 database retains the revoked key and date without inventing an acknowledgement', async () => {

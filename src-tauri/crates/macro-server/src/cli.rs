@@ -292,6 +292,10 @@ fn report(event: Event) {
         Event::Relay(Err(code)) => {
             eprintln!("macro-server: the relay exchange failed, trying again: {code}");
         }
+        Event::Withdrawn => eprintln!(
+            "macro-server: access withdrawn: departures, mandates and connections are closed for good"
+        ),
+        Event::Acknowledged => eprintln!("macro-server: withdrawal acknowledged"),
         Event::NotRenewed(code) => eprintln!("macro-server: a mandate was not renewed: {code}"),
         Event::Departures(tick) => eprintln!(
             "macro-server: departures: {} schedules refused, {} failures, clock behind: {}",

@@ -110,6 +110,9 @@ withdraw)
 withdrawn)
     systemctl reset-failed "$unit" 2>/dev/null
     systemctl start "$unit" 2>/dev/null
+    # It starts only to confirm its stop again, then ends.
+    ended() { [ "$(prop ActiveState)" = failed ]; }
+    wait_for 45 ended
     is "withdrawn source refused by its service" "failed 78" "$(prop ActiveState) $(prop ExecMainStatus)"
     is "no mandate left" "[('association', 0, 0)]" "$(query "SELECT hold, (SELECT count(*) FROM server_deployments WHERE mandate = 'active'), (SELECT count(*) FROM server_mandates WHERE revoked_at IS NULL) FROM server_space")"
     is "no other departure" "[('report-early', 'started', 1)]" "$(departures)"

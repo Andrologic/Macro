@@ -10,9 +10,11 @@ en cours.
 ## État des preuves au 25 décembre 2026
 
 **Sur ARM64, le paquet installé sous systemd fonctionne avec Macro Connect local.**
-Les [75 contrôles du service persistant](../services/macro-connect/README.md#avec-le-vrai-macro-server)
-ont réussi avec le paquet de `02c06dd17`. Ils couvrent notamment la récupération
-des reçus après redémarrage et la révocation d’un mandat hors ligne.
+Les [83 contrôles du service persistant](../services/macro-connect/README.md#avec-le-vrai-macro-server)
+ont réussi. Ils couvrent notamment la récupération des reçus après redémarrage, la
+révocation d’un mandat hors ligne et le [retrait d’un compte](macro-server/connect.md#retrait-confirmé-par-connect)
+pendant un travail, confirmé sans commande locale. Le service de comptes doit encore appeler
+`withdraw-account` lors d’une suppression.
 Le parcours utilise le canal de Desktop et les deux implémentations HPKE.
 Les comptes Connect et les services de modèles restent simulés. La validation
 avec les services réels et la diffusion du paquet restent ouvertes.

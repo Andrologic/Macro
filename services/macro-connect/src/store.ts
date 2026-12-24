@@ -49,6 +49,8 @@ export interface Offer {
   offer: Wire; digest: string; tokenHash: string; expiresAt: number; refusals: number;
   receipt: Wire | null; deliveryId: string | null; request: Wire | null;
 }
+/** Instances of the account, with what each server confirmed. */
+export interface Withdrawal { withdrawnAt: number; instances: Instance[] }
 type Row = Record<string, any>;
 const json = (value: string | null) => value === null ? null : JSON.parse(value) as Wire;
 const instance = (row: Row): Instance => ({ binding: json(row.binding)!, associatedAt: row.associated_at, revokedAt: row.revoked_at, acknowledgedAt: row.acknowledged_at });
@@ -93,6 +95,7 @@ export class Store {
           if (known.origin !== origins.origin || known.account_origin !== origins.accountOrigin) {
             throw new Error('This database belongs to another relay or account origin');
           }
+          this.revokeWithdrawn();
         });
       }
       this.db.run('PRAGMA synchronous = FULL');
@@ -153,6 +156,8 @@ export class Store {
     return keys.some(key => this.get('SELECT 1 FROM instances WHERE revoked_at IS NOT NULL AND ? IN (signing_key, encryption_key)', key));
   }
   associate(binding: Wire, rights: Wire, receipt: Wire, delivery: { id: string; request: Wire }, now: number) {
+    // Another process may have withdrawn the account since the session was checked.
+    ensure(!this.isWithdrawn(binding.account_id), 'forbidden');
     this.run('INSERT OR IGNORE INTO machines VALUES (?, ?)', binding.machine_id, binding.machine_signing_public_key);
     ensure(this.machineKey(binding.machine_id) === binding.machine_signing_public_key, 'identity_mismatch');
     this.run('INSERT INTO instances VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)', binding.instance_id, binding.association_id, binding.account_id,
@@ -240,6 +245,26 @@ export class Store {
 
   // Accounts
 
-  withdrawAccount(id: string, now: number) { this.run('INSERT OR IGNORE INTO withdrawn_accounts VALUES (?, ?)', id, now); }
+  /** Final. Keeps the first dates. Each personal server learns it through the
+   * signed `/revocation` of its own instance, which outlives its sessions. */
+  withdrawAccount(id: string, now: number): Withdrawal {
+    return this.write(() => {
+      this.run('INSERT OR IGNORE INTO withdrawn_accounts VALUES (?, ?)', id, now);
+      this.revokeWithdrawn();
+      return {
+        withdrawnAt: this.get('SELECT withdrawn_at FROM withdrawn_accounts WHERE account_id = ?', id)!.withdrawn_at,
+        instances: this.all('SELECT * FROM instances WHERE account_id = ? ORDER BY associated_at, instance_id', id).map(instance),
+      };
+    });
+  }
+  /** A withdrawn account keeps no active instance. Also run at startup, for the
+   * accounts withdrawn before this rule. The date is that of the withdrawal, but
+   * never earlier than the association. */
+  private revokeWithdrawn() {
+    this.run(`UPDATE instances SET revoked_at = max(associated_at, (SELECT withdrawn_at FROM withdrawn_accounts WHERE account_id = instances.account_id))
+      WHERE revoked_at IS NULL AND account_id IN (SELECT account_id FROM withdrawn_accounts)`);
+    this.run(`DELETE FROM service_sessions WHERE instance_id IN
+      (SELECT instance_id FROM instances JOIN withdrawn_accounts USING (account_id))`);
+  }
   isWithdrawn(id: string) { return !!this.get('SELECT 1 FROM withdrawn_accounts WHERE account_id = ?', id); }
 }

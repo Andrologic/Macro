@@ -985,6 +985,7 @@ async fn exercise_publication(case: Report) {
     });
     tokio::time::timeout(std::time::Duration::from_secs(30), renewal)
         .await
+        .unwrap()
         .unwrap();
     let after_renewal = validation().await;
     assert!(after_renewal.0 > before.0);

@@ -60,6 +60,13 @@ Le test observe deux échéances et une fenêtre après redémarrage. Le délai
 de 24 heures sans accusé relève des [tests de reprise](../relay/attestations.md),
 sans attente de 24 heures dans les VM.
 
+## Résultat ARM64 du 25 décembre 2026
+
+Avec la [fermeture automatique](../../../docs/macro-server/connect.md#retrait-confirmé-par-connect),
+les 68 contrôles ont réussi avec `--connect`. La source retirée ne démarre que pour
+confirmer de nouveau son arrêt, puis se termine avec le code 78. Le parcours
+historique n’a pas été rejoué.
+
 ## Résultat ARM64 du 24 décembre 2026
 
 Avec le paquet optimisé 0.1.8 construit depuis `9824b9c18`, les 68 contrôles

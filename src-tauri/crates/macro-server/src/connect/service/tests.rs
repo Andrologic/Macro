@@ -66,6 +66,17 @@ struct FileRelay {
 
 impl RelayTransport for FileRelay {
     async fn send(&self, request: RelayRequest<'_>) -> Result<RelayReply, TransportError> {
+        // The withdrawal of the relay is a file, so that a test can change it.
+        if let Some(state) = take(&self.state.join("revoked")) {
+            let mut withdrawal = self.relay.withdrawal.lock().unwrap();
+            withdrawal.refused = true;
+            withdrawal.revoked = state == json!(true);
+        }
+        let confirming = matches!(request.route, Route::RevocationChallenge { .. })
+            && self.state.join("confirmation-lost").exists();
+        if confirming && self.state.join("withdrawn").exists() {
+            return Err(TransportError::Interrupted);
+        }
         match request.route {
             Route::SessionOpen { .. } => put(&self.state.join("session"), &json!(true)),
             Route::Poll { .. } => {
@@ -147,7 +158,13 @@ async fn service_process() {
         state,
         answers,
     };
-    let observe = |event| eprintln!("event {event:?}");
+    let withdrawn = doubles.state.join("withdrawn");
+    let observe = move |event| {
+        if matches!(event, Event::Withdrawn) {
+            put(&withdrawn, &json!(true));
+        }
+        eprintln!("event {event:?}");
+    };
     if let Err(error) = serve_under(Ok(policy), store, clock, doubles, observe).await {
         panic!("ended {} {:?}", error.code(), error.outlook());
     }
@@ -382,6 +399,44 @@ async fn a_new_policy_asks_for_a_restart_and_a_closed_one_is_never_ready() {
         assert_eq!(machine.notified().await, "STOPPING=1");
     }
     assert!(!machine.state.join("session").exists());
+}
+
+#[tokio::test]
+async fn a_withdrawn_space_confirms_its_stop_even_after_a_crash_then_stays_closed() {
+    const STATUS: &str = "STATUS=Access withdrawn. Confirming the stop to the relay.";
+    let (machine, _spaces, _desktop) = release(Site::new().await).await;
+    let mark = |name: &str| put(&machine.state.join(name), &json!(true));
+    mark("confirmation-lost");
+    let mut process = machine.start();
+    machine.ready().await;
+    machine.identify().await;
+    assert_eq!(machine.notified().await, "STATUS=Connected to the relay.");
+    mark("revoked");
+    assert_eq!(machine.notified().await, STATUS);
+    // Closed, but the relay does not receive the confirmation: it goes on.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(process.running());
+    process.0.kill().unwrap();
+    drop(process);
+
+    // The next start serves nothing. It only confirms.
+    fs::remove_file(machine.state.join("confirmation-lost")).unwrap();
+    let _ = fs::remove_file(machine.state.join("session"));
+    for _ in 0..2 {
+        mark("revoked");
+        let process = machine.start();
+        assert_eq!(machine.notified().await, format!("READY=1\n{STATUS}"));
+        machine.identify().await;
+        let printed = process.ended(&machine).await.unwrap();
+        assert!(printed.contains("event Acknowledged"), "{printed}");
+        assert!(!printed.contains("event Resumed"), "{printed}");
+        assert!(
+            printed.contains("ended instance_revoked Permanent"),
+            "{printed}"
+        );
+        assert_eq!(machine.notified().await, "STOPPING=1");
+        assert!(!machine.state.join("session").exists());
+    }
 }
 
 #[tokio::test]

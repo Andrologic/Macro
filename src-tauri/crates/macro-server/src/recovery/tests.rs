@@ -640,11 +640,30 @@ async fn a_withdrawn_space_stays_closed_and_a_later_restoration_still_names_it()
         ),
     )
     .await;
+    // A new secret was reserved, and its value may already be in the vault.
+    execute(
+        &store,
+        &format!(
+            "INSERT INTO server_operations
+                 (operation_id, actor_id, kind, target_id, params_sha256, state, created_at_ms)
+             VALUES ('write-late', 'actor', 'connection.write', 'conn_late', '{hash}', 'accepted', 1);
+             INSERT INTO server_connections VALUES
+                 ('conn_late', 'model', '{hash}', 'active', 3, 4, 'write-late')"
+        ),
+    )
+    .await;
     withdraw(&store).await.unwrap();
     let closed = "SELECT hold || instance_id || mandate || (SELECT revoked_at FROM server_mandates)
+                      || (SELECT group_concat(connection_id || generation) FROM server_connections)
                   FROM server_space, server_deployments";
     let state = text(&store, closed).await;
     assert!(state.starts_with("associationinstance_oldrevoked20"));
+    let connections = "SELECT group_concat(DISTINCT state) || (SELECT state FROM server_operations
+                           WHERE operation_id = 'write-late')
+                       || (SELECT generation FROM server_connections
+                           WHERE connection_id = 'conn_late' AND pending_generation IS NULL)
+                       FROM server_connections";
+    assert_eq!(text(&store, connections).await, "revokedfailed5");
     store.close().await;
 
     // Neither a restart nor a repetition opens it, nor changes the first date.

@@ -40,6 +40,8 @@ pub mod publication;
 #[cfg(target_os = "linux")]
 pub mod publications;
 pub mod receipt;
+#[cfg(target_os = "linux")]
+mod revocation;
 pub mod rights;
 #[cfg(target_os = "linux")]
 pub mod schedules;
@@ -82,6 +84,10 @@ pub type Check<T = ()> = Result<T, Code>;
 /// Another run occupies the deployment. Only an `error` for `run.launch` carries
 /// it, so it is not in [`WIRE`].
 pub(crate) const DEPLOYMENT_BUSY: Code = Code("deployment_busy");
+
+/// Connect confirmed the withdrawal of this instance and the space is closed for
+/// good. It never leaves this process, so it is not in [`WIRE`].
+pub(crate) const INSTANCE_REVOKED: Code = Code("instance_revoked");
 
 /// Codes that the `error` message of any operation and a receipt accept.
 const WIRE: [&str; 22] = [

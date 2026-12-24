@@ -1,7 +1,11 @@
 //! Keep a single producer active. Only the pauses are interruptible. A delivery
 //! already handed to the space must reach its receipt even during shutdown.
 use super::*;
-use crate::connect::transport::{POLL_MS, REVOCATION_POLL_MS};
+use crate::connect::{
+    revocation::{is_session_refusal, Inquiry},
+    transport::{POLL_MS, REVOCATION_POLL_MS},
+    INSTANCE_REVOKED,
+};
 use std::{collections::BTreeMap, time::Duration};
 use tokio::{sync::watch, time::Instant};
 
@@ -61,11 +65,16 @@ where
     /// complete sync of each session, then every 30 minutes. A failure is reported
     /// as [`Step::NotRenewed`] and stops nothing else. Report only public outcome
     /// codes.
+    ///
+    /// `Ok` is a requested stop. [`INSTANCE_REVOKED`] means that Connect confirmed
+    /// the revocation of this instance **and** that the store closed the space:
+    /// the caller ends the work, then confirms with [`Self::inquiry`]. A refused
+    /// session or an outage alone never ends the loop.
     pub async fn run(
         &mut self,
         mut stop: watch::Receiver<bool>,
         mut report: impl FnMut(Check<Step>),
-    ) {
+    ) -> Check {
         let mut sync_by = Instant::now();
         let mut retry = RETRY;
         let mut renewals = Renewals::default();
@@ -73,6 +82,10 @@ where
             let result = self
                 .resident_step(&mut sync_by, &mut renewals, &stop, &mut report)
                 .await;
+            if self.withdraw_if_revoked(&result, &mut stop).await {
+                report(Ok(Step::Withdrawn));
+                return Err(INSTANCE_REVOKED);
+            }
             report(result);
             let delay = match result {
                 Ok(step) => {
@@ -96,9 +109,41 @@ where
                 .await
                 .is_ok()
             {
-                return;
+                break;
             }
         }
+        Ok(())
+    }
+
+    /// Questions about the revocation of this instance, with its own key.
+    pub(in crate::connect) fn inquiry(&self) -> Inquiry<'_, T, C> {
+        Inquiry {
+            transport: &self.transport,
+            origin: &self.instance.origin,
+            key: &self.instance.signing_key,
+            binding: &self.instance.binding,
+            clock: &self.clock,
+        }
+    }
+
+    /// After a refused session only, ask Connect whether this instance is revoked,
+    /// then close the space for good. False when Connect denies it or does not
+    /// answer, when the stop comes first, and when the closure could not be
+    /// written: the loop then goes on and asks again.
+    async fn withdraw_if_revoked<R>(
+        &self,
+        result: &Check<R>,
+        stop: &mut watch::Receiver<bool>,
+    ) -> bool {
+        if !matches!(result, Err(code) if is_session_refusal(*code)) {
+            return false;
+        }
+        let revoked = tokio::select! {
+            biased;
+            _ = stop.wait_for(|done| *done) => return false,
+            revoked = async { self.inquiry().is_revoked().await } => revoked,
+        };
+        revoked == Ok(true) && self.store.withdraw().await.is_ok()
     }
 
     async fn resident_step(
@@ -212,7 +257,9 @@ where
 {
     /// Start after the engine has reconciled its previous runs. When the relay
     /// is unreachable at startup, the planner can use unexpired local grants.
-    /// A refusal or an incomplete first sync must never count as offline.
+    /// A refusal or an incomplete first sync must never count as offline: a refused
+    /// session is tried again without starting the planner, until Connect accepts
+    /// it or confirms the revocation, as in [`Self::run`].
     pub async fn run_with_launches<M, L>(
         &mut self,
         launches: &Arc<Launches<M, L>>,
@@ -233,22 +280,57 @@ where
         if *stop.borrow() || stop.has_changed().is_err() {
             return Ok(());
         }
-        match self.connect().await {
-            Ok(()) => {
-                self.sync_revocations().await?;
+        let mut retry = RETRY;
+        // An outage after a refusal cannot turn the refused session into
+        // permission to start offline. Wait for a successful initial sync.
+        let mut refused = false;
+        loop {
+            let first = match self.connect().await {
+                Err(code @ Code("unavailable")) if !refused => {
+                    report(Err(code));
+                    break;
+                }
+                Err(code) => Err(code),
+                Ok(()) => self.sync_revocations().await.map(drop),
+            };
+            if self.withdraw_if_revoked(&first, &mut stop).await {
+                report(Ok(Step::Withdrawn));
+                return Err(INSTANCE_REVOKED);
             }
-            Err(code @ Code("unavailable")) => report(Err(code)),
-            Err(code) => return Err(code),
+            match first {
+                Ok(()) => break,
+                Err(code) if is_session_refusal(code) => {
+                    refused = true;
+                    report(Err(code));
+                }
+                Err(code @ Code("unavailable")) if refused => report(Err(code)),
+                Err(code) => return Err(code),
+            }
+            let stopped = tokio::time::timeout(retry, stop.wait_for(|done| *done));
+            if stopped.await.is_ok() {
+                return Ok(());
+            }
+            retry = (retry * 2).min(PERIOD);
         }
         let planner = launches.planner().map_err(|_| Code("unavailable"))?;
-        let producer = self.run(stop.clone(), report);
-        let shutdown = async {
-            let _ = stop.wait_for(|done| *done).await;
+        // The planner ends with the stop, or once the producer closed the space.
+        let (ended, mut producer_ended) = watch::channel(false);
+        let mut stop_planner = stop.clone();
+        let producer = async {
+            let result = self.run(stop, report).await;
+            ended.send_replace(true);
+            result
         };
-        tokio::join!(
+        let shutdown = async {
+            tokio::select! {
+                _ = stop_planner.wait_for(|done| *done) => {}
+                _ = producer_ended.wait_for(|done| *done) => {}
+            }
+        };
+        let (result, ()) = tokio::join!(
             producer,
             planner.run(Duration::from_secs(5), shutdown, scheduled)
         );
-        Ok(())
+        result
     }
 }

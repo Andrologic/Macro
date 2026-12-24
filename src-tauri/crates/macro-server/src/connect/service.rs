@@ -15,25 +15,29 @@ use super::{
     host_client::ActiveOwner,
     hpke::Suite,
     https::HttpsRelay,
+    keys,
     message::is_label,
     operation::Capability,
     personal::{admitted_policy, HostSettings, PersonalSpace, ReopenError},
     producer::{Clock, Step},
+    revocation::Inquiry,
     sealed::SealedSuite,
     session::RelayOrigin,
+    store::SpaceInstanceStore,
     transport::RelayTransport,
     Check, Code,
 };
 use crate::{
     connections::providers::ProviderError,
-    deployment::AgentCapability,
+    deployment::{discard_transfers, AgentCapability},
     error::SpaceError,
     host::Kind,
     identity::ServerSpaceId,
     policy::{AdmissionError, PolicyGate},
-    recovery::StartupReport,
+    recovery::{is_withdrawn, reconcile, StartupReport},
     store::SpaceStore,
 };
+use argentic_runtime::api::interrupt_previous_runs;
 use macro_engine::schedule::TickReport;
 use sqlx::SqlitePool;
 use std::{
@@ -58,6 +62,7 @@ use tokio::{
 
 const RETRY: Duration = Duration::from_secs(1);
 const LONGEST_RETRY: Duration = Duration::from_secs(30);
+const CONFIRMING: &str = "STATUS=Access withdrawn. Confirming the stop to the relay.";
 
 /// What this machine must provide to serve a space. The identity has a default,
 /// because it only comes from the host.
@@ -173,6 +178,11 @@ pub enum Event {
     Relay(Check),
     /// A mandate keeps its current expiry.
     NotRenewed(Code),
+    /// Connect confirmed the revocation of this instance. No departure, mandate or
+    /// connection remains, even after a restart. The stop is not confirmed yet.
+    Withdrawn,
+    /// Connect recorded the stop of the withdrawn space.
+    Acknowledged,
     /// Pass of the planner that refused a departure or failed.
     Departures(TickReport),
 }
@@ -182,7 +192,8 @@ pub enum Event {
 pub enum ServiceError {
     /// The space, its policy or the identity given by the host.
     Refused(ReopenError),
-    /// The running space ended: withdrawn policy, relay or interrupted cleanup.
+    /// The running space ended: withdrawn policy, relay, interrupted cleanup, or
+    /// `instance_revoked` once Connect knows that the withdrawn space stopped.
     Interrupted(Code),
     /// systemd or the signals.
     System(&'static str, io::Error),
@@ -314,6 +325,9 @@ async fn supervise<P: Composition, C>(
 where
     C: Clock + Clone + Send + Sync + 'static,
 {
+    if is_withdrawn(store).await.map_err(|_| Code("unavailable"))? {
+        return conclude(policy, store, clock, composition, observe).await;
+    }
     // A space that cannot run must never look ready.
     let admitted = admitted_policy(&policy, store).await?;
     ensure(admitted.kind() == Kind::Owner, "capability_unavailable")?;
@@ -348,11 +362,20 @@ where
             observe(Event::Relay(outcome));
         }
     };
+    let withdrawn = Cell::new(false);
     space
         .run(
             stop,
             |outcome| match outcome {
                 Ok(Step::NotRenewed(code)) => observe(Event::NotRenewed(code)),
+                Ok(Step::Withdrawn) => {
+                    withdrawn.set(true);
+                    let _ = notify(CONFIRMING);
+                    observe(Event::Withdrawn);
+                }
+                Ok(Step::Acknowledged) => observe(Event::Acknowledged),
+                // Keep the status of the withdrawal.
+                Err(code) if withdrawn.get() => observe(Event::Relay(Err(code))),
                 other => relay_event(other.map(drop)),
             },
             |tick| {
@@ -361,6 +384,58 @@ where
                 }
             },
         )
+        .await
+        .map_err(ServiceError::Interrupted)
+}
+
+/// Start of a space that Connect withdrew, whose confirmation may have been lost.
+/// Only confirm its stop again. Neither the producer nor the engine starts.
+///
+/// `READY=1` does not mean here that the space can work: the host answers no unit
+/// before it, and the identity comes from the host.
+async fn conclude<P: Composition>(
+    policy: PolicyGate,
+    store: &Arc<SpaceStore>,
+    clock: impl Clock,
+    composition: P,
+    observe: impl Fn(Event),
+) -> Result<(), ServiceError> {
+    let kind = policy.storage()?.kind();
+    ensure(kind == Kind::Owner, "capability_unavailable")?;
+    // The process of these runs is gone. Record it before confirming anything.
+    interrupt_previous_runs(store.pool()).await?;
+    reconcile(store).await.map_err(|_| Code("unavailable"))?;
+    // Opening the storage already erased the secrets of the connections.
+    let _ = discard_transfers(store).await;
+
+    let mut stop =
+        stop_signals().map_err(|error| ServiceError::System("watching the stop signals", error))?;
+    notify(&format!("READY=1\n{CONFIRMING}"))
+        .map_err(|error| ServiceError::System("notifying systemd", error))?;
+    observe(Event::Withdrawn);
+    let space_id = store.space().context().space_id();
+    let Some(owner) = discover(&composition, space_id, &mut stop, &observe).await? else {
+        return Ok(());
+    };
+    let (_, binding) = SpaceInstanceStore::resume(store, &owner.origin, &owner.instance_id).await?;
+    owner.check(&binding)?;
+    let import = |private: &[u8; 32]| composition.import(private);
+    let (key, _) = keys::load(store, Some(&binding), import).await?;
+    let relay = composition.relay(owner.origin())?;
+    let inquiry = Inquiry {
+        transport: &relay,
+        origin: &owner.origin,
+        key: &key,
+        binding: &binding,
+        clock: &clock,
+    };
+    let failing = Cell::new(false);
+    inquiry
+        .confirm(&mut stop, |outcome| match outcome {
+            Ok(()) => observe(Event::Acknowledged),
+            Err(code) if !failing.replace(true) => observe(Event::Relay(Err(code))),
+            Err(_) => {}
+        })
         .await
         .map_err(ServiceError::Interrupted)
 }

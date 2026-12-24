@@ -419,15 +419,16 @@ Un espace suspendu est refusé : lever d’abord la suspension.
 Un mandat déjà validé survit jusqu’à 24 heures à la révocation de l’instance. Un
 serveur coupé du relais continue donc ses départs.
 [`recovery::withdraw`](../../src-tauri/crates/macro-server/src/recovery/hold.rs)
-ferme son espace, service arrêté : retenue `association`, droits effacés, mandats
-révoqués, dans une seule transaction. Le service refuse ensuite de démarrer avec le
-code 78. L’instance reste enregistrée, ce qui interdit une nouvelle association et
+ferme son espace dans une seule transaction : retenue `association`, droits effacés,
+mandats et connexions révoqués. Le service ne démarre ensuite que pour confirmer son
+arrêt, puis se termine avec le code 78. L’instance reste enregistrée, ce qui interdit une nouvelle association et
 permet à une restauration ultérieure de la citer. Seule une restauration remet cet
 espace en service.
 
 L’appelant lit d’abord la révocation auprès du relais. Il n’envoie l’accusé d’arrêt
-**qu’après** le succès de `withdraw`. La commande `macro-server withdraw`
-suit ce protocole avec Macro Connect. La [recette entre deux machines](../../dev/macro-server/relay/attestations.md#transfert-entre-deux-machines-associées)
+**qu’après** le succès de `withdraw` et la fin des travaux. Le
+[service résident](connect.md#retrait-confirmé-par-connect) suit cet ordre seul dès que Connect
+confirme la révocation. `macro-server withdraw` sert lorsque le service est arrêté. La [recette entre deux machines](../../dev/macro-server/relay/attestations.md#transfert-entre-deux-machines-associées)
 l’exécute avec le relais de test.
 
 ### Sauvegarde et reprise hors ligne (I4)

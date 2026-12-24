@@ -520,18 +520,40 @@ connect)
     echo "-- nothing secret in the files of the service"
     is "instance found, secrets known, secrets found" '[true, true, 0]' "$(bench stored)"
 
-    echo "-- the operator revokes the instance"
-    pid=$(prop MainPID) before=$(relay_state sessions)
-    admin "\"revoke-instance\",\"$instance\"" >/dev/null
-    becomes 45 StatusText "$offline"
-    is "Desktop" not_found "$(bench refused)"
-    bench stopService ',"signal":"SIGTERM"' >/dev/null
-    bench startService >/dev/null
-    # Longer than several retries of Macro Server.
-    sleep 20
-    is "still refused after a restart" "active $pid $before" "$(prop ActiveState) $(prop MainPID) $(relay_state sessions)"
-    is "StatusText" "$offline" "$(prop StatusText)"
-    is "Desktop" not_found "$(bench refused)"
+    echo "-- the account is withdrawn explicitly, during a run"
+    query() { python3 -Ic 'import sqlite3, sys
+print(sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True).execute(sys.argv[2]).fetchall())' "$state/spaces/$id/data/macro.db" "$1"; }
+    account=$(bench account)
+    is "another report" '["applied", false]' "$(bench publish ',"report":"explicit"')"
+    bench holdModels ',"held":true' >/dev/null
+    is "launch" applied "$(bench launch ',"report":"explicit"')"
+    calling() { [ "$(bench heldCalls)" = "$1" ]; }
+    wait_for 30 calling 1
+    is "model call in progress" 1 "$(bench heldCalls)"
+    mark
+    confirmation() { admin "\"withdraw-account\",\"$account\"" | field 0.instances.0.acknowledged_at; }
+    is "recorded, not confirmed" null "$(confirmation)"
+    # Without any command on this machine.
+    ended() { [ "$(prop ActiveState)" = failed ]; }
+    wait_for 60 ended
+    is "service ended for good" "failed 78 0" "$(prop ActiveState) $(prop ExecMainStatus) $(prop NRestarts)"
+    is "journal" "1 1" "$(since | grep -c 'closed for good') $(since | grep -c 'withdrawal acknowledged')"
+    is "model call closed" 0 "$(bench heldCalls)"
+    acknowledged=$(confirmation)
+    is "confirmed" yes "$([ "$acknowledged" != null ] && echo yes || echo no)"
+    closure="SELECT hold, (SELECT count(*) FROM server_mandates WHERE revoked_at IS NULL),
+        (SELECT count(*) FROM server_connections WHERE state <> 'revoked'),
+        (SELECT count(*) FROM server_runs), (SELECT count(ended_at_ms) FROM server_runs) FROM server_space"
+    is "nothing left open" "[('association', 0, 0, 2, 2)]" "$(query "$closure")"
+    is "Desktop" unauthorized "$(bench refused)"
+
+    echo "-- another start only confirms again"
+    before=$(relay_state sessions)
+    start
+    wait_for 60 ended
+    is "ended again" "failed 78 0" "$(prop ActiveState) $(prop ExecMainStatus) $(prop NRestarts)"
+    is "same confirmation, no session" "$acknowledged $before" "$(confirmation) $(relay_state sessions)"
+    is "still closed" "[('association', 0, 0, 2, 2)]" "$(query "$closure")"
     bench stopService ',"signal":"SIGTERM"' >/dev/null
     is "unexpected failures of the service" "" "$(bench failures)"
     ;;

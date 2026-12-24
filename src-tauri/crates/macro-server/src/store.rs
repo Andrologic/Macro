@@ -173,6 +173,14 @@ impl SpaceStore {
         self.revocations.load(Ordering::SeqCst)
     }
 
+    /// Erase the secrets that a withdrawal of the space revoked in SQLite, and
+    /// have the running tools forget the ones they read.
+    pub(crate) async fn erase_revoked(&self) -> Result<(), SpaceError> {
+        self.revocations.fetch_add(1, Ordering::SeqCst);
+        let vault = self.vault.lock().await;
+        connections::settle_all(&self.pool, &vault).await
+    }
+
     /// First association only. Never replace keys behind a pending offer.
     pub(crate) async fn install_instance_keys(&self, bytes: &[u8]) -> Result<(), SpaceError> {
         let vault = self.vault.lock().await;

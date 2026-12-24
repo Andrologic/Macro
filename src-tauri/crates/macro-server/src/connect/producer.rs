@@ -400,6 +400,13 @@ pub trait InstanceStore {
         async { Err(StoreError) }
     }
 
+    /// Close the space for good after Connect confirmed the revocation of its
+    /// instance: no departure, mandate or connection survives, even a restart. A
+    /// store that cannot do it must fail, so that nothing confirms the stop.
+    fn withdraw(&self) -> impl Future<Output = Result<(), StoreError>> + Send {
+        async { Err(StoreError) }
+    }
+
     /// Replace `previous` with `renewed`. Fail without writing when the stored
     /// mandate or the revocation sequence changed.
     fn renew_mandate(
@@ -650,6 +657,11 @@ pub enum Step {
     /// A mandate keeps its current expiry. The resident loop goes on and tries
     /// again later. A single [`Producer::step`] never gives this outcome.
     NotRenewed(Code),
+    /// Connect confirmed the revocation of this instance, and the space is closed
+    /// for good. The resident loop ends after it.
+    Withdrawn,
+    /// Connect recorded that the withdrawn space stopped its work.
+    Acknowledged,
 }
 
 /// Verified identity and keys of the instance.

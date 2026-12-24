@@ -135,6 +135,29 @@ pub struct Publications<I, C> {
     staging: Mutex<Staging>,
 }
 
+/// [`Publications::discard_all`] for a space whose services do not start.
+pub(crate) async fn discard_transfers(store: &SpaceStore) -> Check {
+    discard_receptions(store, &Staging::open(store)?).await
+}
+
+async fn discard_receptions(store: &SpaceStore, staging: &Staging) -> Check {
+    let mut db = store.pool().acquire().await?;
+    for id in staging.list()? {
+        // An unreadable record names no copy, but its bytes must go too.
+        if let Ok(Some(Record {
+            artifact: Some(artifact),
+            ..
+        })) = staging.read(&id)
+        {
+            if !store::uses_artifact(&mut db, &artifact).await? {
+                staging.discard(&artifact)?;
+            }
+        }
+        staging.remove(&id)?;
+    }
+    Ok(())
+}
+
 impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
     /// Open the receptions of a space and remove the abandoned ones.
     pub async fn open(
@@ -222,6 +245,12 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
         self.purge_locked(&staging)
             .await
             .map(|(removed, _)| removed)
+    }
+
+    /// Remove every reception of a withdrawn space, and the copies that no version
+    /// uses. The receipts stay. Nothing can continue or confirm them any more.
+    pub(crate) async fn discard_all(&self) -> Check {
+        discard_receptions(&self.store, &*self.staging.lock().await).await
     }
 
     /// Return the removed receptions and those that still accept bytes or a plan.

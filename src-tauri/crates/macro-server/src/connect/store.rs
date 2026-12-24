@@ -547,6 +547,15 @@ impl InstanceStore for SpaceInstanceStore {
         Ok(())
     }
 
+    async fn withdraw(&self) -> Result<(), StoreError> {
+        let mut tx = self.begin(WRITE).await?;
+        crate::recovery::withdraw_in(&mut tx)
+            .await
+            .map_err(|_| StoreError)?;
+        tx.commit().await.map_err(SpaceError::from)?;
+        Ok(())
+    }
+
     async fn mandate_revoked(&self, id: &str) -> Result<bool, StoreError> {
         let mut tx = self.begin(READ).await?;
         Ok(sqlx::query_scalar(

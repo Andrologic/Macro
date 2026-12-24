@@ -97,7 +97,7 @@ est un message `error` avec le statut 200. Aucune route n’administre le servic
 
 ## Retrait et reprise sur un autre serveur
 
-Après `revoke-instance`, l’ancienne instance peut encore signer le sujet
+Après `revoke-instance` ou `withdraw-account`, l’ancienne instance peut encore signer le sujet
 `{account_id, instance_id, space_id, applied}` avec le domaine
 `macro-server-1/instance-revocation-proof`. Elle lit son état avec `applied: false`,
 ferme localement les départs, puis confirme avec `applied: true` sur un nouveau
@@ -166,16 +166,47 @@ bun services/macro-connect/src/admin.ts withdraw-account <account_id>
 
 **Ces deux dernières commandes sont définitives.** Une instance révoquée perd ses
 sessions. Sa clé de signature reste utilisable uniquement pour le retrait.
-Le retrait d’un compte bloque ses appareils, la reprise et le renouvellement
-de ses mandats.
+Le retrait d’un compte bloque ses appareils et **révoque toutes ses instances**
+dans la même transaction. Une association en cours pour ce compte est refusée.
+Au démarrage, le service applique aussi cette règle aux comptes retirés par une
+version antérieure.
+
+### Raccorder la suppression d’un compte
+
+Le service de comptes décide seul d’une suppression. Il la transmet en exécutant
+`withdraw-account` sur la machine de Connect, sous le compte du service. Aucune
+route HTTP ne le permet.
+
+1. Enregistrer la suppression dans le service de comptes, avec la tâche de retrait.
+2. Exécuter `withdraw-account <account_id>` avec l’identifiant exact renvoyé par
+   `/me`. Un identifiant inconnu est accepté et donne une liste `instances` vide.
+3. Répéter la commande tant que son code n’est pas `0`. La répétition est sans effet
+   et conserve les premières dates.
+4. Pour suivre la fin du retrait, la répéter jusqu’à ce que chaque
+   `acknowledged_at` soit renseigné.
+
+La sortie est une ligne JSON :
+
+```json
+{"account_id":"…","withdrawn_at":"…","instances":[{"instance_id":"…","revoked_at":"…","acknowledged_at":null}]}
+```
+
+`acknowledged_at` est la confirmation signée du serveur personnel. `null` signifie
+qu’il n’a pas répondu : hors ligne, il peut encore honorer ses mandats pendant 24 heures
+au plus après leur dernière validation.
+
+**Ne jamais appeler cette commande après un 401, un 403, une expiration ou une panne.**
+Ces réponses décrivent une session ou une indisponibilité, pas une suppression. Le service
+n’en déduit lui-même aucun retrait.
 
 ## Limites
 
 - **Droits de l’espace.** `macro-server-space-rights-1` n’est pas annoncée. `/me` ne
   permet pas de vérifier un compte quand ses appareils sont absents. Les départs hors
   ligne s’arrêtent donc 24 heures après l’association.
-- **Compte supprimé.** Pour la même raison, une suppression n’est connue qu’au prochain
-  appel d’un appareil. Utiliser `withdraw-account` pour arrêter les mandats.
+- **Compte supprimé.** `/me` ne permet pas de reconnaître une suppression. Elle n’arrête
+  les serveurs que par le [retrait explicite](#raccorder-la-suppression-dun-compte), à
+  raccorder dans le service de comptes.
 - **Mandats.** Ils sont créés dans une publication scellée. `mandate.validate` accepte
   donc tout mandat non révoqué de l’instance.
 - **Invitations.** La preuve de remplacement ne donne aucun droit sur un espace invité.
@@ -183,9 +214,10 @@ de ses mandats.
   car un jeton inconnu interroge aussi le service de comptes et les défis d’offre
   sont plafonnés à 1 024.
 - **Un seul processus.** Les livraisons sont en mémoire.
-- **Instance révoquée.** Macro Server reçoit un 401, reste actif et réessaie sans fin,
-  comme pendant une panne. Ses départs hors ligne restent possibles tant que ses autorisations
-  locales sont valides, 24 heures au plus. L’arrêt immédiat dépend de `/revocation`.
+- **Instance révoquée.** Macro Server l’apprend à la fin de son attente en cours, 25 secondes
+  au plus, puis [se ferme et confirme](../../docs/macro-server/connect.md#retrait-confirmé-par-connect).
+  Hors ligne, ses départs restent possibles tant que ses autorisations locales sont valides,
+  24 heures au plus.
 - **Hors périmètre.** Invitations, Macro AI, liste des appareils et récupération d’un
   serveur dont le seul appareil est perdu.
 
@@ -231,13 +263,13 @@ ONLY=connect bash dev/macro-server/system-test/service.sh dist/macro-server/macr
 | Macro Server tué | Nouvelle session, mandat validé de nouveau, aucun départ répété. |
 | Mandat révoqué, Macro Server arrêté | Le reçu reste `pending`, même après un `SIGKILL` du service. Il devient `applied` après la synchronisation, et le lancement est refusé. |
 | Session d’appareil terminée | Cet appareil est déconnecté, l’autre continue. |
-| Instance révoquée par l’opérateur | Macro Server et Desktop sont refusés, même après un redémarrage du service. |
+| Compte retiré pendant un travail | Macro Server ferme l’espace, coupe l’appel du modèle, confirme et se termine avec le code 78, sans commande locale. Desktop est refusé. |
+| Nouveau démarrage après le retrait | Même date de confirmation, aucune session ouverte, espace toujours fermé. |
 | Fichiers du service | Aucun jeton, secret du lien ou texte chiffré de l’essai. |
 
-Le 24 décembre 2026, ces **75 contrôles** ont réussi en 211 secondes sur ARM64, avec le
-paquet construit depuis `02c06dd17`. Aucun changement du service ou de Macro Server n’a
-été nécessaire. Empreinte SHA-256 du paquet :
-`dde4193764d16200a28671518cc86adf80997a5df025006652d340fdaa8efa53`.
+Le 25 décembre 2026, ces **83 contrôles** ont réussi sur ARM64, avec le paquet construit
+depuis la révision qui ajoute la fermeture automatique. Le 24 décembre, la version
+précédente de la recette avait passé 75 contrôles avec le paquet de `02c06dd17`.
 
 **Non couvert :** le vrai service de comptes, un proxy de production, deux machines
 distinctes, une révocation pendant une livraison en cours et le redémarrage de la machine

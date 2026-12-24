@@ -2,9 +2,14 @@
 // A running service reads them at its next check.
 import { databasePath } from './config';
 import { isId, iso } from './protocol';
-import { Store } from './store';
+import { Store, type Instance } from './store';
 
 const USAGE = 'Usage: admin.ts instances | revoke-instance <instance_id> | withdraw-account <account_id>';
+
+const date = (time: number | null) => time === null ? null : iso(time);
+/** `acknowledged_at` is the signed confirmation of the server, never assumed. */
+const dates = ({ binding, revokedAt, acknowledgedAt }: Instance) =>
+  ({ instance_id: binding.instance_id, revoked_at: date(revokedAt), acknowledged_at: date(acknowledgedAt) });
 
 const [command, id, ...rest] = process.argv.slice(2);
 try {
@@ -12,17 +17,17 @@ try {
   const store = new Store(databasePath(process.env));
   try {
     if (command === 'instances') {
-      for (const { binding, associatedAt, revokedAt } of store.instances()) {
-        console.log(JSON.stringify({ instance_id: binding.instance_id, account_id: binding.account_id, machine_id: binding.machine_id,
-          space_id: binding.space_id, associated_at: iso(associatedAt), revoked_at: revokedAt === null ? null : iso(revokedAt) }));
+      for (const item of store.instances()) {
+        const { account_id, machine_id, space_id } = item.binding;
+        console.log(JSON.stringify({ account_id, machine_id, space_id, associated_at: iso(item.associatedAt), ...dates(item) }));
       }
     } else if (command === 'revoke-instance') {
       const revokedAt = store.revokeInstance(id, Date.now());
       if (revokedAt === null) throw new Error('Unknown instance');
       console.log(`${id} revoked at ${iso(revokedAt)}`);
     } else {
-      store.withdrawAccount(id, Date.now());
-      console.log(`${id} withdrawn`);
+      const { withdrawnAt, instances } = store.withdrawAccount(id, Date.now());
+      console.log(JSON.stringify({ account_id: id, withdrawn_at: iso(withdrawnAt), instances: instances.map(dates) }));
     }
   } finally { store.close(); }
 } catch (error) {

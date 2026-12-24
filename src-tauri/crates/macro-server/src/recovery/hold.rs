@@ -2,9 +2,11 @@
 use super::{last_restore, now_ms, RecoveryError, Result};
 use crate::{
     connect::{canonical::timestamp, MANDATE_MS},
+    error::SpaceError,
     store::SpaceStore,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::SqliteConnection;
 
 /// Connect instance that used this data before the restoration.
@@ -170,15 +172,27 @@ pub(crate) async fn release_in(
 /// Close for good a space whose instance Connect revoked, for instance once another
 /// server took over its work. Repeating the call changes nothing.
 ///
-/// Its mandates may outlive the revocation by 24 hours, and an unreachable relay
-/// does not stop them. After this call, no start of the server admits a departure,
-/// with or without the relay. **Confirm the stop to Connect only once it succeeded.**
+/// In one transaction: the hold, the rights of the space, its mandates and its
+/// connections, including a secret being written. Without it, the mandates may
+/// outlive the revocation by 24 hours, even with an unreachable relay. After it, no
+/// start of the server admits a departure. **Confirm the stop to Connect only once
+/// it succeeded** and the runs of this process ended.
 ///
-/// The caller read the revocation from Connect. An open `store` holds the lock, so
-/// the service is stopped. The instance stays recorded: a later restoration still
-/// names it. Only a restoration can put this space back to work.
+/// The caller read the revocation from Connect. The instance stays recorded: a
+/// later restoration still names it. Only a restoration can put this space back to
+/// work.
 pub async fn withdraw(store: &SpaceStore) -> Result<()> {
     let mut tx = store.pool().begin_with("BEGIN IMMEDIATE").await?;
+    withdraw_in(&mut tx).await?;
+    tx.commit().await?;
+    // The secrets are already unusable. The next opening also erases them.
+    let _ = store.erase_revoked().await;
+    Ok(())
+}
+
+/// Same rules as [`withdraw`], in a transaction that already has the write lock.
+/// After a refusal, the caller must roll back.
+pub(crate) async fn withdraw_in(tx: &mut SqliteConnection) -> Result<()> {
     let (associated, clock_floor): (bool, i64) = sqlx::query_as(
         "SELECT hold <> 'restore' AND instance_id IS NOT NULL, clock_floor_ms
          FROM server_space WHERE singleton = 1",
@@ -189,7 +203,7 @@ pub async fn withdraw(store: &SpaceStore) -> Result<()> {
         return Err(RecoveryError::InvalidRequest);
     }
     let now = now_ms().max(clock_floor);
-    let at = timestamp(now).map_err(|_| crate::error::SpaceError::InvalidStorage)?;
+    let at = timestamp(now).map_err(|_| SpaceError::InvalidStorage)?;
     sqlx::query(
         "UPDATE server_space
          SET hold = 'association', rights_validated_at_ms = NULL, clock_floor_ms = ?",
@@ -204,8 +218,37 @@ pub async fn withdraw(store: &SpaceStore) -> Result<()> {
         .bind(at)
         .execute(&mut *tx)
         .await?;
-    tx.commit().await?;
+    sqlx::query(
+        "UPDATE server_operations SET state = 'failed', receipt_json = ?
+         WHERE state = 'accepted' AND operation_id IN
+             (SELECT pending_operation_id FROM server_connections)",
+    )
+    .bind(json!({ "code": SpaceError::ReauthRequired.code() }).to_string())
+    .execute(&mut *tx)
+    .await?;
+    // A value being written under the pending generation must not come back.
+    sqlx::query(
+        "UPDATE server_connections
+         SET state = 'revoked', generation = coalesce(pending_generation, generation) + 1,
+             pending_generation = NULL, pending_operation_id = NULL
+         WHERE state <> 'revoked' OR pending_generation IS NOT NULL",
+    )
+    .execute(&mut *tx)
+    .await?;
     Ok(())
+}
+
+/// Whether [`withdraw`] closed this space. Its stop may still have to be confirmed
+/// to Connect. A space that waits for its first association has no instance.
+pub(crate) async fn is_withdrawn(store: &SpaceStore) -> Result<bool> {
+    let withdrawn: Option<bool> = sqlx::query_scalar(
+        "SELECT hold = 'association' AND instance_id IS NOT NULL FROM server_space
+         WHERE singleton = 1",
+    )
+    .fetch_optional(store.pool())
+    .await?;
+    // The admission reports a missing row.
+    Ok(withdrawn.unwrap_or(false))
 }
 
 /// Instances that must have stopped before the hold of this space ends, or
@@ -261,5 +304,5 @@ pub(super) async fn known_instances(
 
 fn former_instances(receipt: &serde_json::Value) -> Result<Vec<FormerInstance>> {
     serde_json::from_value(receipt["formerInstances"].clone())
-        .map_err(|_| crate::error::SpaceError::InvalidStorage.into())
+        .map_err(|_| SpaceError::InvalidStorage.into())
 }

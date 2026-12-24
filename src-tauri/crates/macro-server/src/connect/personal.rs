@@ -22,7 +22,7 @@ use super::{
     session::Secret,
     store::SpaceInstanceStore,
     transport::{RelayReply, RelayRequest, RelayTransport, TransportError},
-    Check, Code,
+    Check, Code, INSTANCE_REVOKED,
 };
 use crate::{
     connections::{
@@ -234,6 +234,7 @@ pub struct PersonalSpace<T, H, C> {
     admission: Arc<AdmissionWatch>,
     launches: Arc<Launches<PersonalModels, C>>,
     publications: Arc<Publications<PersonalInspector, C>>,
+    store: Arc<SpaceStore>,
     sweep_interval: std::time::Duration,
 }
 
@@ -361,9 +362,15 @@ where
         .with_connections(Arc::new(SpaceConnections::new(setup, instance.clone())))?
         .with_agents(host.qualified.clone());
 
-        let (launches, report) =
-            Launches::open_under(policy, store, models, clock, host.qualified, entry_reviews)
-                .await?;
+        let (launches, report) = Launches::open_under(
+            policy,
+            store.clone(),
+            models,
+            clock,
+            host.qualified,
+            entry_reviews,
+        )
+        .await?;
         let producer = producer
             .with_launches(SpaceLaunches::new(launches.clone(), instance.clone()))?
             .with_schedules(SpaceSchedules::new(launches.clone(), instance.clone()))?
@@ -372,6 +379,7 @@ where
             Self {
                 producer,
                 publications,
+                store,
                 sweep_interval: std::time::Duration::from_secs(300),
                 launches,
                 admission,
@@ -390,13 +398,18 @@ where
     /// then stop the engine and wait for its workers.
     ///
     /// See [`Producer::run_with_launches`] for the start without the relay. An
-    /// initial refusal or failed sync prevents startup. A later withdrawal
-    /// stops the loop with `forbidden`, even during a long poll.
+    /// initial refusal or failed sync prevents startup. A later withdrawal by the
+    /// host stops the loop with `forbidden`, even during a long poll.
+    ///
+    /// Once Connect confirmed the revocation of the instance, the space is closed
+    /// for good, its work is stopped, then the stop is confirmed until Connect
+    /// records it. The result is then `instance_revoked`. If `stop` comes before,
+    /// the next start confirms.
     /// Neither callback proves that the space is ready.
     pub async fn run(
         mut self,
         mut stop: watch::Receiver<bool>,
-        report: impl FnMut(Check<Step>),
+        mut report: impl FnMut(Check<Step>),
         scheduled: impl FnMut(TickReport),
     ) -> Check {
         if *stop.borrow() || stop.has_changed().is_err() {
@@ -404,9 +417,9 @@ where
         }
         ensure(self.admission.open(), "forbidden")?;
         let (shutdown, receiver) = watch::channel(false);
-        let running = self
-            .producer
-            .run_with_launches(&self.launches, receiver, report, scheduled);
+        let running =
+            self.producer
+                .run_with_launches(&self.launches, receiver, &mut report, scheduled);
         // Open already swept the staging area and the folders of no run. Retry
         // transient errors on the next pass, even when the device has gone
         // offline. Keep polling the planner and admission gate meanwhile.
@@ -417,7 +430,9 @@ where
                 let _ = self.launches.purge().await;
             }
         };
-        tokio::pin!(running, maintenance);
+        // Dropped before the producer confirms a withdrawal.
+        let mut running = Box::pin(running);
+        tokio::pin!(maintenance);
         let mut closed = self.admission.closed.subscribe();
         let mut check = tokio::time::interval(std::time::Duration::from_secs(1));
         let result = loop {
@@ -430,14 +445,31 @@ where
                 _ = check.tick() => if self.admission.open() { continue; },
             }
             shutdown.send_replace(true);
-            break running.await;
+            break (&mut running).await;
         };
+        drop(running);
         // The producer and planner can no longer admit starts. Never turn
         // incomplete cleanup into a successful stop.
         self.launches
             .shutdown()
             .await
             .map_err(|_| Code("unavailable"))?;
+        if result == Err(INSTANCE_REVOKED) {
+            // Unusable since the closure of the space. A failure to remove the
+            // bytes does not delay the confirmation: any later start tries again.
+            let _ = self.store.erase_revoked().await;
+            let _ = self.publications.discard_all().await;
+            let inquiry = self.producer.inquiry();
+            let confirmed = inquiry.confirm(&mut stop, |outcome| {
+                report(outcome.map(|()| Step::Acknowledged));
+            });
+            return tokio::select! {
+                biased;
+                result = confirmed => result,
+                // The host closed the space too: this transport stays closed.
+                _ = closed.wait_for(|done| *done) => Err(Code("forbidden")),
+            };
+        }
         ensure(!*self.admission.closed.borrow(), "forbidden")?;
         result
     }

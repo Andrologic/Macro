@@ -1531,7 +1531,8 @@ async fn resident_retries_sync_before_delivery_and_finishes_a_grant_on_shutdown(
             }
             assert!(steps.len() <= 2);
         })
-        .await;
+        .await
+        .unwrap();
     assert_eq!(steps, [Err(Code("unavailable")), Ok(Step::Answered)]);
     assert_eq!(bench.store.0.lock().unwrap().sequence, 1);
     assert_eq!(bench.commits(), 1);
@@ -1562,7 +1563,8 @@ async fn resident_rechecks_revocations_when_the_relay_closes_the_session() {
                 _ => panic!("poll after shutdown"),
             }
         })
-        .await;
+        .await
+        .unwrap();
     assert_eq!(
         steps,
         [Ok(Step::Idle), Err(Code("unauthorized")), Ok(Step::Idle)]
@@ -1600,7 +1602,8 @@ async fn resident_syncs_again_if_publishing_rights_opens_a_new_session() {
                 stop.send(true).unwrap();
             }
         })
-        .await;
+        .await
+        .unwrap();
     let relay = bench.relay.0.lock().unwrap();
     assert_eq!(relay.calls.iter().filter(|path| *path == "poll").count(), 1);
     assert_eq!(bench.store.0.lock().unwrap().sequence, 2);
@@ -1641,6 +1644,7 @@ async fn resident_until_answered(bench: &mut Bench) -> Vec<Check<Step>> {
     });
     tokio::time::timeout(std::time::Duration::from_secs(20), run)
         .await
+        .unwrap()
         .unwrap();
     steps
 }

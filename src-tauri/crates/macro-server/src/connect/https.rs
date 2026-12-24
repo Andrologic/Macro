@@ -1,6 +1,6 @@
 //! HTTPS transport bound to one configured Connect relay. No automatic replay.
 #[cfg(target_os = "linux")]
-mod recovery;
+pub(super) mod recovery;
 
 use super::{
     session::RelayOrigin,

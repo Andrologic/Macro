@@ -260,6 +260,9 @@ fn association(snapshot: &Snapshot, policy: &Policy, now: i64) -> Finding {
     match snapshot.hold.as_str() {
         "none" => {}
         "restore" => return defect("the restored space waits for a new association"),
+        _ if snapshot.account.is_some() => {
+            return defect("Macro Connect withdrew this space: it stays closed for good")
+        }
         _ => return defect("the space is not associated"),
     }
     match (&policy.account, &snapshot.account) {
