@@ -1712,7 +1712,7 @@
       "escapeYolo": "Auto",
       "sessionOnly": "Approvals remembered from the chat footer last only for the current conversation. This is a UX authorization layer, not an OS sandbox.",
       "scope": "This default applies to the assistant in Chat and Architect. Project policies can restrict it. Blueprint agents have their own permissions and host limits.",
-      "terminalException": "Every terminal command requires a separate approval, including in YOLO. Access outside the workspace remains blocked.",
+      "terminalException": "Every terminal command requires a separate approval, including in YOLO. File tools remain limited to the workspace; the terminal is independent of it.",
       "yoloWarning": "YOLO allows most tools without an extra Macro approval. Terminal commands still require approval.",
       "yoloConfirmTitle": "Enable YOLO mode?",
       "yoloConfirmDescription": "Macro will allow most tools without an extra approval in Chat and Architect. Each terminal command still requires approval; workspace limits and tool safeguards still apply.",

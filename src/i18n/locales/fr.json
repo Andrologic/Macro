@@ -1712,7 +1712,7 @@
       "escapeYolo": "Auto",
       "sessionOnly": "Les autorisations du chat expirent à la fin de la conversation. Elles n’isolent pas Macro du système d’exploitation.",
       "scope": "Ce choix par défaut concerne l’assistant dans Chat et Architect. Les politiques de projet peuvent le restreindre. Les agents des blueprints ont leurs propres permissions et limites imposées par Macro.",
-      "terminalException": "Chaque commande de terminal exige un accord distinct, y compris en mode YOLO. L’accès hors du workspace reste bloqué.",
+      "terminalException": "Chaque commande de terminal exige un accord distinct, y compris en mode YOLO. Les outils de fichiers restent limités au workspace ; le terminal en est indépendant.",
       "yoloWarning": "YOLO autorise la plupart des outils sans accord supplémentaire de Macro. Les commandes de terminal exigent toujours votre accord.",
       "yoloConfirmTitle": "Activer le mode YOLO ?",
       "yoloConfirmDescription": "Macro autorisera la plupart des outils sans accord supplémentaire dans Chat et Architect. Chaque commande de terminal exige toujours votre accord ; les limites du workspace et les garde-fous des outils restent applicables.",

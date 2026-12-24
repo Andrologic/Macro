@@ -1712,7 +1712,7 @@
       "escapeYolo": "Automático",
       "sessionOnly": "Las aprobaciones del pie del chat solo duran esta conversación. Es una capa de autorización de interfaz, no un sandbox del sistema operativo.",
       "scope": "Este valor predeterminado se aplica al asistente en Chat y Architect. Las políticas del proyecto pueden restringirlo. Los agentes de los blueprints tienen sus propios permisos y límites impuestos por Macro.",
-      "terminalException": "Cada comando de terminal requiere una autorización independiente, también en YOLO. El acceso fuera del espacio de trabajo sigue bloqueado.",
+      "terminalException": "Cada comando de terminal requiere una autorización independiente, también en YOLO. Las herramientas de archivos siguen limitadas al espacio de trabajo; el terminal es independiente.",
       "yoloWarning": "YOLO permite la mayoría de las herramientas sin autorización adicional de Macro. Los comandos de terminal siguen requiriendo autorización.",
       "yoloConfirmTitle": "¿Activar modo YOLO?",
       "yoloConfirmDescription": "Macro permitirá la mayoría de las herramientas sin autorización adicional en Chat y Architect. Cada comando de terminal sigue requiriendo autorización; se mantienen los límites del espacio de trabajo y las salvaguardas de las herramientas.",

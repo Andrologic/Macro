@@ -1712,7 +1712,7 @@
       "escapeYolo": "Automatisch",
       "sessionOnly": "Freigaben aus der Chat-Fußzeile gelten nur für die aktuelle Unterhaltung. Dies ist eine Berechtigungsebene der Oberfläche, keine Betriebssystem-Sandbox.",
       "scope": "Dieser Standard gilt für den Assistenten in Chat und Architect. Projektrichtlinien können ihn einschränken. Blueprint-Agenten haben eigene Berechtigungen und Grenzen durch Macro.",
-      "terminalException": "Jeder Terminalbefehl benötigt eine eigene Zustimmung, auch in YOLO. Der Zugriff außerhalb des Arbeitsbereichs bleibt gesperrt.",
+      "terminalException": "Jeder Terminalbefehl benötigt eine eigene Zustimmung, auch in YOLO. Dateiwerkzeuge bleiben auf den Arbeitsbereich beschränkt; das Terminal ist davon unabhängig.",
       "yoloWarning": "YOLO erlaubt die meisten Werkzeuge ohne zusätzliche Zustimmung in Macro. Terminalbefehle benötigen weiterhin eine Zustimmung.",
       "yoloConfirmTitle": "YOLO-Modus aktivieren?",
       "yoloConfirmDescription": "Macro erlaubt die meisten Werkzeuge in Chat und Architect ohne zusätzliche Zustimmung. Jeder Terminalbefehl benötigt weiterhin eine Zustimmung; Arbeitsbereichsgrenzen und Schutzvorkehrungen der Werkzeuge gelten weiterhin.",

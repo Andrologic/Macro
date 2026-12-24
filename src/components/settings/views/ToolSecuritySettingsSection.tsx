@@ -212,7 +212,7 @@ export const ToolSecuritySettingsSection: React.FC<
           {t('tools.security.scope', 'This default applies to the assistant in Chat and Architect. Project policies can restrict it. Blueprint agents have their own permissions and host limits.')}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          {t('tools.security.terminalException', 'Every terminal command requires a separate approval, including in YOLO. Access outside the workspace remains blocked.')}
+          {t('tools.security.terminalException', 'Every terminal command requires a separate approval, including in YOLO. File tools remain limited to the workspace; the terminal is independent of it.')}
         </p>
 
         <p className="mt-3 text-xs text-muted-foreground">
