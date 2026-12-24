@@ -54,7 +54,7 @@ case "$*" in
 esac
 case $1 in
   start) exit "$space" ;;
-  is-active) [ "$space" = 0 ]; exit ;;
+  is-active) [ ! -e /run/test/stopped ] && [ "$space" = 0 ]; exit ;;
   show) echo "$space" ;;
   list-units) cat /run/test/running 2>/dev/null || true ;;
   enable) mkdir -p /etc/systemd/system/multi-user.target.wants /etc/systemd/system/sockets.target.wants
@@ -66,6 +66,11 @@ case $1 in
       rm -f "/etc/systemd/system/multi-user.target.wants/$unit" "/etc/systemd/system/sockets.target.wants/$unit"
     done ;;
 esac
+`,
+  // The association itself is tested in Rust. `on-associate` replaces its command.
+  'systemd-run': `#!/bin/bash
+echo "systemd-run $*" >>/run/test/calls
+. /run/test/on-associate
 `,
   // Only used without its options: no other UID exists here.
   setpriv: `#!/bin/bash

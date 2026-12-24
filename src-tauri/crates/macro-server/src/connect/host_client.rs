@@ -11,7 +11,10 @@ use super::{
     transport::RelayTransport,
     Check, Code,
 };
-use crate::{identity::ServerSpaceId, store::SpaceStore};
+use crate::{
+    identity::{ContextError, ServerSpaceId},
+    store::SpaceStore,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{path::Path, time::Duration};
@@ -20,6 +23,8 @@ use tokio::{
     net::UnixStream,
     time::timeout,
 };
+
+pub mod association;
 
 const LIMIT: u64 = 64 * 1024;
 const SOCKET: &str = "/run/macro-server/host.sock";
@@ -80,6 +85,10 @@ async fn exchange(socket: &Path, uid: u32, mut request: Value) -> Check<Value> {
 }
 
 async fn call(request: Value) -> Check<Value> {
+    #[cfg(test)]
+    if let Some(socket) = association::tests::HOST.get() {
+        return exchange(socket, crate::identity::effective_uid(), request).await;
+    }
     exchange(Path::new(SOCKET), 0, request).await
 }
 
@@ -267,19 +276,54 @@ impl Owner {
         associated: &Associated,
         clock: &impl Clock,
     ) -> Result<Outcome, AssociationError> {
-        let binding = associated.binding();
+        let outcome = self.record(&store, associated, clock).await;
+        let released = release(store).await;
+        let outcome = outcome?;
+        released?;
+        self.confirm(associated.binding()).await?;
+        Ok(outcome)
+    }
+
+    /// The instance belongs to this machine and to this space.
+    fn check(&self, binding: &Binding) -> Check {
         ensure(
             binding.machine_id == self.machine_id
                 && binding.space_id == self.space_id.as_str()
                 && binding.machine_signing_public_key == self.public_key,
             "identity_mismatch",
-        )?;
-        let outcome = record_association(&store, &self.origin, associated, clock.now()).await;
-        store.close().await;
-        let outcome = outcome?;
-        check_bound(&call(bind_request(binding)).await?, binding)?;
-        Ok(outcome)
+        )
     }
+
+    async fn record(
+        &self,
+        store: &SpaceStore,
+        associated: &Associated,
+        clock: &impl Clock,
+    ) -> Result<Outcome, AssociationError> {
+        self.check(associated.binding())?;
+        record_association(store, &self.origin, associated, clock.now()).await
+    }
+
+    /// Ask the host to bind the recorded instance and to start the unit.
+    async fn confirm(&self, binding: &Binding) -> Check {
+        check_bound(&call(bind_request(binding)).await?, binding)
+    }
+}
+
+/// Close the storage, then wait until another process can lock the space. SQLite
+/// may keep the lock for a moment after the pool is closed, and a unit that finds
+/// the space locked is not started again.
+async fn release(store: SpaceStore) -> Check {
+    let context = store.space().context().clone();
+    store.close().await;
+    for _ in 0..50 {
+        match context.clone().lock() {
+            Ok(_) => return Ok(()),
+            Err(ContextError::Locked) => tokio::time::sleep(Duration::from_millis(100)).await,
+            Err(_) => return Err(Code("identity_mismatch")),
+        }
+    }
+    Err(OFFLINE)
 }
 
 #[cfg(test)]

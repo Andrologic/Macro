@@ -339,12 +339,12 @@ supported('installation', () => {
     expect(sandbox.calls('systemctl stop')).toEqual([`systemctl stop macro-server@${spaceId(sandbox)}.service`]);
   });
 
-  test('a working host is started, then enabled, without inventing an association link', () => {
+  test('a working host is started, then enabled, without another association', () => {
     const sandbox = newSandbox();
     sandbox.startStatus(0);
     const result = install(sandbox, build());
     expect(result.status).toBe(0);
-    expect(result.output).toContain('no association link');
+    expect(sandbox.calls('systemd-run')).toEqual([]);
     // Only the host starts and enables the unit of the space.
     const unit = `macro-server@${spaceId(sandbox)}.service`;
     expect(sandbox.calls('systemctl').slice(-3)).toEqual([
@@ -366,11 +366,127 @@ supported('installation', () => {
 
   test('another failure leaves the unit disabled', () => {
     const sandbox = newSandbox();
-    sandbox.startStatus(78);
+    sandbox.startStatus(74);
     const result = install(sandbox, build());
     expect(result.status).toBe(1);
     expect(result.output).toContain('did not start');
     expect(sandbox.calls('systemctl enable')).toEqual([]);
+    expect(sandbox.calls('systemd-run')).toEqual([]);
+  });
+
+  const link = 'https://relay.example/#association_id=synthetic';
+  // As the host, which starts the unit before the command ends.
+  const confirmed = `echo '${link}'; echo 0 >/run/test/start-status; exit 0\n`;
+
+  test('a space that waits for its association gets a link under its own account, then starts', () => {
+    const sandbox = newSandbox();
+    sandbox.startStatus(78);
+    sandbox.write('run/test/on-associate', confirmed);
+    const result = install(sandbox, build());
+    expect(result).toMatchObject({ status: 0, output: expect.stringContaining(link) });
+    const id = spaceId(sandbox);
+    const root = `/var/lib/macro-server/spaces/${id}`;
+    const [call, ...others] = sandbox.calls('systemd-run');
+    expect(others).toEqual([]);
+    for (const option of [
+      '--pipe --wait --collect', `--unit=macro-server-associate-${id}.service`, `User=ms-${id} -p Group=ms-${id} `,
+      `LoadCredentialEncrypted=space-kek:/var/lib/macro-server/keys/${id}.cred `, `ReadWritePaths=${root} `,
+      'NoNewPrivileges=yes', 'CapabilityBoundingSet= ', 'ProtectSystem=strict',
+      `/usr/lib/macro-server/macro-server associate --space-id ${id} --root ${root}`,
+    ]) expect(call).toContain(option);
+    // The host starts the unit again, so its former refusal must not count.
+    const calls = sandbox.calls('system');
+    expect(calls[calls.indexOf(call) - 1]).toBe(`systemctl reset-failed macro-server@${id}.service`);
+    expect(calls.slice(calls.indexOf(call) + 1)).toEqual([
+      `systemctl is-active --quiet macro-server@${id}.service`, `systemctl enable ${hostUnits}`,
+    ]);
+    expect(sandbox.calls().join()).not.toContain(link);
+    // Nothing is asked again once the space runs.
+    expect(setup(sandbox, 'start').status).toBe(0);
+    expect(sandbox.calls('systemd-run')).toHaveLength(1);
+  });
+
+  test('an associated unit that was stopped is started again by the running host, without a new link', () => {
+    for (const status of [0, 143]) {
+      const sandbox = newSandbox();
+      install(sandbox, build());
+      const id = spaceId(sandbox);
+      const policy = JSON.parse(sandbox.read(`var/lib/macro-server/policy/${id}.json`));
+      const path = join(sandbox.path, `var/lib/macro-server/policy/${id}.json`);
+      // In place, so that the recorded owner of the file is kept.
+      writeFileSync(path, JSON.stringify({ ...policy, revision: 2, account: { relayOrigin: 'https://relay.example', accountId: 'account-owner' }, admission: 'open', reason: null }));
+      sandbox.startStatus(status);
+      sandbox.write('run/test/host-running', '');
+      sandbox.write('run/test/stopped', '');
+      // The command finds the recorded instance and shows nothing.
+      sandbox.write('run/test/on-associate', 'rm /run/test/stopped; echo 0 >/run/test/start-status; exit 0\n');
+      sandbox.write('run/test/calls', '');
+      const result = setup(sandbox, 'start');
+      expect(result.status).toBe(0);
+      expect(result.output).not.toMatch(/https?:/);
+      expect(sandbox.calls('systemd-run')).toHaveLength(1);
+      // Neither the host nor its other spaces are interrupted, and only it starts this one.
+      expect(sandbox.calls('systemctl').filter((call) => /(stop|disable|restart) macro-server-host/.test(call))).toEqual([]);
+      expect(sandbox.calls('systemctl start')).toEqual(['systemctl start macro-server-host.service']);
+    }
+  });
+
+  test('a suspended or withdrawn space is never started again by setup', () => {
+    for (const reason of ['suspended', 'retired']) {
+      const sandbox = newSandbox();
+      install(sandbox, build());
+      const path = join(sandbox.path, `var/lib/macro-server/policy/${spaceId(sandbox)}.json`);
+      writeFileSync(path, readFileSync(path, 'utf8').replace('associationRequired', reason));
+      sandbox.startStatus(78);
+      sandbox.write('run/test/host-running', '');
+      expect(setup(sandbox, 'start').status).toBe(1);
+      expect(sandbox.calls('systemd-run')).toEqual([]);
+    }
+  });
+
+  test('an association without a result leaves nothing started and can be tried again', () => {
+    for (const [code, status, message] of [
+      [75, 75, 'For a new link, run: macro-server-setup start'], [78, 1, 'the association did not finish'],
+      [74, 1, 'the association did not finish'], [69, 69, 'cannot serve a space yet'],
+    ] as const) {
+      const sandbox = newSandbox();
+      sandbox.startStatus(78);
+      sandbox.write('run/test/on-associate', `exit ${code}\n`);
+      const result = install(sandbox, build());
+      expect(result).toMatchObject({ status, output: expect.stringContaining(message) });
+      expect(sandbox.calls('systemctl')).toContain(`systemctl stop ${hostUnits}`);
+      expect(wanted(sandbox)).toEqual([]);
+      const id = spaceId(sandbox);
+      sandbox.write('run/test/on-associate', confirmed);
+      expect(setup(sandbox, 'start')).toMatchObject({ status: 0, output: expect.stringContaining(link) });
+      expect(spaceId(sandbox)).toBe(id);
+    }
+  });
+
+  test('a signal stops the association through systemd and keeps its real result', () => {
+    // The command ends only once systemd stops it, unlike a command that a signal kills.
+    const interrupted = (end: string) => `
+kill -\${SIGNAL:=$(cat /run/test/signal)} $PPID
+for _ in $(seq 100); do grep -q "^stopped" /run/test/calls && break; sleep 0.05; done
+grep -c '^systemctl stop macro-server-associate-' /run/test/calls
+${end}`;
+    for (const signal of ['INT', 'TERM', 'HUP']) {
+      for (const [end, status] of [['exit 75\n', 75], [confirmed, 0]] as const) {
+        const sandbox = newSandbox();
+        install(sandbox, build());
+        sandbox.startStatus(78);
+        sandbox.write('run/test/signal', signal);
+        sandbox.write('run/test/on-associate', interrupted(end));
+        // The first stop only looks for a former attempt.
+        const stub = sandbox.read('usr/bin/systemctl');
+        sandbox.write('usr/bin/systemctl', stub.replace('\necho', `
+if [ "$1" = stop ] && [ "\${2#macro-server-associate-}" != "$2" ] && grep -q '^systemd-run' /run/test/calls; then echo stopped >>/run/test/calls; fi
+echo`), 0o755);
+        sandbox.write('run/test/calls', '');
+        const result = setup(sandbox, 'start');
+        expect({ signal, status: result.status, output: result.output }).toEqual({ signal, status, output: expect.stringMatching(/^2$/m) });
+      }
+    }
   });
 
   test('repeating the installation keeps the same space, account and key', () => {

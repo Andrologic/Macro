@@ -2,9 +2,11 @@
 //! systemd delivers. The identity and the root are always given explicitly.
 use crate::UNAVAILABLE;
 use macro_server::{
+    connect::host_client::association::AssociateError,
     connect::service::{self, Composition, Event, Outlook, ServiceError, SystemClock},
     error::SpaceError,
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
+    lock::LockedSpace,
     policy::{AdmissionError, PolicyGate},
     recovery::{back_up, restore, resume_and_open, RecoveryError},
     vault::SpaceKey,
@@ -15,7 +17,9 @@ use std::{
     path::PathBuf,
     process::ExitCode,
 };
+use tokio::runtime::Runtime;
 
+mod associate;
 mod diagnose;
 #[cfg(test)]
 mod recipe;
@@ -24,6 +28,8 @@ mod recipe;
 const USAGE: u8 = 64;
 /// `EX_IOERR` from sysexits.h. The cause may be temporary, so systemd may restart.
 const STORAGE_FAILED: u8 = 74;
+/// `EX_TEMPFAIL` from sysexits.h. Nothing is broken: run the command again.
+const TRY_AGAIN: u8 = 75;
 /// Another process owns the root. Like `INVALID_SPACE`, listed in the unit's
 /// `RestartPreventExitStatus`.
 const LOCKED_SPACE: u8 = 73;
@@ -31,6 +37,7 @@ const LOCKED_SPACE: u8 = 73;
 const INVALID_SPACE: u8 = 78;
 
 const HELP: &str = "usage: macro-server space --space-id <id> --root <path>
+       macro-server associate --space-id <id> --root <path>
        macro-server diagnose --space-id <id> --root <path>
        macro-server backup --space-id <id> --root <path> --to <directory>
        macro-server restore --space-id <id> --root <path> --from <directory>
@@ -40,6 +47,8 @@ const HELP: &str = "usage: macro-server space --space-id <id> --root <path>
 enum Action {
     /// Reads only, beside a running service. It never takes the lock.
     Diagnose,
+    /// Shows the link, then gives the lock back before the host starts the space.
+    Associate,
     Locked(LockedAction),
 }
 
@@ -51,7 +60,7 @@ enum LockedAction {
     Restore(PathBuf),
 }
 
-/// Unchecked arguments of `space`.
+/// Unchecked arguments of a command.
 #[derive(Debug, PartialEq, Eq)]
 struct SpaceArgs {
     action: Action,
@@ -82,6 +91,7 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
     let action = match command.to_str()? {
         "space" => Action::Locked(LockedAction::Space),
         "diagnose" => Action::Diagnose,
+        "associate" => Action::Associate,
         "backup" => Action::Locked(LockedAction::Backup(directory?)),
         "restore" => Action::Locked(LockedAction::Restore(directory?)),
         _ => return None,
@@ -101,6 +111,7 @@ enum StartError {
     Space(RecoveryError),
     /// The space was opened, then its service refused or ended.
     Service(Box<ServiceError>),
+    Association(AssociateError),
 }
 
 impl<E: Into<RecoveryError>> From<E> for StartError {
@@ -115,6 +126,7 @@ impl StartError {
             Self::Policy(error) => error.code(),
             Self::Space(error) => error.code(),
             Self::Service(error) => error.code(),
+            Self::Association(error) => error.code(),
         }
     }
 
@@ -131,6 +143,7 @@ impl StartError {
                 Outlook::Temporary => STORAGE_FAILED,
                 Outlook::Permanent => INVALID_SPACE,
             },
+            Self::Association(error) => associate::exit_code(error),
             // Only the host can lift a refusal of its policy.
             Self::Policy(_) | Self::Space(_) => INVALID_SPACE,
         }
@@ -143,6 +156,7 @@ impl fmt::Display for StartError {
             Self::Policy(error) => error.fmt(f),
             Self::Space(error) => error.fmt(f),
             Self::Service(error) => error.fmt(f),
+            Self::Association(error) => error.fmt(f),
         }
     }
 }
@@ -154,6 +168,31 @@ enum Done {
     /// Stopped by a signal, after its current work.
     Served,
     Opened(ServerSpaceId),
+    Associated,
+    /// This version could not serve the space that it would associate.
+    Unsupported,
+}
+
+fn runtime() -> Result<Runtime, StartError> {
+    Ok(tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(sqlx::Error::Io)?)
+}
+
+/// Before the key and the storage. It admits no departure.
+fn check_policy(space: &LockedSpace) -> Result<(), StartError> {
+    PolicyGate::new(space)
+        .and_then(|gate| gate.storage())
+        .map(drop)
+        .map_err(StartError::Policy)
+}
+
+/// Key that systemd delivers to this process.
+fn space_key() -> Result<SpaceKey, SpaceError> {
+    let credentials =
+        std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(SpaceError::VaultUnavailable)?;
+    SpaceKey::from_credentials(credentials.as_ref())
 }
 
 /// Check the identity given to the process, before anything below the root.
@@ -176,22 +215,12 @@ fn execute(
     let space = context.lock()?;
     // Keep only a lock guard through runtime shutdown and the final diagnostic.
     std::mem::forget(space.retain_lock());
-    // Before the key and the storage. It admits no departure.
-    PolicyGate::new(&space)
-        .and_then(|gate| gate.storage())
-        .map_err(StartError::Policy)?;
+    check_policy(&space)?;
     forbid_tracing()?;
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(sqlx::Error::Io)?
-        .block_on(async {
+    runtime()?.block_on(async {
             match action {
                 LockedAction::Space => {
-                    let credentials = std::env::var_os("CREDENTIALS_DIRECTORY")
-                        .ok_or(SpaceError::VaultUnavailable)?;
-                    let key = SpaceKey::from_credentials(credentials.as_ref())?;
-                    let store = resume_and_open(space, key).await?;
+                    let store = resume_and_open(space, space_key()?).await?;
                     let Some(composition) = composition else {
                         store.close().await;
                         return Ok(Done::Opened(space_id));
@@ -254,12 +283,16 @@ fn forbid_tracing() -> Result<(), SpaceError> {
 
 /// Offline operations can finish even when the ordinary service is unavailable.
 pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
-    ExitCode::from(status(args, service::qualified()))
+    ExitCode::from(status(args, service::qualified(), associate::PAIRING))
 }
 
 /// Exit code of the command. Only the system recipe, compiled with the tests,
 /// gives another composition than the qualified one.
-fn status(args: impl Iterator<Item = OsString>, composition: Option<impl Composition>) -> u8 {
+fn status(
+    args: impl Iterator<Item = OsString>,
+    composition: Option<impl Composition>,
+    pairing: Option<associate::Pairing>,
+) -> u8 {
     let Some(args) = parse(args) else {
         eprintln!("{HELP}");
         return USAGE;
@@ -268,11 +301,23 @@ fn status(args: impl Iterator<Item = OsString>, composition: Option<impl Composi
         .map_err(StartError::from)
         .and_then(|context| match args.action {
             Action::Diagnose => Ok(Done::Diagnosed(diagnose::run(&context))),
+            Action::Associate => match (composition, pairing) {
+                (Some(composition), Some(pairing)) => {
+                    associate::run(context, &composition, pairing)
+                }
+                _ => Ok(Done::Unsupported),
+            },
             Action::Locked(action) => execute(action, context, composition),
         });
     match result {
         Ok(Done::Diagnosed(code)) => code,
-        Ok(Done::Offline | Done::Served) => 0,
+        Ok(Done::Offline | Done::Served | Done::Associated) => 0,
+        Ok(Done::Unsupported) => {
+            eprintln!(
+                "macro-server: this version cannot associate a space yet. No link was created."
+            );
+            UNAVAILABLE
+        }
         Ok(Done::Opened(space_id)) => {
             eprintln!(
                 "macro-server: the storage of space {} is valid, but the engine launch is not implemented.",
@@ -307,6 +352,17 @@ mod tests {
             ["space", "--root", "/root", "--space-id", "id"],
         ] {
             assert_eq!(parse_words(&words).as_ref(), Some(&expected));
+        }
+    }
+
+    #[test]
+    fn an_association_takes_the_options_of_a_space_only() {
+        let words = ["associate", "--space-id", "id", "--root", "/root"];
+        assert_eq!(parse_words(&words).unwrap().action, Action::Associate);
+        for option in ["--to", "--from", "--label"] {
+            let mut more = words.to_vec();
+            more.extend([option, "/value"]);
+            assert_eq!(parse_words(&more), None);
         }
     }
 

@@ -1,41 +1,31 @@
 //! System recipe of `space`, for a disposable virtual machine only. See
 //! `dev/macro-server/system-test/service.sh`.
 //!
-//! The installed command has no qualified composition. This one uses the HPKE
-//! binding of the tests and trusts the certificate of one local relay. **It only
-//! exists in the test binary**, so the package cannot contain it. The rest is the
-//! installed code, compiled without the test doubles of the library: arguments,
-//! policy of `root`, credential of systemd, host socket, service and exit codes.
+//! The installed program runs both association and service. Only the device
+//! and checks of synthetic connections use this test executable.
 use super::*;
 use macro_server::connect::{
-    association::PendingOffer,
     canonical::{decode_base64, encode_base64, sealed_associated_data, timestamp},
-    host_client::{ActiveOwner, Owner},
-    https::HttpsRelay,
+    host_client::ActiveOwner,
+    hpke,
     identity::Binding,
-    keys,
     message::Message,
-    operation::Capability,
-    personal::HostSettings,
     producer::Clock,
     rights::Device,
     sealed::{check_envelope, check_opened, Peers, SealedSuite, SUITE},
-    session::{RelayOrigin, Secret},
+    session::RelayOrigin,
     Check, Code, CONTRACT,
 };
 use macro_server::store::SpaceStore;
 use serde_json::{json, Value};
 use std::{fs, io::BufRead, sync::Arc};
 
-#[path = "../connect/https/tests/hpke.rs"]
-mod hpke;
 mod providers;
 
 /// Only set by the units of the recipe.
 const SPACE: &str = "MACRO_SERVER_RECIPE_SPACE";
 /// Owner's device and binding, that the relay returned after the association.
 const CONFIRMED: &str = "/opt/macro-recipe/confirmed.json";
-const LABEL: &str = "Synthetic server";
 
 /// Identifier and root of the installed space, or `None` outside the recipe.
 fn installed() -> Option<(OsString, PathBuf)> {
@@ -67,99 +57,7 @@ fn say(line: impl fmt::Display) {
     println!("\n@{line}");
 }
 
-/// `discover` keeps its default: the real host answers on its own socket.
-struct Recipe;
-
-impl Composition for Recipe {
-    type Relay = HttpsRelay;
-    type Suite = hpke::Suite;
-
-    fn settings(&self, owner: ActiveOwner) -> HostSettings {
-        // Nothing that would need a model, a tool or a confinement.
-        HostSettings {
-            owner,
-            server_label: LABEL.into(),
-            enabled: [
-                Capability::Rights,
-                Capability::Receipts,
-                Capability::Inventory,
-            ]
-            .into(),
-            qualified: [].into(),
-        }
-    }
-    fn relay(&self, origin: &RelayOrigin) -> Check<HttpsRelay> {
-        HttpsRelay::new(origin.clone()).map_err(|_| Code("unavailable"))
-    }
-    fn import(&self, private: &[u8; 32]) -> Check<hpke::Suite> {
-        hpke::Suite::import(private)
-    }
-}
-
-/// Main process of the unit `macro-server@`.
-#[test]
-#[ignore = "started by systemd in the virtual machine of the recipe"]
-fn unit() {
-    let Some((id, root)) = installed() else {
-        return;
-    };
-    let args = [
-        "space".into(),
-        "--space-id".into(),
-        id,
-        "--root".into(),
-        root.into(),
-    ];
-    std::process::exit(status(args.into_iter(), Some(Recipe)).into());
-}
-
-/// Associate the space, which the service does not do. Runs under the account of
-/// the space, with its credential, while the unit is stopped.
-#[test]
-#[ignore = "started by systemd in the virtual machine of the recipe"]
-fn associate() {
-    with_space(async |store| {
-        let space_id = store.space().context().space_id().clone();
-        let owner = Owner::discover(&space_id).await.unwrap();
-        let relay = HttpsRelay::new(owner.origin().clone()).unwrap();
-        let suite = hpke::Suite::generate().unwrap();
-        let signing = keys::initialize(&store, &suite.export().unwrap())
-            .await
-            .unwrap();
-        let now = SystemClock.now();
-        let offer = json!({
-            "association_id": "association-recipe",
-            "machine": { "machine_id": owner.machine_id(), "label": LABEL,
-                "signing_public_key": owner.public_key(),
-                "platform": "ubuntu-24.04", "architecture": std::env::consts::ARCH },
-            "space": { "space_id": space_id.as_str(), "usage": "personal",
-                "signing_public_key": signing.public_key(),
-                "encryption_public_key": suite.public_key() },
-            "issued_at": timestamp(now).unwrap(),
-            "expires_at": timestamp(now + 600_000).unwrap(),
-        });
-        let mut offer = PendingOffer::new(offer, Secret::generate().unwrap()).unwrap();
-        // The host signs the part of the machine.
-        let session = owner
-            .register(&relay, &SystemClock, &offer, &signing)
-            .await
-            .unwrap();
-        say(offer.fragment());
-        let associated = loop {
-            let answer = session.poll(&relay, &mut offer, &SystemClock).await;
-            if let Some(associated) = answer.unwrap() {
-                break associated;
-            }
-        };
-        match owner.bind(store, &associated, &SystemClock).await {
-            Ok(_) => say("bound"),
-            Err(error) => say(error.code()),
-        }
-    });
-}
-
-/// Configure two providers and an MCP server, which no command does yet. Runs as
-/// `associate`, with the device that confirmed the association.
+/// Seed the synthetic connections with the service stopped.
 #[test]
 #[ignore = "started by systemd in the virtual machine of the recipe"]
 fn configure() {

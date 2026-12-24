@@ -1,13 +1,8 @@
-//! The ordinary service validates its locked storage. It then exits, because this
-//! build has no qualified composition to serve the space.
-//! `host` is the resident service of the machine.
+//! Linux entry points for the machine host and its associated personal space.
 #[cfg(target_os = "linux")]
 mod cli;
 #[cfg(target_os = "linux")]
 mod host_cli;
-// The HPKE binding of the tests names the library as its own crate.
-#[cfg(all(test, target_os = "linux"))]
-use macro_server::connect;
 
 #[cfg(all(target_os = "linux", feature = "reference"))]
 mod reference;

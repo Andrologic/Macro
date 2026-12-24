@@ -4,11 +4,10 @@
 signature et la préparation de l’espace du propriétaire. Il applique le
 [contrat des espaces](spaces.md).
 
-> **Le serveur ne peut pas encore être utilisé.** Le service de l’hôte reste actif,
-> mais le processus d’un espace vérifie son stockage, puis quitte avec le code 69.
-> L’installation prépare donc l’espace, constate cet arrêt, arrête l’hôte et se
-> termine aussi avec le code 69. Elle n’active aucune unité et n’affiche aucun lien
-> d’association. Aucun paquet ni aucune clé de signature ne sont publiés.
+> **Recette locale.** Le paquet contient le service personnel et la
+> [commande d’association](association.md). Le relais de test utilise des
+> comptes fictifs. Il reste à raccorder le service Macro Connect. Aucun
+> paquet ni aucune clé de signature officielle ne sont publiés.
 
 ## Installer
 
@@ -27,10 +26,13 @@ sudo sh install.sh --package "macro-server_${version}_${arch}.deb" \
    clé est affichée.
 3. Vérifier le nom et l’architecture du paquet. Si l’hôte fonctionne, suivre la
    [mise à jour d’un service actif](#mettre-à-jour-un-service-actif) à la place des
-   étapes 4 et 5.
+   étapes 4 à 6.
 4. Installer avec `apt-get`, qui ajoute les dépendances et refuse une version antérieure.
-5. Préparer l’espace, puis démarrer le service de l’hôte, qui importe l’espace et
-   démarre son unité. Activer les unités au démarrage de la machine **seulement si
+5. Préparer l’espace, puis démarrer le service de l’hôte. À la première installation,
+   ouvrir le lien privé affiché dans le terminal et confirmer la machine dans Desktop.
+   Le lien expire après 15 minutes. Pour reprendre après expiration ou interruption,
+   lancer `sudo macro-server-setup start`. Une association enregistrée est réutilisée.
+6. Activer les unités au démarrage de la machine **seulement si
    l’hôte et l’espace se sont déclarés prêts**. Sinon, les arrêter et les désactiver,
    même si elles étaient activées auparavant.
 
@@ -43,7 +45,8 @@ fournir la clé officielle avec la commande d’installation.
 | `0` | Installation : l’hôte et l’espace fonctionnent et démarreront avec la machine. Mise à jour : l’hôte fonctionne, avec les espaces actifs auparavant. |
 | `1` | Refus ou échec, expliqué sur la sortie d’erreur. |
 | `64` | Options incorrectes. |
-| `69` | L’espace est prêt, mais cette version du serveur ne peut pas le servir. |
+| `69` | Fonction ou contrat indisponible. |
+| `75` | Association expirée ou interrompue. Relancer `sudo macro-server-setup start`. |
 
 `apt-get` peut aussi renvoyer son propre code, par exemple `100`.
 
@@ -300,6 +303,11 @@ Chaque test installe un paquet factice, signé par une clé jetable, dans une
 [racine temporaire](../../dev/macro-server/sandbox.ts). `apt-get`, `dpkg`, `gpgv` et
 `useradd` y sont réels. `systemctl`, le chargement AppArmor et les changements de
 propriétaire sont simulés. `systemd-creds` est réel, mais utilise sa clé nulle.
+
+Les résultats datés ci-dessous décrivent les paquets testés à ces dates.
+Les mentions du code 69 avant association concernent les anciens binaires.
+Le service actuel refuse un espace en attente avec le code 78 et le script
+d’installation lance la procédure d’association.
 
 **Vérifications du 23 décembre 2026 sur Ubuntu 24.04 ARM64 avec systemd 255**
 

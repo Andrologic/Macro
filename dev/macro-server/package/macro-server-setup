@@ -176,6 +176,41 @@ prepare() {
     echo "The private space $id is ready."
 }
 
+# Show the link of a new offer and wait for its confirmation, or have the host start
+# a space that is already associated, under the account of the space and with its key. The output goes to the terminal, never to the journal:
+# the link holds a secret. Return the exit status of `macro-server associate`.
+associate() {
+    session=macro-server-associate-$id.service
+    # Left by a setup that was killed. It finishes a confirmation already accepted.
+    systemctl stop "$session" 2>/dev/null || true
+    # The host starts the unit again: do not reach its start limit.
+    systemctl reset-failed "$unit" 2>/dev/null || true
+    stopping=
+    trap 'stopping=1; systemctl stop "$session" || true' HUP INT TERM
+    systemd-run --quiet --pipe --wait --collect --unit="$session" \
+        -p User="$account" -p Group="$account" -p UMask=0077 \
+        -p LoadCredentialEncrypted="space-kek:$key" -p ReadWritePaths="$root" \
+        -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p LimitCORE=0 \
+        -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes \
+        -p RestrictAddressFamilies="AF_UNIX AF_INET AF_INET6 AF_NETLINK" -p TimeoutStopSec=180 \
+        /usr/lib/macro-server/macro-server associate --space-id "$id" --root "$root" </dev/null &
+    runner=$!
+    code=0
+    wait "$runner" || code=$?
+    # A signal only ends the wait. The command still has a status to give.
+    if [ -n "$stopping" ]; then
+        code=0
+        wait "$runner" || code=$?
+    fi
+    trap - HUP INT TERM
+    return "$code"
+}
+
+enable_host() {
+    systemctl enable "$host.socket" "$host.service"
+    echo "$host.service and $unit are running and will start with the machine."
+}
+
 # The host imports the space, writes its policy and starts its unit. This script
 # never starts a space itself: the host may have closed or withdrawn it.
 start() {
@@ -191,16 +226,33 @@ start() {
     if systemctl is-active --quiet "$host.service"; then
         was_running=1
     fi
+    association=
     # Returns once the host has tried to start every space.
     if systemctl start "$host.service"; then
         if systemctl is-active --quiet "$unit"; then
-            systemctl enable "$host.socket" "$host.service"
-            echo "$host.service and $unit are running and will start with the machine."
-            echo "This version provides no association link."
+            enable_host
             return 0
         fi
         status=$(systemctl show --property=ExecMainStatus --value "$unit")
         failed=$unit
+        # The service refuses a space that is not associated yet. systemd may have
+        # forgotten that refusal. A host that was already running does not start again
+        # an associated unit that was stopped: the same command asks it to, and never
+        # creates an offer once the host knows the instance.
+        wanted=
+        case $status in
+            78 | 0) ! grep -qF '"reason":"associationRequired"' "$policy" || wanted=1 ;;
+        esac
+        [ -z "$was_running" ] || ! grep -qF '"admission":"open"' "$policy" || wanted=1
+        if [ -n "$wanted" ]; then
+            association=0
+            associate || association=$?
+            if systemctl is-active --quiet "$unit"; then
+                enable_host
+                return 0
+            fi
+            [ "$association" != 69 ] || status=69
+        fi
     else
         status=
         failed=$host.service
@@ -216,7 +268,14 @@ start() {
         echo "macro-server-setup: this version of Macro Server cannot serve a space yet. The space is kept, $unit is stopped and there is no association link." >&2
         exit 69
     fi
-    fail "$failed did not start. See: journalctl --unit=$failed"
+    case $association in
+        '' | 0) fail "$failed did not start. See: journalctl --unit=$failed" ;;
+        75)
+            echo "macro-server-setup: the space is kept, but not associated. For a new link, run: macro-server-setup start" >&2
+            exit 75
+            ;;
+        *) fail "the association did not finish. Follow the message above, then run: macro-server-setup start" ;;
+    esac
 }
 
 [ "$(id -u)" -eq 0 ] || fail "run this command as root"
