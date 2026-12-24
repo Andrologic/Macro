@@ -196,6 +196,17 @@ pub(crate) fn confirm_owner(space_keys: [String; 2], device_key: [u8; 32]) -> As
     .confirm()
 }
 
+/// Second association of the same owner and space, with new keys.
+pub(crate) fn confirm_replacement(space_keys: [String; 2]) -> Associated {
+    Case {
+        instance: "instance-alice-02",
+        operation: "operation-associate-02",
+        space_keys: Some(space_keys),
+        ..Case::default()
+    }
+    .confirm()
+}
+
 /// The host tests provide the policy file from their simulated installation.
 pub(crate) async fn record_owner(space: &SpaceStore, gate: &PolicyGate) -> Associated {
     let owner = Case::default().confirm();

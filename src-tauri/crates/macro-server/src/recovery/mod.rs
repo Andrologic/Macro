@@ -24,6 +24,7 @@ pub(crate) mod tests;
 
 pub use backup::{back_up, BackupReport};
 pub use hold::{check_hold, release_hold, FormerInstance, FormerStop, Reassociation, StopProof};
+pub(crate) use hold::{held_instances, release_in};
 pub use restore::{restore, resume_and_open, resume_restore, RestoreReport};
 pub use startup::{reconcile, StartedOperation, StartupReport};
 

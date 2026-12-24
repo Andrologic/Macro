@@ -374,6 +374,41 @@ L’hôte ne lit pas l’espace et ignore donc la restauration. **Remplacer l’
 avant d’appeler `release_hold`**. La retenue `restore` refuse les départs pendant
 toute l’opération. `release_hold` exige ensuite ses propres preuves d’arrêt. Les
 anciens mandats restent révoqués et les opérations incertaines ne sont pas relancées.
+La [reprise après restauration](#reprendre-un-espace-restauré) suit cet ordre.
+
+### Reprendre un espace restauré
+
+[`reassociation::resume`](../../src-tauri/crates/macro-server/src/connect/host_client/reassociation.rs)
+remet en service un espace propriétaire restauré, après confirmation de sa nouvelle
+instance. **Aucune commande ne l’appelle.** Les réponses du relais passent par
+`RecoveryRelay`, dont seuls les tests ont une implémentation.
+
+1. Vérifier que les clés de l’espace sont celles de l’association confirmée.
+2. Lire l’identité auprès de l’hôte. S’il connaît encore l’ancienne instance, lui
+   transmettre la preuve de remplacement, puis relire son identité. Une réponse
+   perdue est ainsi résolue sans second envoi.
+3. Interroger le relais sur toutes les anciennes instances. La réponse doit porter
+   sur la nouvelle instance, son compte et ses droits, citer exactement les
+   instances demandées et contenir des dates cohérentes.
+4. Lever la retenue et enregistrer l’association, l’appareil et le reçu **dans une
+   seule transaction**. Un arrêt laisse l’espace retenu ou entièrement associé.
+5. Libérer le verrou, puis demander `space.bind`. L’hôte démarre l’unité.
+
+| Situation | Résultat |
+| --- | --- |
+| Ancienne instance active, ou révoquée depuis moins de 24 heures sur un serveur qui peut encore fonctionner | `FORMER_SERVER_ACTIVE`, retenue maintenue |
+| Réponse incomplète, incohérente ou relative à une autre instance | Refus, retenue maintenue |
+| Preuve refusée par l’hôte | `proof_refused`. Le relais n’est pas interrogé sur les arrêts. |
+| Hôte déjà passé à la nouvelle instance, retenue maintenue | Répéter l’appel avec la même association |
+| Association enregistrée, `space.bind` sans réponse | `Unbound`. Répéter l’appel, sans nouvelle preuve. |
+
+**Ordre à suivre.** Révoquer l’ancienne instance et obtenir son accusé, ou attendre
+24 heures, **avant** d’associer la nouvelle. L’association confirmée n’existe qu’en
+mémoire jusqu’à l’étape 4. Ses droits expirent aussi 24 heures après la confirmation.
+Si elle est perdue, révoquer cette instance et en créer une autre.
+
+Après la reprise, le propriétaire réautorise chaque connexion et chaque mandat.
+Un espace suspendu est refusé : lever d’abord la suspension.
 
 ### Sauvegarde et reprise hors ligne (I4)
 

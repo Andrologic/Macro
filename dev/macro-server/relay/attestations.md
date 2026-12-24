@@ -98,8 +98,8 @@ Un refus vaut `{contract, code}` et n’est jamais une preuve.
    aucune réponse pour une décision ultérieure.
 3. Exiger l’égalité de `challenge_id` et de tout le `subject`, puis refuser tout champ
    inconnu. Une erreur réseau ou un refus donne `ProofRefused`.
-4. Remplacer l’instance chez l’hôte, lire `/recovery`, appeler `release_hold`, puis
-   `record_association`.
+4. Remplacer l’instance chez l’hôte, lire `/recovery`, puis lever la retenue et
+   enregistrer l’association en une transaction. `reassociation::resume` impose cet ordre.
 
 ## Scénario de test
 
@@ -145,8 +145,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib r
 ```
 
 Les espaces partagent la même machine de test. Pendant la retenue, seule
-l’horloge du relais avance. Le banc simule la politique d’hôte lors de
-l’enregistrement de la nouvelle association.
+l’horloge du relais avance. La reprise passe par `reassociation::resume`, avec un
+hôte simulé derrière un vrai socket Unix et un vrai fichier de politique.
 
 Après la levée de la retenue, le banc accorde un nouveau mandat synthétique
 à la cible. Les [deux planificateurs](../../../src-tauri/crates/macro-server/src/recovery/tests/relay/departures.rs)
@@ -187,6 +187,14 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked -p macro-server --lib h
 
 Ce vérificateur n’existe que dans le test. Le service installé garde `NoRelayProof`
 et refuse tout remplacement.
+
+### Restauration sur la même machine
+
+`a_space_restored_in_place_resumes_only_with_the_attested_instance`, dans le même
+fichier, restaure un vrai espace et lui associe une nouvelle instance. L’hôte simulé
+suit la décision du même vérificateur. Avec un certificat non reconnu, l’hôte garde
+l’ancienne instance et la retenue persiste. Avec l’attestation exacte, la reprise est
+immédiate. La commande précédente lance aussi ce test.
 
 ## Limites
 

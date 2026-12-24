@@ -92,6 +92,19 @@ pub async fn release_hold(
     association: &Reassociation,
     stops: &[FormerStop],
 ) -> Result<()> {
+    let mut tx = store.pool().begin_with("BEGIN IMMEDIATE").await?;
+    release_in(&mut tx, association, stops).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Same rules as [`release_hold`], in a transaction that already has the write
+/// lock. After a refusal, the caller must roll back.
+pub(crate) async fn release_in(
+    tx: &mut SqliteConnection,
+    association: &Reassociation,
+    stops: &[FormerStop],
+) -> Result<()> {
     let named = |text: &str| !text.is_empty() && text.len() <= 256;
     if !named(&association.relay_origin)
         || !named(&association.account_id)
@@ -100,7 +113,6 @@ pub async fn release_hold(
     {
         return Err(RecoveryError::InvalidRequest);
     }
-    let mut tx = store.pool().begin_with("BEGIN IMMEDIATE").await?;
     let (hold, same, clock_floor): (String, bool, i64) = sqlx::query_as(
         "SELECT hold, relay_origin IS ? AND account_id IS ? AND instance_id IS ?, clock_floor_ms
          FROM server_space WHERE singleton = 1",
@@ -110,7 +122,7 @@ pub async fn release_hold(
     .bind(&association.instance_id)
     .fetch_one(&mut *tx)
     .await?;
-    let last = last_restore(&mut tx).await?;
+    let last = last_restore(tx).await?;
     let last = match (hold.as_str(), last) {
         ("none", Some(_)) if same => return Ok(()),
         ("restore", Some(last)) => last,
@@ -147,10 +159,24 @@ pub async fn release_hold(
     .bind(association.rights_generation)
     .bind(association.rights_validated_at_ms)
     .bind(now)
-    .execute(&mut *tx)
+    .execute(tx)
     .await?;
-    tx.commit().await?;
     Ok(())
+}
+
+/// Instances that must have stopped before the hold of this space ends, or
+/// `None` once it ended. Refuse a space that was never restored, or not entirely.
+pub(crate) async fn held_instances(store: &SpaceStore) -> Result<Option<Vec<FormerInstance>>> {
+    let mut tx = store.pool().begin().await?;
+    let hold: String = sqlx::query_scalar("SELECT hold FROM server_space WHERE singleton = 1")
+        .fetch_one(&mut *tx)
+        .await?;
+    match (hold.as_str(), last_restore(&mut tx).await?) {
+        ("none", Some(_)) => Ok(None),
+        ("restore", Some(last)) if last.finished => former_instances(&last.receipt).map(Some),
+        ("restore", Some(_)) => Err(RecoveryError::UnfinishedRestore),
+        _ => Err(RecoveryError::NotHeld),
+    }
 }
 
 /// Instances that may act on the data of an open database. A hold that was not

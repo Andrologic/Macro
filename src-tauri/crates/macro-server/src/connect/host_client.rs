@@ -25,6 +25,7 @@ use tokio::{
 };
 
 pub mod association;
+pub mod reassociation;
 
 const LIMIT: u64 = 64 * 1024;
 const SOCKET: &str = "/run/macro-server/host.sock";
@@ -141,7 +142,7 @@ impl ActiveOwner {
     ///
     /// The host answers `proof_refused` if they do not attest this replacement.
     /// This never falls back to [`Owner::bind`] and writes nothing in the space:
-    /// a restored space stays on hold until `release_hold`, to call afterwards.
+    /// a restored space stays on hold until [`reassociation::resume`] ends it.
     ///
     /// The request is sent once. After `unavailable` or `exchange_correlation`,
     /// the host may have replaced the instance: the caller decides whether to

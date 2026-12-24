@@ -11,7 +11,12 @@ use super::{
 };
 use crate::{
     connect::{
+        association_store::{
+            tests::{installed_space, restart_owner},
+            Outcome,
+        },
         canonical::{domain_bytes, encode_key, millis},
+        host_client::reassociation::tests::{new_keys, reopen, restored, FakeHost},
         session::{Challenge, RelayOrigin, SigningKey},
         test_hpke::Suite,
         transport::{Method, PREFIX},
@@ -22,6 +27,7 @@ use crate::{
         RelayVerifier, ReplacementClaim,
     },
     identity::effective_uid,
+    recovery::check_hold,
     recovery::tests::relay::{Https, Relay, Server},
     support,
 };
@@ -362,4 +368,91 @@ async fn a_replacement_depends_on_the_relay_and_never_on_the_proof_of_the_space(
     decided(unknown, "unreachable");
     assert_eq!(host.own_space(Peer(uid)).await.unwrap(), replaced);
     assert_same(&machine.snapshot_without(&bound), &others);
+}
+
+/// Restoration in place. The host is simulated, but its decision comes from the
+/// relay, as above, and the space is real.
+#[tokio::test]
+#[ignore = "requires Bun, openssl and frontend dependencies"]
+async fn a_space_restored_in_place_resumes_only_with_the_attested_instance() {
+    let (mut relay, https) = Relay::start();
+    let (signing, key) = SigningKey::generate().unwrap();
+    let machine_id = "machine-restored";
+    let machine = (machine_id, &signing);
+    let bench = Bench {
+        origin: https.origin.clone(),
+        certificate: https.certificate.clone(),
+        key,
+    };
+    let other = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    let impostor = Bench {
+        certificate: Certificate::from_der(other.cert.der()).unwrap(),
+        ..bench.clone()
+    };
+
+    let (state, store) = installed_space().await;
+    let space = store.space().context().space_id().clone();
+    let id = space.as_str();
+    let keys = new_keys(&store).await;
+    let former = Server::associate_on(machine, &mut relay, &https, id, "former", keys).await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let store = restart_owner(store, &https.origin, &former.associated, now).await;
+    let store = restored(&state, store).await;
+    let former = former.associated.binding().instance_id.clone();
+    revoke(&mut relay, &former);
+    let keys = new_keys(&store).await;
+    let new = Server::associate_on(machine, &mut relay, &https, id, "restored", keys).await;
+    let instance = &new.associated.binding().instance_id;
+
+    let public_key = signing.public_key();
+    let identity = (machine_id, public_key.as_str());
+    let host = FakeHost::new(&store, &https.origin, identity, Some(&former));
+    let context = store.space().context().clone();
+    let decide = async |bench: &Bench, former: &str, new: &str| {
+        let claim = ReplacementClaim {
+            machine_id: machine_id.into(),
+            space_id: space.clone(),
+            account: Account {
+                relay_origin: https.origin.as_str().into(),
+                account_id: ACCOUNT.into(),
+            },
+            revoked_instance_id: former.into(),
+            instance_id: new.into(),
+        };
+        bench.attest(&claim).await.is_ok()
+    };
+
+    let refused = host
+        .resume(store, &new.associated, &https, async |former, new| {
+            decide(&impostor, former, new).await
+        })
+        .await;
+    assert_eq!(refused.unwrap_err().code(), "proof_refused");
+    assert_eq!(*host.instance.borrow(), Some(former));
+    let store = reopen(&context).await;
+    let mut connection = store.pool().acquire().await.unwrap();
+    assert!(check_hold(&mut connection).await.is_err());
+    drop(connection);
+
+    // This server is the one that was restored, so no delay is needed.
+    let resumed = host
+        .resume(store, &new.associated, &https, async |former, new| {
+            decide(&bench, former, new).await
+        })
+        .await;
+    assert_eq!(resumed.unwrap(), Outcome::Recorded);
+    assert_eq!(
+        host.called(),
+        "space.self space.replace space.self space.bind"
+    );
+    assert_eq!(host.instance.borrow().as_ref(), Some(instance));
+    let store = reopen(&context).await;
+    let mut connection = store.pool().acquire().await.unwrap();
+    check_hold(&mut connection).await.unwrap();
+    drop(connection);
+    store.close().await;
+    relay.stop();
 }

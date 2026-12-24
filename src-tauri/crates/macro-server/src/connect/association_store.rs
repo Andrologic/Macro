@@ -16,6 +16,7 @@ use crate::{
     error::SpaceError,
     host::{Account, Kind},
     policy::{AdmissionError, ClosedReason, Policy, PolicyGate},
+    recovery::{release_in, FormerStop, Reassociation, RecoveryError},
     store::SpaceStore,
 };
 use sqlx::SqliteConnection;
@@ -38,6 +39,8 @@ pub enum AssociationError {
     Space(AdmissionError),
     /// The confirmation does not suit this space.
     Refused(Code),
+    /// The hold of a restored space cannot end.
+    Recovery(RecoveryError),
 }
 
 impl AssociationError {
@@ -46,6 +49,7 @@ impl AssociationError {
         match self {
             Self::Space(error) => error.code(),
             Self::Refused(code) => code.as_str(),
+            Self::Recovery(error) => error.code(),
         }
     }
 }
@@ -55,6 +59,7 @@ impl fmt::Display for AssociationError {
         match self {
             Self::Space(error) => error.fmt(f),
             Self::Refused(code) => code.fmt(f),
+            Self::Recovery(error) => error.fmt(f),
         }
     }
 }
@@ -93,9 +98,8 @@ impl From<Policy> for HostView {
 /// Record a confirmed association, its first device and its receipt.
 ///
 /// The space must be waiting for its first association, both here and for the
-/// host. A restored space stays on hold: [`crate::recovery::release_hold`] must
-/// first accept the same association with the proofs it requires, then this call
-/// adds the device and the receipt. Repeating a call changes nothing.
+/// host. A restored space stays on hold and is refused, see [`record_restored`].
+/// Repeating a call changes nothing.
 ///
 /// This admits no departure. The caller must then have the host bind the space,
 /// which checks that the account and the instance are unique on the machine.
@@ -127,13 +131,60 @@ async fn record(
     now: i64,
     host: impl FnOnce() -> Result<HostView, AdmissionError>,
 ) -> Result<Outcome, AssociationError> {
+    let mut tx = space.pool().begin_with("BEGIN IMMEDIATE").await?;
+    let outcome = record_in(&mut tx, space, origin, associated, now, host).await?;
+    tx.commit().await?;
+    Ok(outcome)
+}
+
+/// End the hold of a restored space and record its new association, both or
+/// neither. A stop can therefore never leave a space that is free to work but
+/// knows no device, or one whose receipt is lost.
+///
+/// `stops` must come from the relay, read just before this call: see
+/// [`super::host_client::reassociation`]. The guarantees that
+/// [`record_association`] expects from its caller also apply. The connections and
+/// the mandates of the restored space stay unusable.
+pub(super) async fn record_restored(
+    space: &SpaceStore,
+    gate: &PolicyGate,
+    origin: &RelayOrigin,
+    associated: &Associated,
+    stops: &[FormerStop],
+    now: i64,
+) -> Result<Outcome, AssociationError> {
+    let association = Reassociation {
+        relay_origin: origin.as_str().to_owned(),
+        account_id: associated.binding.account_id.clone(),
+        instance_id: associated.binding.instance_id.clone(),
+        rights_generation: associated.rights.generation,
+        rights_validated_at_ms: millis(&associated.receipt.recorded_at)?,
+    };
+    let mut tx = space.pool().begin_with("BEGIN IMMEDIATE").await?;
+    release_in(&mut tx, &association, stops)
+        .await
+        .map_err(AssociationError::Recovery)?;
+    let host = || gate.storage().map(HostView::from);
+    let outcome = record_in(&mut tx, space, origin, associated, now, host).await?;
+    tx.commit().await?;
+    Ok(outcome)
+}
+
+/// The caller holds the write lock, and rolls back after a refusal.
+async fn record_in(
+    tx: &mut SqliteConnection,
+    space: &SpaceStore,
+    origin: &RelayOrigin,
+    associated: &Associated,
+    now: i64,
+    host: impl FnOnce() -> Result<HostView, AdmissionError>,
+) -> Result<Outcome, AssociationError> {
     let Associated {
         binding,
         rights,
         device_key,
         receipt,
     } = associated;
-    let mut tx = space.pool().begin_with("BEGIN IMMEDIATE").await?;
     let (space_id, hold, clock_floor): (String, String, i64) = sqlx::query_as(
         "SELECT space_id, hold, clock_floor_ms FROM server_space WHERE singleton = 1",
     )
@@ -180,7 +231,7 @@ async fn record(
     .await?;
     let first = hold == "association" && free;
     ensure(first || (hold == "none" && same), "already_associated")?;
-    if let Some(stored) = find_receipt(&mut tx, receipt, &binding.instance_id).await? {
+    if let Some(stored) = find_receipt(tx, receipt, &binding.instance_id).await? {
         // The digest of the parameters covers the key of the device.
         ensure(same && stored == *receipt, "operation_conflict")?;
         return Ok(Outcome::Existing);
@@ -219,7 +270,7 @@ async fn record(
         .execute(&mut *tx)
         .await?;
     } else {
-        // release_hold recorded the scope and lifetime before the device.
+        // release_in recorded the scope and lifetime before the device.
         // Never attach a different grant to that validation.
         let matches: bool = sqlx::query_scalar(
             "SELECT rights_generation = ? AND rights_validated_at_ms IS ?
@@ -252,9 +303,8 @@ async fn record(
     .bind(&binding.instance_id)
     .bind(&receipt.operation_id)
     .bind(untyped(receipt)?.to_string())
-    .execute(&mut *tx)
+    .execute(tx)
     .await?;
-    tx.commit().await?;
     Ok(Outcome::Recorded)
 }
 
