@@ -93,6 +93,19 @@ synthétique. Elle ne sollicite aucun fournisseur externe.
 
 ## Résultat serveur sur Ubuntu 24.04.5 LTS x86-64
 
+Avec Macro `9bc2fad53` et Argentic `eda18da2`, la référence serveur passe en
+2,65 secondes. Le scénario vérifie un départ unique, les événements `Enter`
+puis `WorkResult`, le verdict `succeeded`, le rapport `Orders today: 3.` et le
+refus `NOT_FOUND` depuis le second espace. L’arbre des dépendances du serveur
+ne contient ni Tauri ni WebView. Les sept tests de déploiement MCP passent aussi.
+
+Le test de référence Desktop n’a pas démarré. Avec Rust 1.95.0, un seul
+processus de compilation et les informations de débogage désactivées, la
+compilation a saturé les 2 200 Mio de RAM et 1 450 Mio de mémoire d’échange
+du conteneur. Elle a été interrompue manuellement.
+
+### Essais antérieurs
+
 Sur la révision `75cffe97a` avec Argentic `30bdfa2` chargé depuis son archive
 Git locale, la référence serveur passe en 3,00 secondes. Elle retrouve le
 rapport attendu et le refus `NOT_FOUND` depuis le second espace. Le contrôle

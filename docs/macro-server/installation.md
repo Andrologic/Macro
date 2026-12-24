@@ -551,6 +551,11 @@ La première VM a passé les 103 contrôles du service installé. La seconde a
 passé les 55 contrôles des rapports et de la planification, dont la suspension,
 la reprise et le départ hors ligne sans doublon à la reconnexion.
 
+Le paquet natif de Macro `9bc2fad53` avec Argentic `eda18da2` a également
+passé les 103 contrôles du service et les 55 contrôles des rapports en 390
+secondes sur x86-64. Cet essai précède les scénarios d’interruption en
+activité et de transfert entre deux machines associées.
+
 ### Vérifications restantes
 
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
