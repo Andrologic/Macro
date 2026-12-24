@@ -184,9 +184,9 @@ resolver = "2"
 
 [workspace.dependencies]
 # One Argentic revision for Desktop, the shared engine and Macro Server.
-argentic-core = { git = "https://github.com/Andrologic/argentic.git", rev = "30bdfa2cc5713ab85aaf1acba4abd09892b159a4" }
-argentic-harness = { git = "https://github.com/Andrologic/argentic.git", rev = "30bdfa2cc5713ab85aaf1acba4abd09892b159a4" }
-argentic-runtime = { git = "https://github.com/Andrologic/argentic.git", rev = "30bdfa2cc5713ab85aaf1acba4abd09892b159a4" }
+argentic-core = { git = "https://github.com/Andrologic/argentic.git", rev = "eda18da289504e0945b9ef3a5d88bea9804b9382" }
+argentic-harness = { git = "https://github.com/Andrologic/argentic.git", rev = "eda18da289504e0945b9ef3a5d88bea9804b9382" }
+argentic-runtime = { git = "https://github.com/Andrologic/argentic.git", rev = "eda18da289504e0945b9ef3a5d88bea9804b9382" }
 
 [profile.dev.package.sha2]
 opt-level = 3

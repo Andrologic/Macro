@@ -81,7 +81,7 @@ temps et de taille des appels sont celles d’Argentic, dont 60 secondes par out
 
 ## Limites d’Argentic
 
-Elles concernent la révision épinglée `30bdfa2`, qui n’a pas été modifiée.
+La révision épinglée `eda18da2` est locale et doit être disponible pour compiler Macro.
 
 - **Appels directs.** `require_current_call_policy` exige que le plafond de l’hôte
   et celui du projet soient exactement `workspace`, avec un projet inscriptible.
@@ -89,10 +89,13 @@ Elles concernent la révision épinglée `30bdfa2`, qui n’a pas été modifié
   `call` restent donc refusées. L’essai
   `a_direct_call_needs_more_than_the_read_only_policy` montre qu’avec notre
   politique, Argentic n’envoie aucune requête.
-- **Questions d’un service.** Argentic ne transmet une question MCP à une personne
-  que pour un appel direct. Pour l’outil d’un agent, il répond lui-même sans
-  accepter. L’essai `a_question_of_an_agent_tool_never_reaches_the_owner` le
-  vérifie. Les questions attendent donc la levée du point précédent.
+- **Questions d’un service.** Un outil autorisé peut poser une question
+  `elicitation/create` à un seul champ texte pendant son appel. Le serveur
+  expose la question dans l’inventaire et traite la réponse via `SpaceControls`.
+  La durée de l’appel HTTP continue de s’écouler pendant l’attente. Une rupture
+  ne permet pas de reprendre la question. Le [test de publication](../../src-tauri/crates/macro-server/tests/deployment/mcp.rs)
+  vérifie que le service reçoit une seule réponse même si le client répète
+  la commande après perte du reçu.
 - **Protocole.** Les sessions s’ouvrent avec `initialize`. Un service limité à
   `server/discover` ne peut pas être appelé.
 - **Secret.** `with_mcp_secrets` est synchrone et prend une `String` qu’Argentic

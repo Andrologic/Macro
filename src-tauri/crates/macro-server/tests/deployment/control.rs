@@ -101,7 +101,13 @@ impl Fixture {
         self.server.request("run.stop", body)
     }
 
-    fn reply(&self, kind: &str, operation: &str, asked: &Asked, answer: Value) -> Message {
+    pub(super) fn reply(
+        &self,
+        kind: &str,
+        operation: &str,
+        asked: &Asked,
+        answer: Value,
+    ) -> Message {
         let body = json!({
             "operation_id": operation, "run_id": asked.run, "thread_id": asked.thread,
             "request_id": asked.request, "answer_salt": SALT, "answer": answer,
@@ -147,7 +153,7 @@ impl Fixture {
     }
 
     /// Repetition while the relay is offline: the receipt, without any effect.
-    async fn repeat(&self, request: &Message) -> Value {
+    pub(super) async fn repeat(&self, request: &Message) -> Value {
         let offline = Relay::new(Err(Code("unavailable")));
         let result = self.control(request, &offline).await.unwrap();
         assert_eq!(offline.asked.load(Relaxed), 0);
@@ -397,7 +403,7 @@ async fn a_published_approval_controls_the_report() {
 }
 
 /// The question, its validator and its answer are those of Argentic and of an MCP
-/// server. `Launches` cannot own such a run yet, so the test hands the answer to
+/// server. This direct call belongs to another engine, so the test hands the answer to
 /// the engine that does. The receipt still comes from the real controls.
 #[tokio::test]
 async fn an_mcp_question_accepts_a_valid_answer() {

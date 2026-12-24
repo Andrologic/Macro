@@ -472,32 +472,68 @@ async fn a_revocation_stops_the_tools_of_a_run_in_progress() {
     assert_eq!(service.tools(), ["read-orders"]);
 }
 
-/// Pinned Argentic only forwards the questions of a service during a direct call.
-/// For the tool of an agent it answers alone, so nobody is ever asked.
+/// A published, read-only agent receives the answer through the same controls
+/// as Operate. Replaying a lost receipt never replies to the service twice.
 #[tokio::test]
-async fn a_question_of_an_agent_tool_never_reaches_the_owner() {
-    if !is_child("mcp::a_question_of_an_agent_tool_never_reaches_the_owner") {
+async fn a_question_of_an_agent_tool_reaches_the_owner() {
+    if !is_child("mcp::a_question_of_an_agent_tool_reaches_the_owner") {
         return;
     }
     let provider = calling("mcp__orders__ask-day");
-    let (fixture, service) = Fixture::with_service(&provider).await;
+    let (mut fixture, service) = Fixture::with_service(&provider).await;
     let deployment = fixture
         .publish_connected(version(&service, &[("ask-day", "allow")]))
         .await;
     fixture
+        .register_device(Capability::Inventory, Permission::RunsRead)
+        .await;
+    fixture.server.capabilities.insert(Capability::Decisions);
+    fixture
+        .allow(&[
+            Permission::ServerRead,
+            Permission::RunsRead,
+            Permission::DecisionsRespond,
+        ])
+        .await;
+    let run = fixture
         .launch("operation-run-1", &deployment)
         .await
         .unwrap();
+    let request = fixture.asked(&run.system_id).await;
+    assert_eq!(request["kind"], "question");
+    assert_eq!(request["title"], "Quel jour ?");
+    let asked = control::Asked {
+        run: run.system_id,
+        thread: id(&request["thread_id"]),
+        request: id(&request["request_id"]),
+    };
+    let message = fixture.reply(
+        "question.answer",
+        "operation-answer",
+        &asked,
+        json!({"kind":"text","text":"Lundi"}),
+    );
+    let receipt = fixture.settled("question.answer", &message).await;
+    assert_eq!(receipt["state"], "applied", "{receipt}");
+    assert_eq!(fixture.repeat(&message).await, receipt);
     fixture.finish().await;
     assert_eq!(service.tools(), ["ask-day"]);
-    let requests = "engine_flow030_human_requests";
-    assert_eq!(fixture.server.count(requests).await, 0);
-    let accepted = |request: &service::Received| request.message["result"]["action"] == "accept";
-    assert!(!service.received().iter().any(accepted));
+    let answers: Vec<_> = service
+        .received()
+        .into_iter()
+        .filter(|request| request.message["id"] == "question-day")
+        .map(|request| request.message["result"].clone())
+        .collect();
+    assert_eq!(
+        answers,
+        [json!({"action":"accept","content":{"day":"Lundi"}})]
+    );
+    let ended = fixture.inventory().await["runs"][0].clone();
+    assert_eq!(ended["requests"], json!([]));
+    assert_eq!(ended["status"], "succeeded");
 }
 
-/// Questions exist for direct calls only, which `Launches` cannot serve: the
-/// inspector keeps refusing them. See `docs/macro-server/mcp.md`.
+/// A direct call still requires a broader policy than the agent tool.
 #[tokio::test]
 async fn a_direct_call_needs_more_than_the_read_only_policy() {
     if !is_child("mcp::a_direct_call_needs_more_than_the_read_only_policy") {

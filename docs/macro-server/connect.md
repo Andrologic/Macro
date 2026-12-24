@@ -97,8 +97,8 @@ Si les autres éléments ne tiennent pas, la lecture échoue.
 
 L’extrait d’un rapport provient du champ `results.report` d’une exécution
 terminée. Les titres et extraits sont limités à 200 caractères. L’inventaire
-expose les approbations des versions publiées. Pour les questions MCP, la
-recette lance directement le moteur et transmet la réponse d’Operate.
+expose les approbations et les [questions MCP](mcp.md#limites-dargentic)
+des outils d’agents des versions publiées.
 
 Sur une instance personnelle qui annonce `macro-server-inventory-1`,
 [Operate](../../src/services/operateInventory.ts) demande un inventaire
