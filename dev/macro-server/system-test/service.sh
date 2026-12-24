@@ -1,7 +1,7 @@
 #!/bin/bash
 # Serves a space under the packaged systemd units, in a disposable Ubuntu 24.04
-# virtual machine. The space runs the test binary of `macro-server`, whose
-# composition is never in the package. Needs KVM, Bun, the frontend dependencies
+# virtual machine. The test binary only drives the synthetic device and offline
+# configuration. Needs KVM, Bun, the frontend dependencies
 # and Cargo, not root. See docs/macro-server/connect.md.
 set -euo pipefail
 export LC_ALL=C
@@ -15,6 +15,7 @@ repository=$(realpath -- "$sources/../../..")
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/macro-service-vm.XXXXXX")
 vm=''
 cleanup() {
+    GNUPGHOME=$work/gpg gpgconf --kill all 2>/dev/null || true
     [ -z "$vm" ] || kill -KILL "$vm" 2>/dev/null || true
     if [ -n "${KEEP:-}" ]; then echo "Kept: $work"; else rm -rf -- "$work"; fi
 }
@@ -48,8 +49,8 @@ fi
 
 strip -o "$work/input/recipe" "$recipe"
 chmod 755 "$work/input" "$work/input/recipe"
-cp -- "$package" "$work/input/server.deb"
-cp -- "$sources/service-guest.sh" "$work/input/"
+bash "$sources/sign-fixtures.sh" "$work" "$package"
+cp -- "$sources/service-guest.sh" "$sources/../install.sh" "$work/input/"
 # The contract reads its schemas beside itself, so keep their places.
 contracts=$repository/contracts/macro-pilot
 mkdir -p "$work/input/v1" "$work/input/v2/macro-server"

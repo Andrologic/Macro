@@ -57,19 +57,7 @@ fn say(line: impl fmt::Display) {
     println!("\n@{line}");
 }
 
-/// Seed the synthetic connections with the service stopped.
-#[test]
-#[ignore = "started by systemd in the virtual machine of the recipe"]
-fn configure() {
-    with_space(async |store| {
-        let (store, origin, confirmed) = associated(store).await;
-        providers::configure(store.clone(), &origin, &confirmed, SystemClock).await;
-        store.pool().close().await;
-        say("configured");
-    });
-}
-
-/// Find again what `configure` stored, after any number of restarts.
+/// Check the credentials configured over the sealed channel after a restart.
 #[test]
 #[ignore = "started by systemd in the virtual machine of the recipe"]
 fn restored() {

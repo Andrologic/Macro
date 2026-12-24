@@ -8,12 +8,12 @@ use macro_server::{
     },
     connections::{
         access::{
-            setup::{Configure, ConfiguredProvider, NewKey, PersonalSetup, ProviderKey, Renew},
+            setup::{Configure, ConfiguredProvider, NewKey, PersonalSetup, ProviderKey},
             PersonalProvider, Protocol,
         },
         mcp::{self, McpServer, SecretDelivery},
         providers::{ModelDeclaration, ProviderDeclaration},
-        ConnectionClass, ConnectionRef, Operation, Receipt, WriteReason,
+        ConnectionClass, ConnectionRef, Receipt,
     },
     deployment::{ApprovedModel, ModelUse, Provider},
     host::Kind,
@@ -80,12 +80,13 @@ fn configuration() -> Configure {
 fn mcp_server() -> McpServer {
     McpServer {
         connection_id: "conn_mcp".into(),
-        origin: "origin-recipe".into(),
+        origin: "library-recipe/report".into(),
         server: "reports".into(),
         secret_name: "RECIPE_TOKEN".into(),
         delivery: SecretDelivery::Bearer,
         destination: "https://mcp.example.test/mcp".into(),
         protocol: mcp::Protocol::Auto,
+        read_tools: vec!["read-reports".into()],
     }
 }
 
@@ -114,43 +115,6 @@ async fn open<C: Clock + Send + Sync + 'static>(
     PersonalSetup::open(store.clone(), instance, clock)
         .await
         .unwrap()
-}
-
-/// First configuration of the space, by its owner.
-pub async fn configure<C: Clock + Send + Sync + 'static>(
-    store: Arc<SpaceStore>,
-    origin: &RelayOrigin,
-    confirmed: &Confirmed,
-    clock: C,
-) {
-    let setup = open(&store, origin, confirmed, clock).await;
-    let owner = &confirmed.device;
-    let before = setup.state(owner).await.unwrap();
-    assert_eq!(before.settings.generation(), 0);
-    assert!(before.connections.is_empty());
-    let receipt = setup.configure(owner, configuration()).await.unwrap();
-    assert!(receipt.succeeded);
-    let renewal = Renew {
-        operation_id: "operation-renewal-recipe".into(),
-        connection_id: "conn_first".into(),
-        key: new_key(1, RENEWED_KEY),
-    };
-    assert!(setup.renew(owner, renewal).await.unwrap().succeeded);
-
-    // No setup by a device exists for MCP: the host approves this declaration.
-    let operation = Operation {
-        id: "operation-mcp-recipe".into(),
-        actor: "recipe".into(),
-        params_sha256: mcp_server().binding_sha256(),
-    };
-    let reason = WriteReason::Reconnection;
-    let written = store
-        .write_secret(&operation, &mcp_connection(0), reason, MCP_KEY)
-        .await
-        .unwrap();
-    assert!(written.succeeded);
-    mcp_server().save(&store, Kind::Owner).await.unwrap();
-    check(&store, &setup, owner, &receipt).await;
 }
 
 /// Same state, read by another process with the key that systemd unsealed.

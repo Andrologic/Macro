@@ -19,7 +19,8 @@ import { persistentLaunches } from '../../../src/services/operateLaunchJournal';
 import { localRevocation, operateMandates, type MandatePort } from '../../../src/services/operateMandates';
 import { operateLaunches } from '../../../src/services/operateLaunches';
 import { operateSchedules } from '../../../src/services/operateSchedules';
-import { PREFIX, TestRelay } from './relay';
+import { deviceClient } from './device';
+import { TestRelay } from './relay';
 
 const lines = createInterface({ input: process.stdin });
 const input = lines[Symbol.asyncIterator]();
@@ -65,17 +66,7 @@ try {
   const link = { association_id: fragment.get('association_id')!, offer_sha256: fragment.get('offer_sha256')! };
   const deviceKey = await receive();
   const device = relay.openDevice('account-local');
-  const token = relay.deviceToken(device.session_id);
-  async function post(route: 'messages' | 'deliveries', message: Wire): Promise<Wire> {
-    const response = await fetch(relay.origin + PREFIX + '/device/' + route, {
-      method: 'POST', redirect: 'error', tls: { ca: relay.certificate },
-      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json',
-        'x-request-id': message.request_id },
-      body: JSON.stringify(message), signal: AbortSignal.timeout(65_000),
-    });
-    if (response.status !== 200) throw new Error('device exchange failed: ' + response.status);
-    return await response.json() as Wire;
-  }
+  const post = deviceClient(relay, device.session_id);
   let capabilities: Wire | undefined;
   let rights: Wire | undefined;
   async function sealed(request: Wire): Promise<Wire> {

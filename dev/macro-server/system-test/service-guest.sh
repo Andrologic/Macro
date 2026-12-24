@@ -5,7 +5,6 @@ export LC_ALL=C
 [ "$(systemd-detect-virt)" = kvm ] && cd /opt/macro-recipe || exit 1
 state=/var/lib/macro-server
 server=/usr/lib/macro-server/macro-server
-dropin=/etc/systemd/system/macro-server@.service.d
 failed=0
 
 # is NAME EXPECTED ACTUAL
@@ -77,44 +76,38 @@ install)
     install -d -m 755 /etc/macro-server
     install -m 644 relay.pem /etc/macro-server/relay-ca.pem
     printf '{"v":1,"relayOrigin":"%s","retentionDays":30}\n' "$(cat origin)" >/etc/macro-server/host.json
-    is "package" 0 "$(code env DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends ./server.deb)"
-    is "space" 0 "$(code macro-server-setup prepare)"
-    read -r _ id <$state/host/owner-space
-    echo "$id" >space
-    unit=macro-server@$id.service
-    echo "-- installed server, without a composition"
-    is "setup" 69 "$(code macro-server-setup start)"
-    is "unit" "failed 69 0" "$(prop ActiveState) $(prop ExecMainStatus) $(prop NRestarts)"
-    is "never ready" 0 "$(journal | grep -c '^Started ')"
-
-    # Same path, account, credential and limits. Only the program and its
-    # arguments change: the test harness takes its own.
-    mkdir -p "$dropin"
-    cat >"$dropin/recipe.conf" <<UNIT
-[Service]
-BindReadOnlyPaths=/opt/macro-recipe/recipe:$server
-Environment=MACRO_SERVER_RECIPE_SPACE=%i
-ExecStart=
-ExecStart=$server --exact cli::recipe::unit --ignored --nocapture
-UNIT
-    systemctl daemon-reload
-    echo "-- recipe, before the association"
-    systemctl reset-failed 'macro-server*'
-    is "host" 0 "$(code systemctl start macro-server-host.service)"
-    is "unit" "failed 78 0" "$(prop ActiveState) $(prop ExecMainStatus) $(prop NRestarts)"
-    is "never ready" 0 "$(journal | grep -c '^Started ')"
-    is "no session" 0 "$(relay_state sessions)"
+    is "fresh machine" absent "$([ -e "$state" ] && echo present || echo absent)"
     ;;
 associate)
-    systemctl reset-failed "$unit"; mark
-    as_space -p ReadWritePaths="$state/spaces/$id" "${recipe[@]}" cli::recipe::associate >associate.log 2>&1 &
+    # The link is a one-time credential. Keep it out of argv and the logs.
+    install -m 600 /dev/null associate.out
+    install -m 600 /dev/null associate.log
+    timeout 180 sh install.sh --package server.deb --signature server.sig --keyring trusted.gpg >associate.out 2>associate.log &
     process=$!
-    wait_for 15 grep -q '^@association_id=' associate.log || cat associate.log
-    fragment=$(sed -n 's/^@\(association_id=.*\)/\1/p' associate.log)
-    instance=$(command "{\"do\":\"associate\",\"fragment\":\"$fragment\"}" | field '')
-    wait $process
+    link_ready() { grep -q '#association_id=' associate.out || ! kill -0 "$process" 2>/dev/null; }
+    wait_for 110 link_ready
+    if ! grep -q '#association_id=' associate.out; then
+        sed -E '/association_id=|secret=/d' associate.log | tail -n 12
+        kill -TERM "$process" 2>/dev/null || true
+        wait "$process" || true
+        echo "FAIL no association link"
+        exit 1
+    fi
+    read -r _ id <$state/host/owner-imported
+    echo "$id" >space
+    unit=macro-server@$id.service
+    mark
+    is "package" "install ok installed" "$(dpkg-query -W -f '${Status}' macro-server)"
+    is "no readiness before confirmation" 0 "$(journal | grep -c '^Started ')"
+    is "no session" 0 "$(relay_state sessions)"
+    sed -n 's/^.*#\(association_id=.*\)/\1/p' associate.out | head -n1 |
+        python3 -Ic 'import json,sys; print(json.dumps({"do":"associate","fragment":sys.stdin.read().strip()}))' |
+        curl --silent --show-error --max-time 70 --unix-socket control.sock http://relay/ --data-binary @- >decision.json
+    wait "$process"
     is "association process" 0 $?
-    is "answer to space.bind" bound "$(sed -n 's/^@//p' associate.log | tail -n 1)"
+    is "link in system journal" 0 "$(journalctl -b -o cat | grep -c '#association_id=')"
+    is "link emitted once" 1 "$(grep -c '#association_id=' associate.out)"
+    : >associate.out
     is "policy" open "$(field admission <"$state/policy/$id.json")"
     is "ActiveState" active "$(prop ActiveState)"
     is "ready once" 1 "$(since | grep -c '^Started ')"
@@ -134,11 +127,11 @@ exchange)
     is "journal" "macro-server: connected to the relay" "$(since | grep '^macro-server: connected')"
 
     echo "-- sealed exchanges"
-    is "capabilities" '["macro-server-inventory-1", "macro-server-receipts-1", "macro-server-rights-1"]' \
+    is "capabilities" '["macro-server-connections-1", "macro-server-decisions-1", "macro-server-inventory-1", "macro-server-launch-1", "macro-server-mandates-1", "macro-server-providers-1", "macro-server-publication-1", "macro-server-receipts-1", "macro-server-rights-1", "macro-server-schedules-1", "macro-server-stop-1"]' \
         "$(call capabilities.read '{}' | python3 -Ic 'import json, sys; print(json.dumps(sorted(json.load(sys.stdin).get("capabilities", []))))')"
     is "rights" granted "$(call rights.read '{}' | field state)"
-    is "inventory" "Synthetic server" "$(label)"
-    is "function not qualified" capability_unavailable "$(call run.stop '{"operation_id":"operation-stop-recipe","run_id":"run-missing"}' | field error)"
+    is "inventory" "$(hostname)" "$(label)"
+    is "stop of missing run" not_found "$(call run.stop '{"operation_id":"operation-stop-recipe","run_id":"run-missing"}' | field error)"
     is "write" applied "$(call rights.set "$rights" | field receipt.state)"
     ;;
 stop)
@@ -156,7 +149,7 @@ stop)
     is "answer not delivered" 0 "$(stat -c %s answer.json)"
     command '{"do":"release"}' >/dev/null
     wait $client
-    is "answer delivered" "Synthetic server" "$(field server_label <answer.json)"
+    is "answer delivered" "$(hostname)" "$(field server_label <answer.json)"
     becomes 10 ActiveState inactive
     stopped
     is "no SIGKILL" 0 "$(since | grep -ci 'kill')"
@@ -190,7 +183,13 @@ configure)
     echo "-- two providers and an MCP server, configured with the device of the association"
     is "unit stopped" inactive "$(prop ActiveState)"
     command '{"do":"confirmed"}' >confirmed.json
-    offline configure configured
+    start
+    becomes 15 StatusText "$connected"
+    is "provider generations after replay" '[["conn_first", 2, "active"], ["conn_second", 1, "active"]]' "$(command '{"do":"providers"}' | field '')"
+    is "default model" first/synthetic-model "$(call providers.read '{}' | field default_model)"
+    is "MCP connection" active "$(command '{"do":"mcp"}' | field '')"
+    is "stop after settings" 0 "$(code systemctl stop "$unit")"
+    stopped
     sealed
 
     echo "-- the service starts again with these connections"
@@ -199,7 +198,7 @@ configure)
     is "ActiveState" active "$(prop ActiveState)"
     becomes 15 StatusText "$connected"
     is "new session" $((before + 1)) "$(relay_state sessions)"
-    is "inventory" "Synthetic server" "$(label)"
+    is "inventory" "$(hostname)" "$(label)"
     # The installed program, beside the service. It takes no lock and writes nothing.
     as_space -p PrivateNetwork=yes "$server" diagnose --space-id "$id" --root "$state/spaces/$id" >diagnose.log 2>&1
     finding() { sed -n "s/  *$1  */ /p" diagnose.log; }
@@ -232,15 +231,19 @@ recover)
     is "still active" "active $pid" "$(prop ActiveState) $(prop MainPID)"
     iptables -D INPUT -p tcp --dport "$port" -j REJECT --reject-with tcp-reset
     becomes 45 StatusText "$connected"
-    is "inventory" "Synthetic server" "$(label)"
+    is "inventory" "$(hostname)" "$(label)"
 
     echo "-- crash"
     kill -KILL "$pid"
-    restarted() { [ "$(prop ActiveState)" = active ] && [ "$(prop MainPID)" != "$pid" ]; }
+    restarted() {
+        local next
+        next=$(prop MainPID)
+        [ "$next" -gt 0 ] && [ "$next" != "$pid" ] && [ "$(prop ActiveState)" = active ]
+    }
     wait_for 15 restarted
     is "restart" "active 1" "$(prop ActiveState) $(prop NRestarts)"
     becomes 15 StatusText "$connected"
-    is "inventory" "Synthetic server" "$(label)"
+    is "inventory" "$(hostname)" "$(label)"
 
     echo "-- policy changed while the space runs"
     pid=$(prop MainPID); mark
@@ -255,8 +258,19 @@ open(sys.argv[1], "w").write(json.dumps(policy))' "$policy.new"
     is "code 74" 1 "$(since | grep -c 'status=74')"
     is "restart" "active 2" "$(prop ActiveState) $(prop NRestarts)"
     becomes 15 StatusText "$connected"
-    is "inventory" "Synthetic server" "$(label)"
-    systemctl enable macro-server-host.socket macro-server-host.service 2>/dev/null
+    is "inventory" "$(hostname)" "$(label)"
+
+    echo "-- signed update of the associated service"
+    pid=$(prop MainPID)
+    key=$(sha256sum "$state/keys/$id.cred")
+    is "update" 0 "$(code sh install.sh --package newer.deb --signature newer.sig --keyring trusted.gpg)"
+    is "installed version" "$(dpkg-deb --field newer.deb Version)" "$(dpkg-query -W -f '${Version}' macro-server)"
+    is "credential unchanged" "$key" "$(sha256sum "$state/keys/$id.cred")"
+    is "new process" yes "$([ "$(prop MainPID)" != "$pid" ] && echo yes || echo no)"
+    becomes 30 StatusText "$connected"
+    is "same association" "$(hostname)" "$(label)"
+    is "receipt retained" applied "$(call operation.read '{"operation_id":"operation-rights-recipe","operation":"rights.set"}' | field receipt.state)"
+    is "host enabled" "enabled enabled" "$(systemctl is-enabled macro-server-host.socket macro-server-host.service | paste -sd' ')"
     sync
     ;;
 reboot)
@@ -273,13 +287,11 @@ reboot)
     offline restored restored
     sealed
 
-    echo "-- installed server again"
-    rm -r "$dropin"; systemctl daemon-reload
-    systemctl reset-failed "$unit" 2>/dev/null; mark
-    is "start" 1 "$(code systemctl start "$unit")"
-    is "unit" "failed 69 0" "$(prop ActiveState) $(prop ExecMainStatus) $(prop NRestarts)"
-    is "storage of the recipe opened" 1 "$(since | grep -c "storage of space $id is valid")"
-    is "never ready" 0 "$(since | grep -c '^Started ')"
+    echo "-- resume an existing association without emitting another link"
+    is "setup again" 0 "$(code timeout 40 macro-server-setup start)"
+    is "no new link" 0 "$(grep -c '#association_id=' last.log)"
+    is "running" active "$(prop ActiveState)"
+    becomes 20 StatusText "$offline"
     ;;
 *) exit 64 ;;
 esac

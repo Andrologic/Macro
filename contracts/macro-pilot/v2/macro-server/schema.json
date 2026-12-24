@@ -512,7 +512,6 @@
         "capabilities": {
           "type": "array",
           "minItems": 0,
-          "maxItems": 9,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/capability"

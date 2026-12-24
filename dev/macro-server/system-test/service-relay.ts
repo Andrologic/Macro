@@ -7,6 +7,7 @@ import { chmodSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { associationTranscript, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
+import { deviceClient } from '../relay/device';
 import { TestRelay } from '../relay/relay';
 
 const [directory, recipe] = process.argv.slice(2);
@@ -43,6 +44,7 @@ createInterface({ input: child.stdout }).on('line', line => {
   if (line.startsWith('@')) waiting.shift()!(line.slice(1));
 });
 const device = relay.openDevice('account-recipe');
+const post = deviceClient(relay, device.session_id);
 let binding: Wire;
 async function deviceCrypto(work: Wire): Promise<Wire> {
   const answer = next();
@@ -64,12 +66,53 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
       },
     };
     request.body.confirmation_hmac = createHmac('sha256', link.get('secret')!).update(associationTranscript(request)).digest('hex');
-    const answer = await relay.confirmThroughSpace(device.session_id, request);
+    const answer = await post('messages', request);
     binding = answer.result.receipt.result.binding;
     return binding.instance_id;
   },
   /** What the association confirmed. Public identifiers and keys only. */
   async confirmed() { return { binding, device }; },
+  // Construct all synthetic secrets on the device side. Nothing sensitive
+  // has to be passed to a shell command or printed in a failure report.
+  async mcp() {
+    const written = await commands.call({ operation: 'connections.add', body: {
+      operation_id: 'operation-mcp-recipe', connection_id: 'conn_mcp', expected_generation: 0,
+      declaration: { origin: 'library-recipe/report', server: 'reports', secret_name: 'RECIPE_TOKEN',
+        delivery: { kind: 'bearer' }, destination: 'https://mcp.example.test/mcp', protocol: 'auto', read_tools: ['read-reports'] },
+      secret: 'synthetic-key-mcp-0004',
+    } }) as Wire;
+    if (written.generation !== 1) throw new Error('MCP setup failed');
+    const state = await commands.call({ operation: 'connections.read', body: {} }) as Wire;
+    if (JSON.stringify(state).includes('synthetic-key-')) throw new Error('secret in MCP read');
+    return state.connections[0].state;
+  },
+  async providers() {
+    const configure = {
+      operation: 'providers.configure',
+      body: {
+        operation_id: 'operation-providers-recipe', expected_generation: 0,
+        default_model: 'first/synthetic-model',
+        providers: ['first', 'second'].map((name, index) => ({
+          connection_id: 'conn_' + name, provider_id: 'provider-' + name,
+          destination: 'https://' + name + '.example.test/v1', protocol: 'chat-completions',
+          models: [{ name: name + '/synthetic-model', model_id: 'synthetic-model', efforts: [] }],
+          key: { expected_generation: 0, value: 'synthetic-key-' + name + '-000' + (index + 1) },
+        })),
+      },
+    };
+    const first = await commands.call(configure) as Wire;
+    if (first.generation !== 1) throw new Error('configure failed');
+    const renewed = await commands.call({ operation: 'providers.renew', body: {
+      operation_id: 'operation-renewal-recipe', connection_id: 'conn_first',
+      expected_generation: 1, key: 'synthetic-key-renewed-0003',
+    } }) as Wire;
+    if (renewed.generation !== 2) throw new Error('renew failed');
+    const replay = await commands.call(configure) as Wire;
+    if (replay.generation !== 1) throw new Error('receipt lost');
+    const state = await commands.call({ operation: 'providers.read', body: {} }) as Wire;
+    if (JSON.stringify(state).includes('synthetic-key-')) throw new Error('secret in read');
+    return state.connections.map((item: Wire) => [item.connection_id, item.generation, item.state]).sort();
+  },
   /** One sealed request of the owner's device, and the opened answer. */
   async call({ operation, body }) {
     const request = {
@@ -78,8 +121,8 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
     };
     const valid = rules.validateMessage(request);
     if (!valid.valid) throw new Error(`invalid request: ${valid.code}`);
-    const outcome = await relay.submit(device.session_id, await deviceCrypto({ seal: request }));
-    if (outcome.outcome !== 'answered') return { refused: outcome.code, source: outcome.source };
+    const outcome = await post('deliveries', await deviceCrypto({ seal: request }));
+    if (outcome.outcome !== 'answered') return { refused: outcome.code };
     const answer = await deviceCrypto({ open: outcome.message });
     const exchange = rules.validateExchange(request, answer);
     if (!exchange.valid) throw new Error(`invalid answer: ${exchange.code}`);
