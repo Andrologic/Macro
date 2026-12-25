@@ -8,15 +8,16 @@
 //!
 //! - **Script.** One literal Bash command of an Argentic agent, which runs in the
 //!   sandbox of Argentic: a read-only copy of the run folder and no network.
+//! - **Completion check.** One of these scripts, which Argentic also runs by itself
+//!   on the answers of the agent. It has its own approval.
 //! - **Local MCP server.** One packaged server of an agent, with its exact command and
 //!   files, in the sandbox of Argentic: no network, no secret, and writes that end
 //!   with the session. An agent can only call the tools that it names.
 //! - **Local network.** The model of one agent, at one declared address. Neither
 //!   agents nor scripts can reach the network themselves.
 //!
-//! Two other kinds of scripts stay refused. This revision of Argentic does not
-//! confine the steps with a `command` on Linux, and the shared engine of Macro does
-//! not qualify a `completionCheck`.
+//! The steps with a `command` stay refused: this revision of Argentic does not
+//! confine them on Linux.
 use super::{AgentCapability, ModelUse, Qualified};
 use crate::{
     connect::{canonical::sha256_hex, identity::Usage},
@@ -33,6 +34,8 @@ use std::collections::BTreeSet;
 
 /// Component of a server in a plan, before its name in the version.
 const SERVERS: &str = "mcpServers/";
+/// End of the component of a completion check, after its agent. Names hold no `/`.
+pub(super) const CHECK: &str = "/completionCheck";
 /// Scripts of one agent. Each one asks the user for an approval.
 const MAX_SCRIPTS: usize = 16;
 /// Far below the limit of the parser of Argentic.
@@ -87,6 +90,13 @@ impl Perimeter {
             return None;
         }
         Some(scripts.into_iter().map(script_sha256).collect())
+    }
+
+    /// Digest of the completion check of an agent, or `None` unless it is exactly one
+    /// of its `scripts`. Argentic runs no check that the agent itself may not run.
+    pub(super) fn check(agent: &AgentRequirement, scripts: &BTreeSet<String>) -> Option<String> {
+        let check = script_sha256(agent.completion_check.as_deref()?);
+        scripts.contains(&check).then_some(check)
     }
 
     /// Digest of the text that shows a whole local MCP server, or `None` if it cannot be
@@ -146,13 +156,18 @@ pub(super) fn approved_scripts(plan: &Value, document: &Value) -> Option<BTreeSe
             continue; // Read by `approved_servers`.
         }
         let agent = component.strip_prefix("agents/")?;
+        let (agent, check) = match agent.strip_suffix(CHECK) {
+            Some(agent) => (agent, true),
+            None => (agent, false),
+        };
         let rules = document["agents"][agent]["permissions"]["rules"].as_array()?;
         let script = rules
             .iter()
             .filter(|rule| rule["action"] == "shell" && rule["effect"] == "allow")
             .filter_map(|rule| rule["match"].as_str())
             .find(|script| permission["subject_sha256"] == script_sha256(script))?;
-        if !is_exact(script) {
+        let authored = &document["agents"][agent]["completionCheck"]["command"];
+        if !is_exact(script) || (check && authored != script) {
             return None;
         }
         scripts.insert(script.to_owned());

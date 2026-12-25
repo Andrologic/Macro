@@ -470,6 +470,7 @@ pub(super) async fn registry(
     call_permissions: &Value,
     observed: Option<&CodexObservation>,
     model_overrides: &BTreeMap<String, ModelOverride>,
+    host_permissions: &argentic_runtime::permissions::RequestedPermissions,
 ) -> Result<Value> {
     macro_engine::RegistryInputs {
         scope: &scope,
@@ -478,7 +479,7 @@ pub(super) async fn registry(
         model_overrides,
         local_mcp_supported: LOCAL_MCP_SUPPORTED,
     }
-    .build(context, document, request)
+    .build(context, document, request, host_permissions)
     .await
 }
 

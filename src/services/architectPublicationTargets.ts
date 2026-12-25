@@ -34,9 +34,12 @@ export async function localLibraryId(storage: RevocationStorage): Promise<string
 export function describeVersion(preview: PublicationPreview): Omit<Description, 'target'> {
   const fields = preview.launchFields?.fields;
   return {
-    scripts: [...Object.entries(preview.permissions?.agents ?? {}).flatMap(([name, agent]) =>
-      agent.permissions.rules.flatMap(rule => rule.action === 'shell' && rule.effect === 'allow' && rule.match
-        ? [{ component: 'agents/' + name, command: rule.match }] : [])),
+    scripts: [...Object.entries(preview.permissions?.agents ?? {}).flatMap(([name, agent]) => [
+      ...agent.permissions.rules.flatMap(rule => rule.action === 'shell' && rule.effect === 'allow' && rule.match
+        ? [{ component: 'agents/' + name, command: rule.match }] : []),
+      // Runs by itself on the answers of the agent, so the plan asks for it separately.
+      ...(agent.completionCheck ? [{ component: `agents/${name}/completionCheck`, command: agent.completionCheck }] : []),
+    ]),
     ...Object.entries(preview.permissions?.mcpServers ?? {}).flatMap(([name, { review }]) =>
       review ? [{ component: 'mcpServers/' + name, command: review }] : [])],
     // Connections belong to the server, which names the missing ones in its plan.

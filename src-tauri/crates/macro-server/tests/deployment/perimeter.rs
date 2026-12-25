@@ -240,6 +240,112 @@ async fn a_script_stays_read_only_beside_an_agent_that_writes() {
     assert_eq!(names, ["report.md"]);
 }
 
+/// The first agent writes, then the check of the second one reads what it wrote. The
+/// same check fails as soon as it tries to write.
+#[tokio::test]
+async fn an_approved_completion_check_decides_confined_whether_an_answer_is_accepted() {
+    if !is_child(
+        "perimeter::an_approved_completion_check_decides_confined_whether_an_answer_is_accepted",
+    ) {
+        return;
+    }
+    const PASSES: &str = "grep -q allowed report.md";
+    const FAILS: &str =
+        "sh -c 'grep -c : /proc/net/dev | sed \"s/^/interfaces: /\"; touch altered.md'";
+    let provider = Provider::start(|index| {
+        Some(match index {
+            0 | 3 => (
+                "write",
+                json!({ "path": "report.md", "content": "allowed" }),
+            ),
+            _ => (
+                "agsdl_submit_result",
+                json!({ "results": { "report": "three orders" } }),
+            ),
+        })
+    });
+    let mut fixture = Fixture::new(&provider).await;
+    qualify(&mut fixture, &[AgentCapability::CustomScripts]).await;
+    let checked = |check: &str| {
+        archive_with(json!({ "name": "demo/model" }), |project| {
+            let agents = &mut project["agents"];
+            agents["writer"] = agents["analyst"].clone();
+            agents["writer"]["permissions"] = json!({ "preset": "workspace", "rules": [
+                { "action": "shell", "effect": "deny" }, { "action": "delegate", "effect": "deny" }
+            ]});
+            agents["analyst"]["permissions"] = json!({ "preset": "read-only", "rules": [
+                { "action": "shell", "match": check, "effect": "allow" }
+            ]});
+            agents["analyst"]["completionCheck"] = json!({ "command": check, "maxFailures": 0 });
+            let flow = &mut project["flow"];
+            flow["entry"] = json!("record");
+            flow["steps"]["record"] = json!({ "type": "agent", "agent": "writer",
+                "prompt": "Write it.", "next": "summarize" });
+        })
+    };
+
+    let prepared = prepare(&fixture, new(), 3, &checked(PASSES)).await;
+    let asked = sensitive(&prepared);
+    assert_eq!(asked.len(), 2, "{prepared}");
+    let check = asked
+        .iter()
+        .find(|it| it["component"] == "agents/analyst/completionCheck")
+        .unwrap();
+    assert_eq!(check["subject_sha256"], sha256_hex(PASSES.as_bytes()));
+    // The approval of the script does not cover its use as a check.
+    let script = asked.iter().find(|it| it["component"] == "agents/analyst");
+    let partial = json!([script.unwrap()["approval_id"]]);
+    let refused = confirm(&fixture, "operation-confirm-part", &prepared, partial).await;
+    assert_eq!(rejected(refused), "forbidden");
+    let all = |asked: &[&Value]| {
+        json!(asked
+            .iter()
+            .map(|it| &it["approval_id"])
+            .collect::<Vec<_>>())
+    };
+    let confirmed = confirm(&fixture, "operation-confirm-3", &prepared, all(&asked)).await;
+    let deployment = applied(confirmed)["deployment"].clone();
+    fixture.open(&provider).await;
+    let launched = fixture.launch("operation-run-1", &deployment).await;
+    launched.unwrap();
+    fixture.finish().await;
+    let state = fixture.state().await;
+    assert_eq!(state["verdict"], "succeeded", "{state}");
+    assert_eq!(provider.requests().len(), 3);
+
+    let prepared = prepare(&fixture, update(&deployment), 4, &checked(FAILS)).await;
+    let approvals = all(&sensitive(&prepared));
+    let confirmed = confirm(&fixture, "operation-confirm-4", &prepared, approvals).await;
+    let deployment = applied(confirmed)["deployment"].clone();
+    fixture.open(&provider).await;
+    let launched = fixture.launch("operation-run-2", &deployment).await;
+    launched.unwrap();
+    fixture.finish().await;
+    let state = fixture.state().await;
+    assert_ne!(state["verdict"], "succeeded", "{state}");
+    // The check ran without network, and its attempt to write reached no folder.
+    let checks: Vec<String> = sqlx::query_scalar(
+        "SELECT ticket_json FROM engine_flow030_work_events WHERE ticket_json LIKE '%checkEnded%'",
+    )
+    .fetch_all(fixture.server.store.pool())
+    .await
+    .unwrap();
+    assert!(
+        checks.iter().any(|it| it.contains("interfaces: 1")),
+        "{checks:?}"
+    );
+    for folder in fixture.folders() {
+        let names: Vec<_> = children(&folder);
+        let names: Vec<_> = names.iter().map(|path| path.file_name().unwrap()).collect();
+        assert_eq!(names, ["report.md"]);
+    }
+
+    fixture.server.qualified = qualified(&[]);
+    fixture.open(&provider).await;
+    let refused = fixture.launch("operation-run-3", &deployment).await;
+    assert_eq!(refused.unwrap_err(), "capability_unavailable");
+}
+
 /// Local MCP server in plain `sh`, the only interpreter that every system has.
 const SERVER: &str = r#"while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([^,}]*\).*/\1/p')

@@ -17,8 +17,9 @@ use crate::{
         mcp::{is_name, McpCatalog, McpServer, McpUse},
     },
     deployment::{
-        private_files::FolderAccess, AgentCapability, Blocker, Inspection, ModelUse, Perimeter,
-        PermissionUse, Provider, ReceivedVersion, Requirements, VersionInspector,
+        perimeter::CHECK, private_files::FolderAccess, AgentCapability, Blocker, Inspection,
+        ModelUse, Perimeter, PermissionUse, Provider, ReceivedVersion, Requirements,
+        VersionInspector,
     },
 };
 use macro_engine::{
@@ -411,6 +412,9 @@ fn check_agent(
         found.unavailable(None, at);
     }
     let scripts = host.perimeter.scripts(agent);
+    let check = scripts
+        .as_ref()
+        .and_then(|scripts| Perimeter::check(agent, scripts));
     let local = |server| found.local.contains_key(server);
     let calls_tools = !agent.mcp_servers.is_empty()
         && (host.mcp.is_some() || agent.mcp_servers.iter().all(local));
@@ -425,6 +429,7 @@ fn check_agent(
             "skills" => found.block("source_dependency", None, at),
             "mcpServers" if calls_tools => {}
             "mcpServers" => found.unavailable(Some(AgentCapability::RemoteMcp), at),
+            "completionCheck" if check.is_some() => {}
             "completionCheck" => found.unavailable(Some(AgentCapability::CustomScripts), at),
             _ => found.unavailable(None, at),
         }
@@ -502,6 +507,15 @@ fn check_agent(
     for script in scripts.into_iter().flatten() {
         let script = Some(script);
         allow(AgentCapability::CustomScripts, "execute", None, script);
+    }
+    if check.is_some() {
+        found.permissions.push(PermissionUse {
+            component: format!("{component}{CHECK}"),
+            capability: AgentCapability::CustomScripts,
+            access: "execute",
+            destination: None,
+            subject_sha256: check,
+        });
     }
 }
 

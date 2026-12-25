@@ -432,6 +432,7 @@ pub(crate) async fn observation_with_harnesses(
             &source.revision.source_sha256,
             &scope,
             project.user_read_only || project.is_read_only,
+            &[host_permissions],
             &mut registry,
         )
         .await?;

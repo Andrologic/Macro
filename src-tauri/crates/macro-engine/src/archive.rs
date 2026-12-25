@@ -3,7 +3,7 @@ use argentic_runtime::{
     api::CodexObservation,
     capture::ModelOverride,
     host::HostContext,
-    permissions::RequestedPermissions,
+    permissions::{Preset, RequestedPermissions},
     persistence::{dto::*, failure, flow030::FlowIdentity030, start030::StartCapture030, Result},
     source::OpenedSource,
     Engine,
@@ -106,7 +106,7 @@ impl VersionInput<'_> {
         }
         let document = argentic_core::durable_json::value(authored)?;
         let registry = inputs
-            .build(context, &document, engine_request)
+            .build(context, &document, engine_request, &host_permissions)
             .await
             .map_err(|error| self.archive.locate_error(error))?;
         let compiled = engine
@@ -182,12 +182,14 @@ pub struct RegistryInputs<'a> {
     pub local_mcp_supported: bool,
 }
 impl RegistryInputs<'_> {
-    /// Assemble the same registry during launch and recovery.
+    /// Assemble the same registry during launch and recovery. A completion check must
+    /// be allowed by `host_permissions` and by the project ceiling of the capture.
     pub async fn build(
         self,
         context: &HostContext,
         document: &Value,
         request: &EngineStartRequest,
+        host_permissions: &RequestedPermissions,
     ) -> Result<Value> {
         let Self {
             scope,
@@ -235,12 +237,16 @@ impl RegistryInputs<'_> {
             "harnesses":harnesses, "agents":agents,
             "hostCapabilities":capabilities,
         });
+        // A capture without its project ceiling gives nothing to a check.
+        let project = serde_json::from_value(call_permissions["agsdlHostPermissions"].clone())
+            .unwrap_or(RequestedPermissions::Preset(Preset::ReadOnly));
         observe_argentic(
             context,
             document,
             &request.source.source_sha256,
             scope,
             argentic_runtime::tool_policy::agsdl_native_read_only(call_permissions),
+            &[host_permissions, &project],
             &mut registry,
         )
         .await?;
@@ -254,13 +260,16 @@ impl RegistryInputs<'_> {
     }
 }
 
-/// Add observations for the enabled Argentic agents.
+/// Add observations for the enabled Argentic agents. A completion check is only
+/// offered once Argentic qualified it in the folder of `scope`, under each of the
+/// `ceilings` that will apply to the run.
 pub async fn observe_argentic(
     context: &HostContext,
     document: &Value,
     digest: &str,
     scope: &Value,
     read_only: bool,
+    ceilings: &[&RequestedPermissions],
     registry: &mut Value,
 ) -> Result<()> {
     if let Some(adapter) = context.harnesses().get(ARGENTIC) {
@@ -287,8 +296,24 @@ pub async fn observe_argentic(
             .transpose()
             .map_err(|_| failure("CORRELATION", "scope", "Invalid document location"))?;
         adapter.validate_document(document, location.as_ref())?;
-        let observed = adapter.observe(context, scope, read_only).await?;
+        let mut observed = adapter.observe(context, scope, read_only).await?;
         adapter.validate_observation(document, scope, &observed)?;
+        let workspace = scope["root"]
+            .as_str()
+            .ok_or_else(|| failure("CORRELATION", "scope", "Missing working folder"))?;
+        let known = observed.capabilities.len();
+        for ceiling in ceilings {
+            // Each pass adds the same capabilities. Keep those of the last one.
+            observed.capabilities.truncate(known);
+            adapter.qualify_workspace(
+                document,
+                Path::new(workspace),
+                context.root(),
+                ceiling,
+                read_only,
+                &mut observed,
+            )?;
+        }
         let (harness, agents) = argentic_runtime::capture::observed_registry(
             document,
             digest,

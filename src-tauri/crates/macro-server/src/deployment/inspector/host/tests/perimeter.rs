@@ -124,7 +124,7 @@ async fn a_script_that_the_plan_cannot_describe_is_refused() {
 }
 
 #[tokio::test]
-async fn steps_checks_and_local_servers_stay_refused() {
+async fn command_steps_and_unreadable_local_servers_stay_refused() {
     let host = host().with_perimeter(open());
     let scripts = Some(AgentCapability::CustomScripts);
     let mut direct = project();
@@ -138,12 +138,6 @@ async fn steps_checks_and_local_servers_stay_refused() {
             Some("flow/steps/effect")
         )]
     );
-    let mut check = scripted(&["true"]);
-    check["agents"]["analyst"]["completionCheck"] = json!({ "command": "true" });
-    assert_eq!(
-        blockers(&host, &check).await,
-        [unavailable(AgentCapability::CustomScripts)]
-    );
     let mut service = project();
     service["mcpServers"] = json!({ "reports": { "command": ["node", "server.js"] } });
     service["agents"]["analyst"]["mcpServers"] = json!(["reports"]);
@@ -153,6 +147,37 @@ async fn steps_checks_and_local_servers_stay_refused() {
         scripts,
         Some("mcpServers/reports")
     )));
+}
+
+#[tokio::test]
+async fn a_completion_check_is_a_script_of_its_agent_with_its_own_approval() {
+    let checked = |scripts: &[&str], check: Value| {
+        let mut project = scripted(scripts);
+        project["agents"]["analyst"]["completionCheck"] = check;
+        project
+    };
+    let open = host().with_perimeter(open());
+    let project = checked(&[SCRIPT, "true"], json!({ "command": SCRIPT }));
+    let found = sensitive(&needs(&open, &project).await);
+    let found = found.as_array().unwrap();
+    assert_eq!(found.len(), 3);
+    assert!(found.contains(
+        &json!({ "component": "agents/analyst/completionCheck", "capability": "custom_scripts",
+                 "access": "execute", "destination": null,
+                 "subject_sha256": sha256_hex(SCRIPT.as_bytes()) })
+    ));
+
+    // Neither by default nor without a sandbox. Argentic itself does not open a version
+    // whose rules deny the check.
+    let refused = unavailable(AgentCapability::CustomScripts);
+    let project = checked(&["true"], json!({ "command": "true" }));
+    for host in [
+        host(),
+        host().with_perimeter(Perimeter::with_sandbox(false)),
+    ] {
+        let found = blockers(&host, &project).await;
+        assert!(!found.is_empty() && found.iter().all(|it| *it == refused));
+    }
 }
 
 #[tokio::test]

@@ -9,6 +9,15 @@ const permissions = (review: string | null) => ({
   },
 }) as unknown as NonNullable<PublicationPreview['permissions']>;
 
+test('a completion check is reviewed apart from the script of its agent', () => {
+  const checked = permissions(null);
+  checked.agents.analyst.completionCheck = 'true';
+  expect(describeVersion({ startMessageRequired: false, permissions: checked }).scripts).toEqual([
+    { component: 'agents/analyst', command: 'true' },
+    { component: 'agents/analyst/completionCheck', command: 'true' },
+  ]);
+});
+
 test('a local service is reviewed whole, like the scripts of an agent', () => {
   const describe = (review: string | null) => describeVersion({ startMessageRequired: false, permissions: permissions(review) }).scripts;
   const script = { component: 'agents/analyst', command: 'true' };

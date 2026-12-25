@@ -144,6 +144,46 @@ fn a_run_gets_the_approved_scripts_and_nothing_else() {
 }
 
 #[test]
+fn a_check_is_exactly_one_of_the_scripts_of_its_agent() {
+    let mut agent = needs(None).agents.remove("analyst").unwrap();
+    let scripts = BTreeSet::from([script_sha256(SCRIPT), script_sha256("true")]);
+    assert_eq!(Perimeter::check(&agent, &scripts), None);
+    for (check, known) in [
+        (SCRIPT, true),
+        ("true", true),
+        ("true ", false),
+        ("true && true", false),
+        ("false", false),
+    ] {
+        agent.completion_check = Some(check.into());
+        let found = Perimeter::check(&agent, &scripts);
+        assert_eq!(found, known.then(|| script_sha256(check)), "{check}");
+    }
+}
+
+#[test]
+fn an_approved_check_is_the_one_of_the_version() {
+    let (mut plan, mut document) = (plan(), document());
+    let mut check = plan["permissions"][1].clone();
+    check["component"] = json!("agents/analyst/completionCheck");
+    plan["permissions"].as_array_mut().unwrap().push(check);
+    let read = |plan: &Value, document: &Value| Granted::read(plan, document, &needs(None));
+    // Approved, but the version has no check, then another one.
+    assert!(read(&plan, &document).is_none());
+    document["agents"]["analyst"]["completionCheck"] = json!({ "command": "true" });
+    assert!(read(&plan, &document).is_none());
+    document["agents"]["analyst"]["completionCheck"] = json!({ "command": SCRIPT });
+    let granted = read(&plan, &document).unwrap();
+    assert_eq!(
+        json!(granted.ceiling(vec![]))["rules"],
+        json!([{ "action": "shell", "match": SCRIPT, "effect": "allow" }])
+    );
+    let check = plan["permissions"].as_array().unwrap().len() - 1;
+    plan["permissions"][check]["approval_id"] = Value::Null;
+    assert!(read(&plan, &document).is_none());
+}
+
+#[test]
 fn without_a_script_the_ceiling_is_the_read_only_preset() {
     let mut plan = plan();
     plan["permissions"].as_array_mut().unwrap().remove(1);

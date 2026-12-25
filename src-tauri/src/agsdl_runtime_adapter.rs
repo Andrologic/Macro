@@ -235,6 +235,28 @@ impl HarnessAdapter030 for LaunchArgentic {
             .validate_observation(document, scope, observed)
     }
 
+    fn qualify_workspace(
+        &self,
+        document: &Value,
+        workspace: &std::path::Path,
+        private: &std::path::Path,
+        ceiling: &argentic_runtime::permissions::RequestedPermissions,
+        read_only: bool,
+        observation: &mut HarnessObservation030,
+    ) -> Result<()> {
+        self.adapter
+            .as_ref()
+            .ok_or_else(argentic_config_error)?
+            .qualify_workspace(
+                document,
+                workspace,
+                private,
+                ceiling,
+                read_only,
+                observation,
+            )
+    }
+
     fn executor(&self, context: AgentExecutorContext030<'_>) -> Result<Arc<dyn AgentExecutor030>> {
         self.adapter
             .as_ref()
@@ -261,9 +283,13 @@ pub(crate) async fn observe_argentic(
     digest: &str,
     scope: &Value,
     read_only: bool,
+    ceilings: &[&argentic_runtime::permissions::RequestedPermissions],
     registry: &mut Value,
 ) -> Result<()> {
-    macro_engine::observe_argentic(context, document, digest, scope, read_only, registry).await
+    macro_engine::observe_argentic(
+        context, document, digest, scope, read_only, ceilings, registry,
+    )
+    .await
 }
 
 pub(crate) struct DesktopHost<'a> {
@@ -530,6 +556,7 @@ mod tests {
             &source.source_sha256,
             &scope,
             true,
+            &[],
             &mut registry,
         )
         .await
@@ -553,5 +580,81 @@ mod tests {
         assert!(compilation.report.product_runtime_available);
         let plan = compilation.report.plan.unwrap();
         assert_eq!(plan.agents[0].model_name, "local/replacement");
+    }
+
+    /// Every ceiling of the run must allow the exact check, in the captured folder.
+    #[cfg(any(
+        all(
+            target_os = "linux",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        ),
+        all(target_os = "macos", target_arch = "aarch64")
+    ))]
+    #[tokio::test]
+    async fn a_completion_check_is_qualified_in_the_folder_and_under_each_ceiling() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let folder = root.join("work");
+        std::fs::create_dir(&folder).unwrap();
+        let manager = ConfigManager::initialize(root.join("config"))
+            .await
+            .unwrap();
+        let config = json!({
+            "providers":{"local":{"protocol":"chat-completions",
+                "baseUrl":"http://127.0.0.1:1234/v1","models":["test-model"]}},
+            "defaultModel":"local/test-model"
+        });
+        install_argentic_config(&manager, &config.to_string()).unwrap();
+        let shell = |command: &str| {
+            json!({"preset":"read-only","rules":[
+                {"action":"shell","match":command,"effect":"allow"}]})
+        };
+        let document = json!({
+            "contract":"agsdl-0.4.0","id":"check",
+            "agents":{"worker":{"harness":"argentic","permissions":shell("true"),
+                "completionCheck":{"command":"true"}}},
+            "flow":{"entry":"run","steps":{"run":{"type":"agent","agent":"worker","prompt":"Read."}}}
+        });
+        let harnesses = launch_harnesses(&manager, &document, &BTreeMap::new()).unwrap();
+        let context = manager.engine_context().with_harnesses(harnesses);
+        let observe = async |folder: &std::path::Path, ceilings: &[Value]| {
+            let ceilings: Vec<argentic_runtime::permissions::RequestedPermissions> = ceilings
+                .iter()
+                .map(|ceiling| serde_json::from_value(ceiling.clone()).unwrap())
+                .collect();
+            let scope =
+                json!({"root":folder,"rootIdentity":"synthetic:root","projectId":"project"});
+            let mut registry = json!({"modules":[],"harnesses":[],"agents":[]});
+            observe_argentic(
+                &context,
+                &document,
+                "synthetic",
+                &scope,
+                false,
+                &ceilings.iter().collect::<Vec<_>>(),
+                &mut registry,
+            )
+            .await
+            .map(|()| registry)
+        };
+        let registry = observe(&folder, &[json!("workspace"), shell("true")])
+            .await
+            .unwrap();
+        let capabilities = registry["harnesses"][0]["capabilities"].as_array().unwrap();
+        let checks = capabilities
+            .iter()
+            .filter(|capability| capability["name"] == "completion-check");
+        assert_eq!(checks.count(), 1, "{registry}");
+        for ceilings in [
+            [json!("workspace"), json!("read-only")],
+            [json!("read-only"), json!("workspace")],
+            [json!("workspace"), shell("false")],
+        ] {
+            let error = observe(&folder, &ceilings).await.unwrap_err();
+            assert_eq!(error.pointer, "/agents/worker/completionCheck/command");
+        }
+        // A folder that is gone gives no capability either.
+        let missing = observe(&root.join("missing"), &[json!("workspace")]).await;
+        assert!(missing.is_err());
     }
 }

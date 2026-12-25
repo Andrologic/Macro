@@ -254,7 +254,8 @@ Le [service installé](connect.md#capacités-des-agents) exige un accord pour ch
 
 | Besoin | Admis après accord | Toujours refusé |
 | --- | --- | --- |
-| Script | Une commande Bash littérale d’un agent, dans une règle `{"action":"shell","match":"…","effect":"allow"}` sous le préréglage `read-only`, sans caractère invisible. Au plus 16 par agent et 16 Kio chacune | Motif avec `*`, liste de commandes, effet `ask`, étape `command`, `completionCheck` |
+| Script | Une commande Bash littérale d’un agent, dans une règle `{"action":"shell","match":"…","effect":"allow"}` sous le préréglage `read-only`, sans caractère invisible. Au plus 16 par agent et 16 Kio chacune | Motif avec `*`, liste de commandes, effet `ask`, [étape `command`](#étapes-command) |
+| Vérification finale | Un `completionCheck` identique à l’un de ces scripts. Voir [ses règles](#vérification-finale) | Commande absente des règles `shell` de l’agent, agent qui écrit |
 | Serveur MCP intégré | Un serveur local de l’archive, lisible en entier et sans secret. Voir [ses règles](#serveur-mcp-intégré) | Programme de la machine, fichier binaire ou illisible, secret, réseau, motif d’outil |
 | Réseau local | Le modèle d’un agent, à l’adresse déclarée par l’hôte, en HTTPS ou en HTTP sur la boucle locale | HTTP vers une autre machine, accès réseau d’un agent ou d’un script |
 
@@ -276,19 +277,60 @@ Le [service installé](connect.md#capacités-des-agents) exige un accord pour ch
   y compris pour un agent atteint par une composition. Le plan et le départ
   refusent aussi un espace invité.
 
-Les étapes `command` restent refusées parce que cette révision d’Argentic ne les
-confine pas sous Linux. Argentic
-sait confiner `completionCheck`, mais le moteur commun de Macro ne lui transmet pas encore
-le dossier et le plafond nécessaires à cette vérification.
-
 **Consentement lisible.** Desktop retrouve le texte dans la version envoyée.
 Il vérifie l’agent et l’empreinte SHA-256 du champ `match` de la règle `shell`,
-puis affiche la commande complète. Une commande introuvable ou modifiée empêche
+ou de la commande du `completionCheck`, puis affiche la commande complète. Une commande introuvable ou modifiée empêche
 la confirmation. L’adresse de chaque modèle local a sa propre case à cocher.
 
 Les [tests](../../src-tauri/crates/macro-server/tests/deployment/perimeter.rs)
 publient, confirment et lancent une vraie archive avec le bac à sable réel. Le
 modèle est un serveur HTTP du processus de test, sur la boucle locale.
+
+### Vérification finale
+
+Argentic peut exécuter lui-même une commande avant d’accepter la réponse d’un agent.
+Si elle échoue, l’agent reçoit sa sortie et corrige, dans la limite de `maxFailures`.
+
+```json
+{
+  "permissions": {
+    "preset": "read-only",
+    "rules": [{ "action": "shell", "match": "grep -q total report.md", "effect": "allow" }]
+  },
+  "completionCheck": { "command": "grep -q total report.md" }
+}
+```
+
+- **Accord distinct.** La règle `shell` et la vérification reçoivent chacune un accord,
+  pour `agents/<id>` et `agents/<id>/completionCheck`. L’agent peut donc aussi appeler cette
+  commande. `choices` et `maxFailures` sont fixés par la version, dont l’empreinte figure
+  dans le plan.
+- **Qualification au départ.** [`observe_argentic`](../../src-tauri/crates/macro-engine/src/archive.rs)
+  transmet à Argentic le dossier de l’exécution et chaque plafond qui s’y appliquera, celui de
+  l’hôte et celui du projet. Un seul refus empêche le départ. Desktop utilise le même code.
+- **Confinement.** Le même que celui des scripts : copie du dossier en lecture seule, aucun
+  réseau. La commande lit les fichiers écrits par les agents précédents, mais n’écrit rien.
+- **Limite.** L’agent vérifié ne peut pas écrire : la forme d’[écriture](#écriture-dans-le-dossier-privé)
+  refuse tout le shell. Confier la vérification à un agent `read-only` placé après lui.
+
+Le [test](../../src-tauri/crates/macro-server/tests/deployment/perimeter.rs) publie une version
+dont la vérification réussit, puis une autre dont la vérification tente d’écrire et échoue.
+
+### Étapes `command`
+
+Elles restent refusées avec `capability_unavailable`. À la révision `eda18da2`,
+`SandboxPolicy::command` d’Argentic ne sait lancer une étape `command` que sous macOS ARM64,
+avec Seatbelt. Sous Linux, il renvoie une erreur et aucun processus ne démarre. Le bac à
+sable Bubblewrap n’est raccordé qu’aux outils d’un agent, à `completionCheck` et aux
+serveurs MCP d’un agent.
+
+Il manque donc dans Argentic :
+
+1. un lancement confiné sous Linux des étapes `command`, avec son essai préalable ;
+2. un plafond propre à l’étape. `require_current_call_policy` exige aujourd’hui le
+   préréglage `workspace` entier, qui ouvre l’écriture dans le dossier.
+
+En attendant, confier la commande à un agent, avec un script approuvé.
 
 ### Serveur MCP intégré
 
