@@ -71,3 +71,37 @@ réels. Le redémarrage se fait dans le même processus. La reconnexion correspo
 session réseau Macro Connect, ni systemd, ni une semaine sans validation des
 droits. Pour les essais du service installé, voir
 [la recette en machine virtuelle](../system-test/service.sh).
+
+## Parcours local depuis Desktop avec Macro Connect
+
+Sur Linux, installer les dépendances du frontend avec Bun et disposer des
+prérequis de compilation de Desktop, de Python 3, d’OpenSSL, de
+`dbus-run-session` et de `gnome-keyring-daemon`. Depuis la racine, lancer
+
+```sh
+bash dev/macro-server/relay/desktop-native.sh --connect
+```
+
+Cette recette ne demande ni KVM ni installation système. Elle utilise des
+répertoires temporaires, un bus D-Bus et un trousseau jetables. Elle démarre
+Macro Connect depuis ses sources, le client TypeScript de Desktop et un
+espace personnel Rust. Les échanges HTTPS restent sur la boucle locale.
+Le banc perd la réponse de confirmation, redémarre le processus IPC, retrouve
+l’association, puis configure deux fournisseurs. Pour chaque rapport, il
+vérifie le refus sans approbation, confirme la destination prévue, lance le
+rapport et rejoue la même demande. L’inventaire doit contenir deux exécutions
+réussies. Chaque fournisseur reçoit deux requêtes, une pour lister les
+fichiers et une pour rendre son rapport.
+
+- Les commandes Tauri de stockage, de coffre et de chiffrement, SQLite,
+  Secret Service, le transport Connect, la publication et le moteur sont réels.
+- Le banc remplace la fenêtre par le `MockRuntime` de Tauri et transmet les
+  invocations par des tubes. Bun assure le transport HTTP de Desktop.
+  Les comptes, l’hôte, les archives et les réponses des modèles sont
+  synthétiques. Le test démarre l’espace dans un binaire de test Rust.
+- Pour les vues React avec un relais et un espace simulés, lancer la même
+  commande sans `--connect`. Pour le paquet installé et systemd, utiliser
+  `ONLY=connect` avec [service.sh](../system-test/service.sh) en machine virtuelle.
+
+L’option `--connect` ne lit pas le fichier des fournisseurs facultatifs.
+L’essai avec deux services d’inférence reste séparé.

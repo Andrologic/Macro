@@ -5,6 +5,7 @@ use crate::{
 };
 use argentic_runtime::{harness::ArgenticAdapter030, persistence::Result as EngineResult};
 mod daily;
+mod desktop;
 #[path = "../../../tests/support/elicitation.rs"]
 mod elicitation;
 #[path = "../../../tests/support/provider.rs"]

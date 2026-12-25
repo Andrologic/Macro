@@ -1,8 +1,8 @@
 // Everything around the installed server in the recipe `ONLY=connect service.sh`,
-// inside its virtual machine only: the real service of services/macro-connect in
+// or the local native IPC recipe: the real service of services/macro-connect in
 // its own process, synthetic accounts behind `/me`, and the client of Desktop.
-// The disposable relay of `../relay` takes no part. The commands come from root,
-// over a private Unix socket.
+// The disposable relay of `../relay` takes no part. In the VM, commands come
+// from root over a private Unix socket. Locally the journey runs in process.
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServerSurfaces } from '../../../src/composition/macroServerSurfaces';
 import { createServerDevices, type DeviceAccess } from '../../../src/services/macroPilot/serverDevices';
@@ -71,8 +71,8 @@ const origin = `https://127.0.0.1:${router.port}`;
 writeFileSync(`${directory}/origin`, origin, { mode: 0o644 });
 
 // The service runs from its sources, with its documented configuration alone.
-const program = (name: string, ...args: string[]) => Bun.spawn([process.execPath, `services/macro-connect/src/${name}.ts`, ...args], {
-  cwd: directory, stdout: 'pipe', stderr: 'pipe',
+const program = (name: string, ...args: string[]) => Bun.spawn([process.execPath, '--no-env-file', `services/macro-connect/src/${name}.ts`, ...args], {
+  cwd: recipe === '--native' ? process.cwd() : directory, stdout: 'pipe', stderr: 'pipe',
   env: {
     MACRO_CONNECT_DATABASE: `${service.directory}/connect.db`,
     ...(name === 'main' && {
@@ -91,6 +91,21 @@ async function startService() {
   if (first.done) throw new Error(`the service did not start: ${await failures.at(-1)}`);
 }
 await startService();
+
+if (recipe === '--native') {
+  try {
+    const { nativeJourney } = await import('./connect-native');
+    await nativeJourney(directory, origin, accounts, tls);
+    if (!sessions || !operations.has('mandate.sync')) throw new Error('missing Connect session or mandate sync');
+    console.log('Desktop IPC → Connect → personal space → two simulated providers passed');
+  } finally {
+    running!.kill();
+    await running!.exited;
+    await router.stop(true);
+    await accounts.stop();
+  }
+  process.exit(0);
+}
 
 function newDesktop(login: Login) {
   const computer = newComputer(origin, accounts, login);
