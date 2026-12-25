@@ -1,4 +1,5 @@
-import { MACRO_AI_PROVIDER_ICON_PATH, isMacroAiProvider } from '../../config/macroAi';
+import { isMacroAiProvider } from '../../config/macroAi';
+import { providerLogo } from '../../config/providerLogos';
 import { providerHasUsableCredentials } from '../../services/providerCredentials';
 import type { ProviderConfig } from '../../types';
 
@@ -12,18 +13,17 @@ export interface AgentIdentity {
   keyUrl?: string;
 }
 
-// Logos come from lobe-icons (MIT, see public/licenses/lobe-icons-LICENSE.txt).
 // The order is the one of the gallery.
 const AGENTS: Record<string, AgentIdentity> = {
-  'macro-ai': { logo: MACRO_AI_PROVIDER_ICON_PATH, tile: '#3f3f46' },
-  chatgpt: { logo: '/providers/openai.svg', tile: '#0f8f70' },
-  anthropic: { name: 'Claude', logo: '/providers/claude.svg', tile: '#d06a48', keyUrl: 'https://platform.claude.com/settings/keys' },
-  copilot: { logo: '/providers/githubcopilot.svg', tile: '#7a4fd0' },
-  openai: { logo: '/providers/openai.svg', tile: '#18181b', keyUrl: 'https://platform.openai.com/api-keys' },
-  openrouter: { logo: '/providers/openrouter.svg', tile: '#5b5fe0', keyUrl: 'https://openrouter.ai/settings/keys' },
-  zai: { logo: '/providers/zai.svg', tile: '#2563eb', keyUrl: 'https://z.ai/manage-apikey/apikey-list' },
-  minimax: { logo: '/providers/minimax.svg', tile: 'linear-gradient(120deg, #d6246e, #f0553a)', keyUrl: 'https://platform.minimax.io/user-center/basic-information/interface-key' },
-  'opencode-go': { logo: '/providers/opencode.svg', tile: '#3f3f46', keyUrl: 'https://opencode.ai/auth' },
+  'macro-ai': { tile: '#3f3f46' },
+  chatgpt: { tile: '#0f8f70' },
+  anthropic: { name: 'Claude', tile: '#d06a48', keyUrl: 'https://platform.claude.com/settings/keys' },
+  copilot: { tile: '#7a4fd0' },
+  openai: { tile: '#18181b', keyUrl: 'https://platform.openai.com/api-keys' },
+  openrouter: { tile: '#5b5fe0', keyUrl: 'https://openrouter.ai/settings/keys' },
+  zai: { tile: '#2563eb', keyUrl: 'https://z.ai/manage-apikey/apikey-list' },
+  minimax: { tile: 'linear-gradient(120deg, #d6246e, #f0553a)', keyUrl: 'https://platform.minimax.io/user-center/basic-information/interface-key' },
+  'opencode-go': { tile: '#3f3f46', keyUrl: 'https://opencode.ai/auth' },
 };
 const ORDER = Object.keys(AGENTS);
 // Two rows of four. The settings hold the complete list.
@@ -32,7 +32,7 @@ const SHOWN = 8;
 export const agentIdentity = (provider: ProviderConfig): Required<Pick<AgentIdentity, 'name'>> & AgentIdentity => {
   const known = AGENTS[provider.id] ?? {};
   // A provider renamed by the user keeps that name.
-  return { ...known, name: known.name && provider.name === 'Anthropic' ? known.name : provider.name };
+  return { ...known, logo: providerLogo(provider.id), name: known.name && provider.name === 'Anthropic' ? known.name : provider.name };
 };
 
 /** The usual AIs, plus every connected one. Local servers are set up in the settings: they count as usable before anything runs. */

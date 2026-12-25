@@ -911,9 +911,10 @@ Une future ligne remote pourra viser les scénarios suivants :
 
 ## 21. Réglages et contrôle utilisateur
 
-Dans « Connexions IA », l’onglet « Fournisseurs Argentic » permet de gérer les
-fournisseurs de Macro. À l’ouverture de « Harnais externes » ou au clic sur
-« Actualiser », Macro recherche Codex, Claude Code et OpenCode sur l’ordinateur.
+Dans « Connexions IA », l’onglet « Fournisseurs de modèles » regroupe les
+connexions d’Argentic et les fournisseurs disponibles. Macro recherche Codex,
+Claude Code et OpenCode sur l’ordinateur à l’ouverture de l’onglet
+« Assistants externes » ou au clic sur « Actualiser ».
 Il affiche le statut et, lorsqu’elle est disponible, l’adresse du compte.
 OpenCode peut signaler plusieurs intégrations. Macro les liste sans supposer
 laquelle est active. Cette consultation ne modifie ni les connexions ni le

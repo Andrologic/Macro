@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleCheck, CircleDashed, CircleHelp, KeyRound, Minus, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleDashed, CircleHelp, KeyRound, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
+import { providerLogo } from '../../../../config/providerLogos';
 import { aiExternalHarnessStatus, type ExternalHarness, type ExternalHarnessStatus } from '../../../../services/tauriIpc';
 import { Button } from '../../../ui/Button';
 import { SettingsSectionHeader } from '../../SettingsSectionHeader';
+import { ConnectionIdentity, ConnectionStatus } from './ConnectionRow';
 
 const harnesses = [
-  { id: 'codex', name: 'Codex' },
-  { id: 'claude-code', name: 'Claude Code' },
-  { id: 'opencode', name: 'OpenCode' },
-] as const satisfies readonly { id: ExternalHarness; name: string }[];
+  { id: 'codex', name: 'Codex', logo: providerLogo('openai') },
+  { id: 'claude-code', name: 'Claude Code', logo: providerLogo('anthropic') },
+  { id: 'opencode', name: 'OpenCode', logo: providerLogo('opencode-go') },
+] as const satisfies readonly { id: ExternalHarness; name: string; logo?: string }[];
 
 type Results = Partial<Record<ExternalHarness, ExternalHarnessStatus>>;
 
@@ -32,12 +34,12 @@ export function ExternalHarnessSettings() {
   }, [revision]);
 
   const states = {
-    checking: [RefreshCw, t('providers.status.checking', 'Checking')],
+    checking: [LoaderCircle, t('providers.status.checking', 'Checking')],
     connected: [CircleCheck, t('providers.status.connected', 'Connected')],
-    signedOut: [Minus, t('providers.connections.signedOut', 'Signed out')],
+    signedOut: [CircleDashed, t('providers.connections.signedOut', 'Signed out')],
     apiKey: [KeyRound, t('providers.form.apiKeyLabel', 'API key')],
     configured: [CircleCheck, t('providers.status.configured', 'Configured')],
-    needsAuth: [TriangleAlert, t('providers.connections.needsAuth', 'Sign in again')],
+    needsAuth: [TriangleAlert, t('providers.connections.needsAuth', 'Sign-in required')],
     unknown: [CircleHelp, t('providers.connections.unknown', 'Status unavailable')],
     notDetected: [CircleDashed, t('providers.connections.notDetected', 'Not detected')],
   } as const;
@@ -46,6 +48,7 @@ export function ExternalHarnessSettings() {
     <section className="space-y-2">
       <SettingsSectionHeader
         title={t('providers.connections.local', 'On this computer')}
+        description={t('providers.connections.manageExternally', 'Manage your account in each assistant.')}
         className="items-center"
         action={
           <Button
@@ -63,23 +66,21 @@ export function ExternalHarnessSettings() {
         }
       />
       <ul className="settings-group" aria-live="polite" aria-busy={loading}>
-        {harnesses.map(({ id, name }) => {
+        {harnesses.map(({ id, name, logo }) => {
           const result = results[id];
           const [Icon, label] = states[result?.state ?? 'checking'];
           const accounts = result?.state === 'configured' ? result.integrations
             : result?.state === 'connected' && result.email ? [result.email] : [];
           return (
-            <li key={id} className="settings-row min-h-14">
-              <div className="min-w-0 flex-1 basis-36">
-                <h4 className="text-sm font-medium">{name}</h4>
+            <li key={id} className="settings-row min-h-16">
+              <ConnectionIdentity name={name} logo={logo}>
                 {accounts.map(account => (
                   <p key={account} className="break-words text-xs text-muted-foreground">{account}</p>
                 ))}
+              </ConnectionIdentity>
+              <div className="ml-auto flex">
+                <ConnectionStatus Icon={Icon} label={label} />
               </div>
-              <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Icon size={14} aria-hidden="true" className={result ? undefined : 'motion-safe:animate-spin'} />
-                {label}
-              </span>
             </li>
           );
         })}

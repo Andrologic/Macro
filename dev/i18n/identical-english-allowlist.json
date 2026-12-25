@@ -101,6 +101,7 @@
     "providers.types.anthropic": "Anthropic",
     "providers.types.gemini": "Google Gemini",
     "providers.types.ollama": "Ollama",
+    "providers.types.lmstudio": "LM Studio",
     "providers.types.openrouter": "OpenRouter",
     "providers.types.copilot": "GitHub Copilot",
     "providers.types.chatgpt": "ChatGPT",

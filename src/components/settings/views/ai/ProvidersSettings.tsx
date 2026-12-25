@@ -1,4 +1,4 @@
-import { CircleCheck, CircleDashed, CircleX, LoaderCircle, Minus, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleDashed, CircleX, Layers, LoaderCircle, SquareTerminal } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../../../../stores/useProviderStore';
 import { Icon } from '../../../ui/Icon';
 import { ExternalHarnessSettings } from './ExternalHarnessSettings';
+import { ConnectionIdentity, ConnectionStatus } from './ConnectionRow';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/Tabs';
 import { Button } from '../../../ui/Button';
 import { Input } from '../../../ui/Input';
@@ -17,7 +18,7 @@ import { notify } from '../../../ui/toastService';
 import { cn } from '../../../../utils/cn';
 import type { ProviderConfig } from '../../../../types';
 import { isMacroAiProvider } from '../../../../config/macroAi';
-import { AndrologicProviderIcon } from '../../../ai/AndrologicProviderIcon';
+import { providerLogo } from '../../../../config/providerLogos';
 import { providerHasUsableCredentials } from '../../../../services/providerCredentials';
 import { isSecureProviderEndpoint } from '../../../../services/providerEndpoint';
 import { SettingsSectionHeader } from '../../SettingsSectionHeader';
@@ -66,13 +67,8 @@ const formatBytes = (value: number): string => {
   return `${normalized.toFixed(normalized >= 10 || exponent === 0 ? 0 : 1)} ${units[exponent]}`;
 };
 
-const formatCopilotAuthSource = (authSource?: string | null): string | null => {
-  if (authSource === 'oauth') return 'Copilot login';
-  if (authSource === 'gh-cli') return 'GitHub CLI';
-  if (authSource === 'env') return 'environment token';
-  if (authSource === 'unknown') return 'another terminal session';
-  return null;
-};
+const tabClass = 'inline-flex min-w-0 flex-1 items-center justify-center gap-2 px-2 py-2 text-[13px] text-muted-foreground aria-selected:bg-primary/15 aria-selected:text-foreground';
+const connectClass = 'min-w-36 text-[13px]';
 
 const timeoutMsToMinutesInput = (timeoutMs?: number | null): string =>
   String(
@@ -161,12 +157,12 @@ export const ProvidersSettings: React.FC = () => {
       [
         {
           id: 'configured',
-          title: t('providers.configuredTitle', 'Configured providers'),
+          title: t('providers.configuredTitle', 'My connections'),
           providers: filteredProviders.filter(providerHasUsableCredentials),
         },
         {
           id: 'unconfigured',
-          title: t('providers.unconfiguredTitle', 'Providers to configure'),
+          title: t('providers.unconfiguredTitle', 'Available providers'),
           providers: filteredProviders.filter(
             (provider) => !providerHasUsableCredentials(provider)
           ),
@@ -352,10 +348,7 @@ export const ProvidersSettings: React.FC = () => {
         };
       }
 
-      return {
-        label: t('providers.status.notLinked', 'Not linked'),
-        Icon: Minus,
-      };
+      return null;
     }
 
     if (isLinkedProviderType(provider.providerType)) {
@@ -377,7 +370,7 @@ export const ProvidersSettings: React.FC = () => {
 
       if (authStatus === 'authenticated' || authStatus === 'connected') {
         return {
-          label: t('providers.status.linked', 'Linked'),
+          label: t('providers.status.connected', 'Connected'),
           Icon: CircleCheck,
         };
       }
@@ -403,17 +396,13 @@ export const ProvidersSettings: React.FC = () => {
         };
       }
 
-      return {
-        label: t('providers.status.notLinked', 'Not linked'),
-        Icon: Minus,
-      };
+      return null;
     }
 
     if (!providerHasUsableCredentials(provider)) {
-      return {
-        label: t('providers.status.noKey', 'No key'),
-        Icon: TriangleAlert,
-      };
+      return provider.isLocal || isMacroAiProvider(provider.id)
+        ? { label: t('providers.status.disabled', 'Disabled'), Icon: CircleDashed }
+        : null;
     }
 
     const reachability = providerReachabilityById[provider.id];
@@ -437,7 +426,7 @@ export const ProvidersSettings: React.FC = () => {
     }
     return {
       label: t('providers.status.configured', 'Configured'),
-      Icon: CircleDashed,
+      Icon: CircleCheck,
     };
   };
 
@@ -814,6 +803,7 @@ export const ProvidersSettings: React.FC = () => {
                     <Input
                       id="provider-api-key"
                       ref={apiKeyInputRef}
+                      autoFocus={!isCreating && !editingProvider.isLocal && !editingProvider.hasStoredApiKey && !editingProvider.apiKey}
                       type={showApiKey ? 'text' : 'password'}
                       value={editingProvider.apiKey}
                       onChange={(event) =>
@@ -971,12 +961,7 @@ export const ProvidersSettings: React.FC = () => {
 
   function renderProvider(provider: ProviderConfig) {
     const status = getProviderStatus(provider);
-    const statusLabel = (
-      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-        <status.Icon aria-hidden="true" size={13} className="shrink-0" />
-        {status.label}
-      </span>
-    );
+    const statusLabel = status && <ConnectionStatus {...status} />;
     const isManagedMacroAi = isMacroAiProvider(provider.id);
     const authError = authErrorsByProvider[provider.id];
     const hasLinkedSession = providerHasAuthSession(provider);
@@ -1017,64 +1002,32 @@ export const ProvidersSettings: React.FC = () => {
         copilotStatus.auth_status === 'login_required';
       const showChatGptConnectCta = !isCopilot && !hasLinkedSession;
       const showDisconnectCta = !isCopilot && hasLinkedSession;
-      const copilotSourceLabel = formatCopilotAuthSource(copilotStatus?.auth_source);
       const copilotConnectionHint =
         copilotStatus?.auth_source === 'oauth'
-          ? t(
-              'providers.copilot.oauthConnectedHint',
-              'Use Copilot CLI on this machine to switch accounts.'
-            )
+          ? 'Copilot CLI'
           : copilotStatus?.auth_source === 'gh-cli'
-            ? t(
-                'providers.copilot.ghCliConnectedHint',
-                'Using the GitHub CLI session available on this machine.'
-              )
+            ? 'GitHub CLI'
             : copilotStatus?.auth_source === 'env'
-              ? t(
-                  'providers.copilot.envConnectedHint',
-                  'Using a Copilot token provided by this machine environment.'
-                )
-              : t(
-                  'providers.copilot.connectedInTerminalHint',
-                  'Connected in this machine terminal session.'
-                );
-      const linkedHint = isCopilot
-        ? isCopilotDownloading || isCopilotAuthorizing
-          ? null
-          : !copilotStatus || copilotStatus.runtime_status === 'missing'
-            ? t(
-                'providers.copilot.downloadHint',
-                'Download the official GitHub Copilot runtime to continue.'
-              )
-            : copilotStatus.runtime_status === 'update_required'
-              ? copilotStatus.error_message ||
-                t(
-                  'providers.copilot.updateHint',
-                  'Download a Macro-managed GitHub Copilot runtime to continue.'
-                )
-              : copilotStatus.runtime_status === 'error' || showTroubleshootCopilotCta
-                ? authError?.message ||
-                  copilotStatus.error_message ||
-                  copilotStatus.status_message ||
-                  t(
-                    'providers.copilot.troubleshootHint',
-                    'GitHub Copilot needs attention before it can be used.'
-                  )
-                : copilotStatus.auth_status === 'connected'
-                  ? [
-                      copilotStatus.account_label ?? provider.accountLabel,
-                      copilotSourceLabel,
-                      copilotConnectionHint,
-                    ]
-                      .filter(Boolean)
-                      .join(' • ')
-                  : null
-        : hasLinkedSession ? [provider.accountLabel, provider.planType].filter(Boolean).join(' · ') : null;
+              ? t('providers.copilot.envConnectedHint', 'Environment variable')
+              : null;
       const showAuthError =
         !!authError &&
         (!isCopilot ||
           showTroubleshootCopilotCta ||
           copilotStatus?.runtime_status === 'error');
+      let linkedHint: string | null | undefined;
+      if (!isCopilot && hasLinkedSession) {
+        linkedHint = [provider.accountLabel, provider.planType].filter(Boolean).join(' · ');
+      } else if (showTroubleshootCopilotCta && !showAuthError) {
+        linkedHint = copilotStatus?.error_message || copilotStatus?.status_message ||
+          t('providers.copilot.troubleshootHint', 'GitHub Copilot needs attention before it can be used.');
+      } else if (showDownloadCopilotCta) {
+        linkedHint = copilotStatus?.error_message;
+      } else if (!isCopilotDownloading && !isCopilotAuthorizing &&
+        copilotStatus?.runtime_status === 'ready' && copilotStatus.auth_status === 'connected') {
+        linkedHint = [copilotStatus.account_label ?? provider.accountLabel, copilotConnectionHint]
+          .filter(Boolean).join(' · ');
+      }
       const copilotDownloadProgressPercent =
         copilotDownloadState?.totalBytes && copilotDownloadState.totalBytes > 0
           ? Math.min(
@@ -1088,16 +1041,19 @@ export const ProvidersSettings: React.FC = () => {
 
       return (
         <div key={provider.id} role="group" aria-label={provider.name}>
-          <div className="settings-row">
-            <div className="min-w-0 flex-1 basis-40 space-y-0.5">
-              <h4 className="break-words text-sm font-medium">{provider.name}</h4>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {statusLabel}
-                {linkedHint && (
-                  <span className="min-w-0 break-words text-xs text-muted-foreground">{linkedHint}</span>
-                )}
-              </div>
-            </div>
+          <div className="settings-row min-h-14">
+            <ConnectionIdentity name={provider.name} logo={providerLogo(provider.id)} status={statusLabel}>
+              {linkedHint && (
+                <p
+                  className="min-w-0 break-words text-xs text-muted-foreground"
+                  title={copilotStatus?.auth_status === 'connected' && copilotStatus.auth_source === 'oauth'
+                    ? t('providers.copilot.oauthConnectedHint', 'Switch accounts in Copilot CLI.')
+                    : undefined}
+                >
+                  {linkedHint}
+                </p>
+              )}
+            </ConnectionIdentity>
             <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
               {isCopilot && !isRefreshingCopilotStatus && !isCopilotDownloading ? (
                 <Button
@@ -1111,6 +1067,33 @@ export const ProvidersSettings: React.FC = () => {
                   <Icon name="refresh-cw" size={15} />
                 </Button>
               ) : null}
+
+              {showDisconnectCta && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await disconnectProviderAuth(provider.id);
+                      notify.success(
+                        isCopilot
+                          ? t('providers.copilotDisconnected', 'GitHub Copilot disconnected')
+                          : t('providers.chatgptDisconnected', 'ChatGPT disconnected')
+                      );
+                    } catch (error) {
+                      notify.error(
+                        getErrorMessage(
+                          error,
+                          t('providers.failedDisconnect', 'Failed to disconnect')
+                        )
+                      );
+                    }
+                  }}
+                  disabled={!hasLinkedSession}
+                >
+                  {t('providers.disconnect', 'Disconnect')}
+                </Button>
+              )}
 
               <Button variant="ghost" size="sm" onClick={() => handleEdit(provider)}>
                 {t('common.edit', 'Edit')}
@@ -1188,6 +1171,7 @@ export const ProvidersSettings: React.FC = () => {
                 <Button
                   variant="secondary"
                   size="sm"
+                  className={connectClass}
                   onClick={async () => {
                     try {
                       await startCopilotAuth(provider.id);
@@ -1208,12 +1192,13 @@ export const ProvidersSettings: React.FC = () => {
                     }
                   }}
                 >
-                  {t('providers.connectCopilot', 'Connect GitHub Copilot')}
+                  {t('providers.connectCopilot', 'Sign in')}
                 </Button>
               ) : showChatGptConnectCta ? (
                 <Button
                   variant="secondary"
                   size="sm"
+                  className={connectClass}
                   disabled={provider.authStatus === 'authorizing'}
                   onClick={async () => {
                     try {
@@ -1231,36 +1216,9 @@ export const ProvidersSettings: React.FC = () => {
                 >
                   {provider.authStatus === 'authorizing'
                     ? t('providers.connectingChatGpt', 'Connecting…')
-                    : t('providers.connectChatGpt', 'Connect with ChatGPT')}
+                    : t('providers.connectChatGpt', 'Sign in')}
                 </Button>
               ) : null}
-
-              {showDisconnectCta && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={async () => {
-                    try {
-                      await disconnectProviderAuth(provider.id);
-                      notify.success(
-                        isCopilot
-                          ? t('providers.copilotDisconnected', 'GitHub Copilot disconnected')
-                          : t('providers.chatgptDisconnected', 'ChatGPT disconnected')
-                      );
-                    } catch (error) {
-                      notify.error(
-                        getErrorMessage(
-                          error,
-                          t('providers.failedDisconnect', 'Failed to disconnect')
-                        )
-                      );
-                    }
-                  }}
-                  disabled={!hasLinkedSession}
-                >
-                  {t('providers.disconnect', 'Disconnect')}
-                </Button>
-              )}
             </div>
           </div>
 
@@ -1372,39 +1330,43 @@ export const ProvidersSettings: React.FC = () => {
       );
     }
 
+    const logo = providerLogo(provider.id);
+    const needsKey = !provider.isLocal && !isManagedMacroAi && !providerHasUsableCredentials(provider);
     return (
-      <div key={provider.id} role="group" aria-label={provider.name} className="settings-row">
-        <div className="min-w-0 flex-1 basis-40">
-          <h4 className="flex items-center gap-2 break-words text-sm font-medium">
-            {isManagedMacroAi && <AndrologicProviderIcon className="h-4 w-4" />}
-            {provider.name}
-          </h4>
-          <p className="truncate text-xs text-muted-foreground" title={isManagedMacroAi ? undefined : provider.baseUrl}>
-            {isManagedMacroAi
-              ? t('providers.macroAi.included', 'AI included with the Macro beta')
-              : provider.baseUrl || getProviderTypeLabel(provider.providerType)}
-          </p>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {statusLabel}
-          {!isManagedMacroAi && (
-            <Button variant="ghost" size="sm" onClick={() => handleEdit(provider)}>
-              {t('common.edit', 'Edit')}
-            </Button>
+      <div key={provider.id} role="group" aria-label={provider.name} className="settings-row min-h-14">
+        <ConnectionIdentity name={provider.name} logo={logo} status={statusLabel}>
+          {isManagedMacroAi ? (
+            <p className="text-xs text-muted-foreground">{t('providers.macroAi.included', 'AI included with the Macro beta')}</p>
+          ) : (!needsKey || !logo) && (
+            <p className="truncate text-xs text-muted-foreground" title={provider.baseUrl}>
+              {provider.baseUrl || getProviderTypeLabel(provider.providerType)}
+            </p>
           )}
-        </div>
+        </ConnectionIdentity>
+        {!isManagedMacroAi && (
+          <Button
+            variant={needsKey ? 'secondary' : 'ghost'}
+            size="sm"
+            className={cn('ml-auto', needsKey && connectClass)}
+            onClick={() => handleEdit(provider)}
+          >
+            {needsKey ? t('providers.connections.addKey', 'Add API key') : t('common.edit', 'Edit')}
+          </Button>
+        )}
       </div>
     );
   }
 
   return (
     <Tabs defaultValue="argentic" className="animate-fade-in">
-      <TabsList className="flex w-full overflow-x-auto" aria-label={t('providers.connections.title', 'AI connections')}>
-        <TabsTrigger value="argentic" className="flex-1 whitespace-nowrap px-3 py-1.5 text-xs">
-          {t('providers.connections.argentic', 'Argentic providers')}
+      <TabsList className="flex w-full border-border/70 bg-muted/50" aria-label={t('providers.connections.title', 'AI connections')}>
+        <TabsTrigger value="argentic" className={tabClass}>
+          <Layers aria-hidden="true" size={16} className="shrink-0" />
+          {t('providers.connections.argentic', 'Model providers')}
         </TabsTrigger>
-        <TabsTrigger value="external" className="flex-1 whitespace-nowrap px-3 py-1.5 text-xs">
-          {t('providers.connections.external', 'External harnesses')}
+        <TabsTrigger value="external" className={tabClass}>
+          <SquareTerminal aria-hidden="true" size={16} className="shrink-0" />
+          {t('providers.connections.external', 'External assistants')}
         </TabsTrigger>
       </TabsList>
       <TabsContent value="argentic" className="space-y-6">

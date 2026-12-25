@@ -122,6 +122,7 @@ const loadProvidersSettings = async () => {
           runtime_status: 'ready',
           auth_status: 'connected',
           auth_source: 'oauth',
+          account_label: 'alex-copilot',
         },
       },
       copilotDownloadStateByProvider: {},
@@ -368,7 +369,7 @@ describe('ProvidersSettings', () => {
   });
 
   it('does not show the timeout field for OpenAI-compatible providers', async () => {
-    providerType = 'openai';
+    providerConfigsOverride = [makeProvider('openai', { hasStoredApiKey: true })];
     const { ProvidersSettings } = await loadProvidersSettings();
 
     await act(async () => {
@@ -408,10 +409,10 @@ describe('ProvidersSettings', () => {
     });
 
     const text = container!.textContent ?? '';
-    expect(text).toContain('Configured providers');
-    expect(text).toContain('Providers to configure');
-    expect(text.indexOf('Configured providers')).toBeLessThan(
-      text.indexOf('Providers to configure')
+    expect(text).toContain('My connections');
+    expect(text).toContain('Available providers');
+    expect(text.indexOf('My connections')).toBeLessThan(
+      text.indexOf('Available providers')
     );
     expect(text.indexOf('Ready provider')).toBeLessThan(text.indexOf('Needs a key'));
 
@@ -421,9 +422,10 @@ describe('ProvidersSettings', () => {
     expect(container!.querySelector('input[aria-label="Search providers..."]')).toBeNull();
   });
 
-  it('reserves the missing key warning for providers that need one', async () => {
+  it('offers API key setup only for remote providers that need it', async () => {
     providerConfigsOverride = [
       makeProvider('openai', { id: 'local', name: 'Local', isLocal: true }),
+      makeProvider('openai', { id: 'inactive', name: 'Inactive', isLocal: true, isEnabled: false }),
       makeProvider('openai', { id: 'remote', name: 'Remote' }),
     ];
     const { ProvidersSettings } = await loadProvidersSettings();
@@ -434,8 +436,10 @@ describe('ProvidersSettings', () => {
 
     const local = container!.querySelector('[role="group"][aria-label="Local"]');
     expect(local?.textContent).toContain('Configured');
-    expect(local?.textContent).not.toContain('No key');
-    expect(container!.querySelector('[role="group"][aria-label="Remote"]')?.textContent).toContain('No key');
+    expect(local?.textContent).not.toContain('Add API key');
+    expect(container!.querySelector('[aria-label="Inactive"]')?.textContent).toContain('Disabled');
+    expect(container!.querySelector('[aria-label="Inactive"]')?.textContent).not.toContain('Add API key');
+    expect(container!.querySelector('[aria-label="Remote"] button')?.textContent).toBe('Add API key');
   });
 
   it('filters providers with the shared page search', async () => {
@@ -451,8 +455,8 @@ describe('ProvidersSettings', () => {
       root.render(<ProvidersSettings />);
     });
 
-    expect(container!.textContent).not.toContain('Configured providers');
-    expect(container!.textContent).toContain('Providers to configure');
+    expect(container!.textContent).not.toContain('My connections');
+    expect(container!.textContent).toContain('Available providers');
     expect(container!.textContent).not.toContain('Ready provider');
   });
 
@@ -518,13 +522,14 @@ describe('ProvidersSettings', () => {
     await act(async () => {
       click(
         Array.from(container!.querySelectorAll('button')).find(
-          (button) => button.textContent === 'Edit'
+          (button) => button.textContent === 'Add API key'
         )!
       );
     });
 
     expect(container!.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
     const apiKeyInput = container!.querySelector('input[type="password"]') as HTMLInputElement;
+    expect(document.activeElement).toBe(apiKeyInput);
 
     await act(async () => {
       setInputValue(apiKeyInput, 'new-api-key');
@@ -619,7 +624,7 @@ describe('ProvidersSettings', () => {
     );
   });
 
-  it('uses an icon-only refresh action on Copilot provider cards', async () => {
+  it('shows the signed-in Copilot account with an icon-only refresh action', async () => {
     const { ProvidersSettings } = await loadProvidersSettings();
 
     await act(async () => {
@@ -627,6 +632,10 @@ describe('ProvidersSettings', () => {
       root.render(<ProvidersSettings />);
     });
 
+    const copilot = container!.querySelector('[role="group"][aria-label="GitHub Copilot"]');
+    expect(copilot?.textContent).toContain('alex-copilot');
+    expect(copilot?.textContent).toContain('Connected');
+    expect(copilot?.textContent).not.toContain('Sign in');
     expect(container!.textContent).not.toContain('Re-check status');
     expect(
       container!.querySelector('button[aria-label="Re-check status"] [data-icon="refresh-cw"]')
