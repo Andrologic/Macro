@@ -431,7 +431,8 @@ résident pose alors la question signée `/revocation` avec `applied: false`.
 | Panne, 4xx, 5xx, réponse illisible ou relative à un autre défi | Aucun. Les mandats restent valides jusqu’à leur échéance. La question est reposée au prochain refus. |
 | `revoked` | Retrait confirmé. L’espace se ferme définitivement. |
 
-Le retrait d’un compte et la révocation d’une instance donnent la même réponse. Le
+Le retrait d’un compte et la révocation d’une instance donnent la même réponse. Seule
+l’[attestation de suppression](#attestation-de-suppression-du-compte) les distingue. Le
 service agit dans cet ordre, sans commande locale :
 
 1. **Une transaction SQLite** retient l’espace, efface la validation de ses droits,
@@ -443,7 +444,9 @@ service agit dans cet ordre, sans commande locale :
    Les reçus et les historiques restent.
 4. L’accusé `applied: true` est envoyé sur un nouveau défi et répété, avec une attente de
    30 secondes au plus, jusqu’à la réponse de Connect.
-5. Le processus se termine avec le code `78`, que systemd ne relance pas.
+5. Le processus se termine avec le code `78`, que systemd ne relance pas. Si le compte
+   est supprimé, il demande d’abord à l’hôte de
+   [retirer l’espace](spaces.md#effacer-les-données-dun-compte-supprimé).
 
 Si le processus s’interrompt entre les étapes 1 et 4, systemd le relance. Après un arrêt
 demandé, le démarrage suivant prend le relais. Le service marque les anciens travaux comme interrompus et confirme
@@ -454,6 +457,23 @@ seulement que l’hôte peut répondre à l’unité. `StatusText` indique
 Si Connect refuse la session au démarrage, le serveur réessaie sans lancer le
 planificateur. Même si une panne suit ce refus, le planificateur attend une
 synchronisation réussie.
+
+### Attestation de suppression du compte
+
+Extension proposée, **à fournir par Macro Connect**. Le serveur l’utilise déjà si le
+relais l’annonce. Les relais sans cette extension gardent les échanges actuels.
+
+1. `GET` sur le préfixe ajoute `macro-server-account-deletion-1` à `extensions`.
+2. L’espace ajoute alors `"include": ["account_deletion"]` à côté de `subject` dans le
+   corps de `/revocation`. Ce champ n’est pas signé et ne change pas la preuve.
+3. La réponse contient dans ce cas `account_deleted_at`, toujours présent : `null`, ou la
+   date UTC de la suppression. Sans `include`, le champ reste absent.
+
+`account_deleted_at` n’est renseigné que si le service de comptes a **définitivement
+supprimé** le compte de l’instance. Il vaut `null` après `revoke-instance`, un transfert,
+une suspension, un statut `inactive` ou une panne. Il exige l’état `revoked` et ne
+dépasse pas `observed_at`. Le serveur refuse toute autre réponse avec
+`validation_failed` et ne supprime rien.
 
 ### Erreurs de transport
 
@@ -727,6 +747,7 @@ la machine sert de libellé s’il respecte le contrat.
 | Panne passagère, ou politique changée pendant le service | `74` | Oui, 5 démarrages en 300 secondes au plus |
 | Politique fermée, identité ou stockage refusés | `78` | Non |
 | Retrait confirmé par Connect, puis arrêt accusé (`instance_revoked`) | `78` | Non |
+| Suppression du compte confirmée, puis transmise à l’hôte (`account_deleted`) | `78`, ou `0` si l’hôte arrête l’unité avant | Non |
 
 Une politique changée pendant le service donne `74`, car l’hôte ne relance pas une
 unité encore active. Le démarrage suivant relit la politique et reprend l’espace

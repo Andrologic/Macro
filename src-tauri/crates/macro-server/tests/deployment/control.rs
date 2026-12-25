@@ -874,6 +874,35 @@ async fn a_restart_reads_the_engine_and_never_answers_again() {
         .execute("UPDATE engine_flow030_human_submissions SET accepted = 1")
         .await;
     assert_eq!(fixture.repeat(&received).await["state"], "applied");
+
+    // Nothing proves that the work of the lost process ended: the run is kept.
+    fixture.launches.take().unwrap().shutdown().await.unwrap();
+    let account = Account {
+        relay_origin: "https://relay.example.test".into(),
+        account_id: "account-alice".into(),
+    };
+    let run = received.value()["body"]["run_id"].as_str().unwrap();
+    let delete = async |space| {
+        let refused = delete_run(space, &account, run).await.unwrap_err();
+        assert_eq!(refused.code(), "RUN_NOT_FINISHED");
+    };
+    fixture.server.offline(delete).await;
+    // With that proof, it may be deleted. Without its journal, nothing decides any
+    // more: every receipt stays as it was.
+    fixture
+        .server
+        .execute(
+            "UPDATE engine_flow030_runs
+             SET state_json = json_set(state_json, '$.activations[0].physical', json('false'))",
+        )
+        .await;
+    let delete = async |space| delete_run(space, &account, run).await.unwrap();
+    fixture.server.offline(delete).await;
+    fixture.open(&provider).await;
+    assert_eq!(fixture.server.count("engine_flow030_runs").await, 0);
+    assert_eq!(fixture.repeat(&received).await["state"], "applied");
+    assert_eq!(fixture.repeat(&stop).await["state"], "unknown");
+    assert_eq!(fixture.repeat(&lost).await, closed);
 }
 
 #[tokio::test]

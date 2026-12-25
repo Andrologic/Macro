@@ -1,10 +1,12 @@
 //! Disk used by the runs of a space: the size of one folder, the room left on the
 //! volume and the copies that no run owns.
 //!
-//! Only an explicit offline archive may move a finished run’s folder.
+//! Only an explicit offline command may move a finished run’s folder, or delete it
+//! with its history.
 use super::{refusal, Launches, ModelAccess, WORKING_FOLDERS};
 use crate::{connect::producer::Clock, recovery::remove_tree};
 use argentic_runtime::persistence::Result;
+use sqlx::SqliteConnection;
 use std::{
     collections::BTreeSet,
     ffi::{CString, OsStr, OsString},
@@ -82,14 +84,38 @@ pub fn available_bytes(path: &Path) -> io::Result<u64> {
 }
 
 /// What the rows of the runs still refer to.
-struct Owned {
+pub(crate) struct Owned {
     folders: BTreeSet<OsString>,
     snapshots: BTreeSet<OsString>,
 }
 
-/// Remove what an interrupted or refused start left. Go on after a failure and
-/// return the first one. The next pass tries again.
-fn sweep(data: &Path, engine: &Path, owned: &Owned) -> io::Result<usize> {
+impl Owned {
+    pub(crate) async fn read(db: &mut SqliteConnection) -> sqlx::Result<Self> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT working_folder, retained_snapshot_id FROM architect_launch_runs",
+        )
+        .fetch_all(db)
+        .await?;
+        let mut owned = Self {
+            folders: BTreeSet::new(),
+            snapshots: BTreeSet::new(),
+        };
+        for (folder, snapshot) in rows {
+            // By name, which is unique in the space, whatever the path of its root.
+            let name = Path::new(&folder)
+                .file_name()
+                .ok_or_else(|| sqlx::Error::Decode("a run has no folder name".into()))?;
+            owned.folders.insert(name.to_owned());
+            owned.snapshots.insert(snapshot.into());
+        }
+        Ok(owned)
+    }
+}
+
+/// Remove what an interrupted or refused start left, and the files of a deleted run.
+/// The caller excludes a start in progress, which owns files before its row. Go on
+/// after a failure and return the first one. The next pass tries again.
+pub(crate) fn sweep(data: &Path, engine: &Path, owned: &Owned) -> io::Result<usize> {
     let mut removed = 0;
     let mut failure = Ok(());
     let mut note = |result: io::Result<()>| match result {
@@ -168,21 +194,9 @@ where
     async fn purge_unowned(&self) -> Result<usize> {
         // A start owns its folder and its copy before it has a row.
         let _starting = self.starting.lock().await;
-        let rows: Vec<(String, String)> = sqlx::query_as(
-            "SELECT working_folder, retained_snapshot_id FROM architect_launch_runs",
-        )
-        .fetch_all(self.store.pool())
-        .await?;
-        let mut owned = Owned {
-            folders: BTreeSet::new(),
-            snapshots: BTreeSet::new(),
-        };
-        for (folder, snapshot) in rows {
-            // By name, which is unique in the space, whatever the path of its root.
-            let name = Path::new(&folder).file_name().ok_or_else(unavailable)?;
-            owned.folders.insert(name.to_owned());
-            owned.snapshots.insert(snapshot.into());
-        }
+        let mut db = self.store.pool().acquire().await?;
+        let owned = Owned::read(&mut db).await?;
+        drop(db);
         let data = self.space.root().as_path().to_owned();
         let engine = self.space.engine_root().as_path().to_owned();
         tokio::task::spawn_blocking(move || sweep(&data, &engine, &owned))

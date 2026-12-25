@@ -468,6 +468,109 @@ async fn a_purge_erases_the_account_and_never_frees_its_uid() {
     assert_eq!(bob.uid, alice.uid + 1);
 }
 
+#[tokio::test]
+async fn a_deleted_account_only_loses_its_own_space_at_the_announced_date() {
+    let machine = Machine::new();
+    let mut host = machine.ready().await;
+    let bob = machine.guest(&mut host, BOB).await;
+    let others = machine.snapshot_without(&host.own_space(Peer(OWNER_UID)).await.unwrap());
+    let owner = Peer(OWNER_UID);
+    let (olive, instance) = (account(OLIVE), "instance-olive");
+    fs::write(machine.root(OWNER).join("data/note.txt"), "private").unwrap();
+
+    // A former instance, another account or another caller changes nothing.
+    let before = machine.snapshot();
+    for (peer, account, instance, code) in [
+        (owner, &olive, "instance-former", "SPACE_IDENTITY_MISMATCH"),
+        (
+            owner,
+            &account(BOB),
+            "instance-bob",
+            "SPACE_IDENTITY_MISMATCH",
+        ),
+        (Peer(bob.uid), &olive, instance, "SPACE_IDENTITY_MISMATCH"),
+        (Peer(0), &olive, instance, "FORBIDDEN"),
+    ] {
+        let refused = host.retire_deleted_account(peer, account, instance, 10);
+        assert_code(refused.await, code);
+    }
+    // Neither does time: an active or suspended space has no date.
+    host.suspend_space(Peer(0), &bob.space_id, 10)
+        .await
+        .unwrap();
+    host.unsuspend_space(Peer(0), &bob.space_id, 10)
+        .await
+        .unwrap();
+    machine.forget_calls();
+    assert_eq!(host.purge_due(i64::MAX).await.unwrap().len(), 0);
+    assert!(machine.calls().is_empty());
+    assert_eq!(machine.snapshot().len(), before.len());
+
+    let retired = host
+        .retire_deleted_account(owner, &olive, instance, 10)
+        .await
+        .unwrap();
+    assert_eq!(retired.state, State::Retired);
+    assert_eq!(retired.purge_after_ms, Some(10 + RETENTION));
+    machine.assert_withdrawn(&retired);
+    machine.forget_calls();
+    assert_eq!(host.purge_due(9 + RETENTION).await.unwrap().len(), 0);
+    assert!(machine.calls().is_empty());
+    assert!(machine.root(OWNER).join("data/note.txt").exists());
+    host.close().await.unwrap();
+
+    // Another retention in the configuration does not move an announced date.
+    let mut host = Host::open(machine.base(), machine.system(), Relay, 10 * RETENTION, 11)
+        .await
+        .unwrap();
+    assert_eq!(host.purge_due(10 + RETENTION).await.unwrap().len(), 0);
+    assert!(!machine.root(OWNER).exists());
+    let purged = host
+        .retire_space(Peer(0), &retired.space_id, 0)
+        .await
+        .unwrap();
+    assert_eq!((purged.state, purged.account), (State::Purged, None));
+    let left = machine.snapshot_without(&retired);
+    assert_eq!(
+        left.keys().collect::<Vec<_>>(),
+        others.keys().collect::<Vec<_>>()
+    );
+    assert!(machine.running(bob.space_id.as_str()));
+    host.close().await.unwrap();
+    // The host still serves the others after a restart.
+    let mut host = machine.resumed(20 + RETENTION).await;
+    let bob = host.own_space(Peer(bob.uid)).await.unwrap();
+    machine.assert_live(&bob, "open", None);
+}
+
+#[tokio::test]
+async fn a_pass_finishes_an_interrupted_withdrawal_and_reports_a_failed_purge() {
+    let machine = Machine::new();
+    let mut host = machine.ready().await;
+    let alice = machine.guest(&mut host, ALICE).await;
+    let account = account(ALICE);
+    let peer = Peer(alice.uid);
+    machine.break_space(&alice);
+    let failed = host.retire_deleted_account(peer, &account, "instance-alice", 10);
+    assert_code(failed.await, "HOST_SYSTEM_FAILED");
+    assert_eq!(host.purge_due(11).await.unwrap().len(), 1);
+    machine.repair();
+    // The space asks again, later: the first date stays.
+    let retired = host
+        .retire_deleted_account(peer, &account, "instance-alice", 500)
+        .await
+        .unwrap();
+    assert_eq!(retired.purge_after_ms, Some(10 + RETENTION));
+
+    machine.break_space(&alice);
+    let failures = host.purge_due(10 + RETENTION).await.unwrap();
+    assert_eq!(failures[0].0, alice.space_id);
+    assert!(machine.root(alice.space_id.as_str()).exists());
+    machine.repair();
+    assert_eq!(host.purge_due(10 + RETENTION).await.unwrap().len(), 0);
+    assert!(!machine.root(alice.space_id.as_str()).exists());
+}
+
 /// Stop at every operation on the machine, before and after its effect.
 #[tokio::test]
 async fn a_creation_stopped_anywhere_resumes_with_the_same_space() {

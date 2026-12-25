@@ -165,6 +165,36 @@ impl ActiveOwner {
             .await
     }
 
+    /// Tell the host that Connect confirmed the deletion of this account. The host
+    /// withdraws the space and removes its data at the announced date. **Call it only
+    /// with that confirmation**, once the space is closed and its work has ended.
+    ///
+    /// The host records the decision before it stops this process, which may thus
+    /// never read the answer. Repeating the call never moves the date.
+    pub async fn retire(&self, account_id: &str) -> Check {
+        let request = self.retirement(account_id);
+        self.check_retired(&call(request).await?)
+    }
+
+    /// The same request to a host simulated by the user of the tests.
+    #[cfg(test)]
+    pub(super) async fn retire_at(&self, account_id: &str, socket: &Path) -> Check {
+        let uid = crate::identity::effective_uid();
+        self.check_retired(&exchange(socket, uid, self.retirement(account_id)).await?)
+    }
+
+    fn retirement(&self, account_id: &str) -> Value {
+        json!({"op":"space.retire", "reason":"accountDeleted",
+            "accountId":account_id, "instanceId":self.instance_id})
+    }
+
+    fn check_retired(&self, result: &Value) -> Check {
+        ensure(
+            result["spaceId"] == self.space_id.as_str() && result["state"] == "retired",
+            "identity_mismatch",
+        )
+    }
+
     async fn replace_at(&self, socket: &Path, uid: u32, binding: &Binding, proof: &[u8]) -> Check {
         ensure(
             binding.machine_id == self.machine_id

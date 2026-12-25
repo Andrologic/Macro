@@ -38,7 +38,10 @@ impl Operation<'_> {
         let row = sqlx::query(
             "SELECT o.kind = ? AND o.actor_id = ? AND o.target_id = ? AND o.params_sha256 = ?
                     AS same, o.state, json_extract(o.receipt_json, '$.code') AS code,
-                    json_extract(o.receipt_json, '$.schedule_id') AS schedule_id, r.system_id
+                    json_extract(o.receipt_json, '$.schedule_id') AS schedule_id,
+                    -- The receipt outlives a deleted run.
+                    coalesce(r.system_id, json_extract(o.receipt_json, '$.system_id'),
+                             json_extract(o.receipt_json, '$.result.run_id')) AS system_id
              FROM server_operations o LEFT JOIN server_runs r USING (operation_id)
              WHERE o.operation_id = ?",
         )

@@ -22,6 +22,29 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
         Ok(failures)
     }
 
+    /// Finish the withdrawals that a failure interrupted, and purge what is due. The
+    /// other spaces are not even read: unlike [`Self::resume`], this never starts a
+    /// unit that ended by itself. To call at regular intervals.
+    pub async fn purge_due(
+        &mut self,
+        now: i64,
+    ) -> Result<Vec<(ServerSpaceId, HostError)>, HostError> {
+        let mut failures = Vec::new();
+        for space in database::spaces(&mut self.db).await? {
+            let due = match space.state {
+                State::Retiring => true,
+                State::Retired => space.purge_after_ms.is_some_and(|due| due <= now),
+                _ => false,
+            };
+            if due {
+                if let Err(error) = self.advance(&space.space_id, now).await {
+                    failures.push((space.space_id, error));
+                }
+            }
+        }
+        Ok(failures)
+    }
+
     pub(super) async fn space(&mut self, id: &ServerSpaceId) -> Result<HostedSpace, HostError> {
         database::find_space(&mut self.db, id)
             .await?
@@ -258,6 +281,26 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
         (space.kind == Kind::Guest)
             .then_some(space)
             .ok_or(HostError::NotFound)
+    }
+
+    /// Withdraw the calling space, whose account Connect declared deleted. The host
+    /// cannot reach Connect: it relies on the space, which may only give up its own
+    /// data. The account and the instance must be the recorded ones, so a request of
+    /// a former instance never removes the data of the current one.
+    pub async fn retire_deleted_account(
+        &mut self,
+        peer: Peer,
+        account: &Account,
+        instance_id: &str,
+        now: i64,
+    ) -> Result<HostedSpace, HostError> {
+        let space = self.own_space(peer).await?;
+        if space.account.as_ref() != Some(account)
+            || space.instance_id.as_deref() != Some(instance_id)
+        {
+            return Err(HostError::IdentityMismatch);
+        }
+        self.retire_space(peer, &space.space_id, now).await
     }
 
     /// Withdraw one access for good. The other spaces are not touched.

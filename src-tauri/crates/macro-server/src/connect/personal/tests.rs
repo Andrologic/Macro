@@ -11,6 +11,7 @@ use crate::{
         },
         identity::Binding,
         message::Message,
+        revocation::ACCOUNT_DELETION,
         rights::Device,
         sealed::{check_envelope, check_opened, Peers, SUITE},
         service::QUALIFIED,
@@ -73,6 +74,8 @@ pub(in crate::connect) struct Withdrawal {
     pub(in crate::connect) refused: bool,
     offline: bool,
     pub(in crate::connect) revoked: bool,
+    /// `None` for a relay that cannot tell whether an account was deleted.
+    pub(in crate::connect) deleted: Option<bool>,
     /// The next questions about the revocation that fail, with this status.
     failures: VecDeque<u16>,
     /// Signed questions, true for a confirmation.
@@ -91,13 +94,19 @@ impl Withdrawal {
     fn answer(&mut self, body: &Value, at: &str) -> Value {
         self.asked
             .push(body["subject"]["applied"].as_bool().unwrap());
-        json!({
+        let mut answer = json!({
             "contract": CONTRACT, "challenge_id": body["challenge_id"], "observed_at": at,
             "instance_id": body["subject"]["instance_id"],
             "state": if self.revoked { "revoked" } else { "active" },
             "revoked_at": self.revoked.then_some(at),
             "acknowledged_at": self.asked.contains(&true).then_some(at),
-        })
+        });
+        let asked = self.deleted.map(|_| json!(["account_deletion"]));
+        assert_eq!(body.get("include"), asked.as_ref());
+        if let Some(deleted) = self.deleted {
+            answer["account_deleted_at"] = json!(deleted.then_some(at));
+        }
+        answer
     }
 }
 
@@ -144,7 +153,11 @@ impl RelayTransport for Relay {
             return Ok(reply(status, &Value::Null));
         }
         let value = match request.route {
-            Route::Support => json!({ "contracts": [CONTRACT] }),
+            Route::Support => {
+                let deletion = self.withdrawal.lock().unwrap().deleted;
+                let extensions: Vec<_> = deletion.iter().map(|_| ACCOUNT_DELETION).collect();
+                json!({ "contracts": [CONTRACT], "extensions": extensions })
+            }
             Route::Revocation { .. } => self.withdrawal.lock().unwrap().answer(&body, &at(now)),
             Route::SessionChallenge { .. } | Route::RevocationChallenge { .. } => {
                 json!(Challenge {

@@ -16,6 +16,7 @@
 //! of a departure calls [`check_hold`] in its own transaction.
 mod archive;
 mod backup;
+mod delete;
 mod files;
 mod hold;
 mod manifest;
@@ -27,6 +28,7 @@ pub(crate) mod tests;
 
 pub use archive::archive_run;
 pub use backup::{back_up, BackupReport};
+pub use delete::delete_run;
 pub use hold::{
     check_hold, release_hold, withdraw, FormerInstance, FormerStop, Reassociation, StopProof,
 };
@@ -90,6 +92,10 @@ pub enum RecoveryError {
     FormerServerActive,
     /// The space belongs to another account.
     AccountMismatch,
+    /// The space has no such run. It may already be deleted.
+    RunNotFound,
+    /// The run, one of its operations or its deadline is not settled yet.
+    RunNotFinished,
     /// The request is malformed.
     InvalidRequest,
 }
@@ -109,6 +115,8 @@ impl RecoveryError {
             Self::NotHeld => "RESTORE_HOLD_ABSENT",
             Self::FormerServerActive => "FORMER_SERVER_ACTIVE",
             Self::AccountMismatch => "SPACE_IDENTITY_MISMATCH",
+            Self::RunNotFound => "RUN_NOT_FOUND",
+            Self::RunNotFinished => "RUN_NOT_FINISHED",
             Self::InvalidRequest => "INVALID_REQUEST",
         }
     }
@@ -131,6 +139,8 @@ impl fmt::Display for RecoveryError {
             Self::NotHeld => "the space is not held by a restoration",
             Self::FormerServerActive => "the former server may still start the same work",
             Self::AccountMismatch => "the space belongs to another account",
+            Self::RunNotFound => "the space has no such run",
+            Self::RunNotFinished => "the run is not finished, or its outcome is not settled",
             Self::InvalidRequest => "the request is invalid",
         })
     }

@@ -23,7 +23,9 @@ use macro_server::{
     },
     connections::{ConnectionClass, ConnectionRef, Operation, WriteReason},
     deployment::*,
+    host::Account,
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
+    lock::LockedSpace,
     store::SpaceStore,
     vault::SpaceKey,
 };
@@ -113,11 +115,11 @@ struct Server {
     _spaces: Box<dyn Any + Send + Sync>,
 }
 
-async fn open_store(root: &Path) -> Arc<SpaceStore> {
+async fn lock_space(root: &Path) -> LockedSpace {
     // After a restart the old engine holds the lock until its next pass
     // observes the closed database. Keep the lock we acquire for the new store.
     let id = ServerSpaceId::parse(A).unwrap();
-    let space = tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             let context = SpaceContext::open(id.clone(), root.to_owned(), effective_uid()).unwrap();
             match context.lock() {
@@ -127,7 +129,11 @@ async fn open_store(root: &Path) -> Arc<SpaceStore> {
         }
     })
     .await
-    .expect("the space is still locked");
+    .expect("the space is still locked")
+}
+
+async fn open_store(root: &Path) -> Arc<SpaceStore> {
+    let space = lock_space(root).await;
     let credentials = root.parent().unwrap();
     create_key(credentials);
     let key = SpaceKey::from_credentials(credentials).unwrap();
@@ -283,11 +289,17 @@ impl Server {
 
     /// Close everything, then read the space again from its files.
     async fn restart(&mut self) {
+        self.offline(async |_| {}).await;
+    }
+
+    /// Restart, with one offline command between the two processes.
+    async fn offline(&mut self, command: impl AsyncFnOnce(LockedSpace)) {
         self.service = None;
         self.store.pool().close().await;
         let other = Spaces::new();
         let unused = open_store(&other.create(A)).await;
         drop(std::mem::replace(&mut self.store, unused));
+        command(lock_space(&self.root).await).await;
         self.store = open_store(&self.root).await;
         self.start().await;
     }

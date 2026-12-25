@@ -168,6 +168,9 @@ la fin du départ en cours et ne suit aucun lien. Une copie est renommée avant 
 suppression : après une coupure, aucun départ ne peut réutiliser une copie incomplète.
 
 Une exécution enregistrée garde son dossier, sa copie et son reçu, même terminée.
+Sur un serveur personnel, aucun délai ne l’efface. Deux commandes distinctes agissent
+sur une exécution terminée : `archive-run` déplace son dossier et garde l’historique,
+[`delete-run`](#supprimer-une-exécution-terminée) efface les deux.
 
 Pour déplacer un seul dossier, arrêter le service de l’espace personnel et lancer
 la commande sous son compte Linux, avec le `run_id` de l’inventaire et une
@@ -185,6 +188,48 @@ de fin ou encore détenues par le moteur. Elle conserve l’historique, le chemi
 d’origine, la version et le reçu. Les sauvegardes suivantes ne contiennent plus
 ce dossier. Le déplacement seul ne libère pas de place sur le volume. Conserver
 l’archive séparément et vérifier son contenu avant toute autre intervention.
+
+### Supprimer une exécution terminée
+
+[`delete_run`](../../src-tauri/crates/macro-server/src/recovery/delete.rs) s’exécute
+dans les mêmes conditions : service arrêté, compte Linux de l’espace personnel et
+`run_id` de l’inventaire. **La suppression est définitive** et ne demande aucune
+confirmation supplémentaire.
+
+```sh
+macro-server delete-run --space-id "$id" --root "$root" --run-id "$run_id"
+```
+
+| Effacé | Conservé |
+| --- | --- |
+| Entrées, fils, journal du moteur, résultats et questions | Reçus des opérations, dont celui du lancement |
+| Dossier de l’exécution, dont la place est libérée | Résultat de l’échéance qui l’a lancée |
+| Copie de la version, si aucune autre exécution ne l’utilise | Version publiée, déploiement et horaire |
+
+Renvoyer l’opération de lancement restitue donc le même reçu, sans nouveau départ.
+Une opération restée incertaine le reste, car le journal qui aurait pu la confirmer
+n’existe plus. Operate affiche ensuite le résultat de l’exécution précédente encore
+présente, s’il y en a une.
+
+| Refus | Cause |
+| --- | --- |
+| `RUN_NOT_FINISHED` | Travail actif, en quarantaine ou encore détenu par le moteur, reçu ou échéance non réglés. Après une coupure, démarrer puis arrêter le service règle les reçus et les échéances. |
+| `RUN_NOT_FOUND` | Exécution inconnue ou déjà supprimée |
+| `SPACE_ADMISSION_CLOSED` | Espace invité, suspendu, retenu ou lié à un autre compte |
+
+Une exécution coupée pendant un appel, ou mise en quarantaine par une restauration,
+reste protégée : rien ne prouve la fin de son travail. Elle ne disparaît qu’avec
+l’espace entier.
+
+Les lignes sont effacées dans une seule transaction, puis les fichiers. Après une
+coupure entre les deux, répéter la commande ou démarrer le service termine le nettoyage.
+La règle d’exécution terminée et l’effacement du journal sont
+[communs avec Desktop](../../src-tauri/crates/macro-engine/src/deletion.rs).
+
+**Limites.** Les sauvegardes et les dossiers déplacés par `archive-run` ne sont pas
+modifiés. SQLite écrase les lignes effacées, mais d’anciennes versions réécrites par le
+moteur peuvent subsister dans ses pages libres jusqu’à leur réutilisation. La commande
+n’est pas proposée dans Operate : le contrat Connect n’a pas d’opération de suppression.
 
 ### Scripts et réseau local
 

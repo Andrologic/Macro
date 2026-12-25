@@ -63,6 +63,22 @@ enum Request {
         #[serde(deserialize_with = "proof")]
         proof: Vec<u8>,
     },
+    /// Only for the calling space, and only for the deletion of its account.
+    #[serde(rename = "space.retire")]
+    Retire {
+        v: u8,
+        operation_id: String,
+        reason: RetirementReason,
+        account_id: String,
+        instance_id: String,
+    },
+}
+
+/// A revocation, a transfer or an outage is not a reason: none has a name here.
+#[derive(Deserialize)]
+enum RetirementReason {
+    #[serde(rename = "accountDeleted")]
+    AccountDeleted,
 }
 
 /// Unpadded base64url. Only the [`RelayVerifier`] gives these bytes a meaning.
@@ -90,6 +106,9 @@ fn parse(line: &[u8]) -> Result<Request, HostError> {
             v: 1, operation_id, ..
         }
         | Request::Replace {
+            v: 1, operation_id, ..
+        }
+        | Request::Retire {
             v: 1, operation_id, ..
         } if is_opaque_id(operation_id) => Ok(request),
         _ => Err(HostError::InvalidRequest),
@@ -254,6 +273,23 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
                     .await?;
                 (operation_id, bound(&space))
             }
+            Request::Retire {
+                operation_id,
+                reason: RetirementReason::AccountDeleted,
+                account_id,
+                instance_id,
+                ..
+            } => {
+                let account = configured_account(origin, account_id);
+                let space = self
+                    .retire_deleted_account(peer, &account, &instance_id, now)
+                    .await?;
+                (
+                    operation_id,
+                    json!({"spaceId":space.space_id.as_str(), "state":space.state,
+                        "purgeAfterMs":space.purge_after_ms}),
+                )
+            }
         };
         Ok(json!({"v":1, "operationId":id, "result":result}))
     }
@@ -282,6 +318,32 @@ mod tests {
         let mut large = vec![b' '; MAX_LINE as usize];
         large.extend(line(&request));
         assert!(parse(&large).is_err());
+    }
+
+    #[test]
+    fn a_retirement_names_the_deleted_account_and_no_other_reason() {
+        let line = |value: &Value| format!("{value}\n").into_bytes();
+        let retire = json!({"v":1,"op":"space.retire","operationId":"operation-local",
+            "reason":"accountDeleted","accountId":"account-local","instanceId":"instance-local"});
+        assert!(matches!(parse(&line(&retire)), Ok(Request::Retire { .. })));
+        for (field, value) in [
+            ("reason", json!("instanceRevoked")),
+            ("reason", json!("transferred")),
+            ("reason", json!("unavailable")),
+            ("reason", Value::Null),
+            ("spaceId", json!("another-space")),
+            ("retentionDays", json!(1)),
+            ("v", json!(2)),
+        ] {
+            let mut changed = retire.clone();
+            changed[field] = value;
+            assert!(parse(&line(&changed)).is_err(), "{changed}");
+        }
+        for field in ["reason", "accountId", "instanceId"] {
+            let mut changed = retire.clone();
+            changed.as_object_mut().unwrap().remove(field);
+            assert!(parse(&line(&changed)).is_err(), "{changed}");
+        }
     }
 
     #[test]

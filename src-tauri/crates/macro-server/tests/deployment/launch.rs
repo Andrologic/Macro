@@ -14,7 +14,7 @@ use macro_server::{
     connect::canonical::millis,
     connections::providers::{ModelDeclaration, ProviderCatalog, ProviderDeclaration},
     host::Kind,
-    recovery::StartupReport,
+    recovery::{delete_run, StartupReport},
     schedule::Schedules,
 };
 use sqlx::{sqlite::SqliteConnectOptions, ConnectOptions};
@@ -682,6 +682,123 @@ async fn a_published_version_starts_from_storage_once_per_operation() {
     fixture.finish().await;
     assert_eq!(provider.requests().len(), 4);
     assert_eq!(fixture.server.count("server_runs").await, 2);
+}
+
+/// Tables that still name a run, whatever the column.
+async fn naming(store: &SpaceStore, run: &str) -> Vec<String> {
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+         AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY name",
+    )
+    .fetch_all(store.pool())
+    .await
+    .unwrap();
+    let mut found = Vec::new();
+    for table in tables {
+        let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)")
+            .bind(&table)
+            .fetch_all(store.pool())
+            .await
+            .unwrap();
+        let named: Vec<_> = columns
+            .iter()
+            .map(|column| format!("instr(CAST(\"{column}\" AS TEXT), ?1) > 0"))
+            .collect();
+        let query = format!(
+            "SELECT EXISTS (SELECT 1 FROM \"{table}\" WHERE {})",
+            named.join(" OR ")
+        );
+        let names: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
+            .bind(run)
+            .fetch_one(store.pool())
+            .await
+            .unwrap();
+        if names {
+            found.push(table);
+        }
+    }
+    found
+}
+
+#[tokio::test]
+async fn a_deleted_run_leaves_only_its_receipt_and_never_starts_again() {
+    if !is_child("a_deleted_run_leaves_only_its_receipt_and_never_starts_again") {
+        return;
+    }
+    let provider = Provider::working();
+    let mut fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    let mut runs = Vec::new();
+    for operation in ["operation-run-1", "operation-run-2"] {
+        runs.push(fixture.launch(operation, &deployment).await.unwrap());
+        fixture.finish().await;
+    }
+    let first = runs[0].system_id.clone();
+    let named = naming(&fixture.server.store, &first).await;
+    assert!(
+        named.contains(&"engine_flow030_events".to_owned()),
+        "{named:?}"
+    );
+    let receipt = fixture.operation("operation-run-1").await;
+    let folder = |run: &str| {
+        let run = run.to_owned();
+        let pool = fixture.server.store.pool().clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT working_folder FROM architect_launch_runs WHERE system_id = ?",
+            )
+            .bind(run)
+            .fetch_one(&pool)
+            .await
+            .map(PathBuf::from)
+            .unwrap()
+        }
+    };
+    let (gone, kept) = (folder(&first).await, folder(&runs[1].system_id).await);
+    let copies = fixture.server.root.join("config/agsdl-snapshots");
+    assert_eq!(children(&copies).len(), 1);
+
+    let account = Account {
+        relay_origin: "https://relay.example.test".into(),
+        account_id: "account-alice".into(),
+    };
+    fixture.launches.take().unwrap().shutdown().await.unwrap();
+    let delete = async |space| delete_run(space, &account, &first).await.unwrap();
+    fixture.server.offline(delete).await;
+    assert_eq!(
+        naming(&fixture.server.store, &first).await,
+        ["server_operations"]
+    );
+    assert_eq!(fixture.folders(), [kept]);
+    assert!(!gone.exists());
+    // The other run uses the same version.
+    assert_eq!(children(&copies).len(), 1);
+
+    assert_eq!(fixture.open(&provider).await, StartupReport::default());
+    assert_eq!(fixture.operation("operation-run-1").await, receipt);
+    let requests = provider.requests().len();
+    let again = fixture.launch("operation-run-1", &deployment).await;
+    assert_eq!(
+        again.unwrap(),
+        Launched {
+            replayed: true,
+            ..runs[0].clone()
+        }
+    );
+    assert_eq!(provider.requests().len(), requests);
+    assert_eq!(fixture.server.count("server_runs").await, 1);
+
+    // Without any run left, the version can still be started.
+    fixture.launches.take().unwrap().shutdown().await.unwrap();
+    let second = runs[1].system_id.clone();
+    let delete = async |space| delete_run(space, &account, &second).await.unwrap();
+    fixture.server.offline(delete).await;
+    assert_eq!(children(&copies), Vec::<PathBuf>::new());
+    fixture.open(&provider).await;
+    let third = fixture.launch("operation-run-3", &deployment).await;
+    assert!(!third.unwrap().replayed);
+    fixture.finish().await;
+    assert_eq!(fixture.state().await["verdict"], "succeeded");
 }
 
 #[tokio::test]

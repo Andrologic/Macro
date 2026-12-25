@@ -24,6 +24,7 @@ mod remote;
 mod rows;
 mod storage;
 pub use storage::{available_bytes, RESERVED_BYTES};
+pub(crate) use storage::{sweep, Owned};
 
 pub(crate) use control::recorded_control;
 pub use departures::{ScheduleRequest, Scheduled};

@@ -25,7 +25,7 @@ use super::{
     session::RelayOrigin,
     store::SpaceInstanceStore,
     transport::RelayTransport,
-    Check, Code,
+    Check, Code, ACCOUNT_DELETED,
 };
 use crate::{
     connections::providers::ProviderError,
@@ -73,6 +73,10 @@ pub trait Composition {
     /// Called after `READY=1`, and again while the host is unavailable.
     fn discover(&self, space: &ServerSpaceId) -> impl Future<Output = Check<ActiveOwner>> {
         ActiveOwner::discover(space)
+    }
+    /// Ask the host to withdraw the space of a deleted account.
+    fn retire(&self, owner: &ActiveOwner, account_id: &str) -> impl Future<Output = Check> {
+        owner.retire(account_id)
     }
     /// Name and functions qualified on this machine.
     fn settings(&self, owner: ActiveOwner) -> HostSettings;
@@ -183,6 +187,9 @@ pub enum Event {
     Withdrawn,
     /// Connect recorded the stop of the withdrawn space.
     Acknowledged,
+    /// Connect confirmed the deletion of the account. The host is asked to withdraw
+    /// the space, whose data it removes at the announced date.
+    AccountDeleted,
     /// Pass of the planner that refused a departure or failed.
     Departures(TickReport),
 }
@@ -193,7 +200,8 @@ pub enum ServiceError {
     /// The space, its policy or the identity given by the host.
     Refused(ReopenError),
     /// The running space ended: withdrawn policy, relay, interrupted cleanup, or
-    /// `instance_revoked` once Connect knows that the withdrawn space stopped.
+    /// `instance_revoked` or `account_deleted` once Connect knows that the withdrawn
+    /// space stopped.
     Interrupted(Code),
     /// systemd or the signals.
     System(&'static str, io::Error),
@@ -345,7 +353,7 @@ where
         return Ok(());
     };
     let relay = composition.relay(owner.origin())?;
-    let settings = composition.settings(owner);
+    let settings = composition.settings(owner.clone());
     let import = |private: &[u8; 32]| composition.import(private);
     let (space, report) =
         PersonalSpace::reopen_under(policy, store.clone(), settings, relay, clock, import).await?;
@@ -363,9 +371,9 @@ where
         }
     };
     let withdrawn = Cell::new(false);
-    space
+    let result = space
         .run(
-            stop,
+            stop.clone(),
             |outcome| match outcome {
                 Ok(Step::NotRenewed(code)) => observe(Event::NotRenewed(code)),
                 Ok(Step::Withdrawn) => {
@@ -384,12 +392,54 @@ where
                 }
             },
         )
-        .await
-        .map_err(ServiceError::Interrupted)
+        .await;
+    if result == Err(ACCOUNT_DELETED) {
+        let account = admitted.account().ok_or(Code("identity_mismatch"))?;
+        let account = &account.account_id;
+        return retire(&composition, &owner, account, &mut stop, &observe).await;
+    }
+    result.map_err(ServiceError::Interrupted)
+}
+
+/// Ask the host until it withdraws the space, then give [`ACCOUNT_DELETED`]. The host
+/// stops this process meanwhile, and `Ok` only means that the stop came first. If the
+/// host did not record the request, the next start asks Connect, then the host, again.
+async fn retire(
+    composition: &impl Composition,
+    owner: &ActiveOwner,
+    account_id: &str,
+    stop: &mut watch::Receiver<bool>,
+    observe: &impl Fn(Event),
+) -> Result<(), ServiceError> {
+    observe(Event::AccountDeleted);
+    let mut delay = RETRY;
+    loop {
+        let attempt = async {
+            let outcome = composition.retire(owner, account_id).await;
+            if outcome == Err(Code("unavailable")) {
+                if delay == RETRY {
+                    observe(Event::HostUnavailable);
+                }
+                tokio::time::sleep(delay).await;
+                return None;
+            }
+            Some(outcome)
+        };
+        tokio::select! {
+            biased;
+            _ = stop.wait_for(|done| *done) => return Ok(()),
+            outcome = attempt => if let Some(outcome) = outcome {
+                let ended = outcome.err().unwrap_or(ACCOUNT_DELETED);
+                return Err(ServiceError::Interrupted(ended));
+            },
+        }
+        delay = (delay * 2).min(LONGEST_RETRY);
+    }
 }
 
 /// Start of a space that Connect withdrew, whose confirmation may have been lost.
-/// Only confirm its stop again. Neither the producer nor the engine starts.
+/// Only confirm its stop again, which also tells whether the account was deleted
+/// since. Neither the producer nor the engine starts.
 ///
 /// `READY=1` does not mean here that the space can work: the host answers no unit
 /// before it, and the identity comes from the host.
@@ -430,14 +480,18 @@ async fn conclude<P: Composition>(
         clock: &clock,
     };
     let failing = Cell::new(false);
-    inquiry
+    let result = inquiry
         .confirm(&mut stop, |outcome| match outcome {
             Ok(()) => observe(Event::Acknowledged),
             Err(code) if !failing.replace(true) => observe(Event::Relay(Err(code))),
             Err(_) => {}
         })
-        .await
-        .map_err(ServiceError::Interrupted)
+        .await;
+    if result == Err(ACCOUNT_DELETED) {
+        let account = &binding.account_id;
+        return retire(&composition, &owner, account, &mut stop, &observe).await;
+    }
+    result.map_err(ServiceError::Interrupted)
 }
 
 /// Ask the host until it answers. It may still be starting the other spaces.

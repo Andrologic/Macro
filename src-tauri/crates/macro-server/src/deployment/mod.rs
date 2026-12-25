@@ -17,7 +17,7 @@ pub(crate) use inventory::Inventory;
 mod launch;
 pub(crate) use launch::WORKING_FOLDERS;
 pub use launch::{available_bytes, RESERVED_BYTES};
-pub(crate) use launch::{recorded_control, recorded_launch, RecordedLaunch};
+pub(crate) use launch::{recorded_control, recorded_launch, sweep, Owned, RecordedLaunch};
 pub use launch::{
     ApprovedModel, LaunchRequest, Launched, Launches, ModelAccess, ScheduleRequest, Scheduled,
 };

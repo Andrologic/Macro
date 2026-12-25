@@ -148,6 +148,8 @@ modification. Une clé de remplacement déjà configurée est conservée.
 
 - `relayOrigin` : origine HTTPS du relais, en minuscules et sans barre finale.
 - `retentionDays` : durée de conservation des données d’un espace retiré, de 1 à 65535.
+  Une révocation ou un transfert ne retire pas un espace personnel. Voir
+  l’[effacement après la suppression du compte](spaces.md#effacer-les-données-dun-compte-supprimé).
 - `replacementPublicKey` (facultatif) permet la [restauration sur place](connect.md#restauration-sur-place).
   Obtenir la clé publique Ed25519 dédiée auprès de l’administrateur du relais
   par un canal de confiance. Inscrire ses 32 octets en base64url sans remplissage.

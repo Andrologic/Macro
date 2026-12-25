@@ -152,7 +152,8 @@ pub(crate) async fn recorded_control(
     Ok(Some(RecordedControl { receipt, target }))
 }
 
-/// What the journal of the engine proves about an operation.
+/// What the journal of the engine proves about an operation. Without a journal, once
+/// the run was deleted, an uncertain operation stays uncertain.
 enum Outcome {
     Pending,
     Applied,
@@ -169,7 +170,7 @@ async fn stop_outcome(
     target: &Target,
     in_progress: bool,
 ) -> Check<Outcome> {
-    let row = sqlx::query(
+    let Some(row) = sqlx::query(
         "SELECT t.request_id IS NOT NULL AS requested,
                 t.receipt_json ->> '$.verdict' IS NOT NULL AS too_late,
                 e.state_json ->> '$.verdict' IS NOT NULL
@@ -196,7 +197,9 @@ async fn stop_outcome(
     .bind(&target.run_id)
     .fetch_optional(db)
     .await?
-    .ok_or_else(unavailable)?;
+    else {
+        return Ok(Outcome::Unknown);
+    };
     let is = |name: &str| row.try_get::<bool, _>(name);
     let (requested, ended) = (is("requested")?, is("ended")?);
     Ok(if requested && is("too_late")? {
@@ -225,7 +228,7 @@ async fn answer_outcome(
     target: &Target,
     in_progress: bool,
 ) -> Check<Outcome> {
-    let row = sqlx::query(
+    let Some(row) = sqlx::query(
         "SELECT k.receipt_id IS NOT NULL AS received, s.accepted,
                 h.resolution_json IS NOT NULL AS resolved, h.opened_ms, h.deadline_json,
                 coalesce(e.state_json ->> '$.stopping', 0) AS stopping,
@@ -250,7 +253,9 @@ async fn answer_outcome(
     .bind(&target.request_id)
     .fetch_optional(db)
     .await?
-    .ok_or_else(unavailable)?;
+    else {
+        return Ok(Outcome::Unknown);
+    };
     let is = |name: &str| row.try_get::<bool, _>(name);
     let (stopping, live) = (is("stopping")?, is("live")?);
     let received = is("received")?;

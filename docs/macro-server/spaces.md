@@ -89,7 +89,9 @@ Le point d’écoute est `/run/macro-server/host.sock`, ouvert par systemd. Le
 traite une connexion Unix déjà acceptée. Il identifie l’appelant par
 `SO_PEERCRED`, puis retrouve l’espace par UID. Un message est une ligne JSON de
 64 Kio au plus, à champs fermés : `{"v":1,"op":…,"operationId":…,…}`. Aucun champ
-n’accepte de chemin, d’UID, d’unité ou de commande.
+n’accepte de chemin, d’UID, d’unité ou de commande. Le tableau donne les droits prévus.
+Pour `space.retire`, le socket n’accepte que le
+[retrait d’un compte supprimé](#effacer-les-données-dun-compte-supprimé) par son propre espace.
 
 | Opération | Espace propriétaire | Espace invité | `root` local |
 | --- | --- | --- | --- |
@@ -334,6 +336,7 @@ il reprend l’étape inachevée. Chaque étape supporte la répétition.
   puis arrêter tout le groupe de contrôle à l’échéance. Supprimer ensuite la
   politique et la clé du coffre, désactiver l’unité et réattribuer la racine à
   `root`. La purge supprime les données à l’échéance annoncée, puis le compte Linux.
+  L’hôte cherche les échéances à son démarrage, puis toutes les heures.
 - **Réinviter.** Une nouvelle invitation crée un nouvel espace, vide.
 - **Restaurer.** Sur la même machine, un espace non retiré est rouvert avec
   `hold='restore'`. Sur une autre machine, les données entrent dans un **nouvel**
@@ -344,6 +347,52 @@ il reprend l’étape inachevée. Chaque étape supporte la répétition.
   que l’ancien serveur ne démarrera plus le même travail.
 - **Restaurer `host.db`.** Suspendre tous les espaces. Ne recréer aucune politique ni
   aucune clé manquante avant une nouvelle décision du propriétaire.
+
+### Effacer les données d’un compte supprimé
+
+Seule une suppression du compte **confirmée par Connect** engage l’effacement d’un
+espace personnel. Le délai est `retentionDays`, dans la
+[configuration de l’hôte](installation.md#configuration-de-lhôte).
+
+| Situation | Données |
+| --- | --- |
+| Compte supprimé, confirmé par Connect | Inaccessibles aussitôt, effacées à l’échéance |
+| Instance révoquée, y compris après un transfert vers un autre serveur | Conservées |
+| Droits expirés, session refusée, compte suspendu, panne ou relais injoignable | Conservées |
+| Relais qui n’annonce pas `macro-server-account-deletion-1` | Conservées |
+
+1. L’espace applique d’abord le [retrait confirmé](connect.md#retrait-confirmé-par-connect) :
+   il ferme les départs, arrête les travaux et envoie son accusé.
+2. Si la réponse à cet accusé atteste aussi la suppression du compte, il demande à l’hôte :
+
+   ```json
+   {"v":1,"op":"space.retire","operationId":"…","reason":"accountDeleted","accountId":"…","instanceId":"…"}
+   ```
+
+3. L’hôte compare le compte et l’instance à `host.db`. Une différence donne
+   `SPACE_IDENTITY_MISMATCH`. Il enregistre ensuite `retiring` et l’échéance, arrête
+   l’unité, supprime la politique et la clé du coffre, puis réattribue la racine à `root`.
+4. À l’échéance, il supprime la racine, le compte Linux et l’identité du compte dans
+   `host.db`. Les autres espaces ne changent pas.
+
+L’échéance part de la décision de l’hôte. Une répétition, un arrêt tardif ou une autre
+valeur de `retentionDays` ne la déplacent pas. Une étape en échec est reprise au
+démarrage de l’hôte ou au passage suivant. Si l’hôte ne répond pas, l’espace réessaie.
+S’il est arrêté avant l’enregistrement, son prochain démarrage interroge de nouveau Connect.
+
+**Limites.**
+
+- L’hôte n’a pas de réseau et ne vérifie pas lui-même l’attestation. Il se fie à
+  l’espace, qui ne peut renoncer qu’à ses propres données.
+- Une suppression du compte postérieure à la révocation de l’instance n’est apprise
+  qu’au prochain démarrage de l’espace. Un espace suspendu l’apprend après la levée de
+  la suspension.
+- L’échéance suit l’horloge de la machine.
+- Les sauvegardes et les dossiers sortis de la racine ne sont pas effacés.
+- `macro-server-setup` refuse ensuite cette machine, car il ne recrée pas l’espace du
+  propriétaire. Il signale un compte Linux ou une clé manquants.
+- Macro Connect ne fournit pas encore l’attestation. **D’ici là, aucun espace personnel
+  n’est effacé.**
 
 ### Remplacer une instance révoquée
 
@@ -930,5 +979,5 @@ ce document et créé des bases avec des données fictives. Il a été supprimé
 - C4 définit la session de service et le défi de signature de machine.
   I2 définit la preuve d’acceptation des invitations et, avec le relais, celle du
   remplacement d’une instance. `host.db` ne garde que l’instance courante. Le
-  relais doit garantir qu’un identifiant révoqué n’est jamais réattribué. C2 choisit la plage d’UID. La durée avant purge d’un espace
-  retiré reste une décision produit.
+  relais doit garantir qu’un identifiant révoqué n’est jamais réattribué. C2 choisit la plage d’UID. L’administrateur
+  choisit la durée avant purge avec `retentionDays`.

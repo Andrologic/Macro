@@ -123,10 +123,18 @@ async fn a_remote_launch_starts_once_and_is_recovered_with_its_receipt() {
     assert_eq!(fixture.state().await["verdict"], "succeeded");
     assert_eq!(provider.requests().len(), 2);
 
+    // The run is deleted: its receipt still answers, and prevents another start.
+    fixture.launches.take().unwrap().shutdown().await.unwrap();
+    let account = Account {
+        relay_origin: "https://relay.example.test".into(),
+        account_id: "account-alice".into(),
+    };
+    let delete = async |space| delete_run(space, &account, &run).await.unwrap();
+    fixture.server.offline(delete).await;
+    assert_eq!(fixture.runs().await, 0);
+
     // The answer was lost. The deployment is suspended, the relay is offline and
     // the process is another one: the receipt is still the same.
-    fixture.launches = None;
-    fixture.server.restart().await;
     fixture.open(&provider).await;
     fixture
         .server
@@ -175,7 +183,8 @@ async fn a_remote_launch_starts_once_and_is_recovered_with_its_receipt() {
         assert_eq!(fixture.read(taken).await.unwrap_err(), "not_found");
     }
     assert_eq!(offline.asked.load(Relaxed), 0);
-    assert_eq!(fixture.runs().await, 2);
+    // Only the local one: the deleted run never came back.
+    assert_eq!(fixture.runs().await, 1);
 
     // Another instance of the same space neither reads nor replays it.
     fixture.server.binding.instance_id = "instance-other".into();

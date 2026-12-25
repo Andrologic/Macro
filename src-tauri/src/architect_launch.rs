@@ -12,7 +12,7 @@ use crate::db::{
 };
 use crate::secrets::archive_mcp::{self, ArchiveMcpKey};
 use argentic_runtime::{capture::ModelOverride, persistence::dto::EngineSourceRevision};
-use macro_engine::settings::LaunchFields;
+use macro_engine::{settings::LaunchFields, FINISHED_RUN_SQL};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -792,14 +792,8 @@ fn folder_reuse_token(scope: &Value) -> Result<String> {
 }
 
 // Argentic records interruption separately from the verdict. Release the folder
-// and schedule only when the same run would be eligible for deletion.
-const FINISHED_RUN_SQL: &str = "
-    (r.state_json ->> '$.verdict' IS NOT NULL OR
-        (r.plan_json ->> '$.versions.contract' IN ('agsdl-0.4.0', 'agsdl-0.5.0', 'agsdl-prototype-run-input')
-         AND EXISTS(SELECT 1 FROM engine_flow030_interruptions i WHERE i.system_id=r.system_id)))
-    AND NOT EXISTS(SELECT 1 FROM engine_stop_quarantine q WHERE q.system_id=r.system_id)
-    AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.activations') WHERE value ->> '$.physical'=1)";
-
+// and schedule only when the same run would be eligible for deletion, as
+// `FINISHED_RUN_SQL` tells.
 async fn folder_in_use(
     db: &mut SqliteConnection,
     scope: &Value,

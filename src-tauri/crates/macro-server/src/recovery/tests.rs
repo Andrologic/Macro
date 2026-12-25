@@ -1211,3 +1211,115 @@ async fn archive_moves_only_a_finished_private_run_without_overwriting_or_follow
     );
     store.close().await;
 }
+
+#[tokio::test]
+async fn delete_removes_only_a_settled_run_and_keeps_what_others_use() {
+    const FINISH: &str = "UPDATE server_runs SET ended_at_ms = 9;
+        UPDATE engine_flow030_owners SET status = 'revoked';
+        UPDATE engine_flow030_runs SET state_json =
+            '{\"verdict\":\"succeeded\",\"stopping\":false,\"activations\":[]}'";
+    let spaces = Spaces::new();
+    let a = spaces.create(A);
+    populate(A, &a).await;
+    let store = open(A, &a).await;
+    add_run(&store, &a, "other", "null", "NULL").await;
+    store.close().await;
+    let account = crate::host::Account {
+        relay_origin: RELAY.into(),
+        account_id: "account_demo".into(),
+    };
+    let folders = a.join("data/agsdl-working-folders");
+    let copies = a.join("config/agsdl-snapshots");
+    let copy = copies.join("c".repeat(64));
+    let outside = spaces.path().join("outside");
+    for path in [&copy, &folders.join("run-other"), &outside] {
+        fs::create_dir_all(path).unwrap();
+        fs::write(path.join("kept"), "content").unwrap();
+    }
+    symlink(&outside, folders.join("run-live/link")).unwrap();
+    let delete = async |run: &str| delete_run(lock(A, &a), &account, run).await;
+    let code = |result: Result<()>| result.unwrap_err().code();
+    let change = async |sql: &str| {
+        let store = open(A, &a).await;
+        execute(&store, sql).await;
+        store.close().await;
+    };
+
+    // Every part of the evidence is required.
+    assert_eq!(code(delete("live").await), "RUN_NOT_FINISHED");
+    change("UPDATE server_runs SET ended_at_ms = 9").await;
+    assert_eq!(code(delete("live").await), "RUN_NOT_FINISHED");
+    change(FINISH).await;
+    let control = "INSERT INTO server_operations VALUES ('op_stop', 'actor', 'run.stop',
+        '{\"run_id\":\"live\"}', hex(zeroblob(32)), 'accepted', NULL, 1)";
+    let settled = "UPDATE server_operations SET state = 'succeeded', receipt_json = '{}'
+        WHERE operation_id = 'op_stop'";
+    let due = "INSERT INTO server_departures VALUES ('schedule', 7, 7, 'deploy-live', 1,
+        'account_demo', 'instance_old', 'space', 'reserved', NULL, 'live')";
+    for (pending, undo) in [
+        (
+            "UPDATE engine_flow030_owners SET status = 'live'",
+            "UPDATE engine_flow030_owners SET status = 'revoked'",
+        ),
+        (
+            "INSERT INTO engine_stop_quarantine VALUES ('live', 'flow')",
+            "DELETE FROM engine_stop_quarantine",
+        ),
+        (
+            "UPDATE engine_flow030_runs SET state_json =
+                '{\"verdict\":\"succeeded\",\"activations\":[{\"physical\":true}]}'",
+            FINISH,
+        ),
+        (control, settled),
+        (due, "UPDATE server_departures SET state = 'started'"),
+    ] {
+        change(pending).await;
+        assert_eq!(code(delete("live").await), "RUN_NOT_FINISHED", "{pending}");
+        change(undo).await;
+    }
+    change("UPDATE server_space SET hold = 'restore'").await;
+    assert_eq!(code(delete("live").await), "SPACE_ADMISSION_CLOSED");
+    change("UPDATE server_space SET hold = 'none'").await;
+    let stranger = crate::host::Account {
+        account_id: "account_other".into(),
+        ..account.clone()
+    };
+    let refused = delete_run(lock(A, &a), &stranger, "live").await;
+    assert_eq!(code(refused), "SPACE_ADMISSION_CLOSED");
+    assert!(folders.join("run-live/link").exists());
+
+    delete("live").await.unwrap();
+    assert!(!folders.join("run-live").exists());
+    assert!(outside.join("kept").exists());
+    // The other run has the same copy of the version.
+    assert!(copy.join("kept").exists() && folders.join("run-other/kept").exists());
+    let store = open(A, &a).await;
+    for (query, kept) in [
+        ("SELECT group_concat(system_id) FROM server_runs", "other"),
+        (
+            "SELECT group_concat(system_id) FROM engine_flow030_runs",
+            "other",
+        ),
+        ("SELECT system_id FROM server_departures", "live"),
+        (
+            "SELECT state FROM server_operations WHERE operation_id = 'op_stop'",
+            "succeeded",
+        ),
+        (
+            "SELECT deployment_id FROM server_deployment_revisions ORDER BY 1",
+            "deploy-live",
+        ),
+        ("SELECT count(*) || '' FROM architect_versions", "1"),
+        ("SELECT count(*) || '' FROM operate_run_deletions", "0"),
+    ] {
+        assert_eq!(text(&store, query).await, kept, "{query}");
+    }
+    store.close().await;
+
+    // As if a stop had come after the commit: a repetition removes what is left.
+    fs::create_dir(folders.join("run-live")).unwrap();
+    assert_eq!(code(delete("live").await), "RUN_NOT_FOUND");
+    assert!(!folders.join("run-live").exists());
+    delete("other").await.unwrap();
+    assert!(!copy.exists() && !folders.join("run-other").exists());
+}

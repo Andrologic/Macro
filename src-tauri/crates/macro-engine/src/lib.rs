@@ -5,6 +5,7 @@
 
 mod archive;
 mod capture;
+mod deletion;
 mod host;
 pub mod inspection;
 pub mod requirements;
@@ -18,6 +19,7 @@ pub use archive::{
     VersionInput,
 };
 pub use capture::{CompilationCapture, StartCaptureMaterial030};
+pub use deletion::{delete_run_journal, FINISHED_RUN_SQL};
 pub use host::{host_context, EngineHost, EventSink, HostEvent, PolicyCapture};
 pub use snapshot::{seal_snapshot, seal_snapshot_tree};
 pub use space::{PrivateRoot, Space, SpaceError, SpaceId};

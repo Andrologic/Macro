@@ -403,7 +403,8 @@ where
     ///
     /// Once Connect confirmed the revocation of the instance, the space is closed
     /// for good, its work is stopped, then the stop is confirmed until Connect
-    /// records it. The result is then `instance_revoked`. If `stop` comes before,
+    /// records it. The result is then `instance_revoked`, or `account_deleted` if
+    /// Connect also states it. If `stop` comes before,
     /// the next start confirms.
     /// Neither callback proves that the space is ready.
     pub async fn run(

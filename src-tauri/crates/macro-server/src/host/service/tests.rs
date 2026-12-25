@@ -4,7 +4,7 @@
 #[path = "../../../tests/host/machine.rs"]
 mod machine;
 mod relay;
-use super::{is_known, Connections, CONNECTIONS_PER_UID};
+use super::{is_known, Connections, CONNECTIONS_PER_UID, PURGE_PERIOD};
 use crate::{
     connect::{canonical::encode_key, producer::Clock, session::RelayOrigin},
     host::{
@@ -87,7 +87,8 @@ async fn serving_with<V: RelayVerifier, T>(
         origin,
         &Now,
         async { drop(stopped.await) },
-        |_| true,
+        (|_| true, PURGE_PERIOD),
+        |_, error| panic!("{error:?}"),
     );
     let (served, result) = tokio::join!(service, async {
         let result = client.await;
@@ -179,7 +180,7 @@ async fn an_unknown_account_is_refused_before_anything_is_read() {
     // The public entry point: the UID of the tests is not one of a space.
     assert!(!is_known(effective_uid()) || effective_uid() == 0);
     let origin = origin();
-    let service = host.serve_requests(&listener, &origin, &Now, pending());
+    let service = host.serve_requests(&listener, &origin, &Now, pending(), |_, _| {});
     let client = async {
         let mut stream = UnixStream::connect(&path).await.unwrap();
         read(&mut stream).await
@@ -427,6 +428,68 @@ async fn a_stop_does_not_wait_for_a_silent_client() {
     host.close().await.unwrap();
     // The lock is free for the next start.
     restarted(&machine, 2).await;
+}
+
+/// The clock of the host only moves when the test says so.
+struct Later(std::cell::Cell<i64>);
+impl Clock for Later {
+    fn now(&self) -> i64 {
+        self.0.get()
+    }
+}
+
+#[tokio::test]
+async fn a_deleted_account_is_withdrawn_by_its_space_then_purged_while_the_host_runs() {
+    let machine = Machine::new();
+    let mut host = host_with_guest(&machine).await;
+    let (listener, path) = listen(&machine);
+    associated(&mut host, &listener, &path).await;
+    let request = |reason: &str, instance: &str| {
+        let request = json!({"v":1, "op":"space.retire", "operationId":"operation-retire",
+            "reason":reason, "accountId":BOB, "instanceId":instance});
+        format!("{request}\n")
+    };
+    let root = machine.root(support::B);
+    let clock = Later(1.into());
+    let (stop, stopped) = oneshot::channel::<()>();
+    let origin = origin();
+    let service = host.serve_known(
+        &listener,
+        &origin,
+        &clock,
+        async { drop(stopped.await) },
+        (|_| true, Duration::from_millis(20)),
+        |_, error| panic!("{error:?}"),
+    );
+    let client = async {
+        for (reason, instance, code) in [
+            ("instanceRevoked", "instance-bob", "INVALID_REQUEST"),
+            ("accountDeleted", "instance-old", "SPACE_IDENTITY_MISMATCH"),
+        ] {
+            let answer = ask(&path, &request(reason, instance)).await;
+            assert_eq!(answer, refused(code));
+        }
+        assert_eq!(ask(&path, SELF).await["result"]["state"], "active");
+        let answer = ask(&path, &request("accountDeleted", "instance-bob")).await;
+        assert_eq!(
+            answer["result"],
+            json!({"spaceId":support::B, "state":"retired", "purgeAfterMs":1 + RETENTION})
+        );
+        assert_eq!(ask(&path, SELF).await, refused("FORBIDDEN"));
+        clock.0.set(RETENTION);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(root.exists());
+        clock.0.set(1 + RETENTION);
+        let started = Instant::now();
+        while root.exists() {
+            assert!(started.elapsed() < PROMPT, "nothing was purged");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        drop(stop);
+    };
+    let (served, ()) = tokio::join!(service, client);
+    served.unwrap();
+    assert!(machine.running(support::A));
 }
 
 #[test]

@@ -70,7 +70,8 @@ impl RelayTransport for FileRelay {
         if let Some(state) = take(&self.state.join("revoked")) {
             let mut withdrawal = self.relay.withdrawal.lock().unwrap();
             withdrawal.refused = true;
-            withdrawal.revoked = state == json!(true);
+            withdrawal.revoked = state != json!(false);
+            withdrawal.deleted = state["deleted"].as_bool();
         }
         let confirming = matches!(request.route, Route::RevocationChallenge { .. })
             && self.state.join("confirmation-lost").exists();
@@ -108,6 +109,10 @@ impl Composition for Doubles {
     fn discover(&self, space: &ServerSpaceId) -> impl Future<Output = Check<ActiveOwner>> {
         let socket = self.state.join("host.sock");
         async move { ActiveOwner::discover_at(space, &socket).await }
+    }
+    fn retire(&self, owner: &ActiveOwner, account_id: &str) -> impl Future<Output = Check> {
+        let socket = self.state.join("host.sock");
+        async move { owner.retire_at(account_id, &socket).await }
     }
     fn settings(&self, owner: ActiveOwner) -> HostSettings {
         Installed.settings(owner)
@@ -259,12 +264,17 @@ impl Machine {
 
     /// Read the next request. Like the real host, called only after `READY=1`.
     async fn asked(&self) -> (BufReader<UnixStream>, Value) {
+        let (stream, request) = self.received().await;
+        assert_eq!(request["op"], "space.self");
+        (stream, request)
+    }
+
+    async fn received(&self) -> (BufReader<UnixStream>, Value) {
         let accepted = tokio::time::timeout(LIMIT, self.host.accept()).await;
         let mut stream = BufReader::new(accepted.expect("no request").unwrap().0);
         let mut line = String::new();
         stream.read_line(&mut line).await.unwrap();
         let request: Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(request["op"], "space.self");
         (stream, request)
     }
 
@@ -437,6 +447,95 @@ async fn a_withdrawn_space_confirms_its_stop_even_after_a_crash_then_stays_close
         assert_eq!(machine.notified().await, "STOPPING=1");
         assert!(!machine.state.join("session").exists());
     }
+}
+
+/// The host may be busy, may stop the process before answering, or may already be
+/// done. A revocation alone never reaches it: see the previous test, whose relay
+/// cannot tell, and the first start here, whose relay denies the deletion.
+#[tokio::test]
+async fn only_a_confirmed_deletion_of_the_account_asks_the_host_to_withdraw_the_space() {
+    let (machine, _spaces, desktop) = release(Site::new().await).await;
+    let revoked = |deleted: bool| {
+        let state = json!({ "deleted": deleted });
+        put(&machine.state.join("revoked"), &state);
+    };
+    let silent = async || {
+        let asked = tokio::time::timeout(Duration::from_millis(200), machine.host.accept());
+        assert!(asked.await.is_err(), "the host was asked");
+    };
+    // The queue of notifications is short: read them.
+    let started = async || while !machine.notified().await.starts_with("READY=1") {};
+    let process = machine.start();
+    machine.ready().await;
+    machine.identify().await;
+    revoked(false);
+    let printed = process.ended(&machine).await.unwrap();
+    assert!(
+        printed.contains("ended instance_revoked Permanent"),
+        "{printed}"
+    );
+    silent().await;
+
+    let expected = json!({ "v": 1, "op": "space.retire", "reason": "accountDeleted",
+        "accountId": desktop.binding.account_id, "instanceId": desktop.binding.instance_id });
+    let retirement = async || {
+        let (stream, mut request) = machine.received().await;
+        let id = request.as_object_mut().unwrap().remove("operationId");
+        assert_eq!(request, expected);
+        (stream, id.unwrap())
+    };
+    // The account is deleted later: the next start learns it.
+    revoked(true);
+    let process = machine.start();
+    started().await;
+    machine.identify().await;
+    let (mut stream, _) = retirement().await;
+    let busy = b"{\"v\":1,\"code\":\"HOST_SYSTEM_FAILED\"}\n";
+    stream.get_mut().write_all(busy).await.unwrap();
+    // Asked again. The host records the request, then stops the unit first.
+    let (_unanswered, _) = retirement().await;
+    process.terminate();
+    assert_eq!(process.ended(&machine).await, None);
+
+    revoked(true);
+    let process = machine.start();
+    started().await;
+    machine.identify().await;
+    let (mut stream, id) = retirement().await;
+    let answer = json!({ "v": 1, "operationId": id,
+        "result": { "spaceId": A, "state": "retired", "purgeAfterMs": 1 } });
+    let line = format!("{answer}\n");
+    stream.get_mut().write_all(line.as_bytes()).await.unwrap();
+    let printed = process.ended(&machine).await.unwrap();
+    assert!(printed.contains("event AccountDeleted"), "{printed}");
+    assert!(
+        printed.contains("ended account_deleted Permanent"),
+        "{printed}"
+    );
+    silent().await;
+}
+
+/// The same deletion, learnt while the space is working.
+#[tokio::test]
+async fn a_deletion_learnt_by_a_running_space_reaches_the_host_after_the_closure() {
+    let (machine, _spaces, _desktop) = release(Site::new().await).await;
+    let process = machine.start();
+    machine.ready().await;
+    machine.identify().await;
+    assert_eq!(machine.notified().await, "STATUS=Connected to the relay.");
+    put(&machine.state.join("revoked"), &json!({ "deleted": true }));
+    let (_stream, request) = machine.received().await;
+    assert_eq!(request["op"], "space.retire");
+    let printed = fs::read_to_string(machine.state.join("printed")).unwrap();
+    let order = [
+        "event Withdrawn",
+        "event Acknowledged",
+        "event AccountDeleted",
+    ]
+    .map(|event| printed.find(event).unwrap());
+    assert!(order.is_sorted(), "{printed}");
+    process.terminate();
+    assert_eq!(process.ended(&machine).await, None);
 }
 
 #[tokio::test]

@@ -7,6 +7,7 @@
 use macro_server::{
     connect::{producer::Clock, session::RelayOrigin},
     host::{Host, HostError, ReplacementVerifier, UbuntuSystem},
+    identity::ServerSpaceId,
 };
 use serde::Deserialize;
 use std::{
@@ -254,13 +255,20 @@ async fn serve(
     .await?;
     // Until here and during the recovery, `SIGTERM` stops the process at once.
     // The recorded transitions are finished by the next start.
-    for (space, error) in host.resume(clock.now()).await? {
+    let attention = |space: Option<ServerSpaceId>, error: HostError| match space {
         // The identifier is opaque and also names the unit.
-        eprintln!(
+        Some(space) => eprintln!(
             "macro-server: space {} needs attention: {}: {error}",
             space.as_str(),
             error.code()
-        );
+        ),
+        None => eprintln!(
+            "macro-server: nothing was purged: {}: {error}",
+            error.code()
+        ),
+    };
+    for (space, error) in host.resume(clock.now()).await? {
+        attention(Some(space), error);
     }
     let step = "watching the stop signals";
     let mut terminate =
@@ -276,7 +284,9 @@ async fn serve(
     });
     // systemd waits for this message, so a failure to send it is a failure.
     notify("READY=1").map_err(|error| Failure::Io("notifying systemd", error))?;
-    let served = host.serve_requests(&listener, &origin, &clock, stop).await;
+    let served = host
+        .serve_requests(&listener, &origin, &clock, stop, attention)
+        .await;
     let _ = notify("STOPPING=1");
     let closed = host.close().await;
     served.map_err(|error| Failure::Io("accepting a connection", error))?;

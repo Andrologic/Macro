@@ -8,7 +8,7 @@ use macro_server::{
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
     lock::LockedSpace,
     policy::{AdmissionError, PolicyGate},
-    recovery::{back_up, restore, resume_and_open, RecoveryError},
+    recovery::{back_up, delete_run, restore, resume_and_open, RecoveryError},
     vault::SpaceKey,
 };
 use std::{
@@ -42,6 +42,7 @@ const HELP: &str = "usage: macro-server space --space-id <id> --root <path>
        macro-server resume --space-id <id> --root <path>
        macro-server diagnose --space-id <id> --root <path>
        macro-server archive-run --space-id <id> --root <path> --run-id <id> --to <directory>
+       macro-server delete-run --space-id <id> --root <path> --run-id <id>
        macro-server backup --space-id <id> --root <path> --to <directory>
        macro-server restore --space-id <id> --root <path> --from <directory>
        macro-server host --state <directory> --config <file>";
@@ -62,6 +63,7 @@ enum LockedAction {
     Space,
     Withdraw,
     ArchiveRun(String, PathBuf),
+    DeleteRun(String),
     Backup(PathBuf),
     Restore(PathBuf),
 }
@@ -84,7 +86,7 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
         let slot = match option.to_str()? {
             "--space-id" => &mut space_id,
             "--root" => &mut root,
-            "--run-id" if command == "archive-run" => &mut run,
+            "--run-id" if command == "archive-run" || command == "delete-run" => &mut run,
             "--to" if command == "backup" || command == "archive-run" => &mut directory,
             "--from" if command == "restore" => &mut directory,
             _ => return None,
@@ -96,16 +98,17 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
     let directory = directory
         .map(PathBuf::from)
         .filter(|path| path.is_absolute());
+    let run = run
+        .and_then(|id| id.into_string().ok())
+        .filter(|id| !id.is_empty());
     let action = match command.to_str()? {
         "space" => Action::Locked(LockedAction::Space),
         "diagnose" => Action::Diagnose,
         "associate" => Action::Associate,
         "resume" => Action::Resume,
         "withdraw" => Action::Locked(LockedAction::Withdraw),
-        "archive-run" => Action::Locked(LockedAction::ArchiveRun(
-            run?.into_string().ok().filter(|id| !id.is_empty())?,
-            directory?,
-        )),
+        "archive-run" => Action::Locked(LockedAction::ArchiveRun(run?, directory?)),
+        "delete-run" => Action::Locked(LockedAction::DeleteRun(run?)),
         "backup" => Action::Locked(LockedAction::Backup(directory?)),
         "restore" => Action::Locked(LockedAction::Restore(directory?)),
         _ => return None,
@@ -201,6 +204,16 @@ fn check_policy(space: &LockedSpace) -> Result<macro_server::policy::Policy, Sta
         .map_err(StartError::Policy)
 }
 
+/// Account of an open personal space, the only one whose runs these commands handle.
+fn open_owner(
+    policy: &macro_server::policy::Policy,
+) -> Result<&macro_server::host::Account, RecoveryError> {
+    if policy.kind() != macro_server::host::Kind::Owner || policy.closed().is_some() {
+        return Err(RecoveryError::AdmissionClosed);
+    }
+    policy.account().ok_or(RecoveryError::AccountMismatch)
+}
+
 /// Key that systemd delivers to this process.
 fn space_key() -> Result<SpaceKey, SpaceError> {
     let credentials =
@@ -252,12 +265,14 @@ fn execute(
                     Ok(Done::Offline)
                 }
                 LockedAction::ArchiveRun(run, destination) => {
-                    if policy.kind() != macro_server::host::Kind::Owner || policy.closed().is_some() {
-                        return Err(RecoveryError::AdmissionClosed.into());
-                    }
-                    let account = policy.account().ok_or(RecoveryError::AccountMismatch)?;
+                    let account = open_owner(&policy)?;
                     macro_server::recovery::archive_run(space, account, &run, &destination).await?;
                     eprintln!("macro-server: the completed run folder was moved, its history was kept.");
+                    Ok(Done::Offline)
+                }
+                LockedAction::DeleteRun(run) => {
+                    delete_run(space, open_owner(&policy)?, &run).await?;
+                    eprintln!("macro-server: the completed run was deleted, its receipts were kept.");
                     Ok(Done::Offline)
                 }
                 LockedAction::Backup(destination) => {
@@ -296,6 +311,9 @@ fn report(event: Event) {
             "macro-server: access withdrawn: departures, mandates and connections are closed for good"
         ),
         Event::Acknowledged => eprintln!("macro-server: withdrawal acknowledged"),
+        Event::AccountDeleted => eprintln!(
+            "macro-server: account deleted: the host will remove the data of the space at the end of the retention"
+        ),
         Event::NotRenewed(code) => eprintln!("macro-server: a mandate was not renewed: {code}"),
         Event::Departures(tick) => eprintln!(
             "macro-server: departures: {} schedules refused, {} failures, clock behind: {}",
@@ -428,6 +446,29 @@ mod tests {
         );
         args[6] = "relative";
         assert!(parse_words(&args).is_none());
+    }
+
+    #[test]
+    fn deleting_a_run_needs_exactly_its_identifier() {
+        let mut args = vec!["delete-run", "--space-id", "id", "--root", "/root"];
+        assert!(parse_words(&args).is_none());
+        args.extend(["--run-id", "run-id"]);
+        assert_eq!(
+            parse_words(&args).unwrap().action,
+            Action::Locked(LockedAction::DeleteRun("run-id".into()))
+        );
+        args.extend(["--to", "/private/archive"]);
+        assert!(parse_words(&args).is_none());
+        let empty = [
+            "delete-run",
+            "--space-id",
+            "id",
+            "--root",
+            "/root",
+            "--run-id",
+            "",
+        ];
+        assert!(parse_words(&empty).is_none());
     }
 
     #[test]

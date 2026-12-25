@@ -6,9 +6,12 @@
 //! place of the others.
 use super::{
     local::{receive, refusal, respond, Received},
-    Host, RelayVerifier, System, UIDS,
+    Host, HostError, RelayVerifier, System, UIDS,
 };
-use crate::connect::{producer::Clock, session::RelayOrigin};
+use crate::{
+    connect::{producer::Clock, session::RelayOrigin},
+    identity::ServerSpaceId,
+};
 use std::{
     collections::HashMap,
     future::{poll_fn, Future},
@@ -16,10 +19,12 @@ use std::{
     pin::pin,
     sync::{Arc, Mutex, PoisonError},
     task::Poll,
+    time::Duration,
 };
 use tokio::{
     net::{UnixListener, UnixStream},
     task::JoinSet,
+    time::{interval_at, Instant, MissedTickBehavior},
 };
 
 #[cfg(test)]
@@ -27,6 +32,9 @@ mod tests;
 
 /// Open connections of one UID, from its acceptance to the end of its answer.
 const CONNECTIONS_PER_UID: usize = 4;
+
+/// Pause between two searches for spaces to purge. The date itself is recorded.
+const PURGE_PERIOD: Duration = Duration::from_secs(60 * 60);
 
 /// Connections in progress, by UID.
 #[derive(Clone, Default)]
@@ -73,6 +81,7 @@ type Pending = (UnixStream, Slot, Received);
 
 enum Event {
     Stop,
+    Purge,
     Received(Option<Pending>),
     Accepted(io::Result<UnixStream>),
 }
@@ -89,6 +98,9 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
     /// the return. The others are closed without an answer and changed nothing.
     /// An error means that the listener no longer works.
     ///
+    /// The withdrawn spaces whose retention ends meanwhile are purged between two
+    /// requests. `attention` receives those that fail, and the next pass tries again.
+    ///
     /// A change may wait for the unit of the calling space to be ready. **A space
     /// must therefore notify systemd before its first request**, or both would
     /// wait for each other until the start timeout of the unit.
@@ -98,8 +110,10 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
         origin: &RelayOrigin,
         clock: &impl Clock,
         stop: impl Future<Output = ()>,
+        attention: impl FnMut(Option<ServerSpaceId>, HostError),
     ) -> io::Result<()> {
-        self.serve_known(listener, origin, clock, stop, is_known)
+        let known = (is_known, PURGE_PERIOD);
+        self.serve_known(listener, origin, clock, stop, known, attention)
             .await
     }
 
@@ -109,17 +123,24 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
         origin: &RelayOrigin,
         clock: &impl Clock,
         stop: impl Future<Output = ()>,
-        known: impl Fn(u32) -> bool,
+        (known, period): (impl Fn(u32) -> bool, Duration),
+        mut attention: impl FnMut(Option<ServerSpaceId>, HostError),
     ) -> io::Result<()> {
         let connections = Connections::default();
         // Dropping the set of readers closes their connections.
         let mut readers: JoinSet<Option<Pending>> = JoinSet::new();
         let mut answers: JoinSet<()> = JoinSet::new();
         let mut stop = pin!(stop);
+        // `resume` has just purged what was due.
+        let mut purge = interval_at(Instant::now() + period, period);
+        purge.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let result = loop {
             let event = poll_fn(|cx| {
                 if stop.as_mut().poll(cx).is_ready() {
                     return Poll::Ready(Event::Stop);
+                }
+                if purge.poll_tick(cx).is_ready() {
+                    return Poll::Ready(Event::Purge);
                 }
                 while let Poll::Ready(Some(_)) = answers.poll_join_next(cx) {}
                 if let Poll::Ready(Some(read)) = readers.poll_join_next(cx) {
@@ -132,6 +153,14 @@ impl<S: System, V: RelayVerifier> Host<S, V> {
             .await;
             match event {
                 Event::Stop => break Ok(()),
+                Event::Purge => match self.purge_due(clock.now()).await {
+                    Ok(failures) => {
+                        for (space, error) in failures {
+                            attention(Some(space), error);
+                        }
+                    }
+                    Err(error) => attention(None, error),
+                },
                 // The client was too slow or left before the end of its request.
                 Event::Received(None) => {}
                 Event::Received(Some((mut stream, slot, received))) => {

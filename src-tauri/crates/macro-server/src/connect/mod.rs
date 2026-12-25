@@ -89,6 +89,10 @@ pub(crate) const DEPLOYMENT_BUSY: Code = Code("deployment_busy");
 /// good. It never leaves this process, so it is not in [`WIRE`].
 pub(crate) const INSTANCE_REVOKED: Code = Code("instance_revoked");
 
+/// Same end as [`INSTANCE_REVOKED`], when Connect also states that the account was
+/// deleted. Only this one lets the host schedule the removal of the data.
+pub(crate) const ACCOUNT_DELETED: Code = Code("account_deleted");
+
 /// Codes that the `error` message of any operation and a receipt accept.
 const WIRE: [&str; 22] = [
     "unsupported_version",
