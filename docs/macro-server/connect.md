@@ -715,7 +715,7 @@ restées incertaines.
 - Sans relais capable de fournir la preuve, les droits de l’espace expirent après
   24 heures. Le relais de test la propose sur demande, avec un mandat seulement. [Macro Connect](../../services/macro-connect/README.md#statut-du-compte-sans-desktop)
   la fournit aussi sans mandat, mais exige une source de statut des comptes. Le raccordement
-  du vrai service de comptes est essayé localement, pas encore intégré ni déployé.
+  a été vérifié avec la révision locale `ca85c8d33` du service de comptes, sans déploiement.
 
 ### Chiffrement HPKE
 

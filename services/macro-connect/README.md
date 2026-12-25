@@ -57,7 +57,7 @@ compte, la session et l’appareil, puis les compare au message.
   livraison, d’autoriser un effet et de rendre une réponse.
 
 **Contrat vérifié.** Le 25 décembre 2026, [`account-check.ts`](test/account-check.ts) a passé
-23 contrôles avec le [raccordement proposé](#raccorder-la-suppression-dun-compte) au service de
+23 contrôles avec le [raccordement local](#raccorder-la-suppression-dun-compte) au service de
 comptes. Son vrai programme tourne dans son propre processus, avec SQLite sur disque. GitHub et le
 proxy HTTPS sont simulés. Ce n’est pas une preuve sur la production.
 
@@ -84,8 +84,9 @@ vrai serveur HTTPS séparé.
 ## Statut du compte sans Desktop
 
 `/me` exige le jeton d’un appareil. Quand Desktop est absent, seule une source
-autorisée peut donc confirmer que le compte est actif. Le raccordement proposé au service de
-comptes sert `macro-account-status-1`. **Il n’est ni intégré ni déployé.**
+autorisée peut donc confirmer que le compte est actif. La révision `ca85c8d33` du service de
+comptes fournit `macro-account-status-1`. **Elle a été testée localement et reste à fusionner
+dans `develop` puis à déployer.**
 
 `POST /internal/v1/account-status`, en HTTPS, avec le jeton de service en Bearer
 (32 octets aléatoires en base64url) :
@@ -268,11 +269,11 @@ Sur demande explicite de l’instance, la [réponse de révocation](../../docs/m
 indique la première date de confirmation reçue par Connect. L’accusé de retrait
 confirme l’arrêt des travaux, sans prouver que les données ont déjà été purgées.
 
-**Raccordement proposé, à intégrer.** Un correctif du service de comptes enregistre la tâche dans
+La révision `ca85c8d33` du service de comptes enregistre la tâche dans
 la transaction `account.delete`, puis exécute la commande ci-dessous jusqu’à sa confirmation, même
 après un redémarrage. Il a passé l’[essai entre les deux services](#identité), sur une seule machine et sous
-un seul compte Unix. Tant que ce correctif n’est pas intégré, une suppression ne laisse aucune tâche et
-son identifiant est perdu.
+un seul compte Unix. Les suppressions antérieures à la mise en service du correctif ne laissent
+aucune tâche à retransmettre.
 
 Le service de comptes décide seul d’une suppression. Il la transmet en exécutant
 `confirm-account-deletion` sur la machine de Connect, sous le compte du service. Aucune
@@ -303,7 +304,7 @@ n’en déduit lui-même aucun retrait.
 ## Limites
 
 - **Service de comptes.** La [source de statut](#statut-du-compte-sans-desktop) et
-  l’[appel au retrait](#raccorder-la-suppression-dun-compte) existent dans un correctif non intégré. Sans source,
+  l’[appel au retrait](#raccorder-la-suppression-dun-compte) sont validés sur une branche locale. Sans source,
   les départs s’arrêtent 24 heures après l’association, même en ligne.
 - **Transport de la commande.** Entre deux comptes Unix ou deux machines, il reste à choisir et à essayer.
 - **Compte supprimé.** Avec une source, la suppression empêche le prochain
