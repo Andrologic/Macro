@@ -312,7 +312,9 @@ export const ModelsSettings: React.FC = () => {
       : [];
   });
   const hasSearchResults = filteredProviderModels.length > 0;
-  const enabledCommitProviders = providers.filter((provider) => providerHasCredentials(provider));
+  const enabledCommitProviders = providers.filter((provider) =>
+    providerHasCredentials(provider) && modelsByProvider[provider.id]?.some((model) => model.isEnabled !== false)
+  );
   const normalizedMetadataModelConfig = normalizeMetadataModelConfig(metadataModelConfig, {
     providerConfigs: enabledCommitProviders,
     modelsByProvider,

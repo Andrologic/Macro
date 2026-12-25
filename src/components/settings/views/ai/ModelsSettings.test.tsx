@@ -423,6 +423,24 @@ describe('ModelsSettings metadata model config', () => {
     expect(persisted).toEqual({ mode: 'conversation' });
   });
 
+  it('allows a dedicated metadata model when the first provider has no enabled models', async () => {
+    modelsByProvider['provider-a'] = [model('provider-a', 'model-a', { isEnabled: false })];
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ModelsSettings />);
+      await flush();
+    });
+    const button = Array.from(container!.querySelectorAll('button')).find(item => item.textContent === 'Use dedicated model')!;
+    expect(button.disabled).toBe(false);
+    await act(async () => { button.click(); await flush(); });
+    expect(JSON.parse(window.localStorage.getItem('macro_metadataModelConfig') ?? 'null')).toEqual({
+      mode: 'dedicated', providerId: 'provider-b', modelId: 'model-b', reasoningEffort: null,
+    });
+    expect(container!.querySelector('option[value="provider-a"]')).toBeNull();
+    expect(container!.querySelector('option[value="provider-b"]')).not.toBeNull();
+  });
+
   it('enables reasoning selection for dedicated metadata models with loaded efforts', async () => {
     modelsByProvider = {
       'provider-a': [
