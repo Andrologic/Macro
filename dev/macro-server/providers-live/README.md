@@ -103,5 +103,50 @@ fichiers et une pour rendre son rapport.
   commande sans `--connect`. Pour le paquet installé et systemd, utiliser
   `ONLY=connect` avec [service.sh](../system-test/service.sh) en machine virtuelle.
 
-L’option `--connect` ne lit pas le fichier des fournisseurs facultatifs.
-L’essai avec deux services d’inférence reste séparé.
+### Rejouer avec deux modèles locaux
+
+Démarrer deux services de test sans authentification sur deux ports distincts
+de `127.0.0.1`. Ils doivent accepter Chat Completions en flux et les appels
+d’outils sur `/v1/chat/completions`. Par exemple, avec deux fichiers GGUF
+locaux compatibles et llama.cpp, lancer dans deux terminaux distincts
+
+```sh
+llama-server --host 127.0.0.1 --port 37651 -m "$MODEL_A" -a lfm-q4 --jinja -ngl 0 -t 3 -c 8192 -np 1 --temp 0 --no-webui
+llama-server --host 127.0.0.1 --port 37652 -m "$MODEL_B" -a lfm-q8 --jinja -ngl 0 -t 3 -c 8192 -np 1 --temp 0 --no-webui
+```
+
+Vérifier que les deux processus ont bien ouvert leurs ports avant de lancer
+
+```sh
+bash dev/macro-server/relay/desktop-native.sh --connect 37651 lfm-q4 37652 lfm-q8
+```
+
+Les arguments sont deux couples port et identifiant de modèle. Ce mode utilise
+des clés fictives et ne lit aucun fichier de comptes. Le banc vérifie pour
+chaque plan le fournisseur, le modèle et la destination, puis exige le résumé
+exact `3 orders` et deux exécutions distinctes au total. Le nombre d’appels
+d’outils dépend du modèle. Vérifier les traces de génération des deux
+processus pour attester l’inférence, puis les arrêter après le test.
+Deux quantifications du même modèle permettent de vérifier le routage
+vers deux services distincts. Elles ne démontrent pas la compatibilité avec
+deux familles de modèles.
+
+Pour la recette de sept jours, réutiliser ces ports et identifiants dans
+le fichier privé décrit plus haut et lancer `--free-test-accounts`.
+
+### Vérifier les invocations dans une fenêtre WebKitGTK
+
+Sur Linux avec Xvfb, xauth et WebKitGTK, ajouter `--xvfb` en premier argument.
+Pour utiliser les services locaux de l’exemple précédent, lancer
+
+```sh
+bash dev/macro-server/relay/desktop-native.sh --xvfb --connect 37651 lfm-q4 37652 lfm-q8
+```
+
+Sans les couples port et modèle, les fournisseurs restent simulés.
+Le script ouvre un affichage virtuel privé. Le processus Rust crée une
+fenêtre Tauri avec Wry. Une page de test intégrée lit les demandes de Bun
+par une commande dédiée, appelle les commandes Desktop par le pont JavaScript
+de Tauri et renvoie leurs résultats. Le redémarrage IPC recrée la fenêtre.
+Le client TypeScript et le transport HTTPS restent dans Bun. Cette recette
+ne vérifie ni le rendu de l’application React ni les interactions de bureau.

@@ -3,8 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 [[ $(uname -s) == Linux && $(rustc -vV | awk '/^host:/ {print $2}') == "$(uname -m)"-unknown-linux-* ]]
-if (( $# > 1 )) || [[ $# == 1 && $1 != --connect ]]; then
-  echo "usage: $0 [--connect]" >&2
+unset MACRO_TEST_XVFB
+display=()
+if [[ ${1:-} == --xvfb ]]; then
+  shift
+  export MACRO_TEST_XVFB=1
+  display=(xvfb-run -a)
+fi
+if (( $# != 0 )) && { [[ $1 != --connect ]] || (( $# != 1 && $# != 5 )); }; then
+  echo "usage: $0 [--xvfb] [--connect [PORT1 MODEL1 PORT2 MODEL2]]" >&2
   exit 64
 fi
 echo "Macro Desktop IPC on $(uname -m)"
@@ -37,10 +44,11 @@ cleanup() {
 trap cleanup EXIT
 unset DISPLAY WAYLAND_DISPLAY GNOME_KEYRING_CONTROL DBUS_SESSION_BUS_ADDRESS
 export HOME="$home" TMPDIR="$home" XDG_RUNTIME_DIR="$home" XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
-dbus-run-session -- bash -ec '
+"${display[@]}" dbus-run-session -- bash -ec '
   printf %s disposable | gnome-keyring-daemon --unlock --components=secrets >/dev/null
   if [[ ${1:-} == --connect ]]; then
-    exec timeout 240 bun --no-env-file dev/macro-server/system-test/connect-bench.ts "$HOME" --native
+    shift
+    exec timeout 240 bun --no-env-file dev/macro-server/system-test/connect-bench.ts "$HOME" --native "$@"
   fi
   "$MACRO_DESKTOP_TEST_BIN" --exact architect_launch::tests::macro_server_reference \
     architect_library::storage_tests::publication_reads_only_the_exact_archived_pair_and_releases_the_lease

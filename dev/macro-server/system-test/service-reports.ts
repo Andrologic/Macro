@@ -1,5 +1,5 @@
 // Two personal reports of the recipe `service.sh`, each with its own local model.
-// The models listen on the loopback of the virtual machine and are synthetic.
+// The VM uses synthetic models. Native IPC can also use two local inference servers.
 // Publications go through the code of Desktop, over the channel it is given.
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { ArchitectPublication, type Review } from '../../../src/services/architectPublication';
@@ -12,11 +12,11 @@ const SETTINGS = '{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"pe
 /** Model that each version names. The first one leaves the choice to the space.
  * The last two are later versions of the first system: the text of a report tells
  * which version produced it. */
-const REPORTS: Record<string, { model: Wire; system: string; number: number }> = {
-  default: { model: {}, system: 'default', number: 1 },
-  explicit: { model: { name: `second/${MODEL}` }, system: 'explicit', number: 1 },
-  updated: { model: { name: `second/${MODEL}` }, system: 'default', number: 2 },
-  latest: { model: {}, system: 'default', number: 3 },
+const REPORTS: Record<string, { explicit: boolean; system: string; number: number }> = {
+  default: { explicit: false, system: 'default', number: 1 },
+  explicit: { explicit: true, system: 'explicit', number: 1 },
+  updated: { explicit: true, system: 'default', number: 2 },
+  latest: { explicit: false, system: 'default', number: 3 },
 };
 
 /** Lists the folder of the run, then submits the report. Counts every request,
@@ -57,7 +57,7 @@ function localModel(name: string, key: string) {
     },
   });
   return {
-    name, key, destination: `http://127.0.0.1:${server.port}/v1`, calls: () => calls, waiting: () => waiting,
+    name, key, model: MODEL, destination: `http://127.0.0.1:${server.port}/v1`, calls: () => calls, waiting: () => waiting,
     hold(held: boolean) {
       open?.();
       gate = held ? new Promise(resolve => { open = resolve; }) : undefined;
@@ -66,6 +66,7 @@ function localModel(name: string, key: string) {
 }
 
 interface Desktop {
+  endpoints?: { destination: string; model: string }[];
   relayOrigin: string;
   device: { account_id: string; session_id: string; device_id: string };
   settingsPort(): Promise<ServerProvidersPort>;
@@ -78,7 +79,8 @@ interface Desktop {
 }
 
 export function reportCommands(desktop: Desktop): Record<string, (input: Wire) => Promise<unknown>> {
-  let models: ReturnType<typeof localModel>[] = [];
+  const simulated: ReturnType<typeof localModel>[] = [];
+  let models: { name: string; key: string; model: string; destination: string }[] = [];
   const reports = new Map<string, { publication: ArchitectPublication; review: Review; runId?: string; launchId?: string }>();
   const version = (report: string) => ({ blueprintId: `report-${REPORTS[report].system}`, number: REPORTS[report].number });
   /** Revision in force of each system, and the first departure of its schedule. */
@@ -106,11 +108,17 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
   const commands: Record<string, (input: Wire) => Promise<unknown>> = {
     /** Declare both models as the settings of Desktop do. The first is the default. */
     async models() {
-      models = ['first', 'second'].map((name, index) => localModel(name, `synthetic-key-local-${name}-000${index + 5}`));
+      models = ['first', 'second'].map((name, index) => {
+        const key = `synthetic-key-local-${name}-000${index + 5}`;
+        if (desktop.endpoints) return { name, key, ...desktop.endpoints[index] };
+        const server = localModel(name, key);
+        simulated.push(server);
+        return server;
+      });
       const service = new ServerProviders(await desktop.settingsPort());
       await service.refresh();
-      for (const { name, key, destination } of models) {
-        const draft = { alias: name, protocol: 'chat-completions' as const, destination, models: [MODEL], makeDefault: false };
+      for (const { name, key, destination, model } of models) {
+        const draft = { alias: name, protocol: 'chat-completions' as const, destination, models: [model], makeDefault: false };
         if (!await service.add(draft, key)) throw new Error(`${name}: ${service.snapshot().notice}`);
       }
       const { settings } = service.snapshot();
@@ -121,7 +129,9 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
     async propose({ report }) {
       const capabilities = await desktop.ask('capabilities.read', {});
       const { binding, permissions, generation } = await desktop.settingsPort();
-      const archive = await desktop.archive(REPORTS[report].model);
+      const { explicit } = REPORTS[report];
+      const expected = models[explicit ? 1 : 0];
+      const archive = await desktop.archive(explicit ? { name: `second/${expected.model}` } : {});
       const port = withPublicationTransfer({
         ...desktop.device, contract: desktopServerContract, server: 'Recipe', relayOrigin: desktop.relayOrigin,
         instance_id: binding.instance_id as string, space_id: binding.space_id as string, library_id: 'library-recipe',
@@ -136,6 +146,8 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
       if (prepared.kind !== 'ready') return prepared;
       reports.set(report, { publication, review: prepared.review });
       const { plan } = prepared.review;
+      if (desktop.endpoints && (plan.models.length !== 1 || plan.models[0].model_id !== expected.model
+        || plan.models[0].destination !== expected.destination)) throw new Error('unexpected inference destination or model');
       return [plan.models.map(item => item.provider_id), plan.permissions.filter(item => item.approval_id)
         .map(item => [item.capability, item.component, nameOf(item.destination)])];
     },
@@ -191,8 +203,8 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
       return result.error ?? [result.receipt.state, result.replayed, result.receipt.result?.run_id === runId];
     },
     /** Hold or release the answers of both models. */
-    async holdModels({ held }) { for (const model of models) model.hold(held); },
-    async heldCalls() { return models.reduce((total, model) => total + model.waiting(), 0); },
+    async holdModels({ held }) { for (const model of simulated) model.hold(held); },
+    async heldCalls() { return simulated.reduce((total, model) => total + model.waiting(), 0); },
     /** Suspend or resume the revision in force. */
     async change({ report, operation }) {
       const target = installed.get(REPORTS[report].system)!;
@@ -250,7 +262,7 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
       return [result.receipt?.state, result.receipt?.result?.first_at_ms === first_at_ms];
     },
     // Observe the models without sending any device request while the relay is offline.
-    async modelCalls() { return models.map(item => item.calls()); },
+    async modelCalls() { return simulated.map(item => item.calls()); },
     async scheduledReport({ report }) {
       const { runs, deployments } = await inventory();
       const scheduled = runs.filter((item: Wire) => !manual.has(item.run_id));
@@ -261,7 +273,7 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
     /** Deployments and runs of the space, then the requests that each model received. */
     async departures() {
       const { deployments, runs } = await inventory();
-      return [deployments.length, runs.length, ...models.map(item => item.calls())];
+      return [deployments.length, runs.length, ...simulated.map(item => item.calls())];
     },
   };
   return commands;

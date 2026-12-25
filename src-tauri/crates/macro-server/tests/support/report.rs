@@ -11,6 +11,16 @@ pub fn archive_for(model: serde_json::Value) -> Vec<u8> {
     archive_with(model, |_| {})
 }
 
+/// Exact summary shared by the two inference recipes.
+#[allow(dead_code, reason = "shared by several test targets")]
+pub fn order_count(model: serde_json::Value) -> Vec<u8> {
+    archive_with(model, |project| {
+        project["flow"]["steps"]["summarize"]["prompt"] = json!(
+            "Report the orders. Call agsdl_submit_result with results.report equal to the order count followed by ' orders', using digits."
+        );
+    })
+}
+
 pub fn reviewed() -> Vec<u8> {
     archive_with(json!({"name":"demo/model"}), |project| {
         let flow = &mut project["flow"];

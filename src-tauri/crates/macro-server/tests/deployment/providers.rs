@@ -168,11 +168,7 @@ async fn week([first, second]: [Endpoint; 2]) {
     let mut ids = BTreeSet::new();
     let mut daily = Value::Null;
     for (version, model) in [(1, json!({})), (2, json!({"name": explicit}))] {
-        let archive = archive_with(model, |project| {
-            project["flow"]["steps"]["summarize"]["prompt"] = json!(
-                "Report the orders. Call agsdl_submit_result with results.report equal to the order count followed by ' orders', using digits."
-            );
-        });
+        let archive = report::order_count(model);
         let target = if version == 1 { new() } else { update(&daily) };
         let prepared = perimeter::prepare(&f, target, version, &archive).await;
         assert_eq!(prepared["outcome"], "ready");

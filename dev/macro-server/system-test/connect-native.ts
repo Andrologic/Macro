@@ -1,5 +1,6 @@
 // Local counterpart of the VM journey. The window and the network adapter are
-// doubles. The invoke handlers, SQLite, Secret Service and device key are real.
+// doubles by default. With --xvfb, WebKit invokes the handlers in a real window.
+// SQLite, Secret Service and the device key are real in both modes.
 import assert from 'node:assert/strict';
 import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
@@ -14,7 +15,17 @@ import * as storage from '../../../src/services/tauriIpc';
 import { nativeDependencies, startDesktopIpc } from '../relay/desktopIpc';
 import { reportCommands } from './service-reports';
 
-export async function nativeJourney(directory: string, origin: string, accounts: SyntheticAccounts, tls: { ca: string }) {
+export async function nativeJourney(directory: string, origin: string, accounts: SyntheticAccounts, tls: { ca: string }, args: string[]) {
+  assert.ok(args.length === 0 || args.length === 4, 'expected PORT1 MODEL1 PORT2 MODEL2');
+  const endpoints = args.length ? [0, 2].map(index => {
+    const port = args[index];
+    const model = args[index + 1];
+    assert.match(port, /^[1-9]\d{0,4}$/);
+    assert.ok(Number(port) <= 65535);
+    assert.match(model, /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/);
+    return { destination: `http://127.0.0.1:${port}/v1`, model };
+  }) : undefined;
+  if (endpoints) assert.notEqual(endpoints[0].destination, endpoints[1].destination);
   const login = accounts.open();
   const { device, token } = login;
   const { values } = newComputer(origin, accounts, login);
@@ -32,7 +43,7 @@ export async function nativeJourney(directory: string, origin: string, accounts:
       if (line.startsWith('@')) return JSON.parse(line.slice(1)) as Wire;
     }
   })();
-  space.stdin.write(JSON.stringify([origin, tls.ca]) + '\n');
+  space.stdin.write(JSON.stringify([origin, tls.ca, endpoints?.[1].model ?? null]) + '\n');
 
   let association: ServerAssociation | null;
   let lose = true;
@@ -94,7 +105,7 @@ export async function nativeJourney(directory: string, origin: string, accounts:
       return answer;
     }
     const commands = reportCommands({
-      relayOrigin: origin, device, settingsPort: async () => live(), exchange,
+      endpoints, relayOrigin: origin, device, settingsPort: async () => live(), exchange,
       async archive(model) { return Buffer.from(offer[model.name ? 'explicit' : 'default'], 'base64'); },
       ask(operation, body) {
         const { binding, generation } = live();
@@ -102,7 +113,7 @@ export async function nativeJourney(directory: string, origin: string, accounts:
           account_id: device.account_id, instance_id: binding.instance_id, operation, body, rights_generation: generation });
       },
     });
-    assert.deepEqual(await commands.models({}), ['first/synthetic-model', 'active', 'active']);
+    assert.deepEqual(await commands.models({}), [`first/${endpoints?.[0].model ?? 'synthetic-model'}`, 'active', 'active']);
     for (const [report, model] of [['default', 'first'], ['explicit', 'second']]) {
       assert.deepEqual(await commands.propose({ report }), [['provider-' + model], [['local_network', 'agents/analyst', model]]]);
       assert.deepEqual(await commands.refuse({ report }), ['forbidden', ['rejected', 'forbidden']]);
@@ -115,11 +126,12 @@ export async function nativeJourney(directory: string, origin: string, accounts:
         await Bun.sleep(200);
         result = await commands.report({ report }) as unknown[];
       } while (result[1] === 'active' && Date.now() < deadline);
-      assert.deepEqual(result, ['succeeded', 'succeeded', 'report-' + report, '3 orders, from the ' + model + ' model']);
+      assert.deepEqual(result, ['succeeded', 'succeeded', 'report-' + report, endpoints ? '3 orders' : '3 orders, from the ' + model + ' model']);
       console.log(report, result[1], result[3]);
     }
-    assert.deepEqual(await commands.departures({}), [2, 2, 2, 2]);
+    assert.deepEqual(await commands.departures({}), endpoints ? [2, 2] : [2, 2, 2, 2]);
     completed = true;
+    return endpoints ? 'local' : 'simulated';
   } finally {
     app?.stop();
     space.stdin.end();

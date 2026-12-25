@@ -97,9 +97,9 @@ await startService();
 if (recipe === '--native') {
   try {
     const { nativeJourney } = await import('./connect-native');
-    await nativeJourney(directory, origin, accounts, tls);
+    const providers = await nativeJourney(directory, origin, accounts, tls, process.argv.slice(4));
     if (!sessions || !operations.has('mandate.sync')) throw new Error('missing Connect session or mandate sync');
-    console.log('Desktop IPC → Connect → personal space → two simulated providers passed');
+    console.log(`Desktop IPC → Connect → personal space → two ${providers} providers passed`);
   } finally {
     running!.kill();
     await running!.exited;

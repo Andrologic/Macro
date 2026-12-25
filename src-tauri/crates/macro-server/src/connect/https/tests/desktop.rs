@@ -23,7 +23,14 @@ async fn personal_space() {
     crate::connect::initialize_test_file_helper();
     let mut line = String::new();
     std::io::stdin().read_line(&mut line).unwrap();
-    let (url, pem): (String, String) = serde_json::from_str(&line).unwrap();
+    let (url, pem, explicit): (String, String, Option<String>) =
+        serde_json::from_str(&line).unwrap();
+    let archive = if explicit.is_some() {
+        report::order_count
+    } else {
+        report::archive_for
+    };
+    let model = explicit.as_deref().unwrap_or("synthetic-model");
     let port: u16 = url
         .strip_prefix("https://127.0.0.1:")
         .unwrap()
@@ -71,8 +78,8 @@ async fn personal_space() {
         "\n@{}",
         json!({
             "fragment": offer.fragment(),
-            "default": encode_base64(&report::archive_for(json!({}))),
-            "explicit": encode_base64(&report::archive_for(json!({"name":"second/synthetic-model"}))),
+            "default": encode_base64(&archive(json!({}))),
+            "explicit": encode_base64(&archive(json!({"name":format!("second/{model}")}))),
         })
     );
     let associated = channel
