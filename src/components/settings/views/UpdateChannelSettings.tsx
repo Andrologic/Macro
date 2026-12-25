@@ -181,12 +181,12 @@ export const UpdateChannelSettings: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-4">
-      <fieldset className="min-w-0">
-        <legend className="text-sm font-medium text-foreground">
+    <div className="flex flex-wrap items-center gap-3">
+      <fieldset className="min-w-0 flex-1 basis-96">
+        <legend className="float-left mr-3 py-2 text-sm font-medium text-foreground">
           {t('settings.updateChannel.label', 'Update channel')}
         </legend>
-        <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup">
+        <div className="ml-auto grid w-fit max-w-full grid-cols-2 gap-2" role="radiogroup">
           {channelOptions.map((option) => {
               const selected = channel === option.value;
               return (
@@ -218,7 +218,7 @@ export const UpdateChannelSettings: React.FC = () => {
                     if (nextOption) requestChannelChange(nextOption.value);
                   }}
                   className={cn(
-                    'flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg border px-3 text-center transition-[border-color,background-color,color,transform] duration-150',
+                    'flex h-9 min-w-0 items-center justify-center gap-2 rounded-lg border px-3 text-center transition-[border-color,background-color,color,transform] duration-150',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-card',
                     'active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50',
                     selected
@@ -278,8 +278,8 @@ export const UpdateChannelSettings: React.FC = () => {
       ) : null}
 
       <div className={cn(
-        'flex flex-col gap-3 border-t border-border/60 pt-4 lg:flex-row lg:items-center',
-        hasStatus ? 'lg:justify-between' : 'lg:justify-end',
+        'flex flex-wrap items-center gap-3',
+        hasStatus ? 'w-full justify-between' : 'ml-auto',
       )}>
         {hasStatus ? (
           <div className="min-w-0 space-y-0.5">
@@ -326,7 +326,7 @@ export const UpdateChannelSettings: React.FC = () => {
             ) : null}
           </div>
         ) : null}
-        <div className="flex shrink-0 items-center gap-2 lg:justify-end">
+        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
           {(phase === 'ready' || (phase === 'error' && update)) ? (
             <Button
               type="button"

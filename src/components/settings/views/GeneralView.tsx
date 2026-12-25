@@ -16,7 +16,6 @@ import { Select } from '../../ui/Select';
 import { Input } from '../../ui/Input';
 import { Switch } from '../../ui/Switch';
 import { ToolSecuritySettingsSection } from './ToolSecuritySettingsSection';
-import { SettingsSectionHeader } from '../SettingsSectionHeader';
 import { notify } from '../../ui/toastService';
 import { UpdateChannelSettings } from './UpdateChannelSettings';
 import { LaunchFolderSettings } from './LaunchFolderSettings';
@@ -149,11 +148,9 @@ export const GeneralView: React.FC = () => {
     };
 
     return (
-        <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <section className="space-y-4">
-                <SettingsSectionHeader title={t('settings.application', 'Application')} />
-
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/50 bg-card/40 p-4">
+        <div className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <section aria-label={t('settings.application', 'Application')} className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <label htmlFor="settings-language" className="text-sm font-medium text-foreground">{t('settings.language', 'Language')}</label>
                     <div className="w-[220px] max-w-full">
                         <Select
@@ -173,13 +170,10 @@ export const GeneralView: React.FC = () => {
                 </div>
 
                 <ToolSecuritySettingsSection />
-            </section>
-            <LaunchFolderSettings />
-            <section className="space-y-4">
-                <SettingsSectionHeader title={t('settings.updates', 'Updates')} />
-                <div className="rounded-xl border border-border/50 bg-card/40 p-4">
+                <LaunchFolderSettings />
+                <section aria-label={t('settings.updates', 'Updates')} className="py-3">
                     <UpdateChannelSettings />
-                </div>
+                </section>
             </section>
 
             <details className="space-y-3 rounded-lg border border-border bg-card/40 p-4">

@@ -78,72 +78,42 @@ export const ToolSecuritySettingsSection: React.FC<
 
   return (
     <>
-      <div
-        className={cn(
-          'rounded-xl border border-border bg-card p-4',
-          className
-        )}
-      >
-        <div className="space-y-1">
-          <h4 className="font-medium text-foreground">
+      <div className={cn('py-3', className)}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h4 className="text-sm font-medium text-foreground">
             {t('tools.security.title', 'Security & approvals')}
           </h4>
-          <p className="text-sm text-muted-foreground">
-            {t(
-              'tools.security.description',
-              'Choose the default level. You can change it in each conversation.'
-            )}
-          </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('tools.security.description')}>
+            {TOOL_RISK_LEVELS.map(level => {
+              const { riskIcon, riskIconClassName } = getToolRiskLevelPresentation(
+                level, (key, fallback) => t(key, fallback)
+              );
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={toolRiskLevel === level}
+                  title={t(`tools.security.${level}Hint`)}
+                  onClick={() => updateToolRiskLevel(level)}
+                  className={cn(
+                    'flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors',
+                    toolRiskLevel === level
+                      ? level === 'yolo'
+                        ? 'border-red-500/40 bg-red-500/10 text-foreground'
+                        : 'border-primary/30 bg-primary/15 text-primary'
+                      : 'border-border/60 bg-muted/50 text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <Icon name={riskIcon} size={14} className={riskIconClassName} />
+                  {labels[level]}
+                </button>
+              );
+            })}
+          </div>
         </div>
-
-        <div className="mt-4 grid gap-2 md:grid-cols-3">
-          {TOOL_RISK_LEVELS.map(level => {
-            const riskPresentation = getToolRiskLevelPresentation(
-              level,
-              (key, fallback) => t(key, fallback)
-            );
-
-            return (
-              <button
-                key={level}
-                type="button"
-                aria-pressed={toolRiskLevel === level}
-                onClick={() => updateToolRiskLevel(level)}
-                className={cn(
-                  'rounded-xl border px-4 py-3 text-left transition-colors',
-                  toolRiskLevel === level
-                    ? level === 'yolo'
-                      ? 'border-red-500/40 bg-red-500/10 text-foreground'
-                      : 'border-primary bg-primary/10 text-foreground'
-                    : 'border-border bg-background/45 text-muted-foreground hover:bg-accent'
-                )}
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className={cn(
-                      'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
-                      riskPresentation.riskIconContainerClassName
-                    )}
-                    aria-label={riskPresentation.riskIconLabel}
-                    title={riskPresentation.riskIconLabel}
-                  >
-                    <Icon
-                      name={riskPresentation.riskIcon}
-                      size={16}
-                      className={riskPresentation.riskIconClassName}
-                    />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium">{labels[level]}</div>
-                    <div className="mt-1 text-xs">
-                      {t(`tools.security.${level}Hint`)}
-                    </div>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t(`tools.security.${toolRiskLevel}Hint`)}
+        </p>
 
         <details className="mt-3">
           <summary className="cursor-pointer text-xs font-medium text-foreground">
@@ -173,17 +143,12 @@ export const ToolSecuritySettingsSection: React.FC<
               </div>
             ))}
           </div>
+          <div className="mt-3 space-y-2 text-xs text-muted-foreground">
+            <p>{t('tools.security.scope')}</p>
+            <p>{t('tools.security.terminalException')}</p>
+            <p>{t('tools.security.sessionOnly')}</p>
+          </div>
         </details>
-
-        <p className="mt-3 text-xs text-muted-foreground">
-          {t('tools.security.scope', 'This default applies to the assistant in Chat and Architect. Project policies can restrict it. Blueprint agents have their own permissions and host limits.')}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t('tools.security.terminalException')}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t('tools.security.sessionOnly')}
-        </p>
 
         {toolRiskLevel === 'yolo' && (
           <div className="mt-3 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
