@@ -428,6 +428,30 @@ au propriétaire. Il ne consulte aucune adresse et ne publie rien. Vérifier
 séparément que les fichiers servis correspondent à ce dossier avant de diffuser
 le bloc. Le régénérer si l’installateur change.
 
+### Essayer la commande dans une machine vierge
+
+Sur chaque architecture, utiliser les [prérequis du banc de service](connect.md#recette-du-service-sous-systemd)
+et une image Ubuntu 24.04 de même architecture que l’hôte. Donner le dossier
+signé complet, l’empreinte publique de confiance et le chemin de l’image.
+
+```sh
+bash dev/macro-server/system-test/service.sh --distribution \
+  dist/macro-server-release "<empreinte>" "<image Ubuntu 24.04>"
+```
+
+Le banc vérifie les deux paquets et le manifeste avant le démarrage de la
+machine virtuelle. Le serveur de téléchargement HTTPS et le relais Connect
+écoutent ensuite sur la boucle locale de la VM. L’utilisateur Ubuntu y exécute
+le bloc produit par `distribution.mjs command`, avec son propre appel à `sudo`.
+Le banc contrôle l’empreinte de l’installateur, les instructions du terminal
+et la correspondance entre l’empreinte de l’offre et le lien privé. Il poursuit
+jusqu’au rapport et aux essais de reprise du scénario Connect.
+
+Ce passage réutilise les contrôles de Connect. Le compter séparément de la
+recette système. La durée de 30 jours et le compte de test n’engagent que la
+VM. La clé privée de signature n’est nécessaire ni sur l’hôte de test ni dans
+la VM.
+
 ## Tests
 
 ```sh

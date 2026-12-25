@@ -128,7 +128,7 @@ case $1 in
 install)
     . /etc/os-release; echo "$PRETTY_NAME, $(uname -rm), $(systemctl --version | head -n1)"
     bench=service-relay
-    [ "${2:-}" != connect ] || bench=connect-bench
+    case ${2:-} in connect | distribution) bench=connect-bench ;; esac
     systemd-run --quiet --unit=macro-recipe-relay --working-directory="$PWD" "$PWD/bun" "bench/v2/macro-server/$bench.js" "$PWD" "$PWD/recipe"
     if ! wait_for 15 test -S control.sock; then
         echo "FAIL local relay did not open its control socket"
@@ -141,7 +141,7 @@ install)
     is "fresh machine" absent "$([ -e "$state" ] && echo present || echo absent)"
 
     echo "-- download over HTTPS, before anything is installed"
-    offer server
+    [ "${2:-}" = distribution ] || offer server
     openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=macro-recipe -addext subjectAltName=IP:127.0.0.1 \
         -keyout download.key -out download.crt 2>/dev/null
     systemd-run --quiet --unit=macro-recipe-download --working-directory="$PWD/" python3 -Ic 'import functools, http.server, ssl
@@ -167,8 +167,13 @@ associate)
     # The link is a one-time credential. Keep it out of argv and the logs.
     install -m 600 /dev/null associate.out
     install -m 600 /dev/null associate.log
-    timeout 180 sh install.sh --from "$download" --fingerprint "$(cat trusted.fpr)" \
-        --relay "$(cat origin)" --retention-days 30 >associate.out 2>associate.log &
+    if [ "${2:-}" = distribution ]; then
+        # A regular Ubuntu user runs the generated command, including its own sudo.
+        timeout 180 sudo -u ubuntu sh command.sh >associate.out 2>associate.log &
+    else
+        timeout 180 sh install.sh --from "$download" --fingerprint "$(cat trusted.fpr)" \
+            --relay "$(cat origin)" --retention-days 30 >associate.out 2>associate.log &
+    fi
     process=$!
     link_ready() { grep -q '#association_id=' associate.out || ! kill -0 "$process" 2>/dev/null; }
     wait_for 110 link_ready
@@ -196,6 +201,15 @@ associate)
     is "association process" 0 $?
     is "link in system journal" 0 "$(journalctl -b -o cat | grep -c '#association_id=')"
     is "link emitted once" 1 "$(grep -c '#association_id=' associate.out)"
+    if [ "${2:-}" = distribution ]; then
+        is "installer verified before sudo" 1 "$(grep -cx 'install.sh: OK' associate.out)"
+        is "association instructions" 1 "$(grep -c 'Macro Connect' associate.log)"
+        is "offer fingerprint matches the link" yes "$(python3 -Ic '
+import re
+link = re.findall(r"&offer_sha256=([0-9a-f]{64})&", open("associate.out").read())
+shown = re.findall(r"^Offer SHA-256:\n([0-9a-f]{64})$", open("associate.log").read(), re.M)
+print("yes" if len(link) == 1 and shown == link else "no")')"
+    fi
     : >associate.out
     is "policy" open "$(field admission <"$state/policy/$id.json")"
     is "ActiveState" active "$(prop ActiveState)"

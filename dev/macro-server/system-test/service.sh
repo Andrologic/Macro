@@ -6,15 +6,27 @@
 set -euo pipefail
 export LC_ALL=C
 
-usage() { echo "usage: [ONLY=service|reports|resilience|connect] service.sh <package.deb> <noble-server-cloudimg-ARCH.img> [<newer.deb>]" >&2; exit 64; }
-[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || usage
+usage() {
+    echo "usage: [ONLY=service|reports|resilience|connect] service.sh <package.deb> <noble-server-cloudimg-ARCH.img> [<newer.deb>]" >&2
+    echo "       service.sh --distribution <signed-directory> <fingerprint> <noble-server-cloudimg-ARCH.img>" >&2
+    exit 64
+}
+sources=$(dirname -- "$(realpath -- "$0")")
 only=${ONLY:-}
 [ "${REPORTS_ONLY:-0}" != 1 ] || only=reports
 case $only in '' | service | reports | resilience | connect) ;; *) usage ;; esac
+if [ "${1:-}" = --distribution ]; then
+    [ "$#" -eq 4 ] && [ -z "$only" ] || usage
+    only=distribution
+    distribution=$(realpath -- "$2") fingerprint=$3
+    bun "$sources/../distribution.mjs" check --fingerprint "$fingerprint" "$distribution"
+    set -- "$distribution"/macro-server_*_"$(dpkg --print-architecture)".deb "$4"
+else
+    [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || usage
+fi
 package=$(realpath -- "$1") image=$(realpath -- "$2")
 # Program of the updates. Without it, they install the same one under a later version.
 newer=$(realpath -- "${3:-$1}")
-sources=$(dirname -- "$(realpath -- "$0")")
 repository=$(realpath -- "$sources/../../..")
 [ -w /dev/kvm ] || { echo "service.sh: /dev/kvm is not accessible" >&2; exit 1; }
 
@@ -58,8 +70,17 @@ fi
 
 strip -o "$work/input/recipe" "$recipe"
 chmod 755 "$work/input" "$work/input/recipe"
-bash "$sources/sign-fixtures.sh" "$work" "$package" "$newer"
-cp -- "$sources/service-guest.sh" "$sources/../install.sh" "$work/input/"
+cp -- "$sources/service-guest.sh" "$work/input/"
+if [ "$only" = distribution ]; then
+    mkdir "$work/input/download"
+    cp -- "$distribution"/{install.sh,SHA256SUMS,macro-server.gpg,*.deb,*.sig} "$work/input/download/"
+    cp -- "$work/input/download/install.sh" "$work/input/"
+    printf '%s\n' "$fingerprint" >"$work/input/trusted.fpr"
+    printf '%040d\n' 0 >"$work/input/other.fpr"
+else
+    bash "$sources/sign-fixtures.sh" "$work" "$package" "$newer"
+    cp -- "$sources/../install.sh" "$work/input/"
+fi
 # Bun resolves import.meta.url relative to the bundle. Keep the v2 schemas
 # beside it, v1 at ../../v1 and accounts.ts at depth three from the input root
 # so ../../../contracts resolves inside the VM recipe.
@@ -163,6 +184,18 @@ phases() {
 }
 
 selected() { [ -z "$only" ] || [ "$only" = "$1" ]; }
+if [ "$only" = distribution ]; then
+    boot distribution
+    phases install
+    relay=$(guest sudo cat /opt/macro-recipe/origin)
+    [[ $relay =~ ^https://127\.0\.0\.1:[0-9]+$ ]] || exit 1
+    # Generate the user command against the exact directory served inside the VM.
+    bun "$sources/../distribution.mjs" command --from https://127.0.0.1:8444 \
+        --fingerprint "$fingerprint" --relay "$relay" --retention-days 30 "$work/input/download" >"$work/command.sh"
+    sh -n "$work/command.sh"
+    guest 'sudo install -m 644 /dev/stdin /opt/macro-recipe/command.sh' <"$work/command.sh"
+    phases associate connect
+fi
 if selected service; then
     boot service
     phases install associate exchange stop configure recover
