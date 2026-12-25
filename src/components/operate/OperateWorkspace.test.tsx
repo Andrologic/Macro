@@ -601,3 +601,36 @@ it('shows a personal MCP question on refresh and sends one answer to its run and
     removeTauriRuntimeMock();
   }
 });
+
+it('shows dated server departures, focuses the actual blocker and hides history without run access', async () => {
+  installTauriRuntimeMock();
+  const { inbox, connect } = createOperateServerInboxStore(() => observed, null);
+  const snapshot = serverExample();
+  const { deployments, rights } = snapshot.reads[0].snapshot;
+  deployments[0].departureHistory = [
+    { firstDueAtMs: observed, dueAtMs: observed, reason: 'deployment_busy', blockingRunId: 'two' },
+    { firstDueAtMs: observed - 2 * 86400000, dueAtMs: observed - 86400000, reason: 'schedule_missed' },
+  ];
+  const stream = connect({ binding: snapshot.current[0], async syncRevocations() {},
+    async read() { return structuredClone(snapshot.reads[0].snapshot); } });
+  await stream.refresh();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  try {
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    const details = host.querySelector<HTMLDetailsElement>('[data-operate-server="deployment"] details')!;
+    details.open = true;
+    expect(details.querySelectorAll('time')).toHaveLength(3);
+    expect(details.querySelector('time')?.dateTime).toBe(new Date(observed).toISOString());
+    expect(details.textContent).toContain(i18n.t('agsdl.inbox.server.departures.schedule_missed', { ns: 'agsdl' }));
+    expect(details.querySelector('button')?.textContent).toContain('Review');
+    await act(async () => details.querySelector('button')!.click());
+    expect(document.activeElement?.getAttribute('data-operate-server')).toBe('run');
+    rights.permissions = ['deployments.read'];
+    await act(async () => { await stream.refresh(); });
+    expect(host.querySelector('[data-operate-server="deployment"] details')).toBeNull();
+  } finally {
+    removeTauriRuntimeMock();
+  }
+});

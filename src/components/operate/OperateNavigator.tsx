@@ -93,9 +93,11 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   if (allProjects && serverInbox) {
     const visible = selectOperateServerRows(serverInbox, filter, nowMs);
     for (const row of visible) {
-      const runId = row.kind === 'deployment' && row.launch?.runId;
-      const run = runId && visible.find(candidate => candidate.kind === 'run'
-        && candidate.binding === row.binding && candidate.runId === runId);
+      const visibleRun = (id: string) => {
+        const run = visible.find(candidate => candidate.kind === 'run'
+          && candidate.binding === row.binding && candidate.runId === id);
+        return run && { label: run.label, focus: () => document.getElementById(run.key)?.focus() };
+      };
       const done = row.kind === 'run' && isFinishedOperateRun(row.status);
       rows.push({ id: 'server:' + row.key, activityAt: row.observedAtMs,
         priority: row.kind === 'request' ? 0 : row.kind === 'deployment' ? 6 : done ? 5 : 3,
@@ -103,7 +105,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
           key={row.kind === 'deployment' ? JSON.stringify([row.key, row.binding.session_id, row.binding.generation,
             row.revision, row.mandateId, row.mandateRevision]) : row.key}
           row={row} actions={serverActions}
-          focusRun={run ? () => document.getElementById(run.key)?.focus() : undefined} /> });
+          visibleRun={visibleRun} /> });
     }
   }
   const completed = new Set(sections.finished.map(run => run.key));

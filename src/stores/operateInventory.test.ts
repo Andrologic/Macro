@@ -8,6 +8,7 @@ import deployments from '../../contracts/macro-pilot/v2/macro-server/fixtures/in
 import server from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-server.json';
 import unavailable from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/error-inventory-unavailable.json';
 import active from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-mandate-read-active.json';
+import { PilotClientError } from '../services/macroPilot/clientError';
 import { readOperateInventory } from '../services/operateInventory';
 import type { MandatePort } from '../services/operateMandates';
 import { observed, serverExample } from '../services/operateServerInbox.testSupport';
@@ -156,4 +157,39 @@ it('clears the previous offline inventory when read permissions shrink during re
   };
   expect(await stream.refresh()).toBe(false);
   expect(inbox.getState()).toEqual({ current: [], reads: [] });
+});
+
+it('reads bounded departure ranges and rejects inconsistent reasons, dates and blockers', async () => {
+  const { port, binding, calls, inventory } = setup(full);
+  const entry = { first_due_at_ms: 10, due_at_ms: 20, reason: 'deployment_busy', blocking_run_id: 'run-0001' };
+  const deployment = inventory.result.deployments[0];
+  deployment.departures = [entry];
+  const read = await readOperateInventory(port, binding);
+  expect(calls[0].body).toEqual({ include_departures: true });
+  expect(read.deployments[0].departureHistory).toEqual([{
+    firstDueAtMs: 10, dueAtMs: 20, reason: 'deployment_busy', blockingRunId: 'run-0001',
+  }]);
+  for (const invalid of [[entry, entry, entry, entry], [{ ...entry, due_at_ms: 9 }],
+    [{ ...entry, reason: 'unknown' }], [{ ...entry, reason: 'schedule_missed' }],
+    [{ ...entry, blocking_run_id: 'run-0000' }], [entry, { ...entry, due_at_ms: 30 }]]) {
+    deployment.departures = invalid;
+    await expect(readOperateInventory(port, binding)).rejects.toThrow();
+  }
+  const limited = setup(deployments);
+  limited.inventory.result.deployments[0].departures = [{ first_due_at_ms: 10, due_at_ms: 10, reason: 'refused' }];
+  await expect(readOperateInventory(limited.port, limited.binding)).rejects.toThrow();
+});
+
+it('can read an older instance that refuses the extended inventory request', async () => {
+  const { port, binding } = setup(full);
+  const send = port.sealed;
+  const ids = new Set<string>();
+  port.sealed = async request => {
+    ids.add(request.request_id);
+    if (request.body.include_departures) throw new PilotClientError('unavailable');
+    return send(request);
+  };
+  const read = await readOperateInventory(port, binding);
+  expect(ids.size).toBe(2);
+  expect(read.deployments[0]).not.toHaveProperty('departureHistory');
 });

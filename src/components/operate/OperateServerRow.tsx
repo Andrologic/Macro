@@ -1,3 +1,4 @@
+import { OperateDepartures, type VisibleRun } from './OperateDepartures';
 import { useState } from 'react';
 import { validAnswerText, visiblePrompt } from '../../services/operateControls';
 import { localDailyTiming } from '../../services/operateSchedules';
@@ -184,8 +185,8 @@ function RunControl({ row, actions }: { row: Exclude<OperateServerRow, Deploymen
   </div>;
 }
 
-export function OperateServerRowView({ row, actions, focusRun }: {
-  row: OperateServerRow; actions?: ServerActions; focusRun?: () => void;
+export function OperateServerRowView({ row, actions, visibleRun }: {
+  row: OperateServerRow; actions?: ServerActions; visibleRun?: VisibleRun;
 }) {
   const { t, i18n } = useAgsdlTranslation();
   const stamp = (ms: number, timeZone?: string) => new Date(ms).toLocaleString(i18n.resolvedLanguage, { timeZone });
@@ -224,8 +225,10 @@ export function OperateServerRowView({ row, actions, focusRun }: {
     {actions && row.kind !== 'deployment' && <RunControl row={row} actions={actions}
       key={JSON.stringify([row.key, row.binding.session_id, row.binding.generation, row.control?.operation_id,
         row.kind === 'request' ? row.title : row.offline])} />}
+    {row.kind === 'deployment' && row.departureHistory &&
+      <OperateDepartures entries={row.departureHistory} visibleRun={visibleRun} />}
     {actions && row.kind === 'deployment' && (row.canLaunch || row.launch) &&
-      <ManualLaunch row={row} actions={actions} focusRun={focusRun} />}
+      <ManualLaunch row={row} actions={actions} focusRun={row.launch?.runId ? visibleRun?.(row.launch.runId)?.focus : undefined} />}
     {actions?.changeDeployment && row.kind === 'deployment' && (row.lifecycle || row.lifecycleActions.length > 0) &&
       <LifecycleControl row={row} change={actions.changeDeployment} />}
     {actions && row.kind === 'deployment' && (row.canSchedule || row.canReadScheduleReceipt) &&

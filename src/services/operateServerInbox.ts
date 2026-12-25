@@ -16,7 +16,17 @@ export interface Binding {
   generation: number;
 }
 
+export interface Departure {
+  firstDueAtMs: number;
+  dueAtMs: number;
+  reason: 'schedule_missed' | 'deployment_busy' | 'space_busy' | 'deployment_suspended'
+    | 'mandate_expired' | 'mandate_revoked' | 'connection_reauth' | 'source_unavailable'
+    | 'connection_missing' | 'model_unavailable' | 'mcp_unavailable' | 'interrupted' | 'failed' | 'refused';
+  blockingRunId?: string;
+}
+
 export interface Deployment {
+  departureHistory?: readonly Departure[];
   deployment_id: string;
   revision: number;
   version: number;
@@ -113,6 +123,7 @@ interface Summary {
 }
 export type OperateServerRow = Summary & (
   | { kind: 'deployment'; deploymentId: string; mandateId: string; mandateRevision: number; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
+      departureHistory?: Deployment['departureHistory'];
       schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
       activeRun?: { id: string; label: string };
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
@@ -191,6 +202,7 @@ export function selectOperateServerRows(
         activeRun: has('runs.read') && item.activeRunId
           ? { id: item.activeRunId, label: snapshot.runs.find(run => run.id === item.activeRunId)?.label || item.activeRunId }
           : undefined,
+        departureHistory: has('runs.read') ? item.departureHistory : undefined,
         lastResult: has('runs.read') ? item.lastResult : undefined,
         launch: launch && { ...launch, runId: has('runs.read') ? launch.runId : undefined },
         canReadLaunchReceipt: online && !!launch?.unresolved && launch.state !== 'sending',
