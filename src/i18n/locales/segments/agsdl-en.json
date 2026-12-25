@@ -24,7 +24,28 @@
     "pending": "Request recorded. Waiting for confirmation.",
     "unknown": "Outcome unknown. Check the receipt before trying again.",
     "applied": "Deployment confirmed.",
-    "suspended": "Deployment updated. It remains suspended."
+    "suspended": "Deployment updated. It remains suspended.",
+    "review": {
+      "owner": "Server owner’s provider",
+      "read": "Read private files",
+      "write": "Write to private files",
+      "endpoint": "Destination",
+      "secrets": "Required secrets",
+      "revision": "Deployment revision {{from}} → {{to}}",
+      "next": "Future runs will use the settings below. Previous values are unavailable.",
+      "capability_unavailable": "This feature is unavailable on the server. Check its settings or change the component.",
+      "capability_forbidden": "This space does not allow this feature. Remove it from the component.",
+      "model_unavailable": "Configure this model on the server or select an available model in Architect.",
+      "provider_forbidden": "This space does not allow this provider. Choose an authorized provider.",
+      "connection_missing": "Connect the required service on the server.",
+      "connection_ambiguous": "Several connections match. Specify which one this component should use.",
+      "connection_expired": "Reauthorize this connection on the server.",
+      "input_missing": "Provide the required input and prepare the plan again.",
+      "source_dependency": "This component depends on the source computer. Include the resource in the system or change the component.",
+      "limit_reached": "The server has reached a limit. Check its capacity before trying again.",
+      "plan_changed": "The plan has changed. Reopen deployment and review the new plan.",
+      "validation_failed": "Check the inputs and system settings, then prepare the plan again."
+    }
   },
   "schedule": {
     "systemVersion": "Version {{number}} of the system",
@@ -1541,7 +1562,13 @@
         "refused": "Launch refused."
       },
       "scheduleFailed": "Could not schedule the run.",
-      "next": "Next run"
+      "next": "Next run",
+      "reader": {
+        "offline": "Offline. Reading will resume when you reconnect.",
+        "retained": "Offline. Only previously loaded pages are available.",
+        "unavailable": "Detailed content is unavailable on this device.",
+        "pending": "The run is still in progress. No report is available yet."
+      }
     },
     "attention": "Needs attention",
     "active": "In progress",

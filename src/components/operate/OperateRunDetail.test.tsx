@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'bun:test';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n from '../../i18n';
 import type { DetailCursor, DetailPart, DetailRequest, DetailResult, DetailRow } from '../../services/operateRunDetail';
@@ -20,7 +20,7 @@ let root: Root | undefined;
 let host: HTMLElement;
 afterEach(async () => { await act(async () => root?.unmount()); root = undefined; host.remove(); });
 
-async function mount(answers: DetailResult[]) {
+async function mount(answers: (DetailResult | Promise<DetailResult>)[], options: { expanded?: boolean; offline?: boolean } = {}) {
   const example = serverExample();
   example.reads[0].canReadDetail = true;
   const row = selectOperateServerRows(example, {}, observed).find((item): item is DetailRow => item.kind === 'run')!;
@@ -29,10 +29,12 @@ async function mount(answers: DetailResult[]) {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  const render = (change: Partial<DetailRow> = {}) => act(async () => root!.render(<OperateRunDetail row={{ ...row, ...change } as DetailRow} read={read} />));
-  await render();
+  const render = (change: Partial<DetailRow> = {}) => act(async () => root!.render(
+    <StrictMode><OperateRunDetail row={{ ...row, ...change } as DetailRow} read={read} expanded={options.expanded} /></StrictMode>,
+  ));
+  await render({ offline: !!options.offline });
   const press = (key: string) => act(async () => [...host.querySelectorAll('button')].find(item => item.textContent === text(key))!.click());
-  return { asked, press, render };
+  return { asked, press, render, row };
 }
 
 it('shows agent text as is, joins pages and explains what stays hidden', async () => {
@@ -88,4 +90,67 @@ it('reads again when the run ends and offers nothing without the right', async (
   await render({ canReadDetail: true });
   expect(host.textContent).toBe(text('open'));
   expect(asked).toHaveLength(2);
+});
+
+const reader = (key: string) => i18n.t(`agsdl.inbox.server.reader.${key}`, { ns: 'agsdl' });
+
+it('opens the expanded report once in StrictMode and keeps pagination across inventory refreshes', async () => {
+  const { asked, render, press } = await mount([
+    ready([part(0, 'report', 'first ')], next),
+    ready([part(0, 'report', '<img src="https://example.test/x">')]),
+  ], { expanded: true });
+  expect(asked).toEqual([null]);
+  expect(host.querySelector('[aria-expanded]')).toBeNull();
+  expect(host.textContent).toContain('first');
+  await render({ offline: true });
+  expect(host.textContent).toContain(reader('retained'));
+  expect(host.textContent).toContain('first');
+  await press('more');
+  await render({ observedAtMs: observed + 1 });
+  expect(asked).toEqual([null]);
+  await press('more');
+  expect(asked).toEqual([null, next]);
+  expect(host.querySelector('.whitespace-pre-wrap')?.textContent).toBe('first <img src="https://example.test/x">');
+  expect(host.querySelector('img')).toBeNull();
+});
+
+it('waits for connectivity, retries an interrupted read and never restores content after access loss', async () => {
+  let finish!: (result: DetailResult) => void;
+  const late = new Promise<DetailResult>(resolve => { finish = resolve; });
+  const { asked, render } = await mount([late, ready([part(0, 'report', 'new')])], { expanded: true, offline: true });
+  expect(host.textContent).toContain(reader('offline'));
+  expect(asked).toHaveLength(0);
+  await render();
+  expect(host.textContent).toContain(text('loading'));
+  await render({ offline: true });
+  await act(async () => finish(ready([part(0, 'report', 'stale')])));
+  expect(host.textContent).not.toContain('stale');
+  await render();
+  expect(host.textContent).toContain('new');
+  await render({ canReadDetail: false });
+  expect(host.textContent).toBe(reader('unavailable'));
+  expect(asked).toEqual([null, null]);
+});
+
+it('discards late pagination and old pages when the binding or selected run changes', async () => {
+  let finish!: (result: DetailResult) => void;
+  const late = new Promise<DetailResult>(resolve => { finish = resolve; });
+  const { asked, render, press, row } = await mount([
+    ready([part(0, 'report', 'previous')], next), late, ready([part(0, 'report', 'renewed')]),
+    ready([part(0, 'report', 'different')]), ready([]),
+  ], { expanded: true });
+  await press('more');
+  const binding = { ...row.binding };
+  await render({ binding });
+  await act(async () => finish({ state: 'changed' }));
+  expect(host.textContent).toContain('renewed');
+  expect(host.textContent).not.toContain('previous');
+  expect(asked).toEqual([null, next, null]);
+  await render({ binding, key: 'other', runId: 'other' });
+  expect(host.textContent).toContain('different');
+  expect(host.textContent).not.toContain('renewed');
+  await render({ binding: { ...binding, session_id: 'new-session' }, key: 'other', runId: 'other', status: 'active' });
+  expect(host.textContent).toContain(reader('pending'));
+  expect(host.textContent).not.toContain('different');
+  expect(asked).toEqual([null, next, null, null, null]);
 });

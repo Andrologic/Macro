@@ -47,7 +47,7 @@ export function describeVersion(preview: PublicationPreview): Omit<Description, 
     // Connections belong to the server, which names the missing ones in its plan.
     configuration: { start_message: null, inputs: [], connections: [] },
     // The dialog requires each field it shows, so leave optional ones out.
-    missing: (fields ?? []).filter(field => field.required).map(({ key, type }) => ({ key, type })),
+    missing: (fields ?? []).filter(field => field.required).map(({ key, type, label }) => ({ key, type, label })),
     requiresMessage: !fields && preview.startMessageRequired,
   };
 }

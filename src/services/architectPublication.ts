@@ -68,7 +68,7 @@ export interface PublicationTransport {
   describe(version: VersionKey): {
     scripts?: Script[];
     configuration: Configuration;
-    missing: Field[];
+    missing: (Field & { label?: string })[];
     requiresMessage: boolean;
     target: { deployment_id: string; revision: number } | null;
   };
@@ -151,7 +151,7 @@ export class ArchitectPublication {
       if (!value || (field.type === "boolean" && !["true", "false"].includes(value))) {
         return { kind: "rejected", code: "validation_failed" };
       }
-      configuration.inputs.push({ ...field, value: field.type === "boolean" ? value === "true" : value });
+      configuration.inputs.push({ key: field.key, type: field.type, value: field.type === "boolean" ? value === "true" : value });
     }
     const staged = await t.stage(key);
     if (!this.available()) return { kind: "rejected", code: "capability_unavailable" };

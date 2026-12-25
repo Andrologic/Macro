@@ -20,6 +20,12 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
   const [{ missing, target, requiresMessage }] = useState(() => state ? { missing: [], target: null, requiresMessage: false } : service.transport.describe(version));
   const review = state?.kind === "ready" ? state.review : null;
   const plan = review?.plan;
+  const fieldLabel = (key: string) => missing.find(field => field.key === key)?.label?.trim() || key;
+  const capability = (code: string) => t(`agsdl.inbox.server.consent.${code}`);
+  const destination = (url: string | null) => url && <div>
+    <span className="text-muted-foreground">{t("agsdl.deploy.review.endpoint")} · </span>
+    <bdi dir="ltr" className="select-text">{url}</bdi>
+  </div>;
   const connections = state?.kind === "blocked" && state.blockers.some(b =>
     ["connection_missing", "connection_expired"].includes(b.code)) ? service.connections() : undefined;
   const checking = state?.kind === "pending" || state?.kind === "unknown";
@@ -56,41 +62,76 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
       const props = { required: true, disabled: busy, value: values.get(field.key) ?? "",
         onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
           setValues(new Map(values).set(field.key, event.target.value)) };
-      return <label className="block" key={field.key}>{field.key}
-        {field.type === "boolean" ? <select {...props}><option value="">—</option>
-          <option value="true">true</option><option value="false">false</option></select>
+      return <label className="block [overflow-wrap:anywhere]" key={field.key}>{fieldLabel(field.key)}
+        {field.type === "boolean" ? <select className="block w-full" {...props}>
+          <option value="">{t("agsdl.launch.fields.chooseBoolean")}</option>
+          <option value="true">{t("agsdl.launch.fields.yes")}</option>
+          <option value="false">{t("agsdl.launch.fields.no")}</option>
+        </select>
           : <Input {...props} inputMode={field.type === "number" ? "decimal" : "text"} />}
       </label>;
     })}
-    {review && plan && <div className="space-y-2 break-all">
-      {plan.changes.length > 0 && <strong>{t("agsdl.deploy.changes")} · {plan.changes.join(", ")}</strong>}
-      <section><strong>{t("agsdl.deploy.models")}</strong>
-        {plan.models.map((m, i) => <div key={i}>{[m.component, m.provider, m.provider_id, m.model_id, m.destination].filter(Boolean).join(" · ")}</div>)}
-      </section>
-      <section><strong>{t("agsdl.deploy.inputs")}</strong>
-        <div className="whitespace-pre-wrap">{review.configuration.start_message}</div>
-        {review.configuration.inputs.map(input => <div className="whitespace-pre-wrap" key={input.key}>{input.key} · {String(input.value)}</div>)}
-      </section>
-      <section><strong>{t("agsdl.deploy.connections")}</strong>
-        {plan.connections.map((c, i) => <div key={i}>{[c.component, c.connection_id, c.destination, ...c.secret_names].join(" · ")}</div>)}
-      </section>
-      <section><strong>{t("agsdl.deploy.permissions")}</strong>
+    {review && plan && <div className="space-y-3 [overflow-wrap:anywhere]">
+      {plan.deployment.base_revision !== null && <section className="space-y-1 rounded-md bg-muted/50 p-2">
+        <strong>{t("agsdl.deploy.review.revision", { from: plan.deployment.base_revision, to: plan.deployment.next_revision })}</strong>
+        {plan.changes.length > 0 && <div>{t("agsdl.deploy.changes")} · {plan.changes.map(change => change === "version"
+          ? t("agsdl.library.version", { number: plan.source.version }) : t(`agsdl.deploy.${change}`)).join(" · ")}</div>}
+        <div className="text-muted-foreground">{t("agsdl.deploy.review.next")}</div>
+      </section>}
+      {plan.models.length > 0 && <section className="space-y-1">
+        <strong>{t("agsdl.deploy.models")}</strong>
+        {plan.models.map((m, i) => <div key={i}>
+          <div>{[m.component, m.provider === "macro_ai" ? "Macro AI" : t("agsdl.deploy.review.owner"), m.provider_id, m.model_id].filter(Boolean).join(" · ")}</div>
+          {destination(m.destination)}
+        </div>)}
+      </section>}
+      {(review.configuration.start_message || review.configuration.inputs.length > 0) && <section>
+        <strong>{t("agsdl.deploy.inputs")}</strong>
+        {review.configuration.start_message && <div className="whitespace-pre-wrap">{t("agsdl.launch.message")} · {review.configuration.start_message}</div>}
+        {review.configuration.inputs.map(input => <div className="whitespace-pre-wrap" key={input.key}>
+          {fieldLabel(input.key)} · {typeof input.value === "boolean"
+            ? t(input.value ? "agsdl.launch.fields.yes" : "agsdl.launch.fields.no") : input.value}
+        </div>)}
+      </section>}
+      {plan.connections.length > 0 && <section className="space-y-1">
+        <strong>{t("agsdl.deploy.connections")}</strong>
+        {plan.connections.map((c, i) => <div key={i}>
+          <div>{c.component} · {c.connection_id}</div>
+          {destination(c.destination)}
+          {c.secret_names.length > 0 && <div>{t("agsdl.deploy.review.secrets")} · {c.secret_names.join(" · ")}</div>}
+        </div>)}
+      </section>}
+      {plan.permissions.length > 0 && <section className="space-y-1.5">
+        <strong>{t("agsdl.deploy.permissions")}</strong>
         {plan.permissions.map((p, i) => {
           const id = p.approval_id;
-          const detail = [p.component, p.capability, p.access, p.destination, p.subject_sha256].filter(Boolean).join(" · ");
-          return id ? <label key={id} className="block"><input type="checkbox" disabled={busy} checked={approvals.includes(id)}
-            onChange={event => setApprovals(event.target.checked ? [...approvals, id] : approvals.filter(value => value !== id))} />
+          const effect = p.capability === "private_files" ? t(`agsdl.deploy.review.${p.access}`) : capability(p.capability);
+          const detail = <>
+            {p.component} · {effect}
+            {destination(p.destination)}
+            {p.subject_sha256 && <div className="select-text font-mono text-[11px] text-muted-foreground">SHA-256 · {p.subject_sha256}</div>}
+          </>;
+          return id ? <label key={id} className="block rounded-md border border-border p-2">
+            <input type="checkbox" disabled={busy} checked={approvals.includes(id)}
+              onChange={event => setApprovals(event.target.checked ? [...approvals, id] : approvals.filter(value => value !== id))} />
             {" "}{t("agsdl.deploy.allow")} · {detail}
-            {review.commands.has(id) && <pre dir="ltr" tabIndex={0} className="max-h-64 select-text overflow-auto whitespace-pre-wrap">{review.commands.get(id)}</pre>}
+            {review.commands.has(id) && <pre dir="ltr" tabIndex={0} className="mt-1 max-h-64 select-text overflow-auto whitespace-pre-wrap bg-muted p-2">{review.commands.get(id)}</pre>}
           </label> : <div key={i}>{detail}</div>;
         })}
-      </section>
+      </section>}
     </div>}
-    {state?.kind === "blocked" && <div role="alert">{t("agsdl.deploy.blocked")}
-      {state.blockers.map((b, i) => <div key={i}>{[b.component, b.capability, b.connection_id, b.code].filter(Boolean).join(" · ")}</div>)}
+    {state?.kind === "blocked" && <div role="alert" className="space-y-2 [overflow-wrap:anywhere]">
+      {t("agsdl.deploy.blocked")}
+      {state.blockers.map((b, i) => <div key={i}>
+        <strong>{[b.component, b.capability && capability(b.capability), b.connection_id].filter(Boolean).join(" · ")}</strong>
+        <div>{t(`agsdl.deploy.review.${b.code}`)}</div>
+      </div>)}
     </div>}
     {connections && <McpConnections key={connections.key} panel={connections} />}
-    {state?.kind === "rejected" && <p role="alert">{t("agsdl.deploy.rejected")} · {state.code}</p>}
+    {state?.kind === "rejected" && <p role="alert">
+      {["plan_changed", "capability_unavailable", "validation_failed"].includes(state.code)
+        ? t(`agsdl.deploy.review.${state.code}`) : t("agsdl.deploy.rejected")} · <code>{state.code}</code>
+    </p>}
     {checking && <p role="status">{t(state.kind === "pending" ? "agsdl.deploy.pending" : "agsdl.deploy.unknown")}</p>}
     {state?.kind === "applied" && <p role="status">{t(state.suspended ? "agsdl.deploy.suspended" : "agsdl.deploy.applied")}</p>}
   </ArchitectDialogShell>;

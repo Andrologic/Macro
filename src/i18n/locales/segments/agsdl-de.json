@@ -24,7 +24,28 @@
     "pending": "Anfrage erfasst. Bestätigung steht aus.",
     "unknown": "Ergebnis unklar. Prüfen Sie zuerst den Beleg.",
     "applied": "Bereitstellung bestätigt.",
-    "suspended": "Aktualisiert. Die Bereitstellung bleibt pausiert."
+    "suspended": "Aktualisiert. Die Bereitstellung bleibt pausiert.",
+    "review": {
+      "owner": "Anbieter des Serverinhabers",
+      "read": "Private Dateien lesen",
+      "write": "In private Dateien schreiben",
+      "endpoint": "Zieladresse",
+      "secrets": "Benötigte Geheimnisse",
+      "revision": "Bereitstellungsrevision {{from}} → {{to}}",
+      "next": "Künftige Läufe verwenden die folgenden Einstellungen. Frühere Werte sind nicht verfügbar.",
+      "capability_unavailable": "Diese Funktion ist auf dem Server nicht verfügbar. Prüfen Sie die Einstellungen oder passen Sie die Komponente an.",
+      "capability_forbidden": "Dieser Bereich erlaubt diese Funktion nicht. Entfernen Sie sie aus der Komponente.",
+      "model_unavailable": "Konfigurieren Sie dieses Modell auf dem Server oder wählen Sie in Architect ein verfügbares Modell aus.",
+      "provider_forbidden": "Dieser Anbieter ist in diesem Bereich nicht erlaubt. Wählen Sie einen zugelassenen Anbieter.",
+      "connection_missing": "Verbinden Sie den erforderlichen Dienst auf dem Server.",
+      "connection_ambiguous": "Mehrere Verbindungen passen. Legen Sie fest, welche die Komponente verwenden soll.",
+      "connection_expired": "Autorisieren Sie diese Verbindung auf dem Server erneut.",
+      "input_missing": "Ergänzen Sie die erforderliche Eingabe und bereiten Sie den Plan erneut vor.",
+      "source_dependency": "Diese Komponente benötigt den Quellcomputer. Nehmen Sie die Ressource in das System auf oder passen Sie die Komponente an.",
+      "limit_reached": "Der Server hat ein Limit erreicht. Prüfen Sie vor dem nächsten Versuch die Kapazität.",
+      "plan_changed": "Der Plan hat sich geändert. Öffnen Sie die Bereitstellung erneut und prüfen Sie den neuen Plan.",
+      "validation_failed": "Prüfen Sie die Eingaben und Systemeinstellungen und bereiten Sie den Plan erneut vor."
+    }
   },
   "schedule": {
     "systemVersion": "Systemversion {{number}}",
@@ -1541,7 +1562,13 @@
         "refused": "Start abgelehnt."
       },
       "scheduleFailed": "Der Start konnte nicht geplant werden.",
-      "next": "Nächster Start"
+      "next": "Nächster Start",
+      "reader": {
+        "offline": "Offline. Der Inhalt wird geladen, sobald die Verbindung wiederhergestellt ist.",
+        "retained": "Offline. Nur bereits geladene Seiten sind verfügbar.",
+        "unavailable": "Die Detailansicht ist auf diesem Gerät nicht verfügbar.",
+        "pending": "Die Ausführung läuft noch. Es ist noch kein Bericht verfügbar."
+      }
     },
     "attention": "Handlungsbedarf",
     "active": "In Bearbeitung",

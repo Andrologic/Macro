@@ -1,3 +1,4 @@
+import { act } from "react";
 import { ready, confirm, applied, refused, recovered, unknown, scripts } from "../../services/architectPublication.testSupport";
 import { afterEach, expect, it } from "bun:test";
 import { macroServerContract } from "../../../contracts/macro-pilot/v2/macro-server/validate.mjs";
@@ -8,6 +9,7 @@ import available from "../../../contracts/macro-pilot/v2/macro-server/fixtures/v
 import absent from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-without-publication.json";
 import prepare from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-publication-prepare-ready.json";
 import blocked from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-blocked.json";
+import { describeVersion } from "../../services/architectPublicationTargets";
 import type { PublicationTransport } from "../../services/architectPublication";
 import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import ArchitectLaunchDialog from "../operate/ArchitectLaunchDialog";
@@ -33,7 +35,10 @@ function bind(...responses: (Wire | null)[]) {
     instance_id: plan.instance_id, library_id: plan.source.library_id,
     space_id: plan.space_id, rights_generation: 1, now: () => Date.parse(plan.prepared_at), id: () => ids.shift()!,
     describe: () => ({ scripts, requiresMessage: false, configuration: { start_message: null, inputs: [], connections: prepare.body.configuration.connections },
-      missing: [{ key: "boutique", type: "text" }, { key: "seuil", type: "number" }], target: null }),
+      missing: describeVersion({ startMessageRequired: false, launchFields: { version: "macro-launch-fields/1", fields: [
+        { key: "boutique", label: "Shop name", type: "text", required: true },
+        { key: "seuil", label: "Threshold", type: "number", required: true },
+      ] } }).missing, target: null }),
     stage: async () => ({ publication_id: plan.publication_id, ...plan.version }),
     exchange: async request => {
       calls.push(request);
@@ -80,7 +85,9 @@ it("refuses an absent or expired publication capability before staging", async (
 it("shows F3 blockers without offering activation", async () => {
   bind(blocked);
   await requestPlan();
-  expect(document.body.textContent).toContain("agents/navigateur · browser_automation");
+  expect(document.body.textContent).toContain("agents/navigateur · Automate the browser");
+  expect(document.body.textContent).toContain("Check its settings or change the component.");
+  expect(document.body.textContent).not.toContain("capability_unavailable");
   expect(byText("button", "Confirm deployment")).toBeUndefined();
 });
 
@@ -89,12 +96,51 @@ it("requires approval and sends exactly F3 prepare and confirm, with no run or s
   await requestPlan();
   expect(document.querySelector("label pre")?.textContent).toBe(scripts[0].command);
   expect(calls).toEqual([prepare]);
-  for (const value of ["model-demo", "connection-catalogue", "Démonstration", "agents/rapport"]) {
+  for (const value of ["Server owner’s provider", "provider-demo", "model-demo", "connection-catalogue",
+    "Shop name · Démonstration", "Threshold · 12.5", "agents/rapport", "Write to private files",
+    plan.models[0].destination, plan.connections[0].destination, "CATALOGUE_TOKEN"]) {
     expect(document.body.textContent).toContain(value);
   }
   await approve();
   expect(calls).toEqual([prepare, confirm]);
   expect(document.body.textContent).toContain("Deployment confirmed.");
+});
+
+it("uses local labels for boolean fields and sends only typed values", async () => {
+  const { calls, transport } = bind(blocked);
+  transport.describe = () => ({ ...describeVersion({ startMessageRequired: false, launchFields: {
+    version: "macro-launch-fields/1", fields: [
+      { key: "include", label: "Include archived items", type: "boolean", required: true },
+      { key: "detail", label: "Optional details", type: "text", required: false },
+    ],
+  } }), target: null });
+  await open();
+  const select = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
+  expect(select.closest("label")?.textContent).toContain("Include archived items");
+  expect(document.body.textContent).not.toContain("Optional details");
+  expect([...select.options].map(option => option.textContent)).toEqual(["Choose a value", "Yes", "No"]);
+  expect(byText("button", "Prepare plan")?.disabled).toBe(true);
+  await act(async () => {
+    select.value = "false";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await click(byText("button", "Prepare plan"));
+  expect(calls[0].body.configuration.inputs).toEqual([{ key: "include", type: "boolean", value: false }]);
+});
+
+it("distinguishes deployment revisions from the new version and shows changed inputs without inventing old values", async () => {
+  const update = structuredClone(ready);
+  Object.assign(update.result.plan.deployment, { base_revision: 5, next_revision: 6 });
+  Object.assign(update.result.plan, { changes: ["version", "inputs"] });
+  update.result.plan_sha256 = macroServerContract.planDigest(update.result.plan);
+  const { transport } = bind(update);
+  const describe = transport.describe;
+  transport.describe = version => ({ ...describe(version), target: { deployment_id: plan.deployment.deployment_id, revision: 5 } });
+  await requestPlan();
+  expect(document.body.textContent).toContain("Deployment revision 5 → 6");
+  expect(document.body.textContent).toContain("Version 3 · Inputs");
+  expect(document.body.textContent).toContain("Previous values are unavailable.");
+  expect(document.body.textContent).toContain("Shop name · Démonstration");
 });
 
 it("shows the refusal code and never claims success", async () => {

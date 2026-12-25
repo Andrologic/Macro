@@ -24,7 +24,28 @@
     "pending": "Solicitud registrada. Pendiente de confirmación.",
     "unknown": "Resultado incierto. Consulta el recibo antes de reintentar.",
     "applied": "Despliegue confirmado.",
-    "suspended": "Despliegue actualizado. Sigue suspendido."
+    "suspended": "Despliegue actualizado. Sigue suspendido.",
+    "review": {
+      "owner": "Proveedor del propietario del servidor",
+      "read": "Leer archivos privados",
+      "write": "Escribir en archivos privados",
+      "endpoint": "Destino",
+      "secrets": "Secretos necesarios",
+      "revision": "Revisión del despliegue {{from}} → {{to}}",
+      "next": "Las próximas ejecuciones usarán los ajustes siguientes. Los valores anteriores no están disponibles.",
+      "capability_unavailable": "Esta función no está disponible en el servidor. Revisa sus ajustes o adapta el componente.",
+      "capability_forbidden": "Este espacio no permite esta función. Elimínala del componente.",
+      "model_unavailable": "Configura este modelo en el servidor o elige uno disponible en Architect.",
+      "provider_forbidden": "Este espacio no permite este proveedor. Elige un proveedor autorizado.",
+      "connection_missing": "Conecta el servicio necesario en el servidor.",
+      "connection_ambiguous": "Hay varias conexiones posibles. Especifica cuál debe usar el componente.",
+      "connection_expired": "Vuelve a autorizar esta conexión en el servidor.",
+      "input_missing": "Completa la entrada obligatoria y vuelve a preparar el plan.",
+      "source_dependency": "Este componente depende del equipo de origen. Incluye el recurso en el sistema o adapta el componente.",
+      "limit_reached": "El servidor ha alcanzado un límite. Comprueba su capacidad antes de volver a intentarlo.",
+      "plan_changed": "El plan ha cambiado. Vuelve a abrir el despliegue y revisa el nuevo plan.",
+      "validation_failed": "Revisa las entradas y los ajustes del sistema y vuelve a preparar el plan."
+    }
   },
   "schedule": {
     "systemVersion": "Versión {{number}} del sistema",
@@ -1541,7 +1562,13 @@
         "refused": "Inicio rechazado."
       },
       "scheduleFailed": "No se pudo programar la ejecución.",
-      "next": "Próxima ejecución"
+      "next": "Próxima ejecución",
+      "reader": {
+        "offline": "Sin conexión. La lectura se reanudará al volver a conectarte.",
+        "retained": "Sin conexión. Solo están disponibles las páginas ya leídas.",
+        "unavailable": "La lectura detallada no está disponible en este dispositivo.",
+        "pending": "La ejecución sigue en curso. Aún no hay ningún informe disponible."
+      }
     },
     "attention": "Pendientes",
     "active": "En curso",

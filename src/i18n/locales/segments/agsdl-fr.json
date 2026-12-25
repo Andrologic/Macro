@@ -24,7 +24,28 @@
     "pending": "Demande enregistrée. En attente de confirmation.",
     "unknown": "Résultat incertain. Vérifiez le reçu avant de réessayer.",
     "applied": "Déploiement confirmé.",
-    "suspended": "Déploiement mis à jour. Il reste suspendu."
+    "suspended": "Déploiement mis à jour. Il reste suspendu.",
+    "review": {
+      "owner": "Fournisseur du propriétaire du serveur",
+      "read": "Lire les fichiers privés",
+      "write": "Écrire dans les fichiers privés",
+      "endpoint": "Adresse de destination",
+      "secrets": "Secrets requis",
+      "revision": "Révision du déploiement {{from}} → {{to}}",
+      "next": "Les prochaines exécutions utiliseront les réglages ci-dessous. Les valeurs précédentes sont indisponibles.",
+      "capability_unavailable": "Cette fonction est indisponible sur le serveur. Vérifiez ses réglages ou adaptez le composant.",
+      "capability_forbidden": "Cet espace interdit cette fonction. Retirez-la du composant.",
+      "model_unavailable": "Configurez ce modèle sur le serveur ou choisissez un modèle disponible dans Architect.",
+      "provider_forbidden": "Cet espace interdit ce fournisseur. Choisissez un fournisseur autorisé.",
+      "connection_missing": "Connectez le service requis sur le serveur.",
+      "connection_ambiguous": "Plusieurs connexions correspondent. Précisez laquelle ce composant doit utiliser.",
+      "connection_expired": "Autorisez de nouveau cette connexion sur le serveur.",
+      "input_missing": "Renseignez l’entrée requise, puis préparez à nouveau le plan.",
+      "source_dependency": "Ce composant dépend de l’ordinateur d’origine. Intégrez la ressource au système ou adaptez le composant.",
+      "limit_reached": "Le serveur a atteint une limite. Vérifiez sa capacité avant de réessayer.",
+      "plan_changed": "Le plan a changé. Rouvrez le déploiement et vérifiez le nouveau plan.",
+      "validation_failed": "Vérifiez les entrées et les réglages du système, puis préparez à nouveau le plan."
+    }
   },
   "schedule": {
     "systemVersion": "Version {{number}} du système",
@@ -1541,7 +1562,13 @@
         "refused": "Lancement refusé."
       },
       "scheduleFailed": "Impossible de planifier le départ.",
-      "next": "Prochain départ"
+      "next": "Prochain départ",
+      "reader": {
+        "offline": "Hors ligne. La lecture reprendra à la reconnexion.",
+        "retained": "Hors ligne. Seules les pages déjà lues sont disponibles.",
+        "unavailable": "La lecture détaillée est indisponible sur cet appareil.",
+        "pending": "L’exécution est en cours. Aucun rapport n’est disponible pour le moment."
+      }
     },
     "attention": "À traiter",
     "active": "En cours",
