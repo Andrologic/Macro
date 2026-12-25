@@ -660,6 +660,18 @@ en 303 secondes et les 68 contrôles de transfert entre deux VM associées
 en 492 secondes. L’empreinte SHA-256 de `macro-server_0.1.8_amd64.deb` est
 `e0367a6726700c413d62e8a122fa6140d8cc54f16221cadbd6747c119d25e53d`.
 
+Sur Ubuntu 24.04.5 x86-64, le paquet 0.1.8 de `b1a32d0dd` avec Argentic
+`eda18da2` a été compilé en 5 min 18 s. Le [transfert entre deux VM](../../dev/macro-server/system-test/transfer.md)
+avec `--connect` a passé 68 contrôles en 464 secondes, sans double départ après
+redémarrage. Cette version précède le retrait automatique et le nouvel installateur.
+
+Sur la même révision, `ONLY=connect` a passé 69 contrôles sur 75. Après le
+redémarrage du serveur, le rapport était dans l’inventaire, mais le banc exigeait
+un déploiement avant de pouvoir actualiser Operate (`no deployment`). La révocation
+n’a pas abouti et le lancement suivant a été accepté. La correction du banc
+dans `922378dc6` reste à vérifier sur x86-64. Les 137 tests Bun de Desktop et
+du relais ont réussi. L’IPC natif de Desktop reste à vérifier faute de mémoire.
+
 ### Installation et mise à jour en une commande
 
 Le 25 décembre 2026, sur Ubuntu 24.04.5 ARM64 en VM, `service.sh` a installé le paquet
