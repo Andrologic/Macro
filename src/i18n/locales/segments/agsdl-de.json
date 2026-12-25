@@ -45,7 +45,8 @@
       "limit_reached": "Der Server hat ein Limit erreicht. Prüfen Sie vor dem nächsten Versuch die Kapazität.",
       "plan_changed": "Der Plan hat sich geändert. Öffnen Sie die Bereitstellung erneut und prüfen Sie den neuen Plan.",
       "validation_failed": "Prüfen Sie die Eingaben und Systemeinstellungen und bereiten Sie den Plan erneut vor."
-    }
+    },
+    "viewInOperate": "In Operate ansehen"
   },
   "schedule": {
     "systemVersion": "Systemversion {{number}}",
@@ -1462,6 +1463,7 @@
         "once": "Jetzt einmal ausführen?",
         "daily": "Täglich um {{time}} Uhr ({{timeZone}}) ausführen?",
         "warning": "Jeder Lauf kann kostenpflichtige Aufrufe auslösen und externe Aktionen ausführen, die bei der Bereitstellung genehmigt wurden.",
+        "unavailable": "Die genehmigten Modelle und Berechtigungen können nicht angezeigt werden. Prüfe den Plan vor der Bestätigung.",
         "permissions": "Systemberechtigungen",
         "models": "KI-Modelle aufrufen",
         "remote_mcp": "Entfernte MCP-Tools verwenden",
@@ -1566,8 +1568,28 @@
       "reader": {
         "offline": "Offline. Der Inhalt wird geladen, sobald die Verbindung wiederhergestellt ist.",
         "retained": "Offline. Nur bereits geladene Seiten sind verfügbar.",
+        "summary": "Zusammenfassung des Berichts",
         "unavailable": "Die Detailansicht ist auf diesem Gerät nicht verfügbar.",
         "pending": "Die Ausführung läuft noch. Es ist noch kein Bericht verfügbar."
+      },
+      "panel": {
+        "title": "Serveraktivität",
+        "back": "Zurück zu meiner Liste",
+        "deployment": "Bereitstellung",
+        "run": "Ausführung",
+        "receipt": "Befehlsbeleg",
+        "missing": "Dieser Eintrag ist nicht verfügbar. Er wurde möglicherweise entfernt oder deine Zugriffsrechte haben sich geändert.",
+        "refresh": "Liste aktualisieren",
+        "history": "Ausführungen dieser Bereitstellung",
+        "older": "Frühere Ausführungen",
+        "started": "Gestartet am {{time}}",
+        "synced": "Zuletzt synchronisiert am {{time}}",
+        "noContext": "Startzeit und Version nicht verfügbar",
+        "noUsage": "Modellverbrauch nicht verfügbar",
+        "retained": "Zeitplan gespeichert, Starts deaktiviert",
+        "lastResult": "Letztes Ergebnis",
+        "missed": "Letzter verpasster Start",
+        "retirement": "Der Widerruf verhindert künftige Starts. Die Bereitstellung und ihr Verlauf bleiben erhalten."
       }
     },
     "attention": "Handlungsbedarf",

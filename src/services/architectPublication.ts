@@ -3,6 +3,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { hasCapability, publicationRequest } from "./architectPublicationTransfer";
 import { serverAccess, type ServerAccessPort } from "./macroPilot/serverAccess";
 import type { MacroServerContract, Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
+import type { Binding } from "./operateServerInbox";
 import type { VersionKey } from "./ipc/architectLibrary";
 
 type Field = { key: string; type: "boolean" | "number" | "text" };
@@ -46,7 +47,7 @@ export type PublicationState =
   | { kind: "blocked"; blockers: { component: string; code: string; capability: string | null; connection_id: string | null }[] }
   | { kind: "rejected"; code: string }
   | { kind: "pending" | "unknown" | "resend" }
-  | { kind: "applied"; suspended: boolean };
+  | { kind: "applied"; suspended: boolean; deploymentId: string; revision: number };
 
 // Bound to one authenticated space. The adapter owns archive transfer and F3 schema compilation.
 export interface PublicationTransport {
@@ -65,6 +66,7 @@ export interface PublicationTransport {
   capabilities: Wire;
   now(): number;
   id(): string;
+  blueprintId?(deploymentId: string): string | undefined;
   describe(version: VersionKey): {
     scripts?: Script[];
     configuration: Configuration;
@@ -106,6 +108,15 @@ export class ArchitectPublication {
     if (!this.active() || publicationScope(t) !== this.scope || !t.permissions.includes("deployments.activate")
       || (capability === "macro-server-publication-1" && !t.permissions.includes("deployments.publish"))) return false;
     return hasCapability(t, capability);
+  }
+
+  inventoryBinding(): Binding | null {
+    const t = this.transport;
+    if (!this.active() || publicationScope(t) !== this.scope
+      || !t.permissions.includes("server.read") || !t.permissions.includes("deployments.read")
+      || !hasCapability(t, "macro-server-inventory-1")) return null;
+    return { origin: t.relayOrigin, instance_id: t.instance_id, account_id: t.account_id, space_id: t.space_id,
+      session_id: t.session_id, device_id: t.device_id, generation: t.rights_generation };
   }
 
   connections() {
@@ -272,7 +283,8 @@ export class ArchitectPublication {
       }
       this.unresolved.delete(key.blueprintId);
       await this.save?.();
-      return { kind: "applied", suspended: deployment.state === "suspended" };
+      return { kind: "applied", suspended: deployment.state === "suspended",
+        deploymentId: deployment.deployment_id, revision: deployment.revision };
     } catch {
       return { kind: "unknown" };
     }

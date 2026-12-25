@@ -35,6 +35,7 @@ function desktopTransport(port: PublicationPort, get: () => ArchitectLaunchState
     get capabilities() { return port.capabilities; },
     now: () => port.now(),
     id: () => port.id(),
+    blueprintId: id => port.blueprintId?.(id),
     describe: key => port.describe(key),
     ...(port.load && { load: (key: VersionKey) => port.load!(key) }),
     exchange: request => port.exchange(request),

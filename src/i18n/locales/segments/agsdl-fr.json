@@ -45,7 +45,8 @@
       "limit_reached": "Le serveur a atteint une limite. Vérifiez sa capacité avant de réessayer.",
       "plan_changed": "Le plan a changé. Rouvrez le déploiement et vérifiez le nouveau plan.",
       "validation_failed": "Vérifiez les entrées et les réglages du système, puis préparez à nouveau le plan."
-    }
+    },
+    "viewInOperate": "Voir dans Operate"
   },
   "schedule": {
     "systemVersion": "Version {{number}} du système",
@@ -1462,6 +1463,7 @@
         "once": "Lancer une seule fois maintenant ?",
         "daily": "Lancer chaque jour à {{time}} ({{timeZone}}) ?",
         "warning": "Chaque exécution peut entraîner des appels payants et effectuer les actions externes autorisées lors du déploiement.",
+        "unavailable": "Le détail des modèles et des autorisations est indisponible. Vérifiez le plan avant de confirmer.",
         "permissions": "Autorisations du système",
         "models": "Appeler des modèles d’IA",
         "remote_mcp": "Utiliser des outils MCP distants",
@@ -1566,8 +1568,28 @@
       "reader": {
         "offline": "Hors ligne. La lecture reprendra à la reconnexion.",
         "retained": "Hors ligne. Seules les pages déjà lues sont disponibles.",
+        "summary": "Résumé du rapport",
         "unavailable": "La lecture détaillée est indisponible sur cet appareil.",
         "pending": "L’exécution est en cours. Aucun rapport n’est disponible pour le moment."
+      },
+      "panel": {
+        "title": "Activité du serveur",
+        "back": "Retour à ma liste",
+        "deployment": "Déploiement",
+        "run": "Exécution",
+        "receipt": "Reçu de commande",
+        "missing": "Cet élément est indisponible. Il a pu être retiré ou votre accès a changé.",
+        "refresh": "Actualiser la liste",
+        "history": "Exécutions de ce déploiement",
+        "older": "Exécutions précédentes",
+        "started": "Début le {{time}}",
+        "synced": "Dernière synchronisation le {{time}}",
+        "noContext": "Date de début et version indisponibles",
+        "noUsage": "Consommation du modèle indisponible",
+        "retained": "Horaire conservé, départs désactivés",
+        "lastResult": "Dernier résultat",
+        "missed": "Dernier départ manqué",
+        "retirement": "La révocation retire l’autorisation des prochains départs. Elle conserve le déploiement et son historique."
       }
     },
     "attention": "À traiter",

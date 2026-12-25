@@ -10,6 +10,7 @@ import absent from "../../../contracts/macro-pilot/v2/macro-server/fixtures/vali
 import prepare from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-publication-prepare-ready.json";
 import blocked from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-blocked.json";
 import { describeVersion } from "../../services/architectPublicationTargets";
+import { operateSelectionSnapshot } from "../../services/operateWorkspace";
 import type { PublicationTransport } from "../../services/architectPublication";
 import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import ArchitectLaunchDialog from "../operate/ArchitectLaunchDialog";
@@ -104,6 +105,26 @@ it("requires approval and sends exactly F3 prepare and confirm, with no run or s
   await approve();
   expect(calls).toEqual([prepare, confirm]);
   expect(document.body.textContent).toContain("Deployment confirmed.");
+  expect(byText("button", "View in Operate")).toBeUndefined();
+});
+
+it("rechecks the original grant before handing a confirmed deployment to Operate", async () => {
+  const { calls, transport } = bind(ready, applied);
+  transport.capabilities = structuredClone(available);
+  transport.capabilities.result.capabilities.push("macro-server-inventory-1");
+  transport.permissions = [...transport.permissions, "server.read", "deployments.read"];
+  const previous = operateSelectionSnapshot();
+  await requestPlan();
+  expect(byText("button", "View in Operate")).toBeUndefined();
+  await approve();
+  const viewAction = byText("button", "View in Operate");
+  expect(viewAction).toBeDefined();
+  transport.rights_generation++;
+  await click(viewAction);
+  expect(byText("button", "View in Operate")).toBeUndefined();
+  expect(document.querySelector('[role="dialog"] [role="alert"]')).not.toBeNull();
+  expect(operateSelectionSnapshot()).toBe(previous);
+  expect(calls).toEqual([prepare, confirm]);
 });
 
 it("uses local labels for boolean fields and sends only typed values", async () => {

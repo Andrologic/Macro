@@ -764,6 +764,7 @@ it('asks for one real launch, invalidates a changed plan and reads an uncertain 
   expect(dialog().textContent).toContain(text('server.consent.once'));
   expect(dialog().textContent).toContain(text('server.consent.warning'));
   expect(dialog().textContent).toContain('daily-summary · v3 · Server A');
+  expect(dialog().textContent).toContain(text('server.consent.unavailable'));
   expect(dialog().textContent).not.toContain(text('server.consent.permissions'));
   await click(buttonByText(dialog(), i18n.t('agsdl.cancel', { ns: 'agsdl' })));
   expect(dialog()).toBeNull();
@@ -773,6 +774,7 @@ it('asks for one real launch, invalidates a changed plan and reads an uncertain 
   expect(dialog()).toBeNull();
   await click(button('launchNow'));
   expect(dialog().textContent).toContain('Provider / Model');
+  expect(dialog().textContent).not.toContain(text('server.consent.unavailable'));
   expect(dialog().textContent).toContain(text('server.consent.remote_mcp'));
   expect(calls).toEqual([]);
   const confirm = buttonByText(dialog(), text('server.launchNow'));
@@ -808,6 +810,29 @@ it('confirms the selected daily time and zone, and never repeats a pending sched
   await click(button('checkReceipt'));
   expect(dialog()).toBeNull();
   expect(calls[1]).toBe('scheduleReceipt');
+});
+
+it('preserves the daily time during a routine refresh while blocking confirmation until the new read', async () => {
+  const { render, read, button, dialog, calls } = await mountDeparture();
+  await typeInto(host.querySelector('input[type="time"]')!, '09:42');
+  await click(button('daily'));
+  read.online = false;
+  read.refreshing = true;
+  await render();
+  const confirm = buttonByText(dialog(), text('server.daily'));
+  expect(confirm.hasAttribute('disabled')).toBe(true);
+  expect(dialog().textContent).toContain('09:42');
+  await act(async () => { confirm.click(); });
+  expect(calls).toEqual([]);
+  read.online = true;
+  read.refreshing = false;
+  await render();
+  expect(buttonByText(dialog(), text('server.daily'))).toBe(confirm);
+  expect(confirm.hasAttribute('disabled')).toBe(false);
+  await click(confirm);
+  expect(calls).toHaveLength(1);
+  const first = new Date((calls[0] as { firstAtMs: number }).firstAtMs);
+  expect([first.getHours(), first.getMinutes()]).toEqual([9, 42]);
 });
 
 it('dismisses pending consent when the mandate, grant, connectivity or account changes', async () => {

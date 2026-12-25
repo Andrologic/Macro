@@ -45,7 +45,8 @@
       "limit_reached": "서버가 한도에 도달했습니다. 용량을 확인한 후 다시 시도하세요.",
       "plan_changed": "계획이 변경되었습니다. 배포 화면을 다시 열고 새 계획을 검토하세요.",
       "validation_failed": "입력값과 시스템 설정을 확인한 후 계획을 다시 준비하세요."
-    }
+    },
+    "viewInOperate": "Operate에서 보기"
   },
   "schedule": {
     "systemVersion": "시스템 버전 {{number}}",
@@ -1462,6 +1463,7 @@
         "once": "지금 한 번 실행할까요?",
         "daily": "매일 {{time}}({{timeZone}})에 실행할까요?",
         "warning": "실행할 때마다 API 호출에 요금이 부과될 수 있으며 배포 시 승인한 외부 작업이 수행될 수 있습니다.",
+        "unavailable": "승인된 모델과 권한의 세부 정보를 표시할 수 없습니다. 확정하기 전에 계획을 검토하세요.",
         "permissions": "시스템 권한",
         "models": "AI 모델 호출",
         "remote_mcp": "원격 MCP 도구 사용",
@@ -1566,8 +1568,28 @@
       "reader": {
         "offline": "오프라인입니다. 다시 연결되면 불러오기를 재개합니다.",
         "retained": "오프라인입니다. 이미 불러온 페이지만 볼 수 있습니다.",
+        "summary": "보고서 요약",
         "unavailable": "이 기기에서는 세부 내용을 볼 수 없습니다.",
         "pending": "아직 실행 중입니다. 보고서가 준비되지 않았습니다."
+      },
+      "panel": {
+        "title": "서버 활동",
+        "back": "내 목록으로 돌아가기",
+        "deployment": "배포",
+        "run": "실행",
+        "receipt": "작업 확인 기록",
+        "missing": "이 항목을 볼 수 없습니다. 항목이 삭제되었거나 접근 권한이 변경되었을 수 있습니다.",
+        "refresh": "목록 새로 고침",
+        "history": "이 배포의 실행 기록",
+        "older": "이전 실행",
+        "started": "시작 {{time}}",
+        "synced": "마지막 동기화 {{time}}",
+        "noContext": "시작 시간 및 버전 정보 없음",
+        "noUsage": "모델 사용량 정보 없음",
+        "retained": "일정 저장됨, 실행 비활성화",
+        "lastResult": "최근 결과",
+        "missed": "최근 누락된 실행",
+        "retirement": "권한을 취소하면 새 실행이 차단됩니다. 배포와 기록은 유지됩니다."
       }
     },
     "attention": "처리 필요",

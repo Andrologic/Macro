@@ -31,6 +31,7 @@ export class TestSpace {
   readonly requests: Wire[] = [];
   /** Texts that the double of the MCP service received. */
   readonly delivered: string[] = [];
+  private readonly origin = { version: 1, started_at_ms: Date.now(), deployment_id: id('deployment') };
   readonly run = { run_id: id('run'), label: 'daily-summary', status: 'active' as string };
   /** Whole report, given in two pages once the run is over. */
   readonly report = `Synthèse du jour disponible\n${'Ligne du rapport. '.repeat(40)}\nFin du rapport 😀`;
@@ -149,7 +150,8 @@ export class TestSpace {
         capabilities: [...capabilitiesFixture.result.capabilities, 'macro-server-providers-1', 'macro-server-details-1'], instance_id: this.binding.instance_id,
         ...lifetime('observed_at', 300_000) };
       case 'inventory.read': return { space_id: this.binding.space_id, server_label: 'Serveur de recette', observed_at: iso(), rights: this.rights,
-        deployments: this.deployments, runs: this.deleted ? [] : [{ ...this.run, report_summary: this.run.status === 'succeeded' ? 'Synthèse du jour disponible' : null, requests: this.question ? [this.question] : [] }], runs_truncated: false };
+        deployments: this.deployments, runs: this.deleted ? [] : [{ ...this.run, ...(body.include_context && this.origin),
+          report_summary: this.run.status === 'succeeded' ? 'Synthèse du jour disponible' : null, requests: this.question ? [this.question] : [] }], runs_truncated: false };
       case 'run.read': return this.detail(body);
       case 'mandate.read': return { mandate: this.mandates.get(body.deployment_id)!, departures: 'allowed', observed_at: iso() };
       case 'operation.read': {

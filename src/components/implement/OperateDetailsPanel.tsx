@@ -255,6 +255,7 @@ function BrowserTabName({ tab }: { tab: Extract<OperateSurface, { kind: 'browser
 
 export default function OperateDetailsPanel() {
   const selection = useOperateSelection();
+  if (selection.kind === 'server') return null;
   if (selection.kind === 'agents') return selection.target
     ? <Suspense fallback={null}><OperateRunPanel target={selection.target} details /></Suspense> : null;
   return <ClassicTaskDetails />;

@@ -82,7 +82,7 @@ for (const state of ["pending", "unknown"] as const) {
     expect(await current.resend(key)).toEqual({ kind: "unknown" });
     expect(await test.activate()).toEqual({ kind: "unknown" });
     test.reply(async () => ({ ...unknown, result: { receipt: applied.result.receipt } }));
-    expect(await current.receipt(key)).toEqual({ kind: "applied", suspended: false });
+    expect(await current.receipt(key)).toEqual({ kind: "applied", suspended: false, deploymentId: plan.deployment.deployment_id, revision: 1 });
     expect(test.calls.map(call => call.operation)).toEqual([
       "publication.prepare", "publication.confirm", "operation.read", "operation.read", "operation.read",
     ]);
@@ -114,7 +114,7 @@ it("replays the exact confirmation once if the original arrives after not_found 
   expect(await current.receipt(key)).toEqual({ kind: "unknown" });
   expect(await current.resend(key)).toEqual({ kind: "unknown" });
   test.reply(test.read);
-  expect(await test.reconnect().receipt(key)).toEqual({ kind: "applied", suspended: false });
+  expect(await test.reconnect().receipt(key)).toEqual({ kind: "applied", suspended: false, deploymentId: plan.deployment.deployment_id, revision: 1 });
   expect(test.calls).toHaveLength(6);
   expect(test.invalid).toEqual([]);
 });
@@ -133,7 +133,7 @@ for (const schedule of ["none", "preserved"]) {
       receipt.result.deployment.schedule = schedule;
       return response;
     });
-    expect(await test.activate()).toEqual({ kind: "applied", suspended: false });
+    expect(await test.activate()).toEqual({ kind: "applied", suspended: false, deploymentId: plan.deployment.deployment_id, revision: 2 });
     expect(test.invalid).toEqual([]);
   });
 }
@@ -176,7 +176,7 @@ it("restores only the scoped confirmation in a fresh store and clears it after a
   expect(await restarted.publication!.resend(key)).toEqual({ kind: "unknown" });
   expect(test.calls).toHaveLength(2);
   test.reply(test.read);
-  expect(await restarted.publication!.receipt(key)).toEqual({ kind: "applied", suspended: false });
+  expect(await restarted.publication!.receipt(key)).toEqual({ kind: "applied", suspended: false, deploymentId: plan.deployment.deployment_id, revision: 1 });
   expect((await test.restart()).getState().publication!.pendingVersion(key)).toBeUndefined();
   expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.confirm", "operation.read"]);
 });

@@ -129,27 +129,28 @@ export function createOperateServerInboxStore(now = Date.now,
             schedulePending: status === 'pending', schedule: item.schedule ?? (status === 'pending' ? undefined : status) };
         }) } };
     }
-    function project(online?: boolean) {
+    function project(online?: boolean, refreshing?: boolean) {
       const read = inbox.getState().reads[0];
       if (read && active()) {
         const next = projected(read.snapshot, online ?? read.online);
+        if ((refreshing ?? read.refreshing) && (read.online || read.refreshing)) next.refreshing = true;
         if (active()) inbox.setState({ reads: [next] });
       }
     }
     ++epoch;
     inbox.setState({ current: [binding], reads: [] });
 
-    function lost() {
+    function lost(refreshing = false) {
       if (!active()) return;
       const request = ++epoch;
-      project(false);
+      project(false, refreshing);
       return request;
     }
 
     // Events invalidate the entire read. A gap, reconnect or late response must
     // never merge old requests or restore commands from an earlier session.
     async function refresh(retry = true): Promise<boolean> {
-      const request = lost();
+      const request = lost(true);
       if (request !== epoch) return false;
       try {
         if (durable) {
@@ -223,6 +224,8 @@ export function createOperateServerInboxStore(now = Date.now,
         // A deployment may change between inventory.read and mandate.read.
         if (active() && request === epoch && retry && error instanceof DeploymentChanged) return refresh(false);
         return false;
+      } finally {
+        if (request === epoch && inbox.getState().reads[0]?.refreshing) project(false, false);
       }
     }
 
@@ -335,7 +338,7 @@ export function createOperateServerInboxStore(now = Date.now,
       ++epoch;
       inbox.setState({ current: [], reads: [] });
     }
-    return { lost, refresh: () => refresh(), close,
+    return { lost: () => lost(), refresh: () => refresh(), close,
       stop: (row: Extract<ControlRow, { kind: 'run' }>) => control(row, 'stop'),
       answer: (row: Extract<ControlRow, { kind: 'request' }>, answer: Answer) => control(row, answer),
       controlReceipt: (row: Exclude<OperateServerRow, DeploymentRow>) => control(row, 'receipt'),

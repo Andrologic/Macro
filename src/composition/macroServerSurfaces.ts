@@ -131,6 +131,7 @@ export function createServerSurfaces({ storage, architect, preview, mcpSource, s
       await targets.restore();
       if (!active()) return;
       const port: PublicationPort = {
+        blueprintId: targets.blueprintId,
         contract: live.contract, ...scope, server: live.label, instance_id: binding.instance_id, space_id: binding.space_id, library_id: library,
         get permissions() { return active() ? live.permissions : []; },
         get rights_generation() { return live.generation; },

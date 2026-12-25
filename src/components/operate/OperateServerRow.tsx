@@ -4,9 +4,12 @@ import { ConfirmPromptModal } from '../ui/ConfirmPromptModal';
 import { validAnswerText, visiblePrompt } from '../../services/operateControls';
 import { localDailyTiming } from '../../services/operateSchedules';
 import type { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
+import { useAppStore } from '../../stores/useAppStore';
+import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import type { OperateServerRow } from '../../services/operateServerInbox';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
+import { serverControlMessage, serverScheduleStamp } from './operateColumnModel';
 import { OperateRunDetail } from './OperateRunDetail';
 
 type Stream = ReturnType<ReturnType<typeof createOperateServerInboxStore>['connect']>;
@@ -23,7 +26,8 @@ function consentKey(row: DeploymentRow, time?: string, timeZone?: string) {
     row.mandateRevision, row.label, row.serverLabel, row.launchContext, time, timeZone]);
 }
 
-function DepartureButton({ row, daily, submit, disabled }: {
+function DepartureButton({ row, daily, submit, disabled, primary }: {
+  primary?: boolean;
   row: DeploymentRow;
   daily?: { time: string; timeZone: string };
   submit: () => Promise<unknown>;
@@ -50,15 +54,19 @@ function DepartureButton({ row, daily, submit, disabled }: {
   }
 
   return <>
-    <button type="button" className={departureLink} aria-haspopup="dialog"
-      disabled={disabled || busy} onClick={() => setOpen(true)}>{label}</button>
+    {primary ? <Button type="button" size="sm" aria-haspopup="dialog" disabled={disabled || busy} onClick={() => setOpen(true)}>{label}</Button>
+      : <button type="button" className={departureLink} aria-haspopup="dialog"
+        disabled={disabled || busy} onClick={() => setOpen(true)}>{label}</button>}
     {open && <ConfirmPromptModal isOpen title={daily
       ? t('agsdl.inbox.server.consent.daily', daily) : t('agsdl.inbox.server.consent.once')}
       description={t('agsdl.inbox.server.consent.warning')}
-      confirmLabel={label} cancelLabel={t('agsdl.cancel')} onCancel={() => setOpen(false)} onConfirm={confirm}>
+      confirmLabel={label} confirmDisabled={disabled || busy} cancelLabel={t('agsdl.cancel')} onCancel={() => setOpen(false)} onConfirm={confirm}>
       <div className="space-y-1 text-sm [overflow-wrap:anywhere]">
         <p className="font-medium">{row.label} · v{row.version} · {row.serverLabel}</p>
-        {models.length > 0 && <p>{models.join(' · ')}</p>}
+        {!row.launchContext && <p>{t('agsdl.inbox.server.consent.unavailable')}</p>}
+        {models.length > 0 && <ul dir="ltr">
+          {models.map(model => <li key={model}>{model}</li>)}
+        </ul>}
         {allowed.length > 0 && <>
           <p className="pt-1 text-muted-foreground">{t('agsdl.inbox.server.consent.permissions')}</p>
           <ul className="list-disc pl-5">
@@ -110,7 +118,7 @@ function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerAc
             {t('agsdl.inbox.server.checkReceipt')}
           </button>
         : <DepartureButton key={consentKey(row, time, timeZone)} row={row}
-            daily={{ time, timeZone }} disabled={busy || !time} submit={submit} />}
+            daily={{ time, timeZone }} disabled={!row.canSchedule || busy || !time} submit={submit} />}
     </div>
     {failed && !receipt && <div role="alert">{t('agsdl.inbox.server.scheduleFailed')}</div>}
   </>;
@@ -122,7 +130,7 @@ function MandateControl({ row, actions }: { row: DeploymentRow; actions: ServerA
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<'receipt' | 'revoke'>();
   const receipt = row.canReadRevocationReceipt;
-  const link = 'underline underline-offset-2 disabled:opacity-50';
+  const link = departureLink;
 
   async function submit() {
     if (busy) return;
@@ -161,7 +169,7 @@ function MandateControl({ row, actions }: { row: DeploymentRow; actions: ServerA
   </>;
 }
 
-function ManualLaunch({ row, actions, focusRun }: { row: DeploymentRow; actions: ServerActions; focusRun?: () => void }) {
+function ManualLaunch({ row, actions, focusRun, primary }: { primary?: boolean; row: DeploymentRow; actions: ServerActions; focusRun?: () => void }) {
   const { t } = useAgsdlTranslation();
   const receipt = row.canReadLaunchReceipt;
   const status = row.launch;
@@ -169,45 +177,52 @@ function ManualLaunch({ row, actions, focusRun }: { row: DeploymentRow; actions:
     {status && <span role="status" className="min-w-0 break-words">
       {t(`agsdl.inbox.server.launchStatus.${status.state}`)}
       {status.runId && <> · {focusRun
-        ? <button type="button" className="break-all underline underline-offset-2" onClick={focusRun}>{status.runId}</button>
+        ? <button type="button" className={departureLink + ' break-all'} onClick={focusRun}>
+            {primary ? t('agsdl.inbox.server.detail.open') : status.runId}
+          </button>
         : <span className="break-all">{status.runId}</span>}</>}
     </span>}
     {receipt
       ? <button type="button" className={departureLink} onClick={() => void actions.launchReceipt(row)}>
           {t('agsdl.inbox.server.launchReceipt')}
         </button>
-      : row.canLaunch && <DepartureButton key={consentKey(row)} row={row} submit={() => actions.launch(row)} />}
+      : (row.canLaunch || row.preparingLaunch) && <DepartureButton primary={primary} disabled={!row.canLaunch} key={consentKey(row)} row={row} submit={() => actions.launch(row)} />}
   </div>;
 }
 
-function LifecycleControl({ row, change }: { row: DeploymentRow; change: NonNullable<ServerActions['changeDeployment']> }) {
+function LifecycleControl({ row, change, expanded }: {
+  row: DeploymentRow; change: NonNullable<ServerActions['changeDeployment']>; expanded?: boolean;
+}) {
   const { t } = useAgsdlTranslation();
-  const link = 'text-foreground underline decoration-muted-foreground underline-offset-2 hover:decoration-current';
   const command = row.canReadLifecycleReceipt ? 'receipt' : row.canResendLifecycle ? 'resend' : undefined;
-  return <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+  return <div className={expanded ? 'space-y-3' : 'mt-1 flex flex-wrap items-center gap-x-3 gap-y-1'}>
     {row.lifecycle && <span role="status">
       {t(`agsdl.inbox.server.lifecycle.${row.lifecycle.operation.split('.')[1]}`)} · {t(`agsdl.inbox.server.lifecycle.${row.lifecycle.state}`)}
     </span>}
-    {command && <button type="button" className={link} onClick={() => void change(row, command)}>
+    {command && <button type="button" className={departureLink} onClick={() => void change(row, command)}>
       {t(command === 'receipt' ? 'agsdl.inbox.server.checkReceipt' : 'agsdl.inbox.server.lifecycle.resend')}
     </button>}
     {row.lifecycleActions.map(operation => {
       const name = operation.split('.')[1];
-      return <button key={operation} type="button" className={link} title={t(`agsdl.inbox.server.lifecycle.${name}Effect`)}
+      const effect = t(`agsdl.inbox.server.lifecycle.${name}Effect`);
+      const button = <button key={operation} type="button" className={departureLink} title={effect}
         onClick={() => void change(row, operation)}>{t(`agsdl.inbox.server.lifecycle.${name}`)}</button>;
+      return expanded ? <div key={operation}>
+        {button}
+        <p className="text-xs text-muted-foreground">{effect}</p>
+      </div> : button;
     })}
   </div>;
 }
 
-function RunControl({ row, actions }: { row: Exclude<OperateServerRow, DeploymentRow>; actions: ServerActions }) {
+function RunControl({ row, actions, expanded }: { expanded?: boolean; row: Exclude<OperateServerRow, DeploymentRow>; actions: ServerActions }) {
   const { t } = useAgsdlTranslation();
   const [text, setText] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [drafting, setDrafting] = useState(false);
-  const link = 'underline underline-offset-2 disabled:opacity-50';
+  const link = expanded ? departureLink + ' py-1' : departureLink;
   const status = row.control;
-  const message = status?.state === 'applied'
-    ? (status.operation === 'run.stop' ? 'stopped' : 'answered') : status?.state;
+  const message = serverControlMessage(status);
   const canStop = row.kind === 'run' && row.canStop && actions.stop;
   const respond = row.kind === 'request' && (row.canApprove || row.canRespond) && actions.answer;
   // Every reading of the inventory takes the commands away for a moment. Keep the
@@ -230,7 +245,8 @@ function RunControl({ row, actions }: { row: Exclude<OperateServerRow, Deploymen
     {row.kind === 'request' && (respond || waiting) && <>
       {visiblePrompt(row.title) ? row.canRespond || waiting ? <>
         <Input autoComplete="off" aria-label={t('agsdl.inbox.server.control.reply')} value={text}
-          className="h-7 min-w-24 flex-1 px-1.5 text-xs" onFocus={() => setDrafting(true)}
+          placeholder={expanded ? t('agsdl.inbox.server.control.reply') : undefined}
+          className={expanded ? "h-9 min-w-32 flex-1 text-sm" : "h-7 min-w-24 flex-1 px-1.5 text-xs"} onFocus={() => setDrafting(true)}
           onChange={event => { setDrafting(true); setText(event.target.value); }} />
         <button type="button" className={link} disabled={!respond || !validAnswerText(text)}
           onClick={() => respond && void respond(row, { kind: 'text', text })}>{t('agsdl.inbox.server.control.send')}</button>
@@ -246,26 +262,67 @@ function RunControl({ row, actions }: { row: Exclude<OperateServerRow, Deploymen
   </div>;
 }
 
-export function OperateServerRowView({ row, actions, visibleRun }: {
+function DeploymentDetails({ row, actions, visibleRun, held }: {
+  row: DeploymentRow; actions: ServerActions; visibleRun?: VisibleRun; held: boolean;
+}) {
+  const { t, i18n } = useAgsdlTranslation();
+  const history = row.departureHistory ?? [];
+  const [missed] = history;
+  const showHistory = missed && (history.length > 1 || missed.blockingRunId || missed.firstDueAtMs !== missed.dueAtMs);
+  const needsSettings = missed && ['connection_reauth', 'connection_missing', 'model_unavailable', 'mcp_unavailable'].includes(missed.reason);
+  return <div data-operate-server="deployment" className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span role="status">{[row.state === 'suspended' && t('agsdl.inbox.server.suspended'),
+        t(`agsdl.inbox.server.${row.mandate}`)].filter(Boolean).join(' · ')}</span>
+      {(row.canLaunch || row.preparingLaunch || row.launch) && <ManualLaunch primary row={row} actions={actions}
+        focusRun={row.launch?.runId ? visibleRun?.(row.launch.runId)?.focus : undefined} />}
+    </div>
+    {(row.lastResult || missed || row.schedule) && <dl className="grid gap-3 rounded-md border border-border px-3 py-2.5">
+      {row.lastResult && <div>
+        <dt className="text-xs text-muted-foreground">{t('agsdl.inbox.server.panel.lastResult')}</dt>
+        <dd>{t(`agsdl.inbox.status.${row.lastResult}`)}</dd>
+      </div>}
+      {missed && <div>
+        <dt className="text-xs text-muted-foreground">{t('agsdl.inbox.server.panel.missed')} · {new Date(missed.dueAtMs).toLocaleString(i18n.resolvedLanguage, { timeZoneName: 'short' })}</dt>
+        <dd className="flex flex-wrap items-baseline gap-x-2">
+          {t(`agsdl.inbox.server.departures.${missed.reason}`)}
+          {needsSettings && <button type="button" className={departureLink} onClick={() => useAppStore.getState().openSettings('pilot')}>
+            {t('settings.pilot.openSettings', { ns: 'translation' })}
+          </button>}
+        </dd>
+      </div>}
+      {row.schedule && <div>
+        <dt className="text-xs text-muted-foreground">{t(held ? 'agsdl.inbox.server.panel.retained' : 'agsdl.inbox.server.next')}</dt>
+        <dd>{serverScheduleStamp(row.schedule, i18n.resolvedLanguage, held ? 'held' : 'full')}</dd>
+      </div>}
+    </dl>}
+    {showHistory && <OperateDepartures entries={history} visibleRun={visibleRun} />}
+    {(row.canSchedule || row.preparingSchedule || row.canReadScheduleReceipt) &&
+      <DailySchedule row={row} actions={actions} />}
+    {actions.changeDeployment && (row.lifecycle || row.lifecycleActions.length > 0) &&
+      <LifecycleControl row={row} change={actions.changeDeployment} expanded />}
+    {(row.canRevoke || row.canReadRevocationReceipt) && <div className="border-t border-border pt-3">
+      <MandateControl key={row.activeRun?.id} row={row} actions={actions} />
+      <p className="mt-1 text-xs text-muted-foreground">{t('agsdl.inbox.server.panel.retirement')}</p>
+    </div>}
+  </div>;
+}
+
+export function OperateServerRowView({ row, actions, visibleRun, expanded = false }: {
+  expanded?: boolean;
   row: OperateServerRow; actions?: ServerActions; visibleRun?: VisibleRun;
 }) {
   const { t, i18n } = useAgsdlTranslation();
-  const stamp = (ms: number, timeZone?: string) => new Date(ms).toLocaleString(i18n.resolvedLanguage, { timeZone });
   const detail = [];
   if (row.kind === 'deployment') {
+    const held = row.state === 'suspended' || row.mandate === 'expired' || row.mandate === 'revoked';
+    if (expanded && actions) return <DeploymentDetails row={row} actions={actions} visibleRun={visibleRun} held={held} />;
     if (row.state === 'suspended') detail.push(t('agsdl.inbox.server.suspended'));
     detail.push(t(`agsdl.inbox.server.${row.mandate}`));
     if (row.lastResult) detail.push(t(`agsdl.inbox.status.${row.lastResult}`));
     if (row.schedule) {
-      const { nextAtMs, timeZone } = row.schedule;
-      let next;
-      try {
-        next = `${stamp(nextAtMs, timeZone)} (${timeZone})`;
-      } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-        next = `${stamp(nextAtMs, 'UTC')} UTC (${timeZone})`;
-      }
-      detail.push(`${t('agsdl.inbox.server.next')} ${next}`);
+      const next = serverScheduleStamp(row.schedule, i18n.resolvedLanguage, 'full');
+      detail.push(`${t(held ? 'agsdl.inbox.server.panel.retained' : 'agsdl.inbox.server.next')} ${next}`);
     }
   } else if (row.kind === 'request') {
     if (row.title === null) detail.push(t(`agsdl.inbox.untitled.${row.reason}`));
@@ -273,28 +330,38 @@ export function OperateServerRowView({ row, actions, visibleRun }: {
   } else if (row.kind === 'run') {
     detail.push(t(`agsdl.inbox.status.${row.status}`), row.reportSummary);
   }
-  const context = [row.serverLabel, row.offline && t('agsdl.inbox.server.offline'), stamp(row.observedAtMs)];
+  const questionFirst = expanded && row.kind === 'request' && !!actions?.readDetail && row.canReadDetail;
+  const reader = actions?.readDetail && (row.kind === 'run' || row.kind === 'request') &&
+    <OperateRunDetail row={row} read={actions.readDetail} expanded={expanded}
+      key={`${row.binding.session_id}:${row.binding.generation}`} />;
+  const context = [row.serverLabel, row.offline && !row.refreshing && t('agsdl.inbox.server.offline'),
+    new Date(row.observedAtMs).toLocaleString(i18n.resolvedLanguage)];
   return <div data-operate-server={row.kind} id={row.kind === 'run' ? row.key : undefined}
-    tabIndex={row.kind === 'run' ? -1 : undefined} className="min-w-0 px-3 py-1.5 text-xs">
-    <div className="truncate font-medium">{row.label}{row.kind === 'deployment' && ` · v${row.version}`}</div>
-    <div className="flex flex-wrap gap-x-2 break-words">
+    tabIndex={row.kind === 'run' ? -1 : undefined} className={expanded ? "min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]" : "min-w-0 px-3 py-1.5 text-xs"}>
+    {!expanded && <div className="truncate font-medium">{row.label}{row.kind === 'deployment' && ` · v${row.version}`}</div>}
+    {questionFirst && reader}
+    {expanded && row.kind === 'run' && row.reportSummary && (!actions?.readDetail || !row.canReadDetail) &&
+      <div className="space-y-1">
+        <h3 className="font-semibold">{t('agsdl.inbox.server.reader.summary')}</h3>
+        <p className="whitespace-pre-wrap">{row.reportSummary}</p>
+      </div>}
+    {(!expanded || (row.kind === 'request' && !questionFirst)) && <div className="flex flex-wrap gap-x-2 break-words">
       <span className="min-w-0 whitespace-pre-wrap" role={row.kind === 'deployment' ? 'status' : undefined}>{detail.filter(Boolean).join(' · ')}</span>
       {actions && row.kind === 'deployment' && (row.canRevoke || row.canReadRevocationReceipt) &&
         <MandateControl key={row.activeRun?.id} row={row} actions={actions} />}
-    </div>
-    <div className="text-[11px] text-muted-foreground">{context.filter(Boolean).join(' · ')}</div>
-    {actions && row.kind !== 'deployment' && <RunControl row={row} actions={actions}
+    </div>}
+    {!expanded && <div className="text-[11px] text-muted-foreground">{context.filter(Boolean).join(' · ')}</div>}
+    {actions && row.kind !== 'deployment' && <RunControl row={row} actions={actions} expanded={expanded}
       key={JSON.stringify([row.key, row.binding.session_id, row.binding.generation, row.control?.operation_id,
         row.kind === 'request' ? row.title : row.offline])} />}
     {row.kind === 'deployment' && row.departureHistory &&
       <OperateDepartures entries={row.departureHistory} visibleRun={visibleRun} />}
-    {actions?.readDetail && (row.kind === 'run' || row.kind === 'request') && <OperateRunDetail row={row} read={actions.readDetail}
-      key={`${row.binding.session_id}:${row.binding.generation}`} />}
-    {actions && row.kind === 'deployment' && (row.canLaunch || row.launch) &&
+    {!questionFirst && reader}
+    {actions && row.kind === 'deployment' && (row.canLaunch || row.preparingLaunch || row.launch) &&
       <ManualLaunch row={row} actions={actions} focusRun={row.launch?.runId ? visibleRun?.(row.launch.runId)?.focus : undefined} />}
     {actions?.changeDeployment && row.kind === 'deployment' && (row.lifecycle || row.lifecycleActions.length > 0) &&
       <LifecycleControl row={row} change={actions.changeDeployment} />}
-    {actions && row.kind === 'deployment' && (row.canSchedule || row.canReadScheduleReceipt) &&
+    {actions && row.kind === 'deployment' && (row.canSchedule || row.preparingSchedule || row.canReadScheduleReceipt) &&
       <DailySchedule row={row} actions={actions} />}
   </div>;
 }

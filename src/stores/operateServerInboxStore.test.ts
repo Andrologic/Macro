@@ -26,6 +26,31 @@ function simulation() {
   return { store, stream, port, snapshot, events, rows, deployment };
 }
 
+it('distinguishes an in-flight inventory refresh from a failed read or a real disconnect', async () => {
+  const { stream, port, snapshot, deployment } = simulation();
+  expect(await stream.refresh()).toBe(true);
+  for (const outcome of ['success', 'failure', 'disconnect'] as const) {
+    const delayed = Promise.withResolvers<typeof snapshot>();
+    port.read = () => delayed.promise;
+    const pending = stream.refresh();
+    await Promise.resolve();
+    expect(deployment()).toMatchObject({ refreshing: true, offline: true, canLaunch: false });
+    if (outcome === 'disconnect') {
+      stream.lost();
+      expect(deployment().refreshing).toBeUndefined();
+    }
+    if (outcome === 'failure') delayed.reject(new Error('unavailable'));
+    else delayed.resolve(snapshot);
+    expect(await pending).toBe(outcome === 'success');
+    expect(deployment().refreshing).toBeUndefined();
+    expect(deployment().offline).toBe(outcome !== 'success');
+    if (outcome === 'failure') {
+      port.read = async () => snapshot;
+      expect(await stream.refresh()).toBe(true);
+    }
+  }
+});
+
 it('freezes the last read on loss, drops late events and replaces removed requests on reconnect', async () => {
   const { stream, port, snapshot, rows, deployment } = simulation();
   await stream.refresh();

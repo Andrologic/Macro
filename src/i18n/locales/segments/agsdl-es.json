@@ -45,7 +45,8 @@
       "limit_reached": "El servidor ha alcanzado un límite. Comprueba su capacidad antes de volver a intentarlo.",
       "plan_changed": "El plan ha cambiado. Vuelve a abrir el despliegue y revisa el nuevo plan.",
       "validation_failed": "Revisa las entradas y los ajustes del sistema y vuelve a preparar el plan."
-    }
+    },
+    "viewInOperate": "Ver en Operate"
   },
   "schedule": {
     "systemVersion": "Versión {{number}} del sistema",
@@ -1462,6 +1463,7 @@
         "once": "¿Ejecutar una vez ahora?",
         "daily": "¿Ejecutar cada día a las {{time}} ({{timeZone}})?",
         "warning": "Cada ejecución puede generar llamadas de pago y realizar las acciones externas autorizadas durante el despliegue.",
+        "unavailable": "Los detalles de los modelos y permisos aprobados no están disponibles. Revisa el plan antes de confirmar.",
         "permissions": "Permisos del sistema",
         "models": "Llamar a modelos de IA",
         "remote_mcp": "Usar herramientas MCP remotas",
@@ -1566,8 +1568,28 @@
       "reader": {
         "offline": "Sin conexión. La lectura se reanudará al volver a conectarte.",
         "retained": "Sin conexión. Solo están disponibles las páginas ya leídas.",
+        "summary": "Resumen del informe",
         "unavailable": "La lectura detallada no está disponible en este dispositivo.",
         "pending": "La ejecución sigue en curso. Aún no hay ningún informe disponible."
+      },
+      "panel": {
+        "title": "Actividad del servidor",
+        "back": "Volver a mi lista",
+        "deployment": "Despliegue",
+        "run": "Ejecución",
+        "receipt": "Recibo de la acción",
+        "missing": "Este elemento no está disponible. Es posible que se haya eliminado o que haya cambiado tu acceso.",
+        "refresh": "Actualizar lista",
+        "history": "Ejecuciones de este despliegue",
+        "older": "Ejecuciones anteriores",
+        "started": "Inicio el {{time}}",
+        "synced": "Última sincronización el {{time}}",
+        "noContext": "Hora de inicio y versión no disponibles",
+        "noUsage": "Consumo del modelo no disponible",
+        "retained": "Horario guardado, inicios desactivados",
+        "lastResult": "Último resultado",
+        "missed": "Último inicio omitido",
+        "retirement": "La revocación impide nuevos inicios. Se conservan el despliegue y su historial."
       }
     },
     "attention": "Pendientes",

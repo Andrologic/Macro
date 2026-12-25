@@ -81,6 +81,8 @@ export interface OperateServerInbox {
 
 export interface OperateServerRead {
   online: boolean;
+  /** A known inventory is being replaced. Mutations stay disabled. */
+  refreshing?: boolean;
   controls?: Controls;
   relayCanRevoke?: boolean;
   relayCanReadRevocation?: boolean;
@@ -127,6 +129,7 @@ interface Summary {
   serverLabel: string;
   observedAtMs: number;
   offline: boolean;
+  refreshing?: boolean;
   label: string;
 }
 export type OperateServerRow = Summary & (
@@ -135,6 +138,7 @@ export type OperateServerRow = Summary & (
       schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
       activeRun?: { id: string; label: string };
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
+      preparingLaunch?: boolean; preparingSchedule?: boolean;
       canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean;
       canReadRevocationReceipt: boolean;
       lifecycle?: LifecycleStatus; lifecycleActions: readonly LifecycleOperation[];
@@ -169,22 +173,27 @@ export function latestServerReads(inbox: OperateServerInbox) {
   return latest;
 }
 
+export type ServerTitle = (binding: Binding, deploymentId: string) => string | undefined;
+
 export function selectOperateServerRows(
-  inbox: OperateServerInbox, filter: OperateInboxFilter, now: number,
+  inbox: OperateServerInbox, filter: OperateInboxFilter, now: number, title?: ServerTitle,
 ): OperateServerRow[] {
   // Local plan and execution filters cannot address an instance resource.
   if (filter.systemId || filter.runKey) return [];
   const rows = new Map<string, OperateServerRow>();
   const query = searchKey(filter.query?.trim() ?? '');
-  for (const [current, { online, controls, relayCanRevoke, relayCanReadRevocation, instanceCanSchedule, lifecycleAvailable, instanceCanLaunch, canReadLaunchReceipt, canReadDetail = false, snapshot }] of latestServerReads(inbox)) {
+  for (const [current, { online, refreshing, controls, relayCanRevoke, relayCanReadRevocation, instanceCanSchedule, lifecycleAvailable, instanceCanLaunch, canReadLaunchReceipt, canReadDetail = false, snapshot }] of latestServerReads(inbox)) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
     const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);
-    const base = { binding: current, serverLabel, observedAtMs, offline: !online };
+    const base = { binding: current, serverLabel, observedAtMs, offline: !online, ...(refreshing && { refreshing }) };
     const has = (permission: string) => rights.permissions.includes(permission);
     const add = (row: OperateServerRow) => {
       const detail = row.kind === 'request' ? row.title : row.kind === 'run' ? row.reportSummary : '';
-      if (!query || searchKey([serverLabel, row.label, detail].join(' ')).includes(query)) rows.set(row.key, row);
+      const local = row.kind !== 'receipt' && row.deploymentId && title?.(current, row.deploymentId);
+      if (!query || searchKey([serverLabel, local, row.label, detail].join(' ')).includes(query)) {
+        rows.set(row.key, local ? { ...row, label: local } : row);
+      }
     };
     const permitted = (operation: string) => {
       const { permission } = operationPolicy({ operation });
@@ -192,8 +201,9 @@ export function selectOperateServerRows(
     };
     if (has('deployments.read')) for (const item of snapshot.deployments) {
       const mandate = mandateStatus(item, current, Math.max(now, observedAtMs));
-      const ready = online && mandate === 'allowed' && item.state === 'active';
+      const ready = mandate === 'allowed' && item.state === 'active';
       const launch = has('runs.launch') && canReadLaunchReceipt ? item.launch : undefined;
+      const launchable = ready && !!instanceCanLaunch && !item.activeRunId && !item.launch?.unresolved && has('runs.launch');
       const schedulable = ready && !!instanceCanSchedule && !item.schedule && has('schedules.manage');
       const lifecycle = item.lifecycle && permitted(item.lifecycle.operation) ? item.lifecycle : undefined;
       const settled = !item.lifecycle || item.lifecycle.state === 'stale' || item.lifecycle.state === 'refused';
@@ -215,9 +225,11 @@ export function selectOperateServerRows(
         lastResult: has('runs.read') ? item.lastResult : undefined,
         launch: launch && { ...launch, runId: has('runs.read') ? launch.runId : undefined },
         canReadLaunchReceipt: online && !!launch?.unresolved && launch.state !== 'sending',
-        canLaunch: ready && !!instanceCanLaunch && !item.activeRunId && !item.launch?.unresolved && has('runs.launch'),
-        canSchedule: schedulable && !item.schedulePending,
-        canReadScheduleReceipt: schedulable && !!item.schedulePending,
+        ...(refreshing && launchable && { preparingLaunch: true }),
+        ...(refreshing && schedulable && !item.schedulePending && { preparingSchedule: true }),
+        canLaunch: online && launchable,
+        canSchedule: online && schedulable && !item.schedulePending,
+        canReadScheduleReceipt: online && schedulable && !!item.schedulePending,
         lifecycle,
         lifecycleActions: online && settled
           ? (lifecycleAvailable ?? []).filter(operation => permitted(operation) && possible[operation]) : [],

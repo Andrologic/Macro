@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { sameServerBinding } from "../../services/operateServerSelection";
+import { openServerItem } from "../../services/operateWorkspace";
+import { useAppStore } from "../../stores/useAppStore";
 import type { ArchitectPublication, PublicationState } from "../../services/architectPublication";
 import type { VersionKey } from "../../services/ipc/architectLibrary";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
@@ -28,6 +31,18 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
   </div>;
   const connections = state?.kind === "blocked" && state.blockers.some(b =>
     ["connection_missing", "connection_expired"].includes(b.code)) ? service.connections() : undefined;
+  const [binding] = useState(() => service.inventoryBinding());
+  const canView = () => {
+    const current = service.inventoryBinding();
+    return !!current && !!binding && sameServerBinding(binding, current);
+  };
+  function viewDeployment() {
+    if (!binding || state?.kind !== "applied") return;
+    if (!canView()) { setUnavailable(true); return; }
+    onClose();
+    useAppStore.getState().setMode("Implement");
+    openServerItem({ binding, kind: "deployment", deploymentId: state.deploymentId, minimumRevision: state.revision });
+  }
   const checking = state?.kind === "pending" || state?.kind === "unknown";
   const disabled = busy || (!state && requiresMessage && !message.trim()) || (!state && missing.some(field => !values.get(field.key)?.trim()))
     || plan?.permissions.some(p => p.approval_id && !approvals.includes(p.approval_id));
@@ -48,6 +63,8 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
     subtitle={`${name} · v${version.number}`}
     footer={<>
       <button type="button" disabled={busy} onClick={onClose}>{t("agsdl.close")}</button>
+      {state?.kind === "applied" && canView() &&
+        <button type="button" className="is-primary" onClick={viewDeployment}>{t("agsdl.deploy.viewInOperate")}</button>}
       {(!state || connections || review || checking || state.kind === "resend") && <button type="submit" disabled={disabled} onClick={submit}>
         {t(unavailable ? "agsdl.retry" : state?.kind === "resend" ? "agsdl.deploy.resend" : checking ? "agsdl.deploy.check" : review ? "agsdl.deploy.confirm" : "agsdl.deploy.prepare")}
       </button>}

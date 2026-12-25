@@ -12,6 +12,9 @@ import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.
 import { ServerAssociationSection } from '../../../src/components/settings/views/ServerAssociationSection';
 import { ServerProvidersSection } from '../../../src/components/settings/views/ServerProvidersSection';
 import { ServerPairingSection } from '../../../src/components/settings/views/ServerPairingSection';
+import OperateServerPanel from '../../../src/components/operate/OperateServerPanel';
+import { closeServerItem, operateSelectionSnapshot, useOperateSelection } from '../../../src/services/operateWorkspace';
+import { useOperateInboxStore } from '../../../src/stores/useOperateInboxStore';
 import OperateServerNavigator from '../../../src/components/operate/OperateServerNavigator';
 import ArchitectLaunchDialog from '../../../src/components/operate/ArchitectLaunchDialog';
 import { startMacroServerSession } from '../../../src/composition/macroServerSession';
@@ -64,11 +67,19 @@ function database<T>(work: (db: Database) => T): T {
 const stored = () => database(db => JSON.stringify(db.query('SELECT * FROM app_settings').all()));
 
 const commands: Record<string, (args: Wire) => unknown> = {
+  db_upsert_session_context_state: ({ input }) => ({ ...input, updated_at: new Date().toISOString() }),
+  state_set_value: ({ key, value }) => {
+    computer.values[key] = structuredClone(value);
+    return structuredClone({ schemaVersion: 1, values: computer.values });
+  },
   db_get_app_setting: ({ key }) => database(db => db.query('SELECT * FROM app_settings WHERE key = ?').get(key)),
   db_compare_and_swap_app_setting: ({ key, expectedValueJson, valueJson }) => database(db => ({ applied: (expectedValueJson === null
     ? db.run('INSERT OR IGNORE INTO app_settings VALUES (?, ?, CURRENT_TIMESTAMP)', [key, valueJson])
     : db.run('UPDATE app_settings SET value_json = ? WHERE key = ? AND value_json = ?', [valueJson, key, expectedValueJson])).changes === 1 })),
   architect_launch_prepare: () => ({ version, startMessageRequired: false, permissions: { agents: {}, mcpServers: {} }, remoteMcp: {}, remoteMcpSetup: {} }),
+  architect_list_projects: () => [{ id: 'samples', name: 'Examples' }],
+  architect_list_blueprints: () => [{ id: version.blueprintId, name: 'Rapport', projectId: 'samples',
+    archived: false, revision: 1, origin: null, conversationId: null }],
   architect_publication_source: () => ({ key: version, artifactId: 'artifact-1', archiveSha256: digest(archive), settingsSha256: digest(settings), settings }),
   architect_publication_archive: () => [...archive],
 };
@@ -119,6 +130,7 @@ function desktop({ lose = () => undefined }: { lose?: (operation: string) => Los
   document.body.append(host);
   const root: Root = createRoot(host);
   function Application() {
+    const selection = useOperateSelection();
     const association = useMacroServerStore(state => state.association);
     const providers = useMacroServerStore(state => state.providers);
     const publishing = useArchitectLaunchStore(state => state.window);
@@ -127,12 +139,13 @@ function desktop({ lose = () => undefined }: { lose?: (operation: string) => Los
       {association && <ServerAssociationSection service={association} />}
       {providers && <ServerProvidersSection service={providers} />}
       <OperateServerNavigator />
+      {selection.kind === 'server' && <OperateServerPanel target={selection.server} />}
       {publishing && <ArchitectLaunchDialog />}
     </>;
   }
   root.render(<Application />);
   void client.initialize();
-  const app = { client, network, host, quit() { root.unmount(); stop(); host.remove(); running = undefined; } };
+  const app = { client, network, host, quit() { root.unmount(); closeServerItem(); stop(); host.remove(); running = undefined; } };
   running = app;
   return app;
 }
@@ -150,6 +163,8 @@ async function until<T>(read: () => T, what: string): Promise<NonNullable<T>> {
 const shows = (text: string) => until(() => document.body.textContent!.includes(text), text);
 const button = (label: string) => [...document.querySelectorAll('button')].find(item => item.textContent?.trim() === label && !item.disabled);
 const press = async (label: string) => (await until(() => button(label), `button ${label}`)).click();
+const openCard = async (kind: 'request' | 'run') =>
+  (await until(() => document.querySelector<HTMLButtonElement>(`[data-operate-server="${kind}"] [data-operate-open-thread]`), kind)).click();
 const answerField = () => document.querySelector<HTMLInputElement>(`input[aria-label="${server('control.reply')}"]`);
 async function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
   field.focus();
@@ -210,6 +225,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   running?.quit();
+  useOperateInboxStore.getState().setFilter({});
   useArchitectLaunchStore.setState({ window: null });
   await space?.stop();
   await relay?.stop();
@@ -248,6 +264,7 @@ test('answers a text question, corrects a refused text and recovers its receipt 
   const first = desktop();
   await pair();
   await online();
+  await openCard('request');
   await type(await until(answerField, 'answer field'), 'Lu');
   // Reading the inventory again keeps the draft of the person who is typing.
   const reads = count('inventory.read');
@@ -277,6 +294,7 @@ test('answers a text question, corrects a refused text and recovers its receipt 
 
   desktop();
   await shows(server('control.answered'));
+  await openCard('run');
   await shows('Synthèse du jour disponible');
   expect(space.delivered).toEqual(['Lundi']);
   expect(count('question.answer')).toBe(2);
@@ -287,7 +305,7 @@ test('reads a whole thread, then the whole report after a restart, until the run
   const first = desktop();
   await pair();
   await online();
-  await press(server('detail.openThread'));
+  await openCard('request');
   await shows('Précisez la semaine.');
   await type(await until(answerField, 'answer field'), 'Lundi');
   await press(server('control.send'));
@@ -296,7 +314,7 @@ test('reads a whole thread, then the whole report after a restart, until the run
   await restartNative();
 
   const second = desktop();
-  await press(server('detail.open'));
+  await openCard('run');
   await press(server('detail.more'));
   await shows('Fin du rapport 😀');
   const shown = [...document.querySelectorAll('[data-operate-server] section .whitespace-pre-wrap')].map(item => item.textContent);
@@ -304,7 +322,7 @@ test('reads a whole thread, then the whole report after a restart, until the run
   // The relay and the database of Desktop never hold the text.
   for (const text of ['Ligne du rapport', 'Précisez', 'Lundi']) expect(stored()).not.toContain(text);
   expect(space.requests.filter(item => item.operation === 'run.read').map(item => [item.body.thread_id !== null, item.body.cursor !== null]))
-    .toEqual([[true, false], [false, false], [false, true]]);
+    .toEqual([[true, false], [false, false], [false, false], [false, true]]);
 
   space.deleted = true;
   // Settings also have a button with this name. This one waits for the inventory.
@@ -321,6 +339,7 @@ test('offers to answer again when the answer never left', async () => {
   const first = desktop({ lose: operation => ['question.answer', 'operation.read'].includes(operation) ? 'request' : undefined });
   await pair();
   await online();
+  await openCard('request');
   await type(await until(answerField, 'answer field'), 'Mardi');
   await press(server('control.send'));
   await shows(server('control.uncertain'));
@@ -329,6 +348,7 @@ test('offers to answer again when the answer never left', async () => {
 
   desktop();
   await shows(server('control.missing'));
+  await openCard('request');
   expect(count('question.answer')).toBe(0);
   await type(await until(answerField, 'answer field'), 'Mardi');
   await press(server('control.send'));
@@ -359,9 +379,20 @@ test('publishes from Architect and recovers the lost confirmation after a restar
   await press(deploy('check'));
   await shows(deploy('applied'));
   expect(count('publication.confirm')).toBe(1);
-  // Operate shows it too, from the inventory alone.
-  await until(() => document.querySelector('[data-operate-server="deployment"]')?.textContent?.includes('daily-summary · v1'), 'deployment');
+  // A local filter can hide every server card. The authenticated receipt
+  // still opens exactly this deployment without issuing any other mutation.
+  const filter = { query: 'not-in-the-inventory', systemId: 'other-local-system' };
+  useOperateInboxStore.getState().setFilter(filter);
+  await press(deploy('viewInOperate'));
+  await until(() => document.querySelector('section h2')?.textContent?.includes('Rapport · v1'), 'deployment');
   expect(space.deployments).toHaveLength(1);
+  expect(operateSelectionSnapshot()).toMatchObject({ kind: 'server', server: { kind: 'deployment',
+    deploymentId: space.deployments[0].deployment_id, minimumRevision: 1 } });
+  if (!binary) expect(computer.values.lastActiveMode).toBe('Implement');
+  expect(count('run.launch')).toBe(0);
+  expect(count('schedule.create')).toBe(0);
+  await press(server('panel.back'));
+  expect(useOperateInboxStore.getState().filter).toEqual(filter);
 });
 
 test('configures two providers, rotates a key and reads the default after a restart', async () => {

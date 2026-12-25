@@ -100,6 +100,11 @@ function DetailReader({ row, read, expanded = false }: ReaderProps) {
   const stamp = (ms: number) => new Date(ms).toLocaleString(i18n.resolvedLanguage);
   const threads = [...new Set(parts?.flatMap(part => part.request?.threadIds ?? []))];
   const label = t(row.kind === 'run' ? 'agsdl.inbox.server.detail.open' : 'agsdl.inbox.server.detail.openThread');
+  // The thread may be unavailable or paginated before the current question.
+  // Keep the inventory prompt by the answer field until its own page arrives.
+  const prompt = expanded && row.kind === 'request'
+    && !parts?.some(part => part.section === 'prompt' && part.request?.id === row.requestId && part.text)
+    && (row.title || t(`agsdl.inbox.untitled.${row.reason}`));
   if (!open) return <button type="button" className={`mt-1 ${link}`} aria-expanded={false} disabled={row.offline}
         onClick={() => { shown.current = status; setOpen(true); void load(null); }}>{label}</button>;
 
@@ -109,7 +114,7 @@ function DetailReader({ row, read, expanded = false }: ReaderProps) {
       <button type="button" className={linkStyle} disabled={busy || row.offline} onClick={() => void load(null)}>
         {t('agsdl.inbox.server.detail.refresh')}
       </button>
-      {expanded && row.offline && <span role="status" className="text-muted-foreground">
+      {expanded && row.offline && !row.refreshing && <span role="status" className="text-muted-foreground">
         {t(parts?.length ? 'agsdl.inbox.server.reader.retained' : 'agsdl.inbox.server.reader.offline')}
       </span>}
       {busy && <span role="status">{t('agsdl.inbox.server.detail.loading')}</span>}
@@ -138,5 +143,6 @@ function DetailReader({ row, read, expanded = false }: ReaderProps) {
         {t('agsdl.inbox.server.detail.more')}
       </button>}
     </div>}
+    {prompt && <p className="whitespace-pre-wrap font-medium">{prompt}</p>}
   </section>;
 }

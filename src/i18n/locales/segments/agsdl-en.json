@@ -45,7 +45,8 @@
       "limit_reached": "The server has reached a limit. Check its capacity before trying again.",
       "plan_changed": "The plan has changed. Reopen deployment and review the new plan.",
       "validation_failed": "Check the inputs and system settings, then prepare the plan again."
-    }
+    },
+    "viewInOperate": "View in Operate"
   },
   "schedule": {
     "systemVersion": "Version {{number}} of the system",
@@ -1462,6 +1463,7 @@
         "once": "Run once now?",
         "daily": "Run every day at {{time}} ({{timeZone}})?",
         "warning": "Each run may incur charges for API calls and perform external actions authorized at deployment.",
+        "unavailable": "Details of the approved models and permissions are unavailable. Review the plan before confirming.",
         "permissions": "System permissions",
         "models": "Call AI models",
         "remote_mcp": "Use remote MCP tools",
@@ -1566,8 +1568,28 @@
       "reader": {
         "offline": "Offline. Reading will resume when you reconnect.",
         "retained": "Offline. Only previously loaded pages are available.",
+        "summary": "Report summary",
         "unavailable": "Detailed content is unavailable on this device.",
         "pending": "The run is still in progress. No report is available yet."
+      },
+      "panel": {
+        "title": "Server activity",
+        "back": "Back to my list",
+        "deployment": "Deployment",
+        "run": "Run",
+        "receipt": "Action receipt",
+        "missing": "This item is unavailable. It may have been removed or your access may have changed.",
+        "refresh": "Refresh list",
+        "history": "Runs for this deployment",
+        "older": "Earlier runs",
+        "started": "Started {{time}}",
+        "synced": "Last synced {{time}}",
+        "noContext": "Start time and version unavailable",
+        "noUsage": "Model usage unavailable",
+        "retained": "Schedule saved, starts disabled",
+        "lastResult": "Last result",
+        "missed": "Last missed start",
+        "retirement": "Revoking authorization prevents future starts. The deployment and its history are kept."
       }
     },
     "attention": "Needs attention",

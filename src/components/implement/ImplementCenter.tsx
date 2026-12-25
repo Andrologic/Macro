@@ -14,6 +14,7 @@ import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
 
+const OperateServerPanel = React.lazy(() => import('../operate/OperateServerPanel'));
 const OperateRunPanel = React.lazy(() => import('../operate/OperateRunPanel'));
 
 export const ImplementCenter: React.FC = () => {
@@ -60,7 +61,9 @@ export const ImplementCenter: React.FC = () => {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {selection.kind === 'agents' && selection.target
+      {selection.kind === 'server'
+        ? <React.Suspense fallback={null}><OperateServerPanel target={selection.server} /></React.Suspense>
+        : selection.kind === 'agents' && selection.target
         ? <React.Suspense fallback={null}><OperateRunPanel target={selection.target} /></React.Suspense>
         : selection.kind === 'tasks' && taskId ? <ChatZone />
         : <div className="grid min-h-0 flex-1 place-items-center">

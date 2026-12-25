@@ -77,6 +77,7 @@ export function publicationTargets(storage: RevocationStorage, scope: readonly s
 
   return {
     restore: journal.restore,
+    blueprintId: (deploymentId: string) => systems.get(deploymentId),
 
     describe(version: VersionKey): Description {
       const planned = candidates(version.blueprintId);

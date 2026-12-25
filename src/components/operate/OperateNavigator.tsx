@@ -11,6 +11,9 @@ import { architectSchedule, type ScheduledLaunch } from '../../services/ipc/arch
 import type { VersionKey } from '../../services/ipc/architectLibrary';
 import { latestServerReads, selectOperateServerRows, type OperateServerInbox } from '../../services/operateServerInbox';
 import type { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
+import { selectedServerRow, type ServerTarget } from '../../services/operateServerSelection';
+import { OperateServerCard } from './OperateServerCard';
+import { useServerTitles } from './useServerTitles';
 import { OperateServerRowView, type ServerActions } from './OperateServerRow';
 import { OperateScheduleRow } from './OperateScheduleRow';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
@@ -45,13 +48,14 @@ export interface OperateColumnProps {
   schedules?: readonly ScheduledLaunch[];
   serverInbox?: OperateServerInbox;
   serverActions?: ServerActions;
+  onOpenServer?: (target: ServerTarget) => void;
   onSchedule?: () => void;
   onEditSchedule?: (schedule: ScheduledLaunch, number: number) => void;
   onRefreshSchedules?: () => void;
 }
 
 /** The column itself: classification comes from `selectOperateInbox`, never from here. */
-export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, schedules, serverInbox, serverActions, onSchedule, onEditSchedule, onRefreshSchedules }: OperateColumnProps) {
+export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, schedules, serverInbox, serverActions, onOpenServer, onSchedule, onEditSchedule, onRefreshSchedules }: OperateColumnProps) {
   const { t, i18n } = useAgsdlTranslation();
   const projectId = useViewFilterStore(state => state.implement.projectId);
   const status = useViewFilterStore(state => state.implement.status);
@@ -88,10 +92,13 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   if (filter.showHidden) activeFilters.push({ label: t('agsdl.inbox.chipHidden'),
     remove: () => setFilter({ ...filter, showHidden: false }) });
 
-  const { followedRun } = useOperateSelection();
+  const selection = useOperateSelection();
+  const { followedRun } = selection;
+  const titles = useServerTitles(serverInbox);
   const rows: WorkflowQueueRow[] = [];
   if (allProjects && serverInbox) {
-    const visible = selectOperateServerRows(serverInbox, filter, nowMs);
+    const visible = selectOperateServerRows(serverInbox, filter, nowMs, titles);
+    const selected = selection.kind === 'server' ? selectedServerRow(visible, selection.server) : null;
     for (const row of visible) {
       const visibleRun = (id: string) => {
         const run = visible.find(candidate => candidate.kind === 'run'
@@ -99,9 +106,10 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
         return run && { label: run.label, focus: () => document.getElementById(run.key)?.focus() };
       };
       const done = row.kind === 'run' && isFinishedOperateRun(row.status);
-      rows.push({ id: 'server:' + row.key, activityAt: row.observedAtMs,
-        priority: row.kind === 'request' ? 0 : row.kind === 'deployment' ? 6 : done ? 5 : 3,
-        status: done ? 'completed' : 'in_progress', content: <OperateServerRowView
+      rows.push({ id: 'server:' + row.key, activityAt: row.kind === 'run' ? row.startedAtMs ?? row.observedAtMs : row.observedAtMs,
+        priority: row.kind === 'request' ? 0 : row === selected ? 1 : row.kind === 'deployment' ? 4 : done ? 5 : 3,
+        status: done ? 'completed' : 'in_progress',
+        content: onOpenServer ? <OperateServerCard row={row} open={onOpenServer} selected={row === selected} /> : <OperateServerRowView
           key={row.kind === 'deployment' ? JSON.stringify([row.key, row.binding.session_id, row.binding.generation,
             row.revision, row.mandateId, row.mandateRevision]) : row.key}
           row={row} actions={serverActions}
@@ -223,7 +231,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
             onClick={() => setFilter({ ...filter, query: undefined })}>{t('common.clearSearch', { ns: 'translation' })}</button>}
         </div>
       : <PanelEmptyState compact icon="list-todo" description={t('implement.noTasks', { ns: 'translation' })} />;
-  return <nav className="h-full min-h-0" aria-label={t('implement.tasks', { ns: 'translation' })}>
+  return <nav data-operate-navigator tabIndex={-1} className="h-full min-h-0" aria-label={t('implement.tasks', { ns: 'translation' })}>
     <Suspense fallback={null}><Queue inbox={{
       rows, scoped, activeFilters, filters, summary, empty, projectCounts,
       clearFilters: () => setFilter({ query: filter.query }),
@@ -242,7 +250,7 @@ interface OperateServer {
 const noSubscription = () => () => {};
 const noSnapshot = () => undefined;
 
-export default function OperateNavigator({ server }: { server?: OperateServer }) {
+export default function OperateNavigator({ server, onOpenServer }: { server?: OperateServer; onOpenServer?: OperateColumnProps['onOpenServer'] }) {
   const serverInbox = useSyncExternalStore(server?.inbox.subscribe ?? noSubscription, server?.inbox.getState ?? noSnapshot);
   const state = useOperateInboxStore();
   const [schedules, setSchedules] = useState<ScheduledLaunch[]>([]);
@@ -284,7 +292,7 @@ export default function OperateNavigator({ server }: { server?: OperateServer })
   return <>
     <OperateColumn runs={state.runs} filter={state.filter} hiddenAgents={state.hiddenAgents} nowMs={state.nowMs}
       loading={state.loading} readFailed={state.readFailed || scheduleReadFailed} setFilter={state.setFilter}
-      serverInbox={serverInbox} serverActions={server?.stream}
+      serverInbox={serverInbox} serverActions={server?.stream} onOpenServer={onOpenServer}
       schedules={schedules} onSchedule={() => setScheduleWindow({})}
       onRefreshSchedules={refresh} onEditSchedule={(existing, number) =>
         setScheduleWindow({ existing, version: { blueprintId: existing.version.blueprintId, number } })} />
