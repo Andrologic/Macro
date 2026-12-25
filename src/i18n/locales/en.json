@@ -1246,11 +1246,11 @@
       "start": "Associate a server",
       "title": "Personal server",
       "link": "Association link",
-      "linkPrivate": "Paste the link shown by your server. It is private: anyone who has it can associate with the server. Macro does not keep it.",
+      "linkPrivate": "Paste the private link from the terminal within 15 minutes. Anyone with the link can pair the server. Macro does not keep the link.",
       "otherLink": "Use another link",
-      "join": "This server is already associated with another of your devices",
-      "recoverHelp": "Without another authorized device, run this command on the server. It asks for the code of this computer and shows the answer. The server is not reinstalled.",
-      "joinHelp": "A device allowed to manage access must approve this computer.",
+      "join": "Connect to a paired server or recover access",
+      "recoverHelp": "Without another authorized device, run this command as an administrator on the server and paste this computer’s code. Confirming restarts the service and interrupts running jobs.",
+      "joinHelp": "Show this computer’s code. Have another authorized device approve it, or use the server if you have administrator access.",
       "showCode": "Show this computer’s code",
       "stepGive": "1. On the authorized device, open Macro Connect in Settings and paste this code.",
       "stepReceive": "2. Paste the code you get in return here.",
@@ -1260,7 +1260,7 @@
       "copied": "Copied",
       "devices": "Authorized devices",
       "none": "No other device authorized from this computer.",
-      "localList": "Only access granted from this computer is listed.",
+      "localList": "Only access granted from this computer is listed. Other devices may have access to the server.",
       "add": "Authorize another device",
       "pasteCode": "Code shown by the other device",
       "level": "Access",
@@ -1286,7 +1286,7 @@
       "problem": {
         "invalid_link": "This link is incomplete or incorrect. Copy it again from the server.",
         "signed_out": "Sign in to Macro Connect, then try again.",
-        "relay_mismatch": "This link uses a different relay from your Macro Connect session.",
+        "relay_mismatch": "The server and this account use different relays. Check the relay chosen at installation and paste a link from the same relay as your session.",
         "unavailable": "The operation did not complete. Try again.",
         "invalid_code": "This code is incomplete or incorrect.",
         "other_device": "This code is for another device or an earlier session.",
@@ -1300,7 +1300,11 @@
         "rights": "The server refused: this computer no longer has the required rights.",
         "refused": "The server refused this change.",
         "unavailable": "The server is not available. Refresh, then try again."
-      }
+      },
+      "signIn": "Sign in with GitHub to connect your devices or pair your personal server with this account.",
+      "signOutWarning": "Signing out removes this computer’s server key. Without another device that can manage access, recovery requires administrator access to the server and interrupts running jobs.",
+      "beforeSignOut": "To keep access, cancel and authorize another device with full control first.",
+      "disconnectAllWarning": "Disconnecting every device also removes server access. To restore it, you need administrator access to the server. Recovery interrupts running jobs."
     },
     "connectReader": {
       "title": "Computers · Read only",
@@ -1445,7 +1449,7 @@
         "failed": "Status unverified. Refresh the list before trying again."
       },
       "providers": {
-        "title": "Personal providers",
+        "title": "Server model",
         "privacy": "Keys are sealed on this device for your server. Macro does not keep them and cannot display them again.",
         "reading": "Reading providers…",
         "empty": "No provider yet. Add one so your workflows can use a model.",
@@ -1453,7 +1457,7 @@
         "forbidden": "This device is not allowed to manage providers.",
         "default": "Default model",
         "defaultDisabled": "The default model’s provider is disabled. Reconnect it or choose another model.",
-        "active": "Active",
+        "active": "Configured",
         "reauth_required": "Key required",
         "revoked": "Disabled",
         "add": "Add a provider",
@@ -1485,21 +1489,22 @@
           "refused": "The server does not accept this configuration. Check the address, protocol and models.",
           "default_required": "Choose a default model from an active provider first.",
           "unavailable": "The server could not complete the request. Check the providers before trying again."
-        }
+        },
+        "configured": "Saving does not test the key or model. Model calls may incur charges."
       },
       "ready": "A server link is ready to review.",
       "reading": "Reading the offer…",
-      "expired": "This link has expired. Get a new link from the server.",
+      "expired": "Link expired. Run this command on the server, then paste the new link.",
       "invalid": "Could not verify this association. Check the link and account.",
       "unavailable": "Macro Connect is unavailable. Try again.",
-      "review": "Check the machine and offer fingerprint before pairing with this account.",
+      "review": "Compare the name and fingerprint with the server terminal. Confirm only if both match.",
       "confirming": "Pairing…",
       "recover": "The outcome is unknown. Retrieve the receipt for this request.",
       "refreshing": "Checking access and service status…",
       "offline": "Could not reach the server.",
       "denied": "This device cannot view the server.",
       "stale": "Server status is out of date.",
-      "online": "Online · Advertised capabilities",
+      "online": "Online",
       "fingerprint": "Offer SHA-256",
       "until": "Valid until",
       "confirm": "Pair this server",
@@ -1507,7 +1512,7 @@
       "retry": "Retrieve receipt",
       "refresh": "Refresh",
       "mcp": {
-        "title": "MCP services",
+        "title": "MCP services (optional)",
         "privacy": "The secret goes straight to your server's vault. Macro does not keep it on this computer.",
         "unsupported": "This server cannot manage MCP services remotely.",
         "forbidden": "This device is not allowed to manage the server's connections.",
@@ -1561,7 +1566,8 @@
           "unavailable": "The server cannot make this change right now.",
           "unread": "Could not read the current connections. Refresh the list."
         }
-      }
+      },
+      "details": "Server identifiers and capabilities"
     },
     "pilot": {
       "sessionVerification": {

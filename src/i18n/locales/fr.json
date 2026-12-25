@@ -1246,11 +1246,11 @@
       "start": "Associer un serveur",
       "title": "Serveur personnel",
       "link": "Lien d’association",
-      "linkPrivate": "Collez le lien affiché par votre serveur. Il est privé : toute personne qui le possède peut s’associer au serveur. Macro ne le conserve pas.",
+      "linkPrivate": "Collez le lien privé du terminal dans les 15 minutes. Toute personne qui le possède peut associer le serveur. Macro ne conserve pas le lien.",
       "otherLink": "Utiliser un autre lien",
-      "join": "Ce serveur est déjà associé à un autre de vos appareils",
-      "recoverHelp": "Sans autre appareil autorisé, exécutez cette commande sur le serveur. Elle demande le code de cet ordinateur et affiche la réponse. Le serveur n’est pas réinstallé.",
-      "joinHelp": "Un appareil autorisé à gérer les accès doit approuver cet ordinateur.",
+      "join": "Rejoindre un serveur déjà associé ou récupérer l’accès",
+      "recoverHelp": "Sans autre appareil autorisé, exécutez cette commande en tant qu’administrateur sur le serveur et collez le code de cet ordinateur. La confirmation redémarre le service et interrompt les travaux en cours.",
+      "joinHelp": "Affichez le code de cet ordinateur. Faites-le approuver depuis un autre appareil autorisé ou utilisez le serveur si vous en êtes administrateur.",
       "showCode": "Afficher le code de cet ordinateur",
       "stepGive": "1. Sur l’appareil autorisé, ouvrez Macro Connect dans les réglages et collez ce code.",
       "stepReceive": "2. Collez ici le code obtenu en réponse.",
@@ -1260,7 +1260,7 @@
       "copied": "Copié",
       "devices": "Appareils autorisés",
       "none": "Aucun autre appareil autorisé depuis cet ordinateur.",
-      "localList": "Seuls les accès accordés depuis cet ordinateur sont affichés.",
+      "localList": "Cette liste se limite aux accès accordés depuis cet ordinateur. D’autres appareils peuvent avoir accès au serveur.",
       "add": "Autoriser un autre appareil",
       "pasteCode": "Code affiché par l’autre appareil",
       "level": "Accès",
@@ -1286,7 +1286,7 @@
       "problem": {
         "invalid_link": "Ce lien est incomplet ou incorrect. Copiez-le de nouveau depuis le serveur.",
         "signed_out": "Connectez-vous à Macro Connect, puis réessayez.",
-        "relay_mismatch": "Ce lien utilise un autre relais que votre session Macro Connect.",
+        "relay_mismatch": "Le serveur et ce compte utilisent des relais différents. Vérifiez le relais choisi à l’installation et collez un lien du même relais que votre session.",
         "unavailable": "L’opération n’a pas abouti. Réessayez.",
         "invalid_code": "Ce code est incomplet ou incorrect.",
         "other_device": "Ce code est destiné à un autre appareil ou à une ancienne session.",
@@ -1300,7 +1300,11 @@
         "rights": "Le serveur a refusé : cet ordinateur n’a plus les droits nécessaires.",
         "refused": "Le serveur a refusé cette modification.",
         "unavailable": "Le serveur n’est pas disponible. Actualisez, puis réessayez."
-      }
+      },
+      "signIn": "Connectez-vous avec GitHub pour retrouver vos appareils ou associer votre serveur personnel à ce compte.",
+      "signOutWarning": "La déconnexion efface la clé d’accès au serveur de cet ordinateur. Sans autre appareil capable de gérer les accès, la récupération exige les droits d’administration du serveur et interrompt les travaux en cours.",
+      "beforeSignOut": "Pour garder la main, annulez et autorisez d’abord un autre appareil avec le contrôle complet.",
+      "disconnectAllWarning": "Déconnecter tous les appareils coupe aussi leur accès au serveur. Pour le rétablir, vous devrez être administrateur du serveur. La récupération interrompt les travaux en cours."
     },
     "connectReader": {
       "title": "Ordinateurs · Lecture seule",
@@ -1444,7 +1448,7 @@
         "failed": "État non vérifié. Actualisez la liste avant de réessayer."
       },
       "providers": {
-        "title": "Fournisseurs personnels",
+        "title": "Modèle du serveur",
         "privacy": "Les clés sont scellées sur cet appareil pour votre serveur. Macro ne les conserve pas et ne peut plus les afficher.",
         "reading": "Lecture des fournisseurs…",
         "empty": "Aucun fournisseur. Ajoutez-en un pour que vos workflows puissent utiliser un modèle.",
@@ -1452,7 +1456,7 @@
         "forbidden": "Cet appareil n’est pas autorisé à gérer les fournisseurs.",
         "default": "Modèle par défaut",
         "defaultDisabled": "Le fournisseur du modèle par défaut est désactivé. Reconnectez-le ou choisissez un autre modèle.",
-        "active": "Actif",
+        "active": "Configuré",
         "reauth_required": "Clé requise",
         "revoked": "Désactivé",
         "add": "Ajouter un fournisseur",
@@ -1484,21 +1488,22 @@
           "refused": "Le serveur n’accepte pas cette configuration. Vérifiez l’adresse, le protocole et les modèles.",
           "default_required": "Choisissez d’abord un modèle par défaut chez un fournisseur actif.",
           "unavailable": "Le serveur n’a pas pu traiter la demande. Vérifiez les fournisseurs avant de réessayer."
-        }
+        },
+        "configured": "L’enregistrement ne teste ni la clé ni le modèle. Un appel au modèle peut être facturé."
       },
       "ready": "Un lien d’association est prêt à être vérifié.",
       "reading": "Lecture de l’offre…",
-      "expired": "Ce lien a expiré. Obtenez un nouveau lien sur le serveur.",
+      "expired": "Lien expiré. Sur le serveur, exécutez cette commande puis collez le nouveau lien.",
       "invalid": "Impossible de vérifier l’association. Vérifiez le lien et le compte.",
       "unavailable": "Macro Connect est indisponible. Réessayez.",
-      "review": "Vérifiez la machine et l’empreinte de l’offre avant de l’associer à ce compte.",
+      "review": "Comparez le nom et l’empreinte avec le terminal du serveur. Confirmez uniquement si les deux correspondent.",
       "confirming": "Association en cours…",
       "recover": "Résultat inconnu. Récupérez le reçu de cette demande.",
       "refreshing": "Vérification des droits et de l’état du service…",
       "offline": "Serveur injoignable.",
       "denied": "Cet appareil ne peut pas consulter le serveur.",
       "stale": "L’état du serveur n’est plus à jour.",
-      "online": "En ligne · Capacités annoncées",
+      "online": "En ligne",
       "fingerprint": "Empreinte SHA-256 de l’offre",
       "until": "Valable jusqu’au",
       "confirm": "Associer ce serveur",
@@ -1506,7 +1511,7 @@
       "retry": "Récupérer le reçu",
       "refresh": "Actualiser",
       "mcp": {
-        "title": "Services MCP",
+        "title": "Services MCP (facultatif)",
         "privacy": "Le secret va directement dans le coffre de votre serveur. Macro ne le conserve pas sur cet ordinateur.",
         "unsupported": "Ce serveur ne permet pas de gérer les services MCP à distance.",
         "forbidden": "Cet appareil n’a pas le droit de gérer les connexions du serveur.",
@@ -1560,7 +1565,8 @@
           "unavailable": "Le serveur ne peut pas effectuer cette modification pour le moment.",
           "unread": "Impossible de lire les connexions actuelles. Actualisez la liste."
         }
-      }
+      },
+      "details": "Identifiants et capacités du serveur"
     },
     "pilot": {
       "sessionVerification": {

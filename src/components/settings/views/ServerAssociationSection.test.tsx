@@ -34,6 +34,22 @@ function setup(...responses: (Wire | null)[]) {
 }
 
 describe('Macro Server association', () => {
+  it('shows how to get a new link after expiry without confirming the old one', async () => {
+    const { service, exchange, expire } = setup(offer);
+    const i18n = createInstance();
+    await i18n.init({ lng: 'fr', resources: { fr: { translation: fr } } });
+    const view = createHost();
+    try {
+      await service.open();
+      await view.render(<I18nextProvider i18n={i18n}><ServerAssociationSection service={service} /></I18nextProvider>);
+      expire();
+      await act(async () => service.expire());
+      expect(view.host.textContent).toContain('sudo macro-server-setup start');
+      expect(view.host.textContent).not.toContain(offer.result.offer_sha256);
+      expect(exchange).toHaveBeenCalledTimes(1);
+    } finally { view.unmount(); }
+  });
+
   it('reviews the machine before sending the confirmation and refreshes current rights', async () => {
     const { service, exchange, expire } = setup(offer, applied, rights, capabilities, null);
     const i18n = createInstance();
@@ -51,8 +67,10 @@ describe('Macro Server association', () => {
       expect(node.textContent).toContain(offer.result.offer_sha256);
       expect(exchange).toHaveBeenCalledTimes(1);
       await click('Associer ce serveur');
-      expect(node.textContent).toContain('instance-alice-01');
-      expect(node.textContent).toContain('macro-server-publication-1');
+      const details = node.querySelector('details')!;
+      expect(details.open).toBe(false);
+      expect(details.textContent).toContain('instance-alice-01');
+      expect(details.textContent).toContain('macro-server-publication-1');
       expect(node.textContent).not.toContain(confirmation.body.confirmation_hmac);
       expect(exchange.mock.calls.map(([r]) => r.operation)).toEqual(['association.read', 'association.confirm', 'rights.read', 'capabilities.read']);
       expire();

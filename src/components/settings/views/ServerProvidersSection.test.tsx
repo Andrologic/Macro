@@ -40,6 +40,7 @@ it('configures two providers and the default model, without keeping a key on the
   expect(host.textContent).toContain('Aucun fournisseur');
   await add('first', KEY);
   await add('second', 'synthetic-key-second-0002');
+  expect(host.textContent).toContain(fr.settings.server.providers.configured);
   expect([...vault.values()]).toEqual([KEY, 'synthetic-key-second-0002']);
   expect(host.querySelector('form')).toBeNull();
   expect(host.innerHTML).not.toContain('synthetic-key');
@@ -90,4 +91,28 @@ it('explains why a server or a device cannot manage providers', async () => {
   expect(host.textContent).toContain('Cet appareil n’est pas autorisé');
   expect(host.querySelector('button')).toBeNull();
   expect(sent).toHaveLength(0);
+});
+
+it('suggests editable provider defaults without moving a key to another destination', async () => {
+  const { host, field, press, writes } = await open();
+  await press('Ajouter un fournisseur');
+  const protocol = host.querySelector('select')!;
+  const select = (value: string) => act(async () => {
+    protocol.value = value;
+    protocol.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const value = (label: string) => (field(label) as HTMLInputElement).value;
+  expect(value('Nom court')).toBe('openai');
+  expect(value('Adresse HTTPS')).toBe('https://api.openai.com/v1');
+  await fillField(field('Clé d’API'), KEY);
+  await select('anthropic-messages');
+  expect(value('Nom court')).toBe('anthropic');
+  expect(value('Adresse HTTPS')).toBe('https://api.anthropic.com');
+  expect(value('Clé d’API')).toBe('');
+  await fillField(field('Nom court'), 'local');
+  await fillField(field('Adresse HTTPS'), 'https://custom.example.test/v1');
+  await select('chat-completions');
+  expect(value('Nom court')).toBe('local');
+  expect(value('Adresse HTTPS')).toBe('https://custom.example.test/v1');
+  expect(writes()).toHaveLength(0);
 });

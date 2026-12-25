@@ -16,7 +16,7 @@ import { usePilotStore } from '../../../stores/usePilotStore';
 import { Button } from '../../ui/Button';
 import { ConfirmPromptModal } from '../../ui/ConfirmPromptModal';
 import { notify } from '../../ui/toastService';
-import { accountConnectionStatus, computerAvailability, computerAvailabilityMessages, getVaultRecoveryStatus, sessionVerificationStatus, vaultRecoveryMessages } from '../../../services/macroPilot/connectionPresentation';
+import { accountConnectionStatus, connectionScope, computerAvailability, computerAvailabilityMessages, getVaultRecoveryStatus, sessionVerificationStatus, vaultRecoveryMessages } from '../../../services/macroPilot/connectionPresentation';
 
 const PERMISSIONS: PilotPermission[] = ['supervise', 'respond', 'approve_tools', 'review'];
 const PILOT_RELAY_ORIGIN = 'https://macro.andrologic.ai';
@@ -63,6 +63,7 @@ export const PilotView: React.FC = () => {
   const { deviceSession, accountCatalog, lastError, refreshAccount } = store;
   const [deleteTarget, setDeleteTarget] = useState<{ identity: PilotAccountConfirmation; origin: string } | null>(null);
   const [manageAccountOpen, setManageAccountOpen] = useState(false);
+  const [signOutTarget, setSignOutTarget] = useState<{ scope: string; revoke: boolean } | null>(null);
   const [allTarget, setAllTarget] = useState<typeof deleteTarget>(null);
   const refreshedScope = useRef<string | null>(null);
   const [runtimeStatus, setRuntimeStatus] = useState<PilotRuntimeStatus>('inactive');
@@ -237,6 +238,21 @@ export const PilotView: React.FC = () => {
       : t('settings.pilot.logoutOffline', 'Signed out locally. Server revocation could not be confirmed. Sign in again to check your account.'));
   });
 
+  const currentServer = store.relayOrigin && store.account && deviceSession && server?.matches({
+    relayOrigin: store.relayOrigin, account_id: store.account.account_id,
+    session_id: deviceSession.ref.session_id, device_id: deviceSession.device_id,
+  }) ? server : null;
+  const disconnect = (revoke: boolean) => {
+    if (revoke && deviceSession) void accountMutation(() => store.revokeSession(deviceSession.ref.session_id));
+    else void logout();
+  };
+  const requestSignOut = (revoke = false) => {
+    const state = currentServer?.snapshot();
+    if (state && ('instance' in state || state.phase === 'recover' || state.phase === 'confirming')) {
+      setSignOutTarget({ scope: connectionScope(store), revoke });
+    } else disconnect(revoke);
+  };
+
   const confirmReconciliation = async () => {
     if (!reconciliationTarget) return;
     setReconciliationBusy(true);
@@ -265,12 +281,12 @@ export const PilotView: React.FC = () => {
                   {statusLabel}
                 </span>
                 {store.deviceSession && <PilotActions label={t('settings.pilot.accountMenu', 'Account options')}>
-                  <button type="button" disabled={store.busy && !store.reading} onClick={logout}>{t('settings.pilot.signOut', 'Sign out')}</button>
+                  <button type="button" disabled={store.busy && !store.reading} onClick={() => requestSignOut()}>{t('settings.pilot.signOut', 'Sign out')}</button>
                   <button type="button" disabled={!currentIdentity || store.busy} onClick={() => setManageAccountOpen(true)}>{t('settings.pilot.manageAccount', 'Manage account')}</button>
                 </PilotActions>}
               </div>
             </div>
-          ) : <p className="text-sm text-muted-foreground">{t('settings.pilot.automaticDevices', 'Devices signed in to the same Macro Connect account are connected automatically.')}</p>}
+          ) : <p className="text-sm text-muted-foreground">{t('settings.serverDevices.signIn', 'Sign in with GitHub to connect your devices or pair your personal server with this account.')}</p>}
 
           {legacyRelayOrigin && (
             <p role="alert" className="break-words rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">
@@ -332,7 +348,7 @@ export const PilotView: React.FC = () => {
           )}
 
           {store.deviceSession && (accountStatus === 'expired' || accountStatus === 'revoked') && !vaultRecoveryStatus && (
-            <Button size="sm" variant="secondary" disabled={store.busy && !store.reading} onClick={logout}>
+            <Button size="sm" variant="secondary" disabled={store.busy && !store.reading} onClick={() => requestSignOut()}>
               {t('settings.pilot.clearExpiredSession', 'Sign out before reconnecting')}
             </Button>
           )}
@@ -367,6 +383,12 @@ export const PilotView: React.FC = () => {
         </div>
       </section>
 
+      {store.status === 'connected' && deviceSession?.state === 'active' && !store.sessionVerification && store.vaultStatus === 'ready' && <>
+        {currentServer && <ServerAssociationSection service={currentServer} />}
+        <ServerPairingSection />
+        <ServerDevicesSection />
+      </>}
+
       {store.deviceSession && (
         <section aria-label={t('settings.pilot.devicesTitle', 'Devices')} className="space-y-4">
           <SettingsSectionHeader
@@ -386,7 +408,7 @@ export const PilotView: React.FC = () => {
               </div>
               {currentSession && <PilotActions label={t('settings.pilot.deviceMenu', 'Options for {{device}}', { device: store.instance?.label ?? currentSession.label })}>
                 <p className="px-3 py-2 text-xs text-muted-foreground">{t('settings.pilot.expiresAt', 'Expires {{date}}', { date: new Date(currentSession.expires_at).toLocaleString() })}</p>
-                <button type="button" disabled={store.busy} onClick={() => accountMutation(() => store.revokeSession(currentSession.session_id))}>{t('settings.pilot.disconnectDevice', 'Disconnect this device')}</button>
+                <button type="button" disabled={store.busy} onClick={() => requestSignOut(true)}>{t('settings.pilot.disconnectDevice', 'Disconnect this device')}</button>
               </PilotActions>}
             </div>
             {otherSessions.length > 0 && <div className="border-t border-border/50 pt-4">
@@ -461,17 +483,6 @@ export const PilotView: React.FC = () => {
         </section>
       )}
 
-      {store.status === 'connected' && store.relayOrigin && store.account && deviceSession?.state === 'active'
-        && !store.sessionVerification && store.vaultStatus === 'ready' && server?.matches({
-          relayOrigin: store.relayOrigin, account_id: store.account.account_id,
-          session_id: deviceSession.ref.session_id, device_id: deviceSession.device_id,
-        }) && <ServerAssociationSection service={server} />}
-
-      {store.status === 'connected' && deviceSession?.state === 'active' && !store.sessionVerification && store.vaultStatus === 'ready' && <>
-        <ServerPairingSection />
-        <ServerDevicesSection />
-      </>}
-
       {store.account && store.deviceSession?.state === 'active' && !store.sessionVerification && store.vaultStatus === 'ready' && (
         <ConnectConsumerLauncher enabled={!store.busy || store.reading} createPorts={() => macroConnectReaderPorts(macroPilotNativeClient)} />
       )}
@@ -510,6 +521,25 @@ export const PilotView: React.FC = () => {
       )}
 
       <ConfirmPromptModal
+        isOpen={signOutTarget?.scope === connectionScope(store)}
+        title={t('settings.pilot.signOut', 'Sign out')}
+        description={t('settings.serverDevices.signOutWarning',
+          'Signing out removes this computer’s server key. Without another device that can manage access, recovery requires administrator access to the server and interrupts running jobs.')}
+        confirmLabel={t('settings.pilot.signOut', 'Sign out')}
+        cancelLabel={t('common.cancel', 'Cancel')}
+        confirmVariant="error"
+        isSubmitting={store.busy && (signOutTarget?.revoke || !store.reading)}
+        onCancel={() => setSignOutTarget(null)}
+        onConfirm={() => {
+          if (signOutTarget?.scope !== connectionScope(usePilotStore.getState())) return;
+          setSignOutTarget(null);
+          disconnect(signOutTarget.revoke);
+        }}
+      >
+        <p className="text-sm">{t('settings.serverDevices.beforeSignOut', 'To keep access, cancel and authorize another device with full control first.')}</p>
+      </ConfirmPromptModal>
+
+      <ConfirmPromptModal
         isOpen={manageAccountOpen && Boolean(currentIdentity)}
         title={t('settings.pilot.manageAccount', 'Manage account')}
         showConfirmButton={false}
@@ -539,6 +569,8 @@ export const PilotView: React.FC = () => {
         }}
       >
         <p className="text-sm">@{allTarget?.identity.login}</p>
+        {currentServer && allTargetCurrent && <p className="text-sm">{t('settings.serverDevices.disconnectAllWarning',
+          'Disconnecting every device also removes server access. To restore it, you need administrator access to the server. Recovery interrupts running jobs.')}</p>}
         {!allTargetCurrent && <p role="alert" className="text-xs text-destructive">{t('settings.pilot.errors.context_changed', errorFallbacks.context_changed)}</p>}
       </ConfirmPromptModal>
 

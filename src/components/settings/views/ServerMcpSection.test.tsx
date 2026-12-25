@@ -41,7 +41,7 @@ it('connects a service of a saved version with only a check and its secret', asy
     await flush();
     await pick(view.host, 0, 'system-test@2');
     await pick(view.host, 1, 'crm');
-    expect(view.host.textContent).toContain('nommer exactement chaque outil');
+    expect(view.host.textContent).toContain(fr.settings.server.mcp.issue.tools);
     await pick(view.host, 1, 'orders');
     expect(view.host.textContent).toContain(declaration.destination);
     expect(view.host.textContent).toContain('read-orders');

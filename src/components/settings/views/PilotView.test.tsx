@@ -101,6 +101,7 @@ mock.module('../../ui/toastService', () => ({
   notify: { success: notifySuccessMock, error: mock(() => undefined), warning: notifyWarningMock },
 }));
 
+const { ServerAssociationContext } = await import('./ServerAssociationSection');
 const { PilotView } = await import('./PilotView');
 const { Dialog } = await import('../../ui/Dialog');
 
@@ -334,6 +335,7 @@ describe('PilotView', () => {
     pilotState.lastError = 'offline';
     await act(async () => root.render(<PilotView />));
 
+    expect(container.textContent).toContain('pair your personal server with this account');
     expect(container.textContent).not.toContain('Relay HTTPS origin');
     expect(container.textContent).not.toContain('Device label');
     expect(container.textContent).not.toContain('Create instance');
@@ -771,6 +773,30 @@ describe('PilotView', () => {
     expect(container.textContent).not.toContain(new Date('2026-09-09T10:00:00.000Z').toLocaleString(testLanguage));
     expect([...container.querySelectorAll('button')].filter(item => item.textContent === 'Disconnect this device')).toHaveLength(1);
     expect(container.querySelector('section[aria-label="Devices"] h4')?.textContent).toEndWith('1');
+  });
+
+  it('warns before removing the server key from either sign-out entry point', async () => {
+    await showAccount();
+    const snapshot = { phase: 'offline', instance: 'server-test', offer: { machine: { label: 'Server' }, space: {} } };
+    const server = {
+      matches: () => true, snapshot: () => snapshot, subscribe: () => () => {}, invitations: () => undefined,
+    } as unknown as import('../../../services/macroPilot/serverAssociation').ServerAssociation;
+    await act(async () => root.render(<ServerAssociationContext.Provider value={server}><PilotView /></ServerAssociationContext.Provider>));
+    await act(async () => button('Sign out').click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('administrator access to the server');
+    await act(async () => button('Cancel').click());
+    expect(pilotState.logout).not.toHaveBeenCalled();
+    await act(async () => button('Manage account').click());
+    await act(async () => button('Disconnect all devices').click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Recovery interrupts running jobs');
+    await act(async () => button('Cancel').click());
+    expect(pilotState.revokeAllSessions).not.toHaveBeenCalled();
+    await act(async () => button('Disconnect this device').click());
+    expect(pilotState.revokeSession).not.toHaveBeenCalled();
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(item => item.textContent === 'Sign out')!;
+    await act(async () => confirm.click());
+    expect(pilotState.revokeSession).toHaveBeenCalledWith('session:one');
+    expect(pilotState.logout).not.toHaveBeenCalled();
   });
 
   it('routes individual and global revocation and explains an unconfirmed self response', async () => {

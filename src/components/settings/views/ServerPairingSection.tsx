@@ -45,6 +45,8 @@ function LinkForm() {
     <p className="text-muted-foreground">{t('settings.serverDevices.linkPrivate')}</p>
     {problem && <p role="alert">{t(`settings.serverDevices.problem.${problem}`)}</p>}
     <Button type="submit" size="sm" disabled={busy || !session}>{t('common.continue')}</Button>
+    {problem === 'relay_mismatch' && <Button type="button" size="sm" variant="ghost"
+      onClick={() => { setProblem(null); field.current?.focus(); }}>{t('settings.serverDevices.otherLink')}</Button>}
   </form>;
 }
 
@@ -100,12 +102,13 @@ function JoinForm() {
   </div>;
 }
 
-function RetryLink({ association }: { association: ServerAssociation }) {
+function RetryLink({ association, onRetry }: { association: ServerAssociation; onRetry: () => void }) {
   const { t } = useTranslation();
   const session = useMacroServerStore(state => state.session);
   const { phase } = useSyncExternalStore(association.subscribe, association.snapshot);
   if (!session || !['expired', 'invalid', 'unavailable'].includes(phase)) return null;
   const restart = async () => {
+    onRetry();
     session.dismiss();
     // Not a link: the stored server itself was refused, so start over.
     if (useMacroServerStore.getState().association === association) await session.forget().catch(() => undefined);
@@ -122,15 +125,13 @@ export function ServerPairingSection() {
   const [open, setOpen] = useState(false);
   // Only the native desktop session can keep a device key.
   if (!session) return null;
-  if (association) return <RetryLink association={association} />;
+  if (association) return <RetryLink association={association} onRetry={() => setOpen(true)} />;
   return <section aria-label={t('settings.serverDevices.title')} className="space-y-3 rounded-lg border border-border bg-card p-4 text-xs">
     <h3 className="text-sm font-medium">{t('settings.serverDevices.title')}</h3>
-    {open ? <>
-      <LinkForm />
-      <details>
-        <summary className="cursor-pointer">{t('settings.serverDevices.join')}</summary>
-        <div className="pt-2"><JoinForm /></div>
-      </details>
-    </> : <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}>{t('settings.serverDevices.start')}</Button>}
+    {open ? <LinkForm /> : <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}>{t('settings.serverDevices.start')}</Button>}
+    <details>
+      <summary className="cursor-pointer">{t('settings.serverDevices.join')}</summary>
+      <div className="pt-2"><JoinForm /></div>
+    </details>
   </section>;
 }

@@ -14,10 +14,10 @@ import { Confirm } from './ServerAccessPanels';
 /** Providers of the connected server, null without one. */
 export const ServerProvidersContext = createContext<ServerProviders | null>(null);
 
-const PROTOCOLS: Record<ProviderProtocol, { label: string; address: string }> = {
-  'openai-responses': { label: 'OpenAI Responses', address: 'https://api.openai.com/v1' },
-  'chat-completions': { label: 'Chat Completions', address: 'https://api.example.com/v1' },
-  'anthropic-messages': { label: 'Anthropic Messages', address: 'https://api.anthropic.com' },
+const PROTOCOLS: Record<ProviderProtocol, { label: string; address: string; alias: string }> = {
+  'openai-responses': { label: 'OpenAI Responses', alias: 'openai', address: 'https://api.openai.com/v1' },
+  'chat-completions': { label: 'Chat Completions', alias: '', address: '' },
+  'anthropic-messages': { label: 'Anthropic Messages', alias: 'anthropic', address: 'https://api.anthropic.com' },
 };
 
 /** Empty the field before the key is sent, so that no later render finds it. */
@@ -58,9 +58,13 @@ function ProviderForm({ service, settings, provider, busy, close }: {
   const id = useId();
   const key = useRef<HTMLInputElement>(null);
   const first = !settings.providers.length;
+  const preset = (protocol: ProviderProtocol) => {
+    const { address, alias } = PROTOCOLS[protocol];
+    return { destination: address, alias: settings.providers.some(item => providerAlias(item) === alias) ? '' : alias };
+  };
   const [draft, setDraft] = useState<ProviderDraft>(() => ({
-    alias: provider ? providerAlias(provider) : '', protocol: provider?.protocol ?? 'openai-responses',
-    destination: provider?.destination ?? '', makeDefault: false,
+    ...(provider ? { alias: providerAlias(provider), destination: provider.destination } : preset('openai-responses')),
+    protocol: provider?.protocol ?? 'openai-responses', makeDefault: false,
     models: provider ? [...new Set(provider.models.map(model => model.model_id))] : [],
   }));
   const [invalid, setInvalid] = useState<DraftField[]>([]);
@@ -83,17 +87,26 @@ function ProviderForm({ service, settings, provider, busy, close }: {
   }
 
   return <form className="space-y-2 border-t border-border pt-2" onSubmit={submit}>
+    <Select label={t('settings.server.providers.protocol')} value={draft.protocol} disabled={busy}
+      onChange={event => {
+        const protocol = event.target.value as ProviderProtocol;
+        const previous = preset(draft.protocol);
+        const next = preset(protocol);
+        change({
+          protocol,
+          ...(!provider && draft.alias === previous.alias && { alias: next.alias }),
+          ...(!provider && draft.destination === previous.destination && { destination: next.destination }),
+        });
+      }}>
+      {PROVIDER_PROTOCOLS.map(protocol => <option key={protocol} value={protocol}>{PROTOCOLS[protocol].label}</option>)}
+    </Select>
     {!provider && <label className="block">{t('settings.server.providers.alias')}
       <Input value={draft.alias} placeholder="openai" autoCapitalize="none" spellCheck={false} disabled={busy} error={invalid.includes('alias')}
         {...described('alias')} onChange={event => change({ alias: event.target.value })} />
     </label>}
     {error('alias')}
-    <Select label={t('settings.server.providers.protocol')} value={draft.protocol} disabled={busy}
-      onChange={event => change({ protocol: event.target.value as ProviderProtocol })}>
-      {PROVIDER_PROTOCOLS.map(protocol => <option key={protocol} value={protocol}>{PROTOCOLS[protocol].label}</option>)}
-    </Select>
     {provider ? <p>{t('settings.server.providers.fixedAddress')}</p> : <label className="block">{t('settings.server.providers.address')}
-      <Input dir="ltr" type="url" value={draft.destination} placeholder={PROTOCOLS[draft.protocol].address} spellCheck={false} disabled={busy}
+      <Input dir="ltr" type="url" value={draft.destination} placeholder="https://" spellCheck={false} disabled={busy}
         error={invalid.includes('destination')} {...described('destination')} onChange={event => change({ destination: event.target.value })} />
     </label>}
     {error('destination')}
@@ -103,7 +116,7 @@ function ProviderForm({ service, settings, provider, busy, close }: {
     </label>
     {error('models')}
     {!provider && <label className="block">{t('settings.server.providers.key')}
-      <PrivateSecretInput ref={key} disabled={busy} error={invalid.includes('key')} {...described('key')} />
+      <PrivateSecretInput key={draft.destination} ref={key} disabled={busy} error={invalid.includes('key')} {...described('key')} />
     </label>}
     {error('key')}
     <label className="flex items-center gap-2">
@@ -175,7 +188,7 @@ export function ServerProvidersSection({ service }: { service: ServerProviders }
     {notice && <p role={notice === 'saved' ? 'status' : 'alert'}>{t(`settings.server.providers.notice.${notice}`)}</p>}
     {!settings && busy && <p role="status">{t('settings.server.providers.reading')}</p>}
     {settings && <>
-      {settings.providers.length === 0 && <p>{t('settings.server.providers.empty')}</p>}
+      <p>{t(settings.providers.length ? 'settings.server.providers.configured' : 'settings.server.providers.empty')}</p>
       {current !== null && <>
         <Select label={t('settings.server.providers.default')} value={current} disabled={busy}
           onChange={event => void service.setDefault(event.target.value)}>
@@ -191,7 +204,7 @@ export function ServerProvidersSection({ service }: { service: ServerProviders }
         <Confirm label={t('settings.server.providers.disable')} confirm={() => service.disable(connection.connection_id)} />
       </fieldset>)}
       {adding ? <ProviderForm service={service} settings={settings} busy={busy} close={() => setAdding(false)} />
-        : <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setAdding(true)}>{t('settings.server.providers.add')}</Button>}
+        : <Button type="button" size="sm" variant={settings.providers.length ? 'secondary' : 'primary'} disabled={busy} onClick={() => setAdding(true)}>{t('settings.server.providers.add')}</Button>}
     </>}
   </section>;
 }

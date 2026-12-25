@@ -62,6 +62,21 @@ it('hands the private link over once and leaves no trace of it on screen', async
   expect(host.host.innerHTML).not.toContain('synthetic');
 });
 
+it('clears a link from another relay and lets the user paste a replacement', async () => {
+  const openLink = mock(async (): Promise<'relay_mismatch'> => 'relay_mismatch');
+  useMacroServerStore.setState({ session: { openLink, dismiss: () => {}, forget: async () => {} } });
+  await render(<ServerPairingSection />);
+  await click(byText('button', text.start));
+  const field = host.host.querySelector('input')!;
+  await fillField(field, 'https://other.example/#secret=synthetic');
+  await click(byText('button', fr.common.continue));
+  expect(shown()).toContain(text.problem.relay_mismatch);
+  expect(field.value).toBe('');
+  await click(byText('button', text.otherLink));
+  expect(shown()).not.toContain(text.problem.relay_mismatch);
+  expect(openLink).toHaveBeenCalledTimes(1);
+});
+
 it('offers another link after a refusal, but not while a server is in use', async () => {
   const refused = association('expired');
   const dismiss = mock(() => useMacroServerStore.setState({ association: null }));
@@ -71,7 +86,7 @@ it('offers another link after a refusal, but not while a server is in use', asyn
   await click(byText('button', text.otherLink));
   expect(dismiss).toHaveBeenCalledTimes(1);
   expect(forget).not.toHaveBeenCalled();
-  expect(byText('button', text.start)).toBeDefined();
+  expect(host.host.querySelector('input')?.type).toBe('password');
   await act(async () => useMacroServerStore.setState({ association: association('online').service }));
   expect(shown()).toBe('');
 });
@@ -119,6 +134,7 @@ it('reviews a device and its access before granting, then gives the reply code',
   useMacroServerStore.setState({ association: association('online').service });
   await render(<ServerDevicesSection />);
   expect(devices.load).toHaveBeenCalledTimes(1);
+  expect(shown()).toContain(text.localList);
   await fillField(host.host.querySelector('textarea')!, writeDeviceCode(device));
   expect(shown()).toContain('Portable');
   expect(shown()).toContain(keyCheck(device.public_key));

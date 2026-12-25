@@ -30,8 +30,7 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
       {machine && (
         <div className="space-y-1 break-all">
           <strong><bdi>{machine.label}</bdi></strong>
-          <p>{machine.machine_id} · {machine.platform} · {machine.architecture}</p>
-          {'instance' in state && <p>{state.offer.space.space_id} · {state.instance}</p>}
+          <p>{machine.platform} · {machine.architecture}</p>
         </div>
       )}
       <p role="status" className="text-muted-foreground">{t(`settings.server.${phase}`)}</p>
@@ -49,13 +48,21 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
       )}
       {(phase === 'ready' || phase === 'unavailable') && <Button size="sm" onClick={service.open}>{t('settings.server.open')}</Button>}
       {phase === 'recover' && <Button size="sm" onClick={service.confirm}>{t('settings.server.retry')}</Button>}
-      {phase === 'online' && <ul className="break-all font-mono">{state.capabilities.map(id => <li key={id}>{id}</li>)}</ul>}
+      {phase === 'expired' && <code dir="ltr" className="block select-all">sudo macro-server-setup start</code>}
       {phase === 'online' && state.access.mcp && mcp?.instanceId !== state.instance && <McpConnections key={state.access.mcp.key} panel={state.access.mcp} />}
       {/* Stays mounted while the rights are read again, to keep an open form. */}
       {'instance' in state && phase !== 'denied' && providers?.instanceId === state.instance
         && <ServerProvidersSection key={`providers-${state.instance}`} service={providers} />}
       {'instance' in state && phase !== 'denied' && mcp?.instanceId === state.instance
         && <ServerMcpSection key={`mcp-${state.instance}`} service={mcp} />}
+      {machine && <details className="text-muted-foreground">
+        <summary className="cursor-pointer py-1">{t('settings.server.details')}</summary>
+        <div className="space-y-1 break-all font-mono" dir="ltr">
+          <p>{machine.machine_id}</p>
+          {'instance' in state && <p>{state.offer.space.space_id} · {state.instance}</p>}
+          {phase === 'online' && <ul>{state.capabilities.map(id => <li key={id}>{id}</li>)}</ul>}
+        </div>
+      </details>}
       {invitations && <Invitations key={`guests-${invitations.key}`} panel={invitations} />}
       {'instance' in state && <Button size="sm" variant="secondary" disabled={phase === 'refreshing'} onClick={service.refresh}>
         {t('settings.server.refresh')}
