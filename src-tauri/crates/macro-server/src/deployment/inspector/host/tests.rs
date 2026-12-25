@@ -68,6 +68,9 @@ fn package(root: &Path, project: &Value, settings: &Value) {
         "---\nname: review\ndescription: Review\n---\n\nReview.\n",
     )
     .unwrap();
+    fs::write(folder.join("skills/review/notes.md"), "Notes.").unwrap();
+    fs::create_dir_all(folder.join("skills/broken")).unwrap();
+    fs::write(folder.join("skills/broken/SKILL.md"), "---\n---\n").unwrap();
     let mut bytes = Vec::new();
     OpenedSource::open_path(&folder)
         .unwrap_or_else(|error| panic!("{error:?}: {project}"))
@@ -295,7 +298,52 @@ async fn an_explicit_read_only_object_is_the_same_as_the_preset() {
 }
 
 #[tokio::test]
-async fn external_content_skills_and_services_are_refused() {
+async fn only_readable_skills_of_the_archive_are_accepted() {
+    let with = |uri: &str| {
+        let mut skill = project();
+        skill["skills"] = json!({ "review": { "uri": uri } });
+        skill["agents"]["analyst"]["skills"] = json!(["review"]);
+        skill
+    };
+    let packaged = with("skills/review/SKILL.md");
+    let result = inspect_with(&host(), &packaged, &settings(), Usage::Personal).await;
+    let Inspection::Ready(needs) = result.unwrap() else {
+        panic!("the skill is in the archive");
+    };
+    // A skill is text: the plan holds the same needs as without it.
+    let without = inspect_with(&host(), &project(), &settings(), Usage::Personal).await;
+    let Inspection::Ready(plain) = without.unwrap() else {
+        panic!("every need is resolved");
+    };
+    assert_eq!(
+        format!("{:?}", needs.permissions),
+        format!("{:?}", plain.permissions)
+    );
+
+    let agent = blocker("source_dependency", None, Some("agents/analyst"));
+    let external = blocker("source_dependency", None, None);
+    // An invalid skill would only fail at each departure.
+    for uri in ["skills/broken/SKILL.md", "skills/review/notes.md"] {
+        assert_eq!(
+            blockers(&host(), &with(uri)).await,
+            [agent.clone()],
+            "{uri}"
+        );
+    }
+    let remote = with("https://skills.example.test/review/SKILL.md");
+    assert_eq!(blockers(&host(), &remote).await, [external, agent]);
+
+    // A skill gives no access to the script that it describes.
+    let mut scripted = packaged;
+    scripted["agents"]["analyst"]["permissions"] = json!("workspace");
+    let refused = blockers(&host(), &scripted).await;
+    assert!(refused
+        .iter()
+        .all(|found| found.capability == Some(AgentCapability::CustomScripts)));
+}
+
+#[tokio::test]
+async fn external_content_and_services_are_refused() {
     use AgentCapability::*;
     let agent = Some("agents/analyst");
 
@@ -304,14 +352,6 @@ async fn external_content_skills_and_services_are_refused() {
         json!([{ "uri": "https://content.example.test/guide.md" }]);
     let source = blocker("source_dependency", None, None);
     assert_eq!(blockers(&host(), &external).await, [source]);
-
-    let mut skill = project();
-    skill["skills"] = json!({ "review": { "uri": "skills/review/SKILL.md" } });
-    skill["agents"]["analyst"]["skills"] = json!(["review"]);
-    assert_eq!(
-        blockers(&host(), &skill).await,
-        [blocker("source_dependency", None, agent)]
-    );
 
     for (server, capability) in [
         (json!({ "url": "https://mcp.example.test" }), RemoteMcp),

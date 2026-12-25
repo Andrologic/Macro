@@ -5,7 +5,8 @@
 //! that names no model gets the default of the space, if there is one. An agent
 //! may also use the exact tools that the owner declared to only read, on a remote
 //! MCP server of the space. Exact scripts and local models need a [`Perimeter`] of
-//! the host. Direct calls, other tools and external content are refused. Only a
+//! the host. An agent may read the skills packaged with the version, which grant it
+//! nothing. Direct calls, other tools and external content are refused. Only a
 //! binary approval at entry can be answered from the inventory alone. Inspection
 //! grants no rights.
 use super::{read_version, OpenedVersion, VALIDATION};
@@ -33,6 +34,8 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
+
+mod skills;
 
 /// Argentic validates this edition against a closed schema when it opens the
 /// archive. Another edition may give the same fields another meaning.
@@ -308,7 +311,7 @@ fn qualify(
     }
     for (id, agent) in agents {
         if agent.usage != SourceUsage::DeclaredOnly {
-            check_agent(id, agent, &document["agents"][id], host, &mut found);
+            check_agent(id, agent, opened, &document, host, &mut found);
         }
     }
 
@@ -381,10 +384,12 @@ fn binary_review(step: &Value) -> bool {
 fn check_agent(
     id: &str,
     agent: &AgentRequirement,
-    authored: &Value,
+    opened: &OpenedVersion,
+    document: &Value,
     host: &HostInspector,
     found: &mut Findings,
 ) {
+    let authored = &document["agents"][id];
     let component = format!("agents/{id}");
     let at = Some(component.as_str());
     if agent.harness != HARNESS {
@@ -397,6 +402,8 @@ fn check_agent(
             continue;
         }
         match field.as_str() {
+            // Reported once more with its address when it is outside the archive.
+            "skills" if skills::are_packaged(&opened.source, document, value) => {}
             "skills" => found.block("source_dependency", None, at),
             "mcpServers" if host.mcp.is_some() => {}
             "mcpServers" => found.unavailable(Some(AgentCapability::RemoteMcp), at),

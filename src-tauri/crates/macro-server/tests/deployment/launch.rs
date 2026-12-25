@@ -236,7 +236,9 @@ mod providers;
 mod remote;
 #[path = "../support/report.rs"]
 mod report;
-use report::{archive, archive_for, archive_with};
+use report::{archive, archive_files, archive_for, archive_with};
+#[path = "skills.rs"]
+mod skills;
 
 impl Fixture {
     async fn unconfigured() -> Self {

@@ -77,7 +77,7 @@ personnel. Sans modèle déclaré, il bloque aussi toutes les versions.
 | Agent accessible | Harnais `argentic` | Autre harnais, version ou réglages du harnais imposés, plan, délégation |
 | Modèle | Nom exact, ou [modèle par défaut](providers.md#modèle-par-défaut) si la version n’en nomme aucun. Effort pris en charge, si précisé | Nom inconnu, aucun modèle par défaut utilisable, effort non déclaré, destination locale hors du [périmètre](#scripts-et-réseau-local) |
 | Permissions | `read-only`, ou [écriture dans le dossier privé](#écriture-dans-le-dossier-privé), sans dossier supplémentaire. Règles limitées aux [outils MCP de lecture](mcp.md) et aux scripts exacts du [périmètre](#scripts-et-réseau-local) | `workspace` seul, `full`, autres règles, relecteur sans outil `ask`, permissions sans préréglage |
-| Contenu | Texte intégré ou fichier de l’archive | URI externe, skill |
+| Contenu | Texte intégré, fichier de l’archive ou [skill intégrée](#skills-intégrées) | URI externe, skill externe, absente ou illisible |
 | Étapes | Agent, composition, jonction, approbation binaire en entrée | Commande, appel MCP, autre approbation |
 | Connexions | [Service MCP HTTP personnel](mcp.md) déclaré par le propriétaire, pour un agent | Serveur MCP local, service non déclaré, outil non déclaré en lecture |
 
@@ -97,6 +97,20 @@ L’hôte classe lui-même chaque destination. Le catalogue refuse une adresse
 publique sans HTTPS, une adresse IP et un nom visiblement local, mais ne résout
 aucun nom DNS. Le contrôle de la destination réelle revient à l’appel. L’inspection
 ne compile pas la version et ne vérifie pas le type des fichiers de contenu.
+
+### Skills intégrées
+
+Un agent peut sélectionner jusqu’à 32 skills de l’archive, 256 Kio chacune et 1 Mo au total.
+La publication vérifie que chaque `SKILL.md` est présent et valide.
+[`skills`](../../src-tauri/crates/macro-server/src/deployment/inspector/host/skills.rs)
+applique les limites d’Argentic, pour qu’un défaut n’apparaisse pas au premier départ.
+
+L’agent lit la skill et ses fichiers voisins avec l’outil `skill` d’Argentic, dans la copie
+immuable de la version. **Une skill n’accorde aucun droit** : le plan contient les mêmes accès
+sans elle. `allowed-tools` n’a pas d’effet et un script qu’elle décrit exige sa propre
+[règle exacte et son accord](#scripts-et-réseau-local). Une skill du poste ou d’une adresse
+externe reste refusée avec `source_dependency` : l’intégrer au système avant de publier.
+Argentic limite chaque fichier voisin à 50 Kio et 2 000 lignes.
 
 ### Écriture dans le dossier privé
 

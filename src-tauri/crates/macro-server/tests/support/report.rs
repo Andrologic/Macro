@@ -58,6 +58,15 @@ pub fn archive_with(
     model: serde_json::Value,
     edit: impl FnOnce(&mut serde_json::Value),
 ) -> Vec<u8> {
+    archive_files(model, edit, &[])
+}
+
+/// The same, with more files beside the source. A script is executable.
+pub fn archive_files(
+    model: serde_json::Value,
+    edit: impl FnOnce(&mut serde_json::Value),
+    files: &[(&str, &str)],
+) -> Vec<u8> {
     let folder = tempfile::tempdir().unwrap();
     let mut project = json!({
         "projectFormat": "agsdl-project-2",
@@ -91,6 +100,14 @@ pub fn archive_with(
     )
     .unwrap();
     fs::write(folder.path().join("guide.md"), "Count every order once.").unwrap();
+    for (name, text) in files {
+        use std::os::unix::fs::PermissionsExt;
+        let path = folder.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        let mode = if text.starts_with("#!") { 0o755 } else { 0o644 };
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+    }
     let mut bytes = Vec::new();
     argentic_runtime::source::OpenedSource::open_path(folder.path())
         .unwrap()
