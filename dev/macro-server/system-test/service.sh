@@ -60,17 +60,19 @@ strip -o "$work/input/recipe" "$recipe"
 chmod 755 "$work/input" "$work/input/recipe"
 bash "$sources/sign-fixtures.sh" "$work" "$package" "$newer"
 cp -- "$sources/service-guest.sh" "$sources/../install.sh" "$work/input/"
-# The contract reads its schemas beside itself, so keep their places.
+# Bun resolves import.meta.url relative to the bundle. Keep the v2 schemas
+# beside it, v1 at ../../v1 and accounts.ts at depth three from the input root
+# so ../../../contracts resolves inside the VM recipe.
 contracts=$repository/contracts/macro-pilot
-mkdir -p "$work/input/v1" "$work/input/v2/macro-server"
-cp -- "$contracts/v1/common.schema.json" "$work/input/v1/"
-cp -- "$contracts"/v2/macro-server/schema*.json "$work/input/v2/macro-server/"
+mkdir -p "$work/input/bench/v1" "$work/input/bench/v2/macro-server"
+cp -- "$contracts/v1/common.schema.json" "$work/input/bench/v1/"
+cp -- "$contracts"/v2/macro-server/schema*.json "$work/input/bench/v2/macro-server/"
 for name in service-relay connect-bench; do
-    (cd "$repository" && bun build --target=bun --outfile "$work/input/v2/macro-server/$name.js" "$sources/$name.ts" >/dev/null)
+    (cd "$repository" && bun build --target=bun --outfile "$work/input/bench/v2/macro-server/$name.js" "$sources/$name.ts" >/dev/null)
 done
 # The machine `connect` runs the real service from its sources, without the relay of the tests.
-if ! grep -q 'class TestRelay' "$work/input/v2/macro-server/service-relay.js" ||
-    grep -q 'class TestRelay' "$work/input/v2/macro-server/connect-bench.js"; then
+if ! grep -q 'class TestRelay' "$work/input/bench/v2/macro-server/service-relay.js" ||
+    grep -q 'class TestRelay' "$work/input/bench/v2/macro-server/connect-bench.js"; then
     echo "service.sh: the bench of the real service contains the relay of the tests" >&2
     exit 1
 fi
@@ -78,6 +80,9 @@ fi
     contracts/macro-pilot/v2/strict-json.mjs contracts/macro-pilot/v2/macro-server/{rules.mjs,validate.mjs,schema.json,schema-set.json} \
     node_modules/{ajv,ajv-formats,fast-deep-equal,fast-uri,json-schema-traverse,require-from-string,@noble/hashes} "$work/input/")
 cp -- "$(cd "$repository" && bun -e 'console.log(process.execPath)')" "$work/input/bun"
+
+# Fail before boot if a bundled schema loader cannot find its inputs.
+(cd "$work/input" && ./bun --no-env-file bench/v2/macro-server/connect-bench.js --check-schemas)
 
 ssh-keygen -q -t ed25519 -N '' -f "$work/ssh"
 echo 'instance-id: macro-service' >"$work/seed/meta-data"

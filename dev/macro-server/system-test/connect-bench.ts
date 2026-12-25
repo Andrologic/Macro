@@ -18,6 +18,8 @@ import { recipeDevice } from './recipe-device';
 import { reportCommands } from './service-reports';
 
 const [directory, recipe] = process.argv.slice(2);
+// Static imports load the schemas. Stop before opening sockets or writing files.
+if (directory === '--check-schemas' && !recipe) process.exit(0);
 const PREFIX = '/pilot/v2/macro-server';
 const certificate = ephemeralCertificate();
 const tls = { ca: certificate.cert };

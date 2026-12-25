@@ -670,9 +670,28 @@ redémarrage. Cette version précède le retrait automatique et le nouvel instal
 Sur la même révision, `ONLY=connect` a passé 69 contrôles sur 75. Après le
 redémarrage du serveur, le rapport était dans l’inventaire, mais le banc exigeait
 un déploiement avant de pouvoir actualiser Operate (`no deployment`). La révocation
-n’a pas abouti et le lancement suivant a été accepté. La correction du banc
-dans `922378dc6` reste à vérifier sur x86-64. Les 137 tests Bun de Desktop et
+n’a pas abouti et le lancement suivant a été accepté. Les 137 tests Bun de Desktop et
 du relais ont réussi. L’IPC natif de Desktop reste à vérifier faute de mémoire.
+
+Sur Ubuntu 24.04.5 x86-64, la révision `78ee13414` avec Argentic `eda18da2`
+a produit le paquet non signé `macro-server_0.1.8_amd64.deb` avec ses mentions
+de licence. Les métadonnées Cargo hors ligne étaient limitées à la cible Linux
+x86-64. Empreinte SHA-256 du paquet
+`75d338aa6efb407892a1163f67b3d7d06bc7226288761f16366acac1b2f9d5c7`.
+
+| Recette | Contrôles réussis | Durée |
+| --- | ---: | ---: |
+| `ONLY=service` | 113 | 215 s |
+| `ONLY=connect` avec lien temporaire | 89 | 254 s |
+| `transfer.sh --in-place` | 69 | 299 s |
+| `transfer.sh --connect` | 68 | 371 s |
+
+Le premier démarrage de Connect a échoué avant les contrôles. Le banc compilé
+cherchait les schémas de compte un niveau trop haut. Un lien temporaire dans
+la VM a permis de confirmer la correction `922378dc6`. Après le crash, le mandat
+a été renouvelé, le rapport retrouvé et Operate a retrouvé le serveur en ligne.
+Le banc place désormais les fichiers compilés un niveau plus bas et vérifie
+le chargement des schémas avant de démarrer la VM.
 
 ### Installation et mise à jour en une commande
 
@@ -701,12 +720,11 @@ volontairement reproduit l’échec avec l’ancien banc, pas avec le nouveau. D
 l’attente après `SIGKILL` pouvait finir avant le redémarrage de l’unité.
 
 Les tests sous Bubblewrap couvrent les deux architectures pour la distribution, les
-mentions et le choix du paquet. **Ces nouvelles étapes n’ont pas été rejouées sur une
-machine x86-64**, et aucun paquet amd64 réel n’a été construit avec ses mentions.
+mentions et le choix du paquet. La recette x86-64 ci-dessus couvre le paquet amd64 avec mentions.
 
 ### Vérifications restantes
 
-- Construire le paquet amd64 et rejouer `service.sh` sur x86-64.
+- Rejouer la version intégrée sur x86-64 sans lien temporaire pour les schémas.
 
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement, le relais et la durée de conservation à annoncer.

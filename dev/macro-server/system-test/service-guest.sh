@@ -122,7 +122,7 @@ install)
     . /etc/os-release; echo "$PRETTY_NAME, $(uname -rm), $(systemctl --version | head -n1)"
     bench=service-relay
     [ "${2:-}" != connect ] || bench=connect-bench
-    systemd-run --quiet --unit=macro-recipe-relay --working-directory="$PWD" "$PWD/bun" "v2/macro-server/$bench.js" "$PWD" "$PWD/recipe"
+    systemd-run --quiet --unit=macro-recipe-relay --working-directory="$PWD" "$PWD/bun" "bench/v2/macro-server/$bench.js" "$PWD" "$PWD/recipe"
     wait_for 15 test -S control.sock
     is "local relay" 0 "$(relay_state sessions)"
     install -d -m 755 /etc/macro-server
