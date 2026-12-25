@@ -44,7 +44,9 @@ const click = (button: HTMLButtonElement) => act(async () => { button.click(); }
 const choose = async (label: string) => {
   await click(trigger());
   const options = [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-  expect(options.map(option => option.textContent)).toEqual([labels.useDefault, labels.strict, labels.automatic, labels.yolo]);
+  expect(options.map(option => option.textContent)).toEqual([labels.strict, labels.automatic, labels.yolo]);
+  expect(options.filter(option => option.getAttribute('aria-selected') === 'true').map(option => option.textContent))
+    .toEqual([trigger().textContent]);
   await click(options.find(option => option.textContent === label)!);
 };
 const respond = (label: string) => click([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
@@ -68,22 +70,22 @@ test('keeps choices separate across composers and confirms YOLO before applying 
   expect(trigger().disabled).toBe(true);
   expect(trigger().textContent).toBe(labels.strict);
   await render('blueprint');
-  await choose('Par défaut');
+  await choose(labels.automatic);
   expect(await risk('Architect', 'blueprint')).toBe('automatic');
   expect(await risk('Chat', 'chat')).toBe('yolo');
 });
 
-test('an explicit choice survives a default change and resetting to YOLO needs confirmation', async () => {
+test('an explicit choice survives a default change and choosing YOLO needs confirmation', async () => {
   await render('chat');
   await choose(labels.automatic);
   const snapshot = await configurationGetSnapshot();
   snapshot.effective.tools = { riskLevel: 'yolo' };
   act(() => useConfigStore.setState({ snapshot }));
   expect(trigger().textContent).toBe(labels.automatic);
-  await choose('Par défaut');
+  await choose(labels.yolo);
   expect(await readConversationPermission('chat')).toBe('automatic');
   await respond(labels.yoloConfirmCta);
-  expect(await readConversationPermission('chat')).toBeNull();
+  expect(await readConversationPermission('chat')).toBe('yolo');
   expect(trigger().textContent).toBe(labels.yolo);
 });
 
@@ -112,8 +114,8 @@ test.each(['{broken', '"unknown"'])('repairs invalid setting %s only on explicit
   await click(trigger());
   expect(await risk('Chat', 'chat')).toBe('strict');
   expect(trigger().textContent).toBe(labels.strict);
-  await choose('Par défaut');
-  expect(await readConversationPermission('chat')).toBeNull();
+  await choose(labels.automatic);
+  expect(await readConversationPermission('chat')).toBe('automatic');
 });
 
 test('a transient read failure only offers retry and preserves the saved choice', async () => {

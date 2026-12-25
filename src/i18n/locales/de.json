@@ -1697,7 +1697,6 @@
       "nextMessage": "Nächste Nachricht · {{level}}",
       "resetStrict": "Auf Streng zurücksetzen",
       "invalidPermission": "Die gespeicherte Berechtigung ist ungültig. Setzen Sie diese Unterhaltung auf Streng zurück, um fortzufahren.",
-      "useDefault": "Standard",
       "confirmConversation": "Der Assistent kann in dieser Unterhaltung ohne Nachfrage das Web, verbundene Werkzeuge und Skripte nutzen. Jeder Terminalbefehl erfordert weiterhin deine Zustimmung.",
       "strictHint": "Änderungen erfordern Zustimmung. Web, verbundene Werkzeuge und Skripte sind gesperrt.",
       "yoloHint": "Web, verbundene Werkzeuge und Skripte ohne Rückfrage nutzen.",

@@ -1697,7 +1697,6 @@
       "nextMessage": "Next message · {{level}}",
       "resetStrict": "Reset to Strict",
       "invalidPermission": "The saved permission is invalid. Reset this conversation to Strict to continue.",
-      "useDefault": "Default",
       "confirmConversation": "In this conversation the assistant can use the web, connected tools and scripts without asking. Each terminal command still requires your approval.",
       "strictHint": "Changes require approval. Web access, connected tools and scripts are blocked.",
       "yoloHint": "Use the web, connected tools and scripts without confirmation.",

@@ -6,10 +6,10 @@ aussi choisir **YOLO**. Ce réglage donne le niveau par défaut de Chat et
 d’Architect.
 
 Dans la zone de saisie, le bouton de permissions indique le niveau courant.
-Ouvrez-le pour voir si la conversation suit **Par défaut** ou conserve un choix
-explicite. Un choix explicite reste propre à la conversation, même s’il coïncide
-avec le réglage général au moment du choix. **Par défaut** rétablit le suivi des
-réglages. Le passage à YOLO demande confirmation, y compris lors de ce retour.
+La conversation suit le réglage général jusqu’au premier choix explicite.
+Le menu propose **Strict**, **Automatique** et **YOLO**. La coche indique le
+mode actif. Le choix reste propre à la conversation, même s’il coïncide avec
+le réglage général. Le passage à YOLO demande confirmation.
 
 | Action disponible | Strict | Automatique | YOLO |
 | --- | --- | --- | --- |

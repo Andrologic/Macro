@@ -2,30 +2,28 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConversationPermission } from '../../hooks/useConversationPermission';
 import { getToolRiskLevelPresentation } from '../../services/toolApprovalPresentation';
-import { TOOL_RISK_LEVELS } from '../../services/toolSecurityPolicy';
+import { TOOL_RISK_LEVELS as choices } from '../../services/toolSecurityPolicy';
 import type { ToolRiskLevel } from '../../types';
 import { cn } from '../../utils/cn';
 import { useDropdownListNavigation } from '../ai/useDropdownListNavigation';
 import { ConfirmPromptModal } from '../ui/ConfirmPromptModal';
 import { Icon } from '../ui/Icon';
 
-const choices = [null, ...TOOL_RISK_LEVELS] as const;
-
 export function ConversationPermissionDropdown({ conversationId, disabled, activeLevel, onChange }: {
   conversationId: string | null;
   disabled: boolean;
   // null means preparation has begun but the turn has no resolved policy yet.
   activeLevel?: ToolRiskLevel | null;
-  onChange: (choice: ToolRiskLevel | null) => void;
+  onChange: (choice: ToolRiskLevel) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const { level, defaultLevel, selected, failed, invalid, retry } = useConversationPermission(conversationId);
+  const { level, selected, failed, invalid, retry } = useConversationPermission(conversationId);
   const [open, setOpen] = useState(false);
-  const [confirm, setConfirm] = useState<'yolo' | null>();
-  if (disabled && (open || confirm !== undefined)) {
+  const [confirm, setConfirm] = useState(false);
+  if (disabled && (open || confirm)) {
     setOpen(false);
-    setConfirm(undefined);
+    setConfirm(false);
   }
   const expanded = open && !disabled && selected !== undefined;
   const {
@@ -33,12 +31,12 @@ export function ConversationPermissionDropdown({ conversationId, disabled, activ
     optionRefs, select, setActiveIndex, triggerRef,
   } = useDropdownListNavigation({
     isOpen: expanded, setIsOpen: setOpen, itemCount: choices.length,
-    selectedIndex: choices.findIndex(choice => choice === (selected ?? null)),
+    selectedIndex: choices.indexOf(level),
     onSelect: index => {
       const next = choices[index];
       if (!expanded || next === selected) return;
-      if ((next === 'yolo' || (next === null && defaultLevel === 'yolo')) && level !== 'yolo') {
-        setConfirm(next);
+      if (next === 'yolo' && level !== 'yolo') {
+        setConfirm(true);
       } else onChange(next);
     },
   });
@@ -94,27 +92,26 @@ export function ConversationPermissionDropdown({ conversationId, disabled, activ
         <div ref={panel} className="absolute bottom-full z-50 mb-1 w-44 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-xl max-h-[60vh]">
           <div role="listbox" id={id} aria-label={title} onKeyDown={handleListKeyDown}>
             {choices.map((choice, index) => (
-              <button key={choice ?? 'default'} type="button" role="option" aria-selected={selected === choice}
-                title={choice === null ? label(defaultLevel) : undefined}
+              <button key={choice} type="button" role="option" aria-selected={level === choice}
                 ref={element => { optionRefs.current[index] = element; }}
                 tabIndex={activeIndex === index ? 0 : -1}
                 onFocus={() => setActiveIndex(index)} onMouseDown={event => event.preventDefault()}
                 onClick={() => select(index)}
                 className="flex w-full items-center gap-2 rounded-md p-2 text-left text-xs hover:bg-accent focus:bg-accent focus:outline-none">
-                <Icon name={choice ? icon(choice) : 'settings'} size={14}
+                <Icon name={icon(choice)} size={14}
                   className={cn('shrink-0', choice === 'yolo' && 'text-red-500')} />
-                <span className="flex-1 font-medium">{choice ? label(choice) : t('tools.security.useDefault')}</span>
-                {selected === choice && <Icon name="check" size={14} className="shrink-0 text-primary" />}
+                <span className="flex-1 font-medium">{label(choice)}</span>
+                {level === choice && <Icon name="check" size={14} className="shrink-0 text-primary" />}
               </button>
             ))}
           </div>
         </div>
       )}
-      <ConfirmPromptModal isOpen={confirm !== undefined && !disabled} title={t('tools.security.yoloConfirmTitle')}
+      <ConfirmPromptModal isOpen={confirm && !disabled} title={t('tools.security.yoloConfirmTitle')}
         description={t('tools.security.confirmConversation')} confirmVariant="error"
         confirmLabel={t('tools.security.yoloConfirmCta')} cancelLabel={t('common.cancel')}
-        returnFocusRef={triggerRef} onCancel={() => setConfirm(undefined)}
-        onConfirm={() => { if (confirm !== undefined && !disabled) onChange(confirm); setConfirm(undefined); }} />
+        returnFocusRef={triggerRef} onCancel={() => setConfirm(false)}
+        onConfirm={() => { if (confirm && !disabled) onChange('yolo'); setConfirm(false); }} />
     </div>
   );
 }
