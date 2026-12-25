@@ -4,8 +4,9 @@
 //! use a model of the host and only work in the private folder of the run. An agent
 //! that names no model gets the default of the space, if there is one. An agent
 //! may also use the exact tools that the owner declared to only read, on a remote
-//! MCP server of the space. Exact scripts and local models need a [`Perimeter`] of
-//! the host. Direct calls, other tools and external content are refused. Only a
+//! MCP server of the space. Exact scripts, packaged MCP servers and local models need
+//! a [`Perimeter`] of the host. An agent may read the skills packaged with the version, which grant it
+//! nothing. Direct calls, other tools and external content are refused. Only a
 //! binary approval at entry can be answered from the inventory alone. Inspection
 //! grants no rights.
 use super::{read_version, OpenedVersion, VALIDATION};
@@ -33,6 +34,8 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
+
+mod skills;
 
 /// Argentic validates this edition against a closed schema when it opens the
 /// archive. Another edition may give the same fields another meaning.
@@ -183,6 +186,8 @@ struct Findings {
     permissions: Vec<PermissionUse>,
     /// Servers of the space that the agents may use, by name in the version.
     mcp: BTreeMap<String, McpUse>,
+    /// Tools that the agents name on the packaged servers of the version.
+    local: BTreeMap<String, BTreeSet<String>>,
     /// Tools that each agent with the preset `workspace` names on a server.
     writers: Vec<(String, String, BTreeSet<String>)>,
 }
@@ -264,7 +269,19 @@ fn qualify(
         let remote = Some(AgentCapability::RemoteMcp);
         let (url, servers) = match (&server.transport, &host.mcp) {
             (McpTransport::Local { .. }, _) => {
-                found.unavailable(Some(AgentCapability::CustomScripts), at);
+                match host.perimeter.local_server(server).filter(|_| is_name(id)) {
+                    Some(review) => {
+                        found.local.insert(id.clone(), BTreeSet::new());
+                        found.permissions.push(PermissionUse {
+                            component,
+                            capability: AgentCapability::CustomScripts,
+                            access: "execute",
+                            destination: None,
+                            subject_sha256: Some(review),
+                        });
+                    }
+                    None => found.unavailable(Some(AgentCapability::CustomScripts), at),
+                }
                 continue;
             }
             // A direct call is refused with its step.
@@ -308,15 +325,16 @@ fn qualify(
     }
     for (id, agent) in agents {
         if agent.usage != SourceUsage::DeclaredOnly {
-            check_agent(id, agent, &document["agents"][id], host, &mut found);
+            check_agent(id, agent, opened, &document, host, &mut found);
         }
     }
 
     // The ceiling is shared by the run, and the preset of a writer allows any tool of
     // its servers. Refuse it the tools that only another agent names.
     for (at, server, named) in std::mem::take(&mut found.writers) {
-        let extra = |used: &McpUse| !used.tools.is_subset(&named);
-        if found.mcp.get(&server).is_some_and(extra) {
+        let used = found.mcp.get(&server).map(|used| &used.tools);
+        let used = used.or_else(|| found.local.get(&server));
+        if used.is_some_and(|tools| !tools.is_subset(&named)) {
             found.unavailable(Some(AgentCapability::RemoteMcp), Some(&at));
         }
     }
@@ -381,24 +399,31 @@ fn binary_review(step: &Value) -> bool {
 fn check_agent(
     id: &str,
     agent: &AgentRequirement,
-    authored: &Value,
+    opened: &OpenedVersion,
+    document: &Value,
     host: &HostInspector,
     found: &mut Findings,
 ) {
+    let authored = &document["agents"][id];
     let component = format!("agents/{id}");
     let at = Some(component.as_str());
     if agent.harness != HARNESS {
         found.unavailable(None, at);
     }
     let scripts = host.perimeter.scripts(agent);
+    let local = |server| found.local.contains_key(server);
+    let calls_tools = !agent.mcp_servers.is_empty()
+        && (host.mcp.is_some() || agent.mcp_servers.iter().all(local));
     for (field, value) in authored.as_object().into_iter().flatten() {
         let unused = *value == Value::Bool(false) || value.as_array().is_some_and(Vec::is_empty);
         if unused || PLAIN_FIELDS.contains(&field.as_str()) {
             continue;
         }
         match field.as_str() {
+            // Reported once more with its address when it is outside the archive.
+            "skills" if skills::are_packaged(&opened.source, document, value) => {}
             "skills" => found.block("source_dependency", None, at),
-            "mcpServers" if host.mcp.is_some() => {}
+            "mcpServers" if calls_tools => {}
             "mcpServers" => found.unavailable(Some(AgentCapability::RemoteMcp), at),
             "completionCheck" => found.unavailable(Some(AgentCapability::CustomScripts), at),
             _ => found.unavailable(None, at),
@@ -406,7 +431,6 @@ fn check_agent(
     }
     let files = FolderAccess::requested(&agent.permissions);
     check_permissions(&agent.permissions, files, at, found);
-    let calls_tools = host.mcp.is_some() && !agent.mcp_servers.is_empty();
     let destinations = if calls_tools {
         check_tools(agent, host, files, &component, found)
     } else {
@@ -482,8 +506,9 @@ fn check_agent(
 }
 
 /// Record the tools that an agent names on its servers and return the addresses
-/// it may call. Each rule must name one tool that the owner declared to only
-/// read: a pattern, or a tool that could write, is refused even if it asks.
+/// it may call. Each rule must name one tool. On a remote server, the owner must have
+/// declared that it only reads: a pattern, or a tool that could write, is refused even
+/// if it asks. A packaged server has no effect outside its sandbox.
 fn check_tools(
     agent: &AgentRequirement,
     host: &HostInspector,
@@ -508,11 +533,12 @@ fn check_tools(
         let tools = called.entry(server).or_default();
         tools.insert(tool.to_owned());
         // Its server is already reported when nothing resolves it.
-        let Some(used) = found.mcp.get_mut(server) else {
-            continue;
-        };
-        if !used.server.read_tools.iter().any(|known| known == tool) {
-            found.block("capability_forbidden", remote, component);
+        if let Some(used) = found.mcp.get(server) {
+            if !used.server.read_tools.iter().any(|known| known == tool) {
+                found.block("capability_forbidden", remote, component);
+                continue;
+            }
+        } else if !found.local.contains_key(server) {
             continue;
         }
         let can_run = match rule.effect.as_str() {
@@ -526,8 +552,10 @@ fn check_tools(
             }
             _ => false,
         };
-        if can_run {
-            used.tools.insert(tool.to_owned());
+        let used = found.mcp.get_mut(server).map(|used| &mut used.tools);
+        let used = used.or_else(|| found.local.get_mut(server));
+        if let Some(tools) = used.filter(|_| can_run) {
+            tools.insert(tool.to_owned());
         } else {
             found.unavailable(remote, component);
         }

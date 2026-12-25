@@ -24,9 +24,109 @@ fn plan() -> Value {
     ]})
 }
 
+/// Inventory of a version, with the text of its local server `tools`.
+fn needs(review: Option<&str>) -> SourceRequirements {
+    let server = McpServer {
+        usage: SourceUsage::Unknown,
+        transport: macro_engine::requirements::McpTransport::Local {
+            command: vec!["sh".into(), "serve.sh".into()],
+        },
+        packaged_files: vec!["serve.sh".into()],
+        required_secrets: Vec::new(),
+        review: review.map(str::to_owned),
+    };
+    let rule = |action: &str, pattern: &str, effect: &str| {
+        let (action, effect) = (action.into(), effect.into());
+        macro_engine::requirements::PermissionRule {
+            action,
+            pattern: Some(pattern.into()),
+            effect,
+        }
+    };
+    let agent = AgentRequirement {
+        usage: SourceUsage::Reachable,
+        harness: "argentic".into(),
+        harness_version: None,
+        model: None,
+        permissions: macro_engine::requirements::RequestedPermissions {
+            preset: Some("read-only".into()),
+            directories: Default::default(),
+            outside: None,
+            reviewer: None,
+            rules: vec![
+                rule("mcp", "tools/count", "allow"),
+                rule("mcp", "tools/list", "ask"),
+                rule("mcp", "other/list", "allow"),
+            ],
+        },
+        mcp_servers: vec!["tools".into()],
+        completion_check: None,
+        completion_check_choices: Vec::new(),
+        completion_check_max_failures: None,
+    };
+    SourceRequirements {
+        title: None,
+        authored_id: "demo".into(),
+        contract: "agsdl-0.5.0".into(),
+        entry_point: None,
+        agents: [("analyst".to_owned(), agent)].into(),
+        direct_calls: Vec::new(),
+        mcp_servers: [("tools".to_owned(), server)].into(),
+        external_references: Vec::new(),
+        warnings: Vec::new(),
+    }
+}
+
+#[test]
+fn a_local_server_opens_only_the_tools_that_the_agents_name() {
+    let mut plan = plan();
+    plan["permissions"][1] = json!({ "component": "mcpServers/tools",
+        "capability": "custom_scripts", "access": "execute", "destination": null,
+        "subject_sha256": script_sha256("shown"), "approval_id": "approval-server" });
+    let granted = Granted::read(&plan, &document(), &needs(Some("shown"))).unwrap();
+    assert_eq!(
+        json!(granted.ceiling(vec![])),
+        json!({ "preset": "read-only", "directories": {}, "outside": null, "reviewer": "person", "rules": [
+            { "action": "mcp", "match": "tools/count", "effect": "allow" },
+            { "action": "mcp", "match": "tools/list", "effect": "allow" },
+        ]})
+    );
+    // A changed, unreadable or missing server, then a missing approval.
+    assert!(Granted::read(&plan, &document(), &needs(Some("other"))).is_none());
+    assert!(Granted::read(&plan, &document(), &needs(None)).is_none());
+    let mut unknown = plan.clone();
+    unknown["permissions"][1]["component"] = json!("mcpServers/other");
+    assert!(Granted::read(&unknown, &document(), &needs(Some("shown"))).is_none());
+    plan["permissions"][1]["approval_id"] = Value::Null;
+    assert!(Granted::read(&plan, &document(), &needs(Some("shown"))).is_none());
+}
+
+#[test]
+fn a_local_server_needs_the_capability_the_sandbox_and_no_secret() {
+    let server = |secrets: &[&str]| {
+        let mut needs = needs(Some("shown"));
+        let server = needs.mcp_servers.get_mut("tools").unwrap();
+        server.required_secrets = secrets.iter().map(|name| (*name).to_owned()).collect();
+        needs.mcp_servers.remove("tools").unwrap()
+    };
+    let open = Perimeter::with_sandbox(true);
+    assert_eq!(
+        open.local_server(&server(&[])),
+        Some(script_sha256("shown"))
+    );
+    assert_eq!(open.local_server(&server(&["TOKEN"])), None);
+    assert_eq!(
+        Perimeter::with_sandbox(false).local_server(&server(&[])),
+        None
+    );
+    assert_eq!(Perimeter::default().local_server(&server(&[])), None);
+    let hidden = needs(None).mcp_servers.remove("tools").unwrap();
+    assert_eq!(open.local_server(&hidden), None);
+}
+
 #[test]
 fn a_run_gets_the_approved_scripts_and_nothing_else() {
-    let granted = Granted::read(&plan(), &document()).unwrap();
+    let granted = Granted::read(&plan(), &document(), &needs(None)).unwrap();
     let shell = |command: &str| ActionRequest::Shell {
         command: command.into(),
     };
@@ -47,7 +147,7 @@ fn a_run_gets_the_approved_scripts_and_nothing_else() {
 fn without_a_script_the_ceiling_is_the_read_only_preset() {
     let mut plan = plan();
     plan["permissions"].as_array_mut().unwrap().remove(1);
-    let granted = Granted::read(&plan, &document()).unwrap();
+    let granted = Granted::read(&plan, &document(), &needs(None)).unwrap();
     assert_eq!(json!(granted.ceiling(vec![])), json!("read-only"));
 }
 
@@ -77,7 +177,10 @@ fn a_missing_approval_another_script_or_a_guest_grants_nothing() {
     for change in changes {
         let mut plan = plan();
         change(&mut plan);
-        assert!(Granted::read(&plan, &document()).is_none(), "{plan}");
+        assert!(
+            Granted::read(&plan, &document(), &needs(None)).is_none(),
+            "{plan}"
+        );
     }
 }
 

@@ -27,6 +27,8 @@ pub mod inventory;
 pub mod keys;
 #[cfg(target_os = "linux")]
 pub mod launches;
+#[cfg(target_os = "linux")]
+pub mod local_access;
 pub mod mandate;
 pub mod message;
 pub mod operation;

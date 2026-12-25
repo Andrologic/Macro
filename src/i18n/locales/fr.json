@@ -1249,6 +1249,7 @@
       "linkPrivate": "Collez le lien affiché par votre serveur. Il est privé : toute personne qui le possède peut s’associer au serveur. Macro ne le conserve pas.",
       "otherLink": "Utiliser un autre lien",
       "join": "Ce serveur est déjà associé à un autre de vos appareils",
+      "recoverHelp": "Sans autre appareil autorisé, exécutez cette commande sur le serveur. Elle demande le code de cet ordinateur et affiche la réponse. Le serveur n’est pas réinstallé.",
       "joinHelp": "Un appareil autorisé à gérer les accès doit approuver cet ordinateur.",
       "showCode": "Afficher le code de cet ordinateur",
       "stepGive": "1. Sur l’appareil autorisé, ouvrez Macro Connect dans les réglages et collez ce code.",
@@ -1527,7 +1528,7 @@
         "issue": {
           "name": "Le serveur ne peut pas utiliser ce nom de service. Renommez-le dans le système.",
           "address": "Ce service doit avoir une adresse HTTPS publique.",
-          "secret": "Ce service doit demander un seul secret.",
+          "secret": "Ce service demande plusieurs secrets. Un serveur personnel en accepte un au plus.",
           "tools": "Chaque agent qui utilise ce service doit nommer exactement chaque outil autorisé. Les motifs et les appels directs ne sont pas pris en charge."
         },
         "delivery": "Envoyer le secret comme",
@@ -1535,6 +1536,11 @@
         "header": "En-tête HTTP",
         "headerName": "Nom de l’en-tête",
         "legacy": "Le service n’accepte que l’ancien protocole MCP",
+        "account": "Mon compte sur ce service",
+        "accountHelp": "Macro ouvre la page du service dans votre navigateur. N’y acceptez que l’accès en lecture nécessaire. Votre serveur garde et renouvelle l’accès, cet ordinateur ne le reçoit jamais.",
+        "authorize": "Autoriser mon compte",
+        "authorizing": "En attente de votre réponse dans le navigateur.",
+        "keyless": "Ce service ne demande aucune clé. Il est public et Macro ne lui envoie aucune identité.",
         "readOnly": "Je confirme que ces outils ne font que lire des données",
         "invalid": {
           "header": "Saisissez un nom d’en-tête non réservé par MCP.",
@@ -1542,6 +1548,9 @@
           "secret": "Saisissez un secret sans retour à la ligne ni caractère accentué."
         },
         "notice": {
+          "accountUnsupported": "Ce service ne propose pas l’autorisation de compte prise en charge par Macro. Utilisez une clé.",
+          "accountRefused": "Le service n’a pas confirmé cette autorisation. Recommencez.",
+          "accountExpired": "La page d’autorisation n’a pas été ouverte ou a expiré. Recommencez.",
           "saved": "Modification confirmée par le serveur.",
           "observed": "Le serveur affiche cette modification, mais sa confirmation s’est perdue. En cas de doute, renouvelez le secret.",
           "unconfirmed": "Le serveur n’a pas confirmé cette modification. Actualisez, puis réessayez avec le même secret.",

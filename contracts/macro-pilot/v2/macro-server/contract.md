@@ -113,7 +113,7 @@ Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque ef
 | `publication.confirm` | `deployments.activate` |
 | `mandate.read` | `deployments.read` |
 | `mandate.revoke` | `mandates.revoke` |
-| `connections.read`, `add`, `renew`, `revoke` | `connections.manage` |
+| `connections.read`, `authorize`, `add`, `renew`, `revoke` | `connections.manage` |
 | `schedule.create`, `schedule.clear` | `schedules.manage` |
 | `deployment.suspend`, `deployment.resume` | `deployments.activate` |
 | `run.launch` | `runs.launch` |
@@ -168,12 +168,13 @@ réseau local exige aussi une permission `local_network`.
 Ces opérations gèrent les services MCP HTTPS d’un espace personnel. Elles exigent
 `connections.manage` et la capacité `macro-server-connections-1`. Les règles des
 [horaires](#horaires) sur les espaces invités et les clients antérieurs
-s’appliquent. Aucune n’appelle le service ni ne vérifie que le secret est accepté.
+s’appliquent. Seules l’autorisation et l’ajout d’un [compte](#compte-autorisé) appellent le service. Les autres ne vérifient pas que le secret est accepté.
 
 | Opération | `body` | Résultat |
 | --- | --- | --- |
 | `connections.read` | vide | `connections`, chacune avec `connection_id`, `generation`, `state` et `declaration` |
 | `connections.add` | `operation_id`, `connection_id`, `expected_generation`, `declaration`, `secret` | `operation_id`, `connection_id`, `generation` |
+| `connections.authorize` | `connection_id`, `declaration`, `redirect_uri` | `connection_id`, `authorization_url`, `expires_at` |
 | `connections.renew` | `operation_id`, `connection_id`, `expected_generation`, `secret` | Comme `add` |
 | `connections.revoke` | `operation_id`, `connection_id`, `expected_generation` | Comme `add` |
 
@@ -184,11 +185,24 @@ interrompu après l’enregistrement du secret.
 | Champ de `declaration` | Règle |
 | --- | --- |
 | `origin` | `<library_id>/<system_id>` de la publication qui utilise le service. |
-| `server`, `secret_name` | Noms du service et de son seul secret dans la version. |
-| `delivery` | `{kind: "bearer"}` ou `{kind: "header", name}`. Les en-têtes du transport et du protocole sont refusés. |
+| `server`, `secret_name` | Noms du service et de son seul secret dans la version. `secret_name` vaut `null` si elle n’en demande aucun. |
+| `delivery` | `{kind: "bearer"}`, `{kind: "header", name}` ou `{kind: "none"}`. Avec `none`, et seulement là, `secret_name` et `secret` valent `null` et `renew` est refusé. `{kind: "account"}` désigne le [compte de la personne](#compte-autorisé). Les en-têtes du transport et du protocole sont refusés. |
 | `destination` | Adresse HTTPS avec un nom public. Un appareil ne peut pas déclarer un réseau local. |
 | `protocol` | `auto`, `legacy` ou `modern`. |
 | `read_tools` | Noms exacts des outils que le propriétaire déclare en lecture. Une liste vide n’en autorise aucun. |
+
+### Compte autorisé
+
+Avec `delivery.kind = "account"`, `connections.authorize` prépare la page du service. Elle
+n’enregistre rien et n’a donc ni génération ni reçu. Une nouvelle demande annule la page
+précédente de cette connexion. Desktop ouvre `authorization_url`, puis envoie `connections.add`
+avec la même déclaration. `secret` contient alors la partie de l’adresse de retour qui suit
+« ? ». `redirect_uri` est toujours sur `127.0.0.1`.
+
+`validation_failed` signifie que le service ne propose pas cette autorisation.
+`unauthorized` sur `add` indique une page refusée, expirée ou déjà utilisée. `renew` est refusé :
+le serveur renouvelle seul les jetons, ce qui augmente la génération. Un client antérieur refuse
+`connections.read` si une déclaration emploie `none` ou `account`.
 
 ### Génération attendue
 

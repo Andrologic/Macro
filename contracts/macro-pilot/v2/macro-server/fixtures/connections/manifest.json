@@ -13,6 +13,18 @@
       "response-connections-add-header"
     ],
     [
+      "request-connections-add-none",
+      "response-connections-add-none"
+    ],
+    [
+      "request-connections-authorize",
+      "response-connections-authorize"
+    ],
+    [
+      "request-connections-add-account",
+      "response-connections-add-account"
+    ],
+    [
       "request-connections-renew",
       "response-connections-renew"
     ],
@@ -52,6 +64,12 @@
     "connections-receipt-read": "invalid_shape",
     "connections-clear-destination": "insecure_destination",
     "connections-read-duplicate": "duplicate_connection",
-    "capability-invited-connections": "capability_forbidden"
+    "capability-invited-connections": "capability_forbidden",
+    "connections-secret-for-none": "connection_secret",
+    "connections-name-for-none": "connection_secret",
+    "connections-add-without-secret": "connection_secret",
+    "connections-authorize-remote-return": "invalid_shape",
+    "connections-authorize-typed-secret": "connection_secret",
+    "connections-authorize-exposes-token": "invalid_shape"
   }
 }

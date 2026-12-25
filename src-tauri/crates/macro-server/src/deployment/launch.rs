@@ -665,7 +665,7 @@ fn open_installed(
         &inputs,
     )?;
     let document: Value = serde_json::from_str(archive.authored_json())?;
-    let granted = Granted::read(&plan, &document).ok_or_else(invalid)?;
+    let granted = Granted::read(&plan, &document, &needs).ok_or_else(invalid)?;
     let mut models = Vec::with_capacity(approved.len());
     for model in approved {
         let agent = model

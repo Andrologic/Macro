@@ -16,7 +16,7 @@ use macro_server::{
 };
 use std::{
     fs,
-    io::{BufRead, BufReader, ErrorKind},
+    io::{BufRead, BufReader, ErrorKind, Write},
     os::unix::net::UnixDatagram,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -70,6 +70,31 @@ impl Service {
                 r#"{{"v":1,"spaceId":"{A}","revision":2,"kind":"owner","account":{{"relayOrigin":"https://relay.example","accountId":"account-demo"}},"admission":"open","reason":null}}"#
             ),
         );
+    }
+
+    /// Run a command that reads the code of a device.
+    fn access(&self, words: &[&str], code: &str) -> (Option<i32>, String, String) {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_macro-server"));
+        command
+            .args([words[0], "--space-id", A, "--root"])
+            .arg(&self.root)
+            .args(&words[1..])
+            .env("CREDENTIALS_DIRECTORY", &self.credentials);
+        let mut child = with_owners(command, &self.root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The command may refuse before it reads the code.
+        let _ = child.stdin.take().unwrap().write_all(code.as_bytes());
+        let output = child.wait_with_output().unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (
+            output.status.code(),
+            text(output.stdout),
+            text(output.stderr),
+        )
     }
 
     fn notified(&self) -> String {
@@ -162,4 +187,82 @@ async fn an_associated_space_is_ready_waits_for_the_host_and_stops_on_request() 
     assert_eq!(sent, 0);
     assert_eq!(status.code(), Some(0));
     assert!(service.notified().starts_with("STOPPING=1\n"));
+}
+
+/// Written by Desktop for `account-alice`, see `serverAccessCodes.test.ts`.
+const DEVICE: &str = "macro-device-1:eyJhY2NvdW50X2lkIjoiYWNjb3VudC1hbGljZSIsImRldmljZV9pZCI6ImRldmljZS1uZXctMDEiLCJsYWJlbCI6IlBvcnRhYmxlIGTigJlBbGljZSIsInB1YmxpY19rZXkiOiJCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQndjIiwicmVsYXlfb3JpZ2luIjoiaHR0cHM6Ly9yZWxheS5leGFtcGxlIiwic2Vzc2lvbl9pZCI6InNlc3Npb24tbmV3LTAxIn0";
+
+#[tokio::test]
+async fn the_machine_gives_access_back_only_to_the_account_of_an_open_space() {
+    let service = Service::new();
+    associate(&service.root, &service.credentials).await;
+    let policy = |account: &str, end: &str| {
+        service.installation.write_policy(
+            A,
+            &format!(
+                r#"{{"v":1,"spaceId":"{A}","revision":3,"kind":"owner","account":{{"relayOrigin":"https://relay.example","accountId":"{account}"}},{end}}}"#
+            ),
+        );
+    };
+    let open = r#""admission":"open","reason":null"#;
+    let device = format!("{DEVICE}\n");
+    // The code names another account than the one of the host.
+    policy("account-demo", open);
+    for words in [&["check-device"][..], &["authorize-device"]] {
+        let (status, output, error) = service.access(words, &device);
+        assert_eq!((status, output.as_str()), (Some(78), ""), "{error}");
+        assert!(error.contains("uses another account"), "{error}");
+    }
+    // Neither a suspended nor a withdrawn space opens again.
+    for reason in ["suspended", "retired"] {
+        policy(
+            "account-alice",
+            &format!(r#""admission":"closed","reason":"{reason}""#),
+        );
+        for words in [&["check-device"][..], &["authorize-device"]] {
+            let (status, output, error) = service.access(words, &device);
+            assert_eq!((status, output.as_str()), (Some(78), ""), "{error}");
+        }
+    }
+    policy("account-alice", open);
+    let (status, output, error) = service.access(&["check-device"], "macro-device-1:broken");
+    assert_eq!((status, output.as_str()), (Some(78), ""), "{error}");
+    let (status, output, error) = service.access(&["check-device"], &device);
+    assert_eq!(status, Some(0), "{error}");
+    assert_eq!(output, "Portable d’Alice\n3fda 7faa 97ac e12a\n");
+
+    // The database still names another account than the policy.
+    let (status, output, error) = service.access(&["authorize-device"], &device);
+    assert_eq!((status, output.as_str()), (Some(78), ""), "{error}");
+    assert!(error.contains("on hold, suspended or withdrawn"), "{error}");
+    record_alice(&service.root, &service.credentials).await;
+    let (status, output, error) = service.access(&["authorize-device", "--revoke-others"], &device);
+    assert_eq!(status, Some(0), "{error}");
+    assert!(output.starts_with("macro-access-1:"), "{output}");
+    let (_, again, _) = service.access(&["authorize-device"], &device);
+    assert_eq!(again, output);
+}
+
+/// Bind the database to the synthetic association of the contract.
+async fn record_alice(root: &Path, credentials: &Path) {
+    let answer = include_str!("../../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-association-confirm.json");
+    let answer: serde_json::Value = serde_json::from_str(answer).unwrap();
+    let id = ServerSpaceId::parse(A).unwrap();
+    let context = SpaceContext::open(id, root.to_owned(), effective_uid()).unwrap();
+    let key = SpaceKey::from_credentials(credentials).unwrap();
+    let store = SpaceStore::open(context.lock().unwrap(), key)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE server_space SET account_id = 'account-alice', instance_id = 'instance-alice-01'",
+    )
+    .execute(store.pool())
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO server_connect_receipts (instance_id, operation_id, receipt_json) VALUES ('instance-alice-01', 'operation-associate-01', ?)")
+        .bind(answer["result"]["receipt"].to_string())
+        .execute(store.pool())
+        .await
+        .unwrap();
+    store.close().await;
 }

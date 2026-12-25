@@ -906,6 +906,8 @@ pub fn run() {
         })
         .invoke_handler(profile_handler![
             host_telemetry::host_telemetry_read,
+            commands::mcp_account::mcp_account_listen,
+            commands::mcp_account::mcp_account_answer,
             commands::pilot_device::pilot_device_name,
             commands::pilot_secrets::pilot_vault_activate,
             commands::pilot_secrets::pilot_vault_invalidate,

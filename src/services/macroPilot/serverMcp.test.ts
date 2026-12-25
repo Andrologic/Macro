@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { PilotClientError } from './clientError';
-import { ServerMcp, validMcpSecret } from './serverMcp';
+import { ServerMcp, validMcpSecret, type McpAccountBrowser } from './serverMcp';
 import { declaration, syntheticMcpServer } from './serverMcp.testSupport';
 import type { McpConnection } from './serverMcpDeclarations';
 
@@ -34,6 +34,21 @@ describe('personal MCP connections', () => {
     ]);
     expect(secrets.get(id)).toBe('third-value');
     expect(new Set(changes().map(item => item.body.operation_id)).size).toBe(4);
+  });
+
+  it('connects a service without a key, which has no secret to send or renew', async () => {
+    const { service, changes } = await open();
+    const keyless = { ...declaration, secret_name: null, delivery: { kind: 'none' as const } };
+    expect(await service.connect(keyless, SECRET)).toBe(false);
+    expect(await service.connect(declaration, null)).toBe(false);
+    expect(changes()).toEqual([]);
+    expect(await service.connect(keyless, null)).toBe(true);
+    expect(changes()[0].body).toMatchObject({ declaration: keyless, secret: null });
+    const [{ connection_id: id }] = service.snapshot().connections!;
+    expect(await service.setSecret(id, null)).toBe(false);
+    expect(await service.revoke(id)).toBe(true);
+    expect(await service.setSecret(id, null)).toBe(true);
+    expect(changes().map(item => item.operation)).toEqual(['connections.add', 'connections.revoke', 'connections.add']);
   });
 
   it('sends the same operation again when the answer is lost', async () => {
@@ -140,5 +155,72 @@ describe('personal MCP connections', () => {
     expect(changes()).toEqual([]);
     expect(['a', 'a b', 'x'.repeat(8192)].every(validMcpSecret)).toBe(true);
     expect(['', ' a', 'a ', 'é', 'x'.repeat(8193)].some(validMcpSecret)).toBe(false);
+  });
+});
+
+describe('account of the person on a service', () => {
+  const REDIRECT = 'http://127.0.0.1:49152/synthetic-callback-0001';
+  const account = { ...declaration, delivery: { kind: 'account' as const } };
+  async function withBrowser(change: Partial<McpAccountBrowser> = {}, initial: McpConnection[] = []) {
+    const server = syntheticMcpServer(initial);
+    const opened: string[] = [];
+    const browser: McpAccountBrowser = { listen: async () => REDIRECT, answer: async () => 'code=synthetic&state=synthetic',
+      open: async url => { opened.push(url); }, ...change };
+    const service = new ServerMcp(server.port, undefined, () => server.test.now, async () => {}, browser);
+    await service.refresh();
+    return { ...server, service, opened };
+  }
+
+  it('opens the page of the server and gives it the answer, which it does not keep', async () => {
+    const { service, changes, opened } = await withBrowser();
+    expect(await service.connectAccount(account)).toBe(true);
+    expect(opened).toEqual(['https://login.example.com/authorize?state=synthetic']);
+    const [asked, added] = changes();
+    expect(asked.body).toEqual({ connection_id: added.body.connection_id, declaration: account, redirect_uri: REDIRECT });
+    expect(added).toMatchObject({ operation: 'connections.add', body: { expected_generation: 0, declaration: account, secret: 'code=synthetic&state=synthetic' } });
+    expect(Bun.inspect(service.snapshot(), { depth: 10 })).not.toContain('code=synthetic');
+    expect(service.snapshot()).toMatchObject({ busy: false, authorizing: false, notice: 'saved' });
+    // Another page is needed to renew it: nothing can be typed.
+    expect(await service.setSecret(added.body.connection_id, SECRET)).toBe(false);
+  });
+
+  it('ignores an answer that comes after the person gave up', async () => {
+    let bring = (_: string) => {};
+    const { service, changes } = await withBrowser({ answer: () => new Promise(resolve => { bring = resolve; }) });
+    const waiting = service.connectAccount(account);
+    await new Promise(resolve => setTimeout(resolve));
+    expect(service.snapshot()).toMatchObject({ busy: true, authorizing: true });
+    service.cancelAccount();
+    bring('code=late&state=synthetic');
+    expect(await waiting).toBe(false);
+    expect(changes().map(item => item.operation)).toEqual(['connections.authorize']);
+    expect(service.snapshot()).toMatchObject({ busy: false, authorizing: false, notice: null });
+  });
+
+  it('tells an unsupported service, an expired page and a refused answer apart', async () => {
+    const error = (code: string) => ({ type: 'error', code, retryable: false });
+    const unsupported = await withBrowser();
+    unsupported.test.before = ({ operation }) => operation === 'connections.authorize' ? error('validation_failed') : undefined;
+    expect(await unsupported.service.connectAccount(account)).toBe(false);
+    expect(unsupported.service.snapshot().notice).toBe('accountUnsupported');
+    expect(unsupported.opened).toEqual([]);
+
+    const expired = await withBrowser({ answer: async () => { throw new Error('expired'); } });
+    expect(await expired.service.connectAccount(account)).toBe(false);
+    expect(expired.service.snapshot().notice).toBe('accountExpired');
+
+    const refused = await withBrowser();
+    refused.test.before = ({ operation }) => operation === 'connections.add' ? error('unauthorized') : undefined;
+    expect(await refused.service.connectAccount(account)).toBe(false);
+    expect(refused.service.snapshot().notice).toBe('accountRefused');
+  });
+
+  it('is not offered without a browser, nor for a typed secret', async () => {
+    const { service, changes } = await open();
+    expect(service.authorizesAccounts()).toBe(false);
+    expect(await service.connectAccount(account)).toBe(false);
+    const other = await withBrowser();
+    expect(await other.service.connectAccount(declaration)).toBe(false);
+    expect([...changes(), ...other.changes()]).toEqual([]);
   });
 });

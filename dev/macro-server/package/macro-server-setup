@@ -278,12 +278,67 @@ start() {
     esac
 }
 
+# Run a command on the space, under its account, with the text of its standard
+# input. It needs no network.
+offline() {
+    systemd-run --quiet --pipe --wait --collect \
+        -p User="$account" -p Group="$account" -p UMask=0077 \
+        -p LoadCredentialEncrypted="space-kek:$key" -p ReadWritePaths="$root" \
+        -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p LimitCORE=0 \
+        -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes \
+        -p PrivateNetwork=yes -p RestrictAddressFamilies=AF_UNIX \
+        /usr/lib/macro-server/macro-server "$@"
+}
+
+# Let a new session of the owner in when none of their devices has access any more.
+# Only an open space of the same account accepts it, and Connect still has to accept
+# the account and the session: neither a withdrawn nor a suspended space opens again.
+recover_access() {
+    if [ -e "$imported" ] || [ -L "$imported" ]; then
+        record=$imported
+    fi
+    read_record
+    [ "$phase" = prepared ] || fail "the space is not prepared"
+    read_account
+    unit=macro-server@$id.service
+    echo "In Macro Desktop, open Settings, Macro Connect, and show the code of this computer."
+    echo "Paste that code here, then press Enter:"
+    IFS= read -r device || [ -n "$device" ] || fail "no code was given"
+    # Names the device and refuses a wrong code while the service still runs.
+    shown=$(printf '%s\n' "$device" | offline check-device --space-id "$id" --root "$root") ||
+        fail "nothing was changed"
+    printf '\nName and check of this computer:\n%s\n\n' "$shown"
+    echo "Continue only if Macro Desktop shows the same check. It gets full control of this server."
+    [ -z "${1-}" ] || echo "Every other device loses its access."
+    echo "The service restarts, which interrupts the work in progress. Type yes to continue:"
+    IFS= read -r consent || consent=
+    [ "$consent" = yes ] || fail "nothing was changed"
+    systemctl stop "$unit"
+    code=0
+    answer=$(printf '%s\n' "$device" | offline authorize-device --space-id "$id" --root "$root" ${1:+"$1"}) || code=$?
+    if [ "$code" -eq 0 ]; then
+        logger -t macro-server-setup "Access of a device of the owner recorded from this machine. Other devices revoked: $([ -n "${1-}" ] && echo yes || echo no)" || true
+        printf '\nPaste this answer in Macro Desktop:\n\n%s\n\n' "$answer"
+    fi
+    # The host decides whether the space runs, as for any other start.
+    (start) || {
+        [ "$code" -ne 0 ] || echo "macro-server-setup: the access is recorded, but the server did not start again." >&2
+        exit 1
+    }
+    [ "$code" -eq 0 ] || fail "the access was not recorded. Follow the message above"
+}
+
 [ "$(id -u)" -eq 0 ] || fail "run this command as root"
 case "$#:${1-}" in
     1:prepare) prepare ;;
     1:start) start ;;
+    1:recover-access) recover_access ;;
+    2:recover-access)
+        [ "$2" = --revoke-others ] || fail "unknown option"
+        recover_access --revoke-others
+        ;;
     *)
-        echo "usage: macro-server-setup prepare | start" >&2
+        echo "usage: macro-server-setup prepare | start | recover-access [--revoke-others]" >&2
         exit 64
         ;;
 esac

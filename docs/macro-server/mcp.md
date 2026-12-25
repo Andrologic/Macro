@@ -44,7 +44,8 @@ pas vérifier ce que fait réellement un outil distant.
 | Motif `*`, règle sans outil, `deny`, serveur sans règle | `capability_unavailable` |
 | Étape `call` vers un service MCP | `capability_unavailable`, voir les [limites d’Argentic](#limites-dargentic) |
 | Protocole `modern` seul | `capability_unavailable` |
-| Origine, adresse ou nom de secret différents, zéro ou plusieurs secrets | `connection_missing` |
+| Origine, adresse ou nom de secret différents, plusieurs secrets | `connection_missing` |
+| Aucun secret demandé, service déclaré [sans clé](#service-sans-clé) | Accepté |
 | Plusieurs connexions possibles et aucun choix valable | `connection_ambiguous` |
 | Espace invité | Refusé avant toute lecture |
 
@@ -53,6 +54,55 @@ permission `remote_mcp` vers la destination. L’utilisateur choisit la connexio
 dans la configuration. L’hôte doit qualifier `remote_mcp`. Le contrat ne prévoit
 pas de champ pour les noms d’outils : ils sont fixés par l’archive, dont
 l’empreinte figure dans le plan, et bornés par la déclaration.
+
+### Service sans clé
+
+Une version qui ne demande aucun secret peut lire un service public. La déclaration porte
+`delivery: none` et aucun nom de secret. Macro n’envoie alors aucun en-tête
+d’authentification. La connexion se choisit, se révoque et se vérifie comme les autres, et
+la liste `read-tools` reste obligatoire. Son entrée du coffre ne contient qu’un marqueur, jamais
+envoyé. Un service qui demande une clé répond par un refus au premier appel : corriger
+la version pour qu’elle nomme son secret.
+
+### Compte de l’utilisateur
+
+Une version qui demande **un secret** peut recevoir, à la place d’une clé, l’accès accordé par
+le compte de la personne (`delivery: account`, OAuth 2.1 avec PKCE).
+[`account`](../../src-tauri/crates/macro-server/src/connections/mcp/account.rs) fait tous les
+échanges depuis le serveur.
+
+1. Desktop ouvre une adresse de retour aléatoire sur sa boucle locale et l’envoie avec
+   `connections.authorize`. Rien n’est enregistré.
+2. Le serveur appelle le service sans identité, lit sa réponse 401, ses métadonnées et celles de
+   son serveur de connexion, puis s’y enregistre comme client public.
+3. Desktop ouvre la page dans le navigateur et transmet ce qui en revient, sans l’interpréter,
+   avec `connections.add`. Le serveur vérifie `state`, l’émetteur et la durée de dix minutes,
+   puis échange le code et met les jetons au coffre.
+4. Le serveur renouvelle le jeton cinq minutes avant sa fin, même sans Desktop. Il remet
+   seulement le jeton d’accès à Argentic, en `Bearer`.
+
+| Règle | Effet |
+| --- | --- |
+| Adresses | HTTPS public, sans redirection, pour le service, la connexion, l’enregistrement et les jetons |
+| Droits demandés | Ceux que nomme la réponse 401 du service. Sans précision, Macro n’en demande aucun et le service applique ses valeurs par défaut. `read-tools` limite toujours les outils. |
+| Révocation dans Desktop | Le jeton n’est plus remis ni renouvelé. Macro n’appelle pas la révocation du service : retirer aussi l’accès dans le compte. |
+| Accès terminé par le service | `reauth_required`. Les départs suivants sont refusés jusqu’à une nouvelle autorisation. |
+| Connexion momentanément injoignable | Le jeton encore valable reste utilisé jusqu’à sa fin. |
+
+**Dépendances externes.** Le service doit publier ses métadonnées (RFC 9728 et RFC 8414),
+accepter PKCE `S256` et l’enregistrement dynamique d’un client sans secret. Un service qui exige
+une application créée à la main est refusé. Il faut alors une clé. Aucun service réel n’a été essayé.
+
+**Limites.** Un jeton qui expire pendant une session n’est pas remplacé avant la session suivante.
+Si le serveur s’arrête entre le renouvellement par le service et l’écriture au coffre, un service
+qui change ses jetons à chaque usage demande une nouvelle autorisation. Une version sans secret
+déclaré ne peut pas utiliser un compte : Argentic ne transmet un en-tête que pour un secret nommé.
+
+### Serveur local
+
+Un serveur MCP fourni dans l’archive suit les règles des
+[scripts approuvés](engine.md#serveur-mcp-intégré), pas celles de cette page. Un service HTTP
+du réseau local reste refusé : l’accord `local_network` ne couvre que l’adresse d’un modèle.
 
 ## Au lancement et pendant l’exécution
 

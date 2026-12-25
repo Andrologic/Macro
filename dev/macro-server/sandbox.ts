@@ -78,6 +78,7 @@ echo "setpriv \${*//$'\\n'/ }" >>/run/test/calls
 while [ "$1" != -- ]; do shift; done
 exec "\${@:2}"
 `,
+  logger: '#!/bin/sh\necho "logger $*" >>/run/test/calls\n',
   'aa-enabled': '#!/bin/sh\nexit 0\n',
   apparmor_parser: '#!/bin/sh\necho "apparmor_parser $*" >>/run/test/calls\n[ ! -e /run/test/fail-apparmor ]\n',
 };
@@ -201,10 +202,10 @@ export class Sandbox {
     return this.read('run/test/calls').split('\n').filter((line) => line.startsWith(command) && line);
   }
 
-  run(command: string[], { uid = 0, env = {} as Record<string, string> } = {}) {
+  run(command: string[], { uid = 0, env = {} as Record<string, string>, input = '' } = {}) {
     const mounts = ['etc', 'run', 'tmp', 'input', 'usr', 'var'].flatMap((name) => ['--bind', join(this.path, name), `/${name}`]);
     const variables = Object.entries(env).flatMap(([name, value]) => ['--setenv', name, value]);
-    const result = spawnSync('bwrap', [...base, ...mounts, ...variables, '--uid', `${uid}`, '--gid', `${uid}`, '--', ...command], { encoding: 'utf8' });
+    const result = spawnSync('bwrap', [...base, ...mounts, ...variables, '--uid', `${uid}`, '--gid', `${uid}`, '--', ...command], { encoding: 'utf8', input });
     if (result.error) throw result.error;
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
   }

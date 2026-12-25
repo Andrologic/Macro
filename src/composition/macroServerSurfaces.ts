@@ -1,5 +1,7 @@
+import { openExternalUrl } from '../services/externalUrlOpener';
+import { mcpAccountAnswer, mcpAccountListen } from '../services/ipc/mcpAccount';
 import { ServerProviders } from '../services/macroPilot/serverProviders';
-import { ServerMcp } from '../services/macroPilot/serverMcp';
+import { ServerMcp, type McpAccountBrowser } from '../services/macroPilot/serverMcp';
 import { publicationConnections, type McpPublicationSource } from '../services/macroPilot/serverMcpDeclarations';
 import { operationPolicy, type Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import type { PublicationPort } from '../services/architectPublicationTransfer';
@@ -31,6 +33,8 @@ interface Dependencies {
   publicationFailed(): void;
   now?: () => number;
 }
+
+const accountBrowser: McpAccountBrowser = { listen: mcpAccountListen, answer: mcpAccountAnswer, open: openExternalUrl };
 
 export function createServerSurfaces({ storage, architect, preview, mcpSource, settings, publish, publicationFailed, now = Date.now }: Dependencies): ServerSurfaces {
   const operate = createOperateServerInboxStore(now, storage);
@@ -113,7 +117,7 @@ export function createServerSurfaces({ storage, architect, preview, mcpSource, s
       const library = await localLibraryId(storage);
       if (!active()) return;
       if (!mcp && providers) {
-        mcp = new ServerMcp(live, mcpSource(library), now);
+        mcp = new ServerMcp(live, mcpSource(library), now, undefined, accountBrowser);
         settings(providers, mcp);
       }
       const service = mcp;

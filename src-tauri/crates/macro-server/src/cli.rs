@@ -3,7 +3,9 @@
 use crate::UNAVAILABLE;
 use macro_server::{
     connect::host_client::{association::AssociateError, reassociation},
+    connect::local_access::Others,
     connect::service::{self, Composition, Event, Outlook, ServiceError, SystemClock},
+    connect::Code,
     error::SpaceError,
     identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
     lock::LockedSpace,
@@ -19,6 +21,7 @@ use std::{
 };
 use tokio::runtime::Runtime;
 
+mod access;
 mod associate;
 mod diagnose;
 #[cfg(test)]
@@ -38,6 +41,8 @@ const INVALID_SPACE: u8 = 78;
 
 const HELP: &str = "usage: macro-server space --space-id <id> --root <path>
        macro-server associate --space-id <id> --root <path>
+       macro-server check-device --space-id <id> --root <path>
+       macro-server authorize-device --space-id <id> --root <path> [--revoke-others]
        macro-server withdraw --space-id <id> --root <path>
        macro-server resume --space-id <id> --root <path>
        macro-server diagnose --space-id <id> --root <path>
@@ -54,6 +59,8 @@ enum Action {
     /// Shows the link, then gives the lock back before the host starts the space.
     Associate,
     Resume,
+    /// Reads the code of a device, beside a running service.
+    CheckDevice,
     Locked(LockedAction),
 }
 
@@ -62,6 +69,7 @@ enum Action {
 enum LockedAction {
     Space,
     Withdraw,
+    AuthorizeDevice(Others),
     ArchiveRun(String, PathBuf),
     DeleteRun(String),
     Backup(PathBuf),
@@ -82,7 +90,15 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
     let command = args.next()?;
     let mut run = None;
     let (mut space_id, mut root, mut directory) = (None, None, None);
+    let mut others = Others::Keep;
     while let Some(option) = args.next() {
+        if command == "authorize-device" && option == "--revoke-others" {
+            if others == Others::Revoke {
+                return None;
+            }
+            others = Others::Revoke;
+            continue;
+        }
         let slot = match option.to_str()? {
             "--space-id" => &mut space_id,
             "--root" => &mut root,
@@ -107,6 +123,8 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Option<SpaceArgs> {
         "associate" => Action::Associate,
         "resume" => Action::Resume,
         "withdraw" => Action::Locked(LockedAction::Withdraw),
+        "check-device" => Action::CheckDevice,
+        "authorize-device" => Action::Locked(LockedAction::AuthorizeDevice(others)),
         "archive-run" => Action::Locked(LockedAction::ArchiveRun(run?, directory?)),
         "delete-run" => Action::Locked(LockedAction::DeleteRun(run?)),
         "backup" => Action::Locked(LockedAction::Backup(directory?)),
@@ -129,6 +147,8 @@ enum StartError {
     /// The space was opened, then its service refused or ended.
     Service(Box<ServiceError>),
     Association(AssociateError),
+    /// The access of a device was refused.
+    Access(Code),
 }
 
 impl<E: Into<RecoveryError>> From<E> for StartError {
@@ -144,6 +164,7 @@ impl StartError {
             Self::Space(error) => error.code(),
             Self::Service(error) => error.code(),
             Self::Association(error) => error.code(),
+            Self::Access(code) => code.as_str(),
         }
     }
 
@@ -161,6 +182,8 @@ impl StartError {
                 Outlook::Permanent => INVALID_SPACE,
             },
             Self::Association(error) => associate::exit_code(error),
+            Self::Access(code) if code.retryable() => STORAGE_FAILED,
+            Self::Access(_) => INVALID_SPACE,
             // Only the host can lift a refusal of its policy.
             Self::Policy(_) | Self::Space(_) => INVALID_SPACE,
         }
@@ -174,6 +197,7 @@ impl fmt::Display for StartError {
             Self::Space(error) => error.fmt(f),
             Self::Service(error) => error.fmt(f),
             Self::Association(error) => error.fmt(f),
+            Self::Access(code) => f.write_str(access::reason(*code)),
         }
     }
 }
@@ -262,6 +286,16 @@ fn execute(
                     store.close().await;
                     result.map_err(|error| StartError::Association(AssociateError::Refused(error)))?;
                     eprintln!("macro-server: withdrawal acknowledged.");
+                    Ok(Done::Offline)
+                }
+                LockedAction::AuthorizeDevice(others) => {
+                    let account = open_owner(&policy)?;
+                    // Read before the storage is opened, so that a refusal changes nothing.
+                    let device = access::read(account)?;
+                    let store = resume_and_open(space, space_key()?).await?;
+                    let result = access::authorize(&store, account, &device, others).await;
+                    store.close().await;
+                    result?;
                     Ok(Done::Offline)
                 }
                 LockedAction::ArchiveRun(run, destination) => {
@@ -353,6 +387,7 @@ fn status(
         .map_err(StartError::from)
         .and_then(|context| match args.action {
             Action::Diagnose => Ok(Done::Diagnosed(diagnose::run(&context))),
+            Action::CheckDevice => access::check(&context).map(|()| Done::Offline),
             action @ (Action::Associate | Action::Resume) => match (composition, pairing) {
                 (Some(composition), Some(pairing)) => {
                     associate::run(context, &composition, pairing, action == Action::Resume)
@@ -422,6 +457,34 @@ mod tests {
                 assert_eq!(parse_words(&more), None);
             }
         }
+    }
+
+    #[test]
+    fn a_device_code_never_travels_in_the_arguments() {
+        let words = ["authorize-device", "--space-id", "id", "--root", "/root"];
+        let action = |words: &[&str]| parse_words(words).map(|args| args.action);
+        let authorize = |others| Some(Action::Locked(LockedAction::AuthorizeDevice(others)));
+        assert_eq!(action(&words), authorize(Others::Keep));
+        let mut more = words.to_vec();
+        more.push("--revoke-others");
+        assert_eq!(action(&more), authorize(Others::Revoke));
+        more.push("--revoke-others");
+        assert_eq!(action(&more), None);
+        for option in ["--code", "--account", "--revoke-others"] {
+            let check = [
+                "check-device",
+                "--space-id",
+                "id",
+                "--root",
+                "/root",
+                option,
+            ];
+            assert_eq!(action(&check), None);
+        }
+        assert_eq!(
+            action(&["check-device", "--space-id", "id", "--root", "/root"]),
+            Some(Action::CheckDevice)
+        );
     }
 
     #[test]

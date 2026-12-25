@@ -30,7 +30,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+mod account;
 mod run;
+pub(crate) use account::Accounts;
 pub(crate) use run::RunMcp;
 pub use run::{McpCatalog, McpUse};
 
@@ -70,13 +72,26 @@ pub enum SecretDelivery {
     Bearer,
     /// The secret alone, in this header.
     Header(String),
+    /// The version asks for no secret and no header is sent.
+    None,
+    /// `Authorization: Bearer <token>`, with the token of an authorized [`account`].
+    Account,
 }
 
 impl SecretDelivery {
+    /// Header with its value, or no header. `None` if it cannot be sent.
+    fn prepared(&self, secret: &SecretValue) -> Option<Option<(HeaderName, HeaderValue)>> {
+        if *self == Self::None {
+            return Some(None);
+        }
+        Some(Some((self.header()?, self.value(secret)?)))
+    }
+
     /// Name of the header, unless the protocol or the transport owns it.
     fn header(&self) -> Option<HeaderName> {
         let name = match self {
-            Self::Bearer => return Some(header::AUTHORIZATION),
+            Self::None => return None,
+            Self::Bearer | Self::Account => return Some(header::AUTHORIZATION),
             Self::Header(name) => HeaderName::from_bytes(name.as_bytes()).ok()?,
         };
         let reserved = name.as_str().starts_with("mcp-")
@@ -102,7 +117,7 @@ impl SecretDelivery {
 
     fn value(&self, secret: &SecretValue) -> Option<HeaderValue> {
         let mut text = Zeroizing::new(Vec::new());
-        if *self == Self::Bearer {
+        if matches!(self, Self::Bearer | Self::Account) {
             text.extend_from_slice(b"Bearer ");
         }
         text.extend_from_slice(secret.expose());
@@ -135,7 +150,9 @@ pub struct McpServer {
     pub origin: String,
     /// Identifier of the server in the version.
     pub server: String,
-    /// Name of the only secret that the server needs.
+    /// Name of the only secret that the server needs. Empty if it needs none: the
+    /// vault then keeps [`KEYLESS`], so that such a connection is revoked, counted and
+    /// checked like any other.
     pub secret_name: String,
     pub delivery: SecretDelivery,
     /// Exact HTTPS address, without credentials, query or fragment.
@@ -148,7 +165,18 @@ pub struct McpServer {
     pub read_tools: Vec<String>,
 }
 
+/// Stored for a server without a secret. It is never sent, and nobody can type it.
+pub(crate) const KEYLESS: &[u8] = b"\0keyless";
+
 impl McpServer {
+    /// Names that the version must declare, exactly.
+    pub(crate) fn secret_names(&self) -> &[String] {
+        match self.delivery {
+            SecretDelivery::None => &[],
+            _ => std::slice::from_ref(&self.secret_name),
+        }
+    }
+
     /// Remember a host-approved declaration after connecting the owner's vault.
     /// The connection id already fixes its destination. Changing the negotiation
     /// protocol does not require the user to enter the secret again.
@@ -211,8 +239,11 @@ impl McpServer {
     pub(super) fn is_valid(&self) -> bool {
         let tools: BTreeSet<_> = self.read_tools.iter().collect();
         self.url().is_some()
-            && self.delivery.header().is_some()
-            && [&self.server, &self.origin, &self.secret_name]
+            && match self.delivery {
+                SecretDelivery::None => self.secret_name.is_empty(),
+                _ => self.delivery.header().is_some() && !self.secret_name.trim().is_empty(),
+            }
+            && [&self.server, &self.origin]
                 .iter()
                 .all(|name| !name.trim().is_empty())
             && tools.len() == self.read_tools.len()
@@ -226,6 +257,8 @@ impl McpServer {
         let delivery = match &self.delivery {
             SecretDelivery::Bearer => json!(["bearer", "authorization"]),
             SecretDelivery::Header(name) => json!(["header", name.to_ascii_lowercase()]),
+            SecretDelivery::None => json!(["none"]),
+            SecretDelivery::Account => json!(["account"]),
         };
         let material = json!([
             "macro-server-mcp-connection/1",
@@ -250,7 +283,7 @@ impl McpServer {
     fn matches(&self, approved: &ConnectionUse) -> bool {
         approved.connection_id == self.connection_id
             && approved.destination == self.destination
-            && approved.secret_names == [self.secret_name.as_str()]
+            && approved.secret_names == self.secret_names()
     }
 
     /// Address to call, if the rules of a plan accept it for a public service.
@@ -369,7 +402,7 @@ pub async fn list_tools(
     approved: &ConnectionUse,
 ) -> Result<Vec<McpTool>, McpError> {
     let url = declared.url().ok_or(McpError::InvalidDeclaration)?;
-    if declared.delivery.header().is_none() {
+    if !declared.is_valid() {
         return Err(McpError::InvalidDeclaration);
     }
     if !declared.matches(approved) {
@@ -396,7 +429,7 @@ async fn read_tools(
 ) -> Result<Vec<McpTool>, McpError> {
     let client = client(&url, addresses, builder)?;
     // Read again just before its use: the resolution may have taken a while.
-    let secret = read_secret(store, declared).await?;
+    let secret = account::access(store, declared).await?.token;
     let mut session = Session::new(client, url, &declared.delivery, &secret)?;
     drop(secret);
     let tools = match session.open(declared.protocol).await {
@@ -498,6 +531,14 @@ fn client(url: &Url, addresses: &[SocketAddr], builder: ClientBuilder) -> Result
         .iter()
         .map(|address| SocketAddr::new(address.ip(), 0))
         .collect();
+    pinned_client(host, &pinned, builder)
+}
+
+fn pinned_client(
+    host: &str,
+    addresses: &[SocketAddr],
+    builder: ClientBuilder,
+) -> Result<Client, McpError> {
     builder
         .use_rustls_tls()
         .https_only(true)
@@ -510,7 +551,7 @@ fn client(url: &Url, addresses: &[SocketAddr], builder: ClientBuilder) -> Result
         .no_zstd()
         .connect_timeout(CONNECT_TIMEOUT)
         .user_agent(concat!("Macro-Server/", env!("CARGO_PKG_VERSION")))
-        .resolve_to_addrs(host, &pinned)
+        .resolve_to_addrs(host, addresses)
         .build()
         .map_err(|_| McpError::Unavailable)
 }
@@ -536,7 +577,7 @@ impl Answer {
 struct Session {
     client: Client,
     url: Url,
-    secret: (HeaderName, HeaderValue),
+    secret: Option<(HeaderName, HeaderValue)>,
     /// Version sent with each request. `None` until `initialize` answers.
     version: Option<&'static str>,
     /// Identifier given by a legacy server.
@@ -551,13 +592,14 @@ impl Session {
         delivery: &SecretDelivery,
         secret: &SecretValue,
     ) -> Result<Self, McpError> {
-        let name = delivery.header().ok_or(McpError::InvalidDeclaration)?;
         // A value that no header can carry must be entered again.
-        let value = delivery.value(secret).ok_or(SpaceError::ReauthRequired)?;
+        let secret = delivery
+            .prepared(secret)
+            .ok_or(SpaceError::ReauthRequired)?;
         Ok(Self {
             client,
             url,
-            secret: (name, value),
+            secret,
             version: None,
             id: None,
             last_request: 0,
@@ -747,8 +789,9 @@ impl Session {
 
     fn headers(&self) -> HeaderMap {
         let mut headers = HeaderMap::new();
-        let (name, value) = &self.secret;
-        headers.insert(name, value.clone());
+        if let Some((name, value)) = &self.secret {
+            headers.insert(name, value.clone());
+        }
         headers.insert(
             header::ACCEPT,
             HeaderValue::from_static("application/json, text/event-stream"),

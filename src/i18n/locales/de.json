@@ -1249,6 +1249,7 @@
       "linkPrivate": "Fügen Sie den von Ihrem Server angezeigten Link ein. Er ist privat: Wer ihn besitzt, kann sich mit dem Server verknüpfen. Macro speichert ihn nicht.",
       "otherLink": "Anderen Link verwenden",
       "join": "Dieser Server ist bereits mit einem anderen Ihrer Geräte verknüpft",
+      "recoverHelp": "Ohne ein weiteres autorisiertes Gerät führen Sie diesen Befehl auf dem Server aus. Er fragt nach dem Code dieses Computers und zeigt die Antwort an. Der Server wird nicht neu installiert.",
       "joinHelp": "Ein Gerät, das Zugriffe verwalten darf, muss diesen Computer freigeben.",
       "showCode": "Code dieses Computers anzeigen",
       "stepGive": "1. Öffnen Sie auf dem berechtigten Gerät Macro Connect in den Einstellungen und fügen Sie diesen Code ein.",
@@ -1527,7 +1528,7 @@
         "issue": {
           "name": "Der Server kann diesen Dienstnamen nicht verwenden. Benennen Sie ihn im System um.",
           "address": "Dieser Dienst benötigt eine öffentliche HTTPS-Adresse.",
-          "secret": "Dieser Dienst muss genau ein Geheimnis verlangen.",
+          "secret": "Dieser Dienst verlangt mehrere Geheimnisse. Ein persönlicher Server akzeptiert höchstens eines.",
           "tools": "Jeder Agent, der diesen Dienst nutzt, muss jedes erlaubte Tool genau benennen. Muster und direkte Aufrufe werden nicht unterstützt."
         },
         "delivery": "Geheimnis senden als",
@@ -1535,6 +1536,11 @@
         "header": "HTTP-Header",
         "headerName": "Name des Headers",
         "legacy": "Der Dienst unterstützt nur das ältere MCP-Protokoll",
+        "account": "Mein Konto bei diesem Dienst",
+        "accountHelp": "Macro öffnet die Seite des Dienstes in Ihrem Browser. Erlauben Sie dort nur den nötigen Lesezugriff. Ihr Server speichert und erneuert den Zugriff, dieser Computer erhält ihn nie.",
+        "authorize": "Mein Konto autorisieren",
+        "authorizing": "Warten auf Ihre Antwort im Browser.",
+        "keyless": "Dieser Dienst verlangt keinen Schlüssel. Er ist öffentlich und Macro sendet ihm keine Identität.",
         "readOnly": "Ich bestätige, dass diese Tools nur Daten lesen",
         "invalid": {
           "header": "Geben Sie einen Headernamen ein, der nicht für MCP reserviert ist.",
@@ -1542,6 +1548,9 @@
           "secret": "Geben Sie ein Geheimnis ohne Zeilenumbrüche oder Sonderzeichen mit Akzent ein."
         },
         "notice": {
+          "accountUnsupported": "Dieser Dienst bietet die von Macro unterstützte Kontoautorisierung nicht an. Verwenden Sie einen Schlüssel.",
+          "accountRefused": "Der Dienst hat diese Autorisierung nicht bestätigt. Beginnen Sie erneut.",
+          "accountExpired": "Die Autorisierungsseite wurde nicht geöffnet oder ist abgelaufen. Beginnen Sie erneut.",
           "saved": "Änderung vom Server bestätigt.",
           "observed": "Der Server zeigt diese Änderung an, aber die Bestätigung ging verloren. Erneuern Sie im Zweifel das Geheimnis.",
           "unconfirmed": "Der Server hat diese Änderung nicht bestätigt. Aktualisieren Sie und versuchen Sie es mit demselben Geheimnis erneut.",

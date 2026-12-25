@@ -24,13 +24,23 @@ export interface ServerMcpPort {
   sealed(request: Wire): Promise<Wire>;
 }
 
+/** Browser of this computer, for the account of the person. The server prepares the
+ * page and exchanges the answer: no token ever comes here. */
+export interface McpAccountBrowser {
+  listen(): Promise<string>;
+  answer(redirectUri: string): Promise<string>;
+  open(url: string): Promise<void>;
+}
+
 type Failure = 'unconfirmed' | 'changed' | 'rights' | 'refused' | 'unavailable';
 /** `observed`: the change is visible, but its receipt was lost. */
-export type McpNotice = Failure | 'saved' | 'observed' | 'unread';
+export type McpNotice = Failure | 'saved' | 'observed' | 'unread' | 'accountUnsupported' | 'accountRefused' | 'accountExpired';
 
 export interface ServerMcpState {
   connections: McpConnection[] | null;
   busy: boolean;
+  /** A page of the browser waits for the person. */
+  authorizing: boolean;
   notice: McpNotice | null;
 }
 
@@ -42,7 +52,7 @@ export const validMcpSecret = (secret: string) => secret.length <= MAX_SECRET &&
 
 const sameJson = (left: unknown, right: unknown) => canonicalJson(left) === canonicalJson(right);
 const lowerDelivery = ({ delivery }: McpDeclaration) =>
-  delivery.kind === 'bearer' ? ['bearer', 'authorization'] : ['header', delivery.name.toLowerCase()];
+  delivery.kind === 'header' ? ['header', delivery.name.toLowerCase()] : delivery.kind !== 'bearer' ? [delivery.kind] : ['bearer', 'authorization'];
 
 /** The server ties a secret to these fields for good. Deriving the connection
  * from them finds the same one again after an interrupted addition. */
@@ -67,13 +77,14 @@ function refusal(code: string): Failure {
  * arguments of a call into its sealed requests: it is never part of the state,
  * of a kept operation, of a notice or of an error. */
 export class ServerMcp {
-  private state: ServerMcpState = { connections: null, busy: false, notice: null };
+  private state: ServerMcpState = { connections: null, busy: false, authorizing: false, notice: null };
   private listeners = new Set<() => void>();
   /** Operations without an answer, by connection. `key` holds no secret. */
   private unanswered = new Map<string, { key: string; operation_id: string }>();
 
   constructor(private readonly port: ServerMcpPort, readonly publications?: McpPublicationSource, private readonly now: () => number = Date.now,
-    private readonly wait: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms))) {}
+    private readonly wait: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms)),
+    private readonly browser?: McpAccountBrowser) {}
 
   get instanceId(): string { return this.port.binding.instance_id; }
 
@@ -125,7 +136,7 @@ export class ServerMcp {
   }
 
   /** Send one change, then the same operation again while its answer is missing. */
-  private async change({ operation, body }: Change, secret?: string): Promise<Failure | null> {
+  private async change({ operation, body }: Change, secret?: string | null): Promise<Failure | null> {
     const key = canonicalJson([operation, body]);
     const id: string = body.connection_id;
     const kept = this.unanswered.get(id);
@@ -189,10 +200,10 @@ export class ServerMcp {
 
   /** Whatever the outcome, the server is read again. A refused generation is
    * never replaced here: the person decides from the new reading. */
-  private async run(plan: (connections: McpConnection[]) => Change | null, secret?: string): Promise<boolean> {
+  private async run(plan: (connections: McpConnection[]) => Change | null, secret?: string | null): Promise<boolean> {
     const { connections, busy } = this.state;
     if (busy || !connections) return false;
-    const change = secret === undefined || validMcpSecret(secret) ? plan(connections) : null;
+    const change = secret == null || validMcpSecret(secret) ? plan(connections) : null;
     if (!change) {
       this.set({ notice: 'refused' });
       return false;
@@ -206,18 +217,67 @@ export class ServerMcp {
     return !failure || notice === 'saved' || notice === 'observed';
   }
 
-  /** Connect a declared service, again if it is already known. */
-  connect = (declaration: McpDeclaration, secret: string) => this.run(connections => {
-    if (!validMcpDeclaration(declaration)) return null;
+  /** Connect a declared service, again if it is already known. Only a service
+   * without a key has a null secret. */
+  connect = (declaration: McpDeclaration, secret: string | null) => this.run(connections => {
+    if (!validMcpDeclaration(declaration) || (secret === null) !== (declaration.delivery.kind === 'none')) return null;
     const connection_id = connectionFor(declaration, connections);
     const expected_generation = connections.find(item => item.connection_id === connection_id)?.generation ?? 0;
     return { operation: 'connections.add', body: { connection_id, expected_generation, declaration } };
   }, secret);
 
+  /** Whether this computer can open the page of a service. */
+  authorizesAccounts = () => Boolean(this.browser);
+  private page: object | null = null;
+
+  /** Stop waiting for the browser. The page then leads nowhere. */
+  cancelAccount = () => {
+    if (!this.page) return;
+    this.page = null;
+    this.set({ busy: false, authorizing: false, notice: null });
+  };
+
+  /** Let the person authorize their account on the page of the service, then give
+   * the answer to the server, which alone obtains and renews the access. */
+  connectAccount = async (declaration: McpDeclaration): Promise<boolean> => {
+    const { connections, busy } = this.state;
+    const { browser } = this;
+    if (busy || !connections || !browser) return false;
+    if (!validMcpDeclaration(declaration) || declaration.delivery.kind !== 'account') {
+      this.set({ notice: 'refused' });
+      return false;
+    }
+    const page = this.page = {};
+    this.set({ busy: true, authorizing: true, notice: null });
+    const stop = (notice: McpNotice) => {
+      if (this.page !== page) return false;
+      this.page = null;
+      this.set({ busy: false, authorizing: false, notice });
+      return false;
+    };
+    let answer: string;
+    try {
+      const redirect_uri = await browser.listen();
+      const sent = await this.send('connections.authorize', { connection_id: connectionFor(declaration, connections), declaration, redirect_uri });
+      if (this.page !== page) return false;
+      if ('failure' in sent) return stop(sent.failure === 'refused' ? 'accountUnsupported' : sent.failure);
+      await browser.open(sent.result.authorization_url);
+      answer = await browser.answer(redirect_uri);
+    } catch { return stop('accountExpired'); }
+    if (this.page !== page) return false;
+    this.page = null;
+    this.set({ busy: false, authorizing: false });
+    const connected = await this.connect(declaration, answer);
+    // The rights of this device were just used: the page itself was refused.
+    if (!connected && this.state.notice === 'rights') this.set({ notice: 'accountRefused' });
+    return connected;
+  };
+
   /** Replace the secret of an active connection, or connect it again as it was. */
-  setSecret = (id: string, secret: string) => this.run(connections => {
+  setSecret = (id: string, secret: string | null) => this.run(connections => {
     const found = connections.find(item => item.connection_id === id);
-    if (!found?.declaration) return null;
+    if (!found?.declaration || (secret === null) !== (found.declaration.delivery.kind === 'none')) return null;
+    if (found.declaration.delivery.kind === 'account' || (secret === null && found.state === 'active')) return null;
     const body = { connection_id: id, expected_generation: found.generation };
     return found.state === 'active' ? { operation: 'connections.renew', body }
       : { operation: 'connections.add', body: { ...body, declaration: found.declaration } };

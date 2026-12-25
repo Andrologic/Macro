@@ -29,6 +29,8 @@ export function syntheticMcpServer(initial: McpConnection[] = []) {
   function answer({ operation, body }: Wire): Wire {
     const error = (code: string) => ({ type: 'error', code, retryable: false });
     if (operation === 'connections.read') return { type: 'response', result: { connections: structuredClone([...connections.values()]) } };
+    if (operation === 'connections.authorize') return { type: 'response', result: { connection_id: body.connection_id,
+      authorization_url: 'https://login.example.com/authorize?state=synthetic', expires_at: '2026-01-10T07:10:00Z' } };
     const done = receipts.get(body.operation_id);
     if (done) return { type: 'response', result: done };
     const found = connections.get(body.connection_id);

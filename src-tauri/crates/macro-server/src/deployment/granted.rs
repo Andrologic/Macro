@@ -4,11 +4,15 @@
 //! starts from the preset that denies everything but the reads of the run folder,
 //! and only adds exact permissions. Nothing here opens another folder, the network
 //! or a delegation.
-use super::{perimeter::approved_scripts, private_files::FolderAccess};
+use super::{
+    perimeter::{approved_scripts, approved_servers},
+    private_files::FolderAccess,
+};
 use argentic_runtime::permissions::{
     Action, ActionRequest, Effect, PermissionObject, PermissionRule, Preset, RequestedPermissions,
     Reviewer,
 };
+use macro_engine::requirements::SourceRequirements;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -20,21 +24,25 @@ const FOLDER: &str = "**";
 pub(super) struct Granted {
     files: FolderAccess,
     scripts: BTreeSet<String>,
+    /// Tools of the packaged MCP servers. Nothing can revoke them during the run.
+    local_tools: Vec<PermissionRule>,
 }
 
 impl Granted {
-    /// `None` if the plan holds an access that is not exactly known, or a script
-    /// that is not in the version or not approved.
-    pub fn read(plan: &Value, document: &Value) -> Option<Self> {
+    /// `None` if the plan holds an access that is not exactly known, or a script or a
+    /// local server that is not in the version or not approved.
+    pub fn read(plan: &Value, document: &Value, needs: &SourceRequirements) -> Option<Self> {
         Some(Self {
             files: FolderAccess::approved(plan)?,
             scripts: approved_scripts(plan, document)?,
+            local_tools: approved_servers(plan, needs)?,
         })
     }
 
-    /// Ceiling of the host for the whole run, with the MCP `tools` that remain
+    /// Ceiling of the host for the whole run, with the remote MCP `tools` that remain
     /// usable. Argentic intersects it with the permissions of each agent.
-    pub fn ceiling(&self, tools: Vec<PermissionRule>) -> RequestedPermissions {
+    pub fn ceiling(&self, mut tools: Vec<PermissionRule>) -> RequestedPermissions {
+        tools.extend(self.local_tools.iter().cloned());
         // Makes Argentic wait for a person when a tool asks: without a reviewer it
         // hides such a tool, and a model never decides.
         let reviewer = (!tools.is_empty()).then_some(Reviewer::Person);
@@ -98,6 +106,7 @@ mod tests {
             let granted = Granted {
                 files,
                 scripts: BTreeSet::new(),
+                local_tools: Vec::new(),
             };
             let context = PathContext {
                 workspace: folder.clone(),
@@ -160,6 +169,7 @@ mod tests {
         let granted = Granted {
             files: FolderAccess::Write,
             scripts: BTreeSet::new(),
+            local_tools: Vec::new(),
         };
         let ceiling = granted.ceiling(vec![allow(Action::Mcp, "reports/read")]);
         let policy = normalize_requested(ceiling, context).unwrap();

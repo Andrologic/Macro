@@ -9,6 +9,9 @@ import { PrivateSecretInput } from '../../ui/PrivateSecretInput';
 import { Textarea } from '../../ui/Textarea';
 import { ServerCodeField } from './ServerCodeField';
 
+/** Local command of the Macro Server package. */
+const RECOVER_ACCESS = 'sudo macro-server-setup recover-access';
+
 function LinkForm() {
   const { t } = useTranslation();
   const session = useMacroServerStore(state => state.session);
@@ -80,6 +83,10 @@ function JoinForm() {
   return <div className="space-y-3">
     <ServerCodeField label={t('settings.serverDevices.stepGive')} code={own.code} />
     <p>{t('settings.serverDevices.check')} <code dir="ltr">{own.check}</code></p>
+    <div className="space-y-1">
+      <p>{t('settings.serverDevices.recoverHelp')}</p>
+      <code dir="ltr" className="block select-all break-all">{RECOVER_ACCESS}</code>
+    </div>
     <div className="space-y-2">
       <label htmlFor={id} className="block">{t('settings.serverDevices.stepReceive')}</label>
       <Textarea id={id} rows={3} dir="ltr" value={text} disabled={busy} spellCheck={false} className="break-all font-mono text-xs"

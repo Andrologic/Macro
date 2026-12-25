@@ -295,3 +295,33 @@ async fn the_key_of_a_model_is_not_reachable_as_a_server() {
     assert_eq!(bench.add(adding("a", 1, taken, SECOND)).await, Err(REAUTH));
     assert_eq!(bench.key("first").await.unwrap(), FIRST);
 }
+
+#[tokio::test]
+async fn a_server_without_a_key_has_a_connection_but_nothing_to_renew() {
+    let bench = Bench::new().await;
+    let keyless = |id: &str, secret_name: &str, secret| AddMcp {
+        operation_id: id.into(),
+        generation: 0,
+        server: McpServer {
+            secret_name: secret_name.into(),
+            delivery: SecretDelivery::None,
+            ..server("orders")
+        },
+        secret,
+    };
+    // Neither a secret that would be ignored, nor a name that nothing provides.
+    let refused = bench.add(keyless("operation-1", "", secret("typed"))).await;
+    assert_eq!(refused.unwrap_err(), "INVALID_REQUEST");
+    let refused = bench.add(keyless("operation-2", "TOKEN", McpSecret::keyless()));
+    assert_eq!(refused.await.unwrap_err(), "INVALID_REQUEST");
+    let mut missing = adding("operation-3", 0, server("orders"), "typed");
+    missing.secret = McpSecret::keyless();
+    assert_eq!(bench.add(missing).await.unwrap_err(), "INVALID_REQUEST");
+
+    let added = bench.add(keyless("operation-4", "", McpSecret::keyless()));
+    assert!(added.await.unwrap().succeeded);
+    let refused = bench.renew_mcp("operation-5", 1).await;
+    assert_eq!(refused.unwrap_err(), "INVALID_REQUEST");
+    let revoked = bench.revoke_mcp("operation-6", "mcp_orders", 1).await;
+    assert!(revoked.unwrap().succeeded);
+}

@@ -3,7 +3,7 @@
 //! This inventory grants no access. Hosts must resolve unknown uses, permissions,
 //! providers and bindings before admission, or refuse the launch.
 
-use crate::reachable;
+use crate::{reachable, review};
 use argentic_runtime::{persistence::dto::EngineFailure, source::OpenedSource};
 use serde::Serialize;
 use serde_json::Value;
@@ -150,6 +150,9 @@ pub struct McpServer {
     pub packaged_files: Vec<String>,
     /// Required secret names only.
     pub required_secrets: Vec<String>,
+    /// Text of [`review::local_server`] for a local service that a person can read
+    /// whole. `None` for a remote service.
+    pub review: Option<String>,
 }
 
 /// Authored service transport.
@@ -387,13 +390,19 @@ pub fn inspect(source: &OpenedSource) -> Result<SourceRequirements, InspectError
             let declared = |map: Option<&BTreeMap<String, Vec<String>>>| {
                 map.and_then(|map| map.get(id)).cloned().unwrap_or_default()
             };
+            let packaged_files = declared(source.mcp_files());
+            let review = match &transport {
+                McpTransport::Local { command } => review_text(source, command, &packaged_files),
+                McpTransport::Remote { .. } => None,
+            };
             (
                 id.clone(),
                 McpServer {
                     usage,
                     transport,
-                    packaged_files: declared(source.mcp_files()),
+                    packaged_files,
                     required_secrets: declared(source.secrets()),
+                    review,
                 },
             )
         })
@@ -441,6 +450,19 @@ pub fn inspect(source: &OpenedSource) -> Result<SourceRequirements, InspectError
         external_references: refs.external,
         warnings,
     })
+}
+
+fn review_text(source: &OpenedSource, command: &[String], names: &[String]) -> Option<String> {
+    let files: BTreeMap<_, _> = source
+        .selected_files()?
+        .filter(|file| names.iter().any(|name| name == file.path))
+        .map(|file| {
+            let (bytes, executable) = (file.bytes, file.executable);
+            (file.path, review::File { bytes, executable })
+        })
+        .collect();
+    let complete = files.len() == names.len();
+    complete.then(|| review::local_server(command, &files))?
 }
 
 fn permissions(value: &Value) -> RequestedPermissions {

@@ -1,0 +1,14 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-connections-authorize",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "connections.authorize",
+  "result": {
+    "connection_id": "conn_orders_account",
+    "authorization_url": "https://login.example.test/authorize?response_type=code&client_id=synthetic",
+    "expires_at": "2026-01-10T07:10:00Z",
+    "access_token": "synthetic-token"
+  }
+}

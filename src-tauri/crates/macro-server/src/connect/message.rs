@@ -307,6 +307,7 @@ impl Message {
                             && first["offset"] == cursor["offset"]
                     }
             }
+            Operation::ConnectionsAuthorize => same(result, body, &["connection_id"]),
             Operation::ConnectionsAdd | Operation::ConnectionsRenew => {
                 same(result, body, &["operation_id", "connection_id"])
                     && integer(&result["generation"])? == integer(&body["expected_generation"])? + 1
@@ -479,10 +480,30 @@ fn check_request(operation: Operation, message: &Value) -> Check {
             check_providers(body)
         }
         Operation::PublicationPrepare => check_configuration(&body["configuration"]),
-        Operation::ConnectionsAdd => ensure(
-            text(&body["declaration"]["destination"]).starts_with("https://"),
-            "insecure_destination",
-        ),
+        Operation::ConnectionsAuthorize => {
+            let declaration = &body["declaration"];
+            ensure(
+                text(&declaration["destination"]).starts_with("https://"),
+                "insecure_destination",
+            )?;
+            let account = declaration["delivery"]["kind"] == "account";
+            ensure(
+                account && !declaration["secret_name"].is_null(),
+                "connection_secret",
+            )
+        }
+        Operation::ConnectionsAdd => {
+            let declaration = &body["declaration"];
+            ensure(
+                text(&declaration["destination"]).starts_with("https://"),
+                "insecure_destination",
+            )?;
+            let keyless = declaration["delivery"]["kind"] == "none";
+            ensure(
+                named_secret(declaration) && keyless == body["secret"].is_null(),
+                "connection_secret",
+            )
+        }
         Operation::QuestionAnswer => ensure(
             body["answer"]["kind"] != "text" || filled(text(&body["answer"]["text"]), 16_384),
             "invalid_input",
@@ -518,6 +539,11 @@ fn check_providers(value: &Value) -> Check {
         Some(name) => models.contains(&name),
     };
     ensure(valid, "provider_default")
+}
+
+/// Without a secret, there is neither a name nor a header to approve.
+fn named_secret(declaration: &Value) -> bool {
+    (declaration["delivery"]["kind"] == "none") == declaration["secret_name"].is_null()
 }
 
 fn check_configuration(configuration: &Value) -> Check {
@@ -581,7 +607,12 @@ fn check_response(operation: Operation, message: &Value) -> Check {
             ensure(
                 distinct(connections.map(|item| text(&item["connection_id"]))),
                 "duplicate_connection",
-            )
+            )?;
+            let mut declared = items(&result["connections"])
+                .iter()
+                .map(|item| &item["declaration"])
+                .filter(|declaration| !declaration.is_null());
+            ensure(declared.all(named_secret), "connection_secret")
         }
         Operation::CapabilitiesRead => {
             ensure(

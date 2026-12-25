@@ -1249,6 +1249,7 @@
       "linkPrivate": "Paste the link shown by your server. It is private: anyone who has it can associate with the server. Macro does not keep it.",
       "otherLink": "Use another link",
       "join": "This server is already associated with another of your devices",
+      "recoverHelp": "Without another authorized device, run this command on the server. It asks for the code of this computer and shows the answer. The server is not reinstalled.",
       "joinHelp": "A device allowed to manage access must approve this computer.",
       "showCode": "Show this computer’s code",
       "stepGive": "1. On the authorized device, open Macro Connect in Settings and paste this code.",
@@ -1528,7 +1529,7 @@
         "issue": {
           "name": "The server cannot use this service name. Rename it in the system.",
           "address": "This service needs a public HTTPS address.",
-          "secret": "This service must require exactly one secret.",
+          "secret": "This service asks for several secrets. A personal server accepts one at most.",
           "tools": "Every agent that uses this service must name each allowed tool exactly. Patterns and direct calls are not supported."
         },
         "delivery": "Send the secret as",
@@ -1536,6 +1537,11 @@
         "header": "HTTP header",
         "headerName": "Header name",
         "legacy": "The service only supports the older MCP protocol",
+        "account": "My account on this service",
+        "accountHelp": "Macro opens the page of the service in your browser. Accept there only the read access you need. Your server keeps and renews the access, this computer never receives it.",
+        "authorize": "Authorize my account",
+        "authorizing": "Waiting for your answer in the browser.",
+        "keyless": "This service asks for no key. Anyone can read it, and Macro sends it no identity.",
         "readOnly": "I confirm that these tools only read data",
         "invalid": {
           "header": "Enter a header name that MCP does not reserve.",
@@ -1543,6 +1549,9 @@
           "secret": "Enter a secret without line breaks or accented characters."
         },
         "notice": {
+          "accountUnsupported": "This service does not offer the account authorization that Macro supports. Use a key instead.",
+          "accountRefused": "The service did not confirm this authorization. Start again.",
+          "accountExpired": "The authorization page was not opened or has expired. Start again.",
           "saved": "Change confirmed by the server.",
           "observed": "The server shows this change, but its confirmation was lost. If in doubt, renew the secret.",
           "unconfirmed": "The server did not confirm this change. Refresh, then try again with the same secret.",

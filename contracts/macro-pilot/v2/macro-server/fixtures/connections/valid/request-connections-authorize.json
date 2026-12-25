@@ -1,0 +1,26 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-connections-authorize",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "connections.authorize",
+  "rights_generation": 1,
+  "body": {
+    "connection_id": "conn_orders_account",
+    "declaration": {
+      "origin": "library-demo/report",
+      "server": "orders",
+      "secret_name": "ORDERS_TOKEN",
+      "delivery": {
+        "kind": "account"
+      },
+      "destination": "https://mcp.example.test/mcp",
+      "protocol": "auto",
+      "read_tools": [
+        "read-orders"
+      ]
+    },
+    "redirect_uri": "http://127.0.0.1:49152/synthetic-callback-0001"
+  }
+}

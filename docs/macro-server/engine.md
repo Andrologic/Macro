@@ -77,9 +77,9 @@ personnel. Sans modèle déclaré, il bloque aussi toutes les versions.
 | Agent accessible | Harnais `argentic` | Autre harnais, version ou réglages du harnais imposés, plan, délégation |
 | Modèle | Nom exact, ou [modèle par défaut](providers.md#modèle-par-défaut) si la version n’en nomme aucun. Effort pris en charge, si précisé | Nom inconnu, aucun modèle par défaut utilisable, effort non déclaré, destination locale hors du [périmètre](#scripts-et-réseau-local) |
 | Permissions | `read-only`, ou [écriture dans le dossier privé](#écriture-dans-le-dossier-privé), sans dossier supplémentaire. Règles limitées aux [outils MCP de lecture](mcp.md) et aux scripts exacts du [périmètre](#scripts-et-réseau-local) | `workspace` seul, `full`, autres règles, relecteur sans outil `ask`, permissions sans préréglage |
-| Contenu | Texte intégré ou fichier de l’archive | URI externe, skill |
+| Contenu | Texte intégré, fichier de l’archive ou [skill intégrée](#skills-intégrées) | URI externe, skill externe, absente ou illisible |
 | Étapes | Agent, composition, jonction, approbation binaire en entrée | Commande, appel MCP, autre approbation |
-| Connexions | [Service MCP HTTP personnel](mcp.md) déclaré par le propriétaire, pour un agent | Serveur MCP local, service non déclaré, outil non déclaré en lecture |
+| Connexions | [Service MCP HTTP personnel](mcp.md) déclaré par le propriétaire, ou [serveur MCP intégré](#serveur-mcp-intégré) approuvé, pour un agent | Service non déclaré, outil distant non déclaré en lecture |
 
 Une approbation en entrée exige les capacités d’inventaire, de décision et de
 lecture des reçus. Le flux ne doit exiger ni entrée ni message initial. Le titre
@@ -97,6 +97,20 @@ L’hôte classe lui-même chaque destination. Le catalogue refuse une adresse
 publique sans HTTPS, une adresse IP et un nom visiblement local, mais ne résout
 aucun nom DNS. Le contrôle de la destination réelle revient à l’appel. L’inspection
 ne compile pas la version et ne vérifie pas le type des fichiers de contenu.
+
+### Skills intégrées
+
+Un agent peut sélectionner jusqu’à 32 skills de l’archive, 256 Kio chacune et 1 Mo au total.
+La publication vérifie que chaque `SKILL.md` est présent et valide.
+[`skills`](../../src-tauri/crates/macro-server/src/deployment/inspector/host/skills.rs)
+applique les limites d’Argentic, pour qu’un défaut n’apparaisse pas au premier départ.
+
+L’agent lit la skill et ses fichiers voisins avec l’outil `skill` d’Argentic, dans la copie
+immuable de la version. **Une skill n’accorde aucun droit** : le plan contient les mêmes accès
+sans elle. `allowed-tools` n’a pas d’effet et un script qu’elle décrit exige sa propre
+[règle exacte et son accord](#scripts-et-réseau-local). Une skill du poste ou d’une adresse
+externe reste refusée avec `source_dependency` : l’intégrer au système avant de publier.
+Argentic limite chaque fichier voisin à 50 Kio et 2 000 lignes.
 
 ### Écriture dans le dossier privé
 
@@ -240,7 +254,8 @@ Le [service installé](connect.md#capacités-des-agents) exige un accord pour ch
 
 | Besoin | Admis après accord | Toujours refusé |
 | --- | --- | --- |
-| Script | Une commande Bash littérale d’un agent, dans une règle `{"action":"shell","match":"…","effect":"allow"}` sous le préréglage `read-only`, sans caractère invisible. Au plus 16 par agent et 16 Kio chacune | Motif avec `*`, liste de commandes, effet `ask`, étape `command`, `completionCheck`, serveur MCP local |
+| Script | Une commande Bash littérale d’un agent, dans une règle `{"action":"shell","match":"…","effect":"allow"}` sous le préréglage `read-only`, sans caractère invisible. Au plus 16 par agent et 16 Kio chacune | Motif avec `*`, liste de commandes, effet `ask`, étape `command`, `completionCheck` |
+| Serveur MCP intégré | Un serveur local de l’archive, lisible en entier et sans secret. Voir [ses règles](#serveur-mcp-intégré) | Programme de la machine, fichier binaire ou illisible, secret, réseau, motif d’outil |
 | Réseau local | Le modèle d’un agent, à l’adresse déclarée par l’hôte, en HTTPS ou en HTTP sur la boucle locale | HTTP vers une autre machine, accès réseau d’un agent ou d’un script |
 
 - **Accord.** Chaque script et chaque adresse locale d’un agent reçoit son propre
@@ -262,7 +277,9 @@ Le [service installé](connect.md#capacités-des-agents) exige un accord pour ch
   refusent aussi un espace invité.
 
 Les étapes `command` restent refusées parce que cette révision d’Argentic ne les
-confine pas sous Linux. Le moteur commun ne qualifie pas encore `completionCheck`.
+confine pas sous Linux. Argentic
+sait confiner `completionCheck`, mais le moteur commun de Macro ne lui transmet pas encore
+le dossier et le plafond nécessaires à cette vérification.
 
 **Consentement lisible.** Desktop retrouve le texte dans la version envoyée.
 Il vérifie l’agent et l’empreinte SHA-256 du champ `match` de la règle `shell`,
@@ -272,6 +289,29 @@ la confirmation. L’adresse de chaque modèle local a sa propre case à cocher.
 Les [tests](../../src-tauri/crates/macro-server/tests/deployment/perimeter.rs)
 publient, confirment et lancent une vraie archive avec le bac à sable réel. Le
 modèle est un serveur HTTP du processus de test, sur la boucle locale.
+
+### Serveur MCP intégré
+
+Un agent peut utiliser un serveur MCP local fourni dans l’archive. Il relève de
+`custom_scripts` et reçoit un seul accord, pour le composant `mcpServers/<id>`.
+
+- **Contenu approuvé.** Le texte montré contient la commande, puis chaque fichier de
+  `mcpFiles` avec sa taille et son contenu entier.
+  [`review`](../../src-tauri/crates/macro-engine/src/review.rs) le construit pour Desktop et
+  pour le serveur. `subject_sha256` en est l’empreinte. Tout changement demande un nouvel accord.
+- **Commande.** Un fichier exécutable de l’archive avec un interpréteur absolu, ou `sh` suivi
+  d’un script de l’archive.
+- **Outils.** Chaque agent nomme ses outils exacts avec `allow` ou `ask`. Un autre outil
+  proposé par le serveur n’est jamais appelé.
+- **Confinement.** Bac à sable d’Argentic avec Landlock : dossier de l’exécution en lecture
+  seule, aucun réseau, écritures dans un `/tmp` privé effacé avec la session. L’essai du bac à
+  sable est refait à la publication et à chaque départ.
+- **Refus.** Un texte de plus de 64 Kio ou un caractère autre que l’ASCII, une lettre ou un
+  chiffre bloque la publication. Un serveur compilé ou groupé en un gros fichier est donc
+  exclu. Un secret requis bloque aussi.
+- **Limite de l’accord.** Il ne couvre pas les fichiers que d’autres agents écrivent dans le
+  dossier de l’exécution et que le serveur choisirait d’interpréter. Le confinement s’applique alors.
+- **Architecture.** Linux ARM64 et x86-64. Les appels directs vers ce serveur restent refusés.
 
 ### Catalogue des fournisseurs personnels
 

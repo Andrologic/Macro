@@ -39,7 +39,8 @@ it('explains what the server would refuse', () => {
   }
   const target = { type: 'mcp' as const, server: 'orders', tool: 'read-orders' };
   expect(issue(preview(ok, {}, { directCalls: [{ location: { file: 'agsdl.json', pointer: '' }, usage: 'reachable', target }] }))).toBe('tools');
-  expect(issue(preview(ok, { requiredSecrets: [] }))).toBe('secret');
+  expect(issue(preview(ok, { requiredSecrets: [] }))).toBeNull();
+  expect(read(preview(ok, { requiredSecrets: [] }))[0].declaration).toMatchObject({ secret_name: null, delivery: { kind: 'none' } });
   expect(issue(preview(ok, { requiredSecrets: ['A', 'B'] }))).toBe('secret');
   expect(issue(preview(ok, { transport: { type: 'remote', url: 'http://orders.example.com/mcp' } }))).toBe('address');
   expect(read(preview(ok, { usage: 'declaredOnly' }))).toEqual([]);

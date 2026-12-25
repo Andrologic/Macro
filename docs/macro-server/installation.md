@@ -164,7 +164,7 @@ Créer le fichier, puis exécuter `macro-server-setup start`.
 | Fichier | Rôle |
 | --- | --- |
 | `/usr/lib/macro-server/macro-server` | Serveur |
-| `/usr/sbin/macro-server-setup` | Préparation (`prepare`) de l’espace du propriétaire et démarrage (`start`) de l’hôte |
+| `/usr/sbin/macro-server-setup` | Préparation (`prepare`) de l’espace du propriétaire, démarrage (`start`) de l’hôte et [reprise d’accès](desktop-session.md#reprendre-la-main-sans-autre-appareil) (`recover-access`) |
 | `/usr/lib/systemd/system/macro-server@.service` | [Unité](../../dev/macro-server/package/macro-server@.service), une instance par espace |
 | `/usr/lib/systemd/system/macro-server-host.socket` et `.service` | [Point d’écoute](../../dev/macro-server/package/macro-server-host.socket) et [service](../../dev/macro-server/package/macro-server-host.service) de l’hôte |
 | `/usr/share/doc/macro-server/` | [Mentions de licence](#mentions-de-licence) |
