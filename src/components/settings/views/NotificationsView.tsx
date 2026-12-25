@@ -356,8 +356,8 @@ export const NotificationsView: React.FC = () => {
             <thead className="bg-muted/40 text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-4 py-3 text-left font-medium">{t('settings.notifications')}</th>
-                <th scope="col" className="w-24 px-2 py-3 font-medium">{t('settings.notificationChannelInApp', 'In Macro')}</th>
-                {desktopSupported && <th scope="col" className="w-24 px-2 py-3 font-medium">{t('settings.notificationChannelDesktop', 'Desktop')}</th>}
+                <th scope="col" className="w-40 px-2 py-3 font-medium">{t('settings.notificationChannelInApp', 'In Macro')}</th>
+                {desktopSupported && <th scope="col" className="w-40 px-2 py-3 font-medium">{t('settings.notificationChannelDesktop', 'Desktop')}</th>}
               </tr>
             </thead>
             <tbody>
