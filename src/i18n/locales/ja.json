@@ -1388,7 +1388,7 @@
     "models": "AIモデル",
     "notifications": "通知",
     "notificationsDelivery": "配信",
-    "inAppNotifications": "Macro 内のその他の通知",
+    "inAppNotifications": "その他の通知",
     "inAppNotificationsUpdateFailed": "アプリ内通知設定の更新に失敗しました",
     "inAppNotificationsScopedDesc": "以下のチャネル設定の対象外となる、未分類のアプリ内通知を制御します。",
     "notificationChannels": "通知チャネル",

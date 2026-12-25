@@ -1388,7 +1388,7 @@
     "models": "KI-Modelle",
     "notifications": "Benachrichtigungen",
     "notificationsDelivery": "Zustellung",
-    "inAppNotifications": "Weitere Benachrichtigungen in Macro",
+    "inAppNotifications": "Weitere Benachrichtigungen",
     "inAppNotificationsUpdateFailed": "In-App-Benachrichtigungseinstellungen konnten nicht aktualisiert werden",
     "inAppNotificationsScopedDesc": "Steuert nicht kategorisierte In-App-Benachrichtigungen, die nicht von den folgenden Kanalregeln abgedeckt werden.",
     "notificationChannels": "Benachrichtigungskanäle",

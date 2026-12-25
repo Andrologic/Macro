@@ -1388,14 +1388,14 @@
     "models": "Modèles",
     "notifications": "Notifications",
     "notificationsDelivery": "Diffusion",
-    "inAppNotifications": "Autres notifications dans Macro",
+    "inAppNotifications": "Autres notifications",
     "inAppNotificationsUpdateFailed": "Échec de la mise à jour des préférences de notifications intégrées",
     "inAppNotificationsScopedDesc": "Pour les événements sans règle ci-dessous.",
     "notificationChannels": "Canaux de notification",
-    "desktopNotificationsPermissionHint": "Macro demandera votre autorisation lors du premier envoi en arrière-plan.",
-    "notificationCategoryTaskAttention": "Réponse attendue",
+    "desktopNotificationsPermissionHint": "La première alerte sur le bureau nécessitera votre autorisation.",
+    "notificationCategoryTaskAttention": "Question ou demande d’accord",
     "notificationCategoryTaskAttentionDesc": "Une question ou une approbation attend votre réponse.",
-    "notificationCategoryTaskRunCompleted": "Exécution terminée",
+    "notificationCategoryTaskRunCompleted": "Fin d’exécution",
     "notificationCategoryTaskRunCompletedDesc": "Une exécution a réussi, échoué ou a été interrompue.",
     "notificationCategoryTaskCompleted": "Tâches terminées",
     "notificationCategoryTaskCompletedDesc": "La tâche a réussi.",
@@ -1404,10 +1404,10 @@
     "notificationCategoryGitSyncAttention": "Synchronisation Git à vérifier",
     "notificationCategoryGitSyncAttentionDesc": "Conflit, échec ou opération en attente.",
     "notificationChannelMode": {
-      "off": "Désactivé",
+      "off": "Aucune",
       "toast": "Dans Macro",
       "desktop": "Bureau",
-      "both": "Macro et bureau"
+      "both": "Les deux"
     },
     "notificationsDebug": {
       "sectionTitle": "Debug",

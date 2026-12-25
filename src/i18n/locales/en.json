@@ -1327,7 +1327,7 @@
     "desktopNotificationsStatusUnsupported": "Unsupported",
     "desktopNotificationsStatusPermissionNeeded": "Permission needed",
     "notificationsDelivery": "Delivery",
-    "inAppNotifications": "Other notifications in Macro",
+    "inAppNotifications": "Other notifications",
     "inAppNotificationsScopedDesc": "Control uncategorized in-app notifications that are not covered by the channel rules below.",
     "inAppNotificationsUpdateFailed": "Failed to update in-app notification preferences",
     "notificationChannels": "Notification channels",

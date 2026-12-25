@@ -368,25 +368,20 @@ describe('NotificationsView', () => {
       await Promise.resolve();
     });
 
-    const inAppSwitch = container?.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    await act(async () => {
-      inAppSwitch.click();
-      await Promise.resolve();
-    });
-
+    const off = container!.querySelector<HTMLInputElement>('tbody tr:last-child input[value="off"]')!;
+    await act(async () => { off.click(); });
     expect(setInAppNotificationsEnabledMock).toHaveBeenCalledWith(false);
   });
 
   it('only offers desktop alone for completed runs and saves the selected channel', async () => {
     const { NotificationsView } = await loadNotificationsView(false);
     await act(async () => { root?.render(<NotificationsView />); });
-    const [attention, completed] = container!.querySelectorAll('[role="group"]');
-    expect(attention.textContent).not.toContain('notificationChannelMode.desktop');
-    expect(completed.querySelector('[aria-pressed="true"]')?.textContent).toBe('settings.notificationChannelMode.desktop');
-    const off = Array.from(completed.querySelectorAll('button')).find(
-      button => button.textContent === 'settings.notificationChannelMode.off'
-    );
-    await act(async () => { off?.click(); });
+    const [attention, completed, other] = container!.querySelectorAll('tbody tr');
+    expect(attention.querySelector('input[value="desktop"]')).toBeNull();
+    expect(attention.querySelector<HTMLInputElement>('input:checked')?.value).toBe('both');
+    expect(completed.querySelector<HTMLInputElement>('input:checked')?.value).toBe('desktop');
+    expect(other.querySelectorAll('input')).toHaveLength(2);
+    await act(async () => { completed.querySelector<HTMLInputElement>('input[value="off"]')!.click(); });
     expect(setNotificationChannelModeMock).toHaveBeenCalledWith('task_run_completed', 'off');
   });
 
@@ -399,12 +394,11 @@ describe('NotificationsView', () => {
       await Promise.resolve();
     });
 
-    const groups = Array.from(container!.querySelectorAll('[role="group"]'));
-    expect(groups).toHaveLength(2);
-    for (const group of groups) {
-      expect(group.querySelector('[aria-pressed="true"]')?.textContent).toBe('settings.notificationChannelMode.toast');
-      expect(group.textContent).not.toContain('notificationChannelMode.desktop');
-      expect(group.textContent).not.toContain('notificationChannelMode.both');
+    const rows = container!.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row.querySelector<HTMLInputElement>('input:checked')?.value).toBe('toast');
+      expect(row.querySelector('input[value="desktop"], input[value="both"]')).toBeNull();
     }
     expect(setNotificationChannelModeMock).not.toHaveBeenCalled();
     expect(container?.textContent).toContain('Desktop notifications are unavailable');

@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useId,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -16,6 +17,7 @@ import {
   CONFIGURABLE_NOTIFICATION_CATEGORIES,
   NOTIFICATION_CATEGORY_DEFINITIONS,
   getAllowedNotificationChannelModes,
+  type NotificationChannelMode,
 } from '../../../services/notificationChannels';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useNotificationCenterStore } from '../../../stores/useNotificationCenterStore';
@@ -156,25 +158,32 @@ export const NotificationsView: React.FC = () => {
         ? 'text-amber-400'
         : 'text-blue-400';
 
-  const categoryRows = useMemo(
-    () =>
-      CONFIGURABLE_NOTIFICATION_CATEGORIES.map((category) => ({
+  const deliveryId = useId();
+  const columns: NotificationChannelMode[] = desktopDeliveryAvailable
+    ? ['off', 'toast', 'desktop', 'both']
+    : ['off', 'toast'];
+  const rows = [
+    ...CONFIGURABLE_NOTIFICATION_CATEGORIES.map(category => {
+      const mode = notificationChannelModes[category];
+      const definition = NOTIFICATION_CATEGORY_DEFINITIONS[category];
+      return {
         category,
-        title: t(NOTIFICATION_CATEGORY_DEFINITIONS[category].titleKey),
-        description: t(NOTIFICATION_CATEGORY_DEFINITIONS[category].descriptionKey),
-        mode: notificationChannelModes[category],
-        allowedModes: getAllowedNotificationChannelModes(category).filter(
-          (mode) => desktopDeliveryAvailable || (mode !== 'desktop' && mode !== 'both')
-        ),
-        displayedMode:
-          !desktopDeliveryAvailable &&
-          (notificationChannelModes[category] === 'desktop' ||
-            notificationChannelModes[category] === 'both')
-            ? 'toast'
-            : notificationChannelModes[category],
-      })),
-    [desktopDeliveryAvailable, notificationChannelModes, t]
-  );
+        title: t(definition.titleKey),
+        description: t(definition.descriptionKey),
+        allowed: getAllowedNotificationChannelModes(category),
+        selected: columns.includes(mode) ? mode : 'toast',
+        select: (next: NotificationChannelMode) => setNotificationChannelMode(category, next),
+      };
+    }),
+    {
+      category: 'other',
+      title: t('settings.inAppNotifications', 'Other notifications'),
+      description: '',
+      allowed: ['off', 'toast'],
+      selected: inAppNotificationsEnabled ? 'toast' : 'off',
+      select: (next: NotificationChannelMode) => setInAppNotificationsEnabled(next === 'toast'),
+    },
+  ];
 
   const runDebugAction = useCallback(
     async (actionId: string, work: () => Promise<string>) => {
@@ -332,34 +341,45 @@ export const NotificationsView: React.FC = () => {
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
       <section aria-label={t('settings.notificationsDelivery', 'Delivery')} className="space-y-3">
-        <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
-          {categoryRows.map((row) => (
-            <div key={row.category} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span className="text-sm font-medium" title={row.description}>{row.title}</span>
-              <div role="group" aria-label={row.title} className="settings-segments">
-                {row.allowedModes.map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={row.displayedMode === mode}
-                    onClick={() => setNotificationChannelMode(row.category, mode)}
-                  >
+        <div className="overflow-x-auto rounded-xl border border-border bg-card/40">
+          <table className="w-full text-center text-sm">
+            <thead className="bg-muted/40 text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-4 py-3 text-left font-medium">{t('settings.notifications')}</th>
+                {columns.map(mode => (
+                  <th scope="col" key={mode} className="w-[16%] min-w-20 px-2 py-3 font-medium">
                     {t(`settings.notificationChannelMode.${mode}`)}
-                  </button>
+                  </th>
                 ))}
-              </div>
-            </div>
-          ))}
-          <div className="flex items-center justify-between gap-3 py-3">
-            <label htmlFor="in-app-notifications" className="text-sm font-medium">
-              {t('settings.inAppNotifications', 'Other notifications in Macro')}
-            </label>
-            <Switch
-              id="in-app-notifications"
-              checked={inAppNotificationsEnabled}
-              onCheckedChange={setInAppNotificationsEnabled}
-            />
-          </div>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(row => (
+                <tr key={row.category} className="border-t border-border/60">
+                  <th scope="row" title={row.description} className="min-w-36 px-4 py-3 text-left font-medium">
+                    {row.title}
+                  </th>
+                  {columns.map(mode => (
+                    <td key={mode} className="p-0">
+                      {row.allowed.includes(mode) ? (
+                        <label className="flex min-h-12 cursor-pointer items-center justify-center hover:bg-muted/50">
+                          <input
+                            type="radio"
+                            name={`${deliveryId}-${row.category}`}
+                            value={mode}
+                            aria-label={`${row.title} · ${t(`settings.notificationChannelMode.${mode}`)}`}
+                            checked={row.selected === mode}
+                            onChange={() => row.select(mode)}
+                            className="h-4 w-4 cursor-pointer appearance-none rounded-full border border-muted-foreground/60 checked:border-[5px] checked:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:appearance-auto"
+                          />
+                        </label>
+                      ) : <span className="text-muted-foreground">—</span>}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
         <p className="px-1 text-xs text-muted-foreground" role="status">
           {!desktopRuntimeSupported || desktopNotificationStatus === 'unsupported'
