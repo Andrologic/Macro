@@ -11,6 +11,7 @@ import { useShortcutsStore } from '../../../stores/useShortcutsStore';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useChatStore } from '../../../stores/useChatStore';
 import { Icon } from '../../ui/Icon';
+import { Button } from '../../ui/Button';
 import { Switch } from '../../ui/Switch';
 import { cn } from '../../../utils/cn';
 import { SettingsSectionHeader } from '../SettingsSectionHeader';
@@ -405,15 +406,17 @@ export const ShortcutsView: React.FC = () => {
               >
                 {t('common.cancel', 'Cancel')}
               </button>
-              <button
+              <Button
+                size="sm"
+                variant="error"
                 onClick={() => {
                   resetAll();
                   setConfirmResetOpen(false);
                 }}
-                className="h-8 px-3 rounded-md bg-destructive/90 text-destructive-foreground text-sm hover:bg-destructive transition-colors"
+                className="h-8 rounded-md"
               >
                 {t('shortcuts.resetAll', 'Reset all')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

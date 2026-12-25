@@ -17,7 +17,7 @@
     "accent": "#2aa198",
     "accentForeground": "#fdf6e3",
     "destructive": "#dc322f",
-    "destructiveForeground": "#fdf6e3",
+    "destructiveForeground": "#000000",
     "border": "#eee8d5",
     "input": "#eee8d5",
     "ring": "#268bd2"
