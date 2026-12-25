@@ -123,7 +123,11 @@ install)
     bench=service-relay
     [ "${2:-}" != connect ] || bench=connect-bench
     systemd-run --quiet --unit=macro-recipe-relay --working-directory="$PWD" "$PWD/bun" "bench/v2/macro-server/$bench.js" "$PWD" "$PWD/recipe"
-    wait_for 15 test -S control.sock
+    if ! wait_for 15 test -S control.sock; then
+        echo "FAIL local relay did not open its control socket"
+        journalctl -b -u macro-recipe-relay -n 20 --no-pager
+        exit 1
+    fi
     is "local relay" 0 "$(relay_state sessions)"
     install -d -m 755 /etc/macro-server
     install -m 644 relay.pem /etc/macro-server/relay-ca.pem
@@ -523,6 +527,11 @@ connect)
     is "association kept by a new Desktop" '["online", "online"]' "$(bench desktop)"
 
     echo "-- Macro Server crashes, then renews the mandate in a new session"
+    # Desktop reaches online before its first Operate inventory has finished.
+    # Do not kill the server in the middle of that read.
+    before_crash=$(bench refresh)
+    is "Operate before crash" '["online", true]' "$before_crash"
+    [ "$before_crash" = '["online", true]' ] || exit 1
     validated=$(seen mandate.validate)
     kill -KILL "$pid"
     restarted() { [ "$(prop MainPID)" -gt 0 ] && [ "$(prop MainPID)" != "$pid" ] && [ "$(prop ActiveState)" = active ]; }

@@ -780,6 +780,18 @@ Operate. La cause reste inconnue. Le dernier passage sur le banc d’origine a
 validé les 89 contrôles, dont la révocation, la récupération du reçu et le refus
 de lancement.
 
+Deux courses ont ensuite été reproduites isolément, sans pouvoir les attribuer
+avec certitude aux échecs de cette recette. Le routeur pouvait prendre le port
+libéré par la sonde de Connect (`EADDRINUSE`). Le banc ouvre désormais le
+routeur avant de choisir le port de Connect. Par ailleurs, Desktop peut être
+en ligne alors que la première lecture d’Operate est encore en cours. Si elle
+est interrompue, la relecture peut attendre ce même résultat et échouer.
+Le banc vérifie désormais la présence du déploiement en ligne avant le
+`SIGKILL` de Macro Server, puis à nouveau après son redémarrage.
+Avec ce contrôle supplémentaire, un passage de Connect en VM ARM64 a validé
+90 contrôles en 223 secondes avec un paquet de développement compilé localement.
+Ce passage ne requalifie pas le paquet release indiqué plus haut.
+
 La VM a confirmé le retrait du compte et la fermeture des accès. Seuls les tests
 Rust avec horloge simulée ont vérifié la purge à échéance après suppression
 définitive du compte.

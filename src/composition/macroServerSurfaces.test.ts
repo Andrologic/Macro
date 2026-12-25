@@ -101,6 +101,23 @@ it('keeps the services across a renewal and replaces them when the rights change
   surfaces.closed();
 });
 
+it('joins the first Operate read before a simulated server crash', async () => {
+  const { surfaces, live, operate, rows, holding, state } = setup();
+  let release!: () => void;
+  holding(new Promise(resolve => { release = resolve; }));
+  surfaces.online(live);
+  await until(() => state.inventory === 1);
+  expect(rows()).toHaveLength(0);
+  const ready = operate().stream.refresh();
+  release();
+  expect(await ready).toBe(true);
+  expect(state.inventory).toBe(1);
+  expect(deploymentRow(rows()).offline).toBe(false);
+  surfaces.offline();
+  expect(deploymentRow(rows()).offline).toBe(true);
+  surfaces.closed();
+});
+
 it('keeps an offline inventory, where only a revocation stays possible', async () => {
   const { surfaces, live, operate, rows, state } = setup();
   surfaces.online(live);

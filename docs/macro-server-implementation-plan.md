@@ -11,8 +11,8 @@ en cours.
 
 **Sur ARM64, le paquet installé sous systemd fonctionne avec Macro Connect local.**
 Les neuf scénarios exécutés séparément ont validé [840 contrôles](macro-server/installation.md#recette-consolidée-arm64).
-Deux échecs intermittents de Connect restent à expliquer. Les 89 contrôles Connect
-ont réussi au dernier passage. Ils couvrent notamment la récupération des reçus après redémarrage, la
+Les 89 contrôles Connect ont réussi au dernier passage sur ce paquet.
+Ils couvrent notamment la récupération des reçus après redémarrage, la
 révocation d’un mandat hors ligne et le [retrait d’un compte](macro-server/connect.md#retrait-confirmé-par-connect)
 pendant un travail, confirmé sans commande locale. L’appel de
 `confirm-account-deletion` par le vrai service de comptes et sa source de statut ont passé
@@ -21,6 +21,11 @@ reste à fusionner dans `develop` puis à déployer.
 Le parcours utilise le canal de Desktop et les deux implémentations HPKE.
 Les comptes Connect et les services de modèles restent simulés. La validation
 avec les services réels et la diffusion du paquet restent ouvertes.
+
+Après correction de deux courses dans le banc, une VM ARM64 a validé 90 contrôles
+Connect avec un paquet de développement. Le contrôle ajouté vérifie la présence
+du déploiement dans Operate avant la panne simulée. La cause des deux échecs
+intermittents initiaux et des interruptions avec le code 143 reste à confirmer.
 
 **Connexions MCP personnelles.** Le [banc MCP](../dev/macro-server/mcp-live/README.md)
 a lu les catalogues publics de Microsoft Learn, Cloudflare Docs et AWS Knowledge.

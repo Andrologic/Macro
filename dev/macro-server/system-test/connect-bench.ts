@@ -24,8 +24,6 @@ const PREFIX = '/pilot/v2/macro-server';
 const certificate = ephemeralCertificate();
 const tls = { ca: certificate.cert };
 const accounts = new SyntheticAccounts(certificate);
-const service = { directory: `${directory}/connect`, port: freePort() };
-mkdirSync(service.directory, { mode: 0o700 });
 writeFileSync(`${directory}/relay.pem`, certificate.cert, { mode: 0o644 });
 writeFileSync(`${directory}/connect.key`, certificate.key, { mode: 0o600 });
 
@@ -69,6 +67,10 @@ const router = Bun.serve({
     return new Response(reply.status === 204 ? null : text, { status: reply.status, headers: answered });
   },
 });
+// freePort releases its probe immediately. Bind both ephemeral listeners
+// first so neither can take the port intended for the Connect child.
+const service = { directory: `${directory}/connect`, port: freePort() };
+mkdirSync(service.directory, { mode: 0o700 });
 const origin = `https://127.0.0.1:${router.port}`;
 writeFileSync(`${directory}/origin`, origin, { mode: 0o644 });
 
@@ -233,7 +235,9 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
   },
   async refresh() {
     await owner.app().association()!.refresh();
-    return [owner.app().phase(), await owner.stream().refresh()];
+    const refreshed = await owner.stream().refresh();
+    if (refreshed && owner.operate().row.offline) throw new Error('offline deployment');
+    return [owner.app().phase(), refreshed];
   },
   async stopService({ signal }) {
     const child = running!;
