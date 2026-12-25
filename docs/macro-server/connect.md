@@ -818,6 +818,18 @@ qu’une machine, utiliser `ONLY=service`, `ONLY=reports`, `ONLY=resilience` ou 
 Un second paquet en dernier argument fournit le programme installé par les mises
 à jour. Sans lui, elles réinstallent le même programme sous un numéro supérieur.
 
+En fin de scénario `ONLY=reports`, un rapport personnel commence par une étape
+`call.command`. La recette vérifie Bubblewrap (≥ 0.9.0) installé par les dépendances
+du paquet et le profil AppArmor du processus systemd. Desktop vérifie l’empreinte
+de la commande de `flow/steps/probe`. Sans accord ou avec le seul accord réseau,
+Desktop et le serveur doivent refuser la publication. Après les deux accords,
+la publication reste sans effet sur les compteurs d’exécution. Au lancement,
+la commande vérifie son répertoire `/workspace`, l’inaccessibilité de
+`/etc/passwd` et le refus de créer `forbidden` avant d’émettre `write-denied`.
+Seule la branche `passed` appelle le modèle fictif, qui traduit ce marqueur
+en rapport `write denied` dans l’inventaire. La VM recherche aussi le fichier
+dans les dossiers de travail. Un confinement indisponible fait échouer la recette.
+
 Sur ARM64, la première VM a réussi 103 contrôles, y compris la mise à jour
 signée avec des clés de test. La seconde a réussi 55 contrôles lors de sa
 relance séparée avec le même paquet. Sur [x86-64](installation.md#service-installé-et-mise-à-jour),

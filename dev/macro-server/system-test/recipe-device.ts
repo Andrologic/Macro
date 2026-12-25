@@ -30,6 +30,6 @@ export async function recipeDevice(recipe: string) {
       return (await work({ senderPublicKey, encapsulatedKey, associatedData, ciphertext })).message as string;
     },
     /** Archive of the shared report, with this `model` for its agent. */
-    async archive(model: Wire): Promise<Uint8Array> { return Buffer.from((await work({ report: model })).archive, 'base64'); },
+    async archive(model: Wire, command?: string): Promise<Uint8Array> { return Buffer.from((await work({ report: model, command })).archive, 'base64'); },
   };
 }

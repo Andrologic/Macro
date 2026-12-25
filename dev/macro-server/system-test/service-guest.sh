@@ -67,7 +67,9 @@ sealed() {
 }
 # Read back a finished report: report_is NAME MODEL
 report_is() {
-    is "$1: report in the inventory" "[\"succeeded\", \"succeeded\", \"report-$1\", \"3 orders, from the $2 model\"]" \
+    local summary="3 orders, from the $2 model"
+    [ "$1" != confined ] || summary="write denied"
+    is "$1: report in the inventory" "[\"succeeded\", \"succeeded\", \"report-$1\", \"$summary\"]" \
         "$(command "{\"do\":\"report\",\"report\":\"$1\"}" | field '')"
 }
 # Deployments, runs, requests to the first model, requests to the second one.
@@ -77,7 +79,12 @@ report() {
     local name=$1 model=$2 before=$3 published=$4 after=$5 other=${6:-}
     ask() { command "{\"do\":\"$1\",\"report\":\"$name\"${2:-}}" | field ''; }
     local refused='["forbidden", ["rejected", "forbidden"]]'
-    is "$name: address to approve" "[[\"provider-$model\"], [[\"local_network\", \"agents/analyst\", \"$model\"]]]" "$(ask propose)"
+    if [ "$name" = confined ]; then
+        is "$name: exact command and address" '[["provider-first"], [["custom_scripts", "flow/steps/probe", null], ["local_network", "agents/analyst", "first"]]]' "$(ask propose)"
+        is "$name: network approval alone" "$refused" "$(ask refuse ',"networkOnly":true')"
+    else
+        is "$name: address to approve" "[[\"provider-$model\"], [[\"local_network\", \"agents/analyst\", \"$model\"]]]" "$(ask propose)"
+    fi
     is "$name: no approval" "$refused" "$(ask refuse)"
     [ -z "$other" ] || is "$name: approval of the report $other" "$refused" "$(ask refuse ",\"approved\":\"$other\"")"
     is "$name: launch without approval" not_found "$(ask launch)"
@@ -334,6 +341,13 @@ print({item["capability"]: item["state"] for item in json.load(sys.stdin).get("a
     is "one scheduled report and a future date" '[1, "succeeded", "3 orders, from the first model", true]' \
         "$(command '{"do":"scheduledReport","report":"default"}' | field '')"
     is "no replay on reconnect" '[2, 3, 4, 2]' "$(departures)"
+
+    echo "-- a direct command in the installed service, before the model"
+    is "Bubblewrap installed" "install ok installed" "$(dpkg-query -W -f '${Status}' bubblewrap)"
+    is "Bubblewrap >= 0.9.0" 0 "$(code dpkg --compare-versions "$(dpkg-query -W -f '${Version}' bubblewrap)" ge 0.9.0)"
+    is "AppArmor profile" "macro-server (unconfined)" "$(cat "/proc/$(prop MainPID)/attr/current")"
+    report confined first '[2, 3, 4, 2]' '[3, 3, 4, 2]' '[3, 4, 6, 2]'
+    is "no command write in the run folders" "" "$(find "$state/spaces/$id/data/agsdl-working-folders" -name forbidden -print -quit || echo failed)"
     ;;
 resilience)
     ask() { command "{\"do\":\"$1\"${2:-}}" | field ''; }

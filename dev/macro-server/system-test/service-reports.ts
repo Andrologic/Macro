@@ -1,4 +1,4 @@
-// Two personal reports of the recipe `service.sh`, each with its own local model.
+// Personal reports of the recipe `service.sh`, with two local models.
 // The VM uses synthetic models. Native IPC can also use two local inference servers.
 // Publications go through the code of Desktop, over the channel it is given.
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
@@ -7,6 +7,8 @@ import { withPublicationTransfer } from '../../../src/services/architectPublicat
 import { desktopServerContract } from '../../../src/services/macroPilot/macroServerContract';
 import { ServerProviders, type ServerProvidersPort } from '../../../src/services/macroPilot/serverProviders';
 
+// Shell builtins only. A missing utility must never count as a refused write.
+const PROBE = 'test "$PWD" = /workspace && test ! -r /etc/passwd && ! (printf bad > forbidden) && test ! -e forbidden && printf "write-%s" denied';
 const MODEL = 'synthetic-model';
 const SETTINGS = '{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"perExecution"}';
 /** Model that each version names. The first one leaves the choice to the space.
@@ -15,6 +17,7 @@ const SETTINGS = '{"schemaVersion":1,"hiddenAgentIds":[],"workingFolderMode":"pe
 const REPORTS: Record<string, { explicit: boolean; system: string; number: number }> = {
   default: { explicit: false, system: 'default', number: 1 },
   explicit: { explicit: true, system: 'explicit', number: 1 },
+  confined: { explicit: false, system: 'confined', number: 1 },
   updated: { explicit: true, system: 'default', number: 2 },
   latest: { explicit: false, system: 'default', number: 3 },
 };
@@ -42,13 +45,14 @@ function localModel(name: string, key: string) {
         || request.headers.get('authorization') !== `Bearer ${key}`) return new Response(null, { status: 403 });
       const { model, stream, messages } = await request.json() as Wire;
       const sent = JSON.stringify(messages);
+      const denied = sent.includes('write-denied');
       const orders = /orders\W+(\d+)/.exec(sent)?.[1];
-      // Only what the published version and its confirmed input produce.
-      if (model !== MODEL || !stream || !orders || !sent.includes('Report the orders.')
+      // The first step gets the confirmed input. After the probe the agent gets its output.
+      if (model !== MODEL || !stream || (!orders && !denied) || !sent.includes('Report the orders.')
         || !sent.includes('Count every order once.')) return new Response(null, { status: 400 });
       const listed = messages.some((message: Wire) => message.role === 'tool');
       const [id, tool, input] = listed
-        ? ['submit-1', 'agsdl_submit_result', { results: { report: `${orders} orders, from the ${name} model` } }]
+        ? ['submit-1', 'agsdl_submit_result', { results: { report: denied ? 'write denied' : `${orders} orders, from the ${name} model` } }]
         : ['list-1', 'list', { path: '.' }];
       const chunk = { choices: [{ index: 0, finish_reason: 'tool_calls', delta: { tool_calls: [
         { index: 0, id, function: { name: tool, arguments: JSON.stringify(input) } }] } }] };
@@ -75,7 +79,7 @@ interface Desktop {
   /** The same for an operation and its body. */
   ask(operation: string, body: Wire): Promise<Wire>;
   /** Archive of the shared report, with this `model` for its agent. */
-  archive(model: Wire): Promise<Uint8Array>;
+  archive(model: Wire, command?: string): Promise<Uint8Array>;
 }
 
 export function reportCommands(desktop: Desktop): Record<string, (input: Wire) => Promise<unknown>> {
@@ -131,12 +135,14 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
       const { binding, permissions, generation } = await desktop.settingsPort();
       const { explicit } = REPORTS[report];
       const expected = models[explicit ? 1 : 0];
-      const archive = await desktop.archive(explicit ? { name: `second/${expected.model}` } : {});
+      const command = report === 'confined' ? PROBE : undefined;
+      const archive = await desktop.archive(explicit ? { name: `second/${expected.model}` } : {}, command);
       const port = withPublicationTransfer({
         ...desktop.device, contract: desktopServerContract, server: 'Recipe', relayOrigin: desktop.relayOrigin,
         instance_id: binding.instance_id as string, space_id: binding.space_id as string, library_id: 'library-recipe',
         permissions, rights_generation: generation, capabilities, now: Date.now, id: () => crypto.randomUUID(),
         describe: () => ({ configuration: { start_message: null, inputs: [], connections: [] },
+          scripts: command ? [{ component: 'flow/steps/probe', command }] : [],
           missing: [{ key: 'orders', type: 'number' }], requiresMessage: false,
           target: installed.get(REPORTS[report].system) ?? null }),
         exchange: desktop.exchange,
@@ -149,13 +155,14 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
       if (desktop.endpoints && (plan.models.length !== 1 || plan.models[0].model_id !== expected.model
         || plan.models[0].destination !== expected.destination)) throw new Error('unexpected inference destination or model');
       return [plan.models.map(item => item.provider_id), plan.permissions.filter(item => item.approval_id)
-        .map(item => [item.capability, item.component, nameOf(item.destination)])];
+        .map(item => [item.capability, item.component, nameOf(item.destination)]).sort()];
     },
-    /** Confirm without the right approval: none, or the one of another report.
+    /** Confirm with no approval, network alone, or the approvals of another report.
      * Desktop must refuse to send it, and the server must refuse it too. */
-    async refuse({ report, approved }) {
+    async refuse({ report, approved, networkOnly }) {
       const { publication, review } = known(report);
-      const given = approved ? approvals(known(approved).review) : [];
+      const given = networkOnly ? approvals(review).filter(id => !review.commands.has(id))
+        : approved ? approvals(known(approved).review) : [];
       const local = await publication.confirm(version(report), review, given);
       const { plan, plan_sha256 } = review;
       const remote = await send('publication.confirm', {

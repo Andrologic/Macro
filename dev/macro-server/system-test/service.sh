@@ -30,7 +30,7 @@ trap 'exit 1' HUP INT TERM
 
 mkdir "$work/input" "$work/seed"
 # The debug information would only slow the copy.
-recipe=$(cd "$repository" && CARGO_PROFILE_TEST_DEBUG=0 cargo test --manifest-path src-tauri/Cargo.toml --offline --locked -j4 \
+recipe=$(cd "$repository" && CARGO_PROFILE_TEST_DEBUG=0 cargo test --manifest-path src-tauri/Cargo.toml --offline --locked -j"${CARGO_BUILD_JOBS:-4}" \
     -p macro-server --bin macro-server --no-run --message-format=json |
     python3 -Ic 'import json, sys
 for line in sys.stdin:

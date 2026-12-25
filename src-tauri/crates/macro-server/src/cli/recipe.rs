@@ -85,7 +85,16 @@ fn device() {
     for line in std::io::stdin().lock().lines() {
         let line: Value = serde_json::from_str(&line.unwrap()).unwrap();
         if let Some(model) = line.get("report") {
-            let archive = report::archive_for(model.clone());
+            let archive = report::archive_with(model.clone(), |project| {
+                if let Some(command) = line.get("command").and_then(Value::as_str) {
+                    // A nonzero exit is a normal outcome. Only success reaches the model.
+                    project["flow"]["entry"] = json!("probe");
+                    project["flow"]["steps"]["probe"] = json!({
+                        "type": "call", "command": command,
+                        "next": { "passed": "summarize", "failed": [] }
+                    });
+                }
+            });
             say(json!({"archive": encode_base64(&archive)}));
             continue;
         }
