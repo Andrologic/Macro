@@ -170,6 +170,34 @@ describe('PilotView', () => {
     }
   });
 
+  it('allows opening GitHub after clipboard access is refused and the code is copied manually', async () => {
+    const attempt = { attemptKey: 'key', attemptId: 'attempt', userCode: 'TEST-CODE', verificationUri: 'https://github.com/login/device', expiresAt: '2099-01-01T00:00:00Z', interval: 5 };
+    pilotState.attempt = attempt;
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = mock(async () => { throw new Error('denied'); });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      await act(async () => root.render(<PilotView />));
+      const copy = [...container.querySelectorAll('button')].find(button => button.textContent === 'Copy code and open GitHub')!;
+      await act(async () => { copy.click(); await Promise.resolve(); });
+      expect(openExternalUrlMock).not.toHaveBeenCalled();
+      expect(container.querySelector('code')?.textContent).toBe('TEST-CODE');
+      expect(container.textContent).toContain('Copy it manually before opening GitHub.');
+      expect(container.textContent).not.toContain('Copy code and open GitHub');
+      const open = [...container.querySelectorAll('button')].find(button => button.textContent === 'Open GitHub');
+      expect(open).toBeDefined();
+      await act(async () => { open!.click(); await Promise.resolve(); });
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(openExternalUrlMock).toHaveBeenCalledWith(attempt.verificationUri);
+      pilotState.attempt = { ...attempt, attemptKey: 'next-attempt' };
+      await act(async () => root.render(<PilotView />));
+      expect(container.textContent).toContain('Copy code and open GitHub');
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'clipboard', previous);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('exige la confirmation explicite avant le rapprochement local', async () => {
     const reconcileButton = [...container.querySelectorAll('button')]
       .find((button) => button.textContent === 'Reconcile locally');

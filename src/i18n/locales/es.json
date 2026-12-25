@@ -1420,7 +1420,7 @@
       "deviceCodeHelp": "Copia este código e introdúcelo en GitHub para conectarte.",
       "copyAndOpenGitHub": "Copiar código y abrir GitHub",
       "copyCodeFailed": "No se pudo copiar el código. Cópialo manualmente antes de abrir GitHub.",
-      "openGitHubFailed": "El código se ha copiado. Abre github.com/login/device en tu navegador.",
+      "openGitHubFailed": "Abre github.com/login/device en tu navegador.",
       "finishingConnection": "Conectando…",
       "openGitHub": "Abrir GitHub",
       "check": "Comprobar ahora",

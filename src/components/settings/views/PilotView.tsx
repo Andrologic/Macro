@@ -59,6 +59,8 @@ export const PilotView: React.FC = () => {
   const { deviceSession, accountCatalog, lastError, refreshAccount } = store;
   const [deleteTarget, setDeleteTarget] = useState<{ identity: PilotAccountConfirmation; origin: string } | null>(null);
   const [manageAccountOpen, setManageAccountOpen] = useState(false);
+  const [copyFailedAttempt, setCopyFailedAttempt] = useState<string | null>(null);
+  const manualCopy = copyFailedAttempt === authAttempt?.attemptKey;
   const [allTarget, setAllTarget] = useState<typeof deleteTarget>(null);
   const refreshedScope = useRef<string | null>(null);
   const [runtimeStatus, setRuntimeStatus] = useState<PilotRuntimeStatus>('inactive');
@@ -171,20 +173,25 @@ export const PilotView: React.FC = () => {
 
   const startConnection = () => run(() => store.connect(PILOT_RELAY_ORIGIN));
 
+  const openGitHub = async (verificationUri: string) => {
+    try {
+      await openExternalUrl(verificationUri);
+    } catch {
+      notify.error(t('settings.pilot.openGitHubFailed', 'Open github.com/login/device in your browser.'));
+    }
+  };
+
   const copyAndOpenGitHub = async () => {
     const attempt = usePilotStore.getState().attempt;
     if (!attempt) return;
     try {
       await navigator.clipboard.writeText(attempt.userCode);
     } catch {
-      notify.error(t('settings.pilot.copyCodeFailed', 'Could not copy the code. Copy it manually before opening GitHub.'));
+      setCopyFailedAttempt(attempt.attemptKey);
       return;
     }
-    try {
-      await openExternalUrl(attempt.verificationUri);
-    } catch {
-      notify.error(t('settings.pilot.openGitHubFailed', 'The code was copied. Open github.com/login/device in your browser.'));
-    }
+    setCopyFailedAttempt(null);
+    await openGitHub(attempt.verificationUri);
   };
 
   const connectInstance = () => run(
@@ -333,17 +340,21 @@ export const PilotView: React.FC = () => {
             </Button>
           )}
 
-          {store.attempt && !store.attempt.identifiedAccount && (
+          {authAttempt && !authAttempt.identifiedAccount && (
             <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                {t('settings.pilot.deviceCodeHelp', 'Copy this code, then enter it on GitHub to connect.')}
+              <p className="text-xs text-muted-foreground" aria-live="polite">
+                {manualCopy
+                  ? t('settings.pilot.copyCodeFailed', 'Could not copy the code. Copy it manually before opening GitHub.')
+                  : t('settings.pilot.deviceCodeHelp', 'Copy this code, then enter it on GitHub to connect.')}
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <code className="select-all rounded-md border border-border bg-background px-3 py-2 text-lg tracking-[0.18em]">
-                  {store.attempt.userCode}
+                  {authAttempt.userCode}
                 </code>
-                <Button variant="secondary" onClick={() => void copyAndOpenGitHub()}>
-                  {t('settings.pilot.copyAndOpenGitHub', 'Copy code and open GitHub')}
+                <Button variant="secondary" onClick={() => void (manualCopy ? openGitHub(authAttempt.verificationUri) : copyAndOpenGitHub())}>
+                  {manualCopy
+                    ? t('settings.pilot.openGitHub', 'Open GitHub')
+                    : t('settings.pilot.copyAndOpenGitHub', 'Copy code and open GitHub')}
                 </Button>
                 <Button variant="ghost" disabled={store.busy} onClick={() => run(async () => { await store.pollAuth(); })}>
                   {t('settings.pilot.check', 'Check now')}

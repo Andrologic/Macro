@@ -1420,7 +1420,7 @@
       "deviceCodeHelp": "このコードをコピーし、GitHub に入力して接続してください。",
       "copyAndOpenGitHub": "コードをコピーして GitHub を開く",
       "copyCodeFailed": "コードをコピーできませんでした。GitHub を開く前に手動でコピーしてください。",
-      "openGitHubFailed": "コードをコピーしました。ブラウザーで github.com/login/device を開いてください。",
+      "openGitHubFailed": "ブラウザーで github.com/login/device を開いてください。",
       "finishingConnection": "接続中…",
       "openGitHub": "GitHub を開く",
       "check": "今すぐ確認",
