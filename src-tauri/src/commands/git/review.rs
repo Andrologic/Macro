@@ -686,39 +686,6 @@ fn build_review_diff_stats(
     Ok(stats_by_path.into_inner())
 }
 
-fn build_staged_review_stats(
-    repo: &Repository,
-    should_cancel: &dyn Fn() -> bool,
-) -> Result<HashMap<String, ReviewSnapshotStats>> {
-    let head_commit = get_head_commit(repo)?;
-    let head_tree = match head_commit.as_ref() {
-        Some(commit) => Some(commit.tree()?),
-        None => None,
-    };
-    let mut index = repo.index()?;
-    index.read(true)?;
-    let mut options = git2::DiffOptions::new();
-    options.max_size(MAX_REVIEW_INLINE_BYTES as i64);
-    let diff = repo.diff_tree_to_index(head_tree.as_ref(), Some(&index), Some(&mut options))?;
-    build_review_diff_stats(&diff, should_cancel)
-}
-
-fn build_pending_review_stats(
-    repo: &Repository,
-    should_cancel: &dyn Fn() -> bool,
-) -> Result<HashMap<String, ReviewSnapshotStats>> {
-    let mut index = repo.index()?;
-    index.read(true)?;
-    let mut options = git2::DiffOptions::new();
-    options
-        .include_untracked(true)
-        .recurse_untracked_dirs(true)
-        .include_typechange(true)
-        .max_size(MAX_REVIEW_INLINE_BYTES as i64);
-    let diff = repo.diff_index_to_workdir(Some(&index), Some(&mut options))?;
-    build_review_diff_stats(&diff, should_cancel)
-}
-
 fn build_workdir_review_stats(
     repo: &Repository,
     should_cancel: &dyn Fn() -> bool,
@@ -731,6 +698,7 @@ fn build_workdir_review_stats(
     let mut options = git2::DiffOptions::new();
     options
         .include_untracked(true)
+        .show_untracked_content(true)
         .recurse_untracked_dirs(true)
         .include_typechange(true)
         .max_size(MAX_REVIEW_INLINE_BYTES as i64);
@@ -1067,10 +1035,8 @@ where
     };
     check_cancelled()?;
     let retained_worktree = open_review_worktree(repo_root)?;
-    let staged_stats = build_staged_review_stats(repo, &should_cancel)?;
-    check_cancelled()?;
-    let pending_stats = build_pending_review_stats(repo, &should_cancel)?;
-    check_cancelled()?;
+    // Operate previews the full HEAD-to-worktree diff. Staging affects the
+    // status flags, but must not remove lines from the displayed totals.
     let workdir_stats = build_workdir_review_stats(repo, &should_cancel)?;
     check_cancelled()?;
     let status = build_git_status(repo)?;
@@ -1119,32 +1085,15 @@ where
         check_cancelled()?;
         let relative_path = validate_repo_relative_file_path(&path)?;
         let metadata = read_review_snapshot_metadata(repo, &retained_worktree, &relative_path)?;
-        let pending = match (pending_stats.get(&path), workdir_stats.get(&path)) {
-            (Some(pending), Some(workdir)) if pending.additions == 0 && pending.deletions == 0 => {
-                Some(workdir)
-            }
-            (Some(pending), _) => Some(pending),
-            (None, workdir) => workdir,
-        };
-        let staged = staged_stats.get(&path);
+        let full = workdir_stats.get(&path);
         let has_validated_stage = staged_path_set.contains(&path);
-        let is_binary = metadata.is_binary
-            || pending.is_some_and(|stats| stats.is_binary)
-            || staged.is_some_and(|stats| stats.is_binary);
+        let is_binary = metadata.is_binary || full.is_some_and(|stats| stats.is_binary);
 
         changes.push(GitReviewChangeDto {
             path: path.clone(),
             status: normalize_review_status(&raw_status),
-            additions: if has_pending_visible_change {
-                pending.map(|stats| stats.additions).unwrap_or(0)
-            } else {
-                0
-            },
-            deletions: if has_pending_visible_change {
-                pending.map(|stats| stats.deletions).unwrap_or(0)
-            } else {
-                0
-            },
+            additions: full.map_or(0, |stats| stats.additions),
+            deletions: full.map_or(0, |stats| stats.deletions),
             has_pending_visible_change,
             has_validated_stage,
             validated_removed_line_numbers: Vec::new(),
@@ -1606,6 +1555,58 @@ mod tests {
         assert_eq!(file.worktree_content, "hello\nstaged\nworld\n");
         assert!(!file.full_diff.hunks.is_empty());
         assert!(file.has_validated_stage);
+        assert_eq!(change.additions, file.full_diff.additions);
+        assert_eq!(change.deletions, file.full_diff.deletions);
+    }
+
+    #[test]
+    fn git_review_snapshot_counts_new_files_before_and_after_staging() {
+        let (temp, repo) = init_review_repo();
+        let path = Path::new("new.txt");
+        fs::write(temp.path().join(path), "first\nsecond\n").unwrap();
+        for staged in [false, true] {
+            if staged {
+                let mut index = repo.index().unwrap();
+                index.add_path(path).unwrap();
+                index.write().unwrap();
+            }
+            let snapshot = build_git_review_snapshot(&repo, temp.path()).unwrap();
+            let change = snapshot
+                .changes
+                .iter()
+                .find(|row| row.path == "new.txt")
+                .unwrap();
+            assert_eq!(change.has_validated_stage, staged);
+            assert_eq!(
+                (change.additions, change.deletions),
+                (2, 0),
+                "staged = {staged}"
+            );
+        }
+    }
+
+    #[test]
+    fn git_review_snapshot_counts_the_full_diff_for_partially_staged_files() {
+        let (temp, repo) = init_review_repo();
+        let path = Path::new("README.md");
+        fs::write(temp.path().join(path), "hello\nstaged\nworld\n").unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(path).unwrap();
+        index.write().unwrap();
+
+        for contents in ["hello\nstaged\nupdated\n", "hello\nworld\n"] {
+            fs::write(temp.path().join(path), contents).unwrap();
+            let snapshot = build_git_review_snapshot(&repo, temp.path()).unwrap();
+            let change = snapshot
+                .changes
+                .iter()
+                .find(|row| row.path == "README.md")
+                .unwrap();
+            assert!(change.has_pending_visible_change && change.has_validated_stage);
+            let file = build_git_review_file(&repo, temp.path(), path, "modified").unwrap();
+            assert_eq!(change.additions, file.full_diff.additions);
+            assert_eq!(change.deletions, file.full_diff.deletions);
+        }
     }
 
     #[test]
