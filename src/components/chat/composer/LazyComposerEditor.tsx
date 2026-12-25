@@ -29,6 +29,8 @@ interface LazyComposerEditorProps {
   onPromptHistory?: (direction: 'up' | 'down') => void;
   className?: string;
   initialText?: string;
+  /** Seed a remounted editor without replaying each keystroke as a programmatic edit. */
+  defaultText?: string;
   surface?: MentionSurface;
   syncContextRefs?: boolean;
 }
@@ -62,6 +64,7 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
     onPromptHistory,
     className,
     initialText = '',
+    defaultText,
     surface = 'composer',
     syncContextRefs = true,
   }, ref) => {
@@ -71,9 +74,9 @@ export const LazyComposerEditor = forwardRef<ComposerEditorHandle, LazyComposerE
     const editorReady = LoadedEditor !== null && !loadFailed && !deferRichEditor;
     const loadedEditorRef = useRef<ComposerEditorHandle>(null);
     const fallbackTextareaRef = useRef<HTMLTextAreaElement>(null);
-    const fallbackTextRef = useRef(initialText);
+    const fallbackTextRef = useRef(defaultText ?? initialText);
     const fallbackContextRefsRef = useRef<readonly ContextReference[]>(useChatStore.getState().composerContextRefs);
-    const shouldSyncOnLoadRef = useRef(initialText.length > 0);
+    const shouldSyncOnLoadRef = useRef(fallbackTextRef.current.length > 0);
     const lastInitialTextRef = useRef(initialText);
     const compositionActiveRef = useRef(false);
     const compositionFrameRef = useRef<number | null>(null);
