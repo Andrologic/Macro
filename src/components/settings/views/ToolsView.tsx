@@ -148,7 +148,7 @@ export const ToolsView: React.FC = () => {
         }}
         className="flex-1 flex flex-col overflow-hidden"
       >
-        <TabsList className="mb-4 shrink-0 overflow-x-auto">
+        <TabsList className="shrink-0 overflow-x-auto">
           <TabsTrigger value="tools" className="flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs">
             <Icon name="tool" size={14} />
             {t('tools.tabs.builtInTools', 'Built-in Tools')}
@@ -159,10 +159,9 @@ export const ToolsView: React.FC = () => {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="tools" className="flex-1 overflow-y-auto pr-2 space-y-3">
+        <TabsContent value="tools" className="flex-1 overflow-y-auto space-y-3">
           <SettingsCollectionHeader
             searchPlaceholder={t('tools.searchBuiltInTools', 'Search tools...')}
-            className="pb-1"
           />
           <p className="text-xs text-muted-foreground">{modeHint}</p>
           {filteredTools.map((tool) => {
@@ -219,7 +218,7 @@ export const ToolsView: React.FC = () => {
           )}
         </TabsContent>
 
-        <TabsContent value="mcp" className="flex-1 overflow-y-auto pr-2 space-y-3">
+        <TabsContent value="mcp" className="flex-1 overflow-y-auto space-y-3">
           <MCPServersPanel
             servers={mcpServers}
             searchQuery={query}

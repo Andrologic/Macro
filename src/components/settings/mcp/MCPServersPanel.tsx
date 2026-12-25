@@ -352,13 +352,13 @@ const MCPServerRow: React.FC<{
 
   return (
     <div className="rounded-lg border border-border bg-card p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 gap-3">
-          <div className="mt-0.5 h-fit rounded-md bg-primary/10 p-2 text-primary">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 basis-64 gap-3">
+          <div className="h-fit shrink-0 rounded-md bg-primary/10 p-2 text-primary">
             <Icon name="server" size={17} />
           </div>
           <div className="min-w-0 space-y-1">
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-h-8 min-w-0 items-center gap-2">
               <h4 className="truncate text-sm font-medium text-foreground">{server.name}</h4>
               <span
                 className={cn(
@@ -413,7 +413,7 @@ const MCPServerRow: React.FC<{
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex min-h-8 flex-wrap items-center justify-end gap-1">
           <Switch
             checked={enabled}
             aria-label={t('tools.mcp.enableServer', 'Enable server')}

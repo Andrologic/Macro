@@ -285,8 +285,8 @@ export const PilotView: React.FC = () => {
             </div>
           )}
 
-          {verificationStatus && <SettingsNotice role="status" pending={verificationStatus === 'verifying'}>
-            <p>{verificationStatus === 'verifying'
+          {verificationStatus && <SettingsNotice role="status" inline pending={verificationStatus === 'verifying'}>
+            <p className="min-w-0 flex-1 basis-72">{verificationStatus === 'verifying'
               ? t('settings.pilot.sessionVerification.pending', 'Checking your Macro Connect session before reconnecting this computer. Your local projects and conversations remain available.')
               : t('settings.pilot.sessionVerification.failed', 'Your saved credentials are available, but Macro Connect could not check your session. Check your internet connection and try again. Your local projects and conversations remain available.')}</p>
             {verificationStatus === 'retry' && <Button size="sm" variant="secondary" className={noticeActionClass} disabled={store.busy} onClick={() => void initialize()}>
@@ -298,17 +298,20 @@ export const PilotView: React.FC = () => {
             <SettingsNotice
               role={vaultRecoveryActive || vaultRecoveryStatus === 'suspended' ? 'status' : 'alert'}
               aria-live="polite"
+              inline
               pending={vaultRecoveryActive}
             >
-              <p className="font-medium">{t('settings.pilot.vaultRecovery.title', 'Macro Connect connection paused')}</p>
-              <p>
-                {vaultRecoveryActive
-                  ? t('settings.pilot.vaultRecovery.waiting', 'Waiting for permission to read the saved credentials. You can keep using Macro or sign out.')
-                  : t(
-                    `settings.pilot.vaultRecovery.${vaultRecoveryStatus}`,
-                    vaultRecoveryMessages[vaultRecoveryStatus],
-                  )}
-              </p>
+              <div className="min-w-0 flex-1 basis-72 space-y-1">
+                <p className="font-medium">{t('settings.pilot.vaultRecovery.title', 'Macro Connect connection paused')}</p>
+                <p>
+                  {vaultRecoveryActive
+                    ? t('settings.pilot.vaultRecovery.waiting', 'Waiting for permission to read the saved credentials. You can keep using Macro or sign out.')
+                    : t(
+                      `settings.pilot.vaultRecovery.${vaultRecoveryStatus}`,
+                      vaultRecoveryMessages[vaultRecoveryStatus],
+                    )}
+                </p>
+              </div>
               <Button
                 size="sm"
                 variant="secondary"

@@ -1012,7 +1012,7 @@ export const ProvidersSettings: React.FC = () => {
                 <SettingsSectionHeader
                   key={item.id}
                   title={item.title}
-                  className="mt-3 px-1 first:mt-0"
+                  className="mt-3 first:mt-0"
                 />
               );
             }
@@ -1146,9 +1146,8 @@ export const ProvidersSettings: React.FC = () => {
                     </div>
                     <div className="min-w-0 break-words">
                       <h4 className="font-medium text-foreground">{provider.name}</h4>
-                      <div className="flex flex-wrap items-center gap-2 break-all text-xs text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 break-all text-xs text-muted-foreground">
                         <span>{getProviderTypeLabel(provider.providerType)}</span>
-                        <span>•</span>
                         <span>{provider.baseUrl}</span>
                       </div>
                       <div className="mt-1 text-xs text-muted-foreground">
@@ -1158,7 +1157,7 @@ export const ProvidersSettings: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex min-w-0 flex-wrap items-center gap-3">
+                  <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
                     <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1">
                       <status.Icon aria-hidden="true" size={13} />
                       <span className="text-xs font-medium text-foreground">{status.label}</span>
@@ -1457,7 +1456,7 @@ export const ProvidersSettings: React.FC = () => {
                   </div>
                   <div className="min-w-0 break-words">
                     <h4 className="font-medium text-foreground">{provider.name}</h4>
-                    <div className="flex flex-wrap items-center gap-2 break-all text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 break-all text-xs text-muted-foreground">
                       {isManagedMacroAi ? (
                         <span>
                           {t('providers.macroAi.included', 'AI included with the Macro beta')}
@@ -1465,7 +1464,6 @@ export const ProvidersSettings: React.FC = () => {
                       ) : (
                         <>
                           <span>{getProviderTypeLabel(provider.providerType)}</span>
-                          <span>•</span>
                           <span>{provider.baseUrl}</span>
                         </>
                       )}
@@ -1473,7 +1471,7 @@ export const ProvidersSettings: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex min-w-0 flex-wrap items-center gap-3">
+                <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
                   <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1">
                     <status.Icon aria-hidden="true" size={13} />
                     <span className="text-xs font-medium text-foreground">{status.label}</span>

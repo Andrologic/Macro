@@ -367,13 +367,16 @@ export const NotificationsView: React.FC = () => {
         <div className="overflow-x-auto rounded-xl border border-border bg-card/40">
           <table className="w-full text-center text-sm">
             <thead className="bg-muted/40 text-xs text-muted-foreground">
-              <tr>
+              <tr className="align-top">
                 <th scope="col" className="px-4 py-3 text-left font-medium">{t('settings.notifications')}</th>
                 <th scope="col" className="w-40 px-2 py-3 font-medium">{t('settings.notificationChannelInApp', 'In Macro')}</th>
                 {desktopSupported && (
-                  <th scope="col" className="w-52 px-2 py-2 font-medium">
-                    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-                      {t('settings.notificationChannelDesktop', 'Desktop')}
+                  <th scope="col" className="w-40 px-2 pt-3 pb-2 font-medium">
+                    {t('settings.notificationChannelDesktop', 'Desktop')}
+                    <div className="mt-1 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                      {desktopNotificationStatus === 'denied' && (
+                        <span role="status" className="flex">{desktopStatus}</span>
+                      )}
                       <button
                         type="button"
                         className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-50"
@@ -384,9 +387,6 @@ export const NotificationsView: React.FC = () => {
                         {t('settings.notificationTestShort', 'Test')}
                       </button>
                     </div>
-                    {desktopNotificationStatus === 'denied' && (
-                      <span role="status">{desktopStatus}</span>
-                    )}
                   </th>
                 )}
               </tr>
@@ -395,13 +395,13 @@ export const NotificationsView: React.FC = () => {
               {rows.map(row => (
                 <tr key={row.category} className="border-t border-border/60">
                   <th scope="row" title={row.description} className="min-w-36 px-4 py-3 text-left font-medium">{row.title}</th>
-                  <td className="px-2 py-2"><Switch aria-label={`${row.title} · ${t('settings.notificationChannelInApp', 'In Macro')}`} checked={row.inApp} onCheckedChange={value => row.select(value, row.desktop)} /></td>
-                  {desktopSupported && <td className="px-2 py-2"><Switch aria-label={`${row.title} · ${t('settings.notificationChannelDesktop', 'Desktop')}`} checked={row.desktop} disabled={!desktopDeliveryAvailable} onCheckedChange={value => row.select(row.inApp, value)} /></td>}
+                  <td className="px-2 py-2"><Switch className="align-middle" aria-label={`${row.title} · ${t('settings.notificationChannelInApp', 'In Macro')}`} checked={row.inApp} onCheckedChange={value => row.select(value, row.desktop)} /></td>
+                  {desktopSupported && <td className="px-2 py-2"><Switch className="align-middle" aria-label={`${row.title} · ${t('settings.notificationChannelDesktop', 'Desktop')}`} checked={row.desktop} disabled={!desktopDeliveryAvailable} onCheckedChange={value => row.select(row.inApp, value)} /></td>}
                 </tr>
               ))}
               <tr className="border-t border-border/60">
                 <th scope="row" className="px-4 py-3 text-left font-medium">{t('settings.inAppNotifications', 'Other notifications')}</th>
-                <td className="px-2 py-2"><Switch aria-label={`${t('settings.inAppNotifications', 'Other notifications')} · ${t('settings.notificationChannelInApp', 'In Macro')}`} checked={inAppNotificationsEnabled} onCheckedChange={setInAppNotificationsEnabled} /></td>
+                <td className="px-2 py-2"><Switch className="align-middle" aria-label={`${t('settings.inAppNotifications', 'Other notifications')} · ${t('settings.notificationChannelInApp', 'In Macro')}`} checked={inAppNotificationsEnabled} onCheckedChange={setInAppNotificationsEnabled} /></td>
                 {desktopSupported && <td className="text-muted-foreground">—</td>}
               </tr>
             </tbody>

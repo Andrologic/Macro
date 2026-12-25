@@ -299,7 +299,7 @@ export const SkillsView: React.FC = () => {
         searchPlaceholder={skills.length > 0
           ? t('skills.searchPlaceholder', 'Search skills...')
           : undefined}
-        className="mb-4"
+        className="mb-1"
         action={(
           <div className="flex items-center gap-1">
             <button
