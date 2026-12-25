@@ -178,17 +178,9 @@ export const GeneralView: React.FC = () => {
 
             <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="min-w-0 flex-1 basis-64 space-y-1">
-                        <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
-                            {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
-                        </label>
-                        <p className="text-xs text-muted-foreground">
-                            {t(
-                                'settings.agentLoop.limitEnabledDescription',
-                                'Stop long tool loops by forcing a final answer after a configured number of cycles.'
-                            )}
-                        </p>
-                    </div>
+                    <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
+                        {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
+                    </label>
                     <div className="ml-auto flex items-center gap-3">
                         <div className={isChatMaxTurnsEnabled ? "flex items-center gap-3" : "hidden"}>
                             <label htmlFor="chat-max-turns" className="sr-only">

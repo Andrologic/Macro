@@ -83,13 +83,18 @@ export const ToolSecuritySettingsSection: React.FC<
     <>
       <div className={cn('py-3', className)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0 flex-1 basis-64 space-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h4 className="text-sm font-medium text-foreground">
               {t('tools.security.title', 'Security & approvals')}
             </h4>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {t(`tools.security.${toolRiskLevel}Hint`)}
-            </p>
+            <button
+              type="button"
+              className="rounded text-xs font-medium text-muted-foreground underline decoration-muted-foreground/40 underline-offset-4 hover:text-foreground"
+              aria-haspopup="dialog"
+              onClick={() => setComparing(true)}
+            >
+              {comparisonTitle}
+            </button>
           </div>
           <div className="settings-segments" role="group" aria-label={t('tools.security.description')}>
             {TOOL_RISK_LEVELS.map(level => {
@@ -111,14 +116,6 @@ export const ToolSecuritySettingsSection: React.FC<
             })}
           </div>
         </div>
-        <button
-          type="button"
-          className="mt-1 rounded text-xs font-medium text-muted-foreground underline decoration-muted-foreground/40 underline-offset-4 hover:text-foreground"
-          aria-haspopup="dialog"
-          onClick={() => setComparing(true)}
-        >
-          {comparisonTitle}
-        </button>
         {comparing && (
           <Dialog
             title={comparisonTitle}
