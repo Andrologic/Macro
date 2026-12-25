@@ -5,6 +5,8 @@ use macro_server::connections::mcp::{McpCatalog, McpServer, Protocol, SecretDeli
 
 #[path = "../support/mcp.rs"]
 mod service;
+#[path = "mcp_steps.rs"]
+mod steps;
 use service::Service;
 
 const CONNECTION: &str = "connection-orders";
@@ -678,10 +680,10 @@ async fn a_question_of_an_agent_tool_reaches_the_owner() {
     assert_eq!(ended["status"], "succeeded");
 }
 
-/// A direct call still requires a broader policy than the agent tool.
+/// Contract of the pinned Argentic on which the steps of a version rely.
 #[tokio::test]
-async fn a_direct_call_needs_more_than_the_read_only_policy() {
-    if !is_child("mcp::a_direct_call_needs_more_than_the_read_only_policy") {
+async fn a_direct_call_needs_one_exact_rule_and_no_wider_policy() {
+    if !is_child("mcp::a_direct_call_needs_one_exact_rule_and_no_wider_policy") {
         return;
     }
     let provider = Provider::working();
@@ -692,8 +694,22 @@ async fn a_direct_call_needs_more_than_the_read_only_policy() {
         fixture.server.store.pool(),
     );
     let deployment = id(&deployment["deployment_id"]);
-    control::QuestionRun::refuse_read_only(pool, &deployment, &server).await;
-    assert_eq!(server.calls(), 0);
+    let (exact, allow) = ("calendar/choose_day", "allow");
+    for rules in [
+        json!([]),
+        json!([control::rule("calendar", allow)]),
+        json!([control::rule("calendar/*", allow)]),
+        json!([control::rule("calendar/another", allow)]),
+        json!([control::rule(exact, "ask")]),
+        json!([
+            control::rule(exact, allow),
+            control::rule("calendar", "deny")
+        ]),
+    ] {
+        control::QuestionRun::refused(pool, &deployment, &server, rules).await;
+        fixture.finish().await;
+    }
+    control::QuestionRun::accepted(pool, &deployment, &server).await;
 }
 
 /// Services of `dev/macro-server/mcp-live`: a run of the real engine, whose model is

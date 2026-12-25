@@ -17,14 +17,14 @@ droit `connections.manage`. Sans eux, aucune demande ne part.
 
 Il choisit un système local et l’un de ses services. La dernière version enregistrée
 fournit l’origine, le nom du service, l’adresse, le nom du secret et les outils nommés
-par les agents. L’en-tête vient du lancement local ou de sa suggestion. Il reste à :
+par les agents et les étapes accessibles. L’en-tête vient du lancement local ou de sa suggestion. Il reste à :
 
 - vérifier l’en-tête ;
 - confirmer que les outils ne font que lire ;
 - saisir le secret.
 
 Un service inutilisable sur le serveur affiche la correction à faire : adresse non
-publique, plusieurs secrets, motif d’outil ou appel direct. Un service [sans
+publique, plusieurs secrets, motif d’outil ou usage indéterminé. Un service [sans
 clé](mcp.md#service-sans-clé) n’affiche ni en-tête ni champ de secret.
 
 Reconnecter un service déjà connu garde son identifiant et les outils déjà autorisés,

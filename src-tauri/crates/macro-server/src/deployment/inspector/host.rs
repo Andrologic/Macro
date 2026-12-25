@@ -6,9 +6,9 @@
 //! may also use the exact tools that the owner declared to only read, on a remote
 //! MCP server of the space. Exact scripts, packaged MCP servers and local models need
 //! a [`Perimeter`] of the host. An agent may read the skills packaged with the version, which grant it
-//! nothing. Direct MCP calls, other tools and external content are refused. Only a
-//! binary approval at entry can be answered from the inventory alone. Inspection
-//! grants no rights.
+//! nothing. A step may read a declared remote tool or run an approved command.
+//! Only a binary approval at entry can be answered from the inventory alone.
+//! Inspection grants no rights.
 use super::{read_version, OpenedVersion, VALIDATION};
 use crate::{
     connect::{identity::Usage, Check},
@@ -37,6 +37,7 @@ use std::{
     sync::Arc,
 };
 
+mod calls;
 mod skills;
 
 /// Argentic validates this edition against a closed schema when it opens the
@@ -203,7 +204,7 @@ struct Findings {
     models: Vec<ModelUse>,
     default_model: Option<String>,
     permissions: Vec<PermissionUse>,
-    /// Servers of the space that the agents may use, by name in the version.
+    /// Servers of the space that the agents and the steps may use, by name in the version.
     mcp: BTreeMap<String, McpUse>,
     /// Tools that the agents name on the packaged servers of the version.
     local: BTreeMap<String, BTreeSet<String>>,
@@ -303,7 +304,6 @@ fn qualify(
                 }
                 continue;
             }
-            // A direct call is refused with its step.
             (McpTransport::Remote { url }, Some(servers)) if is_name(id) => (url, servers),
             (McpTransport::Remote { .. }, _) => {
                 found.unavailable(remote, at);
@@ -417,7 +417,10 @@ fn check_steps(scope: &Value, name: &str, review: Option<&str>, found: &mut Find
         let capability = match step["type"].as_str() {
             Some("agent" | "compose" | "join") => continue,
             Some("call") if step["command"].is_string() => continue,
-            Some("call") => Some(AgentCapability::RemoteMcp),
+            Some("call") => {
+                calls::check_call(step, &format!("{name}/steps/{id}"), found);
+                continue;
+            }
             Some("approval") if review == Some(id.as_str()) && binary_review(step) => continue,
             _ => None,
         };

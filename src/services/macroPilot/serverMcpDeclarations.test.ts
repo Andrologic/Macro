@@ -31,13 +31,25 @@ it('takes everything but the secret from the version', () => {
   expect(read(chosen)[0].declaration!.delivery).toEqual({ kind: 'bearer' });
 });
 
+it('combines exact step and agent tools for the same remote server only', () => {
+  const call = (server: string, tool: string, usage: ImportPreview['directCalls'][number]['usage'] = 'reachable') => ({
+    location: { file: 'agsdl.json', pointer: '' }, usage, target: { type: 'mcp' as const, server, tool },
+  });
+  const directCalls = [call('orders', 'find'), call('other', 'list'), call('orders', 'unused', 'declaredOnly')];
+  const steps = preview([], {}, { directCalls, agents: {} });
+  expect(read(steps)[0].declaration?.read_tools).toEqual(['find']);
+  const mixed = preview([rule('orders/read'), rule('orders/find')], {}, { directCalls });
+  expect(read(mixed)[0].declaration?.read_tools).toEqual(['find', 'read']);
+  expect(read(preview([], {}, { directCalls: [call('orders', 'find', 'unknown')], agents: {} }))[0].issue).toBe('tools');
+});
+
 it('explains what the server would refuse', () => {
   const ok = [rule('orders/read-orders')];
   const issue = (value: ReturnType<typeof preview>) => read(value)[0].issue;
   for (const rules of [[], [rule(null)], [rule('*')], [rule('orders/*')], [...ok, rule('orders/write', 'deny')]]) {
     expect(issue(preview(rules))).toBe('tools');
   }
-  const target = { type: 'mcp' as const, server: 'orders', tool: 'read-orders' };
+  const target = { type: 'mcp' as const, server: 'orders', tool: '*' };
   expect(issue(preview(ok, {}, { directCalls: [{ location: { file: 'agsdl.json', pointer: '' }, usage: 'reachable', target }] }))).toBe('tools');
   expect(issue(preview(ok, { requiredSecrets: [] }))).toBeNull();
   expect(read(preview(ok, { requiredSecrets: [] }))[0].declaration).toMatchObject({ secret_name: null, delivery: { kind: 'none' } });

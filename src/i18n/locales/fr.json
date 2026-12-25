@@ -1529,7 +1529,7 @@
           "name": "Le serveur ne peut pas utiliser ce nom de service. Renommez-le dans le système.",
           "address": "Ce service doit avoir une adresse HTTPS publique.",
           "secret": "Ce service demande plusieurs secrets. Un serveur personnel en accepte un au plus.",
-          "tools": "Chaque agent qui utilise ce service doit nommer exactement chaque outil autorisé. Les motifs et les appels directs ne sont pas pris en charge."
+          "tools": "Chaque agent ou étape qui utilise ce service doit indiquer le nom exact de chaque outil autorisé. Les motifs ne sont pas pris en charge."
         },
         "delivery": "Envoyer le secret comme",
         "bearer": "Jeton Bearer",

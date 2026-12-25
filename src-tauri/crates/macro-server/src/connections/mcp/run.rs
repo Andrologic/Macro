@@ -110,7 +110,7 @@ fn parse(key: &str, raw: &str) -> Option<McpServer> {
     intact.then_some(server)
 }
 
-/// Server of a version, with the tools that its agents name.
+/// Server of a version, with the tools that its agents and steps name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpUse {
     pub server: McpServer,

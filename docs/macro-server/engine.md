@@ -78,7 +78,7 @@ personnel. Sans modèle déclaré, il bloque aussi toutes les versions.
 | Modèle | Nom exact, ou [modèle par défaut](providers.md#modèle-par-défaut) si la version n’en nomme aucun. Effort pris en charge, si précisé | Nom inconnu, aucun modèle par défaut utilisable, effort non déclaré, destination locale hors du [périmètre](#scripts-et-réseau-local) |
 | Permissions | `read-only`, ou [écriture dans le dossier privé](#écriture-dans-le-dossier-privé), sans dossier supplémentaire. Règles limitées aux [outils MCP de lecture](mcp.md) et aux scripts exacts du [périmètre](#scripts-et-réseau-local) | `workspace` seul, `full`, autres règles, relecteur sans outil `ask`, permissions sans préréglage |
 | Contenu | Texte intégré, fichier de l’archive ou [skill intégrée](#skills-intégrées) | URI externe, skill externe, absente ou illisible |
-| Étapes | Agent, composition, jonction, approbation binaire en entrée, [commande en lecture seule](#étapes-command) | Appel MCP, autre approbation |
+| Étapes | Agent, composition, jonction, approbation binaire en entrée, [commande en lecture seule](#étapes-command), [appel MCP distant](mcp.md#appel-par-une-étape) | Autre approbation |
 | Connexions | [Service MCP HTTP personnel](mcp.md) déclaré par le propriétaire, ou [serveur MCP intégré](#serveur-mcp-intégré) approuvé, pour un agent | Service non déclaré, outil distant non déclaré en lecture |
 
 Une approbation en entrée exige les capacités d’inventaire, de décision et de
@@ -636,8 +636,8 @@ cet état avec `clock_untrusted`.
 - [Le moteur commun](../../src-tauri/crates/macro-engine/src/start.rs) vérifie
   la source et appelle l’admission de l’hôte dans la transaction Argentic.
   La [référence](reference.md) utilise sa propre préparation synthétique.
-- Le serveur vérifie le catalogue de l’espace et applique les permissions du plan. `ArchiveActionPolicy030`,
-  `web_fetch` et les appels MCP directs restent dans Desktop. Le serveur ne doit
+- Le serveur vérifie le catalogue de l’espace et applique les permissions du plan. `ArchiveActionPolicy030`
+  et `web_fetch` restent dans Desktop. Le serveur ne doit
   hériter ni des variables de profil ni du trousseau du poste.
 - Le [client MCP personnel](../../src-tauri/crates/macro-server/src/connections/mcp.rs)
   lit la liste des outils par HTTPS avec un secret du coffre. Il compare le serveur
@@ -645,7 +645,7 @@ cet état avec `clock_untrusted`.
   puis utilise les adresses publiques retenues sans redirection ni proxy.
   Les essais utilisent un service HTTPS temporaire. Une version publiée peut
   appeler les [outils déclarés en lecture](mcp.md) avec le transport d’Argentic.
-  Les autres outils et les appels directs restent refusés.
+  Un agent ou une étape peut appeler ces outils. Les autres outils restent refusés.
 - Le [stockage SQLite du planificateur](../../src-tauri/crates/macro-server/src/schedule.rs)
   conserve les échéances et vérifie le mandat et l’occupation de l’espace à la
   réservation puis dans la transaction de départ. [`Launches`](#départs-programmés)

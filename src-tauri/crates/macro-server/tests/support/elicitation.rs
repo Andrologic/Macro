@@ -1,7 +1,7 @@
 //! Real MCP question, shared by the control tests and the local relay rehearsal.
 //!
-//! `Launches` refuses the steps that call an MCP server and keeps its engine
-//! private. This host therefore starts its own run in the database of the space,
+//! `Launches` keeps its engine private and only reaches public addresses over HTTPS.
+//! This host therefore starts its own run in the database of the space,
 //! with the public interfaces of Argentic only. Argentic opens the question,
 //! compiles its schema and validates the answer. Nothing is seeded in its journal.
 use argentic_runtime::{
@@ -162,15 +162,22 @@ fn reply(stream: &mut TcpStream, status: &str, body: Option<Value>) {
     );
 }
 
-/// Policy that a server able to call MCP would need. The one of `Launches` only
-/// allows reads, with which Argentic refuses every call.
+/// Same ceiling for the host and the project. Only the whole preset opens the folder.
 #[derive(Clone)]
 struct CallPolicy(RequestedPermissions);
+
+impl CallPolicy {
+    fn read_only(&self) -> bool {
+        !matches!(self.0, RequestedPermissions::Preset(Preset::Workspace))
+    }
+}
 
 impl PolicySource for CallPolicy {
     fn lock_project<'a>(&'a self, _: &'a str) -> PolicyFuture<'a, ProjectPolicyLease> {
         Box::pin(async {
-            let tools = ProjectToolPolicy { read_only: false };
+            let tools = ProjectToolPolicy {
+                read_only: self.read_only(),
+            };
             Ok(ProjectPolicyLease::new(tools, self.0.clone(), ()))
         })
     }
@@ -191,6 +198,17 @@ impl ActionPolicySource for CallPolicy {
 
 fn workspace() -> RequestedPermissions {
     RequestedPermissions::Preset(Preset::Workspace)
+}
+
+/// Read-only ceiling with these rules, as `Launches` gives it.
+fn read_only(rules: &Value) -> RequestedPermissions {
+    let ceiling = json!({ "preset": "read-only", "reviewer": "person", "rules": rules });
+    serde_json::from_value(ceiling).unwrap()
+}
+
+#[allow(dead_code, reason = "not every test target checks this dependency")]
+pub fn rule(pattern: &str, effect: &str) -> Value {
+    json!({ "action": "mcp", "match": pattern, "effect": effect })
 }
 
 /// Attach the run to an existing deployment, so that the space lists it. The
@@ -247,14 +265,18 @@ impl QuestionRun {
     /// Start the run and wait until Argentic has opened the question.
     pub async fn open(pool: &SqlitePool, deployment: &str, server: &QuestionServer) -> Self {
         let run = Self::start(pool, deployment, server, workspace()).await;
+        run.asked().await;
+        run
+    }
+
+    async fn asked(&self) {
         tokio::time::timeout(LIMIT, async {
-            while run.pending().await.is_none() {
+            while self.pending().await.is_none() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
         .await
         .expect("Argentic did not open the MCP question");
-        run
     }
 
     /// Start the run under these permissions of the host.
@@ -317,7 +339,7 @@ impl QuestionRun {
         let inputs = RegistryInputs {
             scope: &scope,
             call_permissions: &json!({
-                "mode": "Implement", "readOnly": false, "allowedToolIds": [],
+                "mode": "Implement", "readOnly": CallPolicy(permissions.clone()).read_only(), "allowedToolIds": [],
                 "riskLevel": "strict", "agsdlHostPermissions": permissions,
             }),
             observed: None,
@@ -375,21 +397,32 @@ impl QuestionRun {
         }
     }
 
-    /// Pinned Argentic refuses a direct call unless both permissions of the host
-    /// are exactly `workspace`. The policy of `Launches`, read-only with this very
-    /// tool allowed, therefore cannot serve one.
+    /// Argentic makes no direct call without a rule for this very tool: it sends
+    /// nothing at all, not even to open a session.
     #[allow(dead_code, reason = "not every test target checks this dependency")]
-    pub async fn refuse_read_only(pool: &SqlitePool, deployment: &str, server: &QuestionServer) {
-        let before = server.received.lock().unwrap().len();
-        let permissions = serde_json::from_value(json!({
-            "preset": "read-only", "reviewer": "person",
-            "rules": [{ "action": "mcp", "match": format!("{SERVER}/{TOOL}"), "effect": "allow" }],
-        }));
-        let run = Self::start(pool, deployment, server, permissions.unwrap()).await;
-        let verdict = run.verdict().await;
-        assert_ne!(verdict, "succeeded");
+    pub async fn refused(
+        pool: &SqlitePool,
+        deployment: &str,
+        server: &QuestionServer,
+        rules: Value,
+    ) {
+        let run = Self::start(pool, deployment, server, read_only(&rules)).await;
+        assert_ne!(run.verdict().await, "succeeded", "{rules}");
         assert!(run.pending().await.is_none());
-        assert_eq!(server.received.lock().unwrap().len(), before);
+        assert!(server.received.lock().unwrap().is_empty(), "{rules}");
+        run.close().await;
+    }
+
+    /// With the policy of `Launches`, read-only with this very tool allowed, the call
+    /// leaves and its question gets one answer.
+    #[allow(dead_code, reason = "not every test target checks this dependency")]
+    pub async fn accepted(pool: &SqlitePool, deployment: &str, server: &QuestionServer) {
+        let rules = json!([rule(&format!("{SERVER}/{TOOL}"), "allow")]);
+        let run = Self::start(pool, deployment, server, read_only(&rules)).await;
+        run.asked().await;
+        run.refuse_invalid().await;
+        run.answer("operation-exact", "Lundi").await.unwrap();
+        run.check_accepted(server, "Lundi").await;
         run.close().await;
     }
 

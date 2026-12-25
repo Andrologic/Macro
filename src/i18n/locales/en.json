@@ -1530,7 +1530,7 @@
           "name": "The server cannot use this service name. Rename it in the system.",
           "address": "This service needs a public HTTPS address.",
           "secret": "This service asks for several secrets. A personal server accepts one at most.",
-          "tools": "Every agent that uses this service must name each allowed tool exactly. Patterns and direct calls are not supported."
+          "tools": "Each agent or step using this service must specify the exact name of each allowed tool. Patterns are not supported."
         },
         "delivery": "Send the secret as",
         "bearer": "Bearer token",

@@ -1529,7 +1529,7 @@
           "name": "El servidor no puede usar este nombre de servicio. Cámbialo en el sistema.",
           "address": "Este servicio necesita una dirección HTTPS pública.",
           "secret": "Este servicio pide varios secretos. Un servidor personal acepta uno como máximo.",
-          "tools": "Cada agente que usa este servicio debe nombrar con exactitud cada herramienta permitida. No se admiten patrones ni llamadas directas."
+          "tools": "Cada agente o paso que usa este servicio debe indicar el nombre exacto de cada herramienta permitida. No se admiten patrones."
         },
         "delivery": "Enviar el secreto como",
         "bearer": "Token Bearer",

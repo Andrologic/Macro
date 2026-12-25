@@ -86,10 +86,14 @@ export function validMcpDeclaration(value: McpDeclaration): boolean {
     && (value.delivery.kind !== 'header' || validMcpHeader(value.delivery.name));
 }
 
-/** Tools that the agents name on this server, or null if a rule is not exact. */
+/** Tools that the agents and steps name on this server, or null if a rule is not exact. */
 function namedTools({ agents, directCalls }: Preview['permissions'], server: string): string[] | null {
-  if (directCalls.some(({ usage, target }) => usage !== 'declaredOnly' && target.type === 'mcp' && target.server === server)) return null;
   const tools = new Set<string>();
+  for (const { usage, target } of directCalls) {
+    if (usage === 'declaredOnly' || target.type !== 'mcp' || target.server !== server) continue;
+    if (usage !== 'reachable' || !NAME.test(target.tool)) return null;
+    tools.add(target.tool);
+  }
   for (const agent of Object.values(agents)) {
     if (agent.usage === 'declaredOnly' || !agent.mcpServers.includes(server)) continue;
     let named = false;

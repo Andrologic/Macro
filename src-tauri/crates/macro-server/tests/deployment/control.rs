@@ -13,7 +13,7 @@ use Permission::{DecisionsRespond, RunsStop, ToolsApprove};
 #[path = "../support/elicitation.rs"]
 mod elicitation;
 use elicitation::QUESTION;
-pub(super) use elicitation::{QuestionRun, QuestionServer};
+pub(super) use elicitation::{rule, QuestionRun, QuestionServer};
 
 const SALT: &str = "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU";
 const STALE: &str = "stale_revision";

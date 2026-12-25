@@ -1529,7 +1529,7 @@
           "name": "Der Server kann diesen Dienstnamen nicht verwenden. Benennen Sie ihn im System um.",
           "address": "Dieser Dienst benötigt eine öffentliche HTTPS-Adresse.",
           "secret": "Dieser Dienst verlangt mehrere Geheimnisse. Ein persönlicher Server akzeptiert höchstens eines.",
-          "tools": "Jeder Agent, der diesen Dienst nutzt, muss jedes erlaubte Tool genau benennen. Muster und direkte Aufrufe werden nicht unterstützt."
+          "tools": "Jeder Agent und jeder Schritt, der diesen Dienst nutzt, muss jedes erlaubte Tool genau benennen. Muster werden nicht unterstützt."
         },
         "delivery": "Geheimnis senden als",
         "bearer": "Bearer-Token",

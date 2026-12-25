@@ -42,18 +42,53 @@ pas vérifier ce que fait réellement un outil distant.
 | Règle `ask` sur un outil déclaré | Accepté si l’hôte présente les décisions. Chaque appel attend une personne. `reviewer` peut valoir `person`, jamais `model`. |
 | Outil absent de `read-tools` | `capability_forbidden`, même avec `ask` |
 | Motif `*`, règle sans outil, `deny`, serveur sans règle | `capability_unavailable` |
-| Étape `call` vers un service MCP | `capability_unavailable`, voir les [limites d’Argentic](#limites-dargentic) |
+| Étape `call` sur un outil déclaré | Accepté, voir [l’appel par une étape](#appel-par-une-étape) |
+| Étape `call` sur un outil absent de `read-tools` | `capability_forbidden` |
+| Étape `call` avec `requestSecret`, ou vers un serveur de l’archive | `capability_unavailable` |
 | Protocole `modern` seul | `capability_unavailable` |
 | Origine, adresse ou nom de secret différents, plusieurs secrets | `connection_missing` |
 | Aucun secret demandé, service déclaré [sans clé](#service-sans-clé) | Accepté |
 | Plusieurs connexions possibles et aucun choix valable | `connection_ambiguous` |
 | Espace invité | Refusé avant toute lecture |
 
-Le plan contient une connexion `mcpServers/<id>` et, pour chaque agent, une
+Le plan contient une connexion `mcpServers/<id>` et, pour chaque agent ou étape, une
 permission `remote_mcp` vers la destination. L’utilisateur choisit la connexion
 dans la configuration. L’hôte doit qualifier `remote_mcp`. Le contrat ne prévoit
 pas de champ pour les noms d’outils : ils sont fixés par l’archive, dont
 l’empreinte figure dans le plan, et bornés par la déclaration.
+
+### Appel par une étape
+
+Une étape peut lire un service sans modèle, puis transmettre le résultat à un agent :
+
+```json
+"fetch": {
+  "type": "call",
+  "mcp": { "server": "orders", "tool": "read-orders" },
+  "next": { "step": "summarize", "message": {
+    "prompt": "Résumer les commandes.",
+    "resources": { "orders": { "from": ["data"] } } } }
+}
+```
+
+- **Plan.** Il montre une permission `remote_mcp` pour `flow/steps/fetch`, ou
+  `compositions/<nom>/steps/<id>`. Le nom de l’outil n’y figure pas : comme
+  pour un agent, l’empreinte de l’archive le fixe.
+- **Droits de l’exécution.** L’étape ajoute seulement `orders/read-orders` au plafond. Une version
+  en lecture seule garde un dossier en lecture seule, et le préréglage `workspace` n’est jamais
+  accordé.
+- **Droits des agents.** L’appel ne leur donne rien. Un agent en lecture seule n’a l’outil que
+  si ses propres règles le nomment. Le préréglage d’un agent qui écrit accepterait tout outil
+  du plafond : s’il est équipé de ce service sans nommer l’outil de l’étape, la version est
+  bloquée avec `capability_unavailable`.
+- **Données envoyées.** `arguments` peut contenir des données du flux, dont la réponse d’un
+  agent. L’étape ne demande pas d’accord avant l’appel : la publication du plan en tient lieu.
+- **Retrait.** Si l’outil est retiré ou la connexion révoquée pendant l’exécution, l’étape
+  échoue sans contacter le service et suit `onError`, s’il existe.
+
+Une version doit garder au moins un agent accessible : un flux composé seulement d’appels est
+bloqué avec `model_unavailable`. Desktop propose de déclarer un service qu’une
+étape appelle, voir [Services MCP dans Desktop](desktop-mcp.md#ce-que-lutilisateur-saisit).
 
 ### Service sans clé
 
@@ -122,8 +157,9 @@ du réseau local reste refusé : l’accord `local_network` ne couvre que l’ad
    privé](engine.md#écriture-dans-le-dossier-privé). Le réseau reste interdit.
 5. À chaque session, Argentic résout l’adresse. L’hôte refuse une autre URL ou
    une seule adresse non publique. Il n’y a ni redirection ni proxy.
-6. Avant chaque appel, puis avant de remettre la réponse au modèle, l’hôte relit
-   la déclaration et la connexion.
+6. Avant chaque appel d’un agent, puis avant de remettre la réponse au modèle, l’hôte relit
+   la déclaration et la connexion. Pour une étape, il les relit avant d’ouvrir la session,
+   puis avant de remettre la requête au réseau.
 
 | Changement | Effet |
 | --- | --- |
@@ -131,22 +167,25 @@ du réseau local reste refusé : l’accord `local_network` ne couvre que l’ad
 | Secret renouvelé entre le plan et sa confirmation | `plan_changed`, comme auparavant |
 | Connexion révoquée avant le départ | `CONNECTION_REAUTH_REQUIRED` |
 | Outil retiré de la déclaration avant le départ | `capability_forbidden` ou `plan_changed` |
-| Révocation ou retrait pendant l’exécution | L’outil n’est plus appelé. Le reste de l’exécution continue. |
+| Révocation ou retrait pendant l’exécution | L’outil n’est plus appelé. L’agent continue sans lui. Une étape échoue et suit `onError`. |
 
 Une révocation ne rappelle pas une requête déjà remise au réseau. Les limites de
 temps et de taille des appels sont celles d’Argentic, dont 60 secondes par outil.
 
 ## Limites d’Argentic
 
-La révision épinglée `eda18da2` est locale et doit être disponible pour compiler Macro.
+La révision épinglée `25cba5eb` doit être disponible, au besoin dans le cache Cargo, pour
+compiler Macro.
 
-- **Appels directs.** `require_current_call_policy` exige que le plafond de l’hôte
-  et celui du projet soient exactement `workspace`, avec un projet inscriptible.
-  Ouvrir ce plafond donnerait un droit d’écriture à toute l’exécution. Les étapes
-  `call` restent donc refusées. L’essai
-  `a_direct_call_needs_more_than_the_read_only_policy` montre qu’avec notre
-  politique, Argentic n’envoie aucune requête.
-- **Questions d’un service.** Un outil autorisé peut poser une question
+- **Appels par une étape.** Argentic compare trois plafonds : celui de l’hôte capturé au départ,
+  celui de l’hôte et celui du projet au moment de l’appel. Chacun doit nommer l’outil exact en
+  `allow`. L’essai `a_direct_call_needs_one_exact_rule_and_no_wider_policy` vérifie qu’aucune
+  requête ne part sans règle, avec un serveur entier, un motif, un autre outil, `ask` ou un
+  refus ajouté. Il vérifie ensuite que la règle exacte suffit en lecture seule.
+- **Serveur de l’archive.** Argentic n’appelle un serveur local depuis une étape que sous le
+  préréglage `workspace` entier. Ces étapes restent donc refusées. Un agent peut
+  [utiliser ce serveur](engine.md#serveur-mcp-intégré).
+- **Questions d’un service.** Un outil autorisé, appelé par un agent ou une étape, peut poser une question
   `elicitation/create` à un seul champ texte pendant son appel. Le serveur
   expose la question dans l’inventaire et traite la réponse via `SpaceControls`.
   La durée de l’appel HTTP continue de s’écouler pendant l’attente. Une rupture
@@ -178,7 +217,8 @@ cargo test -p macro-server --test deployment mcp::
 
 Les [scénarios](../../src-tauri/crates/macro-server/tests/deployment/mcp.rs)
 utilisent la publication, le coffre, SQLite, le moteur et le transport TLS réels.
-Le fournisseur de modèles et le service MCP sont fictifs. Une bibliothèque
+Le fournisseur de modèles et le service MCP sont fictifs. Les [étapes](../../src-tauri/crates/macro-server/tests/deployment/mcp_steps.rs)
+ont leurs propres scénarios : lancement réel, refus sans requête, plan mixte et question. Une bibliothèque
 chargée par les seuls essais fait passer la boucle locale pour une adresse
 publique. Aucun paquet installé et aucun relais Connect n’ont été utilisés.
 

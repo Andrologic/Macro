@@ -1123,17 +1123,8 @@ async fn a_declaration_only_serves_its_origin_address_and_protocol() {
     };
     let found = inspect_rules(vec![modern], true, allow(), |_| {}, origin()).await;
     assert_eq!(codes(found), ["capability_unavailable"]);
-    // A direct call stays refused, even for a declared tool.
-    let call = |project: &mut Value| {
-        project["flow"]["steps"]["fetch"] = json!({
-            "type": "call", "mcp": { "server": "orders", "tool": "read" }, "next": "summarize"
-        });
-        project["flow"]["entry"] = json!("fetch");
-    };
-    let one = vec![declaration("connection-one")];
-    let found = inspect_rules(one, true, allow(), call, origin()).await;
-    assert_eq!(codes(found), ["capability_unavailable"]);
 }
 
+mod calls;
 mod perimeter;
 mod private_files;

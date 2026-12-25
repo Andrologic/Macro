@@ -370,6 +370,21 @@ impl Fixture {
         settings: &[u8],
         configuration: Value,
     ) -> Value {
+        let prepared = self
+            .prepare_configured(target, version, archive, settings, configuration)
+            .await;
+        let confirm = format!("operation-confirm-{version}");
+        applied(self.server.confirm(&confirm, &prepared).await)["deployment"].clone()
+    }
+
+    async fn prepare_configured(
+        &self,
+        target: Value,
+        version: i64,
+        archive: Vec<u8>,
+        settings: &[u8],
+        configuration: Value,
+    ) -> Value {
         let server = &self.server;
         let begin = format!("operation-begin-{version}");
         let mut body = server.begin_body(&begin, target, version, &archive);
@@ -387,8 +402,7 @@ impl Fixture {
             .await
             .unwrap();
         assert_eq!(prepared["outcome"], "ready", "{prepared}");
-        let confirm = format!("operation-confirm-{version}");
-        applied(server.confirm(&confirm, &prepared).await)["deployment"].clone()
+        prepared
     }
 
     async fn launch(&self, operation: &str, deployment: &Value) -> Result<Launched, String> {

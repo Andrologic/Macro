@@ -26,7 +26,7 @@ fn qualified(sensitive: &[AgentCapability]) -> Qualified {
 }
 
 /// Qualify these capabilities on the host, for the next publications.
-async fn qualify(fixture: &mut Fixture, sensitive: &[AgentCapability]) {
+pub(super) async fn qualify(fixture: &mut Fixture, sensitive: &[AgentCapability]) {
     let server = &mut fixture.server;
     server.qualified = qualified(sensitive);
     let inspector = server.inspector.1.take().unwrap();
