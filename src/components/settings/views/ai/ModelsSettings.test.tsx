@@ -8,6 +8,9 @@ let importCounter = 0;
 let liveProviderStore: typeof import('../../../../stores/useProviderStore').useProviderStore | undefined;
 let notifySuccess: ReturnType<typeof mock>;
 let notifyError: ReturnType<typeof mock>;
+let setModelEnabledMock: ReturnType<typeof mock>;
+let setAllModelsEnabledMock: ReturnType<typeof mock>;
+let providerSettings: Record<string, { filterFreeModels: boolean }> = {};
 let providerConfigs: ProviderConfig[];
 let modelsByProvider: Record<string, AIModel[]>;
 let metadataModelConfigListeners: Set<(value: unknown) => void>;
@@ -66,9 +69,9 @@ const loadModelsSettings = async () => {
     useProviderStore: liveProviderStore ?? (() => ({
       providerConfigs,
       modelsByProvider,
-      providerSettingsById: {},
-      setProviderModelEnabled: mock(async () => undefined),
-      setAllProviderModelsEnabled: mock(async () => undefined),
+      providerSettingsById: providerSettings,
+      setProviderModelEnabled: setModelEnabledMock,
+      setAllProviderModelsEnabled: setAllModelsEnabledMock,
       addManualModel: addManualModelMock,
       updateManualModel: updateManualModelMock,
       deleteManualModel: mock(async () => undefined),
@@ -206,6 +209,9 @@ describe('ModelsSettings metadata model config', () => {
     liveProviderStore = undefined;
     notifySuccess = mock(() => undefined);
     notifyError = mock(() => undefined);
+    setModelEnabledMock = mock(async () => undefined);
+    setAllModelsEnabledMock = mock(async () => undefined);
+    providerSettings = {};
     providerConfigs = [provider('provider-a'), provider('provider-b')];
     modelsByProvider = {
       'provider-a': [model('provider-a', 'model-a')],
@@ -724,6 +730,70 @@ describe('ModelsSettings metadata model config', () => {
       'vendor-max',
     ]);
     expect(container!.textContent).toContain('vendor-max');
+  });
+
+  it('keeps a single bulk write for an unfiltered provider and counts only changes', async () => {
+    providerConfigs = [provider('provider-a')];
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'alpha'),
+      model('provider-a', 'beta'),
+      model('provider-a', 'inactive', { isEnabled: false }),
+    ] };
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ModelsSettings />); await flush(); });
+    const disable = Array.from(container!.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Disable All (2)')!;
+    await act(async () => { disable.click(); await flush(); });
+    expect(setAllModelsEnabledMock.mock.calls).toEqual([['provider-a', false]]);
+    expect(setModelEnabledMock).not.toHaveBeenCalled();
+  });
+
+  it('targets only visible models whose enabled state changes, for search and free filters', async () => {
+    providerConfigs = [provider('provider-a', { providerType: 'openrouter' })];
+    providerSettings = { 'provider-a': { filterFreeModels: true } };
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'alpha', { name: 'Match Alpha', isFree: true, isEnabled: true }),
+      model('provider-a', 'beta', { name: 'Match Beta', isFree: true, isEnabled: false }),
+      model('provider-a', 'paid', { name: 'Match Paid', isFree: false, isEnabled: true }),
+      model('provider-a', 'other', { name: 'Other', isFree: true, isEnabled: true }),
+    ] };
+    settingsSearchQuery = 'match';
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ModelsSettings />); await flush(); });
+    const buttons = Array.from(container!.querySelectorAll('button'));
+    const enable = buttons.find((button) => button.textContent?.trim() === 'Enable All (1)')!;
+    const disable = buttons.find((button) => button.textContent?.trim() === 'Disable All (1)')!;
+    expect(enable).toBeDefined();
+    expect(disable).toBeDefined();
+    await act(async () => { enable.click(); await flush(); });
+    await act(async () => { disable.click(); await flush(); });
+    expect(setAllModelsEnabledMock).not.toHaveBeenCalled();
+    expect(setModelEnabledMock.mock.calls).toEqual([
+      ['provider-a', 'beta', true],
+      ['provider-a', 'alpha', false],
+    ]);
+  });
+
+  it('locks a pending bulk operation and preserves models excluded by search', async () => {
+    providerConfigs = [provider('provider-a')];
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'alpha', { name: 'Match Alpha' }),
+      model('provider-a', 'beta', { name: 'Match Beta' }),
+      model('provider-a', 'other', { name: 'Other' }),
+    ] };
+    settingsSearchQuery = 'match';
+    let finish!: () => void;
+    setModelEnabledMock.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ModelsSettings />); await flush(); });
+    const disable = Array.from(container!.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Disable All (2)')!;
+    await act(async () => { disable.click(); await flush(); });
+    expect(disable.disabled).toBe(true);
+    await act(async () => { disable.click(); finish(); await flush(); });
+    expect(setModelEnabledMock.mock.calls).toEqual([
+      ['provider-a', 'alpha', false],
+      ['provider-a', 'beta', false],
+    ]);
   });
 
   it('filters providers and models with the shared page search', async () => {

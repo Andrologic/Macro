@@ -144,6 +144,8 @@ export const ModelsSettings: React.FC = () => {
     getAvailableReasoningEfforts,
   } = useProviderStore();
 
+  const bulkInFlight = React.useRef(new Set<string>());
+  const [bulkPending, setBulkPending] = useState<string[]>([]);
   const [manualModelEditor, setManualModelEditor] = useState<{
     providerId: string;
     originalModelId: string | null;
@@ -262,13 +264,27 @@ export const ModelsSettings: React.FC = () => {
     }
   };
 
-  const handleAllProviderModelsEnabledChange = async (providerId: string, enabled: boolean) => {
+  const handleVisibleModelsEnabledChange = async (
+    providerId: string,
+    enabled: boolean,
+    filteredTargets?: AIModel[]
+  ) => {
+    if (bulkInFlight.current.has(providerId)) return;
+    bulkInFlight.current.add(providerId);
+    setBulkPending([...bulkInFlight.current]);
     try {
-      await setAllProviderModelsEnabled(providerId, enabled);
+      if (!filteredTargets) {
+        await setAllProviderModelsEnabled(providerId, enabled);
+        return;
+      }
+      for (const model of filteredTargets) {
+        await setProviderModelEnabled(providerId, model.id, enabled);
+      }
     } catch (error) {
-      notify.error(
-        getErrorMessage(error, t('models.updateFailed', 'Failed to update models'))
-      );
+      notify.error(getErrorMessage(error, t('models.updateFailed', 'Failed to update models')));
+    } finally {
+      bulkInFlight.current.delete(providerId);
+      setBulkPending([...bulkInFlight.current]);
     }
   };
 
@@ -292,7 +308,7 @@ export const ModelsSettings: React.FC = () => {
           )
         );
     return providerMatches || matchingModels.length > 0
-      ? [{ provider, models: matchingModels }]
+      ? [{ provider, models: matchingModels, isFiltered: Boolean(showFreeOnly || query.trim()) }]
       : [];
   });
   const hasSearchResults = filteredProviderModels.length > 0;
@@ -782,10 +798,11 @@ export const ModelsSettings: React.FC = () => {
           onValueChange={setOpenProviderIds}
           className="space-y-3"
         >
-          {filteredProviderModels.map(({ provider, models }) => {
+          {filteredProviderModels.map(({ provider, models: filteredModels, isFiltered }) => {
           const settings = providerSettingsById[provider.id];
-          const showFreeOnly = provider.providerType === 'openrouter' && settings?.filterFreeModels;
-          const filteredModels = models;
+          const toEnable = filteredModels.filter((model) => model.isEnabled === false);
+          const toDisable = filteredModels.filter((model) => model.isEnabled !== false);
+          const isBulkPending = bulkPending.includes(provider.id);
           const allProviderModels = modelsByProvider[provider.id] || [];
           const hasKey = providerHasCredentials(provider);
 
@@ -867,40 +884,18 @@ export const ModelsSettings: React.FC = () => {
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={async (event) => {
-                          event.preventDefault();
-                          if (showFreeOnly) {
-                              await Promise.all(
-                              filteredModels.map((model) =>
-                                handleProviderModelEnabledChange(provider.id, model.id, true)
-                              )
-                            );
-                            return;
-                          }
-                          await handleAllProviderModelsEnabledChange(provider.id, true);
-                        }}
-                        disabled={filteredModels.length === 0}
+                        onClick={() => void handleVisibleModelsEnabledChange(provider.id, true, isFiltered ? toEnable : undefined)}
+                        disabled={isBulkPending || toEnable.length === 0}
                       >
-                        {t('models.enableAll', 'Enable All')}
+                        {t('models.enableAll', 'Enable All')} ({toEnable.length.toLocaleString()})
                       </Button>
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={async (event) => {
-                          event.preventDefault();
-                          if (showFreeOnly) {
-                              await Promise.all(
-                              filteredModels.map((model) =>
-                                handleProviderModelEnabledChange(provider.id, model.id, false)
-                              )
-                            );
-                            return;
-                          }
-                          await handleAllProviderModelsEnabledChange(provider.id, false);
-                        }}
-                        disabled={filteredModels.length === 0}
+                        onClick={() => void handleVisibleModelsEnabledChange(provider.id, false, isFiltered ? toDisable : undefined)}
+                        disabled={isBulkPending || toDisable.length === 0}
                       >
-                        {t('models.disableAll', 'Disable All')}
+                        {t('models.disableAll', 'Disable All')} ({toDisable.length.toLocaleString()})
                       </Button>
                       <Button
                         variant="ghost"
@@ -982,6 +977,7 @@ export const ModelsSettings: React.FC = () => {
                         <div className="flex flex-wrap shrink-0 items-center gap-1.5">
                           <Switch
                             checked={model.isEnabled !== false}
+                            disabled={isBulkPending}
                             aria-label={t('common.enable', 'Enable')}
                             onCheckedChange={(checked) => {
                               void handleProviderModelEnabledChange(provider.id, model.id, checked);
@@ -1057,7 +1053,7 @@ export const ModelsSettings: React.FC = () => {
 
                     {filteredModels.length === 0 && (
                       <div className="text-sm text-center text-muted-foreground py-8 border border-dashed border-border/60 rounded-md">
-                        {models.length === 0
+                        {allProviderModels.length === 0
                           ? hasKey
                             ? t(
                                 'models.noModelsSynced',
