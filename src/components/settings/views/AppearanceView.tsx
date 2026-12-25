@@ -23,8 +23,8 @@ export const AppearanceView: React.FC = () => {
 
   return (
     <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-      <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
-        <section className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <div className="settings-group">
+        <section className="settings-row">
           <h4 className="text-sm font-medium">{t('settings.zoom')}</h4>
           {uiZoomMode === 'override' && (
             <div className="ml-auto flex max-w-full items-center gap-2">
@@ -73,7 +73,7 @@ export const AppearanceView: React.FC = () => {
 
         </section>
 
-        <section className="flex flex-wrap items-center justify-between gap-2 py-2">
+        <section className="settings-row">
           <h4 className="text-sm font-medium">{t('settings.codeOverflow')}</h4>
           <div className="settings-segments">
             <button

@@ -149,7 +149,7 @@ export const GeneralView: React.FC = () => {
 
     return (
         <div className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <section aria-label={t('settings.application', 'Application')} className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
+            <section aria-label={t('settings.application', 'Application')} className="settings-group">
                 <div className="flex flex-wrap items-center justify-between gap-3 py-2">
                     <label htmlFor="settings-language" className="text-sm font-medium text-foreground">{t('settings.language', 'Language')}</label>
                     <div className="w-[220px] max-w-full">
@@ -176,7 +176,7 @@ export const GeneralView: React.FC = () => {
                 </section>
             </section>
 
-            <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
+            <div className="settings-group">
                 <div className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
                         {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}

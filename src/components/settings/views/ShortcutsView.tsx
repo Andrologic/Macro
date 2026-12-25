@@ -10,6 +10,8 @@ import { eventToBinding, formatBindingForDisplay, normalizeBinding } from '../..
 import { useShortcutsStore } from '../../../stores/useShortcutsStore';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useChatStore } from '../../../stores/useChatStore';
+import { SettingsSectionHeader } from '../SettingsSectionHeader';
+import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { ConfirmPromptModal } from '../../ui/ConfirmPromptModal';
 import { cn } from '../../../utils/cn';
@@ -196,23 +198,20 @@ export const ShortcutsView: React.FC = () => {
     || filtered.some(item => item.id.startsWith('chat.history'));
 
   return (
-    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div className="readable-controls space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
       <SettingsCollectionHeader
         searchPlaceholder={t('shortcuts.searchPlaceholder', 'Search shortcuts...')}
         action={(
-          <button
-            onClick={() => setConfirmResetOpen(true)}
-            className="h-9 shrink-0 rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
+          <Button size="sm" variant="secondary" onClick={() => setConfirmResetOpen(true)}>
             {t('shortcuts.resetAll', 'Reset all')}
-          </button>
+          </Button>
         )}
       />
 
       {(showSend || showHistory) && (
-        <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
+        <div className="settings-group">
           {showSend && (
-            <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div className="settings-row">
               <span className="text-sm font-medium">{sendLabel}</span>
               <div className="settings-segments" role="group" aria-label={sendLabel}>
                 {(['queue', 'steer'] as const).map(value => (
@@ -223,7 +222,7 @@ export const ShortcutsView: React.FC = () => {
             </div>
           )}
           {showHistory && (
-            <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div className="settings-row">
               <span className="text-sm font-medium">{historyLabel}</span>
               <div className="settings-segments" role="group" aria-label={historyLabel}>
                 {(['contextual_arrows', 'shortcut_only'] as const).map(value => (
@@ -245,11 +244,12 @@ export const ShortcutsView: React.FC = () => {
         const outsideSettings = shortcuts.every(shortcut => shortcut.contextHints.includes('outsideSettings'));
         return (
           <section key={category} className="space-y-1.5">
-            <div className="flex flex-wrap items-baseline gap-x-2 px-1">
-              <h4 className="text-sm font-semibold text-foreground">{categoryLabels[category]}</h4>
-              {outsideSettings && <span className="text-xs text-muted-foreground">{contextHintLabels.outsideSettings}</span>}
-            </div>
-            <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
+            <SettingsSectionHeader
+              title={categoryLabels[category]}
+              action={outsideSettings && <span className="text-xs text-muted-foreground">{contextHintLabels.outsideSettings}</span>}
+              className="items-center px-1"
+            />
+            <div className="settings-group">
               {shortcuts.map(shortcut => {
                 const { id, contextualKey } = shortcut;
                 const label = id === 'chat.secondarySend' ? alternateAction : shortcut.label;
@@ -266,15 +266,20 @@ export const ShortcutsView: React.FC = () => {
                   ? `${t('shortcuts.conflictWith', 'Conflict with')} · ${conflicts.map(key => shortcutLabelsById[key]).join(', ')}`
                   : null;
                 return (
-                  <div key={id} className="group flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5">
-                    <div className="min-w-0 text-sm">
+                  <div key={id} className="settings-row group">
+                    <div className="min-w-0 text-sm font-medium text-foreground">
                       <span title={detail}>{label}</span>
                       {visibleHints.length > 0 && (
-                        <span className="ml-2 text-xs text-muted-foreground">
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">
                           {visibleHints.map(hint => contextHintLabels[hint]).join(' · ')}
                         </span>
                       )}
-                      {error && !contextualKey && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{error}</p>}
+                      {error && !contextualKey && (
+                        <p role="alert" className="mt-1 flex items-center gap-1.5 text-xs font-normal text-foreground">
+                          <Icon name="triangle-alert" size={14} className="shrink-0 text-destructive" />
+                          {error}
+                        </p>
+                      )}
                     </div>
                     {contextualKey ? (
                       <span className="ml-auto flex min-h-8 items-center gap-2 text-xs text-muted-foreground" title={historyLabel}>
@@ -307,13 +312,13 @@ export const ShortcutsView: React.FC = () => {
                           aria-description={detail}
                           onBlur={() => { if (isRecording) setRecordingId(null); }}
                           onClick={() => { setBindingError(null); setRecordingId(isRecording ? null : id); }}
-                          className={cn('flex min-h-8 flex-wrap items-center justify-end gap-1 rounded-md text-[13px] focus-visible:outline-ring',
+                          className={cn('flex min-h-8 flex-wrap items-center justify-end gap-1 rounded-md text-[13px] focus-visible:outline-2 focus-visible:outline-ring',
                             isRecording && 'bg-primary/10 px-2 text-foreground',
                             !binding && 'px-2 text-muted-foreground hover:bg-muted')}
                         >
                           {isRecording ? <span role="status">{t('shortcuts.recordingHint', 'Press your shortcut now... (Esc to cancel)')}</span>
                             : binding ? display.split(' + ').map((key, index) => (
-                              <kbd key={index} className="min-w-7 rounded-md border border-border bg-muted/50 px-2 py-1 font-sans font-medium shadow-sm group-hover:border-primary/50">
+                              <kbd key={index} className="min-w-7 rounded-md border border-border bg-secondary px-2 py-1 font-sans font-medium text-secondary-foreground group-hover:border-primary/50">
                                 {keyNames[key] ?? key}
                               </kbd>
                             )) : display}
