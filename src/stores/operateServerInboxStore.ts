@@ -6,6 +6,7 @@ import { operateSchedules, type DailyTiming, type ScheduleJournal } from '../ser
 import { persistentSchedules } from '../services/operateScheduleJournal';
 import { desktopRevocationStorage, persistentRevocations, type RevocationStorage } from '../services/operateRevocationJournal';
 import { canReadOperateInventory, readOperateInventory, type OperateInventory } from '../services/operateInventory';
+import { canReadRunDetail, readRunDetail, type DetailCursor, type DetailResult, type DetailRow } from '../services/operateRunDetail';
 import { DeploymentChanged, localRevocation, operateMandates, type MandatePort, type RevocationJournal } from '../services/operateMandates';
 import { createStore } from 'zustand/vanilla';
 import {
@@ -115,6 +116,7 @@ export function createOperateServerInboxStore(now = Date.now,
       project, now, save(lifecycleStorage));
     function projected(snapshot: Snapshot, online: boolean): OperateServerRead {
       return { online, controls: controls?.project(snapshot.rights.permissions), instanceCanLaunch: launches?.available(), canReadLaunchReceipt: launches?.readable(),
+        canReadDetail: !!adapter && canReadRunDetail(adapter, binding),
         relayCanRevoke: mandates?.canRevoke() ?? false, relayCanReadRevocation: mandates?.canReadReceipt(),
         instanceCanSchedule: schedules?.available(), lifecycleAvailable: lifecycle?.available(), snapshot: { ...snapshot,
         deployments: snapshot.deployments.map(item => {
@@ -316,6 +318,18 @@ export function createOperateServerInboxStore(now = Date.now,
       return applied;
     }
 
+    /** One page of a run that the inventory still lists. It has no effect, so it
+     * neither waits for the commands nor retires them. */
+    async function readDetail(row: DetailRow, cursor: DetailCursor | null): Promise<DetailResult> {
+      const listed = () => active() && inbox.getState().reads[0]?.snapshot.runs.some(run => run.id === row.runId);
+      if (!adapter || !active() || row.binding !== binding) return { state: 'denied' };
+      if (!listed()) return { state: 'gone' };
+      const result = await readRunDetail(adapter, binding, row.runId, row.kind === 'request' ? row.threadId : null, cursor);
+      // The access or the run may be gone since the request left.
+      if (!active()) return { state: 'denied' };
+      return listed() ? result : { state: 'gone' };
+    }
+
     function close() {
       if (inbox.getState().current[0] !== binding) return;
       ++epoch;
@@ -325,7 +339,7 @@ export function createOperateServerInboxStore(now = Date.now,
       stop: (row: Extract<ControlRow, { kind: 'run' }>) => control(row, 'stop'),
       answer: (row: Extract<ControlRow, { kind: 'request' }>, answer: Answer) => control(row, answer),
       controlReceipt: (row: Exclude<OperateServerRow, DeploymentRow>) => control(row, 'receipt'),
-      changeDeployment,
+      changeDeployment, readDetail,
       launch: (row: DeploymentRow) => launch(row),
       launchReceipt: (row: DeploymentRow) => launch(row, true),
       createDaily: (row: DeploymentRow, timing: DailyTiming) => schedule(row, timing),

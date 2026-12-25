@@ -1440,6 +1440,45 @@
         "stale": "L’exécution ou la demande a changé.",
         "refused": "Commande refusée."
       },
+      "detail": {
+        "open": "Lire le rapport et les fils",
+        "openThread": "Lire le fil entier",
+        "close": "Fermer",
+        "refresh": "Actualiser",
+        "loading": "Lecture en cours…",
+        "more": "Lire la suite",
+        "empty": "Aucun rapport ni question dans cette exécution.",
+        "noText": "Aucun texte disponible.",
+        "report": "Rapport",
+        "thread": "Fil {{number}}",
+        "redacted": "Les chemins du serveur et les secrets sont masqués (•••).",
+        "withheld": "La commande ou les paramètres de cette action restent sur le serveur.",
+        "changed": "Le contenu a changé. La lecture a repris au début.",
+        "gone": "Ce contenu n’existe plus sur le serveur.",
+        "denied": "Cet appareil ne peut plus lire ce contenu.",
+        "limit": "Ce contenu est trop long pour être lu ici.",
+        "failed": "Le serveur n’a pas répondu. Réessayez.",
+        "state": {
+          "open": "Ouverte",
+          "submitted": "Réponse envoyée",
+          "resolved": "Close",
+          "expired": "Expirée",
+          "cancelled": "Annulée"
+        },
+        "outcome": {
+          "accepted": "Approuvée",
+          "refused": "Refusée",
+          "declined": "Sans réponse",
+          "answered": "Répondue"
+        },
+        "section": {
+          "description": "Précisions",
+          "content": "Contenu à relire",
+          "choices": "Réponses possibles",
+          "answer": "Réponse",
+          "comment": "Commentaire"
+        }
+      },
       "lifecycle": {
         "suspend": "Suspendre le déploiement",
         "suspendEffect": "Bloque les nouveaux départs, même manuels. Les travaux en cours continuent.",

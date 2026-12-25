@@ -19,6 +19,7 @@ the previous workflow.
 ### Added
 
 - Added version launches from Architect and Operate, declared inputs, local schedules, run monitoring and shared demo projects.
+- Added full reports and question threads of personal server runs in Operate, read page by page with server paths and recognizable secrets hidden.
 - Added pairing with a selected Chrome tab in Operate and a review step for sharing excerpts.
 - Added secret requests in Chat with an option to save values in the vault.
 

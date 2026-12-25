@@ -1440,6 +1440,45 @@
         "stale": "Ausführung oder Anfrage hat sich geändert.",
         "refused": "Befehl abgelehnt."
       },
+      "detail": {
+        "open": "Bericht und Threads lesen",
+        "openThread": "Ganzen Thread lesen",
+        "close": "Schließen",
+        "refresh": "Aktualisieren",
+        "loading": "Wird gelesen…",
+        "more": "Weiterlesen",
+        "empty": "Kein Bericht und keine Frage in dieser Ausführung.",
+        "noText": "Kein Text verfügbar.",
+        "report": "Bericht",
+        "thread": "Thread Nr. {{number}}",
+        "redacted": "Serverpfade und Geheimnisse sind ausgeblendet (•••).",
+        "withheld": "Der Befehl oder die Argumente dieser Aktion bleiben auf dem Server.",
+        "changed": "Der Inhalt hat sich geändert. Das Lesen beginnt von vorn.",
+        "gone": "Dieser Inhalt ist auf dem Server nicht mehr vorhanden.",
+        "denied": "Dieses Gerät darf diesen Inhalt nicht mehr lesen.",
+        "limit": "Dieser Inhalt ist zu lang, um hier gelesen zu werden.",
+        "failed": "Der Server hat nicht geantwortet. Versuchen Sie es erneut.",
+        "state": {
+          "open": "Offen",
+          "submitted": "Antwort gesendet",
+          "resolved": "Geschlossen",
+          "expired": "Abgelaufen",
+          "cancelled": "Abgebrochen"
+        },
+        "outcome": {
+          "accepted": "Genehmigt",
+          "refused": "Abgelehnt",
+          "declined": "Nicht beantwortet",
+          "answered": "Beantwortet"
+        },
+        "section": {
+          "description": "Einzelheiten",
+          "content": "Zu prüfender Inhalt",
+          "choices": "Mögliche Antworten",
+          "answer": "Antwort",
+          "comment": "Kommentar"
+        }
+      },
       "lifecycle": {
         "suspend": "Bereitstellung aussetzen",
         "suspendEffect": "Blockiert neue Starts, auch manuelle. Laufende Arbeiten werden fortgesetzt.",

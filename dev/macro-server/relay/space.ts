@@ -32,7 +32,11 @@ export class TestSpace {
   /** Texts that the double of the MCP service received. */
   readonly delivered: string[] = [];
   readonly run = { run_id: id('run'), label: 'daily-summary', status: 'active' as string };
+  /** Whole report, given in two pages once the run is over. */
+  readonly report = `Synthèse du jour disponible\n${'Ligne du rapport. '.repeat(40)}\nFin du rapport 😀`;
+  deleted = false;
   question: Wire | null = { request_id: id('request'), thread_id: 'thread-' + sha256(Buffer.from('agent')), kind: 'question', title: 'Quel jour ?' };
+  private readonly asked = this.question!;
   readonly deployments: Wire[] = [];
   private readonly receipts = new Map<string, Wire>();
   private readonly mandates = new Map<string, Wire>();
@@ -142,10 +146,11 @@ export class TestSpace {
     switch (operation) {
       case 'rights.read': return this.rights;
       case 'capabilities.read': return { ...structuredClone(capabilitiesFixture.result),
-        capabilities: [...capabilitiesFixture.result.capabilities, 'macro-server-providers-1'], instance_id: this.binding.instance_id,
+        capabilities: [...capabilitiesFixture.result.capabilities, 'macro-server-providers-1', 'macro-server-details-1'], instance_id: this.binding.instance_id,
         ...lifetime('observed_at', 300_000) };
       case 'inventory.read': return { space_id: this.binding.space_id, server_label: 'Serveur de recette', observed_at: iso(), rights: this.rights,
-        deployments: this.deployments, runs: [{ ...this.run, report_summary: this.run.status === 'succeeded' ? 'Synthèse du jour disponible' : null, requests: this.question ? [this.question] : [] }], runs_truncated: false };
+        deployments: this.deployments, runs: this.deleted ? [] : [{ ...this.run, report_summary: this.run.status === 'succeeded' ? 'Synthèse du jour disponible' : null, requests: this.question ? [this.question] : [] }], runs_truncated: false };
+      case 'run.read': return this.detail(body);
       case 'mandate.read': return { mandate: this.mandates.get(body.deployment_id)!, departures: 'allowed', observed_at: iso() };
       case 'operation.read': {
         const receipt = this.receipts.get(body.operation_id);
@@ -167,6 +172,24 @@ export class TestSpace {
       result: failure ? null : effect, failure };
     this.receipts.set(body.operation_id, receipt);
     return { receipt, replayed: false };
+  }
+
+  private detail({ run_id, thread_id, cursor }: Wire): Wire | string {
+    if (this.deleted || run_id !== this.run.run_id) return 'not_found';
+    const over = this.run.status === 'succeeded';
+    const content_sha256 = sha256(Buffer.from(JSON.stringify([thread_id, this.run.status, this.delivered])));
+    if (cursor && cursor.content_sha256 !== content_sha256) return 'stale_revision';
+    const request = { request_id: this.asked.request_id, thread_ids: [this.asked.thread_id], kind: 'question', state: over ? 'resolved' : 'open',
+      outcome: over ? 'answered' : null, opened_at_ms: 1_768_028_400_000, closed_at_ms: over ? 1_768_028_700_000 : null, withheld: false };
+    const texts = [{ request, section: 'prompt', text: 'Quel jour ?\nPrécisez la semaine.' }, ...(over ? [{ request, section: 'answer', text: this.delivered.at(-1)! }] : [])];
+    const whole = over && thread_id === null ? [{ request: null, section: 'report', text: this.report }, ...texts] : texts;
+    const parts = whole.map((part, index) => ({ index, offset: 0, redacted: false, complete: true, ...part }));
+    const base = { space_id: this.binding.space_id, run_id, thread_id, status: this.run.status, observed_at: iso(), content_sha256 };
+    const characters = [...this.report];
+    const half = characters.length >> 1;
+    if (whole[0].section !== 'report') return { ...base, parts, next: null };
+    if (!cursor) return { ...base, parts: [{ ...parts[0], text: characters.slice(0, half).join(''), complete: false }], next: { part: 0, offset: half } };
+    return { ...base, parts: [{ ...parts[0], offset: half, text: characters.slice(half).join('') }, ...parts.slice(1)], next: null };
   }
 
   private apply({ operation, body }: Wire): Wire | Failure | string {

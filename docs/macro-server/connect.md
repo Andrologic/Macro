@@ -117,6 +117,26 @@ fois la lecture complète. Une coupure laisse visible la dernière lecture
 cohérente hors ligne. Si le client constate une réduction des droits
 pendant la lecture scellée, il ferme le flux et efface cette copie.
 
+## Rapports et fils dans Operate
+
+Une ligne d’exécution ouvre son rapport entier et ses fils. Une demande ouvre son seul fil.
+[Desktop](../../src/services/operateRunDetail.ts) lit les pages une à une avec
+[`run.read`](../../contracts/macro-pilot/v2/macro-server/contract.md#détail-dune-exécution),
+si l’appareil a `runs.read` et si l’instance annonce `macro-server-details-1`. Le
+[serveur](../../src-tauri/crates/macro-server/src/deployment/detail.rs) relit le journal du
+moteur. Le contenu reste donc disponible après un redémarrage, jusqu’à la
+[suppression de l’exécution](engine.md).
+
+Le texte s’affiche tel quel, sans interpréter de Markdown ni charger d’image. Desktop ne
+l’enregistre pas. Une panne laisse visible ce qui est déjà lu. Une suppression ou un accès
+retiré l’efface dès que Desktop le constate.
+
+**Limites.**
+
+- Seules les exécutions listées par l’inventaire s’ouvrent, soit 128 au plus.
+- Les échanges avec le modèle ne sont pas transmis, ni les paramètres d’une action.
+- Lire une demande entière ne permet pas encore d’y donner plus de [réponses](#arrêt-et-réponses-dans-operate).
+
 ## Arrêt et réponses dans Operate
 
 Les [commandes personnelles](../../src/services/operateControls.ts) exigent

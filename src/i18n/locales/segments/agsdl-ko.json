@@ -1440,6 +1440,45 @@
         "stale": "실행 또는 요청이 변경되었습니다.",
         "refused": "명령이 거부되었습니다."
       },
+      "detail": {
+        "open": "보고서와 스레드 읽기",
+        "openThread": "전체 스레드 읽기",
+        "close": "닫기",
+        "refresh": "새로 고침",
+        "loading": "읽는 중…",
+        "more": "계속 읽기",
+        "empty": "이 실행에는 보고서나 질문이 없습니다.",
+        "noText": "표시할 텍스트가 없습니다.",
+        "report": "보고서",
+        "thread": "스레드 {{number}}",
+        "redacted": "서버 경로와 비밀 정보는 숨겨집니다(•••).",
+        "withheld": "이 작업의 명령이나 인수는 서버에 남아 있습니다.",
+        "changed": "내용이 변경되어 처음부터 다시 읽었습니다.",
+        "gone": "이 내용은 서버에 더 이상 없습니다.",
+        "denied": "이 기기에서는 이 내용을 더 이상 읽을 수 없습니다.",
+        "limit": "이 내용은 너무 길어 여기에서 읽을 수 없습니다.",
+        "failed": "서버가 응답하지 않았습니다. 다시 시도하세요.",
+        "state": {
+          "open": "열림",
+          "submitted": "답변 전송됨",
+          "resolved": "종료됨",
+          "expired": "만료됨",
+          "cancelled": "취소됨"
+        },
+        "outcome": {
+          "accepted": "승인됨",
+          "refused": "거부됨",
+          "declined": "답변 없음",
+          "answered": "답변 완료"
+        },
+        "section": {
+          "description": "세부 정보",
+          "content": "검토할 내용",
+          "choices": "가능한 답변",
+          "answer": "답변",
+          "comment": "댓글"
+        }
+      },
       "lifecycle": {
         "suspend": "배포 일시 중지",
         "suspendEffect": "수동 실행을 포함한 새 실행을 차단합니다. 진행 중인 작업은 계속됩니다.",

@@ -5,10 +5,11 @@ import type { createOperateServerInboxStore } from '../../stores/operateServerIn
 import { Input } from '../ui/Input';
 import type { OperateServerRow } from '../../services/operateServerInbox';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
+import { OperateRunDetail } from './OperateRunDetail';
 
 type Stream = ReturnType<ReturnType<typeof createOperateServerInboxStore>['connect']>;
 export type ServerActions = Pick<Stream, 'createDaily' | 'scheduleReceipt' | 'launch' | 'launchReceipt' | 'revoke' | 'receipt'>
-  & Partial<Pick<Stream, 'stop' | 'answer' | 'controlReceipt' | 'changeDeployment'>>;
+  & Partial<Pick<Stream, 'stop' | 'answer' | 'controlReceipt' | 'changeDeployment' | 'readDetail'>>;
 type DeploymentRow = Extract<OperateServerRow, { kind: 'deployment' }>;
 
 function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerActions }) {
@@ -224,6 +225,8 @@ export function OperateServerRowView({ row, actions, focusRun }: {
     {actions && row.kind !== 'deployment' && <RunControl row={row} actions={actions}
       key={JSON.stringify([row.key, row.binding.session_id, row.binding.generation, row.control?.operation_id,
         row.kind === 'request' ? row.title : row.offline])} />}
+    {actions?.readDetail && (row.kind === 'run' || row.kind === 'request') && <OperateRunDetail row={row} read={actions.readDetail}
+      key={`${row.binding.session_id}:${row.binding.generation}`} />}
     {actions && row.kind === 'deployment' && (row.canLaunch || row.launch) &&
       <ManualLaunch row={row} actions={actions} focusRun={focusRun} />}
     {actions?.changeDeployment && row.kind === 'deployment' && (row.lifecycle || row.lifecycleActions.length > 0) &&
