@@ -147,7 +147,7 @@ Préfixe : `/pilot/v2/macro-server`. Tout est en `POST`, sauf la négociation.
 
 | Route | Accès |
 | --- | --- |
-| `GET` sur le préfixe | Libre. `{contracts: ["macro-server-1"]}`, avec `extensions` si une source de statut est configurée. |
+| `GET` sur le préfixe | Libre. `{contracts: ["macro-server-1"]}`, avec `macro-server-account-deletion-1` dans `extensions`. Une source de statut ajoute les deux extensions de renouvellement. |
 | `/offers/challenges`, `/instances/{id}/sessions/challenges` | Libre |
 | `/offers` | Preuves Ed25519 de la machine et de l’espace |
 | `/offers/{id}/poll`, `/offers/{id}/decision` | Jeton de l’offre |
@@ -259,17 +259,24 @@ version antérieure.
 
 ### Raccorder la suppression d’un compte
 
+**Cette confirmation déclenche le retrait et permet la purge après le délai de
+conservation.** Les anciens retraits et la commande `withdraw-account` ne valent
+jamais confirmation de suppression. La migration conserve cette distinction.
+Sur demande explicite de l’instance, la [réponse de révocation](../../docs/macro-server/connect.md#attestation-de-suppression-du-compte)
+indique la première date de confirmation reçue par Connect. L’accusé de retrait
+confirme l’arrêt des travaux, sans prouver que les données ont déjà été purgées.
+
 **Raccordement absent.** Le service de comptes actuel supprime un compte avec
 `account.delete`, sans conserver de tâche de retrait ni appeler Connect. Les étapes
 ci-dessous restent à réaliser de son côté. La suppression y efface aussi le compte :
 enregistrer la tâche dans la même transaction, sinon l’identifiant est perdu.
 
 Le service de comptes décide seul d’une suppression. Il la transmet en exécutant
-`withdraw-account` sur la machine de Connect, sous le compte du service. Aucune
+`confirm-account-deletion` sur la machine de Connect, sous le compte du service. Aucune
 route HTTP ne le permet.
 
 1. Enregistrer la suppression dans le service de comptes, avec la tâche de retrait.
-2. Exécuter `withdraw-account <account_id>` avec l’identifiant exact renvoyé par
+2. Exécuter `confirm-account-deletion <account_id>` avec l’identifiant exact renvoyé par
    `/me`. Un identifiant inconnu est accepté et donne une liste `instances` vide.
 3. Répéter la commande tant que son code n’est pas `0`. La répétition est sans effet
    et conserve les premières dates.

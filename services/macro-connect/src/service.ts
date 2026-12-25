@@ -105,8 +105,8 @@ export class ConnectService {
 
   get closed() { return this.closing; }
 
-  /** Announced only with an authority on the accounts. See README.md. */
-  get extensions(): string[] { return this.accountStatus ? [SPACE_RIGHTS_EXTENSION, SPACE_RENEWAL_EXTENSION] : []; }
+  /** Only renewal requires a live account status source. */
+  get extensions(): string[] { return ['macro-server-account-deletion-1', ...(this.accountStatus ? [SPACE_RIGHTS_EXTENSION, SPACE_RENEWAL_EXTENSION] : [])]; }
 
   /** Give every waiting request an answer. Outcomes already in progress stay uncertain. */
   close() {
@@ -431,6 +431,8 @@ export class ConnectService {
   }
 
   revocation(id: string, body: Wire): Wire {
+    const includeDeletion = body.include !== undefined;
+    if (includeDeletion) ensure(same(body.include, ['account_deletion']), 'validation_failed');
     const challenge = this.takeChallenge(`revocation/${id}`, body.challenge_id);
     const subject = closed(body.subject, ['account_id', 'instance_id', 'space_id', 'applied']);
     const { applied } = subject;
@@ -448,8 +450,16 @@ export class ConnectService {
         this.store.acknowledge(id, now);
       }
       return { contract: CONTRACT, challenge_id: challenge.challenge_id, observed_at: iso(now),
+        ...(includeDeletion && { account_deleted_at: this.deletionDate(account_id, instance, now) }),
         ...this.instanceState(applied ? this.store.instance(id)! : instance, now) };
     });
+  }
+
+  private deletionDate(accountId: string, instance: Instance, now: number): string | null {
+    const confirmed = this.store.deletionConfirmedAt(accountId);
+    if (confirmed === null) return null;
+    ensure(instance.revokedAt !== null && confirmed <= now, 'unavailable');
+    return iso(confirmed);
   }
 
   replacement(id: string, token: string, body: Wire): Wire {

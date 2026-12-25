@@ -465,14 +465,14 @@ synchronisation réussie.
 
 ### Attestation de suppression du compte
 
-Extension proposée, **à fournir par Macro Connect**. Le serveur l’utilise déjà si le
+Macro Connect fournit cette extension. Le serveur l’utilise si le
 relais l’annonce. Les relais sans cette extension gardent les échanges actuels.
 
 1. `GET` sur le préfixe ajoute `macro-server-account-deletion-1` à `extensions`.
 2. L’espace ajoute alors `"include": ["account_deletion"]` à côté de `subject` dans le
    corps de `/revocation`. Ce champ n’est pas signé et ne change pas la preuve.
 3. La réponse contient dans ce cas `account_deleted_at`, toujours présent : `null`, ou la
-   date UTC de la suppression. Sans `include`, le champ reste absent.
+   date UTC de la première confirmation de suppression reçue par Connect. Sans `include`, le champ reste absent.
 
 `account_deleted_at` n’est renseigné que si le service de comptes a **définitivement
 supprimé** le compte de l’instance. Il vaut `null` après `revoke-instance`, un transfert,

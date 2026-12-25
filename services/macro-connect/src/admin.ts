@@ -4,7 +4,7 @@ import { databasePath } from './config';
 import { isId, iso } from './protocol';
 import { Store, type Instance } from './store';
 
-const USAGE = 'Usage: admin.ts instances | revoke-instance <instance_id> | withdraw-account <account_id>';
+const USAGE = 'Usage: admin.ts instances | revoke-instance <instance_id> | withdraw-account <account_id> | confirm-account-deletion <account_id>';
 
 const date = (time: number | null) => time === null ? null : iso(time);
 /** `acknowledged_at` is the signed confirmation of the server, never assumed. */
@@ -13,7 +13,7 @@ const dates = ({ binding, revokedAt, acknowledgedAt }: Instance) =>
 
 const [command, id, ...rest] = process.argv.slice(2);
 try {
-  if (rest.length || (command === 'instances' ? id !== undefined : !['revoke-instance', 'withdraw-account'].includes(command) || !isId(id))) throw new Error(USAGE);
+  if (rest.length || (command === 'instances' ? id !== undefined : !['revoke-instance', 'withdraw-account', 'confirm-account-deletion'].includes(command) || !isId(id))) throw new Error(USAGE);
   const store = new Store(databasePath(process.env));
   try {
     if (command === 'instances') {
@@ -26,7 +26,8 @@ try {
       if (revokedAt === null) throw new Error('Unknown instance');
       console.log(`${id} revoked at ${iso(revokedAt)}`);
     } else {
-      const { withdrawnAt, instances } = store.withdrawAccount(id, Date.now());
+      const { withdrawnAt, instances } = store.withdrawAccount(id, Date.now(),
+        command === 'confirm-account-deletion' ? 'confirmed-deletion' : 'withdrawal');
       console.log(JSON.stringify({ account_id: id, withdrawn_at: iso(withdrawnAt), instances: instances.map(dates) }));
     }
   } finally { store.close(); }

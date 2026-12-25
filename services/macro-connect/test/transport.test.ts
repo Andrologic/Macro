@@ -187,7 +187,7 @@ test('a mandate revocation is durable and applied only once the instance confirm
   // The proof of the space rights needs an authority that this service lacks.
   expect((await send('mandate.validate', { ...mandate(), deployment_revision: 1, plan_sha256: 'a'.repeat(64), applied_through_sequence: 3,
     space_rights: { space_id: target.binding.space_id, rights_generation: 1 } })).code).toBe('forbidden');
-  expect((await connect.send('')).body).toEqual({ contracts: [contract] });
+  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1'] });
 });
 
 test('a sealed or administrative operation has no clear route', async () => {

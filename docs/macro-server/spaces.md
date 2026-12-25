@@ -391,8 +391,9 @@ S’il est arrêté avant l’enregistrement, son prochain démarrage interroge 
 - Les sauvegardes et les dossiers sortis de la racine ne sont pas effacés.
 - `macro-server-setup` refuse ensuite cette machine, car il ne recrée pas l’espace du
   propriétaire. Il signale un compte Linux ou une clé manquants.
-- Macro Connect ne fournit pas encore l’attestation. **D’ici là, aucun espace personnel
-  n’est effacé.**
+- Macro Connect fournit l’attestation uniquement après `confirm-account-deletion`.
+  L’appel automatique par le service de comptes reste à raccorder. Un ancien retrait
+  d’accès ne déclenche aucune purge.
 
 ### Remplacer une instance révoquée
 

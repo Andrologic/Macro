@@ -75,6 +75,12 @@ test('the operator revokes an instance or withdraws an account while the service
     instances: [{ instance_id: bruno.binding.instance_id, revoked_at: withdrawn_at, acknowledged_at: null }] });
   // The caller may have lost the answer: repeating changes nothing.
   expect(await admin('withdraw-account', bruno.binding.account_id)).toEqual(withdrawal);
+  const reader = new Store(connect.database);
+  try {
+    expect(reader.deletionConfirmedAt(bruno.binding.account_id)).toBeNull();
+    expect(await admin('confirm-account-deletion', bruno.binding.account_id)).toEqual(withdrawal);
+    expect(reader.deletionConfirmedAt(bruno.binding.account_id)).toBeNumber();
+  } finally { reader.close(); }
   expect((await connect.deliver(bruno.login, connect.envelope(bruno))).status).toBe(401);
   const validate = connect.request(bruno, 'mandate.validate', { mandate_id: id('mandate'), mandate_revision: 1, deployment_id: id('deployment'),
     deployment_revision: 1, plan_sha256: 'a'.repeat(64), applied_through_sequence: 0 });
@@ -138,7 +144,7 @@ test('the program starts from its configuration alone and stops cleanly', async 
   const child = Bun.spawn(['bun', join(source, 'main.ts')], { env: { PATH: process.env.PATH, ...complete, MACRO_CONNECT_PORT: String(port) }, stdout: 'pipe', stderr: 'pipe' });
   const reader = child.stdout.getReader();
   expect(new TextDecoder().decode((await reader.read()).value)).toContain(`port ${port}`);
-  expect((await connect.send('')).body).toEqual({ contracts: [contract] });
+  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1'] });
   const login = connect.accounts.open();
   const read = { contract, type: 'request', request_id: id('request'), account_id: login.device.account_id, operation: 'association.read', body: { association_id: id('association') } };
   expect((await connect.message(login, read)).body.code).toBe('not_found');
@@ -151,7 +157,7 @@ test('the program starts from its configuration alone and stops cleanly', async 
   const started = new TextDecoder().decode((await output.read()).value);
   expect(started).toContain(`port ${port}`);
   expect(started).not.toContain(connect.status.credential);
-  expect((await connect.send('')).body.extensions).toEqual(['macro-server-space-rights-1', 'macro-server-space-renewal-1']);
+  expect((await connect.send('')).body.extensions).toEqual(['macro-server-account-deletion-1', 'macro-server-space-rights-1', 'macro-server-space-renewal-1']);
   informed.kill('SIGTERM');
   expect(await informed.exited).toBe(0);
 }, 20_000); // Two starts of the program.

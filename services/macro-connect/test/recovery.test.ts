@@ -185,6 +185,7 @@ test('a v1 database retains the revoked key and date without inventing an acknow
   await connect.halt();
   const db = new Database(connect.database);
   try {
+    db.run('DROP TABLE account_deletions');
     db.run('ALTER TABLE offers DROP COLUMN previous');
     db.run('ALTER TABLE instances DROP COLUMN acknowledged_at');
     db.run('PRAGMA user_version = 1');
@@ -193,4 +194,25 @@ test('a v1 database retains the revoked key and date without inventing an acknow
   const { body } = await connect.send(`${old.path}/revocation`, await proof(old, false));
   expect(body.revoked_at).toBe(iso(revoked));
   expect(body.acknowledged_at).toBeNull();
+});
+
+test('only explicit account deletion is attested, on request, for the matching account', async () => {
+  const target = await connect.associate();
+  const other = await connect.associate();
+  const path = target.path + '/revocation';
+  const inspect = async (item: Associated) => (await connect.send(item.path + '/revocation',
+    { ...await proof(item, false), include: ['account_deletion'] })).body;
+  expect((await inspect(target)).account_deleted_at).toBeNull();
+  expect((await connect.send(path, { ...await proof(target, false), include: ['other'] })).status).toBe(400);
+  const account = target.device.account_id;
+  admin.withdrawAccount(account, connect.now());
+  expect((await inspect(target)).account_deleted_at).toBeNull();
+  connect.skew += 1_000;
+  const at = connect.now();
+  admin.withdrawAccount(account, at, 'confirmed-deletion');
+  admin.withdrawAccount(account, at + 500, 'confirmed-deletion');
+  await connect.restart();
+  expect(await inspect(target)).toMatchObject({ state: 'revoked', account_deleted_at: iso(at) });
+  expect((await inspect(other)).account_deleted_at).toBeNull();
+  expect((await connect.send(path, await proof(target, true))).body).not.toHaveProperty('account_deleted_at');
 });

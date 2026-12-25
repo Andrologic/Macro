@@ -69,7 +69,12 @@ async function route(service: ConnectService, path: string, request: Request): P
     await body(request, ['contract']);
     return service.challenge({ instance: id, revocation: true });
   }
-  if (action === 'revocation') return service.revocation(id, await body(request, ['contract', 'challenge_id', 'subject', 'signature']));
+  if (action === 'revocation') {
+    const message = await body(request);
+    const fields = ['contract', 'challenge_id', 'subject', 'signature'];
+    if (Object.hasOwn(message, 'include')) fields.push('include');
+    return service.revocation(id, closed(message, fields));
+  }
   if (action === 'sessions/challenges') {
     await body(request, ['contract']);
     return service.challenge({ instance: id });

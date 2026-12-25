@@ -41,7 +41,10 @@ CREATE TABLE withdrawn_accounts(account_id TEXT PRIMARY KEY, withdrawn_at INTEGE
 `, `
 ALTER TABLE instances ADD COLUMN acknowledged_at INTEGER
   CHECK (acknowledged_at IS NULL OR (revoked_at IS NOT NULL AND acknowledged_at >= revoked_at));
-`, `ALTER TABLE offers ADD COLUMN previous TEXT REFERENCES instances(instance_id);`];
+`, `ALTER TABLE offers ADD COLUMN previous TEXT REFERENCES instances(instance_id);`, `
+CREATE TABLE account_deletions(
+  account_id TEXT PRIMARY KEY REFERENCES withdrawn_accounts(account_id),
+  confirmed_at INTEGER NOT NULL CHECK (confirmed_at > 0)) STRICT;`];
 
 export interface Instance { binding: Wire; associatedAt: number; revokedAt: number | null; acknowledgedAt: number | null }
 export interface Offer {
@@ -247,9 +250,11 @@ export class Store {
 
   /** Final. Keeps the first dates. Each personal server learns it through the
    * signed `/revocation` of its own instance, which outlives its sessions. */
-  withdrawAccount(id: string, now: number): Withdrawal {
+  withdrawAccount(id: string, now: number, reason: 'withdrawal' | 'confirmed-deletion' = 'withdrawal'): Withdrawal {
     return this.write(() => {
       this.run('INSERT OR IGNORE INTO withdrawn_accounts VALUES (?, ?)', id, now);
+      // A withdrawal alone never authorizes purging data, even after migration.
+      if (reason === 'confirmed-deletion') this.run('INSERT OR IGNORE INTO account_deletions VALUES (?, ?)', id, now);
       this.revokeWithdrawn();
       return {
         withdrawnAt: this.get('SELECT withdrawn_at FROM withdrawn_accounts WHERE account_id = ?', id)!.withdrawn_at,
@@ -265,6 +270,9 @@ export class Store {
       WHERE revoked_at IS NULL AND account_id IN (SELECT account_id FROM withdrawn_accounts)`);
     this.run(`DELETE FROM service_sessions WHERE instance_id IN
       (SELECT instance_id FROM instances JOIN withdrawn_accounts USING (account_id))`);
+  }
+  deletionConfirmedAt(id: string): number | null {
+    return this.get('SELECT confirmed_at FROM account_deletions WHERE account_id = ?', id)?.confirmed_at ?? null;
   }
   isWithdrawn(id: string) { return !!this.get('SELECT 1 FROM withdrawn_accounts WHERE account_id = ?', id); }
 }
