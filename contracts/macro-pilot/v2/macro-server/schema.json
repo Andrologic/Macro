@@ -59,6 +59,9 @@
       "$ref": "#/$defs/request_connections.add"
     },
     {
+      "$ref": "#/$defs/request_connections.authorize"
+    },
+    {
       "$ref": "#/$defs/request_connections.renew"
     },
     {
@@ -159,6 +162,9 @@
     },
     {
       "$ref": "#/$defs/response_connections.add"
+    },
+    {
+      "$ref": "#/$defs/response_connections.authorize"
     },
     {
       "$ref": "#/$defs/response_connections.renew"
@@ -1645,6 +1651,18 @@
               "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "account"
+            }
+          }
         }
       ]
     },
@@ -2334,6 +2352,7 @@
         "mandate.validate",
         "connections.read",
         "connections.add",
+        "connections.authorize",
         "connections.renew",
         "connections.revoke",
         "schedule.create",
@@ -5084,7 +5103,8 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "Pour delivery.kind = account, la partie de l'adresse de retour qui suit « ? »."
             }
           }
         }
@@ -5123,6 +5143,120 @@
         },
         "result": {
           "$ref": "#/$defs/changedMcpConnection"
+        }
+      }
+    },
+    "request_connections.authorize": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.authorize"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "connection_id",
+            "declaration",
+            "redirect_uri"
+          ],
+          "properties": {
+            "connection_id": {
+              "$ref": "#/$defs/mcpConnectionId"
+            },
+            "declaration": {
+              "$ref": "#/$defs/mcpDeclaration"
+            },
+            "redirect_uri": {
+              "type": "string",
+              "description": "Adresse de retour ouverte par Desktop sur sa propre boucle locale.",
+              "pattern": "^http://127\\.0\\.0\\.1:[1-9][0-9]{3,4}/[A-Za-z0-9_-]{22,64}$"
+            }
+          }
+        }
+      }
+    },
+    "response_connections.authorize": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "connections.authorize"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "connection_id",
+            "authorization_url",
+            "expires_at"
+          ],
+          "properties": {
+            "connection_id": {
+              "$ref": "#/$defs/mcpConnectionId"
+            },
+            "authorization_url": {
+              "type": "string",
+              "description": "Page du service à ouvrir dans le navigateur de la personne.",
+              "pattern": "^https://[!-~]{1,8184}$"
+            },
+            "expires_at": {
+              "$ref": "#/$defs/time"
+            }
+          }
         }
       }
     },

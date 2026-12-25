@@ -64,6 +64,40 @@ la liste `read-tools` reste obligatoire. Son entrée du coffre ne contient qu’
 envoyé. Un service qui demande une clé répond par un refus au premier appel : corriger
 la version pour qu’elle nomme son secret.
 
+### Compte de l’utilisateur
+
+Une version qui demande **un secret** peut recevoir, à la place d’une clé, l’accès accordé par
+le compte de la personne (`delivery: account`, OAuth 2.1 avec PKCE).
+[`account`](../../src-tauri/crates/macro-server/src/connections/mcp/account.rs) fait tous les
+échanges depuis le serveur.
+
+1. Desktop ouvre une adresse de retour aléatoire sur sa boucle locale et l’envoie avec
+   `connections.authorize`. Rien n’est enregistré.
+2. Le serveur appelle le service sans identité, lit sa réponse 401, ses métadonnées et celles de
+   son serveur de connexion, puis s’y enregistre comme client public.
+3. Desktop ouvre la page dans le navigateur et transmet ce qui en revient, sans l’interpréter,
+   avec `connections.add`. Le serveur vérifie `state`, l’émetteur et la durée de dix minutes,
+   puis échange le code et met les jetons au coffre.
+4. Le serveur renouvelle le jeton cinq minutes avant sa fin, même sans Desktop. Il remet
+   seulement le jeton d’accès à Argentic, en `Bearer`.
+
+| Règle | Effet |
+| --- | --- |
+| Adresses | HTTPS public, sans redirection, pour le service, la connexion, l’enregistrement et les jetons |
+| Droits demandés | Ceux que nomme la réponse 401 du service. Sans précision, Macro n’en demande aucun et le service applique ses valeurs par défaut. `read-tools` limite toujours les outils. |
+| Révocation dans Desktop | Le jeton n’est plus remis ni renouvelé. Macro n’appelle pas la révocation du service : retirer aussi l’accès dans le compte. |
+| Accès terminé par le service | `reauth_required`. Les départs suivants sont refusés jusqu’à une nouvelle autorisation. |
+| Connexion momentanément injoignable | Le jeton encore valable reste utilisé jusqu’à sa fin. |
+
+**Dépendances externes.** Le service doit publier ses métadonnées (RFC 9728 et RFC 8414),
+accepter PKCE `S256` et l’enregistrement dynamique d’un client sans secret. Un service qui exige
+une application créée à la main est refusé. Il faut alors une clé. Aucun service réel n’a été essayé.
+
+**Limites.** Un jeton qui expire pendant une session n’est pas remplacé avant la session suivante.
+Si le serveur s’arrête entre le renouvellement par le service et l’écriture au coffre, un service
+qui change ses jetons à chaque usage demande une nouvelle autorisation. Une version sans secret
+déclaré ne peut pas utiliser un compte : Argentic ne transmet un en-tête que pour un secret nommé.
+
 ### Serveur local
 
 Un serveur MCP fourni dans l’archive suit les règles des

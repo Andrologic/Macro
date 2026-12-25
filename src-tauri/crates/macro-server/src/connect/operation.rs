@@ -142,6 +142,8 @@ pub enum Operation {
     ConnectionsRead,
     #[serde(rename = "connections.add")]
     ConnectionsAdd,
+    #[serde(rename = "connections.authorize")]
+    ConnectionsAuthorize,
     #[serde(rename = "connections.renew")]
     ConnectionsRenew,
     #[serde(rename = "connections.revoke")]
@@ -233,6 +235,7 @@ impl Operation {
             Self::MandateSync | Self::MandateValidate => (Connect, None, Some(C::Mandates)),
             Self::ConnectionsRead
             | Self::ConnectionsAdd
+            | Self::ConnectionsAuthorize
             | Self::ConnectionsRenew
             | Self::ConnectionsRevoke => {
                 (Instance, Some(P::ConnectionsManage), Some(C::Connections))

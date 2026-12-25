@@ -1,7 +1,7 @@
 import type { ArchitectProject, BlueprintSummary, BlueprintVersionSummary, VersionKey } from '../ipc/architectLibrary';
 import type { LaunchPreview } from '../ipc/architectLaunch';
 
-export type McpDelivery = { kind: 'bearer' } | { kind: 'header'; name: string } | { kind: 'none' };
+export type McpDelivery = { kind: 'bearer' } | { kind: 'header'; name: string } | { kind: 'none' } | { kind: 'account' };
 export type McpProtocol = 'auto' | 'legacy' | 'modern';
 
 /** Remote MCP server that the owner allows for one system. Never its secret. */

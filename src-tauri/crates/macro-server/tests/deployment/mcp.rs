@@ -298,11 +298,78 @@ async fn a_service_without_a_key_receives_no_header_and_can_be_revoked() {
         .iter()
         .all(|request| request.authorization.is_none()));
 
-    Database(fixture.server.root.join("data/macro.db")).change(
-        "UPDATE server_connections SET state = 'revoked' WHERE connection_id = 'connection-public'",
-    );
+    let revoke =
+        "UPDATE server_connections SET state = 'revoked' WHERE connection_id = 'connection-public'";
+    fixture.server.execute(revoke).await;
     let refused = fixture.launch("operation-run-2", &deployment).await;
     refused.unwrap_err();
+    assert_eq!(service.received().len(), received.len());
+}
+
+/// The vault holds the tokens of an account. Only the current one reaches the service.
+#[tokio::test]
+async fn a_run_presents_the_token_of_an_authorized_account() {
+    if !is_child("mcp::a_run_presents_the_token_of_an_authorized_account") {
+        return;
+    }
+    let provider = calling(READ);
+    let (mut fixture, service) = Fixture::with_service(&provider).await;
+    let store = fixture.server.store.clone();
+    let mut server = declared(&service);
+    server.delivery = SecretDelivery::Account;
+    server.connection_id = "connection-account".into();
+    let tokens = |access: &str, refresh: Value, end: i64| {
+        json!({ "access": access, "refresh": refresh, "expires_at_ms": end,
+            "client_id": "synthetic", "token_endpoint": "https://login.example.test/token",
+            "resource": service.destination })
+        .to_string()
+    };
+    let write = async |generation: i64, value: String| {
+        let connection = ConnectionRef {
+            id: server.connection_id.clone(),
+            class: ConnectionClass::Mcp,
+            binding_sha256: server.binding_sha256(),
+            generation,
+        };
+        let operation = Operation {
+            id: format!("operation-account-{generation}"),
+            actor: "synthetic".into(),
+            params_sha256: sha256_hex(b"account"),
+        };
+        let reason = WriteReason::Reconnection;
+        let written = store.write_secret(&operation, &connection, reason, value.as_bytes());
+        assert!(written.await.unwrap().succeeded);
+    };
+    write(
+        0,
+        tokens("account-token", json!("private-refresh"), i64::MAX),
+    )
+    .await;
+    server.save(&store, Kind::Owner).await.unwrap();
+    fixture.offer().await;
+    let archive = version(&service, &[("read-orders", "allow")]);
+    let configuration = json!({ "start_message": null, "inputs": [],
+        "connections": [{ "component": COMPONENT, "connection_id": "connection-account" }] });
+    let deployment = fixture
+        .publish_configured(new(), 3, archive, SETTINGS, configuration)
+        .await;
+    let launched = fixture.launch("operation-run-1", &deployment).await;
+    launched.unwrap();
+    assert_eq!(fixture.verdict().await, "succeeded");
+    fixture.finish().await;
+    assert_eq!(service.tools(), ["read-orders"]);
+    let received = service.received();
+    assert!(received
+        .iter()
+        .all(|request| request.authorization.as_deref() == Some("Bearer account-token")));
+    assert!(!json!(provider.requests())
+        .to_string()
+        .contains("private-refresh"));
+
+    // Ended, without a way to renew it: the departure is refused before any request.
+    write(1, tokens("old-token", Value::Null, 1)).await;
+    let refused = fixture.launch("operation-run-2", &deployment).await;
+    assert_eq!(refused.unwrap_err(), REAUTH);
     assert_eq!(service.received().len(), received.len());
 }
 

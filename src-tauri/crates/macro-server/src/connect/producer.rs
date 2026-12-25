@@ -1204,6 +1204,7 @@ where
             }
             Operation::ConnectionsRead
             | Operation::ConnectionsAdd
+            | Operation::ConnectionsAuthorize
             | Operation::ConnectionsRenew
             | Operation::ConnectionsRevoke => {
                 let connections = self.connections.as_ref();

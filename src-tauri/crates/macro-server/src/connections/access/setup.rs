@@ -22,7 +22,7 @@ use crate::{
         store::SpaceInstanceStore,
         Code, MANDATE_MS,
     },
-    connections::{Operation, Receipt, WriteReason},
+    connections::{mcp::Accounts, Operation, Receipt, WriteReason},
     error::SpaceError,
     host::{Account, Kind},
     policy::{AdmissionError, PolicyGate},
@@ -209,6 +209,7 @@ pub struct PersonalSetup<C> {
     models: PersonalModels,
     clock: C,
     changing: Mutex<()>,
+    accounts: Accounts,
 }
 
 impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
@@ -238,6 +239,7 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
             models,
             clock,
             changing: Mutex::new(()),
+            accounts: Accounts::default(),
         }))
     }
 
@@ -675,7 +677,7 @@ async fn detached<T: Send + 'static>(
 }
 
 mod mcp;
-pub use mcp::{AddMcp, McpSecret, McpState, RenewMcp, RevokeMcp};
+pub use mcp::{AccountPage, AddMcp, AuthorizeMcp, McpSecret, McpState, RenewMcp, RevokeMcp};
 
 #[cfg(test)]
 mod tests;

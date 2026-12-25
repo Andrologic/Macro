@@ -66,6 +66,11 @@ impl SpaceKey {
 pub struct SecretValue(Zeroizing<Vec<u8>>);
 
 impl SecretValue {
+    /// Part of a stored value that an adapter presents alone.
+    pub(crate) fn from_adapter(value: &[u8]) -> Self {
+        Self(Zeroizing::new(value.to_vec()))
+    }
+
     /// Give the value to the adapter that is allowed to use it.
     pub fn expose(&self) -> &[u8] {
         &self.0

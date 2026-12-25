@@ -291,6 +291,7 @@ impl Message {
             Operation::InventoryRead => {
                 result["rights"]["generation"] == self.value["rights_generation"]
             }
+            Operation::ConnectionsAuthorize => same(result, body, &["connection_id"]),
             Operation::ConnectionsAdd | Operation::ConnectionsRenew => {
                 same(result, body, &["operation_id", "connection_id"])
                     && integer(&result["generation"])? == integer(&body["expected_generation"])? + 1
@@ -463,6 +464,18 @@ fn check_request(operation: Operation, message: &Value) -> Check {
             check_providers(body)
         }
         Operation::PublicationPrepare => check_configuration(&body["configuration"]),
+        Operation::ConnectionsAuthorize => {
+            let declaration = &body["declaration"];
+            ensure(
+                text(&declaration["destination"]).starts_with("https://"),
+                "insecure_destination",
+            )?;
+            let account = declaration["delivery"]["kind"] == "account";
+            ensure(
+                account && !declaration["secret_name"].is_null(),
+                "connection_secret",
+            )
+        }
         Operation::ConnectionsAdd => {
             let declaration = &body["declaration"];
             ensure(

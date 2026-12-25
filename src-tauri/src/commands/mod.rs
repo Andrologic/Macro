@@ -13,6 +13,7 @@ pub mod goal_audit;
 pub mod goal_auditor_read;
 pub mod http_resources;
 pub mod mcp;
+pub mod mcp_account;
 pub mod pilot_device;
 pub mod pilot_files;
 pub mod pilot_secrets;

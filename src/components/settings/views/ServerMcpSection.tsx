@@ -65,6 +65,7 @@ function ConnectionRow({ service, connection, connections, busy }: {
   const [open, setOpen] = useState(false);
   const { connection_id: id, state, declaration } = connection;
   const keyless = declaration?.delivery.kind === 'none';
+  const account = declaration?.delivery.kind === 'account';
   const duplicate = declaration && state === 'active'
     && connections.some(item => item !== connection && item.state === 'active' && servesMcp(item, declaration));
   return <li className="space-y-2 break-all border-t border-border pt-2">
@@ -78,8 +79,8 @@ function ConnectionRow({ service, connection, connections, busy }: {
       save={secret => service.setSecret(id, secret)} />
       : <fieldset disabled={busy} className="flex flex-wrap gap-2">
         {declaration && !(keyless && state === 'active') && <Button type="button" size="sm"
-          onClick={() => { if (keyless) void service.setSecret(id, null); else setOpen(true); }}>
-          {t(state === 'active' ? 'settings.server.access.renew' : 'settings.server.access.connect')}
+          onClick={() => { if (keyless) void service.setSecret(id, null); else if (account) void service.connectAccount(declaration); else setOpen(true); }}>
+          {t(account ? 'settings.server.mcp.authorize' : state === 'active' ? 'settings.server.access.renew' : 'settings.server.access.connect')}
         </Button>}
         {state !== 'revoked' && <RevokeButton key={connection.generation} label={t('settings.server.access.revoke')}
           revoke={() => void service.revoke(id)} />}
@@ -102,6 +103,8 @@ function DeclarationForm({ service, declared, connections, busy, close }: {
   const start = known?.delivery ?? declared.delivery;
   const keyless = declared.delivery.kind === 'none';
   const [kind, setKind] = useState(start.kind);
+  const account = kind === 'account';
+  const typed = !keyless && !account;
   const [header, setHeader] = useState(start.kind === 'header' ? start.name : '');
   const [legacy, setLegacy] = useState(known?.protocol === 'legacy');
   const [readOnly, setReadOnly] = useState(false);
@@ -119,30 +122,38 @@ function DeclarationForm({ service, declared, connections, busy, close }: {
     const wrong: Invalid[] = [];
     if (kind === 'header' && !validMcpHeader(name)) wrong.push('header');
     if (!readOnly) wrong.push('readOnly');
-    if (!keyless && !validMcpSecret(field.current?.value.trim() ?? '')) wrong.push('secret');
+    if (typed && !validMcpSecret(field.current?.value.trim() ?? '')) wrong.push('secret');
     setInvalid(wrong);
-    const secret = wrong.length ? null : takeSecret(field.current);
-    if (wrong.length || (!keyless && !secret)) return;
-    void service.connect({ ...declared, read_tools: tools, protocol: legacy ? 'legacy' : 'auto',
-      delivery: keyless ? { kind: 'none' } : kind === 'header' ? { kind, name } : { kind: 'bearer' } }, secret).then(saved => { if (saved) close(); });
+    if (wrong.length) return;
+    const wanted = { ...declared, read_tools: tools, protocol: legacy ? 'legacy' as const : 'auto' as const };
+    if (account) {
+      void service.connectAccount({ ...wanted, delivery: { kind } }).then(saved => { if (saved) close(); });
+      return;
+    }
+    const secret = typed ? takeSecret(field.current) : null;
+    if (typed && !secret) return;
+    void service.connect({ ...wanted, delivery: keyless ? { kind: 'none' } : kind === 'header' ? { kind, name } : { kind: 'bearer' } }, secret).then(saved => { if (saved) close(); });
   }
 
   return <form className="space-y-2" onSubmit={submit}>
     <p className="break-all" dir="ltr">{declared.destination}</p>
     {keyless ? <p>{t('settings.server.mcp.keyless')}</p> : <><Select label={t('settings.server.mcp.delivery')} value={kind} disabled={busy}
-      onChange={event => setKind(event.target.value === 'header' ? 'header' : 'bearer')}>
+      onChange={event => setKind(event.target.value as typeof kind)}>
       <option value="bearer">{t('settings.server.mcp.bearer')}</option>
       <option value="header">{t('settings.server.mcp.header')}</option>
+      {service.authorizesAccounts() && <option value="account">{t('settings.server.mcp.account')}</option>}
     </Select>
     {kind === 'header' && <label className="block">{t('settings.server.mcp.headerName')}
       <Input dir="ltr" value={header} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={busy}
         error={invalid.includes('header')} {...described('header')} onChange={event => setHeader(event.target.value)} />
     </label>}
     {kind === 'header' && error('header')}
-    <label className="block">{t('settings.server.access.secret')} · <bdi>{declared.secret_name}</bdi>
-      <PrivateSecretInput ref={field} disabled={busy} error={invalid.includes('secret')} {...described('secret')} />
-    </label>
-    {error('secret')}</>}
+    {account ? <p>{t('settings.server.mcp.accountHelp')}</p> : <>
+      <label className="block">{t('settings.server.access.secret')} · <bdi>{declared.secret_name}</bdi>
+        <PrivateSecretInput ref={field} disabled={busy} error={invalid.includes('secret')} {...described('secret')} />
+      </label>
+      {error('secret')}
+    </>}</>}
     <p className="break-all">{t('settings.server.mcp.tools')} · <bdi className="font-mono">{tools.join(', ')}</bdi></p>
     <label className="flex items-center gap-2">
       <input type="checkbox" checked={readOnly} disabled={busy} {...described('readOnly')} onChange={event => setReadOnly(event.target.checked)} />
@@ -154,7 +165,7 @@ function DeclarationForm({ service, declared, connections, busy, close }: {
       {t('settings.server.mcp.legacy')}
     </label>
     <div className="flex flex-wrap gap-2">
-      <Button type="submit" size="sm" disabled={busy}>{t('settings.server.access.save')}</Button>
+      <Button type="submit" size="sm" disabled={busy}>{t(account ? 'settings.server.mcp.authorize' : 'settings.server.access.save')}</Button>
       <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={close}>{t('common.cancel')}</Button>
     </div>
   </form>;
@@ -223,7 +234,7 @@ function ServicePicker({ service, source, version, connections, busy, close }: {
 /** `version` limits the additions to one version, for a publication. */
 export function ServerMcpSection({ service, version }: { service: ServerMcp; version?: VersionKey }) {
   const { t } = useTranslation();
-  const { connections, busy, notice } = useSyncExternalStore(service.subscribe, service.snapshot);
+  const { connections, busy, authorizing, notice } = useSyncExternalStore(service.subscribe, service.snapshot);
   const [adding, setAdding] = useState(false);
   const blocked = service.blocked();
   const source = service.publications;
@@ -244,6 +255,10 @@ export function ServerMcpSection({ service, version }: { service: ServerMcp; ver
     <p className="text-muted-foreground">{t('settings.server.mcp.privacy')}</p>
     {!service.usableByAgents() && <p>{t('settings.server.mcp.agentsUnavailable')}</p>}
     {notice && <p role={notice === 'saved' ? 'status' : 'alert'}>{t(`settings.server.mcp.notice.${notice}`)}</p>}
+    {authorizing && <div role="status" className="flex flex-wrap items-center gap-2">
+      <span>{t('settings.server.mcp.authorizing')}</span>
+      <Button type="button" size="sm" variant="ghost" onClick={service.cancelAccount}>{t('common.cancel')}</Button>
+    </div>}
     {!connections && busy && <p role="status">{t('settings.server.mcp.reading')}</p>}
     {connections && <>
       {connections.length === 0 && <p>{t('settings.server.mcp.empty')}</p>}

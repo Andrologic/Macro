@@ -8,7 +8,7 @@ use super::{
 use crate::{
     connections::{
         check_request, find,
-        mcp::{McpServer, SecretDelivery, KEYLESS},
+        mcp::{McpError, McpServer, SecretDelivery, KEYLESS},
         receipt, record, Operation, Receipt,
     },
     connections::{WriteReason, REVOKE, WRITE},
@@ -67,6 +67,33 @@ pub struct AddMcp {
     pub generation: i64,
     pub server: McpServer,
     pub secret: McpSecret,
+}
+
+/// Ask the service for the page where the user authorizes their account.
+#[derive(Debug)]
+pub struct AuthorizeMcp {
+    pub server: McpServer,
+    /// Address of the loopback of the computer of the user.
+    pub redirect_uri: String,
+}
+
+/// Page to open in the browser of the user, and the end of its validity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountPage {
+    pub url: String,
+    pub expires_at_ms: i64,
+}
+
+/// What a failure of the service means for the person who connects an account.
+fn unauthorized(error: McpError) -> super::SetupError {
+    match error {
+        McpError::Space(error) => error.into(),
+        McpError::Unavailable => refused("unavailable"),
+        // Its page expired, was refused or was already used.
+        McpError::Unauthorized => refused("unauthorized"),
+        // The service does not offer what is needed, or not safely.
+        _ => refused("validation_failed"),
+    }
 }
 
 /// New secret of a declared server whose connection is active.
@@ -140,6 +167,28 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         detached(async move { this.add_mcp_once(&author, request).await }).await
     }
 
+    /// Prepare the authorization of an account. It stores nothing: [`Self::add_mcp`]
+    /// then takes what the browser received as its secret.
+    pub async fn authorize_account(
+        self: &Arc<Self>,
+        author: impl Into<Author>,
+        request: AuthorizeMcp,
+    ) -> Result<AccountPage> {
+        let (this, author) = (self.clone(), author.into());
+        detached(async move {
+            let mut tx = this.store.pool().begin().await?;
+            this.authorize_mcp(&mut tx, &author, Access::Change).await?;
+            tx.rollback().await?;
+            let page = this.accounts.begin(&request.server, &request.redirect_uri);
+            let page = page.await.map_err(unauthorized)?;
+            Ok(AccountPage {
+                url: page.url,
+                expires_at_ms: page.expires_at_ms,
+            })
+        })
+        .await
+    }
+
     /// Replace the secret of an active connection. The receipt may record a failure
     /// of the vault.
     pub async fn renew_mcp(
@@ -206,18 +255,29 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         // The vault is always taken before SQLite.
         tx.rollback().await?;
 
+        let account = server.delivery == SecretDelivery::Account;
+        let value = if account && !stored {
+            // Kept in memory: after a slow exchange, repeating this request ends it.
+            let finished = self.accounts.finish(&server, &secret.0).await;
+            finished.map_err(unauthorized)?
+        } else {
+            secret.0
+        };
         let written = self
             .store
             .write_secret_checked(
                 &write,
                 &server.connection(generation),
                 WriteReason::Reconnection,
-                &secret.0,
+                &value,
                 async |tx| self.authorize_mcp(tx, author, Access::Change).await,
             )
             .await?;
         if !written.succeeded {
             return Err(SpaceError::VaultUnavailable.into());
+        }
+        if account {
+            self.accounts.forget(id).await;
         }
 
         let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
@@ -259,7 +319,10 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
         let server = raw
             .and_then(|raw| declared(&connection_id, &raw))
             .ok_or(SpaceError::NotFound)?;
-        if server.delivery == SecretDelivery::None {
+        if matches!(
+            server.delivery,
+            SecretDelivery::None | SecretDelivery::Account
+        ) {
             return Err(SpaceError::InvalidRequest.into());
         }
         let connection = server.connection(generation);

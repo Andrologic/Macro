@@ -1537,6 +1537,10 @@
         "header": "HTTP header",
         "headerName": "Header name",
         "legacy": "The service only supports the older MCP protocol",
+        "account": "My account on this service",
+        "accountHelp": "Macro opens the page of the service in your browser. Accept there only the read access you need. Your server keeps and renews the access, this computer never receives it.",
+        "authorize": "Authorize my account",
+        "authorizing": "Waiting for your answer in the browser.",
         "keyless": "This service asks for no key. Anyone can read it, and Macro sends it no identity.",
         "readOnly": "I confirm that these tools only read data",
         "invalid": {
@@ -1545,6 +1549,9 @@
           "secret": "Enter a secret without line breaks or accented characters."
         },
         "notice": {
+          "accountUnsupported": "This service does not offer the account authorization that Macro supports. Use a key instead.",
+          "accountRefused": "The service did not confirm this authorization. Start again.",
+          "accountExpired": "The authorization page was not opened or has expired. Start again.",
           "saved": "Change confirmed by the server.",
           "observed": "The server shows this change, but its confirmation was lost. If in doubt, renew the secret.",
           "unconfirmed": "The server did not confirm this change. Refresh, then try again with the same secret.",

@@ -30,6 +30,15 @@ clé](mcp.md#service-sans-clé) n’affiche ni en-tête ni champ de secret.
 Reconnecter un service déjà connu garde son identifiant et les outils déjà autorisés,
 dont une version en service peut dépendre.
 
+### Autoriser un compte
+
+Pour un service qui le propose, choisir **Mon compte sur ce service** au lieu de saisir un
+secret. Macro ouvre la page du service dans le navigateur. Desktop ne transmet que la réponse
+du navigateur au serveur, qui [obtient et garde les jetons](mcp.md#compte-de-lutilisateur).
+[`mcp_account.rs`](../../src-tauri/src/commands/mcp_account.rs) écoute sur `127.0.0.1`, à une
+adresse aléatoire utilisable une fois. L’attente peut être annulée. Pour renouveler
+l’autorisation, recommencer le même parcours.
+
 ## Résultat incertain
 
 - Une réponse perdue déclenche au plus deux nouveaux envois de la même opération,
@@ -64,7 +73,9 @@ renseigne `configuration.connections` avec la seule connexion active corresponda
 - L’identifiant d’une opération sans réponse est perdu à la fermeture de Desktop. La
   génération attendue empêche alors une double application.
 - Une connexion enregistrée ne prouve pas que le service répond ou accepte le secret.
-- OAuth, plusieurs secrets et le réseau local ne sont pas pris en charge.
+- Plusieurs secrets et un service HTTP du réseau local ne sont pas pris en charge.
+- L’attente du navigateur est limitée à dix minutes et disparaît à la fermeture de Desktop.
+  Le mode navigateur (`tauri:dev:browser`) n’a pas été essayé avec ce parcours.
 
 ## Vérification
 

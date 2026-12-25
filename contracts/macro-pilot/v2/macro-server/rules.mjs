@@ -45,6 +45,7 @@ export const OPERATIONS = Object.freeze({
   'mandate.validate': policy('connect', null, MANDATES, 'instance'),
   'connections.read': policy('instance', 'connections.manage', CONNECTIONS),
   'connections.add': policy('instance', 'connections.manage', CONNECTIONS),
+  'connections.authorize': policy('instance', 'connections.manage', CONNECTIONS),
   'connections.renew': policy('instance', 'connections.manage', CONNECTIONS),
   'connections.revoke': policy('instance', 'connections.manage', CONNECTIONS),
   'schedule.create': policy('instance', 'schedules.manage', SCHEDULES),
@@ -274,6 +275,9 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         const { first_at_ms: first, repeat } = body.timing;
         return repeat.kind !== 'hourly' || repeat.hours <= Math.floor((LIMITS.scheduleEndMs - first) / 3_600_000) ? null : 'schedule_interval';
       }
+      case 'connections.authorize':
+        if (!body.declaration.destination.startsWith('https://')) return 'insecure_destination';
+        return body.declaration.delivery.kind === 'account' && body.declaration.secret_name !== null ? null : 'connection_secret';
       case 'connections.add': {
         if (!body.declaration.destination.startsWith('https://')) return 'insecure_destination';
         return checkDeclaration(body.declaration) ?? ((body.declaration.delivery.kind === 'none') === (body.secret === null) ? null : 'connection_secret');
@@ -413,6 +417,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       'providers.revoke': () => same(result, body, ['operation_id', 'connection_id']),
       'inventory.read': () => result.rights.generation === request.rights_generation,
       'connections.add': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
+      'connections.authorize': () => same(result, body, ['connection_id']),
       'connections.renew': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
       // Une écriture interrompue peut avoir réservé une génération de plus.
       'connections.revoke': () => same(result, body, ['operation_id', 'connection_id']) && result.generation > body.expected_generation,

@@ -1536,6 +1536,10 @@
         "header": "Cabecera HTTP",
         "headerName": "Nombre de la cabecera",
         "legacy": "El servicio solo admite el protocolo MCP antiguo",
+        "account": "Mi cuenta en este servicio",
+        "accountHelp": "Macro abre la página del servicio en tu navegador. Acepta allí solo el acceso de lectura necesario. Tu servidor guarda y renueva el acceso, este ordenador nunca lo recibe.",
+        "authorize": "Autorizar mi cuenta",
+        "authorizing": "Esperando tu respuesta en el navegador.",
         "keyless": "Este servicio no pide ninguna clave. Es público y Macro no le envía ninguna identidad.",
         "readOnly": "Confirmo que estas herramientas solo leen datos",
         "invalid": {
@@ -1544,6 +1548,9 @@
           "secret": "Introduce un secreto sin saltos de línea ni caracteres acentuados."
         },
         "notice": {
+          "accountUnsupported": "Este servicio no ofrece la autorización de cuenta compatible con Macro. Usa una clave.",
+          "accountRefused": "El servicio no confirmó esta autorización. Vuelve a empezar.",
+          "accountExpired": "La página de autorización no se abrió o ha caducado. Vuelve a empezar.",
           "saved": "Cambio confirmado por el servidor.",
           "observed": "El servidor muestra este cambio, pero se perdió la confirmación. En caso de duda, renueva el secreto.",
           "unconfirmed": "El servidor no confirmó este cambio. Actualiza y vuelve a intentarlo con el mismo secreto.",

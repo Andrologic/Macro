@@ -30,7 +30,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+mod account;
 mod run;
+pub(crate) use account::Accounts;
 pub(crate) use run::RunMcp;
 pub use run::{McpCatalog, McpUse};
 
@@ -72,6 +74,8 @@ pub enum SecretDelivery {
     Header(String),
     /// The version asks for no secret and no header is sent.
     None,
+    /// `Authorization: Bearer <token>`, with the token of an authorized [`account`].
+    Account,
 }
 
 impl SecretDelivery {
@@ -87,7 +91,7 @@ impl SecretDelivery {
     fn header(&self) -> Option<HeaderName> {
         let name = match self {
             Self::None => return None,
-            Self::Bearer => return Some(header::AUTHORIZATION),
+            Self::Bearer | Self::Account => return Some(header::AUTHORIZATION),
             Self::Header(name) => HeaderName::from_bytes(name.as_bytes()).ok()?,
         };
         let reserved = name.as_str().starts_with("mcp-")
@@ -113,7 +117,7 @@ impl SecretDelivery {
 
     fn value(&self, secret: &SecretValue) -> Option<HeaderValue> {
         let mut text = Zeroizing::new(Vec::new());
-        if *self == Self::Bearer {
+        if matches!(self, Self::Bearer | Self::Account) {
             text.extend_from_slice(b"Bearer ");
         }
         text.extend_from_slice(secret.expose());
@@ -254,6 +258,7 @@ impl McpServer {
             SecretDelivery::Bearer => json!(["bearer", "authorization"]),
             SecretDelivery::Header(name) => json!(["header", name.to_ascii_lowercase()]),
             SecretDelivery::None => json!(["none"]),
+            SecretDelivery::Account => json!(["account"]),
         };
         let material = json!([
             "macro-server-mcp-connection/1",
@@ -424,7 +429,7 @@ async fn read_tools(
 ) -> Result<Vec<McpTool>, McpError> {
     let client = client(&url, addresses, builder)?;
     // Read again just before its use: the resolution may have taken a while.
-    let secret = read_secret(store, declared).await?;
+    let secret = account::access(store, declared).await?.token;
     let mut session = Session::new(client, url, &declared.delivery, &secret)?;
     drop(secret);
     let tools = match session.open(declared.protocol).await {
@@ -526,6 +531,14 @@ fn client(url: &Url, addresses: &[SocketAddr], builder: ClientBuilder) -> Result
         .iter()
         .map(|address| SocketAddr::new(address.ip(), 0))
         .collect();
+    pinned_client(host, &pinned, builder)
+}
+
+fn pinned_client(
+    host: &str,
+    addresses: &[SocketAddr],
+    builder: ClientBuilder,
+) -> Result<Client, McpError> {
     builder
         .use_rustls_tls()
         .https_only(true)
@@ -538,7 +551,7 @@ fn client(url: &Url, addresses: &[SocketAddr], builder: ClientBuilder) -> Result
         .no_zstd()
         .connect_timeout(CONNECT_TIMEOUT)
         .user_agent(concat!("Macro-Server/", env!("CARGO_PKG_VERSION")))
-        .resolve_to_addrs(host, &pinned)
+        .resolve_to_addrs(host, addresses)
         .build()
         .map_err(|_| McpError::Unavailable)
 }

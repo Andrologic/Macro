@@ -5,7 +5,7 @@
 //! checks of the declarations. No secret leaves this module, not even in a refusal,
 //! and no server is contacted.
 use super::{
-    canonical::{integer, text, typed},
+    canonical::{integer, text, timestamp, typed},
     identity::Binding,
     message::Message,
     operation::Operation,
@@ -18,7 +18,8 @@ use super::{
 use crate::{
     connections::{
         access::setup::{
-            AddMcp, Author, McpSecret, McpState, PersonalSetup, RenewMcp, RevokeMcp, SetupError,
+            AddMcp, Author, AuthorizeMcp, McpSecret, McpState, PersonalSetup, RenewMcp, RevokeMcp,
+            SetupError,
         },
         mcp::{McpServer, SecretDelivery},
         providers::ProviderError,
@@ -59,6 +60,20 @@ impl<C: Clock + Send + Sync + 'static> SpaceConnections<C> {
                     secret: secret(&body["secret"])?,
                 };
                 self.setup.add_mcp(author, add).await
+            }
+            Operation::ConnectionsAuthorize => {
+                let authorize = AuthorizeMcp {
+                    server: declaration(connection_id, &body["declaration"])?,
+                    redirect_uri: named("redirect_uri"),
+                };
+                let page = self.setup.authorize_account(author, authorize).await;
+                let page = page.map_err(refusal)?;
+                let result = json!({
+                    "connection_id": body["connection_id"],
+                    "authorization_url": page.url,
+                    "expires_at": timestamp(page.expires_at_ms)?,
+                });
+                return Message::response(request, result);
             }
             Operation::ConnectionsRenew => {
                 let renew = RenewMcp {
@@ -124,6 +139,7 @@ fn declaration(connection_id: String, value: &Value) -> Check<McpServer> {
         delivery: match text(&delivery["kind"]) {
             "bearer" => SecretDelivery::Bearer,
             "none" => SecretDelivery::None,
+            "account" => SecretDelivery::Account,
             _ => SecretDelivery::Header(text(&delivery["name"]).to_owned()),
         },
         destination: named("destination"),
@@ -142,6 +158,7 @@ fn described(connection: &McpState) -> Value {
                 SecretDelivery::Bearer => json!({ "kind": "bearer" }),
                 SecretDelivery::Header(name) => json!({ "kind": "header", "name": name }),
                 SecretDelivery::None => json!({ "kind": "none" }),
+                SecretDelivery::Account => json!({ "kind": "account" }),
             },
             "destination": server.destination,
             "protocol": server.protocol,

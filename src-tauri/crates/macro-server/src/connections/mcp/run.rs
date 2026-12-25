@@ -4,14 +4,10 @@
 //! gives it the exact tools that the owner declared to read, the approved
 //! address and the secret of the space. Every check reads SQLite again, so a
 //! revocation or a narrower declaration also applies to a run in progress.
-use super::{is_public, read_secret, McpError, McpServer, Protocol, SecretDelivery, SETTING};
+use super::{account, is_public, McpError, McpServer, Protocol, SecretDelivery, SETTING};
 use crate::{
-    connections::find,
-    deployment::ConnectionUse,
-    error::SpaceError,
-    host::Kind,
-    store::SpaceStore,
-    vault::{Class, SecretValue},
+    connections::find, deployment::ConnectionUse, error::SpaceError, host::Kind, store::SpaceStore,
+    vault::Class,
 };
 use argentic_runtime::{
     host::{HostContext, McpHttpSecret},
@@ -174,8 +170,8 @@ pub(crate) struct RunMcp {
 struct Ready {
     /// [`SpaceStore::revocations`] before the check. A later one closes them all.
     revocations: u64,
-    /// By connection, with the generation. Erased with the run.
-    secrets: BTreeMap<String, (i64, SecretValue)>,
+    /// By connection. Erased with the run.
+    secrets: BTreeMap<String, account::Access>,
 }
 
 impl RunMcp {
@@ -192,7 +188,7 @@ impl RunMcp {
             ready: Mutex::default(),
         };
         for used in &run.uses {
-            read_secret(&run.store, &used.server).await?;
+            account::access(&run.store, &used.server).await?;
         }
         run.current().await?;
         Ok(Arc::new(run))
@@ -222,15 +218,27 @@ impl RunMcp {
             }
         }
         // The connection to SQLite is released: reading the vault takes another.
-        let mut read = BTreeMap::new();
+        let (mut read, mut lost) = (BTreeMap::new(), BTreeSet::new());
         for (used, generation) in &usable {
             let id = &used.server.connection_id;
-            let known = |ready: &Ready| ready.secrets.get(id).is_some_and(|it| it.0 == *generation);
+            let known = |ready: &Ready| {
+                ready.secrets.get(id).is_some_and(|it| {
+                    it.generation == *generation
+                        && it.until_ms.is_none_or(|until| account::now_ms() < until)
+                })
+            };
             if !known(&self.ready()) {
-                let secret = read_secret(&self.store, &used.server).await?;
-                read.insert(id.clone(), (*generation, secret));
+                match account::access(&self.store, &used.server).await {
+                    Ok(access) => drop(read.insert(id.clone(), access)),
+                    // The account ended or its service fails: only these tools stop.
+                    Err(_) if used.server.delivery == SecretDelivery::Account => {
+                        lost.insert(id.clone());
+                    }
+                    Err(error) => return Err(error),
+                }
             }
         }
+        usable.retain(|(used, _)| !lost.contains(&used.server.connection_id));
         let mut ready = self.ready();
         ready.revocations = revocations;
         ready.secrets.retain(|id, _| {
@@ -291,7 +299,7 @@ impl RunMcp {
                 .iter()
                 .all(|address| is_public(address.ip()) && Some(address.port()) == port);
         let delivery = match &used.delivery {
-            SecretDelivery::Bearer => Some(McpHttpSecret::Bearer),
+            SecretDelivery::Bearer | SecretDelivery::Account => Some(McpHttpSecret::Bearer),
             SecretDelivery::Header(name) => Some(McpHttpSecret::Header(name.clone())),
             SecretDelivery::None => None,
         };
@@ -312,7 +320,7 @@ impl RunMcp {
         if ready.revocations != self.store.revocations() {
             return None;
         }
-        let (_, secret) = ready.secrets.get(&used.server.connection_id)?;
+        let secret = &ready.secrets.get(&used.server.connection_id)?.token;
         if used.server.delivery == SecretDelivery::None {
             return Some(BTreeMap::new());
         }
