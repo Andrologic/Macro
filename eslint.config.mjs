@@ -3,7 +3,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-const fixedSettingsColor = '/(text|bg|border|ring|fill|stroke|outline)-(black|white|[a-z]+-[0-9]+|\\[#)/';
+const fixedSettingsColor = '/(text|bg|border|ring|fill|stroke|outline)-(black|white|(?!offset-)[a-z]+-[0-9]+|\\[#)/';
 
 export default tseslint.config(
   {
@@ -58,11 +58,9 @@ export default tseslint.config(
   },
   {
     files: [
-      'src/components/settings/SettingsSectionHeader.tsx',
+      'src/components/settings/Settings{SectionHeader,Notice}.tsx',
       'src/components/settings/views/**/*View.tsx',
     ],
-    // These older views still use fixed status colors. Remove each exception when migrating it.
-    ignores: ['src/components/settings/views/{Notifications,Pilot,Skills,Tools}View.tsx'],
     rules: {
       'no-restricted-syntax': ['error', {
         selector: `Literal[value=${fixedSettingsColor}], TemplateElement[value.raw=${fixedSettingsColor}]`,

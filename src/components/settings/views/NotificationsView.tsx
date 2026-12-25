@@ -1,3 +1,4 @@
+import { CircleCheck, CircleX, Info, TriangleAlert } from 'lucide-react';
 import React, {
   useCallback,
   useEffect,
@@ -154,13 +155,19 @@ export const NotificationsView: React.FC = () => {
         ? t('settings.desktopNotificationsStatusUnsupported', 'Unsupported')
         : t('settings.desktopNotificationsStatusPermissionNeeded', 'Permission needed');
 
-  const desktopRuntimeToneClass = desktopNotificationStatus === 'granted'
-    ? 'text-emerald-400'
+  const StatusIcon = desktopNotificationStatus === 'granted'
+    ? CircleCheck
     : desktopNotificationStatus === 'denied'
-      ? 'text-red-400'
+      ? CircleX
       : desktopNotificationStatus === 'unsupported'
-        ? 'text-amber-400'
-        : 'text-blue-400';
+        ? TriangleAlert
+        : Info;
+  const desktopStatus = (
+    <span className="inline-flex items-center gap-1 align-middle text-foreground">
+      <StatusIcon aria-hidden="true" size={14} />
+      {desktopRuntimeLabel}
+    </span>
+  );
 
   const normalizedModes = sanitizeNotificationChannelModes(notificationChannelModes);
   const rows = CONFIGURABLE_NOTIFICATION_CATEGORIES.map((category) => {
@@ -378,7 +385,7 @@ export const NotificationsView: React.FC = () => {
                       </button>
                     </div>
                     {desktopNotificationStatus === 'denied' && (
-                      <span role="status" className="text-destructive">{desktopRuntimeLabel}</span>
+                      <span role="status">{desktopStatus}</span>
                     )}
                   </th>
                 )}
@@ -440,7 +447,7 @@ export const NotificationsView: React.FC = () => {
                     )}
                   </div>
                   <div className="mt-1 text-sm font-medium text-foreground">
-                    <span className={desktopRuntimeToneClass}>{desktopRuntimeLabel}</span>
+                    {desktopStatus}
                   </div>
                 </div>
 

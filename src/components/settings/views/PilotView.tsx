@@ -1,3 +1,4 @@
+import { SettingsNotice } from '../SettingsNotice';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Monitor, Smartphone, RefreshCw, ChevronRight } from 'lucide-react';
 import { ConnectConsumerLauncher } from '../../connect/ConnectConsumerLauncher';
@@ -47,6 +48,8 @@ const errorFallbacks: Record<string, string> = {
   context_changed: 'The connected account changed. Refresh and try again.',
   offline: 'The relay cannot be reached. Local Macro features remain available.',
 };
+
+const noticeActionClass = 'border border-border bg-background text-foreground hover:bg-muted';
 
 export const PilotView: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -269,13 +272,13 @@ export const PilotView: React.FC = () => {
           ) : <p className="text-sm text-muted-foreground">{t('settings.pilot.automaticDevices', 'Devices signed in to the same Macro Connect account are connected automatically.')}</p>}
 
           {legacyRelayOrigin && (
-            <p role="alert" className="break-words rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">
+            <SettingsNotice role="alert">
               {t(
                 'settings.pilot.legacyRelay',
                 'This session still uses the previously configured relay: {{origin}}. Sign out, then connect with GitHub again to use the Macro relay.',
                 { origin: legacyRelayOrigin },
               )}
-            </p>
+            </SettingsNotice>
           )}
 
           {connectionError && !vaultRecoveryStatus && !verificationStatus && (connectionError !== 'offline' || Boolean(store.relayOrigin)) && (
@@ -284,23 +287,23 @@ export const PilotView: React.FC = () => {
             </div>
           )}
 
-          {verificationStatus && <div role="status" aria-live="polite" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs space-y-2">
-            <p className="text-muted-foreground">{verificationStatus === 'verifying'
+          {verificationStatus && <SettingsNotice role="status" pending={verificationStatus === 'verifying'}>
+            <p>{verificationStatus === 'verifying'
               ? t('settings.pilot.sessionVerification.pending', 'Checking your Macro Connect session before reconnecting this computer. Your local projects and conversations remain available.')
               : t('settings.pilot.sessionVerification.failed', 'Your saved credentials are available, but Macro Connect could not check your session. Check your internet connection and try again. Your local projects and conversations remain available.')}</p>
-            {verificationStatus === 'retry' && <Button size="sm" variant="secondary" disabled={store.busy} onClick={() => void initialize()}>
+            {verificationStatus === 'retry' && <Button size="sm" variant="secondary" className={noticeActionClass} disabled={store.busy} onClick={() => void initialize()}>
               {t('settings.pilot.sessionVerification.retry', 'Retry connection')}
             </Button>}
-          </div>}
+          </SettingsNotice>}
 
           {vaultRecoveryStatus && (
-            <div
+            <SettingsNotice
               role={vaultRecoveryActive || vaultRecoveryStatus === 'suspended' ? 'status' : 'alert'}
               aria-live="polite"
-              className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs space-y-2"
+              pending={vaultRecoveryActive}
             >
               <p className="font-medium">{t('settings.pilot.vaultRecovery.title', 'Macro Connect connection paused')}</p>
-              <p className="text-muted-foreground">
+              <p>
                 {vaultRecoveryActive
                   ? t('settings.pilot.vaultRecovery.waiting', 'Waiting for permission to read the saved credentials. You can keep using Macro or sign out.')
                   : t(
@@ -311,6 +314,7 @@ export const PilotView: React.FC = () => {
               <Button
                 size="sm"
                 variant="secondary"
+                className={noticeActionClass}
                 disabled={vaultRecoveryBusy || store.busy}
                 onClick={() => { void resumeVaultAccess(); }}
               >
@@ -318,7 +322,7 @@ export const PilotView: React.FC = () => {
                   ? t('settings.pilot.vaultRecovery.resuming', 'Restoring connection…')
                   : t('settings.pilot.vaultRecovery.resume', 'Restore connection')}
               </Button>
-            </div>
+            </SettingsNotice>
           )}
 
           {!store.deviceSession && !store.attempt && !vaultRecoveryStatus && (
@@ -411,10 +415,10 @@ export const PilotView: React.FC = () => {
               <span>{t('settings.pilot.preparingDevice', 'Setting up this device…')}</span>
               {!store.busy && <Button size="sm" variant="ghost" onClick={() => run(store.ensureDesktopInstance)}>{t('common.retry', 'Retry')}</Button>}
             </div>}
-            {store.instance && (store.instanceAccess?.state !== 'granted' || !PERMISSIONS.every(permission => store.instanceAccess?.permissions.includes(permission))) && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-500/30 p-3 text-xs">
-              <span>{t('settings.pilot.limitedAccess', 'Access to this computer needs to be restored.')}</span>
-              <Button size="sm" variant="secondary" disabled={store.busy} onClick={connectInstance}>{t('settings.pilot.reattach', 'Restore access')}</Button>
-            </div>}
+            {store.instance && (store.instanceAccess?.state !== 'granted' || !PERMISSIONS.every(permission => store.instanceAccess?.permissions.includes(permission))) && <SettingsNotice role="alert">
+              <span className="block">{t('settings.pilot.limitedAccess', 'Access to this computer needs to be restored.')}</span>
+              <Button size="sm" variant="secondary" className={noticeActionClass} disabled={store.busy} onClick={connectInstance}>{t('settings.pilot.reattach', 'Restore access')}</Button>
+            </SettingsNotice>}
             {store.instance && (
               <details open={troubleshootOpen} className="group/troubleshoot border-t border-border/50 pt-3 text-xs" onToggle={event => setTroubleshootOpen(event.currentTarget.open)}>
                 <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
@@ -471,21 +475,21 @@ export const PilotView: React.FC = () => {
       )}
 
       {store.instance && runtimeStatus !== 'unavailable' && indeterminateCommands.length > 0 && (
-        <details className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
+        <details className="rounded-lg border border-border bg-card/40 p-3 text-xs text-foreground">
           <summary className="cursor-pointer font-medium">{t('settings.pilot.actionsNeedReview', 'Actions to verify')} · {indeterminateCommands.length}</summary>
           <p className="my-3 text-muted-foreground">{t('settings.pilot.indeterminateDescription', 'Check whether these actions took effect before continuing.')}</p>
           <div className="space-y-2">
             {indeterminateCommands.map((command) => (
-              <div key={command.key} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
+              <div key={command.key} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-secondary p-3 text-secondary-foreground">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{command.commandId}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs">
                     {t('settings.pilot.commandTarget', 'Target: {{target}}', {
                       target: command.target.type || command.target.task_id || command.target.run_id || 'resource',
                     })}
                   </p>
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => setReconciliationTarget(command)}>
+                <Button size="sm" variant="secondary" className={noticeActionClass} onClick={() => setReconciliationTarget(command)}>
                   {t('settings.pilot.reconcile', 'Reconcile locally')}
                 </Button>
               </div>

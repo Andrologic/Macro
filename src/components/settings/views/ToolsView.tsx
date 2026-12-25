@@ -1,3 +1,4 @@
+import { SettingsNotice } from '../SettingsNotice';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToolsStore } from '../../../stores/useToolsStore';
@@ -130,12 +131,12 @@ export const ToolsView: React.FC = () => {
   return (
     <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
       {!nativeToolsSupported && (
-        <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+        <SettingsNotice className="mb-4">
           {t(
             'tools.nativeToolSupportWarning',
             'The currently selected provider or model does not support native tool calling. Tools remain configurable here, but they will not be injected until a compatible model is selected.'
           )}
-        </div>
+        </SettingsNotice>
       )}
 
       <Tabs

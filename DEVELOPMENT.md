@@ -234,7 +234,7 @@ through text or an icon when a theme changes the color of a status.
 Check the same screen in Macro Dark, Macro Light and a tinted theme such as
 Dracula. Include a selected control and an error state. Run
 `bun run test src/utils/themeUtils.test.ts` to check contrast across the full
-theme catalog. ESLint checks new settings views for fixed palette classes.
+theme catalog. ESLint checks all settings views for fixed palette classes.
 
 ## Validation
 
