@@ -467,6 +467,10 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         return;
       case 'ai_cancel_chatgpt_auth':
       case 'ai_cancel_copilot_auth': clearTimeout(logins.get(string(args.requestId))); logins.delete(string(args.requestId)); return;
+      case 'ai_external_harness_status':
+        if (args.harness === 'codex') return { state: 'connected', email: 'alex@example.com' };
+        if (args.harness === 'claude-code') return { state: 'signedOut' };
+        return { state: 'configured', integrations: ['OpenCode Go', 'OpenAI · alex@example.com'] };
       case 'ai_get_copilot_status': return {
         runtime_status: 'ready', auth_status: providers.find((item) => item.id === 'copilot')?.auth_status === 'connected' ? 'connected' : 'login_required',
         status_message: null, error_message: null, error_code: null, account_label: null, auth_source: null, min_cli_version: '',

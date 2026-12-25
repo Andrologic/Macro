@@ -7,6 +7,8 @@ import {
   useProviderStore,
 } from '../../../../stores/useProviderStore';
 import { Icon } from '../../../ui/Icon';
+import { ExternalHarnessSettings } from './ExternalHarnessSettings';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/Tabs';
 import { Button } from '../../../ui/Button';
 import { Input } from '../../../ui/Input';
 import { Switch } from '../../../ui/Switch';
@@ -1060,14 +1062,14 @@ export const ProvidersSettings: React.FC = () => {
                   )
                 : copilotStatus.auth_status === 'connected'
                   ? [
-                      provider.accountLabel,
+                      copilotStatus.account_label ?? provider.accountLabel,
                       copilotSourceLabel,
                       copilotConnectionHint,
                     ]
                       .filter(Boolean)
                       .join(' • ')
                   : null
-        : [provider.accountLabel, provider.planType].filter(Boolean).join(' · ');
+        : hasLinkedSession ? [provider.accountLabel, provider.planType].filter(Boolean).join(' · ') : null;
       const showAuthError =
         !!authError &&
         (!isCopilot ||
@@ -1396,50 +1398,63 @@ export const ProvidersSettings: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      {providerConfigs.length > 0 ? (
-        <>
-          <SettingsCollectionHeader
-            wrapActions
-            searchPlaceholder={t('providers.searchPlaceholder', 'Search providers...')}
-            action={(
-              <Button
-                onClick={handleCreate}
-                className="h-9 w-9 shrink-0 p-0"
-                aria-label={t('providers.add', 'Add Provider')}
-                title={t('providers.add', 'Add Provider')}
-              >
-                <Icon name="plus" size={16} />
-              </Button>
-            )}
-          />
-
-          {providerGroups.length === 0 ? (
-            <SettingsSearchEmpty
-              message={t('providers.noProvidersFound', 'No providers found matching your search.')}
+    <Tabs defaultValue="argentic" className="animate-fade-in">
+      <TabsList className="flex w-full overflow-x-auto" aria-label={t('providers.connections.title', 'AI connections')}>
+        <TabsTrigger value="argentic" className="flex-1 whitespace-nowrap px-3 py-1.5 text-xs">
+          {t('providers.connections.argentic', 'Argentic providers')}
+        </TabsTrigger>
+        <TabsTrigger value="external" className="flex-1 whitespace-nowrap px-3 py-1.5 text-xs">
+          {t('providers.connections.external', 'External harnesses')}
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="argentic" className="space-y-6">
+        {providerConfigs.length > 0 ? (
+          <>
+            <SettingsCollectionHeader
+              wrapActions
+              searchPlaceholder={t('providers.searchPlaceholder', 'Search providers...')}
+              action={(
+                <Button
+                  onClick={handleCreate}
+                  className="h-9 w-9 shrink-0 p-0"
+                  aria-label={t('providers.add', 'Add Provider')}
+                  title={t('providers.add', 'Add Provider')}
+                >
+                  <Icon name="plus" size={16} />
+                </Button>
+              )}
             />
-          ) : (
-            providerGroups.map((group) => (
-              <section key={group.id} className="space-y-2">
-                <SettingsSectionHeader title={group.title} />
-                <div className="settings-group">
-                  {group.providers.map(renderProvider)}
-                </div>
-              </section>
-            ))
-          )}
-        </>
-      ) : (
-        <SettingsEmptyState
-          icon="server"
-          title={t('chat.noProvidersConfigured', 'No providers configured')}
-          description={t('providers.emptyDescription', 'Add a provider to connect Macro to an AI service.')}
-          action={<Button onClick={handleCreate} className="h-9 px-3" size="sm">
-            <Icon name="plus" size={15} />
-            {t('providers.add', 'Add Provider')}
-          </Button>}
-        />
-      )}
-    </div>
+
+            {providerGroups.length === 0 ? (
+              <SettingsSearchEmpty
+                message={t('providers.noProvidersFound', 'No providers found matching your search.')}
+              />
+            ) : (
+              providerGroups.map((group) => (
+                <section key={group.id} className="space-y-2">
+                  <SettingsSectionHeader title={group.title} />
+                  <div className="settings-group">
+                    {group.providers.map(renderProvider)}
+                  </div>
+                </section>
+              ))
+            )}
+          </>
+        ) : (
+          <SettingsEmptyState
+            icon="server"
+            title={t('chat.noProvidersConfigured', 'No providers configured')}
+            description={t('providers.emptyDescription', 'Add a provider to connect Macro to an AI service.')}
+            action={<Button onClick={handleCreate} className="h-9 px-3" size="sm">
+              <Icon name="plus" size={15} />
+              {t('providers.add', 'Add Provider')}
+            </Button>}
+          />
+        )}
+      </TabsContent>
+      <TabsContent value="external">
+        <ExternalHarnessSettings />
+      </TabsContent>
+    </Tabs>
   );
 };

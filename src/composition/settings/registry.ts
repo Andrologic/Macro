@@ -46,8 +46,8 @@ settingsRegistry.register({
 });
 settingsRegistry.register({
   id: 'providers', owner: 'shell.settings', group: 'ai', order: 4, icon: 'server',
-  labelKey: 'settings.providers', label: 'AI Providers',
-  descriptionKey: 'settings.desc.providers',
+  labelKey: 'providers.connections.title', label: 'AI connections',
+  descriptionKey: 'providers.connections.description',
   load: () => import('../../components/settings/views/ai/ProvidersSettings').then((module) => ({ default: module.ProvidersSettings })),
 });
 settingsRegistry.register({

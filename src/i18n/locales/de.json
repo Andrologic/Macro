@@ -1544,6 +1544,17 @@
     "regenerateStrategyHint": "Strategie aus Plangespräch und Projektkontext neu generieren"
   },
   "providers": {
+    "connections": {
+      "title": "KI-Verbindungen",
+      "description": "Argentic-Anbieter und lokal installierte externe Agenten",
+      "argentic": "Argentic-Anbieter",
+      "external": "Externe Agenten",
+      "local": "Auf diesem Computer",
+      "notDetected": "Nicht erkannt",
+      "signedOut": "Nicht angemeldet",
+      "needsAuth": "Erneut anmelden",
+      "unknown": "Status nicht verfügbar"
+    },
     "backToProviders": "Zurück zu den Anbietern",
     "emptyDescription": "Fügen Sie einen Anbieter hinzu, um Macro mit einem KI-Dienst zu verbinden.",
     "macroAi": {

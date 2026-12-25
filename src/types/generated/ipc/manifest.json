@@ -1140,6 +1140,22 @@
     },
     {
       "families": [
+        "provider"
+      ],
+      "name": "ExternalHarness",
+      "origin": "macro_lib::ai::external_harness::ExternalHarness",
+      "path": "ExternalHarness.ts"
+    },
+    {
+      "families": [
+        "provider"
+      ],
+      "name": "ExternalHarnessStatus",
+      "origin": "macro_lib::ai::external_harness::ExternalHarnessStatus",
+      "path": "ExternalHarnessStatus.ts"
+    },
+    {
+      "families": [
         "files"
       ],
       "name": "FileContentDto",

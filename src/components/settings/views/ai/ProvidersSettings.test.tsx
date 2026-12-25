@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import type React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import type { ExternalHarness, ExternalHarnessStatus } from '../../../../services/tauriIpc';
 
+const probeMock = mock(async (id: ExternalHarness): Promise<ExternalHarnessStatus> => {
+  if (id === 'codex') return { state: 'connected', email: 'agent@example.test' };
+  if (id === 'claude-code') throw new Error('private probe failure');
+  return { state: 'configured', integrations: ['OpenCode Go'] };
+});
 const updateProviderConfigMock = mock(
   async (_providerId: string, _updates: Record<string, unknown>) => undefined
 );
@@ -77,6 +83,10 @@ const setSelectValue = (select: HTMLSelectElement, value: string) => {
 
 const loadProvidersSettings = async () => {
   mock.restore();
+
+  mock.module('../../../../services/tauriIpc', () => ({
+    aiExternalHarnessStatus: probeMock,
+  }));
 
   mock.module('react-i18next', () => ({
     useTranslation: () => ({
@@ -225,11 +235,12 @@ const loadProvidersSettings = async () => {
   return import(`./ProvidersSettings.tsx?test=${importCounter}`);
 };
 
-describe('ProvidersSettings Copilot timeout', () => {
+describe('ProvidersSettings', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
 
   beforeEach(() => {
+    probeMock.mockClear();
     updateProviderConfigMock.mockClear();
     updateProviderConfigMock.mockImplementation(async () => undefined);
     updateProviderSettingsMock.mockClear();
@@ -254,6 +265,37 @@ describe('ProvidersSettings Copilot timeout', () => {
     container = null;
     root = null;
     mock.restore();
+  });
+
+  it('checks external accounts only on demand and drops stale identities on refresh', async () => {
+    const { ProvidersSettings } = await loadProvidersSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ProvidersSettings />);
+    });
+    expect(probeMock).not.toHaveBeenCalled();
+
+    const tabs = container!.querySelectorAll('[role="tab"]');
+    await act(async () => click(tabs[1]));
+    expect(probeMock).toHaveBeenCalledTimes(3);
+    expect(container!.textContent).toContain('agent@example.test');
+    expect(container!.textContent).toContain('Status unavailable');
+    expect(container!.textContent).not.toContain('private probe failure');
+    expect(container!.textContent).toContain('OpenCode Go');
+    expect(container!.querySelector('[aria-label="Add Provider"]')).toBeNull();
+
+    probeMock.mockResolvedValueOnce({ state: 'signedOut' });
+    const refresh = Array.from(container!.querySelectorAll('button')).find(
+      button => button.textContent === 'Refresh'
+    );
+    await act(async () => click(refresh!));
+    expect(probeMock).toHaveBeenCalledTimes(6);
+    expect(container!.textContent).not.toContain('agent@example.test');
+    expect(container!.textContent).toContain('Signed out');
+
+    await act(async () => click(tabs[0]));
+    expect(container!.querySelector('[aria-label="Add Provider"]')).toBeTruthy();
+    expect(container!.textContent).not.toContain('OpenCode Go');
   });
 
   it('shows the timeout field for Copilot providers and saves minutes as milliseconds', async () => {

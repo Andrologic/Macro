@@ -12,6 +12,7 @@ DbInitializationStatusDto
 } from "./ipc/database.types";
 
 export type {
+ExternalHarness,ExternalHarnessStatus,
 CompleteToolInvocationInput,RecordToolInvocationInput,
 RecordToolInvocationResult,ToolEffectClass,ToolInvocation,
 ToolInvocationIdentity,
@@ -40,7 +41,7 @@ DbCompareAndSwapAppSettingResult
 } from "./ipc/settings.types";
 
 export {
-aiCancelChatGptAuth,aiCancelCopilotAuth,aiCancelCopilotRuntimeDownload,aiCancelStream,aiDisconnectProviderAuth,aiDownloadCopilotRuntime,aiGetCopilotStatus,aiGetDevProviderOverrides,aiProvisionMacroAi,aiStartChatGptAuth,aiStartCopilotAuth,aiStreamChat,aiSubmitToolResult,aiSyncProviderModels,parseProviderInputItemsJson,
+aiCancelChatGptAuth,aiCancelCopilotAuth,aiCancelCopilotRuntimeDownload,aiCancelStream,aiDisconnectProviderAuth,aiDownloadCopilotRuntime,aiExternalHarnessStatus,aiGetCopilotStatus,aiGetDevProviderOverrides,aiProvisionMacroAi,aiStartChatGptAuth,aiStartCopilotAuth,aiStreamChat,aiSubmitToolResult,aiSyncProviderModels,parseProviderInputItemsJson,
 parseProviderTurnStateJson,
 parseToolTracesJson
 } from "./ipc/ai";

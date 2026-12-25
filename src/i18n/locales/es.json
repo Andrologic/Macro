@@ -1544,6 +1544,17 @@
     "regenerateStrategyHint": "Regenerar la estrategia desde la conversación del plan y el contexto del proyecto"
   },
   "providers": {
+    "connections": {
+      "title": "Conexiones de IA",
+      "description": "Proveedores de Argentic y agentes externos instalados en este equipo",
+      "argentic": "Proveedores de Argentic",
+      "external": "Agentes externos",
+      "local": "En este equipo",
+      "notDetected": "No detectado",
+      "signedOut": "Sin sesión",
+      "needsAuth": "Se requiere iniciar sesión de nuevo",
+      "unknown": "Estado no disponible"
+    },
     "backToProviders": "Volver a los proveedores",
     "emptyDescription": "Añade un proveedor para conectar Macro con un servicio de IA.",
     "macroAi": {

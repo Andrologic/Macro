@@ -1544,6 +1544,17 @@
     "regenerateStrategyHint": "계획 대화와 프로젝트 컨텍스트에서 전략 다시 생성"
   },
   "providers": {
+    "connections": {
+      "title": "AI 연결",
+      "description": "Argentic 제공업체 및 이 컴퓨터에 설치된 외부 하네스",
+      "argentic": "Argentic 제공업체",
+      "external": "외부 하네스",
+      "local": "이 컴퓨터",
+      "notDetected": "감지되지 않음",
+      "signedOut": "로그아웃 상태",
+      "needsAuth": "다시 로그인 필요",
+      "unknown": "상태 확인 불가"
+    },
     "backToProviders": "공급자 목록으로 돌아가기",
     "emptyDescription": "공급자를 추가하여 Macro를 AI 서비스에 연결하세요.",
     "macroAi": {

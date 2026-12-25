@@ -1544,6 +1544,17 @@
     "regenerateStrategyHint": "プランの会話とプロジェクトのコンテキストから戦略を再生成"
   },
   "providers": {
+    "connections": {
+      "title": "AI 接続",
+      "description": "Argentic のプロバイダーとローカルにインストールされた外部ハーネス",
+      "argentic": "Argentic プロバイダー",
+      "external": "外部ハーネス",
+      "local": "このコンピューター",
+      "notDetected": "未検出",
+      "signedOut": "未ログイン",
+      "needsAuth": "再ログインが必要です",
+      "unknown": "状態を取得できません"
+    },
     "backToProviders": "プロバイダー一覧に戻る",
     "emptyDescription": "プロバイダーを追加して Macro を AI サービスに接続します。",
     "macroAi": {

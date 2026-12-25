@@ -1544,6 +1544,17 @@
     "regenerateStrategyHint": "Régénérer la stratégie depuis la conversation du plan et le contexte du projet"
   },
   "providers": {
+    "connections": {
+      "title": "Connexions IA",
+      "description": "Fournisseurs d’Argentic et harnais externes installés sur cet ordinateur",
+      "argentic": "Fournisseurs Argentic",
+      "external": "Harnais externes",
+      "local": "Sur cet ordinateur",
+      "notDetected": "Non détecté",
+      "signedOut": "Non connecté",
+      "needsAuth": "Reconnexion requise",
+      "unknown": "Statut indisponible"
+    },
     "backToProviders": "Retour aux fournisseurs",
     "macroAi": {
       "included": "IA incluse avec la bêta de Macro"
