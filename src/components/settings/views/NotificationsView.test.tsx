@@ -377,6 +377,19 @@ describe('NotificationsView', () => {
     expect(setInAppNotificationsEnabledMock).toHaveBeenCalledWith(false);
   });
 
+  it('only offers desktop alone for completed runs and saves the selected channel', async () => {
+    const { NotificationsView } = await loadNotificationsView(false);
+    await act(async () => { root?.render(<NotificationsView />); });
+    const [attention, completed] = container!.querySelectorAll('[role="group"]');
+    expect(attention.textContent).not.toContain('notificationChannelMode.desktop');
+    expect(completed.querySelector('[aria-pressed="true"]')?.textContent).toBe('settings.notificationChannelMode.desktop');
+    const off = Array.from(completed.querySelectorAll('button')).find(
+      button => button.textContent === 'settings.notificationChannelMode.off'
+    );
+    await act(async () => { off?.click(); });
+    expect(setNotificationChannelModeMock).toHaveBeenCalledWith('task_run_completed', 'off');
+  });
+
   it('hides desktop delivery modes and displays persisted desktop modes as toast when unsupported', async () => {
     desktopRuntimeSupported = false;
     const { NotificationsView } = await loadNotificationsView(false);
@@ -386,16 +399,14 @@ describe('NotificationsView', () => {
       await Promise.resolve();
     });
 
-    const selects = Array.from(container?.querySelectorAll('select') ?? []);
-    expect(selects.length).toBeGreaterThan(0);
-    expect(selects[0]?.value).toBe('toast');
-    expect(
-      selects.every((select) =>
-        Array.from(select.options).every(
-          (option) => option.value !== 'desktop' && option.value !== 'both'
-        )
-      )
-    ).toBe(true);
+    const groups = Array.from(container!.querySelectorAll('[role="group"]'));
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      expect(group.querySelector('[aria-pressed="true"]')?.textContent).toBe('settings.notificationChannelMode.toast');
+      expect(group.textContent).not.toContain('notificationChannelMode.desktop');
+      expect(group.textContent).not.toContain('notificationChannelMode.both');
+    }
+    expect(setNotificationChannelModeMock).not.toHaveBeenCalled();
     expect(container?.textContent).toContain('Desktop notifications are unavailable');
     expect(container?.textContent).not.toContain('Runtime status');
   });

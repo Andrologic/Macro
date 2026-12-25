@@ -16,7 +16,6 @@ import {
   CONFIGURABLE_NOTIFICATION_CATEGORIES,
   NOTIFICATION_CATEGORY_DEFINITIONS,
   getAllowedNotificationChannelModes,
-  type NotificationChannelMode,
 } from '../../../services/notificationChannels';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useNotificationCenterStore } from '../../../stores/useNotificationCenterStore';
@@ -140,7 +139,7 @@ export const NotificationsView: React.FC = () => {
 
   const desktopRuntimeSupported = isDesktopNotificationRuntimeSupported();
   const desktopDeliveryAvailable =
-    desktopRuntimeSupported && desktopNotificationStatus !== 'denied';
+    desktopRuntimeSupported && desktopNotificationStatus !== 'unsupported' && desktopNotificationStatus !== 'denied';
   const desktopRuntimeLabel = desktopNotificationStatus === 'granted'
     ? t('settings.desktopNotificationsStatusAllowed', 'Allowed')
     : desktopNotificationStatus === 'denied'
@@ -332,91 +331,48 @@ export const NotificationsView: React.FC = () => {
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-      <section className="space-y-4">
-        <SettingsSectionHeader title={t('settings.notificationsDelivery', 'Delivery')} />
-
-        <div className="space-y-4 rounded-xl border border-border/50 bg-card/40 p-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="space-y-1">
-              <label htmlFor="in-app-notifications" className="text-sm font-medium text-foreground">
-                {t('settings.inAppNotifications', 'In-app Notifications')}
-              </label>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'settings.inAppNotificationsScopedDesc',
-                  'Control uncategorized in-app notifications that are not covered by the channel rules below.'
-                )}
-              </p>
+      <section aria-label={t('settings.notificationsDelivery', 'Delivery')} className="space-y-3">
+        <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
+          {categoryRows.map((row) => (
+            <div key={row.category} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span className="text-sm font-medium" title={row.description}>{row.title}</span>
+              <div role="group" aria-label={row.title} className="settings-segments">
+                {row.allowedModes.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={row.displayedMode === mode}
+                    onClick={() => setNotificationChannelMode(row.category, mode)}
+                  >
+                    {t(`settings.notificationChannelMode.${mode}`)}
+                  </button>
+                ))}
+              </div>
             </div>
+          ))}
+          <div className="flex items-center justify-between gap-3 py-3">
+            <label htmlFor="in-app-notifications" className="text-sm font-medium">
+              {t('settings.inAppNotifications', 'Other notifications in Macro')}
+            </label>
             <Switch
               id="in-app-notifications"
               checked={inAppNotificationsEnabled}
-              aria-label={t('settings.inAppNotifications', 'In-app Notifications')}
               onCheckedChange={setInAppNotificationsEnabled}
             />
           </div>
-
-          <div className="h-px bg-border/50" />
-
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-foreground">
-              {t('settings.notificationChannels', 'Notification channels')}
-            </label>
-            {desktopRuntimeSupported && (
-              <p className="text-xs text-muted-foreground">
-                {t('settings.desktopNotificationsRuntime', 'Runtime status')}:{' '}
-                <span className={desktopRuntimeToneClass}>{desktopRuntimeLabel}</span>
-              </p>
-            )}
-            <p className="text-xs text-muted-foreground">
-              {t(
-                desktopRuntimeSupported
-                  ? 'settings.desktopNotificationsPermissionHint'
-                  : 'settings.desktopNotificationsUnsupportedHint',
-                desktopRuntimeSupported
-                  ? 'Macro asks for desktop notification permission the first time an eligible background notification is sent.'
-                  : 'Desktop notifications are unavailable in this runtime. Notification delivery falls back to in-app toasts.'
-              )}
-            </p>
-          </div>
-
-          <div className="space-y-3 pt-2">
-            {categoryRows.map((row) => (
-              <div
-                key={row.category}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/50 bg-background/40 p-3"
-              >
-                <div className="min-w-0 flex-1 basis-48 space-y-1">
-                  <div className="text-sm font-medium text-foreground">
-                    {row.title}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {row.description}
-                  </p>
-                </div>
-                <div className="w-40 shrink-0">
-                  <Select
-                    aria-label={row.title}
-                    value={row.displayedMode}
-                    onChange={(event) =>
-                      setNotificationChannelMode(
-                        row.category,
-                        event.target.value as NotificationChannelMode
-                      )
-                    }
-                    className="h-9 py-1.5"
-                  >
-                    {row.allowedModes.map((mode) => (
-                      <option key={mode} value={mode}>
-                        {t(`settings.notificationChannelMode.${mode}`)}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
+        <p className="px-1 text-xs text-muted-foreground" role="status">
+          {!desktopRuntimeSupported || desktopNotificationStatus === 'unsupported'
+            ? t('settings.desktopNotificationsUnsupportedHint', 'Desktop notifications are unavailable. Alerts appear in Macro.')
+            : desktopNotificationStatus === 'unknown'
+              ? t('settings.desktopNotificationsPermissionHint', 'Macro requests permission on the first background notification.')
+              : (
+                <>
+                  {t('settings.desktopNotificationsRuntime', 'Desktop notifications')}{' · '}
+                  <span className={desktopRuntimeToneClass}>{desktopRuntimeLabel}</span>
+                </>
+              )}
+        </p>
       </section>
 
       {isDevelopmentBuild && (
