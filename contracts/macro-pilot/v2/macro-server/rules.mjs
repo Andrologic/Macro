@@ -146,13 +146,19 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     if (rights.state !== 'granted' || !has('server.read')
       || (deployments !== null) !== has('deployments.read') || (runs !== null) !== has('runs.read')) return 'inventory_rights';
     const installed = deployments ?? [];
-    if (runs === null && (truncated || installed.some(item => item.last_result !== null || item.active_run_id !== null))) return 'inventory_rights';
+    if (runs === null && (truncated || installed.some(item => item.last_result !== null || item.active_run_id !== null || item.departures))) return 'inventory_rights';
     const listed = runs ?? [];
+    const live = listed.filter(item => ['active', 'paused', 'stopping'].includes(item.status));
+    for (const { departures = [] } of installed) {
+      if (departures.some((entry, index) => entry.first_due_at_ms > entry.due_at_ms
+        || (index && entry.due_at_ms > departures[index - 1].due_at_ms)
+        || (entry.blocking_run_id && (!['deployment_busy', 'space_busy'].includes(entry.reason)
+          || !live.some(run => run.run_id === entry.blocking_run_id))))) return 'inventory_run';
+    }
     const occupied = installed.flatMap(item => item.active_run_id ?? []);
     const unique = [installed.map(item => item.deployment_id), installed.map(item => item.mandate_id), listed.map(item => item.run_id), occupied,
       ...listed.map(item => item.requests.map(request => canonicalJson([request.thread_id, request.request_id])))];
     if (!unique.every(distinct)) return 'inventory_duplicate';
-    const live = listed.filter(item => ['active', 'paused', 'stopping'].includes(item.status));
     if (listed.some(item => item.requests.length && !live.includes(item))) return 'inventory_run';
     // Une exécution en cours n'est jamais retirée de la liste, même tronquée.
     return occupied.every(id => live.some(item => item.run_id === id)) ? null : 'inventory_run';
@@ -403,7 +409,8 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         }),
       'providers.renew': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
       'providers.revoke': () => same(result, body, ['operation_id', 'connection_id']),
-      'inventory.read': () => result.rights.generation === request.rights_generation,
+      'inventory.read': () => result.rights.generation === request.rights_generation
+        && (body.include_departures || !(result.deployments ?? []).some(item => item.departures)),
       'connections.add': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
       'connections.renew': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
       // Une écriture interrompue peut avoir réservé une génération de plus.

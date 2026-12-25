@@ -716,7 +716,8 @@ nouveau `request_id`.
 
 L’opération exige `server.read` et la capacité `macro-server-inventory-1`. Les
 règles des [horaires](#horaires) sur les espaces invités et les clients
-antérieurs s’appliquent aussi à cette capacité. `body` est vide : la demande ne
+antérieurs s’appliquent aussi à cette capacité. Le corps accepte uniquement
+l’option `include_departures: true`. La demande ne
 choisit ni l’espace ni l’appareil, qui viennent de la session authentifiée.
 
 ### Droits par section
@@ -726,7 +727,7 @@ choisit ni l’espace ni l’appareil, qui viennent de la session authentifiée.
 | `space_id`, `server_label`, `observed_at`, `rights` | `server.read` |
 | `deployments`, avec `schedule` | `deployments.read` |
 | `runs`, avec `requests` et `runs_truncated` | `runs.read` |
-| `last_result` et `active_run_id` d’un déploiement | `deployments.read` et `runs.read` |
+| `last_result`, `active_run_id` et `departures` d’un déploiement | `deployments.read` et `runs.read` |
 
 Une section vaut `null` si son droit manque, et une liste vide si elle n’a aucun
 élément. Sans `runs.read`, `last_result` et `active_run_id` valent `null` et
@@ -740,6 +741,14 @@ créer l’un (`schedules.manage`), ni de répondre à l’autre (`decisions.res
   instance. `schedule` donne le prochain départ non traité, même si le
   déploiement est suspendu, ou `null` s’il n’y en a aucun. `last_result` est le
   résultat de la dernière exécution terminée.
+- **Échéances sans lancement.** Sur demande, `departures` donne au plus les trois
+  dernières plages refusées, échouées ou interrompues par déploiement de cette
+  instance, de la plus récente à la plus ancienne. Le champ est absent sans
+  résultat ou sans les deux droits. `first_due_at_ms` et `due_at_ms` bornent la
+  plage en UTC et coïncident pour une échéance isolée. `reason` décrit le motif
+  enregistré au départ. Seul un conflit peut indiquer `blocking_run_id`, si
+  l’exécution est encore en cours et figure dans la réponse. Le corps vide
+  garde le format historique.
 - **Mandat.** `mandate_id`, `revision` et `plan_sha256` servent à le relire avec
   `mandate.read`. L’inventaire ne dit pas si un départ est autorisé.
 - **Exécution.** `report_summary` est un extrait du rapport, ou `null`. Une

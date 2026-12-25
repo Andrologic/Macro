@@ -290,6 +290,10 @@ impl Message {
             Operation::ProvidersRevoke => same(result, body, &["operation_id", "connection_id"]),
             Operation::InventoryRead => {
                 result["rights"]["generation"] == self.value["rights_generation"]
+                    && (body["include_departures"] == true
+                        || items(&result["deployments"])
+                            .iter()
+                            .all(|d| d.get("departures").is_none()))
             }
             Operation::ConnectionsAdd | Operation::ConnectionsRenew => {
                 same(result, body, &["operation_id", "connection_id"])
@@ -672,8 +676,11 @@ fn check_inventory(result: &Value) -> Check {
             && runs.is_null() != has(Permission::RunsRead),
         "inventory_rights",
     )?;
-    let revealed =
-        |item: &Value| !item["last_result"].is_null() || !item["active_run_id"].is_null();
+    let revealed = |item: &Value| {
+        !item["last_result"].is_null()
+            || !item["active_run_id"].is_null()
+            || item.get("departures").is_some()
+    };
     ensure(
         !runs.is_null()
             || (result["runs_truncated"] == false && !items(deployments).iter().any(revealed)),
@@ -703,6 +710,24 @@ fn check_inventory(result: &Value) -> Check {
             .all(|run| live(run) || items(&run["requests"]).is_empty()),
         "inventory_run",
     )?;
+    for deployment in deployments {
+        let mut previous = i64::MAX;
+        for entry in items(&deployment["departures"]) {
+            let due = integer(&entry["due_at_ms"])?;
+            ensure(
+                integer(&entry["first_due_at_ms"])? <= due && due <= previous,
+                "inventory_run",
+            )?;
+            previous = due;
+            if let Some(id) = entry.get("blocking_run_id") {
+                ensure(
+                    matches!(text(&entry["reason"]), "deployment_busy" | "space_busy")
+                        && runs.iter().any(|run| live(run) && run["run_id"] == *id),
+                    "inventory_run",
+                )?;
+            }
+        }
+    }
     // A run in progress is never removed from the list, even a truncated one.
     ensure(
         occupied

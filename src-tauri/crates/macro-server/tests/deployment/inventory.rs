@@ -42,7 +42,11 @@ impl Fixture {
     }
 
     async fn answer(&self) -> Message {
-        let request = self.server.request("inventory.read", json!({}));
+        self.answer_with(json!({})).await
+    }
+
+    async fn answer_with(&self, body: Value) -> Message {
+        let request = self.server.request("inventory.read", body);
         let store = self.server.store.clone();
         let clock = self.server.clock.clone();
         let service = SpaceInventory::new(store, self.instance().await, clock, LABEL).unwrap();
@@ -632,4 +636,109 @@ async fn a_long_history_loses_its_oldest_finished_runs() {
         )
         .await;
     assert_eq!(fixture.refusal().await, "resource_limit");
+}
+
+#[tokio::test]
+async fn missed_departures_survive_restart_and_require_both_rights() {
+    if !is_child("inventory::missed_departures_survive_restart_and_require_both_rights") {
+        return;
+    }
+    let provider = Provider::working();
+    let (mut fixture, deployment) = Fixture::readable(&provider).await;
+    fixture
+        .schedule("operation-schedule", &deployment, FIRST, Repeat::Daily)
+        .await;
+    fixture.set_clock(FIRST + DAY + HOUR);
+    fixture.planner().tick().await;
+    fixture.launches = None;
+    fixture.server.restart().await;
+    let body = json!({"include_departures": true});
+    let read = fixture.answer_with(body.clone()).await;
+    let missed =
+        json!({"first_due_at_ms": FIRST, "due_at_ms": FIRST + DAY, "reason": "schedule_missed"});
+    assert_eq!(
+        read.value()["result"]["deployments"][0]["departures"],
+        json!([missed]),
+        "{}",
+        read.value()
+    );
+    assert_eq!(read.value()["result"]["runs"], json!([]));
+    assert!(fixture.inventory().await["deployments"][0]
+        .get("departures")
+        .is_none());
+
+    fixture
+        .server
+        .execute(
+            "INSERT INTO server_departures
+        (schedule_id, first_due_at_ms, due_at_ms, deployment_id, revision, state, code)
+        SELECT schedule_id, due_at_ms + n, due_at_ms + n, deployment_id, revision, 'refused', reason
+        FROM server_departures CROSS JOIN (SELECT 1 n, 'private-error' reason
+            UNION ALL SELECT 2, 'CONNECTION_REAUTH_REQUIRED' UNION ALL SELECT 3, 'mcp_unavailable'
+            UNION ALL SELECT 4, 'mandate_expired')",
+        )
+        .await;
+    let read = fixture.answer_with(body.clone()).await;
+    let entries = read.value()["result"]["deployments"][0]["departures"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .map(|item| &item["reason"])
+            .collect::<Vec<_>>(),
+        ["mandate_expired", "mcp_unavailable", "connection_reauth"]
+    );
+    // A generic failure never becomes an outage, even after the connection recovers.
+    fixture
+        .server
+        .execute(
+            "INSERT INTO server_departures
+         (schedule_id, first_due_at_ms, due_at_ms, deployment_id, revision,
+          account_id, instance_id, space_id, state, code)
+         SELECT 'another', n, n, deployment_id, deployment_revision,
+                'account-alice', instance_id, 'space-a', 'failed', reason
+         FROM server_mandates CROSS JOIN (
+            SELECT 1800000000000 n, 'private-error' reason
+            UNION ALL SELECT 1800000000001, 'source_unavailable')",
+        )
+        .await;
+    let read = fixture.answer_with(body.clone()).await;
+    let entries = &read.value()["result"]["deployments"][0]["departures"];
+    assert_eq!(entries[0]["reason"], "source_unavailable");
+    assert_eq!(entries[1]["reason"], "failed");
+    assert!(!read.value().to_string().contains("private-error"));
+    fixture.grant(&[ServerRead, DeploymentsRead]).await;
+    let read = fixture.answer_with(body).await;
+    assert!(read.is_response());
+    assert!(read.value()["result"]["deployments"][0]
+        .get("departures")
+        .is_none());
+}
+
+#[tokio::test]
+async fn busy_departure_points_to_the_run_that_prevented_it() {
+    if !is_child("inventory::busy_departure_points_to_the_run_that_prevented_it") {
+        return;
+    }
+    let provider = Provider::start(|_| None);
+    let (fixture, deployment) = Fixture::readable(&provider).await;
+    fixture
+        .schedule("operation-schedule", &deployment, FIRST, Repeat::Daily)
+        .await;
+    let active = fixture.launch("operation-run", &deployment).await.unwrap();
+    wait_for_requests(&provider, 1).await;
+    let mut planner = fixture.planner();
+    fixture.set_clock(FIRST);
+    planner.tick().await;
+    let read = fixture
+        .answer_with(json!({"include_departures": true}))
+        .await;
+    assert_eq!(
+        read.value()["result"]["deployments"][0]["departures"],
+        json!([{
+            "first_due_at_ms": FIRST, "due_at_ms": FIRST, "reason": "deployment_busy",
+            "blocking_run_id": active.system_id,
+        }])
+    );
 }

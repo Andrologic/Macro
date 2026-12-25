@@ -128,6 +128,9 @@ impl<C: Clock + Send + Sync> Inventory<C> {
         let deployments = if has(Permission::DeploymentsRead) {
             let mut found = deployments(&mut tx, &scope.binding.instance_id).await?;
             if let Some(runs) = &runs {
+                if request.value()["body"]["include_departures"] == true {
+                    departures(&mut tx, &scope.binding.instance_id, &mut found, runs).await?;
+                }
                 for item in &mut found {
                     let id = item["deployment_id"].as_str().unwrap_or_default();
                     let last = last_result(&mut tx, id, &scope.binding.instance_id).await?;
@@ -479,6 +482,78 @@ async fn deployments(db: &mut SqliteConnection, instance: &str) -> Check<Vec<Val
         }));
     }
     Ok(found)
+}
+
+/// Refusals omit the instance ID. Use the mandate of the revision at
+/// departure, even after a replacement or a deleted schedule. Never send raw
+/// engine errors, or infer a historical cause from today's connection state.
+async fn departures(
+    db: &mut SqliteConnection,
+    instance: &str,
+    deployments: &mut [Value],
+    runs: &[Run],
+) -> Check<()> {
+    let ids: Vec<_> = deployments.iter().map(|d| &d["deployment_id"]).collect();
+    let rows = sqlx::query(
+        "WITH recent AS (
+            SELECT d.*, row_number() OVER (PARTITION BY d.deployment_id
+                ORDER BY d.due_at_ms DESC, d.schedule_id) AS position
+            FROM server_departures d JOIN server_deployment_revisions r
+              ON r.deployment_id = d.deployment_id AND r.revision = d.revision
+            WHERE d.state IN ('refused', 'failed', 'interrupted')
+              AND d.deployment_id IN (SELECT value FROM json_each(?))
+              AND json_extract(r.configuration_json, '$.mandate.instance_id') = ?
+              AND (d.instance_id IS NULL OR d.instance_id = ?))
+         SELECT * FROM recent WHERE position <= 3 ORDER BY position",
+    )
+    .bind(json!(ids).to_string())
+    .bind(instance)
+    .bind(instance)
+    .fetch_all(db)
+    .await?;
+    let mut history: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    for row in rows {
+        let state: &str = row.try_get("state")?;
+        let code: Option<&str> = row.try_get("code")?;
+        let reason = match code {
+            Some(
+                code @ ("schedule_missed"
+                | "deployment_busy"
+                | "space_busy"
+                | "deployment_suspended"
+                | "mandate_expired"
+                | "mandate_revoked"
+                | "model_unavailable"
+                | "connection_missing"
+                | "mcp_unavailable"
+                | "source_unavailable"),
+            ) => code,
+            Some("CONNECTION_REAUTH_REQUIRED") => "connection_reauth",
+            _ => state,
+        };
+        let mut entry = json!({
+            "first_due_at_ms": row.try_get::<i64, _>("first_due_at_ms")?,
+            "due_at_ms": row.try_get::<i64, _>("due_at_ms")?,
+            "reason": reason,
+        });
+        if matches!(reason, "deployment_busy" | "space_busy") {
+            if let Some(id) = row.try_get::<Option<&str>, _>("system_id")? {
+                if runs.iter().any(|run| run.live && run.shown["run_id"] == id) {
+                    entry["blocking_run_id"] = id.into();
+                }
+            }
+        }
+        history
+            .entry(row.try_get("deployment_id")?)
+            .or_default()
+            .push(entry);
+    }
+    for item in deployments {
+        if let Some(entries) = history.remove(item["deployment_id"].as_str().unwrap_or_default()) {
+            item["departures"] = entries.into();
+        }
+    }
+    Ok(())
 }
 
 /// Next departure not handled yet, for each deployment that has a schedule. The

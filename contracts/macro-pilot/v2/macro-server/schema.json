@@ -1840,6 +1840,49 @@
               "type": "null"
             }
           ]
+        },
+        "departures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "first_due_at_ms",
+              "due_at_ms",
+              "reason"
+            ],
+            "properties": {
+              "first_due_at_ms": {
+                "$ref": "#/$defs/instantMs"
+              },
+              "due_at_ms": {
+                "$ref": "#/$defs/instantMs"
+              },
+              "reason": {
+                "enum": [
+                  "schedule_missed",
+                  "deployment_busy",
+                  "space_busy",
+                  "deployment_suspended",
+                  "mandate_expired",
+                  "mandate_revoked",
+                  "connection_reauth",
+                  "model_unavailable",
+                  "connection_missing",
+                  "source_unavailable",
+                  "mcp_unavailable",
+                  "interrupted",
+                  "failed",
+                  "refused"
+                ]
+              },
+              "blocking_run_id": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
         }
       }
     },
@@ -7160,7 +7203,11 @@
           "type": "object",
           "additionalProperties": false,
           "required": [],
-          "properties": {}
+          "properties": {
+            "include_departures": {
+              "const": true
+            }
+          }
         }
       }
     },
