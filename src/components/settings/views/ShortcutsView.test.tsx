@@ -52,12 +52,27 @@ describe('ShortcutsView', () => {
 
   it('exposes history bindings for editing only in custom mode', async () => {
     await act(async () => root.render(<SettingsSearchProvider><ShortcutsView /></SettingsSearchProvider>));
-    const history = () => container.querySelectorAll('button[disabled] kbd');
-    expect(Array.from(history(), key => key.textContent)).toEqual(['↑', '↓']);
+    const history = () => container.querySelectorAll('span[title="Prompt history"]');
+    expect(Array.from(history(), key => key.textContent)).toEqual(['Fixed↑', 'Fixed↓']);
     const custom = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Custom shortcuts')!;
     await act(async () => custom.click());
     expect(useShortcutsStore.getState().promptHistoryNavigationMode).toBe('shortcut_only');
     expect(history().length).toBe(0);
+  });
+
+  it('shows the refused keys beside the action and preserves its previous binding', async () => {
+    await act(async () => root.render(<SettingsSearchProvider><ShortcutsView /></SettingsSearchProvider>));
+    const edit = container.querySelector<HTMLButtonElement>('button[title="Record shortcut"]')!;
+    const original = useShortcutsStore.getState().bindings['app.openSettings'];
+    await act(async () => edit.click());
+    await act(async () => {
+      const mac = navigator.platform.toLowerCase().includes('mac');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', ctrlKey: !mac, metaKey: mac }));
+    });
+    const error = container.querySelector('[role="alert"]');
+    expect(error?.textContent).toContain(' + 1');
+    expect(error?.textContent).toContain('Architect');
+    expect(useShortcutsStore.getState().bindings['app.openSettings']).toBe(original);
   });
 
   it('caches commands and keeps the recorder listener until its inputs change', async () => {

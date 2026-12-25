@@ -2137,6 +2137,8 @@
     "queue": "대기열",
     "steer": "조정",
     "disabledInContextualMode": "상황별 ArrowUp/ArrowDown 모드가 활성화된 동안에는 비활성화됩니다.",
+    "fixed": "고정",
+    "bindingTaken": "{{keys}} 단축키는 이미 {{command}}에 사용 중입니다.",
     "conflictWith": "갈등",
     "recordShortcut": "녹음 바로가기",
     "disableShortcut": "바로가기 비활성화",

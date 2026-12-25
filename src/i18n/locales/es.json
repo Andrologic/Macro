@@ -2137,6 +2137,8 @@
     "queue": "Cola",
     "steer": "Orientar",
     "disabledInContextualMode": "Deshabilitado mientras el modo contextual ArrowUp/ArrowDown está activo.",
+    "fixed": "Fijo",
+    "bindingTaken": "{{keys}} ya se usa para «{{command}}».",
     "conflictWith": "Conflicto con",
     "recordShortcut": "Grabar acceso directo",
     "disableShortcut": "Deshabilitar acceso directo",

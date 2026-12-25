@@ -2137,6 +2137,8 @@
     "queue": "Queue",
     "steer": "Steer",
     "disabledInContextualMode": "Disabled while contextual ArrowUp/ArrowDown mode is active.",
+    "fixed": "Fixed",
+    "bindingTaken": "{{keys}} is already used by {{command}}.",
     "conflictWith": "Conflict with",
     "recordShortcut": "Record shortcut",
     "disableShortcut": "Disable shortcut",

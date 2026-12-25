@@ -2137,6 +2137,8 @@
     "queue": "キュー",
     "steer": "修正",
     "disabledInContextualMode": "コンテキスト ArrowUp/ArrowDown モードがアクティブな間は無効になります。",
+    "fixed": "固定",
+    "bindingTaken": "{{keys}} は「{{command}}」で使用中です。",
     "conflictWith": "との衝突",
     "recordShortcut": "録音ショートカット",
     "disableShortcut": "ショートカットを無効にする",

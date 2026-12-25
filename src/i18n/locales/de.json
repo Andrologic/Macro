@@ -2137,6 +2137,8 @@
     "queue": "Warteschlange",
     "steer": "Steuern",
     "disabledInContextualMode": "Deaktiviert, während der kontextbezogene Pfeil-nach-oben-/Pfeil-nach-unten-Modus aktiv ist.",
+    "fixed": "Fest",
+    "bindingTaken": "{{keys}} wird bereits für „{{command}}“ verwendet.",
     "conflictWith": "Konflikt mit",
     "recordShortcut": "Verknüpfung aufzeichnen",
     "disableShortcut": "Verknüpfung deaktivieren",

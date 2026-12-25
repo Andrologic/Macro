@@ -2137,6 +2137,8 @@
     "queue": "Mettre en attente",
     "steer": "Orienter la réponse",
     "disabledInContextualMode": "Désactivé lorsque le mode contextuel ArrowUp/ArrowDown est actif.",
+    "fixed": "Fixe",
+    "bindingTaken": "{{keys}} est déjà utilisé pour « {{command}} ».",
     "conflictWith": "Conflit avec",
     "recordShortcut": "Modifier le raccourci",
     "disableShortcut": "Désactiver le raccourci",

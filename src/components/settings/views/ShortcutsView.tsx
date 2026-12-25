@@ -43,7 +43,7 @@ export const ShortcutsView: React.FC = () => {
   // Registry mutations change the revision without changing the registry identity.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [commandRevision, mode, settingsOpen, isStreaming, promptHistoryNavigationMode]);
-  const shortcutDefinitions = useMemo(() => commands.map((command) => ({ ...command.definition, id: command.id })), [commands]);
+  const shortcutDefinitions = useMemo(() => commands.map((command) => ({ ...command.definition, id: command.id, contextHints: command.contextHints })), [commands]);
   const { matches } = useSettingsSearch();
   const [recordingId, setRecordingId] = useState<ShortcutId | null>(null);
   const [bindingError, setBindingError] = useState<{ id: ShortcutId; message: string } | null>(null);
@@ -122,7 +122,10 @@ export const ShortcutsView: React.FC = () => {
       if (conflictingShortcut) {
         setBindingError({
           id: recordingId,
-          message: `${t('shortcuts.conflictWith', 'Conflict with')} · ${shortcutLabelsById[conflictingShortcut.id]}`,
+          message: t('shortcuts.bindingTaken', '{{keys}} is already used by {{command}}.', {
+            keys: formatBindingForDisplay(nextBinding),
+            command: shortcutLabelsById[conflictingShortcut.id],
+          }),
         });
         setRecordingId(null);
         return;
@@ -239,9 +242,13 @@ export const ShortcutsView: React.FC = () => {
       {(Object.keys(grouped) as ShortcutCategory[]).map(category => {
         const shortcuts = grouped[category];
         if (!shortcuts.length) return null;
+        const outsideSettings = shortcuts.every(shortcut => shortcut.contextHints.includes('outsideSettings'));
         return (
           <section key={category} className="space-y-1.5">
-            <h4 className="px-1 text-xs font-medium text-muted-foreground">{categoryLabels[category]}</h4>
+            <div className="flex flex-wrap items-baseline gap-x-2 px-1">
+              <h4 className="text-sm font-semibold text-foreground">{categoryLabels[category]}</h4>
+              {outsideSettings && <span className="text-xs text-muted-foreground">{contextHintLabels.outsideSettings}</span>}
+            </div>
             <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
               {shortcuts.map(shortcut => {
                 const { id, contextualKey } = shortcut;
@@ -250,7 +257,9 @@ export const ShortcutsView: React.FC = () => {
                 const display = formatBindingForDisplay(binding);
                 const isRecording = recordingId === id;
                 const custom = binding !== (shortcut.defaultBinding ? normalizeBinding(shortcut.defaultBinding) : null);
-                const hints = commands.find(command => command.id === id)?.contextHints ?? [];
+                const hints = shortcut.contextHints;
+                const visibleHints = hints.filter(hint => hint === 'chatMode' || hint === 'streaming'
+                  || (hint === 'outsideSettings' && !outsideSettings));
                 const detail = [shortcut.description, ...hints.map(hint => contextHintLabels[hint])].join(' · ');
                 const conflicts = conflictMap[id] ?? [];
                 const error = bindingError?.id === id ? bindingError.message : conflicts.length
@@ -260,49 +269,58 @@ export const ShortcutsView: React.FC = () => {
                   <div key={id} className="group flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5">
                     <div className="min-w-0 text-sm">
                       <span title={detail}>{label}</span>
-                      {id === 'chat.secondarySend' && (
-                        <span className="ml-2 text-xs text-muted-foreground">{contextHintLabels.streaming}</span>
+                      {visibleHints.length > 0 && (
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {visibleHints.map(hint => contextHintLabels[hint]).join(' · ')}
+                        </span>
                       )}
                       {error && !contextualKey && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{error}</p>}
                     </div>
-                    <div className="ml-auto flex items-center gap-1">
-                      {!contextualKey && !isRecording && (
-                        <>
-                          {custom && (
-                            <button title={resetLabel} aria-label={`${resetLabel} · ${label}`}
-                              className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                              onClick={() => { setBindingError(null); resetBinding(id); }}>
-                              <Icon name="rotate-ccw" size={14} />
-                            </button>
-                          )}
-                          {binding && (
-                            <button title={disableLabel} aria-label={`${disableLabel} · ${label}`}
-                              className="rounded-md p-1.5 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-                              onClick={() => { setBindingError(null); setBinding(id, null); }}>
-                              <Icon name="minus" size={14} />
-                            </button>
-                          )}
-                        </>
-                      )}
-                      <button
-                        title={contextualKey ? historyLabel : recordLabel}
-                        aria-label={`${contextualKey ? historyLabel : recordLabel} · ${label} · ${display}`}
-                        aria-description={detail}
-                        disabled={!!contextualKey}
-                        onBlur={() => { if (isRecording) setRecordingId(null); }}
-                        onClick={() => { setBindingError(null); setRecordingId(isRecording ? null : id); }}
-                        className={cn('flex min-h-7 flex-wrap items-center justify-end gap-1 rounded-md text-xs',
-                          isRecording && 'bg-primary/10 px-2 text-foreground',
-                          !binding && 'px-2 text-muted-foreground hover:bg-muted')}
-                      >
-                        {isRecording ? <span role="status">{t('shortcuts.recordingHint', 'Press your shortcut now... (Esc to cancel)')}</span>
-                          : binding ? display.split(' + ').map((key, index) => (
-                            <kbd key={index} className="min-w-6 rounded-md border border-border bg-muted/50 px-1.5 py-0.5 font-sans font-medium shadow-sm group-hover:border-primary/50">
-                              {keyNames[key] ?? key}
-                            </kbd>
-                          )) : display}
-                      </button>
-                    </div>
+                    {contextualKey ? (
+                      <span className="ml-auto flex min-h-8 items-center gap-2 text-xs text-muted-foreground" title={historyLabel}>
+                        {t('shortcuts.fixed', 'Fixed')}
+                        <span className="w-5 text-center text-base">{keyNames[contextualKey]}</span>
+                      </span>
+                    ) : (
+                      <div className="ml-auto flex items-center gap-1">
+                        {!isRecording && (
+                          <>
+                            {custom && (
+                              <button title={resetLabel} aria-label={`${resetLabel} · ${label}`}
+                                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                onClick={() => { setBindingError(null); resetBinding(id); }}>
+                                <Icon name="rotate-ccw" size={14} />
+                              </button>
+                            )}
+                            {binding && (
+                              <button title={disableLabel} aria-label={`${disableLabel} · ${label}`}
+                                className="rounded-md p-1.5 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+                                onClick={() => { setBindingError(null); setBinding(id, null); }}>
+                                <Icon name="minus" size={14} />
+                              </button>
+                            )}
+                          </>
+                        )}
+                        <button
+                          title={recordLabel}
+                          aria-label={`${recordLabel} · ${label} · ${display}`}
+                          aria-description={detail}
+                          onBlur={() => { if (isRecording) setRecordingId(null); }}
+                          onClick={() => { setBindingError(null); setRecordingId(isRecording ? null : id); }}
+                          className={cn('flex min-h-8 flex-wrap items-center justify-end gap-1 rounded-md text-[13px] focus-visible:outline-ring',
+                            isRecording && 'bg-primary/10 px-2 text-foreground',
+                            !binding && 'px-2 text-muted-foreground hover:bg-muted')}
+                        >
+                          {isRecording ? <span role="status">{t('shortcuts.recordingHint', 'Press your shortcut now... (Esc to cancel)')}</span>
+                            : binding ? display.split(' + ').map((key, index) => (
+                              <kbd key={index} className="min-w-7 rounded-md border border-border bg-muted/50 px-2 py-1 font-sans font-medium shadow-sm group-hover:border-primary/50">
+                                {keyNames[key] ?? key}
+                              </kbd>
+                            )) : display}
+                          {!isRecording && <Icon name="edit" size={14} className="ml-1.5 mr-0.5 text-muted-foreground group-hover:text-foreground" />}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
