@@ -92,6 +92,9 @@
       "$ref": "#/$defs/request_inventory.read"
     },
     {
+      "$ref": "#/$defs/request_run.read"
+    },
+    {
       "$ref": "#/$defs/request_providers.read"
     },
     {
@@ -192,6 +195,9 @@
     },
     {
       "$ref": "#/$defs/response_inventory.read"
+    },
+    {
+      "$ref": "#/$defs/response_run.read"
     },
     {
       "$ref": "#/$defs/response_providers.read"
@@ -296,6 +302,7 @@
         "macro-server-launch-1",
         "macro-server-connections-1",
         "macro-server-inventory-1",
+        "macro-server-details-1",
         "macro-server-stop-1",
         "macro-server-decisions-1",
         "macro-server-providers-1"
@@ -2034,6 +2041,235 @@
         }
       }
     },
+    "detailPosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "part",
+        "offset"
+      ],
+      "properties": {
+        "part": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "detailRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "thread_ids",
+        "kind",
+        "state",
+        "outcome",
+        "opened_at_ms",
+        "closed_at_ms",
+        "withheld"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "thread_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "kind": {
+          "enum": [
+            "question",
+            "approval"
+          ]
+        },
+        "state": {
+          "enum": [
+            "open",
+            "submitted",
+            "resolved",
+            "expired",
+            "cancelled"
+          ]
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "enum": [
+                "accepted",
+                "refused",
+                "declined",
+                "answered"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opened_at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "closed_at_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "withheld": {
+          "type": "boolean"
+        }
+      }
+    },
+    "detailPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "offset",
+        "request",
+        "section",
+        "text",
+        "redacted",
+        "complete"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/detailRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "section": {
+          "enum": [
+            "report",
+            "prompt",
+            "description",
+            "content",
+            "choices",
+            "answer",
+            "comment"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "allOf": [
+            {
+              "$ref": "../../v1/common.schema.json#/$defs/safeText"
+            }
+          ],
+          "maxLength": 98304
+        },
+        "redacted": {
+          "type": "boolean"
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      }
+    },
+    "runDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "space_id",
+        "run_id",
+        "thread_id",
+        "status",
+        "observed_at",
+        "content_sha256",
+        "parts",
+        "next"
+      ],
+      "properties": {
+        "space_id": {
+          "$ref": "#/$defs/id"
+        },
+        "run_id": {
+          "$ref": "#/$defs/id"
+        },
+        "thread_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "paused",
+                "stopping"
+              ]
+            },
+            {
+              "$ref": "#/$defs/finishedRunStatus"
+            }
+          ]
+        },
+        "observed_at": {
+          "$ref": "#/$defs/time"
+        },
+        "content_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/detailPart"
+          }
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/detailPosition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "spaceRightsRequest": {
       "type": "object",
       "description": "Demande facultative. Autorisation de l’espace dans l’association, jamais les droits d’un appareil.",
@@ -2368,6 +2604,7 @@
         "question.answer",
         "approval.resolve",
         "inventory.read",
+        "run.read",
         "providers.read",
         "providers.configure",
         "providers.renew",
@@ -7244,6 +7481,134 @@
         },
         "result": {
           "$ref": "#/$defs/inventory"
+        }
+      }
+    },
+    "request_run.read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "rights_generation",
+        "body"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "request"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "run.read"
+        },
+        "rights_generation": {
+          "$ref": "#/$defs/revision"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "run_id",
+            "thread_id",
+            "cursor"
+          ],
+          "properties": {
+            "run_id": {
+              "$ref": "#/$defs/id"
+            },
+            "thread_id": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cursor": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "content_sha256",
+                    "part",
+                    "offset"
+                  ],
+                  "properties": {
+                    "content_sha256": {
+                      "$ref": "#/$defs/sha256"
+                    },
+                    "part": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "offset": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "response_run.read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "type",
+        "request_id",
+        "account_id",
+        "instance_id",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract": {
+          "const": "macro-server-1"
+        },
+        "type": {
+          "const": "response"
+        },
+        "request_id": {
+          "$ref": "#/$defs/id"
+        },
+        "account_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instance_id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "const": "run.read"
+        },
+        "result": {
+          "$ref": "#/$defs/runDetail"
         }
       }
     },

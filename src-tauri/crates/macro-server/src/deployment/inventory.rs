@@ -240,23 +240,8 @@ impl<C: Clock + Send + Sync> Inventory<C> {
         Ok((runs, truncated))
     }
 
-    /// Report of the last work that submitted one, as `results.report`. The
-    /// engine checked it against the schema of its agent.
     async fn report(&self, db: &mut SqliteConnection, run: &str) -> Check<Option<String>> {
-        let report: Option<String> = sqlx::query_scalar(
-            "SELECT json_extract(output, '$.results.report') FROM (
-                 SELECT a.key AS position, a.value ->> '$.result.outputJson' AS output
-                 FROM engine_start030_requests q JOIN engine_flow030_runs e
-                      ON e.system_id = q.system_id AND e.invocation_id = q.invocation_id,
-                      json_each(e.state_json, '$.activations') a
-                 WHERE q.system_id = ? AND a.value ->> '$.result.kind' = 'completed')
-             WHERE CASE WHEN json_valid(output)
-                        THEN json_type(output, '$.results.report') = 'text' END
-             ORDER BY position DESC LIMIT 1",
-        )
-        .bind(run)
-        .fetch_optional(db)
-        .await?;
+        let report = full_report(db, run).await?;
         Ok(report.and_then(|report| excerpt(&self.root(), &report)))
     }
 
@@ -330,6 +315,26 @@ impl<C> Inventory<C> {
     fn root(&self) -> String {
         private_root(&self.store)
     }
+}
+
+/// Report of the last work that submitted one, as `results.report`. The engine
+/// checked it against the schema of its agent.
+pub(super) async fn full_report(db: &mut SqliteConnection, run: &str) -> Check<Option<String>> {
+    let report = sqlx::query_scalar(
+        "SELECT json_extract(output, '$.results.report') FROM (
+             SELECT a.key AS position, a.value ->> '$.result.outputJson' AS output
+             FROM engine_start030_requests q JOIN engine_flow030_runs e
+                  ON e.system_id = q.system_id AND e.invocation_id = q.invocation_id,
+                  json_each(e.state_json, '$.activations') a
+             WHERE q.system_id = ? AND a.value ->> '$.result.kind' = 'completed')
+         WHERE CASE WHEN json_valid(output)
+                    THEN json_type(output, '$.results.report') = 'text' END
+         ORDER BY position DESC LIMIT 1",
+    )
+    .bind(run)
+    .fetch_optional(db)
+    .await?;
+    Ok(report)
 }
 
 /// Path of the space, which no excerpt may show.
@@ -669,7 +674,7 @@ fn label(system: Option<&str>, id: &str) -> String {
 
 /// Any inconsistency found by the contract comes from the space, not from the
 /// request.
-fn respond(request: &Message, result: Value) -> Check<Message> {
+pub(super) fn respond(request: &Message, result: Value) -> Check<Message> {
     Message::response(request, result).map_err(|code| match code {
         Code("message_too_large") => Code("resource_limit"),
         _ => unavailable(),

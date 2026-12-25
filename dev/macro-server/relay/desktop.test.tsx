@@ -283,6 +283,40 @@ test('answers a text question, corrects a refused text and recovers its receipt 
   expect(answerField()).toBeNull();
 });
 
+test('reads a whole thread, then the whole report after a restart, until the run is deleted', async () => {
+  const first = desktop();
+  await pair();
+  await online();
+  await press(server('detail.openThread'));
+  await shows('Précisez la semaine.');
+  await type(await until(answerField, 'answer field'), 'Lundi');
+  await press(server('control.send'));
+  await shows('Synthèse du jour disponible');
+  first.quit();
+  await restartNative();
+
+  const second = desktop();
+  await press(server('detail.open'));
+  await press(server('detail.more'));
+  await shows('Fin du rapport 😀');
+  const shown = [...document.querySelectorAll('[data-operate-server] section .whitespace-pre-wrap')].map(item => item.textContent);
+  expect(shown).toEqual([space.report, 'Quel jour ?\nPrécisez la semaine.', 'Lundi']);
+  // The relay and the database of Desktop never hold the text.
+  for (const text of ['Ligne du rapport', 'Précisez', 'Lundi']) expect(stored()).not.toContain(text);
+  expect(space.requests.filter(item => item.operation === 'run.read').map(item => [item.body.thread_id !== null, item.body.cursor !== null]))
+    .toEqual([[true, false], [false, false], [false, true]]);
+
+  space.deleted = true;
+  // Settings also have a button with this name. This one waits for the inventory.
+  (await until(() => [...document.querySelectorAll<HTMLButtonElement>('[data-operate-server] section button')]
+    .find(item => item.textContent === server('detail.refresh') && !item.disabled), 'detail refresh')).click();
+  await shows(server('detail.gone'));
+  expect(document.body.textContent).not.toContain('Ligne du rapport');
+  await useMacroServerStore.getState().operate!.stream.refresh();
+  await until(() => !document.querySelector('[data-operate-server="run"]'), 'removed run');
+  second.quit();
+});
+
 test('offers to answer again when the answer never left', async () => {
   const first = desktop({ lose: operation => ['question.answer', 'operation.read'].includes(operation) ? 'request' : undefined });
   await pair();

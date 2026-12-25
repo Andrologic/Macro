@@ -1,0 +1,31 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-detail-03",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "run.read",
+  "result": {
+    "space_id": "space-alice-01",
+    "run_id": "run-0000",
+    "thread_id": null,
+    "status": "succeeded",
+    "observed_at": "2026-01-10T07:10:00Z",
+    "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "parts": [
+      {
+        "index": 0,
+        "offset": 30,
+        "request": null,
+        "section": "report",
+        "text": "férences contrôlées, aucun écart.\nExport : •••\n",
+        "redacted": true,
+        "complete": true
+      }
+    ],
+    "next": {
+      "part": 1,
+      "offset": 0
+    }
+  }
+}

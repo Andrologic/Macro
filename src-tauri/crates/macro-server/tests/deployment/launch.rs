@@ -218,6 +218,8 @@ fn open_policy() -> String {
 
 #[path = "control.rs"]
 mod control;
+#[path = "detail.rs"]
+mod detail;
 #[path = "inventory.rs"]
 mod inventory;
 #[path = "lifecycle.rs"]

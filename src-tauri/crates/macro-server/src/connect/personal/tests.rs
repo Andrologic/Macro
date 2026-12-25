@@ -412,6 +412,7 @@ pub(in crate::connect) fn settings(owner: ActiveOwner) -> HostSettings {
             Capability::Launch,
             Capability::Connections,
             Capability::Inventory,
+            Capability::Details,
             Capability::Stop,
             Capability::Decisions,
             Capability::Providers,
@@ -715,6 +716,9 @@ async fn a_restarted_space_serves_every_function_and_its_schedules_until_the_sto
         assert_eq!(missing.unwrap_err(), "not_found");
         let inventory = desktop.call("inventory.read", json!({})).await.unwrap();
         assert_eq!(inventory["server_label"], LABEL);
+        let unknown = json!({ "run_id": "run-missing", "thread_id": null, "cursor": null });
+        let missing = desktop.call("run.read", unknown).await;
+        assert_eq!(missing.unwrap_err(), "not_found");
         // The device changes the same providers as those of the launches.
         let state = desktop.call("providers.read", json!({})).await.unwrap();
         assert_eq!(state["default_model"], MODEL);
@@ -1378,6 +1382,18 @@ async fn only_a_confirmed_revocation_closes_the_space_then_stops_its_work_and_co
         let launched = desktop.call("run.launch", launch).await.unwrap();
         assert_eq!(launched["receipt"]["state"], "applied", "{launched}");
         let _call = model.accept().await.unwrap();
+        // The detail of a run in progress travels sealed like the inventory.
+        let run = &launched["receipt"]["result"]["run_id"];
+        let whole = json!({ "run_id": run, "thread_id": null, "cursor": null });
+        let detail = desktop.call("run.read", whole).await.unwrap();
+        assert_eq!(
+            (&detail["run_id"], &detail["status"]),
+            (run, &json!("active"))
+        );
+        assert_eq!(
+            (&detail["parts"], &detail["next"]),
+            (&json!([]), &Value::Null)
+        );
         // Another version is being received.
         let part = json!({ "bytes": 10, "sha256": sha256_hex(b"unfinished") });
         let begin = json!({

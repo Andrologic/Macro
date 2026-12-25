@@ -79,6 +79,7 @@ export interface OperateServerRead {
   relayCanReadRevocation?: boolean;
   instanceCanLaunch?: boolean;
   canReadLaunchReceipt?: boolean;
+  canReadDetail?: boolean;
   instanceCanSchedule?: boolean;
   lifecycleAvailable?: readonly LifecycleOperation[];
   snapshot: {
@@ -132,9 +133,9 @@ export type OperateServerRow = Summary & (
       lifecycle?: LifecycleStatus; lifecycleActions: readonly LifecycleOperation[];
       canReadLifecycleReceipt: boolean; canResendLifecycle: boolean }
   | { kind: 'receipt'; control: ControlStatus; canReadControl: boolean }
-  | { kind: 'run'; control?: ControlStatus; canReadControl: boolean; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean }
+  | { kind: 'run'; control?: ControlStatus; canReadControl: boolean; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean; canReadDetail: boolean }
   | { kind: 'request'; control?: ControlStatus; canReadControl: boolean; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string | null;
-      canRespond: boolean; canApprove: boolean }
+      canRespond: boolean; canApprove: boolean; canReadDetail: boolean }
 );
 
 export function matchesServerSnapshot(binding: Binding, { origin, space_id, rights }: Pick<OperateServerRead['snapshot'], 'origin' | 'space_id' | 'rights'>) {
@@ -168,7 +169,7 @@ export function selectOperateServerRows(
   if (filter.systemId || filter.runKey) return [];
   const rows = new Map<string, OperateServerRow>();
   const query = searchKey(filter.query?.trim() ?? '');
-  for (const [current, { online, controls, relayCanRevoke, relayCanReadRevocation, instanceCanSchedule, lifecycleAvailable, instanceCanLaunch, canReadLaunchReceipt, snapshot }] of latestServerReads(inbox)) {
+  for (const [current, { online, controls, relayCanRevoke, relayCanReadRevocation, instanceCanSchedule, lifecycleAvailable, instanceCanLaunch, canReadLaunchReceipt, canReadDetail = false, snapshot }] of latestServerReads(inbox)) {
     const { origin, rights, observedAtMs, serverLabel } = snapshot;
     if (rights.state !== 'granted') continue;
     const key = (...parts: string[]) => JSON.stringify([origin, rights.account_id, rights.instance_id, current.space_id, ...parts]);
@@ -236,14 +237,14 @@ export function selectOperateServerRows(
       const live = !terminal && run.status !== 'stopping';
       const stop = controlFor('run.stop', run.id);
       add({ ...base, kind: 'run', key: key('run', run.id), runId: run.id, label: run.label, status: run.status,
-        reportSummary: run.reportSummary, ...stop.status, canStop: live && stop.available });
+        reportSummary: run.reportSummary, ...stop.status, canStop: live && stop.available, canReadDetail });
       if (terminal) continue;
       for (const request of run.requests) {
         const response = controlFor(request.kind === 'question' ? 'question.answer' : 'approval.resolve', run.id, request.id);
         const available = live && response.available && stop.status.control?.state !== 'applied';
         add({ ...base, kind: 'request', key: key('request', run.id, request.threadId, request.id), ...response.status,
           runId: run.id, requestId: request.id, label: run.label, reason: request.kind, title: request.title, threadId: request.threadId,
-          canRespond: available && request.kind === 'question', canApprove: available && request.kind === 'approval' });
+          canRespond: available && request.kind === 'question', canApprove: available && request.kind === 'approval', canReadDetail });
       }
     }
     // A resolved request can disappear from inventory before its receipt arrives.

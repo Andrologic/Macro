@@ -1,0 +1,39 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-detail-04",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "run.read",
+  "result": {
+    "space_id": "space-alice-01",
+    "run_id": "run-0001",
+    "thread_id": "thread-other-01",
+    "status": "active",
+    "observed_at": "2026-01-10T07:10:00Z",
+    "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "parts": [
+      {
+        "index": 0,
+        "offset": 0,
+        "request": {
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "state": "open",
+          "outcome": null,
+          "opened_at_ms": 1768028400000,
+          "closed_at_ms": null,
+          "withheld": false
+        },
+        "section": "prompt",
+        "text": "Quel jour ?",
+        "redacted": false,
+        "complete": true
+      }
+    ],
+    "next": null
+  }
+}

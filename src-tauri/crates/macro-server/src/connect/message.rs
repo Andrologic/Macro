@@ -295,6 +295,18 @@ impl Message {
                             .iter()
                             .all(|d| d.get("departures").is_none()))
             }
+            // A next page is about the same content and starts where the last one ended.
+            Operation::RunRead => {
+                let (cursor, first) = (&body["cursor"], &result["parts"][0]);
+                same(result, body, &["run_id", "thread_id"])
+                    && if cursor.is_null() {
+                        first.is_null() || (first["index"] == 0 && first["offset"] == 0)
+                    } else {
+                        result["content_sha256"] == cursor["content_sha256"]
+                            && first["index"] == cursor["part"]
+                            && first["offset"] == cursor["offset"]
+                    }
+            }
             Operation::ConnectionsAdd | Operation::ConnectionsRenew => {
                 same(result, body, &["operation_id", "connection_id"])
                     && integer(&result["generation"])? == integer(&body["expected_generation"])? + 1
@@ -594,6 +606,7 @@ fn check_response(operation: Operation, message: &Value) -> Check {
             ensure(scoped(&result["rights"]), "result_scope")?;
             check_inventory(result)
         }
+        Operation::RunRead => check_run_detail(result),
         Operation::RightsPublish => {
             ensure(scoped(&result["rights"]), "result_scope")?;
             typed::<Rights>(&result["rights"])?.check()
@@ -734,6 +747,53 @@ fn check_inventory(result: &Value) -> Check {
             .iter()
             .all(|id| runs.iter().any(|run| live(run) && run["run_id"] == *id)),
         "inventory_run",
+    )
+}
+
+/// A page is a continuous sequence. Only its last part may be cut, and `next` is
+/// exactly what follows.
+fn check_run_detail(result: &Value) -> Check {
+    let thread = &result["thread_id"];
+    let status = text(&result["status"]);
+    let live = matches!(status, "active" | "paused");
+    let parts = items(&result["parts"]);
+    for part in parts {
+        let request = &part["request"];
+        let valid = request.is_null() == (part["section"] == "report")
+            && if request.is_null() {
+                part["index"] == 0 && thread.is_null() && !live && status != "stopping"
+            } else {
+                let state = text(&request["state"]);
+                (thread.is_null() || items(&request["thread_ids"]).contains(thread))
+                    && (!matches!(state, "open" | "submitted")
+                        || (live && request["closed_at_ms"].is_null()))
+                    && (request["outcome"].is_null() || matches!(state, "submitted" | "resolved"))
+            };
+        ensure(valid, "detail_part")?;
+    }
+    let next = &result["next"];
+    let (Some(first), Some(last)) = (parts.first(), parts.last()) else {
+        return ensure(next.is_null(), "detail_order");
+    };
+    let start = integer(&first["index"])?;
+    for (at, part) in parts.iter().enumerate() {
+        ensure(
+            integer(&part["index"])? == start + at as i64
+                && (at == 0 || part["offset"] == 0)
+                && (at + 1 == parts.len() || part["complete"] == true),
+            "detail_order",
+        )?;
+    }
+    let (index, offset) = (integer(&last["index"])?, integer(&last["offset"])?);
+    let length = text(&last["text"]).chars().count() as i64;
+    // A cut part always moves forward: a read comes to an end.
+    ensure(
+        if last["complete"] == true {
+            next.is_null() || *next == json!({ "part": index + 1, "offset": 0 })
+        } else {
+            length > 0 && *next == json!({ "part": index, "offset": offset + length })
+        },
+        "detail_order",
     )
 }
 

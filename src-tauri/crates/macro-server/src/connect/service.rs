@@ -124,6 +124,7 @@ impl Composition for Installed {
                 Capability::Lifecycle,
                 Capability::Launch,
                 Capability::Inventory,
+                Capability::Details,
                 Capability::Stop,
                 Capability::Decisions,
                 Capability::Providers,

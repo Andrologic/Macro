@@ -15,6 +15,7 @@ const LIFECYCLE = 'macro-server-lifecycle-1';
 const LAUNCH = 'macro-server-launch-1';
 const CONNECTIONS = 'macro-server-connections-1';
 const INVENTORY = 'macro-server-inventory-1';
+const DETAILS = 'macro-server-details-1';
 const STOP = 'macro-server-stop-1';
 const DECISIONS = 'macro-server-decisions-1';
 const PROVIDERS = 'macro-server-providers-1';
@@ -24,7 +25,7 @@ const clearLoopback = destination => {
   return port !== null && Number(port[1] ?? 80) <= 65_535;
 };
 /** Capacités réservées à un espace personnel. */
-const PERSONAL = [SCHEDULES, LIFECYCLE, LAUNCH, INVENTORY, STOP, DECISIONS, PROVIDERS, CONNECTIONS];
+const PERSONAL = [SCHEDULES, LIFECYCLE, LAUNCH, INVENTORY, DETAILS, STOP, DECISIONS, PROVIDERS, CONNECTIONS];
 /** connect : lisible par le relais. instance : contenu scellé de bout en bout. */
 export const OPERATIONS = Object.freeze({
   'association.read': policy('connect', null, null),
@@ -56,6 +57,7 @@ export const OPERATIONS = Object.freeze({
   'question.answer': policy('instance', 'decisions.respond', DECISIONS),
   'approval.resolve': policy('instance', 'tools.approve', DECISIONS),
   'inventory.read': policy('instance', 'server.read', INVENTORY),
+  'run.read': policy('instance', 'runs.read', DETAILS),
   'providers.read': policy('instance', 'providers.manage', PROVIDERS),
   'providers.configure': policy('instance', 'providers.manage', PROVIDERS),
   'providers.renew': policy('instance', 'providers.manage', PROVIDERS),
@@ -162,6 +164,31 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     if (listed.some(item => item.requests.length && !live.includes(item))) return 'inventory_run';
     // Une exécution en cours n'est jamais retirée de la liste, même tronquée.
     return occupied.every(id => live.some(item => item.run_id === id)) ? null : 'inventory_run';
+  }
+
+  /** Une page est une suite continue. Seule la dernière partie peut être coupée, et `next` désigne exactement la suite. */
+  function checkRunDetail({ thread_id: thread, status, parts, next }) {
+    const live = ['active', 'paused'].includes(status);
+    const running = live || status === 'stopping';
+    for (const { index, request, section } of parts) {
+      if ((request === null) !== (section === 'report')) return 'detail_part';
+      if (request === null) {
+        if (index !== 0 || thread !== null || running) return 'detail_part';
+        continue;
+      }
+      const waiting = ['open', 'submitted'].includes(request.state);
+      if (thread !== null && !request.thread_ids.includes(thread)) return 'detail_part';
+      if ((waiting && (!live || request.closed_at_ms !== null))
+        || (request.outcome !== null && !['submitted', 'resolved'].includes(request.state))) return 'detail_part';
+    }
+    if (!parts.length) return next === null ? null : 'detail_order';
+    const last = parts.at(-1);
+    const continuous = parts.every((part, at) => part.index === parts[0].index + at
+      && (at === 0 || part.offset === 0) && (part === last || part.complete));
+    if (!continuous) return 'detail_order';
+    // Une partie coupée avance toujours : une lecture se termine.
+    if (!last.complete) return last.text && equal(next, { part: last.index, offset: last.offset + [...last.text].length }) ? null : 'detail_order';
+    return next === null || equal(next, { part: last.index + 1, offset: 0 }) ? null : 'detail_order';
   }
 
   /** Un modèle par défaut est obligatoire dès qu'un fournisseur est déclaré. */
@@ -319,6 +346,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       case 'providers.read':
         return distinct(result.connections.map(item => item.connection_id)) ? checkProviders(result.providers, result.default_model) : 'duplicate_provider';
       case 'inventory.read': return same(result.rights, { account_id: accountId, instance_id: instanceId }, ['account_id', 'instance_id']) ? checkInventory(result) : 'result_scope';
+      case 'run.read': return checkRunDetail(result);
       case 'rights.publish': return same(result.rights, { account_id: accountId, instance_id: instanceId }, ['account_id', 'instance_id']) ? checkRights(result.rights) : 'result_scope';
       case 'publication.chunk': case 'publication.status': return checkTransfer(result);
       case 'publication.prepare': {
@@ -411,6 +439,14 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       'providers.revoke': () => same(result, body, ['operation_id', 'connection_id']),
       'inventory.read': () => result.rights.generation === request.rights_generation
         && (body.include_departures || !(result.deployments ?? []).some(item => item.departures)),
+      // Une suite porte sur le même contenu et commence là où la page précédente s'arrête.
+      'run.read': () => {
+        const { cursor } = body;
+        const [first] = result.parts;
+        if (!same(result, body, ['run_id', 'thread_id'])) return false;
+        if (cursor === null) return !first || (first.index === 0 && first.offset === 0);
+        return result.content_sha256 === cursor.content_sha256 && first?.index === cursor.part && first.offset === cursor.offset;
+      },
       'connections.add': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
       'connections.renew': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
       // Une écriture interrompue peut avoir réservé une génération de plus.
@@ -710,6 +746,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     // L'inventaire nomme son espace et l'appareil dont il applique les droits.
     if (message.type === 'response' && message.operation === 'inventory.read' && (message.result.space_id !== binding.space_id
       || !same(message.result.rights, actor, ['session_id', 'device_id']))) return fail('result_scope');
+    if (message.type === 'response' && message.operation === 'run.read' && message.result.space_id !== binding.space_id) return fail('result_scope');
     const [sender, recipient] = request ? [deviceEncryptionPublicKey, binding.instance_encryption_public_key] : [binding.instance_encryption_public_key, deviceEncryptionPublicKey];
     if (envelope.sender_public_key !== sender || envelope.recipient_public_key !== recipient) return fail('identity_mismatch');
     return now < ms(envelope.expires_at) ? ok() : fail('message_expired');

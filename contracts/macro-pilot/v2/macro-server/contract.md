@@ -6,7 +6,7 @@ le relais de recette. Son activation dans Macro Connect reste à valider.
 Les protocoles v1 et v2 restent inchangés. Il couvre
 l’association, les capacités, les droits, les mandats, la publication, la création
 d’un horaire, la suspension d’un déploiement, le lancement manuel, l’arrêt d’une exécution, la réponse aux
-questions et approbations, la lecture de l’inventaire, les fournisseurs
+questions et approbations, la lecture de l’inventaire et du détail d’une exécution, les fournisseurs
 personnels et les reçus.
 Le comportement attendu vient du [cahier des charges](../../../../docs/macro-server.md).
 
@@ -23,6 +23,7 @@ Le comportement attendu vient du [cahier des charges](../../../../docs/macro-ser
 | `fixtures/launch` | Même organisation, pour le [lancement manuel](#lancement-manuel) et `run.launch`. |
 | `fixtures/connections` | Même organisation, pour les [connexions MCP](#connexions-mcp) et `connections.*`. |
 | `fixtures/inventory` | Même organisation, pour l’[inventaire](#inventaire) et `inventory.read`. |
+| `fixtures/details` | Même organisation, pour le [détail d’une exécution](#détail-dune-exécution) et `run.read`. |
 | `fixtures/control` | Même organisation, pour l’[arrêt et les réponses](#arrêt-et-réponses). |
 | `fixtures/providers` | Même organisation, pour les [fournisseurs personnels](#fournisseurs-personnels). |
 | `fixtures/space-rights` | Même organisation, pour la preuve des [droits de l’espace](#droits-de-lespace). |
@@ -63,7 +64,7 @@ Elle vient de sa configuration, pas d’un message.
 | Niveau | Opérations |
 | --- | --- |
 | Connect, lisible par le relais | `association.*`, `rights.publish`, `mandate.revoke`, `mandate.sync`, `mandate.validate` et lecture du reçu de `mandate.revoke` |
-| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `schedule.clear`, `deployment.*`, `run.launch`, `run.stop`, `question.answer`, `approval.resolve`, `inventory.read`, `providers.*`, `connections.*`, `mandate.read` et lecture des autres reçus |
+| Instance, scellé de bout en bout | `capabilities.read`, `rights.read`, `rights.set`, `publication.*`, `schedule.create`, `schedule.clear`, `deployment.*`, `run.launch`, `run.stop`, `question.answer`, `approval.resolve`, `inventory.read`, `run.read`, `providers.*`, `connections.*`, `mandate.read` et lecture des autres reçus |
 
 Les messages du premier niveau ne contiennent que des identifiants, des clés
 publiques, des empreintes, des dates et le nom de la machine. Les autres
@@ -120,6 +121,7 @@ Une annonce n’accorde aucun droit et la cible vérifie de nouveau à chaque ef
 | `question.answer` | `decisions.respond` |
 | `approval.resolve` | `tools.approve` |
 | `inventory.read` | `server.read`, puis un droit par [section](#inventaire) |
+| `run.read` | `runs.read` |
 | `providers.read`, `configure`, `renew`, `revoke` | `providers.manage` |
 | `rights.set` | `devices.manage` |
 | `operation.read` | Celui de l’opération d’origine |
@@ -323,7 +325,7 @@ l’expiration de l’enveloppe et de l’autorisation du relais borne ce délai
 `run.launch` lance une fois la révision en vigueur d’un déploiement personnel
 confirmé. Elle ne déplace aucun horaire et ne prolonge aucun mandat. L’état
 d’une exécution se lit dans l’[inventaire](#inventaire) et son arrêt suit
-[`run.stop`](#arrêt-et-réponses). Ouvrir ses fils reste à définir.
+[`run.stop`](#arrêt-et-réponses). Ses fils se lisent avec [`run.read`](#détail-dune-exécution).
 
 L’opération exige `runs.launch` et la capacité `macro-server-launch-1`. Les règles
 des [horaires](#horaires) sur les espaces invités et les clients antérieurs
@@ -445,8 +447,8 @@ d’action. La cible n’accepte que ce que l’utilisateur a pu lire. Elle calc
 « Affiché en entier » signifie que `title` est identique au texte du moteur. Un
 titre absent, coupé à 200 caractères ou ramené sur une ligne ne convient pas.
 
-**Limites actuelles.** Ces réponses demandent une autre évolution, qui donnera à
-Desktop le contenu complet de la demande :
+**Limites actuelles.** [`run.read`](#détail-dune-exécution) donne le texte complet
+d’une demande, sans élargir les réponses acceptées. Restent à définir :
 
 - un formulaire de plusieurs champs, un nombre, un booléen ou une liste de valeurs ;
 - une étape à choix nommés hors du cas binaire ci-dessus ou un plan, même pour les refuser,
@@ -805,6 +807,61 @@ convertit les noms selon les règles suivantes.
 Desktop remplace toute la lecture précédente. Une erreur de transport garde le dernier état
 daté, hors ligne, tant que les droits le permettent. `mandate.read` arrive après l’inventaire :
 si la révision ou le plan ont changé entre-temps, recommencer la lecture entière.
+
+## Détail d’une exécution
+
+`run.read` donne le rapport entier d’une exécution, ses questions et ses approbations
+avec leurs réponses. Elle ne modifie aucune ressource et ne laisse aucun reçu. L’[inventaire](#inventaire)
+garde ses extraits et ses bornes.
+
+L’opération exige `runs.read`, qu’aucun autre droit ne remplace, et la capacité
+`macro-server-details-1`. Les règles des [horaires](#horaires) sur les espaces invités
+et les clients antérieurs s’appliquent.
+
+| Champ de `body` | Règle |
+| --- | --- |
+| `run_id` | Exécution de l’inventaire. |
+| `thread_id` | Un seul fil, ou `null` pour l’exécution entière. Le rapport ne figure que dans ce second cas. |
+| `cursor` | `null` pour la première page, puis `content_sha256` et `next` de la page précédente. |
+
+### Contenu
+
+Le résultat est une suite de textes, les `parts` : le rapport, puis chaque demande dans
+l’ordre où le moteur l’a ouverte. `request` vaut `null` pour le rapport.
+
+| `section` | Contenu |
+| --- | --- |
+| `report` | Rapport dont l’inventaire donne l’extrait. Absent tant que l’exécution est en cours. |
+| `prompt` | Question, titre de l’approbation ou plan entier. Vide si le moteur n’a aucun texte. |
+| `description`, `content`, `choices` | Précisions, contenu soumis à l’approbation et réponses possibles. |
+| `answer`, `comment` | Réponse retenue par le moteur et son commentaire. |
+
+`state` vaut `open`, `submitted`, `resolved`, `expired` ou `cancelled`. `outcome` résume
+la réponse : `accepted`, `refused`, `declined` ou `answered`. Une exécution terminée garde ses
+demandes, y compris après un redémarrage.
+
+### Pages
+
+La cible relit tout le contenu à chaque page et ne garde rien entre deux pages. Seule la
+dernière partie d’une page peut être coupée. `offset` compte des caractères Unicode, et
+`next` désigne exactement la suite. Une page tient dans un message et compte au plus 64 parties.
+
+- Contenu modifié entre deux pages : `stale_revision`. Reprendre avec `cursor: null`.
+- Exécution supprimée, inconnue ou d’une autre association, ou fil inconnu : `not_found`.
+- Plus de 4 Mio de texte ou de 1 024 demandes : `resource_limit`. Rien n’est coupé en silence.
+
+### Données protégées
+
+- Les chemins du serveur et les secrets reconnaissables sont remplacés par `•••` **avant** le
+  découpage, et `redacted` le signale. Une page contenant l’un d’eux est refusée par le schéma.
+  Un secret sans forme connue ne peut pas être reconnu.
+- La valeur d’un champ déclaré comme mot de passe est masquée.
+- La commande et les arguments d’une action restent sur le serveur. `withheld` le signale.
+- Les échanges avec le modèle, les entrées et les fichiers de travail ne sont pas transmis.
+
+La cible relit l’association et les droits dans la transaction qui lit le contenu. À la
+réception, `validateOpened` compare `space_id` à l’association. Desktop garde le texte en mémoire
+seulement et l’efface quand la vue se ferme, quand l’accès change ou quand l’exécution disparaît.
 
 ## Reçus et répétitions
 

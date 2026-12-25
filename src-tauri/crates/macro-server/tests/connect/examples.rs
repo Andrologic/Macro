@@ -29,12 +29,13 @@ pub fn valid(name: &str) -> Message {
 }
 
 /// Folders replayed together, as in `test.mjs`.
-const ROOTS: [&str; 9] = [
+const ROOTS: [&str; 10] = [
     "",
     "schedule/",
     "launch/",
     "connections/",
     "inventory/",
+    "details/",
     "control/",
     "space-rights/",
     "providers/",
@@ -409,6 +410,7 @@ fn each_permission_and_capability_is_required_alone() {
         Capability::Launch,
         Capability::Connections,
         Capability::Inventory,
+        Capability::Details,
         Capability::Stop,
         Capability::Decisions,
         Capability::Providers,

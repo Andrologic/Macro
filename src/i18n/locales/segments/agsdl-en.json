@@ -1458,6 +1458,45 @@
         "stale": "Run or request has changed.",
         "refused": "Command refused."
       },
+      "detail": {
+        "open": "Read the report and threads",
+        "openThread": "Read the whole thread",
+        "close": "Close",
+        "refresh": "Refresh",
+        "loading": "Reading…",
+        "more": "Read more",
+        "empty": "No report or question in this run.",
+        "noText": "No text available.",
+        "report": "Report",
+        "thread": "Thread {{number}}",
+        "redacted": "Server paths and secrets are hidden (•••).",
+        "withheld": "The command or arguments of this action stay on the server.",
+        "changed": "The content changed. Reading restarted from the beginning.",
+        "gone": "This content no longer exists on the server.",
+        "denied": "This device can no longer read this content.",
+        "limit": "This content is too long to be read here.",
+        "failed": "The server did not answer. Try again.",
+        "state": {
+          "open": "Open",
+          "submitted": "Answer sent",
+          "resolved": "Closed",
+          "expired": "Expired",
+          "cancelled": "Cancelled"
+        },
+        "outcome": {
+          "accepted": "Approved",
+          "refused": "Refused",
+          "declined": "No answer given",
+          "answered": "Answered"
+        },
+        "section": {
+          "description": "Details",
+          "content": "Content to review",
+          "choices": "Possible answers",
+          "answer": "Answer",
+          "comment": "Comment"
+        }
+      },
       "lifecycle": {
         "suspend": "Suspend deployment",
         "suspendEffect": "Blocks new runs, including manual ones. Work in progress continues.",

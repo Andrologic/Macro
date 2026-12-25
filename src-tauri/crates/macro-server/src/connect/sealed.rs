@@ -114,6 +114,12 @@ pub fn check_opened(envelope: &Message, message: &Message, peers: Peers<'_>) -> 
             "result_scope",
         )?;
     }
+    if message.is_response() && message.operation() == Operation::RunRead {
+        ensure(
+            message.result()["space_id"] == *peers.binding.space_id,
+            "result_scope",
+        )?;
+    }
     check_envelope(envelope, peers)
 }
 

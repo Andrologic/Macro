@@ -7,8 +7,8 @@ import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const files = path => readdirSync(new URL(path, import.meta.url)).filter(name => name.endsWith('.json')).sort();
-// Horaires, suspension, lancements, connexions MCP, inventaire, pilotage, droits de l'espace et fournisseurs ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
-const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/control/', 'fixtures/space-rights/', 'fixtures/providers/', 'fixtures/connections/', 'fixtures/lifecycle/'];
+// Horaires, suspension, lancements, connexions MCP, inventaire, détail, pilotage, droits de l'espace et fournisseurs ont chacun leur dossier : un hôte rejoue un lot quand il l'intègre.
+const roots = ['fixtures/', 'fixtures/schedule/', 'fixtures/launch/', 'fixtures/inventory/', 'fixtures/details/', 'fixtures/control/', 'fixtures/space-rights/', 'fixtures/providers/', 'fixtures/connections/', 'fixtures/lifecycle/'];
 const manifests = roots.map(root => read(`${root}manifest.json`));
 const manifest = { ...manifests[0], exchanges: manifests.flatMap(item => item.exchanges), invalid: Object.assign({}, ...manifests.map(item => item.invalid)) };
 const examples = kind => {
@@ -145,6 +145,17 @@ assert.equal(contract.validateMessage(listed(128, '😀'.repeat(200))).code, 'me
 assert.equal(contract.validateMessage(listed(129, null)).code, 'invalid_shape');
 for (const text of ['', 'a'.repeat(201), 'deux\nlignes']) assert.equal(contract.validateMessage(listed(1, text)).code, 'invalid_shape');
 assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: 'inventory.read' }).valid, true);
+
+// Détail : une page coupée compte des caractères, avance toujours et ne porte ni chemin ni secret.
+const detail = valid['response-run-read'];
+const cutAt = (text, next) => contract.validateMessage({ ...detail, result: { ...detail.result, next,
+  parts: [{ ...detail.result.parts[0], text, complete: false }] } });
+assert.equal(cutAt('😀é', { part: 0, offset: 2 }).valid, true);
+for (const [text, next] of [['😀é', { part: 0, offset: 3 }], ['😀é', null], ['😀é', { part: 1, offset: 0 }], ['', { part: 0, offset: 0 }]]) {
+  assert.equal(cutAt(text, next).code, 'detail_order');
+}
+for (const text of ['Lu dans /home/alice/notes', 'ghp_abc', 'a'.repeat(98305)]) assert.equal(cutAt(text, { part: 0, offset: [...text].length }).code, 'invalid_shape');
+assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: 'run.read' }).valid, true);
 
 // Pilotage : une répétition garde l'empreinte, et chaque paramètre y compte, réponse et sel compris.
 const [stop, answer, approval] = ['request-run-stop', 'request-question-answer', 'request-approval-accept'].map(name => valid[name]);

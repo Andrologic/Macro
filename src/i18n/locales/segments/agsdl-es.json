@@ -1458,6 +1458,45 @@
         "stale": "La ejecución o la solicitud ha cambiado.",
         "refused": "Comando rechazado."
       },
+      "detail": {
+        "open": "Leer el informe y los hilos",
+        "openThread": "Leer el hilo completo",
+        "close": "Cerrar",
+        "refresh": "Actualizar",
+        "loading": "Leyendo…",
+        "more": "Seguir leyendo",
+        "empty": "No hay informes ni preguntas en esta ejecución.",
+        "noText": "No hay texto disponible.",
+        "report": "Informe",
+        "thread": "Hilo {{number}}",
+        "redacted": "Las rutas del servidor y los secretos están ocultos (•••).",
+        "withheld": "El comando o los argumentos de esta acción permanecen en el servidor.",
+        "changed": "El contenido ha cambiado. La lectura se ha reiniciado desde el principio.",
+        "gone": "Este contenido ya no existe en el servidor.",
+        "denied": "Este dispositivo ya no puede leer este contenido.",
+        "limit": "Este contenido es demasiado largo para leerlo aquí.",
+        "failed": "El servidor no ha respondido. Inténtelo de nuevo.",
+        "state": {
+          "open": "Abierta",
+          "submitted": "Respuesta enviada",
+          "resolved": "Cerrada",
+          "expired": "Caducada",
+          "cancelled": "Cancelada"
+        },
+        "outcome": {
+          "accepted": "Aprobada",
+          "refused": "Rechazada",
+          "declined": "Sin respuesta",
+          "answered": "Respondida"
+        },
+        "section": {
+          "description": "Detalles",
+          "content": "Contenido para revisar",
+          "choices": "Respuestas posibles",
+          "answer": "Respuesta",
+          "comment": "Comentario"
+        }
+      },
       "lifecycle": {
         "suspend": "Suspender el despliegue",
         "suspendEffect": "Bloquea las nuevas ejecuciones, incluso las manuales. El trabajo en curso continúa.",
