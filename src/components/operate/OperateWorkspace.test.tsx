@@ -43,6 +43,13 @@ let root: Root | undefined;
 let host: HTMLDivElement;
 // Each visible agent opens its own conversation from the flat list.
 const threadButtons = () => [...host.querySelectorAll<HTMLButtonElement>('nav [data-operate-open-thread]')];
+async function confirmDeparture(action: 'daily' | 'launchNow') {
+  const label = i18n.t(`agsdl.inbox.server.${action}`, { ns: 'agsdl' });
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  expect(dialog.textContent).toContain(i18n.t('agsdl.inbox.server.consent.warning', { ns: 'agsdl' }));
+  const button = [...dialog.querySelectorAll('button')].find(item => item.textContent === label)!;
+  await act(async () => button.click());
+}
 const originalApp = useAppStore.getState();
 const originalTasks = useTaskStore.getState();
 const originalInbox = useOperateInboxStore.getState();
@@ -441,6 +448,8 @@ it('schedules at local wall time and checks an uncertain receipt without submitt
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => button()!.click());
+    expect(calls).toEqual([]);
+    await confirmDeparture('daily');
     expect(calls).toEqual([item.deployment_id]);
     expect(requested).toEqual(localDailyTiming(13, 45, observed));
     expect(row()?.querySelector('input')).toBeNull();
@@ -496,6 +505,8 @@ it('offers only a receipt check while a manual launch is uncertain and focuses a
     await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
     expect(buttons()).toHaveLength(1);
     await act(async () => buttons()[0].click());
+    expect(calls).toEqual([]);
+    await confirmDeparture('launchNow');
     expect(buttons().map(b => b.textContent)).toEqual([i18n.t('agsdl.inbox.server.launchReceipt', { ns: 'agsdl' })]);
     await act(async () => buttons()[0].click());
     expect(calls).toEqual(['launch', 'read']);

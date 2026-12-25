@@ -12,6 +12,8 @@ import { humanFixture030 } from '../agsdl/HumanRequests030.test-fixtures';
 import { controlOperateRun } from '../../stores/useOperateInboxStore';
 import { notify } from '../ui/toastService';
 import { serverExample, observed } from '../../services/operateServerInbox.testSupport';
+import { selectOperateServerRows } from '../../services/operateServerInbox';
+import { OperateServerRowView, type ServerActions } from './OperateServerRow';
 import { OperateColumn } from './OperateNavigator';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
 
@@ -728,6 +730,116 @@ it('shows 08:00 Paris across both clock changes with a pending revocation and la
     expect(detail).toContain(text('status.succeeded'));
     expect(detail).toContain(new Date(observed).toLocaleString(i18n.resolvedLanguage));
   }
+});
+
+async function mountDeparture() {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  const item = read.snapshot.deployments[0];
+  const calls: unknown[] = [];
+  const actions: ServerActions = {
+    launch: async () => { calls.push('launch'); return true; },
+    launchReceipt: async () => { calls.push('launchReceipt'); return true; },
+    createDaily: async (_, timing) => { calls.push(timing); return undefined; },
+    scheduleReceipt: async () => { calls.push('scheduleReceipt'); return undefined; },
+    revoke: async () => false, receipt: async () => false,
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const render = (capabilities?: string[]) => act(async () => {
+    const row = selectOperateServerRows(inbox, {}, observed).find(r => r.kind === 'deployment');
+    if (row && capabilities) row.launchContext = { models: ['Provider / Model'], capabilities };
+    root!.render(row && <OperateServerRowView row={row} actions={actions} />);
+  });
+  await render();
+  const button = (key: string) => buttonByText(host, text('server.' + key));
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  return { inbox, read, item, render, button, dialog, calls };
+}
+
+it('asks for one real launch, invalidates a changed plan and reads an uncertain receipt directly', async () => {
+  const { render, button, dialog, calls, item } = await mountDeparture();
+  await click(button('launchNow'));
+  expect(dialog().textContent).toContain(text('server.consent.once'));
+  expect(dialog().textContent).toContain(text('server.consent.warning'));
+  expect(dialog().textContent).toContain('daily-summary · v3 · Server A');
+  expect(dialog().textContent).not.toContain(text('server.consent.permissions'));
+  await click(buttonByText(dialog(), i18n.t('agsdl.cancel', { ns: 'agsdl' })));
+  expect(dialog()).toBeNull();
+  await render(['models']);
+  await click(button('launchNow'));
+  await render(['models', 'remote_mcp']);
+  expect(dialog()).toBeNull();
+  await click(button('launchNow'));
+  expect(dialog().textContent).toContain('Provider / Model');
+  expect(dialog().textContent).toContain(text('server.consent.remote_mcp'));
+  expect(calls).toEqual([]);
+  const confirm = buttonByText(dialog(), text('server.launchNow'));
+  await act(async () => { confirm.click(); confirm.click(); });
+  expect(dialog()).toBeNull();
+  expect(calls).toEqual(['launch']);
+  item.launch = { operationId: 'launch-1', state: 'uncertain', unresolved: true };
+  await render();
+  expect(button('launchNow')).toBeUndefined();
+  await click(button('launchReceipt'));
+  expect(dialog()).toBeNull();
+  expect(calls).toEqual(['launch', 'launchReceipt']);
+});
+
+it('confirms the selected daily time and zone, and never repeats a pending schedule', async () => {
+  const { render, button, dialog, calls, item } = await mountDeparture();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  await typeInto(host.querySelector('input[type="time"]')!, '16:35');
+  await click(button('daily'));
+  expect(dialog().textContent).toContain(text('server.consent.daily', { time: '16:35', timeZone }));
+  expect(dialog().textContent).toContain(text('server.consent.warning'));
+  await click(buttonByText(dialog(), i18n.t('agsdl.cancel', { ns: 'agsdl' })));
+  await click(button('daily'));
+  expect(calls).toEqual([]);
+  const confirm = buttonByText(dialog(), text('server.daily'));
+  await act(async () => { confirm.click(); confirm.click(); });
+  expect(calls).toEqual([{ timeZone, firstAtMs: expect.any(Number) }]);
+  const first = new Date((calls[0] as { firstAtMs: number }).firstAtMs);
+  expect([first.getHours(), first.getMinutes()]).toEqual([16, 35]);
+  item.schedulePending = true;
+  await render();
+  expect(button('daily')).toBeUndefined();
+  await click(button('checkReceipt'));
+  expect(dialog()).toBeNull();
+  expect(calls[1]).toBe('scheduleReceipt');
+});
+
+it('dismisses pending consent when the mandate, grant, connectivity or account changes', async () => {
+  const { render, button, dialog, calls, item, inbox, read } = await mountDeparture();
+  await click(button('daily'));
+  item.mandateRead.mandate.revision++;
+  await render();
+  expect(dialog()).toBeNull();
+  await click(button('launchNow'));
+  inbox.current[0].generation++;
+  read.snapshot.rights.generation++;
+  await render();
+  expect(dialog()).toBeNull();
+  await click(button('launchNow'));
+  read.online = false;
+  await render();
+  expect(dialog()).toBeNull();
+  expect(button('launchNow')).toBeUndefined();
+  read.online = true;
+  await render();
+  await click(button('daily'));
+  item.localRevocation = 'pending';
+  await render();
+  expect(dialog()).toBeNull();
+  expect(button('daily')).toBeUndefined();
+  item.localRevocation = undefined;
+  await render();
+  await click(button('daily'));
+  inbox.current = [];
+  await render();
+  expect(dialog()).toBeNull();
+  expect(calls).toEqual([]);
 });
 
 it('confirms relay revocation offline and only checks the receipt after a lost response', async () => {

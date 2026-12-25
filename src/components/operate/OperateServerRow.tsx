@@ -1,5 +1,6 @@
 import { OperateDepartures, type VisibleRun } from './OperateDepartures';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { ConfirmPromptModal } from '../ui/ConfirmPromptModal';
 import { validAnswerText, visiblePrompt } from '../../services/operateControls';
 import { localDailyTiming } from '../../services/operateSchedules';
 import type { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
@@ -13,12 +14,69 @@ export type ServerActions = Pick<Stream, 'createDaily' | 'scheduleReceipt' | 'la
   & Partial<Pick<Stream, 'stop' | 'answer' | 'controlReceipt' | 'changeDeployment' | 'readDetail'>>;
 type DeploymentRow = Extract<OperateServerRow, { kind: 'deployment' }>;
 
+const departureLink = 'min-h-6 text-foreground underline decoration-muted-foreground underline-offset-2 hover:decoration-current disabled:opacity-50';
+const capabilities = ['models', 'remote_mcp', 'private_files', 'custom_scripts', 'local_network', 'browser_automation'];
+
+// A new grant, deployment or approved plan must dismiss an open confirmation.
+function consentKey(row: DeploymentRow, time?: string, timeZone?: string) {
+  return JSON.stringify([row.binding, row.deploymentId, row.revision, row.version, row.mandateId,
+    row.mandateRevision, row.label, row.serverLabel, row.launchContext, time, timeZone]);
+}
+
+function DepartureButton({ row, daily, submit, disabled }: {
+  row: DeploymentRow;
+  daily?: { time: string; timeZone: string };
+  submit: () => Promise<unknown>;
+  disabled?: boolean;
+}) {
+  const { t } = useAgsdlTranslation();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const label = daily ? t('agsdl.inbox.server.daily') : t('agsdl.inbox.server.launchNow');
+  const models = row.launchContext?.models ?? [];
+  const allowed = capabilities.filter(code => row.launchContext?.capabilities.includes(code));
+  async function confirm() {
+    if (submitting.current || disabled) return;
+    submitting.current = true;
+    setOpen(false);
+    setBusy(true);
+    try {
+      await submit();
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <button type="button" className={departureLink} aria-haspopup="dialog"
+      disabled={disabled || busy} onClick={() => setOpen(true)}>{label}</button>
+    {open && <ConfirmPromptModal isOpen title={daily
+      ? t('agsdl.inbox.server.consent.daily', daily) : t('agsdl.inbox.server.consent.once')}
+      description={t('agsdl.inbox.server.consent.warning')}
+      confirmLabel={label} cancelLabel={t('agsdl.cancel')} onCancel={() => setOpen(false)} onConfirm={confirm}>
+      <div className="space-y-1 text-sm [overflow-wrap:anywhere]">
+        <p className="font-medium">{row.label} · v{row.version} · {row.serverLabel}</p>
+        {models.length > 0 && <p>{models.join(' · ')}</p>}
+        {allowed.length > 0 && <>
+          <p className="pt-1 text-muted-foreground">{t('agsdl.inbox.server.consent.permissions')}</p>
+          <ul className="list-disc pl-5">
+            {allowed.map(code => <li key={code}>{t(`agsdl.inbox.server.consent.${code}`)}</li>)}
+          </ul>
+        </>}
+      </div>
+    </ConfirmPromptModal>}
+  </>;
+}
+
 function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerActions }) {
   const { t } = useAgsdlTranslation();
   const [time, setTime] = useState('08:00');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const receipt = row.canReadScheduleReceipt;
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   async function submit() {
     if (busy) return;
@@ -30,7 +88,7 @@ function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerAc
       } else {
         const [hour, minute] = time.split(':').map(Number);
         const timing = localDailyTiming(hour, minute);
-        if (!timing || !await actions.createDaily(row, timing)) setFailed(true);
+        if (!timing || timing.timeZone !== timeZone || !await actions.createDaily(row, timing)) setFailed(true);
       }
     } catch {
       setFailed(true);
@@ -46,11 +104,13 @@ function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerAc
         : <><Input type="time" aria-label={t('agsdl.inbox.server.localTime')} title={t('agsdl.inbox.server.localTime')}
             value={time} disabled={busy}
             className="h-7 w-28 px-1.5 text-xs dark:[color-scheme:dark]" onChange={event => { setTime(event.target.value); setFailed(false); }} />
-          <span className="min-w-0 break-all text-muted-foreground">{Intl.DateTimeFormat().resolvedOptions().timeZone}</span></>}
-      <button type="button" className="text-foreground underline decoration-muted-foreground underline-offset-2 hover:decoration-current disabled:opacity-50"
-        disabled={busy || (!receipt && !time)} onClick={() => void submit()}>
-        {receipt ? t('agsdl.inbox.server.checkReceipt') : t('agsdl.inbox.server.daily')}
-      </button>
+          <span className="min-w-0 break-all text-muted-foreground">{timeZone}</span></>}
+      {receipt
+        ? <button type="button" className={departureLink} disabled={busy} onClick={() => void submit()}>
+            {t('agsdl.inbox.server.checkReceipt')}
+          </button>
+        : <DepartureButton key={consentKey(row, time, timeZone)} row={row}
+            daily={{ time, timeZone }} disabled={busy || !time} submit={submit} />}
     </div>
     {failed && !receipt && <div role="alert">{t('agsdl.inbox.server.scheduleFailed')}</div>}
   </>;
@@ -112,11 +172,11 @@ function ManualLaunch({ row, actions, focusRun }: { row: DeploymentRow; actions:
         ? <button type="button" className="break-all underline underline-offset-2" onClick={focusRun}>{status.runId}</button>
         : <span className="break-all">{status.runId}</span>}</>}
     </span>}
-    {(receipt || row.canLaunch) && <button type="button"
-      className="text-foreground underline decoration-muted-foreground underline-offset-2 hover:decoration-current"
-      onClick={() => void (receipt ? actions.launchReceipt(row) : actions.launch(row))}>
-      {receipt ? t('agsdl.inbox.server.launchReceipt') : t('agsdl.inbox.server.launchNow')}
-    </button>}
+    {receipt
+      ? <button type="button" className={departureLink} onClick={() => void actions.launchReceipt(row)}>
+          {t('agsdl.inbox.server.launchReceipt')}
+        </button>
+      : row.canLaunch && <DepartureButton key={consentKey(row)} row={row} submit={() => actions.launch(row)} />}
   </div>;
 }
 

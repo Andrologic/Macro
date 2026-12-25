@@ -1432,6 +1432,18 @@
         "failed": "Start fehlgeschlagen.",
         "refused": "Start abgelehnt."
       },
+      "consent": {
+        "once": "Jetzt einmal ausführen?",
+        "daily": "Täglich um {{time}} Uhr ({{timeZone}}) ausführen?",
+        "warning": "Jeder Lauf kann kostenpflichtige Aufrufe auslösen und externe Aktionen ausführen, die bei der Bereitstellung genehmigt wurden.",
+        "permissions": "Systemberechtigungen",
+        "models": "KI-Modelle aufrufen",
+        "remote_mcp": "Entfernte MCP-Tools verwenden",
+        "private_files": "Auf private Dateien zugreifen",
+        "custom_scripts": "Eigene Skripte ausführen",
+        "local_network": "Auf das lokale Netzwerk zugreifen",
+        "browser_automation": "Browser automatisieren"
+      },
       "launchNow": "Jetzt starten",
       "partialHistory": "Unvollständiger Ausführungsverlauf",
       "launchReceipt": "Startbeleg prüfen",

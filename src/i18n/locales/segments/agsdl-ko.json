@@ -1432,6 +1432,18 @@
         "failed": "시작에 실패했습니다.",
         "refused": "시작이 거부되었습니다."
       },
+      "consent": {
+        "once": "지금 한 번 실행할까요?",
+        "daily": "매일 {{time}}({{timeZone}})에 실행할까요?",
+        "warning": "실행할 때마다 API 호출에 요금이 부과될 수 있으며 배포 시 승인한 외부 작업이 수행될 수 있습니다.",
+        "permissions": "시스템 권한",
+        "models": "AI 모델 호출",
+        "remote_mcp": "원격 MCP 도구 사용",
+        "private_files": "비공개 파일 접근",
+        "custom_scripts": "사용자 지정 스크립트 실행",
+        "local_network": "로컬 네트워크 접근",
+        "browser_automation": "브라우저 자동화"
+      },
       "launchNow": "지금 실행",
       "partialHistory": "실행 기록의 일부만 표시됩니다",
       "launchReceipt": "실행 요청 수신 확인",

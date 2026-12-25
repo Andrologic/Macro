@@ -1432,6 +1432,18 @@
         "failed": "開始に失敗しました。",
         "refused": "開始が拒否されました。"
       },
+      "consent": {
+        "once": "今すぐ一度だけ実行しますか？",
+        "daily": "毎日 {{time}}（{{timeZone}}）に実行しますか？",
+        "warning": "実行のたびに、料金が発生する API 呼び出しや、デプロイ時に許可した外部サービスでの操作が行われる場合があります。",
+        "permissions": "システムの権限",
+        "models": "AI モデルの呼び出し",
+        "remote_mcp": "リモート MCP ツールの使用",
+        "private_files": "非公開ファイルへのアクセス",
+        "custom_scripts": "カスタムスクリプトの実行",
+        "local_network": "ローカルネットワークへのアクセス",
+        "browser_automation": "ブラウザーの自動操作"
+      },
       "launchNow": "今すぐ実行",
       "partialHistory": "実行履歴は一部のみ表示されています",
       "launchReceipt": "起動の受領記録を確認",

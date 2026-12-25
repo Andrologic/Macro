@@ -1432,6 +1432,18 @@
         "failed": "Échec du lancement.",
         "refused": "Lancement refusé."
       },
+      "consent": {
+        "once": "Lancer une seule fois maintenant ?",
+        "daily": "Lancer chaque jour à {{time}} ({{timeZone}}) ?",
+        "warning": "Chaque exécution peut entraîner des appels payants et effectuer les actions externes autorisées lors du déploiement.",
+        "permissions": "Autorisations du système",
+        "models": "Appeler des modèles d’IA",
+        "remote_mcp": "Utiliser des outils MCP distants",
+        "private_files": "Accéder aux fichiers privés",
+        "custom_scripts": "Exécuter des scripts personnalisés",
+        "local_network": "Accéder au réseau local",
+        "browser_automation": "Automatiser le navigateur"
+      },
       "launchNow": "Lancer maintenant",
       "partialHistory": "Historique des exécutions partiel",
       "launchReceipt": "Vérifier le reçu de lancement",

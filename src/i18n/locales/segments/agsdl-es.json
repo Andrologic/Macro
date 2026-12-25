@@ -1432,6 +1432,18 @@
         "failed": "Error al iniciar.",
         "refused": "Inicio rechazado."
       },
+      "consent": {
+        "once": "¿Ejecutar una vez ahora?",
+        "daily": "¿Ejecutar cada día a las {{time}} ({{timeZone}})?",
+        "warning": "Cada ejecución puede generar llamadas de pago y realizar las acciones externas autorizadas durante el despliegue.",
+        "permissions": "Permisos del sistema",
+        "models": "Llamar a modelos de IA",
+        "remote_mcp": "Usar herramientas MCP remotas",
+        "private_files": "Acceder a archivos privados",
+        "custom_scripts": "Ejecutar scripts personalizados",
+        "local_network": "Acceder a la red local",
+        "browser_automation": "Automatizar el navegador"
+      },
       "launchNow": "Iniciar ahora",
       "partialHistory": "Historial de ejecuciones parcial",
       "launchReceipt": "Consultar el recibo de inicio",

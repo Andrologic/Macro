@@ -1432,6 +1432,18 @@
         "failed": "Launch failed.",
         "refused": "Launch refused."
       },
+      "consent": {
+        "once": "Run once now?",
+        "daily": "Run every day at {{time}} ({{timeZone}})?",
+        "warning": "Each run may incur charges for API calls and perform external actions authorized at deployment.",
+        "permissions": "System permissions",
+        "models": "Call AI models",
+        "remote_mcp": "Use remote MCP tools",
+        "private_files": "Access private files",
+        "custom_scripts": "Run custom scripts",
+        "local_network": "Access the local network",
+        "browser_automation": "Automate the browser"
+      },
       "launchNow": "Launch now",
       "partialHistory": "Partial run history",
       "launchReceipt": "Check launch receipt",

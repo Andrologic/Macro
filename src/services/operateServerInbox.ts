@@ -32,6 +32,7 @@ export interface Deployment {
   version: number;
   state: 'active' | 'suspended';
   label: string;
+  launchContext?: { models: readonly string[]; capabilities: readonly string[] };
   plan_sha256: string;
   mandate_id: string;
   mandateRead: {
@@ -124,7 +125,7 @@ interface Summary {
 }
 export type OperateServerRow = Summary & (
   | { kind: 'deployment'; deploymentId: string; mandateId: string; mandateRevision: number; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
-      departureHistory?: Deployment['departureHistory'];
+      departureHistory?: Deployment['departureHistory']; launchContext?: Deployment['launchContext'];
       schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
       activeRun?: { id: string; label: string };
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
@@ -199,6 +200,7 @@ export function selectOperateServerRows(
       add({ ...base, kind: 'deployment', key: key('deployment', item.deployment_id), label: item.label,
         deploymentId: item.deployment_id, mandateId: item.mandate_id, mandateRevision: item.mandateRead.mandate.revision,
         revision: item.revision,
+        launchContext: has('runs.launch') || has('schedules.manage') ? item.launchContext : undefined,
         version: item.version, state: item.state, mandate, schedule: item.schedule,
         activeRun: has('runs.read') && item.activeRunId
           ? { id: item.activeRunId, label: snapshot.runs.find(run => run.id === item.activeRunId)?.label || item.activeRunId }
