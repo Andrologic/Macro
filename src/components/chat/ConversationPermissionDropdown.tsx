@@ -91,27 +91,23 @@ export function ConversationPermissionDropdown({ conversationId, disabled, activ
       </button>
       {next && <span role="status" className="text-xs text-muted-foreground">{next}</span>}
       {expanded && (
-        <div ref={panel} className="absolute bottom-full z-50 mb-1 w-72 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-xl max-h-[60vh]">
-          <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{title}</div>
+        <div ref={panel} className="absolute bottom-full z-50 mb-1 w-44 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-xl max-h-[60vh]">
           <div role="listbox" id={id} aria-label={title} onKeyDown={handleListKeyDown}>
             {choices.map((choice, index) => (
               <button key={choice ?? 'default'} type="button" role="option" aria-selected={selected === choice}
+                title={choice === null ? label(defaultLevel) : undefined}
                 ref={element => { optionRefs.current[index] = element; }}
                 tabIndex={activeIndex === index ? 0 : -1}
                 onFocus={() => setActiveIndex(index)} onMouseDown={event => event.preventDefault()}
                 onClick={() => select(index)}
-                className="flex w-full items-start gap-2 rounded-md p-2 text-left text-xs hover:bg-accent focus:bg-accent focus:outline-none">
+                className="flex w-full items-center gap-2 rounded-md p-2 text-left text-xs hover:bg-accent focus:bg-accent focus:outline-none">
                 <Icon name={choice ? icon(choice) : 'settings'} size={14}
-                  className={cn('mt-0.5 shrink-0', choice === 'yolo' && 'text-red-500')} />
-                <span className="flex-1">
-                  <span className="font-medium">{choice ? label(choice) : t('tools.security.useDefault', { level: label(defaultLevel) })}</span>
-                  {choice && <span className="mt-0.5 block text-muted-foreground">{t(`tools.security.${choice}Hint`)}</span>}
-                </span>
+                  className={cn('shrink-0', choice === 'yolo' && 'text-red-500')} />
+                <span className="flex-1 font-medium">{choice ? label(choice) : t('tools.security.useDefault')}</span>
                 {selected === choice && <Icon name="check" size={14} className="shrink-0 text-primary" />}
               </button>
             ))}
           </div>
-          <p className="border-t border-border px-2 py-2 text-xs text-muted-foreground">{t('tools.security.conversationHint')}</p>
         </div>
       )}
       <ConfirmPromptModal isOpen={confirm !== undefined && !disabled} title={t('tools.security.yoloConfirmTitle')}

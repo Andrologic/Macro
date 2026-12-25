@@ -44,8 +44,8 @@ const click = (button: HTMLButtonElement) => act(async () => { button.click(); }
 const choose = async (label: string) => {
   await click(trigger());
   const options = [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-  expect(options).toHaveLength(4);
-  await click(options.find(option => option.textContent?.startsWith(label))!);
+  expect(options.map(option => option.textContent)).toEqual([labels.useDefault, labels.strict, labels.automatic, labels.yolo]);
+  await click(options.find(option => option.textContent === label)!);
 };
 const respond = (label: string) => click([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
   .find(button => button.textContent === label)!);
