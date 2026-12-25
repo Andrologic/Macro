@@ -209,7 +209,7 @@
   "openWorktreeFailed": "No se pudo abrir el worktree",
   "openRepository": "Abrir repositorio",
   "openRepositoryFailed": "No se pudo abrir el repositorio",
-  "deleteTaskDescription": "Elimina esta funcionalidad independiente, descarta los cambios locales, elimina su worktree y su rama local, y borra la conversación.",
+  "deleteTaskDescription": "Se eliminarán la tarea y su conversación. Si la tarea usa un worktree, Macro también eliminará el worktree y su rama local. Los cambios locales en el worktree impiden la eliminación. En el modo de edición directa, Macro conserva los archivos y elimina el punto de control.",
   "projectFilterAll": "Todos los proyectos",
   "projectFilterAllDescription": "{{count}} tareas activas",
   "projectFilterAllHelp": "Mostrar todas las tareas de todos los proyectos",

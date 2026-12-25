@@ -1898,7 +1898,7 @@ const TaskQueueBase: React.FC<TaskQueueProps> = ({ className, inbox, excludedPro
                 )
                 : t(
                   'implement.deleteTaskDescription',
-                  'Delete this standalone feature, discard local changes, remove its worktree and local branch, and delete its conversation.'
+                  'This deletes the task and its conversation. If the task uses a worktree, Macro also deletes the worktree and its local branch. Local changes in the worktree block deletion. In direct edit mode, Macro keeps your files and removes the checkpoint.'
                 )
             }
             confirmLabel={

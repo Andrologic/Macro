@@ -209,7 +209,7 @@
   "openWorktreeFailed": "Could not open the worktree",
   "openRepository": "Open repository",
   "openRepositoryFailed": "Could not open the repository",
-  "deleteTaskDescription": "Delete this standalone feature, discard local changes, remove its worktree and local branch, and delete its conversation.",
+  "deleteTaskDescription": "This deletes the task and its conversation. If the task uses a worktree, Macro also deletes the worktree and its local branch. Local changes in the worktree block deletion. In direct edit mode, Macro keeps your files and removes the checkpoint.",
   "projectFilterAll": "All projects",
   "projectFilterAllDescription": "{{count}} active tasks",
   "projectFilterAllHelp": "Show every task from every project",

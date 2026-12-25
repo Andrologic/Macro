@@ -209,7 +209,7 @@
   "openWorktreeFailed": "worktree を開けませんでした",
   "openRepository": "リポジトリを開く",
   "openRepositoryFailed": "リポジトリを開けませんでした",
-  "deleteTaskDescription": "この独立した機能を削除し、ローカル変更を破棄し、その worktree とローカルブランチを削除し、会話も削除します。",
+  "deleteTaskDescription": "タスクとその会話を削除します。タスクが worktree を使用している場合は、その worktree とローカルブランチも削除します。worktree にローカルの変更がある場合は削除できません。直接編集モードでは、ファイルを残してチェックポイントを削除します。",
   "projectFilterAll": "すべてのプロジェクト",
   "projectFilterAllDescription": "進行中のタスク {{count}} 件",
   "projectFilterAllHelp": "すべてのプロジェクトの全タスクを表示",
