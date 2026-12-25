@@ -21,9 +21,11 @@ curl --proto '=https' -fsSLO "<adresse>/install.sh" && sudo sh install.sh --from
   --fingerprint "<empreinte de la clé>" --relay "https://<relais>" --retention-days <jours>
 ```
 
-Garder le terminal ouvert, ouvrir le lien et confirmer la machine dans Desktop.
-L’installation se termine alors seule. **Ne pas rediriger la sortie** : le lien
-contient un secret.
+Garder le terminal ouvert. Dans Desktop, ouvrir **Paramètres → Macro Connect**,
+se connecter au compte propriétaire sur le même relais, puis choisir
+**Associer un serveur**. Coller le lien privé du terminal, vérifier l’identité
+de la machine et confirmer. L’installation se termine alors seule.
+**Ne pas rediriger la sortie ni partager le lien.** Il contient un secret.
 
 | Option | Rôle |
 | --- | --- |
@@ -54,7 +56,7 @@ sudo sh install.sh --package "macro-server_${version}_${arch}.deb" \
 4. Installer avec `apt-get`, qui ajoute les dépendances et refuse une version antérieure.
    Écrire ensuite la configuration demandée, si elle n’existe pas.
 5. Préparer l’espace, puis démarrer le service de l’hôte. À la première installation,
-   ouvrir le lien privé affiché dans le terminal et confirmer la machine dans Desktop.
+   coller le lien privé du terminal dans Desktop et confirmer la machine.
    Le lien expire après 15 minutes. Pour reprendre après expiration ou interruption,
    lancer `sudo macro-server-setup start`. Une association enregistrée est réutilisée.
 6. Activer les unités au démarrage de la machine **seulement si

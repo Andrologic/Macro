@@ -9,6 +9,11 @@ en cours.
 
 ## État des preuves au 25 décembre 2026
 
+La [revue du parcours personnel](macro-server/revue-parcours-personnel.md)
+suit dix étapes, de l’installation à la récupération d’un accès. Elle distingue
+les corrections possibles dans Desktop, la distribution à préparer et les
+essais qui exigent un compte Connect réel.
+
 **Les paquets ARM64 et x86-64 de Macro `c6249d90b` avec Argentic `25cba5eb` ont passé
 [855 contrôles chacun](macro-server/installation.md#commandes-sous-systemd-sur-arm64-et-x86-64).**
 Le service installé refuse la publication sans accord exact pour la commande.

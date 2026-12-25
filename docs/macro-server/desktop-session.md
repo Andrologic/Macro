@@ -5,9 +5,10 @@ fournit la même session authentifiée aux réglages, à Architect et à Operate
 Le [contrat F3](../../contracts/macro-pilot/v2/macro-server/contract.md) reste la
 référence des messages. [`connect.md`](connect.md) décrit le côté serveur.
 
-**Aucun essai n’a eu lieu avec Macro Connect.** Le [parcours local](#vérification)
-utilise le relais de recette. Les routes de l’appareil ci-dessous sont proposées
-par ce client. Tant que le relais n’annonce pas
+**Les essais restent locaux, avec des comptes fictifs.** Les [six scénarios
+Desktop](#recette-linux-avec-ipc-natif) utilisent le relais de recette. Un essai
+distinct relie les commandes natives au service Macro Connect exécuté localement.
+Tant que le relais n’annonce pas
 `macro-server-1`, Desktop n’envoie aucune preuve ni aucun message.
 
 ## Composants
@@ -215,8 +216,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- connect::seale
 
 ### Recette Linux avec IPC natif
 
-Sur Linux ARM64, les deux tests Rust et les cinq parcours avec IPC ont réussi
-avec le profil de test standard de Cargo. La clé publique reste identique après
+Sur Linux ARM64, les deux tests Rust et les six parcours avec IPC ont réussi.
+La clé publique reste identique après
 relance du processus et la lecture de la clé privée par IPC échoue des deux
 côtés du redémarrage. La vérification native x86-64 reste à effectuer.
 
@@ -241,18 +242,20 @@ ne valide aucun scénario. Conserver l’architecture affichée et le bilan des 
 
 Avant les vues React, le binaire exécute séparément la [référence Desktop](reference.md)
 avec un agent scripté et la vérification de la paire archive-réglages dans la
-bibliothèque. Attendre deux tests Rust réussis, puis cinq tests Bun réussis.
+bibliothèque. Attendre deux tests Rust réussis, puis six tests Bun réussis.
 
 Le [parcours Desktop](../../dev/macro-server/relay/desktop.test.tsx) vérifie dans
-les deux modes les cinq scénarios suivants.
+les deux modes les six scénarios suivants.
 
 1. Perdre la réponse de confirmation, rouvrir hors ligne et retrouver l’association.
 2. Conserver le brouillon pendant la relecture, corriger une réponse trop courte,
    perdre le reçu puis retrouver la réponse et le résumé du rapport dans Operate.
-3. Perdre la demande avant l’envoi et répondre à nouveau après réouverture.
-4. Publier depuis Architect, perdre la confirmation et retrouver le déploiement
+3. Lire un fil en entier, rouvrir Desktop, relire le rapport complet puis
+   vérifier que la suppression de l’exécution en retire le contenu.
+4. Perdre la demande avant l’envoi et répondre à nouveau après réouverture.
+5. Publier depuis Architect, perdre la confirmation et retrouver le déploiement
    dans Operate avec une seule confirmation reçue par l’instance.
-5. Ajouter deux fournisseurs dans les réglages, renouveler la première clé,
+6. Ajouter deux fournisseurs dans les réglages, renouveler la première clé,
    puis relire le modèle par défaut et les générations des deux connexions.
 
 | Partie | Test Bun seul | Script Linux |
@@ -271,6 +274,23 @@ les distribue avec `tauri::test::get_ipc_response` aux commandes de production
 sous `MockRuntime`. Cette recette ne lance ni fenêtre Wry ni WebView graphique.
 Elle ne couvre pas les événements du coffre, le transport HTTP natif, le service
 Macro Connect ou un appel de modèle réel.
+
+### Essai distinct avec Macro Connect local
+
+Sur Linux avec Xvfb, la commande suivante lance le
+[banc Connect](../../dev/macro-server/system-test/connect-bench.ts) avec
+le pont IPC natif et un espace personnel Rust.
+
+```bash
+dev/macro-server/relay/desktop-native.sh --xvfb --connect
+```
+
+Sur ARM64, Desktop a retrouvé l’association après la perte de la réponse
+et le redémarrage du processus IPC. Le modèle par défaut puis le modèle
+choisi explicitement ont produit chacun un rapport. Les deux fournisseurs
+et le compte sont simulés. L’essai utilise le code de Macro Connect en local.
+La fenêtre native, un compte réel et les échanges entre deux réseaux restent
+à vérifier.
 
 Les autres tests TypeScript simulent aussi le relais. La [recette en VM](connect.md#recette-du-service-sous-systemd)
 utilise le lecteur du lien, la confirmation, le canal TypeScript, le validateur et le
