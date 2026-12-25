@@ -9,9 +9,11 @@ en cours.
 
 ## État des preuves au 25 décembre 2026
 
-**Sur ARM64, le paquet installé sous systemd fonctionne avec Macro Connect local.**
-Les neuf scénarios exécutés séparément ont validé [840 contrôles](macro-server/installation.md#recette-consolidée-arm64).
-Les 89 contrôles Connect ont réussi au dernier passage sur ce paquet.
+**Les paquets de Macro `d552757aa` ont passé 840 contrôles par architecture.**
+Les neuf scénarios ont été exécutés séparément sur [ARM64](macro-server/installation.md#recette-consolidée-arm64).
+Sur [x86-64](macro-server/installation.md#recette-consolidée-x86-64), le service,
+Connect, les rapports et la résilience ont aussi réussi en une seule exécution.
+Les 89 contrôles Connect ont réussi sur les deux architectures.
 Ils couvrent notamment la récupération des reçus après redémarrage, la
 révocation d’un mandat hors ligne et le [retrait d’un compte](macro-server/connect.md#retrait-confirmé-par-connect)
 pendant un travail, confirmé sans commande locale. L’appel de

@@ -796,6 +796,35 @@ La VM a confirmé le retrait du compte et la fermeture des accès. Seuls les tes
 Rust avec horloge simulée ont vérifié la purge à échéance après suppression
 définitive du compte.
 
+### Recette consolidée x86-64
+
+Le 25 décembre 2026, sur Ubuntu 24.04.5 LTS en VM KVM jetables, les neuf
+scénarios ont validé 840 contrôles en 2 724 secondes. Le paquet avec licences
+`macro-server_0.1.8_amd64.deb` provient des mêmes révisions que le paquet ARM64
+ci-dessus, Macro `d552757aa` et Argentic `eda18da28`. Son empreinte SHA-256,
+vérifiée avant chaque recette et après la dernière, est
+`201c83712a769f2c82fb0b5c6165f89cc92e5471f7d80da9563e1be2662c51d4`.
+
+| Recette | Contrôles réussis | Durée |
+| --- | ---: | ---: |
+| Service (113), Connect (89), rapports (61) et résilience (97) | 360 | 1 023 s |
+| Installation et mises à jour | 215 | 338 s |
+| Restauration sur place | 69 | 364 s |
+| Transfert Connect | 68 | 378 s |
+| Transfert standard | 68 | 389 s |
+| Restauration après réinstallation | 60 | 232 s |
+
+Le journal ne signale aucun refus de renouvellement. La recette vérifie aussi
+la reprise d’accès, la restauration des configurations MCP et la récupération
+des rapports après redémarrage.
+
+La génération hors ligne des licences a utilisé les métadonnées Cargo filtrées
+pour Linux x86-64. Une VM seule disposait de 1 536 Mio. Les transferts à deux VM
+ont utilisé 1 152 Mio par VM et des délais portés à 75 et 140 secondes.
+La recette ne compile pas Desktop. Sur les deux architectures, les paquets
+de `d552757aa` précèdent les changements OAuth et MCP, le contrôle supplémentaire
+d’Operate et la prise en charge de `completionCheck`.
+
 ### Vérifications restantes
 
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
