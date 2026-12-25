@@ -3,6 +3,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n from '../../i18n';
 import { operateSelectionSnapshot } from '../../services/operateWorkspace';
+import { ALL_PROJECTS_FILTER } from '../../services/viewFilterPreferences';
 import { inspectionFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import type { OperateInboxFilter, OperateRunInput } from '../../services/operateInboxModel';
 import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
@@ -13,6 +14,7 @@ import { controlOperateRun } from '../../stores/useOperateInboxStore';
 import { notify } from '../ui/toastService';
 import { OperateColumn } from './OperateNavigator';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
+import { useAppStore } from '../../stores/useAppStore';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const text = (key: string, values?: Record<string, unknown>) => i18n.t(`agsdl.inbox.${key}`, { ns: 'agsdl', ...values }) as string;
@@ -24,7 +26,8 @@ beforeEach(() => { now = Date.now(); window.localStorage.clear(); });
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
-  useViewFilterStore.setState({ implement: { ...useViewFilterStore.getState().implement, status: 'all' } });
+  useAppStore.setState({ standaloneProjects: useAppStore.getInitialState().standaloneProjects });
+  useViewFilterStore.setState({ implement: { ...useViewFilterStore.getState().implement, status: 'all', projectId: ALL_PROJECTS_FILTER } });
   document.querySelectorAll('[role="menu"], [role="dialog"]').forEach(node => node.remove());
   openWorkflowRun030(null);
   removeTauriRuntimeMock();
@@ -619,6 +622,35 @@ for (const action of [{ kind: 'pauseRun' }, { kind: 'interruptWork', activationI
     expect(ids[0]).not.toBe(ids[1]);
   });
 }
+
+it('keeps scheduled launches and failures in their destination project only', async () => {
+  useAppStore.setState({ standaloneProjects: ['ops', 'studio'].map(id => ({
+    id, name: id, mountName: id, path: '/' + id, created_at: new Date(now).toISOString(), status: 'active' as const,
+    metadata: { description: '', tags: [], team_members: [], api_contracts: [], dependencies: [] },
+  })) });
+  const schedule = (id: string, projectId?: string, issueCode: string | null = null) => ({
+    id, version: { blueprintId: 'catalogue', number: 1 }, systemLabel: id, latestNumber: 1,
+    nextAtMs: now + HOUR, suspended: false, starting: false, issueCode, issueAtMs: issueCode ? now : null,
+    configuration: { workingFolder: null, projectId }, startMessage: null, modelOverrides: {},
+    policy: { catchUp: true, allowOverlap: false, alwaysLatest: false },
+  });
+  const schedules = [schedule('Planned', 'ops'), schedule('Failed', 'ops', 'CONSENT_REQUIRED'),
+    schedule('Other', 'studio'), schedule('Global')];
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root!.render(<OperateColumn runs={[]} filter={{ systemId: 'catalogue' }} nowMs={now}
+    loading={false} readFailed={false} setFilter={() => {}} schedules={schedules}
+    onEditSchedule={() => {}} onRefreshSchedules={() => {}} />));
+  const selectProject = (projectId: string) => act(async () => {
+    useViewFilterStore.setState(state => ({ implement: { ...state.implement, projectId } }));
+  });
+  await selectProject('ops');
+  expect(rowTitles(host)).toEqual(['Failed', 'Planned']);
+  expect(host.textContent).toContain(i18n.t('agsdl.schedule.failed', { ns: 'agsdl' }));
+  await selectProject('studio');
+  expect(rowTitles(host)).toEqual(['Other']);
+  await selectProject(ALL_PROJECTS_FILTER);
+  expect(rowTitles(host).sort()).toEqual(['Failed', 'Global', 'Other', 'Planned']);
+});
 
 it('shows schedule failures without runs and offers version updates and suspension', async () => {
   const invoke = spyOn({ call: async (_command: string, _args: unknown) => undefined }, 'call');

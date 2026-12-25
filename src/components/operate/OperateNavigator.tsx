@@ -8,6 +8,7 @@ import { useViewFilterStore } from '../../stores/useViewFilterStore';
 import TaskQueue, { type WorkflowQueueRow } from '../tasks/TaskQueue';
 import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { architectSchedule, type ScheduledLaunch } from '../../services/ipc/architectSchedule';
+import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
 import type { VersionKey } from '../../services/ipc/architectLibrary';
 import { OperateScheduleRow } from './OperateScheduleRow';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
@@ -54,7 +55,8 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   const formatStart = useCallback((time: number) => new Date(time).toLocaleString(i18n.resolvedLanguage), [i18n.resolvedLanguage]);
   const sections = useMemo(() => selectOperateInbox(
     allProjects ? runs : runs.filter(run => (run.projectId ?? run.scope.source.owner.projectId) === projectId),
-    filter, nowMs, hiddenAgents, formatStart, allProjects ? schedules : [],
+    filter, nowMs, hiddenAgents, formatStart,
+    allProjects ? schedules : schedules?.filter(schedule => schedule.configuration.projectId === projectId),
   ), [allProjects, projectId, runs, filter, nowMs, hiddenAgents, formatStart, schedules]);
   const projectCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -63,8 +65,12 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       const id = run.projectId ?? run.scope.source.owner.projectId;
       counts.set(id, (counts.get(id) ?? 0) + run.threads.length);
     }
+    for (const schedule of schedules ?? []) {
+      const id = schedule.configuration.projectId ?? ARCHIVE_RUN_PROJECT;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
     return counts;
-  }, [runs]);
+  }, [runs, schedules]);
 
   const query = filter.query?.trim() ?? '';
   const scoped = !!(filter.systemId || filter.runKey);
