@@ -1,5 +1,10 @@
 {
   "deploy": {
+    "saveAndDeploy": "Guardar y desplegar",
+    "localLaunch": "Ejecutar en local",
+    "destination": "Servidor · {{server}}",
+    "beforeSave": "Guarda una versión y revisa el plan para {{server}}. El despliegue requiere una confirmación aparte.",
+    "contextChanged": "El sistema o el acceso al servidor ha cambiado. Vuelve a abrir el despliegue desde Architect.",
     "unavailable": "Servidor no disponible. Inténtalo de nuevo.",
     "resend": "Reenviar la misma confirmación",
     "action": "Desplegar",

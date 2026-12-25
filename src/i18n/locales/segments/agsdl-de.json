@@ -1,5 +1,10 @@
 {
   "deploy": {
+    "saveAndDeploy": "Speichern und bereitstellen",
+    "localLaunch": "Lokal starten",
+    "destination": "Zielserver · {{server}}",
+    "beforeSave": "Speichern Sie eine Version und prüfen Sie dann den Plan für {{server}}. Die Bereitstellung bestätigen Sie separat.",
+    "contextChanged": "Das System oder der Serverzugriff hat sich geändert. Öffnen Sie die Bereitstellung erneut in Architect.",
     "unavailable": "Server nicht verfügbar. Erneut versuchen.",
     "resend": "Dieselbe Bestätigung erneut senden",
     "action": "Bereitstellen",

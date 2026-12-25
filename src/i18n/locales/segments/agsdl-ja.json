@@ -1,5 +1,10 @@
 {
   "deploy": {
+    "saveAndDeploy": "保存してデプロイ",
+    "localLaunch": "ローカルで実行",
+    "destination": "サーバー · {{server}}",
+    "beforeSave": "バージョンを保存してから、{{server}} のプランを確認します。デプロイには別途確認が必要です。",
+    "contextChanged": "システムまたはサーバーへのアクセス権が変更されました。Architect からデプロイ画面を開き直してください。",
     "unavailable": "サーバーに接続できません。再試行してください。",
     "resend": "同じ確認を再送信",
     "action": "デプロイ",

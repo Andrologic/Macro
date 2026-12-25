@@ -1,5 +1,10 @@
 {
   "deploy": {
+    "saveAndDeploy": "Save and deploy",
+    "localLaunch": "Launch locally",
+    "destination": "Server · {{server}}",
+    "beforeSave": "Save a version, then review the plan for {{server}}. Deployment requires separate confirmation.",
+    "contextChanged": "The system or server access changed. Reopen deployment from Architect.",
     "unavailable": "Server unavailable. Try again.",
     "resend": "Resend the same confirmation",
     "action": "Deploy",

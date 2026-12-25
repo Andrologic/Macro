@@ -3,7 +3,7 @@ import { architectLibrary, type BlueprintDraft, type VersionKey } from "../../se
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
-import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
+import { deploymentIntent, useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import { useArchitectViewStore, type ArchitectView } from "../../stores/useArchitectViewStore";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { PanelEmptyState } from "../shared/PanelEmptyState";
@@ -138,10 +138,12 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
     : versions.status === "ready" && !!session && !session.saving && !session.draftConflict && (!draft.archived || launchNumber !== undefined));
   const publication = useArchitectLaunchStore(state => state.publication);
   const saved = canLaunch && launchNumber !== undefined ? { blueprintId: draft.id, number: launchNumber } : null;
-  const pending = useArchitectLaunchStore(state => saved && state.publication?.pendingVersion(saved) !== undefined);
+  const pending = useArchitectLaunchStore(state => state.publication?.pendingVersion({ blueprintId: draft.id }));
+  const deployable = saved ?? (pending !== undefined ? { blueprintId: draft.id, number: pending } : null);
+  const showDeploy = canLaunch && publication && (deployable ? publication.canOpen(deployable) : publication.available());
   const [, refreshCapability] = useState(0);
   useEffect(() => {
-    if (!publication?.available(pending ? "macro-server-receipts-1" : "macro-server-publication-1")) return;
+    if (!publication?.available(pending !== undefined ? "macro-server-receipts-1" : "macro-server-publication-1")) return;
     const { capabilities } = publication.transport;
     const delay = Date.parse(capabilities.result.expires_at) - publication.transport.now();
     const timer = window.setTimeout(() => refreshCapability(value => value + 1), delay);
@@ -151,6 +153,15 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
     if (launchNumber !== undefined) useArchitectLaunchStore.getState().open({ blueprintId: draft.id, number: launchNumber });
     else useArchitectDialogStore.getState().open({ kind: "saveVersion", blueprintId: draft.id, launch: true });
   };
+  const deploy = () => {
+    if (!publication || !showDeploy) return;
+    const intent = deploymentIntent(publication, draft);
+    if (deployable) useArchitectLaunchStore.getState().deploy(deployable, draft.name, intent.isCurrent);
+    else useArchitectDialogStore.getState().open({ kind: "saveVersion", blueprintId: draft.id, deploy: intent });
+  };
+  const launchButton = <button type="button" className="agsdl-action-button is-primary disabled:cursor-not-allowed disabled:opacity-50" disabled={!canLaunch} onClick={launch}>
+    <Icon name="play" size={12} />{t(showDeploy ? "agsdl.deploy.localLaunch" : "agsdl.launch.start")}
+  </button>;
   return <header className="shrink-0 text-xs">
     <div className="architect-panel-heading flex items-center justify-between gap-2 px-3">
       <div className="flex min-w-0 items-center gap-2">
@@ -166,14 +177,7 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {saved && publication?.canOpen(saved) && <button type="button" className="agsdl-action-button"
-          onClick={() => useArchitectLaunchStore.getState().deploy(saved, draft.name)}>
-          {t(pending ? "agsdl.deploy.check" : publication.transport.describe(saved).target
-            ? "agsdl.deploy.update" : "agsdl.deploy.action")}
-        </button>}
-        <button type="button" className="agsdl-action-button is-primary disabled:cursor-not-allowed disabled:opacity-50" disabled={!canLaunch} onClick={launch}>
-          <Icon name="play" size={12} />{t("agsdl.launch.start")}
-        </button>
+        {!showDeploy && launchButton}
         <PanelHeaderIconButton ref={versionsTrigger} icon="history" label={t("agsdl.library.versions")} aria-haspopup="menu" aria-expanded={menu?.kind === "versions"}
           onClick={event => {
             const rect = event.currentTarget.getBoundingClientRect();
@@ -186,6 +190,16 @@ function ArchitectPanelHeader({ draft, versionNumber, canShowDetails }: {
           }} />}
       </div>
     </div>
+    {showDeploy && <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-1.5">
+      <button type="button" className="agsdl-action-button min-w-0 [overflow-wrap:anywhere]" onClick={deploy}>
+        {t(pending !== undefined ? "agsdl.deploy.check" : !saved ? "agsdl.deploy.saveAndDeploy"
+          : publication.transport.describe(saved).target ? "agsdl.deploy.update" : "agsdl.deploy.action")}
+      </button>
+      {launchButton}
+      <span className="min-w-0 text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
+        {t("agsdl.deploy.destination", { server: publication.transport.server })}
+      </span>
+    </div>}
     {(versionNumber !== null || draft.origin) && <div className="space-y-1.5 border-b border-border px-3 py-2">
       {versionNumber !== null && <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <button type="button" className="agsdl-link flex items-center gap-1" onClick={() => void selectVersion(null)}>

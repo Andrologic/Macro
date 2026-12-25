@@ -1,5 +1,10 @@
 {
   "deploy": {
+    "saveAndDeploy": "Enregistrer et déployer",
+    "localLaunch": "Lancer en local",
+    "destination": "Serveur · {{server}}",
+    "beforeSave": "Enregistrez une version, puis vérifiez le plan pour {{server}}. Vous confirmerez le déploiement séparément.",
+    "contextChanged": "Le système ou l’accès au serveur a changé. Rouvrez le déploiement depuis Architect.",
     "unavailable": "Serveur indisponible. Réessayez.",
     "resend": "Renvoyer la même confirmation",
     "action": "Déployer",

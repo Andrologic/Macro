@@ -1,5 +1,10 @@
 {
   "deploy": {
+    "saveAndDeploy": "저장 후 배포",
+    "localLaunch": "로컬에서 실행",
+    "destination": "서버 · {{server}}",
+    "beforeSave": "버전을 저장한 후 {{server}}의 계획을 검토하세요. 배포하려면 별도로 확인해야 합니다.",
+    "contextChanged": "시스템 또는 서버 접근 권한이 변경되었습니다. Architect에서 배포 화면을 다시 여세요.",
     "unavailable": "서버를 사용할 수 없습니다. 다시 시도하세요.",
     "resend": "동일한 확인 다시 보내기",
     "action": "배포",

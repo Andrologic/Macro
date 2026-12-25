@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import { act } from "react";
+import { macroServerContract } from "../../../contracts/macro-pilot/v2/macro-server/validate.mjs";
+import capabilities from "../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-personal.json";
+import { ArchitectPublication, type PublicationTransport } from "../../services/architectPublication";
 import { createDemoRuntime } from "../../demo/runtime";
 import { createExampleDocument } from "../../services/agsdl/examples";
 import type { BlueprintDraft, BlueprintVersionSummary, MacroProjectSettings, ProjectView } from "../../services/ipc/architectLibrary";
@@ -18,6 +21,7 @@ let calls: Array<{ command: string; args: Record<string, unknown> }>;
 let settings: MacroProjectSettings;
 let revision: number;
 let versions: BlueprintVersionSummary[];
+let freeze: Promise<void> | undefined;
 let draftState: Partial<BlueprintDraft>;
 const initialLibrary = useArchitectLibraryStore.getState();
 const initialLaunch = useArchitectLaunchStore.getState();
@@ -34,6 +38,7 @@ beforeEach(() => {
   settings = defaultSettings;
   revision = 1;
   versions = [];
+  freeze = undefined;
   draftState = {};
   useArchitectLaunchStore.setState({ window: null, open: version => useArchitectLaunchStore.setState({ window: { version } }) });
   installNative(async (command, args) => {
@@ -42,6 +47,13 @@ beforeEach(() => {
       case "architect_list_projects": return [{ id: "p", name: "Mes systèmes" }];
       case "architect_list_blueprints": return [{ id: "bp", projectId: "p", name: "Revue de code", revision, origin: null, archived: false, conversationId: null }];
       case "architect_list_versions": return versions;
+      case "architect_validate_draft": return projectView();
+      case "architect_save_version": {
+        await freeze;
+        const saved = { blueprintId: "bp", number: 7, revision, note: null, storageState: "archive" } as const;
+        versions = [saved, ...versions];
+        return saved;
+      }
       case "architect_get_draft": return draft();
       case "plugin:dialog|save": return "/tmp/original.json";
       case "architect_export_original_envelope": return undefined;
@@ -93,6 +105,87 @@ it("opens version saving from a changed draft and launches an unchanged draft di
   await act(async () => useArchitectLibraryStore.getState().refreshVersions());
   await click(byText("button", "Launch", panel()));
   expect(useArchitectLaunchStore.getState().window).toEqual({ version: { blueprintId: "bp", number: 2 } });
+});
+
+function connectServer() {
+  const events: unknown[] = [];
+  const transport: PublicationTransport = {
+    contract: macroServerContract, capabilities, server: "Server A", relayOrigin: "https://relay.example",
+    account_id: capabilities.account_id, instance_id: capabilities.instance_id, library_id: "library-a",
+    session_id: "session-a", device_id: "device-a", space_id: "space-a", rights_generation: 1,
+    permissions: ["deployments.publish", "deployments.activate"],
+    now: () => Date.parse(capabilities.result.observed_at), id: () => "request-id",
+    describe: () => ({ configuration: { inputs: [], start_message: null, connections: [] },
+      requiresMessage: false, missing: [], target: null }),
+    load: async key => { events.push(key); },
+    stage: async () => { events.push("stage"); throw new Error("Unexpected transfer"); },
+    exchange: async request => { events.push(request); throw new Error("Unexpected command"); },
+  };
+  useArchitectLaunchStore.setState({ publication: new ArchitectPublication(transport, new Map()) });
+  return { transport, events };
+}
+
+it("saves the dirty draft before opening server review on the assigned version without executing anything", async () => {
+  const { events } = connectServer();
+  versions = [{ blueprintId: "bp", number: 2, revision: 1, note: null, storageState: "archive" }];
+  await mount();
+  expect(headerButtons()).toContain("Deploy");
+  await act(async () => useAgsdlStore.getState().applyProjectBatch({ blueprintId: "bp" }, [], { workingFolderMode: "atLaunch" }));
+  await click(byText("button", "Launch locally", panel()));
+  expect(useArchitectDialogStore.getState().dialog).toEqual({ kind: "saveVersion", blueprintId: "bp", launch: true });
+  await click(byText("button", "Cancel", dialog()));
+  await click(byText("button", "Save and deploy", panel()));
+  expect(dialog().textContent).toContain("Server A");
+  expect(dialog().querySelectorAll("footer button")).toHaveLength(2);
+  await click(byText("button", "Cancel", dialog()));
+  expect(calls.some(c => c.command === "architect_save_version")).toBe(false);
+  expect(events).toEqual([]);
+  await click(byText("button", "Save and deploy", panel()));
+  await click(byText("button", "Save version and continue", dialog()));
+  await flush();
+  expect(calls.filter(c => c.command === "architect_save_version").map(c => c.args.expectedRevision)).toEqual([2]);
+  const key = { blueprintId: "bp", number: 7 };
+  expect(events).toEqual([key]);
+  expect(useArchitectLaunchStore.getState().window?.deployment).toMatchObject({ version: key, name: "Revue de code" });
+  expect(calls.some(c => /launch|schedule/.test(c.command))).toBe(false);
+});
+
+for (const change of ["session", "selection"] as const) {
+  it(`does not continue a deployment after the ${change} changes during saving`, async () => {
+    const { events, transport } = connectServer();
+    const gate = Promise.withResolvers<void>();
+    freeze = gate.promise;
+    await mount();
+    await click(byText("button", "Save and deploy", panel()));
+    await click(byText("button", "Save version and continue", dialog()));
+    expect(calls.some(c => c.command === "architect_save_version")).toBe(true);
+    if (change === "session") transport.session_id = "session-b";
+    else await act(async () => useArchitectLibraryStore.getState().selectProject(null));
+    await act(async () => gate.resolve());
+    expect(events).toEqual([]);
+    expect(useArchitectLaunchStore.getState().window).toBeNull();
+  });
+}
+
+it("drops a saved version that finishes loading after the selection changes", async () => {
+  const { transport } = connectServer();
+  const gate = Promise.withResolvers<void>();
+  transport.load = () => gate.promise;
+  versions = [{ blueprintId: "bp", number: 2, revision: 1, note: null, storageState: "archive" }];
+  await mount();
+  await click(byText("button", "Deploy", panel()));
+  await act(async () => useArchitectLibraryStore.getState().selectVersion(2));
+  await act(async () => gate.resolve());
+  expect(useArchitectLaunchStore.getState().window).toBeNull();
+  expect(calls.some(c => c.command === "architect_save_version")).toBe(false);
+});
+
+it("keeps local launch available without permission to publish", async () => {
+  const { transport } = connectServer();
+  transport.permissions = ["deployments.activate"];
+  await mount();
+  expect(headerButtons()).not.toContain("Save and deploy");
+  expect(headerButtons()).toContain("Launch");
 });
 
 it("offers adaptation directly in the versions menu and launches a selected version", async () => {

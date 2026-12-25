@@ -1,7 +1,8 @@
 import { persistentPublications } from "../services/architectPublicationJournal";
 import { desktopRevocationStorage, type RevocationStorage } from "../services/operateRevocationJournal";
 import { create } from "zustand";
-import type { VersionKey } from "../services/ipc/architectLibrary";
+import { useArchitectLibraryStore } from "./useArchitectLibraryStore";
+import type { BlueprintDraft, VersionKey } from "../services/ipc/architectLibrary";
 import { ArchitectPublication, type PublicationJournal, type PublicationTransport } from "../services/architectPublication";
 import { readArchivedPublication, withPublicationTransfer, type PublicationPort } from "../services/architectPublicationTransfer";
 
@@ -9,7 +10,7 @@ interface ArchitectLaunchState {
   journal: PublicationJournal;
   publication: ArchitectPublication | null;
   bindPublication: (transport: PublicationTransport | PublicationPort | null) => Promise<void>;
-  deploy: (version: VersionKey, name: string) => void;
+  deploy: (version: VersionKey, name: string, isCurrent?: () => boolean) => void;
   window: { version?: VersionKey; deployment?: { version: VersionKey; name: string; service: ArchitectPublication } } | null;
   open: (version?: VersionKey) => void;
   close: () => void;
@@ -83,9 +84,9 @@ export function createArchitectLaunchStore(storage?: RevocationStorage | null) {
       };
       set({ journal: durable.journal, publication: new ArchitectPublication(bound, durable.journal, save, active) });
     },
-    deploy: (saved, name) => {
+    deploy: (saved, name, isCurrent = () => true) => {
       const { publication } = get();
-      if (!publication?.canOpen(saved)) return;
+      if (!isCurrent() || !publication?.canOpen(saved)) return;
       const pending = publication.pendingVersion(saved);
       const version = { ...saved, number: pending ?? saved.number };
       const show = () => set({ window: { version, deployment: { version, name, service: publication } } });
@@ -95,7 +96,8 @@ export function createArchitectLaunchStore(storage?: RevocationStorage | null) {
       const { window } = get();
       transport.load(version).then(() => {
         // The person may have moved on, or the session may have changed.
-        if (get().publication === publication && get().window === window && publication.canOpen(saved)) show();
+        if (get().publication === publication && get().window === window && isCurrent()
+          && publication.pendingVersion(saved) === undefined && publication.canOpen(saved)) show();
       }, () => { /* The adapter reports its own failure. */ });
     },
     window: null,
@@ -105,3 +107,23 @@ export function createArchitectLaunchStore(storage?: RevocationStorage | null) {
 }
 
 export const useArchitectLaunchStore = createArchitectLaunchStore();
+
+// Both freezing a draft and reading its archive can outlive the selected system or server session.
+export function deploymentIntent(publication: ArchitectPublication, draft: BlueprintDraft) {
+  const { version, versionNumber } = useArchitectLibraryStore.getState();
+  const { window } = useArchitectLaunchStore.getState();
+  const { transport } = publication;
+  const { session_id, device_id, rights_generation, server } = transport;
+  const pending = publication.pendingVersion({ blueprintId: draft.id });
+  const selected = (selection: ReturnType<typeof useArchitectLibraryStore.getState>) =>
+    selection.draft === draft && selection.draftStatus === "idle" && selection.versionNumber === versionNumber
+      && selection.version === version;
+  const available = (launch: ArchitectLaunchState) =>
+    launch.publication === publication && launch.window === window
+      && transport.session_id === session_id && transport.device_id === device_id && transport.rights_generation === rights_generation
+      && publication.pendingVersion({ blueprintId: draft.id }) === pending
+      && publication.available(pending === undefined ? "macro-server-publication-1" : "macro-server-receipts-1");
+  const isCurrent = () => selected(useArchitectLibraryStore.getState()) && available(useArchitectLaunchStore.getState());
+  return { server, name: draft.name, selected, available, isCurrent };
+}
+export type DeploymentIntent = ReturnType<typeof deploymentIntent>;

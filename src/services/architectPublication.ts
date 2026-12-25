@@ -132,7 +132,7 @@ export class ArchitectPublication {
     return response;
   }
 
-  pendingVersion(key: VersionKey) { return this.unresolved.get(key.blueprintId)?.version; }
+  pendingVersion(key: Pick<VersionKey, "blueprintId">) { return this.unresolved.get(key.blueprintId)?.version; }
 
   canOpen(key: VersionKey) {
     return this.pendingVersion(key) === undefined ? this.available() : this.available("macro-server-receipts-1");
