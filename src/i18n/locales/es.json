@@ -1249,6 +1249,7 @@
       "linkPrivate": "Pega el enlace que muestra tu servidor. Es privado: quien lo tenga puede asociarse al servidor. Macro no lo guarda.",
       "otherLink": "Usar otro enlace",
       "join": "Este servidor ya está asociado a otro de tus dispositivos",
+      "recoverHelp": "Si no queda otro dispositivo autorizado, ejecuta este comando en el servidor. Pide el código de este ordenador y muestra la respuesta. El servidor no se reinstala.",
       "joinHelp": "Un dispositivo autorizado para gestionar accesos debe aprobar este ordenador.",
       "showCode": "Mostrar el código de este ordenador",
       "stepGive": "1. En el dispositivo autorizado, abre Macro Connect en los ajustes y pega este código.",

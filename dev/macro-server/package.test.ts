@@ -742,6 +742,85 @@ echo`), 0o755);
     }
   });
 
+  describe('recovering the access of the owner', () => {
+    const code = 'macro-device-1:synthetic';
+    /** Installed space that runs. The commands of the server are replaced. */
+    function associated({ check = 0, authorize = 0 } = {}) {
+      const sandbox = newSandbox();
+      install(sandbox, build());
+      const id = spaceId(sandbox);
+      const path = join(sandbox.path, `var/lib/macro-server/policy/${id}.json`);
+      writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), revision: 2, account: { relayOrigin: 'https://relay.example', accountId: 'account-owner' }, admission: 'open', reason: null }));
+      sandbox.startStatus(0);
+      sandbox.write('run/test/host-running', '');
+      sandbox.write('run/test/on-associate', `
+case "$*" in
+  *" check-device "*) cat >/run/test/checked; [ ${check} = 0 ] && printf 'Portable\\n1234 5678\\n'; exit ${check} ;;
+  *" authorize-device "*) cat >/run/test/authorized; [ ${authorize} = 0 ] && echo macro-access-1:answer; exit ${authorize} ;;
+esac
+rm -f /run/test/stopped; exit 0
+`);
+      const stub = sandbox.read('usr/bin/systemctl');
+      sandbox.write('usr/bin/systemctl', stub.replace('\ncase $1 in\n  start)', `
+[ "$1" != stop ] || touch /run/test/stopped
+case $1 in
+  start)`), 0o755);
+      sandbox.write('run/test/calls', '');
+      const recover = (input: string, ...options: string[]) => sandbox.run(['macro-server-setup', 'recover-access', ...options], { input });
+      return { sandbox, id, recover, commands: () => sandbox.calls('systemd-run').map((call) => call.match(/macro-server ([a-z-]+) --space-id/)![1]) };
+    }
+
+    test('the code is checked before the service stops, then the host starts it again', () => {
+      const { sandbox, id, recover, commands } = associated();
+      const result = recover(`${code}\nyes\n`);
+      expect(result.status).toBe(0);
+      expect(result.output).toContain('Portable\n1234 5678');
+      expect(result.output).toContain('macro-access-1:answer');
+      expect(sandbox.read('run/test/checked')).toBe(`${code}\n`);
+      expect(sandbox.read('run/test/authorized')).toBe(`${code}\n`);
+      expect(commands()).toEqual(['check-device', 'authorize-device', 'associate']);
+      const calls = sandbox.calls('system');
+      const at = (text: string) => calls.findIndex((call) => call.includes(text));
+      expect(at(' check-device ')).toBeLessThan(at(`systemctl stop macro-server@${id}`));
+      expect(at(`systemctl stop macro-server@${id}`)).toBeLessThan(at(' authorize-device '));
+      const [call] = sandbox.calls('systemd-run');
+      for (const option of [`User=ms-${id} `, 'PrivateNetwork=yes', 'NoNewPrivileges=yes', 'ProtectSystem=strict']) expect(call).toContain(option);
+      expect(call).not.toContain('--revoke-others');
+      // Neither the code nor the answer reaches the journal or an argument.
+      expect(sandbox.calls().join('\n')).not.toContain('macro-device-1');
+      expect(sandbox.calls('logger')).toHaveLength(1);
+      // Nothing is reinstalled and the host keeps running.
+      expect(spaceId(sandbox)).toBe(id);
+      expect(sandbox.calls('systemctl').filter((entry) => /(stop|disable|restart) macro-server-host/.test(entry))).toEqual([]);
+    });
+
+    test('a wrong code or a missing consent changes nothing and stops nothing', () => {
+      for (const [options, input, expected] of [
+        [{ check: 78 }, `${code}\nyes\n`, ['check-device']], [{}, `${code}\nno\n`, ['check-device']],
+        [{}, `${code}\n`, ['check-device']], [{}, '', []],
+      ] as const) {
+        const { sandbox, recover, commands } = associated(options);
+        expect(recover(input).status).toBe(1);
+        expect(commands()).toEqual([...expected]);
+        expect(sandbox.calls('systemctl')).toEqual([]);
+      }
+    });
+
+    test('a refusal starts the service again, and only the named option revokes the other devices', () => {
+      const refused = associated({ authorize: 78 });
+      const result = refused.recover(`${code}\nyes\n`);
+      expect(result).toMatchObject({ status: 1, output: expect.stringContaining('the access was not recorded') });
+      expect(refused.commands()).toEqual(['check-device', 'authorize-device', 'associate']);
+      expect(refused.sandbox.calls('logger')).toEqual([]);
+
+      const others = associated();
+      expect(others.recover(`${code}\nyes\n`, '--all').status).toBe(1);
+      expect(others.commands()).toEqual([]);
+      expect(others.recover(`${code}\nyes\n`, '--revoke-others').output).toContain('Every other device loses its access.');
+      expect(others.sandbox.calls('systemd-run')[1]).toEndWith('--revoke-others');
+    });
+  });
+
   test('repeating the installation keeps the same space, account and key', () => {
     const sandbox = newSandbox();
     install(sandbox, build());

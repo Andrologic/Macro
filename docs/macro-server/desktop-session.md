@@ -75,7 +75,7 @@ est ignoré.
 
 La déconnexion supprime la clé et l’empreinte. Une nouvelle session Connect est un
 nouvel appareil pour le serveur. Un [appareil autorisé](#autoriser-un-autre-appareil)
-doit lui accorder ses droits.
+doit lui accorder ses droits. À défaut, [passer par la machine](#reprendre-la-main-sans-autre-appareil).
 
 HPKE utilise la caisse `hpke` 0.15.3, avec les mêmes options que `macro-server`.
 Elle n’a pas d’audit formel connu. Une ouverture refusée ne ferme pas le coffre.
@@ -135,11 +135,43 @@ modification de cet appareil n’est possible.
 | [`serverAccessCodes.ts`](../../src/services/macroPilot/serverAccessCodes.ts) | Format et contrôle des deux codes. |
 | [`useServerDevicesStore.ts`](../../src/stores/useServerDevicesStore.ts), [`serverDevices.ts`](../../src/composition/serverDevices.ts) | Raccord, séparé de `useMacroServerStore`. |
 
+### Reprendre la main sans autre appareil
+
+Se déconnecter supprime la clé de l’appareil. Si c’était le seul autorisé, le propriétaire
+retrouve l’accès depuis la machine, sans réinstaller ni réassocier le serveur.
+
+1. Dans Desktop, se reconnecter avec le même compte et afficher le code de l’ordinateur.
+2. Sur le serveur, lancer la commande affichée par Desktop, puis coller le code.
+
+   ```sh
+   sudo macro-server-setup recover-access
+   ```
+
+3. Comparer le contrôle affiché avec celui de Desktop et répondre `yes`. Le service
+   redémarre, ce qui interrompt les travaux en cours.
+4. Coller la réponse dans Desktop.
+
+L’appareil reçoit les droits que Connect avait accordés au premier appareil, sauf
+`invitations.manage`. Avec `--revoke-others`, tous les autres appareils perdent leur accès
+dans la même transaction. Utiliser cette option si un ordinateur est perdu ou volé, et fermer
+aussi sa session dans Macro Connect.
+
+| Protection | Règle |
+| --- | --- |
+| Preuve | Être administrateur de la machine. Le code ne contient aucun secret et ne donne rien seul. |
+| Compte | Le code doit nommer le relais et le compte de l’espace. Un autre compte est refusé avant l’arrêt du service. |
+| Espace | Suspendu, retiré, en attente ou restauré, il refuse la commande. Elle ne modifie ni la politique ni l’association. |
+| Compte retiré | L’instance publie les droits avec sa propre session. Connect la refuse après `withdraw-account` ou `revoke-instance`, et l’espace se ferme. |
+| Session révoquée | Elle reste révoquée. Se déconnecter puis se reconnecter donne une autre session. |
+| Répétition | La même commande rend la même réponse, sans nouvelle écriture. |
+
+[`local_access`](../../src-tauri/crates/macro-server/src/connect/local_access.rs) écrit les
+droits, que le producteur publie au démarrage suivant. Tant que Connect est injoignable,
+Desktop ne peut pas se connecter. Le journal du système garde la date de l’opération, sans le code.
+Aucune récupération n’est possible sans accès administrateur à la machine.
+
 ### Blocages à lever avec Connect ou le contrat
 
-- **Seul appareil déconnecté.** Si l’unique appareil autorisé se déconnecte, personne ne
-  peut accorder de droits à sa nouvelle session. Il faut un parcours de
-  récupération depuis la machine ou Connect.
 - **Liste des appareils.** Aucune opération ne donne les appareils d’une instance ni leur
   génération. Desktop ne montre que les accès accordés depuis cet ordinateur. Un
   accès accordé ailleurs, y compris celui du premier appareil, ne peut pas être

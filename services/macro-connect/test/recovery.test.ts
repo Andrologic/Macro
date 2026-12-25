@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { Store } from '../src/store';
-import { contract, Harness, id, iso, type Associated } from './support';
+import { contract, Harness, id, iso, random, sealedAnswer, type Associated } from './support';
 
 let connect: Harness;
 let admin: Store;
@@ -215,4 +215,36 @@ test('only explicit account deletion is attested, on request, for the matching a
   expect(await inspect(target)).toMatchObject({ state: 'revoked', account_deleted_at: iso(at) });
   expect((await inspect(other)).account_deleted_at).toBeNull();
   expect((await connect.send(path, await proof(target, true))).body).not.toHaveProperty('account_deleted_at');
+});
+
+test('an owner without any device left gets access from the machine, unless the account was withdrawn', async () => {
+  const target = await connect.associate();
+  const token = await connect.open(target);
+  // The only device signs out. Its owner signs in again: another session, without rights.
+  const login = connect.accounts.open(target.device.account_id);
+  const target2 = { ...target, device: login.device, deviceKey: random() };
+  expect(login.device.account_id).toBe(target.device.account_id);
+  expect(login.device.session_id).not.toBe(target.device.session_id);
+  expect((await connect.deliver(login, connect.envelope(target2))).status).toBe(403);
+
+  // What `macro-server authorize-device` records, and the instance then publishes.
+  const { session_id, device_id } = login.device;
+  const permissions = target.rights.permissions.filter((right: string) => right !== 'invitations.manage');
+  const change = { session_id, device_id, generation: 1, permissions };
+  expect((await connect.publish(target, token, change)).type).toBe('response');
+  const polled = connect.poll(target, token);
+  const outcome = connect.deliver(login, connect.envelope(target2));
+  const delivery = (await polled).body;
+  expect(delivery.actor).toEqual(login.device);
+  const message = sealedAnswer(delivery.message);
+  expect((await connect.send(`${target.path}/deliveries/${delivery.delivery_id}/result`, { contract, outcome: 'answered', message }, token)).status).toBe(204);
+  expect((await outcome).status).toBe(200);
+
+  // The same command on the machine cannot bring a withdrawn account back.
+  admin.withdrawAccount(target.device.account_id, connect.now());
+  const later = connect.accounts.open(target.device.account_id);
+  expect((await connect.send(`${target.path}/messages`, connect.request(target, 'rights.publish',
+    { rights: { ...target.rights, ...change, session_id: later.device.session_id, device_id: later.device.device_id } }), token)).status).toBe(401);
+  expect((await connect.deliver(later, connect.envelope({ ...target, device: later.device }))).status).not.toBe(200);
+  expect((await connect.send(`${target.path}/sessions`, await connect.sessionProof(target, 'generation-after'))).status).not.toBe(200);
 });

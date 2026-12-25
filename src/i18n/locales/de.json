@@ -1249,6 +1249,7 @@
       "linkPrivate": "Fügen Sie den von Ihrem Server angezeigten Link ein. Er ist privat: Wer ihn besitzt, kann sich mit dem Server verknüpfen. Macro speichert ihn nicht.",
       "otherLink": "Anderen Link verwenden",
       "join": "Dieser Server ist bereits mit einem anderen Ihrer Geräte verknüpft",
+      "recoverHelp": "Ohne ein weiteres autorisiertes Gerät führen Sie diesen Befehl auf dem Server aus. Er fragt nach dem Code dieses Computers und zeigt die Antwort an. Der Server wird nicht neu installiert.",
       "joinHelp": "Ein Gerät, das Zugriffe verwalten darf, muss diesen Computer freigeben.",
       "showCode": "Code dieses Computers anzeigen",
       "stepGive": "1. Öffnen Sie auf dem berechtigten Gerät Macro Connect in den Einstellungen und fügen Sie diesen Code ein.",

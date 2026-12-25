@@ -1249,6 +1249,7 @@
       "linkPrivate": "Paste the link shown by your server. It is private: anyone who has it can associate with the server. Macro does not keep it.",
       "otherLink": "Use another link",
       "join": "This server is already associated with another of your devices",
+      "recoverHelp": "Without another authorized device, run this command on the server. It asks for the code of this computer and shows the answer. The server is not reinstalled.",
       "joinHelp": "A device allowed to manage access must approve this computer.",
       "showCode": "Show this computer’s code",
       "stepGive": "1. On the authorized device, open Macro Connect in Settings and paste this code.",

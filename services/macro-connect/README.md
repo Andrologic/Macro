@@ -320,8 +320,8 @@ n’en déduit lui-même aucun retrait.
   au plus, puis [se ferme et confirme](../../docs/macro-server/connect.md#retrait-confirmé-par-connect).
   Hors ligne, ses départs restent possibles tant que ses autorisations locales sont valides,
   24 heures au plus.
-- **Hors périmètre.** Invitations, Macro AI, liste des appareils et récupération d’un
-  serveur dont le seul appareil est perdu.
+- **Hors périmètre.** Invitations, Macro AI et liste des appareils. Un propriétaire sans
+  appareil autorisé [reprend la main depuis sa machine](../../docs/macro-server/desktop-session.md#reprendre-la-main-sans-autre-appareil).
 
 ## Vérifier
 
