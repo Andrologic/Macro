@@ -95,6 +95,23 @@ it('sends nothing without the right to manage connections', async () => {
   } finally { view.unmount(); }
 });
 
+it('connects a new public service without asking to save a secret in the vault', async () => {
+  const keyless = { ...declaration, secret_name: null, delivery: { kind: 'none' as const } };
+  const view = await setup([], { ...publications, services: async () => [{ ...service, declaration: keyless }] });
+  try {
+    await view.show();
+    await click(byText('button', 'Connecter un service'));
+    await flush();
+    await pick(view.host, 0, 'system-test@2');
+    expect(view.host.querySelector('input[type=password]')).toBeNull();
+    expect(byText('button', 'Enregistrer dans le coffre')).toBeUndefined();
+    await click(view.host.querySelector('input[type=checkbox]'));
+    await click(byText('button', 'Connecter'));
+    await flush();
+    expect(view.changes()[0].body).toMatchObject({ expected_generation: 0, declaration: keyless, secret: null });
+  } finally { view.unmount(); }
+});
+
 it('offers no secret field for a service without a key', async () => {
   const keyless = { ...declaration, secret_name: null, delivery: { kind: 'none' as const } };
   const view = await setup([{ connection_id: 'mcp_public-1', generation: 1, state: 'revoked', declaration: keyless }]);

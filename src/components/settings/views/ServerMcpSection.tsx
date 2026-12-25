@@ -165,7 +165,7 @@ function DeclarationForm({ service, declared, connections, busy, close }: {
       {t('settings.server.mcp.legacy')}
     </label>
     <div className="flex flex-wrap gap-2">
-      <Button type="submit" size="sm" disabled={busy}>{t(account ? 'settings.server.mcp.authorize' : 'settings.server.access.save')}</Button>
+      <Button type="submit" size="sm" disabled={busy}>{t(account ? 'settings.server.mcp.authorize' : keyless ? 'settings.server.access.connect' : 'settings.server.access.save')}</Button>
       <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={close}>{t('common.cancel')}</Button>
     </div>
   </form>;
