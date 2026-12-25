@@ -251,6 +251,14 @@ describe('GeneralView', () => {
     expect(container?.querySelector('[data-icon="lock"]')).not.toBeNull();
     expect(container?.querySelector('[data-icon="shield"]')).not.toBeNull();
     expect(container?.querySelector('[data-icon="zap"]')).not.toBeNull();
+
+    const compare = container?.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+    await act(async () => compare?.click());
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('th[aria-current="true"]')?.textContent).toContain('Strict');
+    expect(dialog?.querySelectorAll('tbody tr')).toHaveLength(4);
+    await act(async () => dialog?.querySelector('button')?.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('requires an explicit confirmation before enabling YOLO mode from general settings', async () => {

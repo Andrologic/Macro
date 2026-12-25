@@ -14,7 +14,6 @@ import {
 import { loadPreference, PREF_KEYS, savePreference } from '../../../services/preferences';
 import { Select } from '../../ui/Select';
 import { Input } from '../../ui/Input';
-import { Icon } from '../../ui/Icon';
 import { Switch } from '../../ui/Switch';
 import { ToolSecuritySettingsSection } from './ToolSecuritySettingsSection';
 import { notify } from '../../ui/toastService';
@@ -178,53 +177,48 @@ export const GeneralView: React.FC = () => {
             </section>
 
             <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
-                <details className="open:pb-3">
-                    <summary className="settings-disclosure">{t('settings.advanced', 'Advanced settings')}<Icon name="chevron-right" size={14} /></summary>
-                    <div className="flex flex-col gap-3">
-                        <div className="space-y-1">
-                            <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
-                                {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
-                            </label>
-                            <p className="text-xs text-muted-foreground">
-                                {t(
-                                    'settings.agentLoop.limitEnabledDescription',
-                                    'Stop long tool loops by forcing a final answer after a configured number of cycles.'
-                                )}
-                            </p>
-                        </div>
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="flex items-center gap-3">
-                                <Switch
-                                    id="chat-max-turns-enabled"
-                                    checked={isChatMaxTurnsEnabled}
-                                    onCheckedChange={updateChatMaxTurnsEnabled}
-                                />
-                            </div>
-                            <div className={isChatMaxTurnsEnabled ? "flex items-center gap-3" : "hidden"}>
-                                <label htmlFor="chat-max-turns" className="text-sm font-medium text-foreground">
-                                    {t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
-                                </label>
-                                <Input
-                                    id="chat-max-turns"
-                                    type="number"
-                                    min={CHAT_MAX_TURNS_MIN}
-                                    max={CHAT_MAX_TURNS_MAX}
-                                    step={1}
-                                    value={chatMaxTurnsDraft}
-                                    disabled={!isChatMaxTurnsEnabled}
-                                    onChange={(event) => {
-                                        chatMaxTurnsTouchedRef.current = true;
-                                        setChatMaxTurnsDraft(event.target.value);
-                                    }}
-                                    onBlur={commitChatMaxTurnsDraft}
-                                    onKeyDown={handleChatMaxTurnsKeyDown}
-                                    className="w-28"
-                                    aria-label={t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
-                                />
-                            </div>
-                        </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div className="min-w-0 flex-1 basis-64 space-y-1">
+                        <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
+                            {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
+                        </label>
+                        <p className="text-xs text-muted-foreground">
+                            {t(
+                                'settings.agentLoop.limitEnabledDescription',
+                                'Stop long tool loops by forcing a final answer after a configured number of cycles.'
+                            )}
+                        </p>
                     </div>
-                </details>
+                    <div className="ml-auto flex items-center gap-3">
+                        <div className={isChatMaxTurnsEnabled ? "flex items-center gap-3" : "hidden"}>
+                            <label htmlFor="chat-max-turns" className="sr-only">
+                                {t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
+                            </label>
+                            <Input
+                                id="chat-max-turns"
+                                type="number"
+                                min={CHAT_MAX_TURNS_MIN}
+                                max={CHAT_MAX_TURNS_MAX}
+                                step={1}
+                                value={chatMaxTurnsDraft}
+                                disabled={!isChatMaxTurnsEnabled}
+                                onChange={(event) => {
+                                    chatMaxTurnsTouchedRef.current = true;
+                                    setChatMaxTurnsDraft(event.target.value);
+                                }}
+                                onBlur={commitChatMaxTurnsDraft}
+                                onKeyDown={handleChatMaxTurnsKeyDown}
+                                className="w-20"
+                                aria-label={t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
+                            />
+                        </div>
+                        <Switch
+                            id="chat-max-turns-enabled"
+                            checked={isChatMaxTurnsEnabled}
+                            onCheckedChange={updateChatMaxTurnsEnabled}
+                        />
+                    </div>
+                </div>
                 <BackupSettingsSection />
             </div>
         </div>

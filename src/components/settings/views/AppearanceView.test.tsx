@@ -55,8 +55,8 @@ describe('interface zoom accessibility', () => {
       expect(slider.value).toBe('100');
       slider.focus();
       expect(document.activeElement).toBe(slider);
-      const reset = () => [...container.querySelectorAll('button')].find(button => button.textContent === fr.settings.zoom_reset);
-      expect(reset()).toBeUndefined();
+      const reset = () => [...container.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === fr.settings.zoom_reset);
+      expect(reset()?.disabled).toBe(true);
       zoom = 1.25;
       await act(async () => root.render(<AppearanceView />));
       await act(async () => reset()!.click());

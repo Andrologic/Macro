@@ -1315,8 +1315,22 @@ button.ag-card:hover .ag-action, button.ag-card:focus-visible .ag-action { backg
 .settings-segments > button:is([aria-checked=true], [aria-pressed=true]) {
   @apply bg-primary/15 text-foreground;
 }
-.settings-disclosure {
-  @apply flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium;
+
+.settings-zoom {
+  @apply h-7 cursor-pointer appearance-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-ring;
+  --zoom-track: linear-gradient(to right, rgb(var(--primary)) var(--zoom-fill), rgb(var(--muted-foreground) / 0.25) var(--zoom-fill));
 }
-.settings-disclosure::-webkit-details-marker { display: none; }
-details[open] > .settings-disclosure > svg { transform: rotate(90deg); }
+.settings-zoom::-webkit-slider-runnable-track {
+  @apply h-1 rounded-full;
+  background: var(--zoom-track);
+}
+.settings-zoom::-moz-range-track {
+  @apply h-1 rounded-full;
+  background: var(--zoom-track);
+}
+.settings-zoom::-webkit-slider-thumb {
+  @apply -mt-1.5 h-4 w-4 appearance-none rounded-full border-2 border-solid border-background bg-primary shadow-sm;
+}
+.settings-zoom::-moz-range-thumb {
+  @apply box-border h-4 w-4 rounded-full border-2 border-solid border-background bg-primary shadow-sm;
+}
