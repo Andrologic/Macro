@@ -1,0 +1,88 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-detail-01",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "run.read",
+  "result": {
+    "space_id": "space-alice-01",
+    "run_id": "run-0000",
+    "thread_id": null,
+    "status": "succeeded",
+    "observed_at": "2026-01-10T07:10:00Z",
+    "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "parts": [
+      {
+        "index": 0,
+        "offset": 0,
+        "request": null,
+        "section": "report",
+        "text": "# Contrôle du catalogue\n\n12 références contrôlées, aucun écart.\nExport : •••\n",
+        "redacted": true,
+        "complete": true
+      },
+      {
+        "index": 1,
+        "offset": 0,
+        "request": {
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "state": "resolved",
+          "outcome": "answered",
+          "opened_at_ms": 1768028400000,
+          "closed_at_ms": 1768028700000,
+          "withheld": false
+        },
+        "section": "prompt",
+        "text": "Quel jour faut-il contrôler ?",
+        "redacted": false,
+        "complete": false
+      },
+      {
+        "index": 2,
+        "offset": 0,
+        "request": {
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "state": "resolved",
+          "outcome": "answered",
+          "opened_at_ms": 1768028400000,
+          "closed_at_ms": 1768028700000,
+          "withheld": false
+        },
+        "section": "answer",
+        "text": "Lundi",
+        "redacted": false,
+        "complete": true
+      },
+      {
+        "index": 3,
+        "offset": 0,
+        "request": {
+          "request_id": "human-request-02",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "approval",
+          "state": "resolved",
+          "outcome": "refused",
+          "opened_at_ms": 1768028400000,
+          "closed_at_ms": 1768028700000,
+          "withheld": true
+        },
+        "section": "prompt",
+        "text": "Envoyer le rapport ?",
+        "redacted": false,
+        "complete": true
+      }
+    ],
+    "next": null
+  }
+}

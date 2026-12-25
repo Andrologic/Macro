@@ -45,6 +45,9 @@ pub enum Capability {
     #[serde(rename = "macro-server-inventory-1")]
     Inventory,
     /// Never served by a guest space.
+    #[serde(rename = "macro-server-details-1")]
+    Details,
+    /// Never served by a guest space.
     #[serde(rename = "macro-server-stop-1")]
     Stop,
     /// Never served by a guest space.
@@ -57,12 +60,13 @@ pub enum Capability {
 
 impl Capability {
     /// Functions that only a personal space may announce or serve.
-    pub(super) const PERSONAL: [Self; 8] = [
+    pub(super) const PERSONAL: [Self; 9] = [
         Self::Schedules,
         Self::Lifecycle,
         Self::Launch,
         Self::Connections,
         Self::Inventory,
+        Self::Details,
         Self::Stop,
         Self::Decisions,
         Self::Providers,
@@ -164,6 +168,8 @@ pub enum Operation {
     ApprovalResolve,
     #[serde(rename = "inventory.read")]
     InventoryRead,
+    #[serde(rename = "run.read")]
+    RunRead,
     #[serde(rename = "providers.read")]
     ProvidersRead,
     #[serde(rename = "providers.configure")]
@@ -247,6 +253,7 @@ impl Operation {
             Self::QuestionAnswer => (Instance, Some(P::DecisionsRespond), Some(C::Decisions)),
             Self::ApprovalResolve => (Instance, Some(P::ToolsApprove), Some(C::Decisions)),
             Self::InventoryRead => (Instance, Some(P::ServerRead), Some(C::Inventory)),
+            Self::RunRead => (Instance, Some(P::RunsRead), Some(C::Details)),
             Self::ProvidersRead
             | Self::ProvidersConfigure
             | Self::ProvidersRenew

@@ -424,11 +424,12 @@ fn bench_on<S: InstanceStore + Clone>(
     }
 }
 
-const ALL: [Capability; 12] = [
+const ALL: [Capability; 13] = [
     Capability::Providers,
     Capability::Stop,
     Capability::Decisions,
     Capability::Inventory,
+    Capability::Details,
     Capability::Launch,
     Capability::Connections,
     Capability::Schedules,
@@ -851,6 +852,26 @@ fn the_inventory_needs_the_service_the_host_and_a_personal_space() {
     let refused = bench(&ALL).producer.with_inventory(Reading(false, EXAMPLE));
     assert_eq!(code(refused), Some("identity_mismatch"));
     assert!(!NoInventory.serves(&relay(), &alone.binding));
+}
+
+#[test]
+fn the_detail_of_a_run_needs_its_own_function_and_right() {
+    const EXAMPLE: &str = "../../details/valid/response-run-read";
+    let request = inventory("../../details/valid/request-run-read");
+    let answer = ask_reading(&ALL, Usage::Personal, EXAMPLE, request.value());
+    assert_eq!(answer, *inventory(EXAMPLE).value());
+    for (enabled, usage) in [
+        (&ALL[..], Usage::Invited),
+        (&[Capability::Inventory][..], Usage::Personal),
+    ] {
+        let answer = ask_reading(enabled, usage, EXAMPLE, request.value());
+        assert_eq!(answer["code"], "capability_unavailable");
+        assert_eq!(answer["capability"], "macro-server-details-1");
+    }
+    // The content of another run never leaves the instance.
+    let other = "../../details/valid/response-run-read-empty";
+    let answer = ask_reading(&ALL, Usage::Personal, other, request.value());
+    assert_eq!(answer["type"], "error");
 }
 
 /// Service that answers with the examples, once the relay authorized an effect.

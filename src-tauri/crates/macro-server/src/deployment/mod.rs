@@ -12,7 +12,10 @@
 mod granted;
 mod inspector;
 pub use inspector::{ArchiveInspector, HostInspector, HostModel};
+mod detail;
 mod inventory;
+mod masking;
+pub(crate) use detail::Details;
 pub(crate) use inventory::Inventory;
 mod launch;
 pub(crate) use launch::WORKING_FOLDERS;

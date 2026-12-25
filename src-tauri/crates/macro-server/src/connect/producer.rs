@@ -543,7 +543,7 @@ impl LaunchService for NoLaunches {
     }
 }
 
-/// Answer to `inventory.read`, supplied by the host of a personal space.
+/// Answer to `inventory.read` and `run.read`, supplied by the host of a personal space.
 pub trait InventoryService {
     /// Whether the service reads the space of this exact association.
     fn serves(&self, origin: &RelayOrigin, binding: &Binding) -> bool;
@@ -880,9 +880,9 @@ impl<T, S, H, C, P, G, I, D> Producer<T, S, H, C, P, G, NoLaunches, I, D> {
 }
 
 impl<T, S, H, C, P, G, L, D> Producer<T, S, H, C, P, G, L, NoInventory, D> {
-    /// Give the inventory with this service. It is announced only if the host
-    /// enabled the function too, and never by a guest space. A service of another
-    /// association is refused.
+    /// Give the inventory and the detail of the runs with this service. Each function
+    /// is announced only if the host enabled it too, and never by a guest space. A
+    /// service of another association is refused.
     pub fn with_inventory<I: InventoryService>(
         self,
         inventory: I,
@@ -893,10 +893,12 @@ impl<T, S, H, C, P, G, L, D> Producer<T, S, H, C, P, G, L, NoInventory, D> {
             "identity_mismatch",
         )?;
         let mut capabilities = self.capabilities;
-        if instance.enabled.contains(&Capability::Inventory)
-            && instance.binding.usage == Usage::Personal
-        {
-            capabilities.insert(Capability::Inventory);
+        if instance.binding.usage == Usage::Personal {
+            capabilities.extend(
+                [Capability::Inventory, Capability::Details]
+                    .into_iter()
+                    .filter(|capability| instance.enabled.contains(capability)),
+            );
         }
         Ok(Producer {
             transport: self.transport,
@@ -1229,7 +1231,9 @@ where
                 let authority = self.authority(&delivery.delivery_id);
                 self.controls.handle(request, scope, &authority).await
             }
-            Operation::InventoryRead => self.inventory.handle(request, scope).await,
+            Operation::InventoryRead | Operation::RunRead => {
+                self.inventory.handle(request, scope).await
+            }
             Operation::ProvidersRead
             | Operation::ProvidersConfigure
             | Operation::ProvidersRenew

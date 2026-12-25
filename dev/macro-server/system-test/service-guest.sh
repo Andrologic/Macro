@@ -95,7 +95,7 @@ report() {
     is "$name: departures" "$after" "$(departures)"
 }
 sealed_exchanges() {
-    is "capabilities" '["macro-server-connections-1", "macro-server-decisions-1", "macro-server-inventory-1", "macro-server-launch-1", "macro-server-lifecycle-1", "macro-server-mandates-1", "macro-server-providers-1", "macro-server-publication-1", "macro-server-receipts-1", "macro-server-rights-1", "macro-server-schedules-1", "macro-server-stop-1"]' \
+    is "capabilities" '["macro-server-connections-1", "macro-server-decisions-1", "macro-server-details-1", "macro-server-inventory-1", "macro-server-launch-1", "macro-server-lifecycle-1", "macro-server-mandates-1", "macro-server-providers-1", "macro-server-publication-1", "macro-server-receipts-1", "macro-server-rights-1", "macro-server-schedules-1", "macro-server-stop-1"]' \
         "$(call capabilities.read '{}' | python3 -Ic 'import json, sys; print(json.dumps(sorted(json.load(sys.stdin).get("capabilities", []))))')"
     is "rights" granted "$(call rights.read '{}' | field state)"
     is "inventory" "$(hostname)" "$(label)"
