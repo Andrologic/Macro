@@ -14,6 +14,10 @@ localement. Il n’est pas déployé. Le Macro Server installé a été
 [essayé avec lui](../../services/macro-connect/README.md#avec-le-vrai-macro-server) et des
 comptes synthétiques.
 
+Le [cahier des charges proposé pour Macro Connect](cahier-des-charges-connect.md)
+détaille les responsabilités et les essais à mener avec un compte réel sur
+deux réseaux avant d’ouvrir le service personnel.
+
 ## État
 
 | Partie | État |
