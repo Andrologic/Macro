@@ -572,6 +572,7 @@ pub struct SpeechSettings {
 pub enum ToolRiskLevel {
     Strict,
     Balanced,
+    Automatic,
     Yolo,
 }
 
@@ -580,7 +581,8 @@ impl ToolRiskLevel {
         match self {
             Self::Strict => 0,
             Self::Balanced => 1,
-            Self::Yolo => 2,
+            Self::Automatic => 2,
+            Self::Yolo => 3,
         }
     }
 }

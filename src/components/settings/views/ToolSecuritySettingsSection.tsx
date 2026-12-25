@@ -24,6 +24,7 @@ export const ToolSecuritySettingsSection: React.FC<
   const labels = {
     strict: t('tools.security.strict', 'Strict'),
     balanced: t('tools.security.balanced', 'Balanced'),
+    automatic: t('tools.security.automatic', 'Automatic'),
     yolo: t('tools.security.yolo', 'YOLO'),
   };
   const [toolRiskLevel, setToolRiskLevel] =
@@ -96,7 +97,7 @@ export const ToolSecuritySettingsSection: React.FC<
           </p>
         </div>
 
-        <div className="mt-4 grid gap-2 md:grid-cols-3">
+        <div className="mt-4 grid gap-2 md:grid-cols-2">
           {TOOL_RISK_LEVELS.map(level => {
             const riskPresentation = getToolRiskLevelPresentation(
               level,
@@ -149,20 +150,20 @@ export const ToolSecuritySettingsSection: React.FC<
           <summary className="cursor-pointer text-xs font-medium text-foreground">
             {t('tools.security.compare', 'Compare permissions')}
           </summary>
-          <div className="mt-2 overflow-hidden rounded-xl border border-border/70">
-            <div className="grid grid-cols-4 bg-background/50 text-xs font-medium text-muted-foreground">
+          <div className="mt-2 overflow-x-auto rounded-xl border border-border/70">
+            <div className="grid min-w-[34rem] grid-cols-5 bg-background/50 text-xs font-medium text-muted-foreground">
               <div className="px-3 py-2">{t('tools.security.group', 'Group')}</div>
               {TOOL_RISK_LEVELS.map(level => <div key={level} className="px-3 py-2">{labels[level]}</div>)}
             </div>
             {([
-              ['observeGroup', 'allow', 'allow', 'allow'],
-              ['changeGroup', 'ask', 'allow', 'allow'],
-              ['escapeGroup', 'deny', 'ask', 'allow'],
-              ['terminalGroup', 'ask', 'ask', 'ask'],
+              ['observeGroup', 'allow', 'allow', 'allow', 'allow'],
+              ['changeGroup', 'ask', 'allow', 'allow', 'allow'],
+              ['escapeGroup', 'deny', 'ask', 'review', 'allow'],
+              ['terminalGroup', 'ask', 'ask', 'ask', 'ask'],
             ] as const).map(([group, ...decisions]) => (
               <div
                 key={group}
-                className="grid grid-cols-4 border-t border-border/70 text-xs text-foreground"
+                className="grid min-w-[34rem] grid-cols-5 border-t border-border/70 text-xs text-foreground"
               >
                 <div className="px-3 py-2 font-medium">{t(`tools.security.${group}`)}</div>
                 {decisions.map((decision, index) => (

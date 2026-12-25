@@ -1,7 +1,7 @@
 # Permissions de l’assistant par conversation
 
-Dans l’application de bureau, la carte de mise en route propose **Strict** et
-**Équilibré**. Dans **Paramètres → Général → Sécurité et approbations**, on peut
+Dans l’application de bureau, la carte de mise en route propose **Strict**,
+**Équilibré** et **Automatique**. Dans **Paramètres → Général → Sécurité et approbations**, on peut
 aussi choisir **YOLO**. Ce réglage donne le niveau par défaut de Chat et
 d’Architect.
 
@@ -11,12 +11,12 @@ explicite. Un choix explicite reste propre à la conversation, même s’il coï
 avec le réglage général au moment du choix. **Par défaut** rétablit le suivi des
 réglages. Le passage à YOLO demande confirmation, y compris lors de ce retour.
 
-| Action disponible | Strict | Équilibré | YOLO |
-| --- | --- | --- | --- |
-| Lecture autorisée par le contexte | Libre | Libre | Libre |
-| Modification courante, par exemple une mise à jour dans Architect | Accord | Libre | Libre |
-| Web, outils MCP et scripts de skills | Bloqués | Accord | Libre |
-| Commande de terminal dans Chat | Accord à chaque commande | Accord à chaque commande | Accord à chaque commande |
+| Action disponible | Strict | Équilibré | Automatique | YOLO |
+| --- | --- | --- | --- | --- |
+| Lecture autorisée par le contexte | Libre | Libre | Libre | Libre |
+| Modification courante, par exemple une mise à jour dans Architect | Accord | Libre | Libre | Libre |
+| Web, outils MCP et scripts de skills | Bloqués | Accord | Revue par l’IA | Libre |
+| Commande de terminal dans Chat | Accord à chaque commande | Accord à chaque commande | Accord à chaque commande | Accord à chaque commande |
 
 « Libre » signifie que le niveau de permission n’ajoute aucune demande d’accord.
 Chaque outil conserve ses propres contrôles. Le terminal est indépendant de
@@ -49,25 +49,28 @@ blueprint ni la politique de son exécution.
   de secrets relisent le choix côté Rust avec l’identité admise pour le tour.
   Le client distant sans IPC natif ne propose pas ce sélecteur.
 
-## Dépendances pour la revue automatique
+## Revue automatique
 
-La révision Argentic épinglée dans [Cargo.toml](../src-tauri/Cargo.toml)
-(`ed2ee6f0`) décrit la revue des règles `ask` du harnais AgSDL dans
-`docs/argentic-harness.md`. Le champ `permissions.reviewer` désigne le
-relecteur et `reviewerModel` sélectionne le modèle côté hôte. Les verdicts
-sont `APPROVE`, `DENY` et `ESCALATE`. Cette révision exige encore une
-personne pour les demandes du shell, du proxy réseau et de MCP. Le travail
-en cours dans Argentic étend la revue à ces actions du harnais.
+Pour chaque action qui demanderait un accord en mode Équilibré, Macro interroge
+le modèle du tour dans une requête séparée, sans outils. Le fournisseur reçoit
+la demande du tour, l’identité de l’outil et ses arguments. Cette requête peut
+entraîner un coût supplémentaire. Le terminal et les demandes privées de secrets
+conservent leurs contrôles humains. Les accords mémorisés ne remplacent pas la
+revue automatique.
 
-Chat et Architect évaluent leurs appels via `evaluateToolSecurity`. YOLO
-dispense de certaines demandes d’accord sans faire examiner l’action par un
-modèle. La revue automatique doit rester absente du sélecteur tant que Macro
-ne dispose pas des éléments suivants.
+- `APPROVE` autorise cet appel uniquement. Macro revérifie les arguments,
+  l’espace de travail, la politique et la disponibilité de l’outil.
+- `DENY` bloque l’action. Une réponse non reconnue ou un échec du modèle
+  la bloque également. Macro demande l’annulation de la revue après 30 secondes.
+- `ESCALATE` ouvre la demande d’accord habituelle, sans mémorisation. Sans
+  réponse, l’action ne s’exécute pas. Macro demande aussi un accord si la
+  demande est vide, si les données dépassent 24 000 unités UTF-16 ou si une
+  nouvelle consigne a été transmise au cours du tour.
 
-1. Une révision qualifiée et une capacité explicite de revue des demandes
-   de l’assistant, avec un modèle configuré côté hôte.
-2. Un raccordement au traitement des demandes `ask`, distinct du niveau de
-   risque. Les refus et les accords humains obligatoires restent prioritaires.
-3. Une vérification de l’action et de la politique courante avant exécution,
-   avec traçabilité du verdict, escalade vers une personne et refus en cas
-   d’erreur, de délai dépassé ou d’escalade sans réponse.
+La trace de l’outil conserve le verdict dans `automatic_review` ou `ERROR`
+en cas d’échec. La revue par modèle peut se tromper. Pour décider soi-même
+des accès externes, conserver **Équilibré**, le réglage initial.
+
+Argentic 0.3.0 fournit la revue des agents AgSDL selon `permissions.reviewer`.
+Cette API est interne au moteur. Chat et Architect appliquent les trois verdicts
+dans leur propre circuit d’approbation, sans modifier la politique des blueprints.

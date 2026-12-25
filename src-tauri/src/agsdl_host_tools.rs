@@ -24,7 +24,7 @@ pub(crate) fn permissions(mode: &str, read_only: bool, tools: &Value) -> Result<
     let risk = tools
         .get("riskLevel")
         .and_then(Value::as_str)
-        .filter(|risk| matches!(*risk, "balanced" | "strict" | "yolo"))
+        .filter(|risk| matches!(*risk, "balanced" | "strict" | "automatic" | "yolo"))
         .ok_or_else(|| {
             failure(
                 "UNSUPPORTED",

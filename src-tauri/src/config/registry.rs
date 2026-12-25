@@ -1385,7 +1385,8 @@ pub fn project_overlay_is_restrictive(
             let rank = |value: &str| match value {
                 "strict" => 0,
                 "balanced" => 1,
-                "yolo" => 2,
+                "automatic" => 2,
+                "yolo" => 3,
                 _ => 255,
             };
             let global_risk = global_effective
@@ -1620,7 +1621,8 @@ fn apply_project_restrictions(
         let risk_rank = |risk: &str| match risk {
             "strict" => 0,
             "balanced" => 1,
-            "yolo" => 2,
+            "automatic" => 2,
+            "yolo" => 3,
             _ => 1,
         };
         let mut selected = user_effective

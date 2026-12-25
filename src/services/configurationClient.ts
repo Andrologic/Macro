@@ -172,7 +172,7 @@ export const resolveScopedTurnConfiguration = (
   const modes = asRecord(tools.modes);
   const rawRiskLevel = tools.riskLevel;
   const riskLevel: ToolRiskLevel =
-    rawRiskLevel === 'strict' || rawRiskLevel === 'yolo' ? rawRiskLevel : 'balanced';
+    rawRiskLevel === 'strict' || rawRiskLevel === 'automatic' || rawRiskLevel === 'yolo' ? rawRiskLevel : 'balanced';
   const rawMaxTurns = agents.maxTurns;
   const maxTurns =
     typeof rawMaxTurns === 'number' && Number.isInteger(rawMaxTurns) && rawMaxTurns > 0

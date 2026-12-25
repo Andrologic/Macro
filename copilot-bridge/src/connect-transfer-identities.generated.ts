@@ -306,11 +306,11 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/toolSecurityPolicy.ts",
-    "sha256": "7059bd8a89036726e4fcd8a89ebf47b25feb1960d306fc2d6319f8792af61124"
+    "sha256": "561658312642d59fe833d6ffb29f6a46d255807089b1f8ccbe75e0140a4ea867"
   },
   {
     "path": "src/services/toolTraceState.ts",
-    "sha256": "f74a51d48c8ff2654c2e80ba02156eb4ae8aac3b98b23972cabeb58ca9243552"
+    "sha256": "6401e7c42005d1c18c29398be3f6457850217cf2942b9149f8927720eada8e84"
   },
   {
     "path": "src/services/workspacePathIdentity.ts",
@@ -460,5 +460,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "e2770baaffaa315a19ddc0eca2f5ae7d5ec250ffd1a7c9015d0284c3eb3cd11b"
+  "preparation_set_sha256": "e43224f79ea210a255a1966810b9bc8710755faac7a0839d730dd52c92118ecc"
 } as const;

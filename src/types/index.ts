@@ -214,7 +214,7 @@ export type ToolCategory = 'git' | 'filesystem' | 'web' | 'database' | 'terminal
 export type MCPServerStatus = 'online' | 'offline' | 'degraded' | 'unconfigured';
 export type MCPServerCategory = 'database' | 'productivity' | 'communication' | 'development' | 'ai' | 'other';
 export type MCPTransportType = 'stdio' | 'sse' | 'streamable_http';
-export type ToolRiskLevel = 'strict' | 'balanced' | 'yolo';
+export type ToolRiskLevel = 'strict' | 'balanced' | 'automatic' | 'yolo';
 export type ToolSecurityActionGroup = 'observe' | 'change' | 'escape';
 export type ToolSecurityDecision = 'allow' | 'ask' | 'deny';
 export type ToolApprovalCategory = 'modify' | 'delete' | 'web' | 'system';
@@ -568,6 +568,7 @@ export type ToolTraceStatus =
 export type ToolTraceExecutionMode = 'sequential' | 'parallel';
 
 export interface ToolTrace {
+  automatic_review?: "APPROVE" | "DENY" | "ESCALATE" | "ERROR";
   tool_call_id: string;
   tool_name: string;
   detail?: string;

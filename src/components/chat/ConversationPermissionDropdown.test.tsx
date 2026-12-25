@@ -44,7 +44,7 @@ const click = (button: HTMLButtonElement) => act(async () => { button.click(); }
 const choose = async (label: string) => {
   await click(trigger());
   const options = [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-  expect(options).toHaveLength(4);
+  expect(options).toHaveLength(5);
   await click(options.find(option => option.textContent?.startsWith(label))!);
 };
 const respond = (label: string) => click([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
@@ -128,4 +128,12 @@ test('a transient read failure only offers retry and preserves the saved choice'
   offline = false;
   await click(trigger());
   expect(trigger().textContent).toBe(labels.strict);
+});
+
+test('automatic review is scoped to the selected conversation', async () => {
+  await render('blueprint');
+  await choose(labels.automatic);
+  expect(trigger().textContent).toBe(labels.automatic);
+  expect(await risk('Architect', 'blueprint')).toBe('automatic');
+  expect(await risk('Chat', 'other')).toBe('balanced');
 });

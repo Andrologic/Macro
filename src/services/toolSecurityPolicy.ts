@@ -26,6 +26,7 @@ type ToolSecurityDefinition = {
 export const TOOL_RISK_LEVELS = [
   "strict",
   "balanced",
+  "automatic",
   "yolo",
 ] as const satisfies readonly ToolRiskLevel[];
 
@@ -467,6 +468,7 @@ export const evaluateToolSecurity = (
 
   if (
     evaluation.decision === "ask" &&
+    options.riskLevel !== "automatic" &&
     hasConversationGrant(options.grants, normalizedCall)
   ) {
     return {
@@ -513,6 +515,10 @@ export const buildToolRiskLevelSystemInstruction = (
 
   if (riskLevel === "yolo") {
     return `Tool risk level is YOLO. Macro will not add extra approval prompts for other tools, but you must still respect tool-native safeguards and stay aligned with the user's request.${terminalInstruction}`;
+  }
+
+  if (riskLevel === "automatic") {
+    return `Tool risk level is AUTOMATIC. Stay inside the workspace. External actions require independent review. Respect denials and ask the user when consent is unclear.${terminalInstruction}`;
   }
 
   return `Tool risk level is BALANCED. Stay inside the current workspace. Observe tools are allowed. Most change tools are allowed automatically. Escape tools and destructive actions require user approval.${terminalInstruction}`;

@@ -60,7 +60,7 @@ const NotificationSetting: React.FC = () => {
   );
 };
 
-const AUTONOMY_LEVELS = ['balanced', 'strict'] as const satisfies readonly ToolRiskLevel[];
+const AUTONOMY_LEVELS = ['balanced', 'strict', 'automatic'] as const satisfies readonly ToolRiskLevel[];
 
 const AutonomySetting: React.FC = () => {
   const { t } = useTranslation();
@@ -85,7 +85,7 @@ const AutonomySetting: React.FC = () => {
 
   return (
     <SettingCard icon="shield" index={1} titleId={titleId} title={t('onboarding.preferences.autonomy.title')} hint={t('onboarding.preferences.autonomy.hint')}>
-      <div role="group" aria-labelledby={titleId} className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div role="group" aria-labelledby={titleId} className="mt-4 grid gap-3 md:grid-cols-3">
         {AUTONOMY_LEVELS.map((item) => (
           <button key={item} type="button" aria-pressed={level === item} onClick={() => void choose(item)} className="pf-choice">
             <span className="flex items-center justify-between gap-2 text-sm font-semibold text-foreground">
@@ -119,7 +119,7 @@ const FolderSetting: React.FC = () => {
 
 /** Last step: a few settings worth a look, each with a working default. */
 export const PreferencesStep: React.FC = () => (
-  <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2 pt-1">
+  <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-2 pt-1">
     <NotificationSetting />
     <AutonomySetting />
     <FolderSetting />

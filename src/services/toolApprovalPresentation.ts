@@ -83,6 +83,15 @@ export const getToolRiskLevelPresentation = (
     };
   }
 
+  if (riskLevel === "automatic") {
+    return {
+      riskIcon: "shield",
+      riskIconLabel: t("tools.security.automatic", "Automatic"),
+      riskIconContainerClassName: "bg-primary/10 ring-1 ring-primary/20",
+      riskIconClassName: "text-primary",
+    };
+  }
+
   if (riskLevel === "yolo") {
     return {
       riskIcon: "zap",

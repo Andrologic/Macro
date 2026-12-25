@@ -55,6 +55,7 @@ export type StreamContextDiagnosticsBaselineSeed = Omit<
  * selected when the provider responds.
  */
 export interface FrozenToolCallContext {
+  reviewTool?: import("./automaticToolReview").ToolReviewer;
   providerAdmission: ProviderAdmission;
   conversationId: string;
   sessionId: string;

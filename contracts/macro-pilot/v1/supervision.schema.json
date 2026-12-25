@@ -279,7 +279,7 @@
         "state": { "enum": ["pending", "resolved", "expired", "interrupted"] },
         "tool_id": { "$ref": "common.schema.json#/$defs/sourceId" },
         "action_group": { "enum": ["observe", "change", "escape"] },
-        "risk_level": { "enum": ["strict", "balanced", "yolo"] },
+        "risk_level": { "enum": ["strict", "balanced", "automatic", "yolo"] },
         "is_destructive": { "type": "boolean" },
         "summary": { "$ref": "common.schema.json#/$defs/safeText", "type": "string", "minLength": 1, "maxLength": 1000 },
         "allowed_scopes": {

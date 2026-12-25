@@ -8705,6 +8705,8 @@ mod tests {
                 .map(|s| s.effective["tools"]["riskLevel"].clone())
         };
         assert_eq!(level(Some("one")).await.unwrap(), "yolo");
+        set_app_setting(&db, key, r#""automatic""#).await.unwrap();
+        assert_eq!(level(Some("one")).await.unwrap(), "automatic");
         assert_eq!(level(Some("two")).await.unwrap(), "balanced");
         assert_eq!(level(None).await.unwrap(), "balanced");
         set_app_setting(&db, key, r#""strict""#).await.unwrap();
