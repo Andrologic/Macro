@@ -7,12 +7,13 @@ import { humanFixture030, inspectionFixture030, monitorFixture030, ready } from 
 import { nativeAgentRunFixture030, nativeTransportFor030 } from '../../services/agsdl/runAccess030.testSupport';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
 import { createReadOnlyHumanRequestClient030 } from '../../services/agsdl/humanReadAccess030';
-import { memoryDraftStorage030 } from '../agsdl/HumanRequests030.test-fixtures';
+import { memoryDraftStorage030, resolutionFixture030 } from '../agsdl/HumanRequests030.test-fixtures';
 import { createRunInspectionAccess030 } from '../../services/agsdl/runAccess030';
 import { WorkflowAttentionNotifications } from '../notifications/WorkflowAttentionNotifications';
 import { notify } from '../ui/toastService';
 import i18n from '../../i18n';
 import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
+import { WorkflowConversation030 } from '../agsdl/WorkflowConversation030';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { RunHumanRequest030 } from '../../types/agsdlRunUi030';
 import { services } from '../../services';
@@ -253,6 +254,35 @@ it('opens only a single pending decision from a finished thread and keeps filter
   const allRuns = i18n.t('agsdl.inbox.allRuns', { ns: 'agsdl' });
   expect(useOperateInboxStore.getState().filter).toEqual(filter);
   expect(find(allRuns)).toBeUndefined();
+});
+
+it('shows resumed work after the selected run-level request is resolved', async () => {
+  const fixture = inspectionFixture030();
+  const decision = humanFixture030(fixture);
+  const run = { ...fixture, state: { ...fixture.state, stopping: false,
+    instances: [{ ...fixture.state.instances[0], currentActivationId: 'activation-1' }], humans: ready([decision]) } };
+  const access = monitorFixture030(run);
+  const scope = run.state.scope;
+  const entry: OperateRunInput = { scope, location: { kind: 'local' }, systemLabel: 'Portal', status: 'active', stale: false,
+    threads: [{ instanceId: 'conversation', agentId: 'worker', agentLabel: 'Reviewer', requests: [] }],
+    unlinkedRequests: [decision] };
+  useAppStore.setState({ isLeftPanelOpen: true });
+  useOperateInboxStore.setState({ runs: [entry] });
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  const render = (value: typeof run) => <WorkflowConversation030 access={access} run={value} target={{ scope, requestId: decision.id }}
+    local stale={false} refresh={() => {}} openInstance={() => {}} openAgent={() => {}} renderHumans={() => null} />;
+  await act(async () => root!.render(render(run)));
+  const running = i18n.t('agsdl.run030.phase.running', { ns: 'agsdl' });
+  expect(host.textContent).not.toContain(running);
+  await act(async () => useOperateInboxStore.setState({ runs: [{ ...entry, unlinkedRequests: [] }] }));
+  expect(host.textContent).not.toContain(running);
+  await act(async () => {
+    root!.render(render({ ...run, state: { ...run.state, humans: ready([{ ...decision, state: {
+      kind: 'consumed', receiptId: 'receipt', resolutionReceiptId: 'resolution', resolution: resolutionFixture030(),
+    } }]) } }));
+  });
+  expect(host.textContent).toContain(running);
+  expect(host.textContent).toContain('Reviewer');
 });
 
 it('terminates only after confirmation and shows the native terminal status', async () => {

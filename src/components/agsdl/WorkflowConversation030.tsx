@@ -86,7 +86,9 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const nextDecision = nextRequest?.content.kind === 'flowChoice' && state.humans.kind === 'ready'
     && state.humans.value.some(item => item.id === nextRequest.id && item.state.kind === 'open')
     ? { id: nextRequest.id, title: current?.requestTaskLabels?.get(nextRequest.id) || nextRequest.content.title } : undefined;
-  const showProgress = overview && !pending && !current?.unlinkedRequests.length && !requestId;
+  const selectedRequestOpen = requestId && (state.humans.kind !== 'ready'
+    || state.humans.value.some(request => request.id === requestId && request.state.kind === 'open'));
+  const showProgress = overview && !pending && !current?.unlinkedRequests.length && !selectedRequestOpen;
   const showUpdate = showProgress && (!state.verdict || !retainedRunValue030(state.humans)?.length);
   const update = showUpdate
     ? runMessages030(run, undefined, true).reverse().find(row =>
