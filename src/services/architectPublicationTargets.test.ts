@@ -1,0 +1,19 @@
+import { expect, test } from 'bun:test';
+import { describeVersion, type PublicationPreview } from './architectPublicationTargets';
+
+const permissions = (review: string | null) => ({
+  agents: { analyst: { permissions: { rules: [{ action: 'shell', match: 'true', effect: 'allow' }, { action: 'mcp', match: 'counter/count', effect: 'allow' }] } } },
+  mcpServers: {
+    counter: { usage: 'unknown', transport: { type: 'local', command: ['sh', 'serve.sh'] }, packagedFiles: ['serve.sh'], requiredSecrets: [], review },
+    orders: { usage: 'unknown', transport: { type: 'remote', url: 'https://orders.example.test' }, packagedFiles: [], requiredSecrets: [], review: null },
+  },
+}) as unknown as NonNullable<PublicationPreview['permissions']>;
+
+test('a local service is reviewed whole, like the scripts of an agent', () => {
+  const describe = (review: string | null) => describeVersion({ startMessageRequired: false, permissions: permissions(review) }).scripts;
+  const script = { component: 'agents/analyst', command: 'true' };
+  const text = '["sh","serve.sh"]\n\n--- serve.sh (5 bytes)\ntrue\n';
+  expect(describe(text)).toEqual([script, { component: 'mcpServers/counter', command: text }]);
+  // Without its text, the plan names a digest that nothing explains, so it is refused.
+  expect(describe(null)).toEqual([script]);
+});

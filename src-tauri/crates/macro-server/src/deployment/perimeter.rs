@@ -8,19 +8,31 @@
 //!
 //! - **Script.** One literal Bash command of an Argentic agent, which runs in the
 //!   sandbox of Argentic: a read-only copy of the run folder and no network.
+//! - **Local MCP server.** One packaged server of an agent, with its exact command and
+//!   files, in the sandbox of Argentic: no network, no secret, and writes that end
+//!   with the session. An agent can only call the tools that it names.
 //! - **Local network.** The model of one agent, at one declared address. Neither
 //!   agents nor scripts can reach the network themselves.
 //!
-//! Three other kinds of scripts stay refused. This revision of Argentic does not
-//! confine the steps with a `command` on Linux. The shared engine of Macro does not
-//! qualify a `completionCheck`, and nothing qualified the local MCP servers here.
+//! Two other kinds of scripts stay refused. This revision of Argentic does not
+//! confine the steps with a `command` on Linux, and the shared engine of Macro does
+//! not qualify a `completionCheck`.
 use super::{AgentCapability, ModelUse, Qualified};
-use crate::connect::{canonical::sha256_hex, identity::Usage};
+use crate::{
+    connect::{canonical::sha256_hex, identity::Usage},
+    connections::mcp::is_name,
+};
 use argentic_harness::{policy::subcommands, tools::linux_mcp};
-use macro_engine::requirements::AgentRequirement;
+use argentic_runtime::permissions::{Action, Effect, PermissionRule};
+use macro_engine::{
+    requirements::{AgentRequirement, McpServer, SourceRequirements, Usage as SourceUsage},
+    review::is_visible,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
+/// Component of a server in a plan, before its name in the version.
+const SERVERS: &str = "mcpServers/";
 /// Scripts of one agent. Each one asks the user for an approval.
 const MAX_SCRIPTS: usize = 16;
 /// Far below the limit of the parser of Argentic.
@@ -77,6 +89,14 @@ impl Perimeter {
         Some(scripts.into_iter().map(script_sha256).collect())
     }
 
+    /// Digest of the text that shows a whole local MCP server, or `None` if it cannot be
+    /// shown, needs a secret or cannot be confined. Blocking, like [`Self::scripts`].
+    pub(super) fn local_server(&self, server: &McpServer) -> Option<String> {
+        let review = server.review.as_deref()?;
+        (self.scripts && server.required_secrets.is_empty() && (self.confined)())
+            .then(|| script_sha256(review))
+    }
+
     /// Whether Argentic can only send the key and the messages of the run to this
     /// local address. In clear text, that holds for the machine itself.
     pub(super) fn local_model(&self, destination: &str) -> bool {
@@ -110,14 +130,6 @@ fn is_exact(script: &str) -> bool {
         && subcommands(script).is_ok_and(|commands| commands == [script])
 }
 
-/// Text that shows as itself: ASCII, letters and digits. This refuses more than it
-/// must, such as typographic quotes, rather than list every invisible character.
-fn is_visible(c: char) -> bool {
-    // Letters for Unicode, but drawn as nothing.
-    let filler = ['\u{115f}', '\u{1160}', '\u{3164}', '\u{ffa0}'].contains(&c);
-    c.is_ascii_graphic() || " \n\t".contains(c) || (c.is_alphanumeric() && !filler)
-}
-
 /// `subject_sha256` of a script: the digest of its text in UTF-8.
 fn script_sha256(script: &str) -> String {
     sha256_hex(script.as_bytes())
@@ -129,7 +141,11 @@ pub(super) fn approved_scripts(plan: &Value, document: &Value) -> Option<BTreeSe
     let mut scripts = BTreeSet::new();
     for permission in approved(plan, AgentCapability::CustomScripts) {
         let permission = permission?;
-        let agent = permission["component"].as_str()?.strip_prefix("agents/")?;
+        let component = permission["component"].as_str()?;
+        if component.starts_with(SERVERS) {
+            continue; // Read by `approved_servers`.
+        }
+        let agent = component.strip_prefix("agents/")?;
         let rules = document["agents"][agent]["permissions"]["rules"].as_array()?;
         let script = rules
             .iter()
@@ -142,6 +158,54 @@ pub(super) fn approved_scripts(plan: &Value, document: &Value) -> Option<BTreeSe
         scripts.insert(script.to_owned());
     }
     Some(scripts)
+}
+
+/// Tools of the local MCP servers that a personal plan approved, as the agents of the
+/// version name them. `None` if a server is not exactly the approved one.
+pub(super) fn approved_servers(
+    plan: &Value,
+    needs: &SourceRequirements,
+) -> Option<Vec<PermissionRule>> {
+    let mut tools = BTreeSet::new();
+    for permission in approved(plan, AgentCapability::CustomScripts) {
+        let permission = permission?;
+        let Some(id) = permission["component"].as_str()?.strip_prefix(SERVERS) else {
+            continue;
+        };
+        let review = needs.mcp_servers.get(id)?.review.as_deref()?;
+        if permission["subject_sha256"] != script_sha256(review) {
+            return None;
+        }
+        let agents = needs.agents.values();
+        for agent in agents.filter(|agent| agent.usage != SourceUsage::DeclaredOnly) {
+            if agent.mcp_servers.iter().any(|server| server == id) {
+                tools.extend(local_tools(agent, id));
+            }
+        }
+    }
+    let rule = |pattern| PermissionRule {
+        action: Action::Mcp,
+        pattern: Some(pattern),
+        effect: Effect::Allow,
+    };
+    Some(tools.into_iter().map(rule).collect())
+}
+
+/// Exact `server/tool` rules of an agent. The inspection refuses any other form.
+fn local_tools<'a>(
+    agent: &'a AgentRequirement,
+    server: &'a str,
+) -> impl Iterator<Item = String> + 'a {
+    let rules = agent.permissions.rules.iter();
+    rules
+        .filter(|rule| rule.action == "mcp" && ["allow", "ask"].contains(&rule.effect.as_str()))
+        .filter_map(|rule| rule.pattern.as_deref())
+        .filter(move |pattern| {
+            pattern
+                .split_once('/')
+                .is_some_and(|(named, tool)| named == server && is_name(tool))
+        })
+        .map(str::to_owned)
 }
 
 /// Whether the plan approved the local address of this model.

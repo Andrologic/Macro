@@ -143,7 +143,9 @@ export interface ImportPreview {
   directCalls: { location: ProjectLocation; usage: Usage;
     target: { type: "shell"; command: string } | { type: "mcp"; server: string; tool: string } }[];
   mcpServers: Record<string, { usage: Usage; transport: { type: "local"; command: string[] } | { type: "remote"; url: string };
-    packagedFiles: string[]; requiredSecrets: string[] }>;
+    packagedFiles: string[]; requiredSecrets: string[];
+    /** Whole readable content of a local service, as its approval covers it. */
+    review?: string | null }>;
   files: ProjectFileEntry[];
   externalReferences: { uri: string; kind: "content" | "skill" | "mcpEndpoint"; usage: Usage; location: ProjectLocation }[];
   warnings: { code: string; message: string; launchBlocker: boolean; location: ProjectLocation }[];

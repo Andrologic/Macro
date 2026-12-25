@@ -240,6 +240,130 @@ async fn a_script_stays_read_only_beside_an_agent_that_writes() {
     assert_eq!(names, ["report.md"]);
 }
 
+/// Local MCP server in plain `sh`, the only interpreter that every system has.
+const SERVER: &str = r#"while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([^,}]*\).*/\1/p')
+  case $line in
+    *'"initialize"'*)
+      result='{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"counter","version":"1"}}' ;;
+    *'"tools/list"'*)
+      result='{"tools":[{"name":"count","inputSchema":{"type":"object"}},{"name":"erase","inputSchema":{"type":"object"}}]}' ;;
+    *'"tools/call"'*)
+      . "${0%/*}/lib.sh"
+      result="{\"content\":[{\"type\":\"text\",\"text\":\"$(inspect)\"}]}" ;;
+    *) continue ;;
+  esac
+  [ -z "$id" ] || printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$id" "$result"
+done
+"#;
+/// Counts the network interfaces and tries to write in the folder of the run.
+const LIBRARY: &str = "inspect() {
+  printf 'interfaces %s, ' \"$(grep -c : /proc/net/dev)\"
+  touch /workspace/altered.md 2>/dev/null && printf written || printf read-only
+}
+";
+
+fn served(library: &str, tool: &str) -> Vec<u8> {
+    archive_files(
+        json!({ "name": "demo/model" }),
+        |project| {
+            project["mcpServers"] = json!({ "counter": { "command": ["sh", "tools/serve.sh"] } });
+            project["mcpFiles"] = json!({ "counter": ["tools/serve.sh", "tools/lib.sh"] });
+            let agent = &mut project["agents"]["analyst"];
+            agent["mcpServers"] = json!(["counter"]);
+            agent["permissions"] = json!({ "preset": "read-only", "rules": [
+                { "action": "mcp", "match": tool, "effect": "allow" }
+            ]});
+        },
+        &[("tools/serve.sh", SERVER), ("tools/lib.sh", library)],
+    )
+}
+
+#[tokio::test]
+async fn a_packaged_mcp_server_runs_confined_once_its_whole_content_is_approved() {
+    if !is_child(
+        "perimeter::a_packaged_mcp_server_runs_confined_once_its_whole_content_is_approved",
+    ) {
+        return;
+    }
+    let provider = Provider::start(|index| {
+        Some(match index {
+            0 => ("mcp__counter__count", json!({})),
+            1 => ("mcp__counter__erase", json!({})),
+            _ => (
+                "agsdl_submit_result",
+                json!({ "results": { "report": "three orders" } }),
+            ),
+        })
+    });
+    let mut fixture = Fixture::new(&provider).await;
+    let archive = served(LIBRARY, "counter/count");
+    let blocked = prepare(&fixture, new(), 3, &archive).await;
+    let missing = json!({ "code": "capability_unavailable", "component": "mcpServers/counter",
+        "capability": "custom_scripts", "connection_id": null });
+    let blockers = blocked["blockers"].as_array().unwrap();
+    assert!(blockers.contains(&missing), "{blocked}");
+
+    qualify(&mut fixture, &[AgentCapability::CustomScripts]).await;
+    // An agent names each tool: a pattern would let the server add others.
+    let pattern = prepare(&fixture, new(), 4, &served(LIBRARY, "counter/*")).await;
+    assert_eq!(pattern["outcome"], "blocked", "{pattern}");
+
+    let prepared = prepare(&fixture, new(), 5, &archive).await;
+    let asked = sensitive(&prepared);
+    assert_eq!(asked.len(), 1, "{prepared}");
+    assert_eq!(asked[0]["component"], "mcpServers/counter");
+    let source = macro_engine::inspection::open_version(&archive).unwrap();
+    let needs = macro_engine::requirements::inspect(&source).unwrap();
+    let shown = needs.mcp_servers["counter"].review.clone().unwrap();
+    assert!(shown.contains(SERVER) && shown.contains(LIBRARY), "{shown}");
+    assert_eq!(asked[0]["subject_sha256"], sha256_hex(shown.as_bytes()));
+    let refused = confirm(&fixture, "operation-confirm-none", &prepared, json!([])).await;
+    assert_eq!(rejected(refused), "forbidden");
+    fixture.assert_nothing_started().await;
+    let approval = asked[0]["approval_id"].clone();
+    let confirmed = confirm(
+        &fixture,
+        "operation-confirm-5",
+        &prepared,
+        json!([approval]),
+    )
+    .await;
+    let deployment = applied(confirmed)["deployment"].clone();
+
+    fixture.open(&provider).await;
+    let launched = fixture.launch("operation-run-1", &deployment).await;
+    launched.unwrap();
+    fixture.finish().await;
+    let state = fixture.state().await;
+    assert_eq!(state["verdict"], "succeeded", "{state}");
+    let requests = provider.requests();
+    let answer = |index: usize| {
+        let messages = requests[index]["messages"].as_array().unwrap();
+        messages.last().unwrap()["content"].to_string()
+    };
+    assert!(
+        answer(1).contains("interfaces 1, read-only"),
+        "{}",
+        answer(1)
+    );
+    // Offered by the server, but named by no agent.
+    assert!(!answer(2).contains("interfaces"), "{}", answer(2));
+    assert!(children(&fixture.folders().remove(0)).is_empty());
+
+    // Another library of the same server is another content to approve.
+    let changed = served(&LIBRARY.replace("read-only", "changed"), "counter/count");
+    let next = prepare(&fixture, update(&deployment), 6, &changed).await;
+    let again = sensitive(&next);
+    assert_ne!(again[0]["subject_sha256"], asked[0]["subject_sha256"]);
+    assert_ne!(again[0]["approval_id"], approval);
+
+    fixture.server.qualified = qualified(&[]);
+    fixture.open(&provider).await;
+    let refused = fixture.launch("operation-run-2", &deployment).await;
+    assert_eq!(refused.unwrap_err(), "capability_unavailable");
+}
+
 fn local(base_url: &str) -> PersonalProvider {
     PersonalProvider {
         declaration: ProviderDeclaration {

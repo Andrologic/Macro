@@ -9,6 +9,7 @@ mod deletion;
 mod host;
 pub mod inspection;
 pub mod requirements;
+pub mod review;
 pub mod schedule;
 pub mod settings;
 mod snapshot;
