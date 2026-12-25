@@ -39,6 +39,7 @@ use std::{
 use tokio::sync::mpsc;
 
 use crate::connect::test_hpke as hpke;
+mod live;
 #[allow(
     dead_code,
     clippy::duplicate_mod,

@@ -206,3 +206,60 @@ async fn a_secret_only_serves_the_connection_it_was_given_for() {
         .unwrap();
     assert_eq!(refusal(&a, &server).await, REFUSED);
 }
+
+/// Public documentation, without an account nor a key, through the usual resolution,
+/// certificates and refusals. Only the catalogues are read. These services belong to
+/// others and may change.
+#[tokio::test]
+#[ignore = "requires dev/macro-server/mcp-live/run.sh --public"]
+async fn the_catalogue_of_real_services_is_read_without_a_key() {
+    let spaces = Spaces::new();
+    let store = open(&spaces, A).await;
+    let services = [
+        // Both eras, as a stream of events, then as one document.
+        (
+            "https://learn.microsoft.com/api/mcp",
+            "microsoft_docs_search",
+        ),
+        (
+            "https://docs.mcp.cloudflare.com/mcp",
+            "search_cloudflare_documentation",
+        ),
+        // Only `initialize`, with a session.
+        (
+            "https://knowledge-mcp.global.api.aws",
+            "aws___search_documentation",
+        ),
+    ];
+    for (index, (destination, tool)) in services.into_iter().enumerate() {
+        for protocol in [Protocol::Auto, Protocol::Legacy] {
+            let server = McpServer {
+                connection_id: format!("conn_{index}_{protocol:?}"),
+                secret_name: String::new(),
+                delivery: SecretDelivery::None,
+                destination: destination.into(),
+                protocol,
+                ..declared()
+            };
+            let connection = ConnectionRef {
+                id: server.connection_id.clone(),
+                class: ConnectionClass::Mcp,
+                binding_sha256: server.binding_sha256(),
+                generation: 0,
+            };
+            let operation = operation(&server.connection_id);
+            let reason = WriteReason::Reconnection;
+            let written = store.write_secret(&operation, &connection, reason, b"none");
+            assert!(written.await.unwrap().succeeded);
+            let approved = ConnectionUse {
+                secret_names: Vec::new(),
+                ..approved(&server)
+            };
+            let tools = list_tools(&store, &server, &approved).await;
+            let tools = tools.unwrap_or_else(|error| panic!("{destination} {protocol:?}: {error}"));
+            let names: Vec<_> = tools.iter().map(|tool| &*tool.name).collect();
+            println!("{destination} {protocol:?}: {names:?}");
+            assert!(names.contains(&tool), "{names:?}");
+        }
+    }
+}

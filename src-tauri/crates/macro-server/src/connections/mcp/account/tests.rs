@@ -224,7 +224,65 @@ async fn an_account_is_authorized_with_pkce_and_only_the_scope_asked_for() {
     assert!(!page.url.contains(&verifier));
     // The page only holds public values.
     let registered = received.iter().find(|(to, _)| to.contains("/register"));
-    assert!(registered.unwrap().1.contains(REDIRECT));
+    let registered: Value = serde_json::from_str(&registered.unwrap().1).unwrap();
+    assert_eq!(registered["redirect_uris"], json!([REDIRECT]));
+    assert_eq!(registered["application_type"], "native");
+}
+
+/// Some authorities, such as `oidc-provider`, only renew an access asked for with
+/// `offline_access` and an explicit consent.
+#[tokio::test]
+async fn a_renewable_access_is_asked_for_when_the_authority_offers_it() {
+    let page = async |offered: Value, asked: &'static str| {
+        let login = Login::start(move |request, _| match request {
+            METADATA => {
+                let mut described = metadata();
+                described["scopes_supported"] = offered.clone();
+                Some((200, String::new(), described.to_string()))
+            }
+            "POST mcp.example.test/v1/mcp" => {
+                let headers = format!("WWW-Authenticate: Bearer{asked}\r\n");
+                Some((401, headers, String::new()))
+            }
+            _ => None,
+        });
+        let (accounts, _) = login.accounts();
+        let page = accounts.begin(&server(), REDIRECT).await.unwrap();
+        let url = Url::parse(&page.url).unwrap();
+        let found = |name| {
+            let pair = url.query_pairs().find(|(key, _)| key == name);
+            pair.map(|(_, value)| value.into_owned())
+        };
+        (found("scope"), found("prompt"))
+    };
+    let offline = || json!(["openid", "offline_access"]);
+    let consent = Some("consent".to_owned());
+    for (offered, asked, scope, prompt) in [
+        (
+            offline(),
+            " scope=\"orders:read\"",
+            Some("orders:read offline_access"),
+            consent.clone(),
+        ),
+        (
+            offline(),
+            " scope=\"offline_access orders:read\"",
+            Some("offline_access orders:read"),
+            consent,
+        ),
+        (
+            json!(["openid"]),
+            " scope=\"orders:read\"",
+            Some("orders:read"),
+            None,
+        ),
+        // The default rights of the service stay the ones it chose.
+        (offline(), "", None, None),
+        (offline(), " scope=\"   \"", None, None),
+    ] {
+        let shown = page(offered, asked).await;
+        assert_eq!(shown, (scope.map(str::to_owned), prompt), "{asked}");
+    }
 }
 
 #[tokio::test]
@@ -340,6 +398,7 @@ async fn connected(expires_at_ms: Option<i64>) -> (Spaces, SpaceStore) {
         access: "first-access".into(),
         refresh: Some("first-refresh".into()),
         expires_at_ms,
+        early_ms: None,
         client_id: "synthetic-client".into(),
         token_endpoint: "https://login.example.test/token".into(),
         resource: SERVICE.into(),
@@ -392,6 +451,29 @@ async fn a_token_is_renewed_once_before_its_end_and_kept_in_the_vault() {
     assert_eq!(field(&received[1].1, "refresh_token"), "refresh-0");
 }
 
+/// Five minutes is the default of some authorities, such as Keycloak.
+#[tokio::test]
+async fn a_brief_token_serves_half_of_its_life_before_its_renewal() {
+    let login = Login::start(|to, _| {
+        (to == TOKEN).then(|| {
+            let tokens = json!({ "token_type": "Bearer", "expires_in": 300,
+                "access_token": "brief-access", "refresh_token": "brief-refresh" });
+            (200, String::new(), tokens.to_string())
+        })
+    });
+    let (_spaces, store) = connected(Some(NOW)).await;
+    let declared = server();
+    for now in [NOW, NOW + 1, NOW + 149_999] {
+        let access = access_with(&store, &declared, &login.web, now).await;
+        let access = access.unwrap();
+        assert_eq!((access.generation, text(&access)), (2, "brief-access"));
+        assert_eq!(access.until_ms, Some(NOW + 150_000));
+    }
+    assert_eq!(login.received.lock().unwrap().len(), 1);
+    let later = access_with(&store, &declared, &login.web, NOW + 150_000).await;
+    assert_eq!(later.unwrap().generation, 3);
+}
+
 #[tokio::test]
 async fn a_revoked_or_ended_account_is_never_renewed_again() {
     let state = async |store: &SpaceStore| -> String {
@@ -435,4 +517,34 @@ async fn an_unreachable_login_leaves_the_token_until_its_end() {
     assert_eq!((still.generation, text(&still)), (1, "first-access"));
     let over = access_with(&store, &server(), &down.web, NOW + 60_000).await;
     assert_eq!(over.err().unwrap().code(), "mcp_unavailable");
+}
+
+/// Public metadata of real services, read like for an account but without registering
+/// anything: no account, no client and no token. The answers belong to these services
+/// and may change.
+#[tokio::test]
+#[ignore = "requires dev/macro-server/mcp-live/run.sh --public"]
+async fn the_login_of_real_services_is_understood() {
+    let accounts = Accounts::default();
+    let read = async |destination: &str| {
+        let server = McpServer {
+            destination: destination.into(),
+            ..server()
+        };
+        accounts.login(&server).await
+    };
+    for (destination, issuer) in [
+        ("https://mcp.notion.com/mcp", "https://mcp.notion.com"),
+        ("https://mcp.linear.app/mcp", "https://mcp.linear.app"),
+        // A path in the issuer, and a resource without its last slash.
+        ("https://mcp.stripe.com/", "https://access.stripe.com/mcp"),
+    ] {
+        let login = read(destination).await;
+        let login = login.unwrap_or_else(|error| panic!("{destination}: {error}"));
+        assert_eq!(login.issuer, issuer);
+        println!("{destination}: usable, scope {:?}", login.scope);
+    }
+    // It only knows applications created by hand.
+    let refused = read("https://api.githubcopilot.com/mcp/").await;
+    assert_eq!(refused.err().unwrap().code(), "mcp_protocol_unsupported");
 }

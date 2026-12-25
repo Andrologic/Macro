@@ -1,0 +1,13 @@
+{
+  "name": "macro-mcp-live-bench",
+  "private": true,
+  "type": "module",
+  "description": "Independent MCP server and OAuth authority of the opt-in MCP bench. Never part of a Macro package.",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.1",
+    "@modelcontextprotocol/server-everything": "2.4.1",
+    "express": "5.3.0",
+    "jose": "6.3.1",
+    "oidc-provider": "9.16.1"
+  }
+}

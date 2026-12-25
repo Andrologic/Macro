@@ -38,8 +38,12 @@ const PENDING: Duration = Duration::from_secs(600);
 const MAX_PENDING: usize = 16;
 const MAX_ANSWER: usize = 256 * 1024;
 const MAX_TEXT: usize = 8 * 1024;
-/// Renewed this long before the end, so that a session starts with a usable token.
+/// Renewed this long before the end, so that a session starts with a usable token. A
+/// token of less than ten minutes is renewed halfway, not before each action of a run.
 const EARLY_MS: i64 = 5 * 60_000;
+
+/// Right to renew an access while the person is away.
+const OFFLINE: &str = "offline_access";
 
 /// What the vault keeps for one account. Never shown nor logged.
 #[derive(Serialize, Deserialize)]
@@ -48,6 +52,9 @@ struct Tokens {
     access: String,
     refresh: Option<String>,
     expires_at_ms: Option<i64>,
+    /// Instead of [`EARLY_MS`], for a token that lives too briefly for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    early_ms: Option<i64>,
     client_id: String,
     token_endpoint: String,
     resource: String,
@@ -92,9 +99,18 @@ impl Tokens {
             self.refresh = Some(refresh.to_owned());
         }
         let seconds = answer["expires_in"].as_i64().filter(|seconds| *seconds > 0);
-        self.expires_at_ms =
-            seconds.map(|seconds| now.saturating_add(seconds.saturating_mul(1000)));
+        let lifetime = seconds.map(|seconds| seconds.saturating_mul(1000));
+        self.expires_at_ms = lifetime.map(|lifetime| now.saturating_add(lifetime));
+        self.early_ms = lifetime
+            .map(|lifetime| lifetime / 2)
+            .filter(|half| *half < EARLY_MS);
         Ok(())
+    }
+
+    /// When a session should no longer start with this token.
+    fn renewal_ms(&self) -> Option<i64> {
+        let early = self.early_ms.unwrap_or(EARLY_MS);
+        self.expires_at_ms.map(|end| end.saturating_sub(early))
     }
 }
 
@@ -139,7 +155,7 @@ impl Accounts {
             return Err(McpError::Unavailable);
         }
         let found = tokio::time::timeout(STEP_TIMEOUT, self.discover(server, redirect));
-        let found = found.await.map_err(|_| McpError::Unavailable)??;
+        let (found, client_id) = found.await.map_err(|_| McpError::Unavailable)??;
         let random = || Secret::generate().map_err(|_| McpError::Unavailable);
         let (state, verifier) = (random()?, random()?);
         let challenge = encode_key(digest(&SHA256, verifier.expose().as_bytes()).as_ref());
@@ -148,7 +164,7 @@ impl Accounts {
             let mut query = url.query_pairs_mut();
             query
                 .append_pair("response_type", "code")
-                .append_pair("client_id", &found.client_id)
+                .append_pair("client_id", &client_id)
                 .append_pair("redirect_uri", redirect)
                 .append_pair("state", state.expose())
                 .append_pair("code_challenge", &challenge)
@@ -157,6 +173,10 @@ impl Accounts {
             // Only what the service itself asked for, never all it could give.
             if let Some(scope) = &found.scope {
                 query.append_pair("scope", scope);
+                // Required to be renewed without the person (OpenID Connect Core, 11).
+                if named(scope, OFFLINE) {
+                    query.append_pair("prompt", "consent");
+                }
             }
         }
         if url.as_str().len() > MAX_TEXT {
@@ -174,7 +194,8 @@ impl Accounts {
                 access: String::new(),
                 refresh: None,
                 expires_at_ms: None,
-                client_id: found.client_id,
+                early_ms: None,
+                client_id,
                 token_endpoint: found.token,
                 resource: found.resource,
             },
@@ -242,7 +263,8 @@ impl Accounts {
         self.pending.lock().await.remove(connection);
     }
 
-    async fn discover(&self, server: &McpServer, redirect: &str) -> Result<Found, McpError> {
+    /// Read what the service and its login publish. Nothing is registered.
+    async fn login(&self, server: &McpServer) -> Result<Login, McpError> {
         let service = server.url().ok_or(McpError::InvalidDeclaration)?;
         let challenge = self.web.challenge(&service).await?;
         let mut described = Vec::new();
@@ -304,15 +326,39 @@ impl Accounts {
         if !destination(token, false) {
             return Err(McpError::InvalidResponse);
         }
+        // Some authorities only give a renewable access when asked for it. Without a
+        // scope from the service, naming this one would replace its default ones.
+        let scope = challenge.scope.map(|scope| {
+            if listed("scopes_supported", OFFLINE) && !named(&scope, OFFLINE) {
+                format!("{scope} {OFFLINE}")
+            } else {
+                scope
+            }
+        });
+        Ok(Login {
+            issuer: issuer.to_owned(),
+            authorization,
+            token: token.to_owned(),
+            registration: field("registration_endpoint").to_owned(),
+            resource: name.to_owned(),
+            scope,
+        })
+    }
+
+    async fn discover(
+        &self,
+        server: &McpServer,
+        redirect: &str,
+    ) -> Result<(Login, String), McpError> {
+        let login = self.login(server).await?;
         let client = json!({
             "client_name": "Macro Server", "redirect_uris": [redirect],
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"], "token_endpoint_auth_method": "none",
+            // The browser returns to the loopback of a computer, not to a website.
+            "application_type": "native",
         });
-        let registered = self
-            .web
-            .register(field("registration_endpoint"), &client)
-            .await?;
+        let registered = self.web.register(&login.registration, &client).await?;
         let method = &registered["token_endpoint_auth_method"];
         let client_id = registered["client_id"]
             .as_str()
@@ -321,24 +367,22 @@ impl Accounts {
         if !method.is_null() && method != "none" {
             return Err(McpError::ProtocolUnsupported);
         }
-        Ok(Found {
-            issuer: issuer.to_owned(),
-            authorization,
-            token: token.to_owned(),
-            client_id: client_id.to_owned(),
-            resource: name.to_owned(),
-            scope: challenge.scope,
-        })
+        Ok((login, client_id.to_owned()))
     }
 }
 
-struct Found {
+/// Login of a service, as its metadata describe it.
+struct Login {
     issuer: String,
     authorization: Url,
     token: String,
-    client_id: String,
+    registration: String,
     resource: String,
     scope: Option<String>,
+}
+
+fn named(scope: &str, name: &str) -> bool {
+    scope.split(' ').any(|known| known == name)
 }
 
 /// The resource is the service, or a parent path on the same origin.
@@ -399,9 +443,9 @@ async fn access_with(
     let ready = |generation, tokens: &Tokens| Access {
         generation,
         token: SecretValue::from_adapter(tokens.access.as_bytes()),
-        until_ms: tokens.expires_at_ms.map(|end| end - EARLY_MS),
+        until_ms: tokens.renewal_ms(),
     };
-    let fresh = |tokens: &Tokens| tokens.expires_at_ms.is_none_or(|end| now < end - EARLY_MS);
+    let fresh = |tokens: &Tokens| tokens.renewal_ms().is_none_or(|end| now < end);
     let tokens = Tokens::read(&secret)?;
     if fresh(&tokens) {
         return Ok(ready(generation, &tokens));
@@ -520,6 +564,8 @@ impl Web {
             .lock()
             .map_err(|_| McpError::Unavailable)?
             .clone();
+        #[cfg(test)]
+        let local = local.or_else(super::live::services);
         if let Some((address, authority)) = local.filter(|_| cfg!(test)) {
             let authority = reqwest::Certificate::from_pem(&authority);
             let authority = authority.map_err(|_| McpError::Unavailable)?;
@@ -580,7 +626,8 @@ impl Web {
         Ok(Challenge {
             metadata: named("resource_metadata"),
             scope: named("scope").filter(|scope| {
-                (1..=1024).contains(&scope.len())
+                scope.len() <= 1024
+                    && !scope.trim().is_empty()
                     && scope.bytes().all(|b| b == b' ' || b.is_ascii_graphic())
             }),
         })
@@ -663,6 +710,30 @@ pub(super) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+#[cfg(test)]
+pub(super) async fn access_at(
+    store: &SpaceStore,
+    server: &McpServer,
+    now: i64,
+) -> Result<Access, McpError> {
+    access_with(store, server, &Web::default(), now).await
+}
+
+/// The person withdraws the access in their account, on the side of the service.
+#[cfg(test)]
+pub(crate) async fn end_at_authority(tokens: &Value) {
+    let text = |name: &str| tokens[name].as_str().unwrap();
+    let form = [
+        ("token", text("refresh")),
+        ("client_id", text("client_id")),
+        ("token_type_hint", "refresh_token"),
+    ];
+    let body = Some(("application/x-www-form-urlencoded", encoded(&form).unwrap()));
+    let address = format!("{}/revocation", text("token_endpoint"));
+    let answer = Web::default().send(Method::POST, &address, body).await;
+    assert!(answer.unwrap().status().is_success());
 }
 
 #[cfg(test)]

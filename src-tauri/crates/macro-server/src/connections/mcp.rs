@@ -31,6 +31,8 @@ use std::{
 use zeroize::Zeroizing;
 
 mod account;
+#[cfg(test)]
+pub(crate) mod live;
 mod run;
 pub(crate) use account::Accounts;
 pub(crate) use run::RunMcp;
@@ -63,6 +65,8 @@ const MAX_PAGES: usize = 100;
 
 const METHOD_NOT_FOUND: i64 = -32601;
 const UNSUPPORTED_VERSION: i64 = -32022;
+/// Refusals that only a modern server gives: headers, capability or version.
+const MODERN_REFUSALS: std::ops::RangeInclusive<i64> = UNSUPPORTED_VERSION..=-32020;
 
 /// Header that carries the secret.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -561,7 +565,8 @@ enum Answer {
     Result(Value),
     /// Code of a JSON-RPC error. Its message is dropped.
     Error(i64),
-    /// Empty HTTP 400, the usual refusal of a server that expects `initialize`.
+    /// HTTP 400 that is empty or gives no modern code, the usual refusal of a server
+    /// that expects `initialize`.
     Rejected,
 }
 
@@ -757,6 +762,10 @@ impl Session {
             Some(Answer::Result(_)) if rejected => None,
             found => found,
         }
+        .map(|found| match found {
+            Answer::Error(code) if rejected && !MODERN_REFUSALS.contains(&code) => Answer::Rejected,
+            found => found,
+        })
         .ok_or(McpError::InvalidResponse)
     }
 
@@ -1483,11 +1492,22 @@ mod tests {
             "server/discover" => error("200 OK", request, METHOD_NOT_FOUND),
             _ => legacy(request),
         };
-        let server = Server::start(unknown);
-        let declared = server.declared(Protocol::Auto);
+        // Refusal of the official TypeScript SDK 1.x, without the identifier.
+        let sdk = |request: &Received| match request.called() {
+            "server/discover" => {
+                let error = json!({ "code": -32000, "message": "Bad Request: Unsupported protocol version" });
+                let body = json!({ "jsonrpc": "2.0", "id": null, "error": error });
+                let headers = "content-type: application/json\r\n";
+                http("400 Bad Request", headers, &body.to_string())
+            }
+            _ => legacy(request),
+        };
         let space = Space::new().await;
-        space.write(&declared, 0, SECRET).await;
-        assert!(server.read(&space.store, &declared).await.is_ok());
+        for server in [Server::start(unknown), Server::start(sdk)] {
+            let declared = server.declared(Protocol::Auto);
+            space.write(&declared, 0, SECRET).await;
+            assert!(server.read(&space.store, &declared).await.is_ok());
+        }
 
         let only_discovery = ["server/discover"];
         let (code, called) = refusal(&space, Protocol::Modern, unknown).await;

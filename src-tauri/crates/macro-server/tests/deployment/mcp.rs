@@ -695,3 +695,150 @@ async fn a_direct_call_needs_more_than_the_read_only_policy() {
     control::QuestionRun::refuse_read_only(pool, &deployment, &server).await;
     assert_eq!(server.calls(), 0);
 }
+
+/// Services of `dev/macro-server/mcp-live`: a run of the real engine, whose model is
+/// still simulated. `credential` goes to the vault.
+async fn reads_a_live_service(
+    server: McpServer,
+    credential: &[u8],
+    (tool, arguments): (&'static str, Value),
+) -> (String, String) {
+    let provider = Provider::start(move |index| {
+        Some(match index {
+            0 => (tool, arguments.clone()),
+            // Offered by some of these services, but neither declared nor named.
+            1 => ("mcp__orders__delete-notes", json!({})),
+            _ => (
+                "agsdl_submit_result",
+                json!({ "results": { "report": "done" } }),
+            ),
+        })
+    });
+    let mut fixture = Fixture::new(&provider).await;
+    let store = fixture.server.store.clone();
+    let connection = ConnectionRef {
+        id: server.connection_id.clone(),
+        class: ConnectionClass::Mcp,
+        binding_sha256: server.binding_sha256(),
+        generation: 0,
+    };
+    let operation = Operation {
+        id: "operation-live".into(),
+        actor: "synthetic".into(),
+        params_sha256: sha256_hex(b"live"),
+    };
+    let reason = WriteReason::Reconnection;
+    let written = store.write_secret(&operation, &connection, reason, credential);
+    assert!(written.await.unwrap().succeeded);
+    server.save(&store, Kind::Owner).await.unwrap();
+    fixture.server.qualified.insert(AgentCapability::RemoteMcp);
+    fixture.offer().await;
+    fixture.open(&provider).await;
+    let archive = report::archive_with(json!({ "name": "demo/model" }), |project| {
+        project["flow"].as_object_mut().unwrap().remove("input");
+        project["mcpServers"] = json!({ "orders": { "url": server.destination } });
+        if server.delivery != SecretDelivery::None {
+            project["secrets"] = json!({ "file": "secrets.json" });
+        }
+        let agent = &mut project["agents"]["analyst"];
+        agent["mcpServers"] = json!(["orders"]);
+        agent["permissions"] = json!({ "preset": "read-only", "rules": [
+            { "action": "mcp", "match": format!("orders/{}", server.read_tools[0]), "effect": "allow" }
+        ]});
+    });
+    let configuration = json!({ "start_message": null, "inputs": [],
+        "connections": [{ "component": COMPONENT, "connection_id": server.connection_id }] });
+    let deployment = fixture
+        .publish_configured(new(), 3, archive, SETTINGS, configuration)
+        .await;
+    let launched = fixture.launch("operation-run-1", &deployment).await;
+    launched.unwrap();
+    fixture.finish().await;
+    let state = fixture.state().await;
+    let requests = provider.requests();
+    assert_eq!(state["verdict"], "succeeded", "{state} {requests:?}");
+    let offered = requests[0]["tools"].to_string();
+    assert!(offered.contains(tool), "{offered}");
+    assert_eq!(offered.matches("\"name\":\"mcp_").count(), 1, "{offered}");
+    let answer = |index: usize| {
+        let messages = requests[index]["messages"].as_array().unwrap();
+        messages.last().unwrap()["content"].to_string()
+    };
+    assert!(!json!(requests).to_string().contains("eyJ"), "a token");
+    (answer(1), answer(2))
+}
+
+fn live(destination: String, tool: &str) -> McpServer {
+    McpServer {
+        connection_id: "connection-live".into(),
+        origin: McpServer::origin_of(&source(3)).unwrap(),
+        server: "orders".into(),
+        secret_name: String::new(),
+        delivery: SecretDelivery::None,
+        destination,
+        protocol: Protocol::Auto,
+        read_tools: vec![tool.into()],
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires dev/macro-server/mcp-live/run.sh --public"]
+async fn a_run_reads_real_public_documentation() {
+    if !is_child("mcp::a_run_reads_real_public_documentation") {
+        return;
+    }
+    let server = live(
+        "https://learn.microsoft.com/api/mcp".into(),
+        "microsoft_docs_search",
+    );
+    let question = json!({ "query": "Azure Functions timer trigger" });
+    // Alias that Argentic derives from `orders` and a tool whose name has a `_`.
+    let alias = "mcp_pair_mYj9zCL42FHvn-NlE4WugARy1r1i4eif7F-JoueWut0";
+    let call = (alias, question);
+    let (found, _) = reads_a_live_service(server, b"none", call).await;
+    assert!(found.contains("learn.microsoft.com"), "{found}");
+}
+
+fn bench() -> (PathBuf, String) {
+    let folder = std::env::var_os("MACRO_MCP_LIVE").expect("run dev/macro-server/mcp-live/run.sh");
+    let folder = PathBuf::from(folder);
+    // Read by the TLS library of Argentic, like the authorities of the system.
+    std::env::set_var("SSL_CERT_FILE", folder.join("authority.pem"));
+    let port = fs::read_to_string(folder.join("port")).unwrap();
+    (folder, format!("https://mcp.example.test:{port}"))
+}
+
+#[tokio::test]
+#[ignore = "requires dev/macro-server/mcp-live/run.sh --local"]
+async fn a_run_calls_the_reference_server() {
+    if !is_child("mcp::a_run_calls_the_reference_server") {
+        return;
+    }
+    let (_, origin) = bench();
+    let server = live(format!("{origin}/everything/mcp"), "get-sum");
+    let call = ("mcp__orders__get-sum", json!({ "a": 19, "b": 23 }));
+    let (found, _) = reads_a_live_service(server, b"none", call).await;
+    assert!(found.contains("42"), "{found}");
+}
+
+/// With the tokens that the sealed path of the crate obtained from the authority.
+#[tokio::test]
+#[ignore = "requires dev/macro-server/mcp-live/run.sh --local"]
+async fn a_run_presents_a_token_of_a_real_authority() {
+    if !is_child("mcp::a_run_presents_a_token_of_a_real_authority") {
+        return;
+    }
+    let (folder, origin) = bench();
+    let tokens = fs::read(folder.join("tokens.json")).unwrap();
+    let server = McpServer {
+        secret_name: "ORDERS_TOKEN".into(),
+        delivery: SecretDelivery::Account,
+        ..live(format!("{origin}/notes/mcp"), "read-notes")
+    };
+    let call = ("mcp__orders__read-notes", json!({}));
+    let (found, refused) = reads_a_live_service(server, &tokens, call).await;
+    assert!(found.contains("synthetic notes: 42"), "{found}");
+    assert!(!refused.contains("deleted"), "{refused}");
+    let log = fs::read_to_string(folder.join("requests.log")).unwrap();
+    assert!(log.contains("tools/call read-notes") && !log.contains("delete-notes"));
+}

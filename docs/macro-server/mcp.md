@@ -78,25 +78,32 @@ le compte de la personne (`delivery: account`, OAuth 2.1 avec PKCE).
 3. Desktop ouvre la page dans le navigateur et transmet ce qui en revient, sans l’interpréter,
    avec `connections.add`. Le serveur vérifie `state`, l’émetteur et la durée de dix minutes,
    puis échange le code et met les jetons au coffre.
-4. Le serveur renouvelle le jeton cinq minutes avant sa fin, même sans Desktop. Il remet
-   seulement le jeton d’accès à Argentic, en `Bearer`.
+4. Le serveur renouvelle le jeton cinq minutes avant sa fin, même sans Desktop. Un jeton de
+   moins de dix minutes est renouvelé à la moitié de sa durée. Le serveur remet seulement le
+   jeton d’accès à Argentic, en `Bearer`.
 
 | Règle | Effet |
 | --- | --- |
 | Adresses | HTTPS public, sans redirection, pour le service, la connexion, l’enregistrement et les jetons |
 | Droits demandés | Ceux que nomme la réponse 401 du service. Sans précision, Macro n’en demande aucun et le service applique ses valeurs par défaut. `read-tools` limite toujours les outils. |
+| Accès renouvelable | Si le service nomme des droits et que son serveur de connexion annonce `offline_access`, Macro l’ajoute et demande un accord explicite (`prompt=consent`). |
 | Révocation dans Desktop | Le jeton n’est plus remis ni renouvelé. Macro n’appelle pas la révocation du service : retirer aussi l’accès dans le compte. |
 | Accès terminé par le service | `reauth_required`. Les départs suivants sont refusés jusqu’à une nouvelle autorisation. |
 | Connexion momentanément injoignable | Le jeton encore valable reste utilisé jusqu’à sa fin. |
 
 **Dépendances externes.** Le service doit publier ses métadonnées (RFC 9728 et RFC 8414),
 accepter PKCE `S256` et l’enregistrement dynamique d’un client sans secret. Un service qui exige
-une application créée à la main est refusé. Il faut alors une clé. Aucun service réel n’a été essayé.
+une application créée à la main est refusé, comme GitHub. Il faut alors une clé.
+Le [banc facultatif](../../dev/macro-server/mcp-live/README.md) exerce le flux complet avec une
+autorité indépendante locale. Pour de vrais services, il lit seulement les métadonnées : aucun
+compte réel n’a été autorisé.
 
 **Limites.** Un jeton qui expire pendant une session n’est pas remplacé avant la session suivante.
 Si le serveur s’arrête entre le renouvellement par le service et l’écriture au coffre, un service
 qui change ses jetons à chaque usage demande une nouvelle autorisation. Une version sans secret
 déclaré ne peut pas utiliser un compte : Argentic ne transmet un en-tête que pour un secret nommé.
+Si le service ne nomme aucun droit, son serveur de connexion peut ne donner aucun jeton de
+renouvellement. L’accès s’arrête alors à la fin du premier jeton.
 
 ### Serveur local
 
@@ -173,5 +180,8 @@ Les [scénarios](../../src-tauri/crates/macro-server/tests/deployment/mcp.rs)
 utilisent la publication, le coffre, SQLite, le moteur et le transport TLS réels.
 Le fournisseur de modèles et le service MCP sont fictifs. Une bibliothèque
 chargée par les seuls essais fait passer la boucle locale pour une adresse
-publique. Aucun service réel, aucun paquet installé et aucun relais Connect
-n’ont été utilisés.
+publique. Aucun paquet installé et aucun relais Connect n’ont été utilisés.
+
+Le [banc `mcp-live`](../../dev/macro-server/mcp-live/README.md) complète ces essais, sur
+demande, avec des services publics de documentation, le serveur MCP de référence et une
+autorité OAuth indépendante. Il précise ce que prouve chaque partie.

@@ -22,6 +22,13 @@ Le parcours utilise le canal de Desktop et les deux implémentations HPKE.
 Les comptes Connect et les services de modèles restent simulés. La validation
 avec les services réels et la diffusion du paquet restent ouvertes.
 
+**Connexions MCP personnelles.** Le [banc MCP](../dev/macro-server/mcp-live/README.md)
+a lu les catalogues publics de Microsoft Learn, Cloudflare Docs et AWS Knowledge.
+Un agent a effectué une recherche sur Microsoft Learn. Le renouvellement et le
+retrait d’accès ont été exercés avec une autorité OAuth locale indépendante.
+Pour Notion, Linear et Stripe, la vérification s’arrête aux métadonnées de connexion.
+Aucun compte tiers réel n’a été autorisé.
+
 | Lot | Preuve obtenue | À vérifier avant validation |
 | --- | --- | --- |
 | 0 | [Même scénario Desktop et serveur](macro-server/reference.md) sur ARM64, refus entre espaces et dépendances graphiques exclues. Sur x86-64, la référence serveur et les sept tests de déploiement MCP passent avec Argentic `eda18da2`. | Valider Desktop sur x86-64 avec davantage de mémoire. La compilation a saturé le conteneur avant le début du test. |
