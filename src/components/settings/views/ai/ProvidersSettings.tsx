@@ -154,7 +154,7 @@ export const ProvidersSettings: React.FC = () => {
     );
   }, [matches, providerConfigs]);
 
-  const providerListItems = useMemo(
+  const providerGroups = useMemo(
     () =>
       [
         {
@@ -170,23 +170,13 @@ export const ProvidersSettings: React.FC = () => {
           ),
         },
       ]
-        .filter((group) => group.providers.length > 0)
-        .flatMap((group) => [
-          {
-            kind: 'heading' as const,
-            id: group.id,
-            title: group.title,
-          },
-          ...group.providers.map((provider) => ({ kind: 'provider' as const, provider })),
-        ]),
+        .filter((group) => group.providers.length > 0),
     [filteredProviders, t]
   );
 
   const translateAuthError = (code: string, fallback: string) =>
     t(`providers.authErrors.${code}`, fallback);
   const getProviderTypeLabel = (providerType: string): string => {
-    if (providerType === 'copilot') return t('providers.types.copilot', 'GitHub Copilot');
-    if (providerType === 'chatgpt') return t('providers.types.chatgpt', 'ChatGPT');
     const option = providerTypeOptions.find((candidate) => candidate.value === providerType);
     return option ? t(option.labelKey, option.fallback) : providerType;
   };
@@ -417,7 +407,7 @@ export const ProvidersSettings: React.FC = () => {
       };
     }
 
-    if (!provider.hasStoredApiKey && !provider.apiKey) {
+    if (!providerHasUsableCredentials(provider)) {
       return {
         label: t('providers.status.noKey', 'No key'),
         Icon: TriangleAlert,
@@ -693,7 +683,7 @@ export const ProvidersSettings: React.FC = () => {
     const showLinkedFields = !isLinkedProviderType(editingProvider.providerType);
 
     return (
-      <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+      <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex items-center gap-2">
             <button type="button" aria-label={t('providers.backToProviders', 'Back to providers')} onClick={() => setEditingProvider(null)} className="shrink-0 rounded-full p-1 hover:bg-muted">
@@ -711,31 +701,30 @@ export const ProvidersSettings: React.FC = () => {
               className="text-destructive hover:bg-destructive/10 hover:text-destructive"
               onClick={() => setIsDeleteConfirmOpen(true)}
             >
-              <Icon name="trash" size={16} className="mr-2" />
+              <Icon name="trash" size={16} />
               {t('common.delete', 'Delete')}
             </Button>
           )}
         </div>
 
-        <div className="max-w-xl space-y-4">
-          <div className="space-y-1">
-            <label htmlFor="provider-name" className="text-sm font-medium">{t('common.name', 'Name')}</label>
-            <Input
-              id="provider-name"
-              ref={nameInputRef}
-              value={editingProvider.name}
-              aria-invalid={Boolean(fieldErrors.name)}
-              aria-describedby={fieldErrors.name ? 'provider-name-error' : undefined}
-              onChange={(event) => {
-                setFieldErrors((current) => ({ ...current, name: undefined }));
-                setEditingProvider({ ...editingProvider, name: event.target.value });
-              }}
-              placeholder={t('providers.form.namePlaceholder', 'e.g. OpenAI, Local Mistral')}
-            />
-            {fieldErrors.name && <p id="provider-name-error" className="text-xs text-destructive">{fieldErrors.name}</p>}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4">
+        <div className="space-y-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
+            <div className="space-y-1">
+              <label htmlFor="provider-name" className="text-sm font-medium">{t('common.name', 'Name')}</label>
+              <Input
+                id="provider-name"
+                ref={nameInputRef}
+                value={editingProvider.name}
+                aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby={fieldErrors.name ? 'provider-name-error' : undefined}
+                onChange={(event) => {
+                  setFieldErrors((current) => ({ ...current, name: undefined }));
+                  setEditingProvider({ ...editingProvider, name: event.target.value });
+                }}
+                placeholder={t('providers.form.namePlaceholder', 'e.g. OpenAI, Local Mistral')}
+              />
+              {fieldErrors.name && <p id="provider-name-error" className="text-xs text-destructive">{fieldErrors.name}</p>}
+            </div>
             <div className="space-y-1">
               <label htmlFor="provider-type" className="text-sm font-medium">{t('common.type', 'Type')}</label>
               <select
@@ -768,7 +757,6 @@ export const ProvidersSettings: React.FC = () => {
                 ))}
               </select>
             </div>
-
           </div>
 
           {showLinkedFields && (
@@ -792,7 +780,7 @@ export const ProvidersSettings: React.FC = () => {
                 {fieldErrors.baseUrl && <p id="provider-base-url-error" className="text-xs text-destructive">{fieldErrors.baseUrl}</p>}
               </div>
 
-              <div className="flex items-start justify-between gap-4 rounded-md border border-border bg-card/40 px-3 py-2.5">
+              <div className="flex items-center justify-between gap-4 rounded-md border border-border bg-card/40 px-3 py-2.5">
                 <div className="min-w-0 space-y-0.5">
                   <label htmlFor="provider-local-endpoint" className="text-sm font-medium">
                     {t('providers.form.localEndpointLabel', 'Local endpoint')}
@@ -873,7 +861,7 @@ export const ProvidersSettings: React.FC = () => {
                     editingProvider.hasStoredApiKey &&
                     !editingProvider.apiKeyTouched && (
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span>{t('providers.form.apiKeyStoredHint', 'This key is stored locally by Macro.')}</span>
+                        <span className="mr-auto">{t('providers.form.apiKeyStoredHint', 'This key is stored locally by Macro.')}</span>
                         <Button variant="ghost" size="sm" onClick={handleReplaceApiKey}>
                           {t('providers.form.replaceApiKey', 'Replace')}
                         </Button>
@@ -941,20 +929,18 @@ export const ProvidersSettings: React.FC = () => {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
             {showLinkedFields && (
               <Button
                 variant="secondary"
                 onClick={handleTest}
                 isLoading={testingId === 'current'}
-                className="h-9 w-9 p-0"
-                aria-label={t('providers.testConnection', 'Test Connection')}
-                title={t('providers.testConnection', 'Test Connection')}
+                size="sm"
               >
-                {testingId !== 'current' && <Icon name="refresh-cw" size={16} />}
+                {t('providers.testConnection', 'Test Connection')}
               </Button>
             )}
-            <Button onClick={handleSave} isLoading={saving}>
+            <Button size="sm" onClick={handleSave} isLoading={saving}>
               {t('providers.saveProvider', 'Save Provider')}
             </Button>
           </div>
@@ -981,6 +967,434 @@ export const ProvidersSettings: React.FC = () => {
     );
   }
 
+  function renderProvider(provider: ProviderConfig) {
+    const status = getProviderStatus(provider);
+    const statusLabel = (
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <status.Icon aria-hidden="true" size={13} className="shrink-0" />
+        {status.label}
+      </span>
+    );
+    const isManagedMacroAi = isMacroAiProvider(provider.id);
+    const authError = authErrorsByProvider[provider.id];
+    const hasLinkedSession = providerHasAuthSession(provider);
+
+    if (isLinkedProviderType(provider.providerType)) {
+      const isCopilot = provider.providerType === 'copilot';
+      const isRefreshingCopilotStatus =
+        isCopilot && refreshingCopilotProviderIds.includes(provider.id);
+      const copilotStatus = isCopilot ? copilotStatusByProvider[provider.id] : undefined;
+      const copilotDownloadState = isCopilot
+        ? copilotDownloadStateByProvider[provider.id]
+        : undefined;
+      const copilotAuthState = isCopilot ? copilotAuthStateByProvider[provider.id] : undefined;
+      const isCopilotDownloading = !!copilotDownloadState;
+      const isCopilotAuthorizing = !!copilotAuthState;
+      const showDownloadCopilotCta =
+        isCopilot &&
+        !isCopilotDownloading &&
+        !isCopilotAuthorizing &&
+        (!copilotStatus ||
+          copilotStatus.runtime_status === 'missing' ||
+          copilotStatus.runtime_status === 'update_required');
+      const showTroubleshootCopilotCta =
+        isCopilot &&
+        !isCopilotDownloading &&
+        !isCopilotAuthorizing &&
+        !!copilotStatus &&
+        (copilotStatus.runtime_status === 'error' ||
+          ['policy_blocked', 'quota_or_auth_error', 'error'].includes(
+            copilotStatus.auth_status
+          ));
+      const showConnectCopilotCta =
+        isCopilot &&
+        !isCopilotDownloading &&
+        !isCopilotAuthorizing &&
+        !!copilotStatus &&
+        copilotStatus.runtime_status === 'ready' &&
+        copilotStatus.auth_status === 'login_required';
+      const showChatGptConnectCta = !isCopilot && !hasLinkedSession;
+      const showDisconnectCta = !isCopilot && hasLinkedSession;
+      const copilotSourceLabel = formatCopilotAuthSource(copilotStatus?.auth_source);
+      const copilotConnectionHint =
+        copilotStatus?.auth_source === 'oauth'
+          ? t(
+              'providers.copilot.oauthConnectedHint',
+              'Use Copilot CLI on this machine to switch accounts.'
+            )
+          : copilotStatus?.auth_source === 'gh-cli'
+            ? t(
+                'providers.copilot.ghCliConnectedHint',
+                'Using the GitHub CLI session available on this machine.'
+              )
+            : copilotStatus?.auth_source === 'env'
+              ? t(
+                  'providers.copilot.envConnectedHint',
+                  'Using a Copilot token provided by this machine environment.'
+                )
+              : t(
+                  'providers.copilot.connectedInTerminalHint',
+                  'Connected in this machine terminal session.'
+                );
+      const linkedHint = isCopilot
+        ? isCopilotDownloading || isCopilotAuthorizing
+          ? null
+          : !copilotStatus || copilotStatus.runtime_status === 'missing'
+            ? t(
+                'providers.copilot.downloadHint',
+                'Download the official GitHub Copilot runtime to continue.'
+              )
+            : copilotStatus.runtime_status === 'update_required'
+              ? copilotStatus.error_message ||
+                t(
+                  'providers.copilot.updateHint',
+                  'Download a Macro-managed GitHub Copilot runtime to continue.'
+                )
+              : copilotStatus.runtime_status === 'error' || showTroubleshootCopilotCta
+                ? authError?.message ||
+                  copilotStatus.error_message ||
+                  copilotStatus.status_message ||
+                  t(
+                    'providers.copilot.troubleshootHint',
+                    'GitHub Copilot needs attention before it can be used.'
+                  )
+                : copilotStatus.auth_status === 'connected'
+                  ? [
+                      provider.accountLabel,
+                      copilotSourceLabel,
+                      copilotConnectionHint,
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')
+                  : null
+        : [provider.accountLabel, provider.planType].filter(Boolean).join(' · ');
+      const showAuthError =
+        !!authError &&
+        (!isCopilot ||
+          showTroubleshootCopilotCta ||
+          copilotStatus?.runtime_status === 'error');
+      const copilotDownloadProgressPercent =
+        copilotDownloadState?.totalBytes && copilotDownloadState.totalBytes > 0
+          ? Math.min(
+              100,
+              Math.round(
+                (copilotDownloadState.downloadedBytes / copilotDownloadState.totalBytes) * 100
+              )
+            )
+          : null;
+      const copilotDeviceUrl = copilotAuthState?.verificationUrl || COPILOT_DEVICE_FLOW_URL;
+
+      return (
+        <div key={provider.id} role="group" aria-label={provider.name}>
+          <div className="settings-row">
+            <div className="min-w-0 flex-1 basis-40 space-y-0.5">
+              <h4 className="break-words text-sm font-medium">{provider.name}</h4>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {statusLabel}
+                {linkedHint && (
+                  <span className="min-w-0 break-words text-xs text-muted-foreground">{linkedHint}</span>
+                )}
+              </div>
+            </div>
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+              {isCopilot && !isRefreshingCopilotStatus && !isCopilotDownloading ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                  onClick={() => void refreshCopilotProviderStatus(provider.id)}
+                  aria-label={t('providers.copilot.recheckStatus', 'Re-check status')}
+                  title={t('providers.copilot.recheckStatus', 'Re-check status')}
+                >
+                  <Icon name="refresh-cw" size={15} />
+                </Button>
+              ) : null}
+
+              <Button variant="ghost" size="sm" onClick={() => handleEdit(provider)}>
+                {t('common.edit', 'Edit')}
+              </Button>
+
+              {isRefreshingCopilotStatus ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  isLoading
+                  className="h-8 w-8 p-0"
+                  aria-label={t('providers.status.checking', 'Checking')}
+                  title={t('providers.status.checking', 'Checking')}
+                />
+              ) : isCopilotDownloading ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await cancelCopilotRuntimeDownload(provider.id);
+                    } catch (error) {
+                      notify.error(
+                        getErrorMessage(
+                          error,
+                          t(
+                            'providers.failedConnectCopilot',
+                            'Failed to cancel the Copilot runtime download'
+                          )
+                        )
+                      );
+                    }
+                  }}
+                >
+                  {t('common.cancel', 'Cancel')}
+                </Button>
+              ) : showDownloadCopilotCta ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await startCopilotRuntimeDownload(provider.id);
+                      notify.success(
+                        t(
+                          'providers.copilot.runtimeDownloaded',
+                          'GitHub Copilot runtime is ready'
+                        )
+                      );
+                    } catch (error) {
+                      const message = getErrorMessage(
+                        error,
+                        t(
+                          'providers.copilot.runtimeDownloadFailed',
+                          'Failed to download GitHub Copilot runtime'
+                        )
+                      );
+                      if (message !== 'GitHub Copilot runtime download was cancelled.') {
+                        notify.error(message);
+                      }
+                    }
+                  }}
+                >
+                  {t('providers.copilot.downloadRuntime', 'Download Copilot')}
+                </Button>
+              ) : showTroubleshootCopilotCta ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openExternalDocs(COPILOT_TROUBLESHOOT_DOCS_URL)}
+                >
+                  {t('providers.copilot.troubleshoot', 'Troubleshoot')}
+                </Button>
+              ) : showConnectCopilotCta ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await startCopilotAuth(provider.id);
+                      notify.success(
+                        t('providers.copilotLinked', 'GitHub Copilot linked')
+                      );
+                    } catch (error) {
+                      const message = getErrorMessage(
+                        error,
+                        t(
+                          'providers.failedConnectCopilot',
+                          'Failed to connect with GitHub Copilot'
+                        )
+                      );
+                      if (message !== 'GitHub Copilot login was cancelled.') {
+                        notify.error(message);
+                      }
+                    }
+                  }}
+                >
+                  {t('providers.connectCopilot', 'Connect GitHub Copilot')}
+                </Button>
+              ) : showChatGptConnectCta ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={provider.authStatus === 'authorizing'}
+                  onClick={async () => {
+                    try {
+                      await startChatGptAuth(provider.id);
+                      notify.success(t('providers.chatgptLinked', 'ChatGPT linked'));
+                    } catch (error) {
+                      notify.error(
+                        getErrorMessage(
+                          error,
+                          t('providers.failedConnectChatGpt', 'Failed to connect with ChatGPT')
+                        )
+                      );
+                    }
+                  }}
+                >
+                  {provider.authStatus === 'authorizing'
+                    ? t('providers.connectingChatGpt', 'Connecting…')
+                    : t('providers.connectChatGpt', 'Connect with ChatGPT')}
+                </Button>
+              ) : null}
+
+              {showDisconnectCta && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await disconnectProviderAuth(provider.id);
+                      notify.success(
+                        isCopilot
+                          ? t('providers.copilotDisconnected', 'GitHub Copilot disconnected')
+                          : t('providers.chatgptDisconnected', 'ChatGPT disconnected')
+                      );
+                    } catch (error) {
+                      notify.error(
+                        getErrorMessage(
+                          error,
+                          t('providers.failedDisconnect', 'Failed to disconnect')
+                        )
+                      );
+                    }
+                  }}
+                  disabled={!hasLinkedSession}
+                >
+                  {t('providers.disconnect', 'Disconnect')}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {isCopilotDownloading && copilotDownloadState && (
+            <div className="mb-3 rounded-lg border border-border/60 bg-muted/20 p-3">
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>{copilotDownloadState.message}</span>
+                {copilotDownloadState.totalBytes ? (
+                  <span className="font-mono">
+                    {formatBytes(copilotDownloadState.downloadedBytes)} /{' '}
+                    {formatBytes(copilotDownloadState.totalBytes)}
+                  </span>
+                ) : null}
+              </div>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-all"
+                  style={{
+                    width:
+                      copilotDownloadProgressPercent === null
+                        ? '20%'
+                        : `${copilotDownloadProgressPercent}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {isCopilotAuthorizing && copilotAuthState && (
+            <div className="mb-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+              <div className="font-medium text-foreground">
+                {t('providers.copilot.finishLoginTitle', 'Finish login in your browser')}
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                {copilotAuthState.message}
+              </div>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <div className="rounded-md border border-border/70 bg-background px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                    {t('providers.copilot.deviceCode', 'Device code')}
+                  </div>
+                  <div className="mt-1 font-mono text-lg text-foreground">
+                    {copilotAuthState.userCode || '...'}
+                  </div>
+                </div>
+                <div className="rounded-md border border-border/70 bg-background px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                    {t('providers.copilot.browserUrl', 'Browser URL')}
+                  </div>
+                  <div className="mt-1 break-all text-xs text-foreground">
+                    {copilotDeviceUrl}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    void copyToClipboard(
+                      copilotAuthState.userCode || '',
+                      t('providers.copilot.codeCopied', 'Device code copied')
+                    )
+                  }
+                  disabled={!copilotAuthState.userCode}
+                >
+                  <Icon name="copy" size={14} />
+                  {t('providers.copilot.copyCode', 'Copy code')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openExternalDocs(copilotDeviceUrl)}
+                >
+                  <Icon name="external-link" size={14} />
+                  {t('providers.copilot.openBrowser', 'Open browser')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await cancelCopilotAuth(provider.id);
+                    } catch (error) {
+                      notify.error(
+                        getErrorMessage(
+                          error,
+                          t(
+                            'providers.failedConnectCopilot',
+                            'Failed to cancel Copilot login'
+                          )
+                        )
+                      );
+                    }
+                  }}
+                >
+                  {t('common.cancel', 'Cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {showAuthError && authError && (
+            <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+              {translateAuthError(authError.code, authError.message)}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div key={provider.id} role="group" aria-label={provider.name} className="settings-row">
+        <div className="min-w-0 flex-1 basis-40">
+          <h4 className="flex items-center gap-2 break-words text-sm font-medium">
+            {isManagedMacroAi && <AndrologicProviderIcon className="h-4 w-4" />}
+            {provider.name}
+          </h4>
+          <p className="truncate text-xs text-muted-foreground" title={isManagedMacroAi ? undefined : provider.baseUrl}>
+            {isManagedMacroAi
+              ? t('providers.macroAi.included', 'AI included with the Macro beta')
+              : provider.baseUrl || getProviderTypeLabel(provider.providerType)}
+          </p>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {statusLabel}
+          {!isManagedMacroAi && (
+            <Button variant="ghost" size="sm" onClick={() => handleEdit(provider)}>
+              {t('common.edit', 'Edit')}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {providerConfigs.length > 0 ? (
@@ -1000,493 +1414,19 @@ export const ProvidersSettings: React.FC = () => {
             )}
           />
 
-          {providerListItems.length === 0 ? (
+          {providerGroups.length === 0 ? (
             <SettingsSearchEmpty
               message={t('providers.noProvidersFound', 'No providers found matching your search.')}
             />
           ) : (
-        <div className="grid grid-cols-1 gap-3">
-          {providerListItems.map((item) => {
-            if (item.kind === 'heading') {
-              return (
-                <SettingsSectionHeader
-                  key={item.id}
-                  title={item.title}
-                  className="mt-3 first:mt-0"
-                />
-              );
-            }
-
-          const provider = item.provider;
-          const status = getProviderStatus(provider);
-          const isManagedMacroAi = isMacroAiProvider(provider.id);
-          const authError = authErrorsByProvider[provider.id];
-          const hasLinkedSession = providerHasAuthSession(provider);
-
-          if (isLinkedProviderType(provider.providerType)) {
-            const isCopilot = provider.providerType === 'copilot';
-            const isRefreshingCopilotStatus =
-              isCopilot && refreshingCopilotProviderIds.includes(provider.id);
-            const copilotStatus = isCopilot ? copilotStatusByProvider[provider.id] : undefined;
-            const copilotDownloadState = isCopilot
-              ? copilotDownloadStateByProvider[provider.id]
-              : undefined;
-            const copilotAuthState = isCopilot ? copilotAuthStateByProvider[provider.id] : undefined;
-            const isCopilotDownloading = !!copilotDownloadState;
-            const isCopilotAuthorizing = !!copilotAuthState;
-            const showDownloadCopilotCta =
-              isCopilot &&
-              !isCopilotDownloading &&
-              !isCopilotAuthorizing &&
-              (!copilotStatus ||
-                copilotStatus.runtime_status === 'missing' ||
-                copilotStatus.runtime_status === 'update_required');
-            const showTroubleshootCopilotCta =
-              isCopilot &&
-              !isCopilotDownloading &&
-              !isCopilotAuthorizing &&
-              !!copilotStatus &&
-              (copilotStatus.runtime_status === 'error' ||
-                ['policy_blocked', 'quota_or_auth_error', 'error'].includes(
-                  copilotStatus.auth_status
-                ));
-            const showConnectCopilotCta =
-              isCopilot &&
-              !isCopilotDownloading &&
-              !isCopilotAuthorizing &&
-              !!copilotStatus &&
-              copilotStatus.runtime_status === 'ready' &&
-              copilotStatus.auth_status === 'login_required';
-            const showChatGptConnectCta = !isCopilot && !hasLinkedSession;
-            const showDisconnectCta = !isCopilot && hasLinkedSession;
-            const copilotSourceLabel = formatCopilotAuthSource(copilotStatus?.auth_source);
-            const copilotConnectionHint =
-              copilotStatus?.auth_source === 'oauth'
-                ? t(
-                    'providers.copilot.oauthConnectedHint',
-                    'Use Copilot CLI on this machine to switch accounts.'
-                  )
-                : copilotStatus?.auth_source === 'gh-cli'
-                  ? t(
-                      'providers.copilot.ghCliConnectedHint',
-                      'Using the GitHub CLI session available on this machine.'
-                    )
-                  : copilotStatus?.auth_source === 'env'
-                    ? t(
-                        'providers.copilot.envConnectedHint',
-                        'Using a Copilot token provided by this machine environment.'
-                      )
-                    : t(
-                        'providers.copilot.connectedInTerminalHint',
-                        'Connected in this machine terminal session.'
-                      );
-            const linkedHint = isCopilot
-              ? isCopilotDownloading
-                ? copilotDownloadState?.totalBytes
-                  ? `${copilotDownloadState.message} • ${formatBytes(copilotDownloadState.downloadedBytes)} / ${formatBytes(copilotDownloadState.totalBytes)}`
-                  : copilotDownloadState?.message || 'Downloading GitHub Copilot runtime...'
-                : isCopilotAuthorizing
-                  ? copilotAuthState?.message ||
-                    'Finish GitHub Copilot login in your browser with the device code below.'
-                  : !copilotStatus || copilotStatus.runtime_status === 'missing'
-                    ? t(
-                        'providers.copilot.downloadHint',
-                        'Download the official GitHub Copilot runtime to continue.'
-                      )
-                    : copilotStatus.runtime_status === 'update_required'
-                      ? copilotStatus.error_message ||
-                        t(
-                          'providers.copilot.updateHint',
-                          'Download a Macro-managed GitHub Copilot runtime to continue.'
-                        )
-                      : copilotStatus.runtime_status === 'error' || showTroubleshootCopilotCta
-                        ? authError?.message ||
-                          copilotStatus.error_message ||
-                          copilotStatus.status_message ||
-                          t(
-                            'providers.copilot.troubleshootHint',
-                            'GitHub Copilot needs attention before it can be used.'
-                          )
-                        : copilotStatus.auth_status === 'connected'
-                          ? [
-                              provider.accountLabel,
-                              copilotSourceLabel,
-                              copilotConnectionHint,
-                            ]
-                              .filter(Boolean)
-                              .join(' • ')
-                          : t(
-                              'providers.copilot.connectHint',
-                              'Connect GitHub Copilot to finish setup.'
-                            )
-              : provider.accountLabel ||
-                t('providers.connectBrowserHint', 'Connect with ChatGPT in your browser.');
-            const showAuthError =
-              !!authError &&
-              (!isCopilot ||
-                showTroubleshootCopilotCta ||
-                copilotStatus?.runtime_status === 'error');
-            const copilotDownloadProgressPercent =
-              copilotDownloadState?.totalBytes && copilotDownloadState.totalBytes > 0
-                ? Math.min(
-                    100,
-                    Math.round(
-                      (copilotDownloadState.downloadedBytes / copilotDownloadState.totalBytes) * 100
-                    )
-                  )
-                : null;
-            const copilotDeviceUrl = copilotAuthState?.verificationUrl || COPILOT_DEVICE_FLOW_URL;
-
-            return (
-              <div key={provider.id} className="rounded-xl border border-border bg-card">
-                <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4">
-                  <div className="flex min-w-0 flex-1 basis-64 items-center gap-4">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <Icon name="cpu" size={20} />
-                    </div>
-                    <div className="min-w-0 break-words">
-                      <h4 className="font-medium text-foreground">{provider.name}</h4>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 break-all text-xs text-muted-foreground">
-                        <span>{getProviderTypeLabel(provider.providerType)}</span>
-                        <span>{provider.baseUrl}</span>
-                      </div>
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        {linkedHint}
-                        {!isCopilot && provider.planType ? ` • ${provider.planType}` : ''}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
-                    <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1">
-                      <status.Icon aria-hidden="true" size={13} />
-                      <span className="text-xs font-medium text-foreground">{status.label}</span>
-                    </div>
-
-                    <Button variant="ghost" size="sm" onClick={() => handleEdit(provider)}>
-                      {t('common.edit', 'Edit')}
-                    </Button>
-
-                    {isRefreshingCopilotStatus ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        isLoading
-                        className="h-8 w-8 p-0"
-                        aria-label={t('providers.status.checking', 'Checking')}
-                        title={t('providers.status.checking', 'Checking')}
-                      />
-                    ) : isCopilotDownloading ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={async () => {
-                          try {
-                            await cancelCopilotRuntimeDownload(provider.id);
-                          } catch (error) {
-                            notify.error(
-                              getErrorMessage(
-                                error,
-                                t(
-                                  'providers.failedConnectCopilot',
-                                  'Failed to cancel the Copilot runtime download'
-                                )
-                              )
-                            );
-                          }
-                        }}
-                      >
-                        {t('common.cancel', 'Cancel')}
-                      </Button>
-                    ) : showDownloadCopilotCta ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={async () => {
-                          try {
-                            await startCopilotRuntimeDownload(provider.id);
-                            notify.success(
-                              t(
-                                'providers.copilot.runtimeDownloaded',
-                                'GitHub Copilot runtime is ready'
-                              )
-                            );
-                          } catch (error) {
-                            const message = getErrorMessage(
-                              error,
-                              t(
-                                'providers.copilot.runtimeDownloadFailed',
-                                'Failed to download GitHub Copilot runtime'
-                              )
-                            );
-                            if (message !== 'GitHub Copilot runtime download was cancelled.') {
-                              notify.error(message);
-                            }
-                          }
-                        }}
-                      >
-                        {t('providers.copilot.downloadRuntime', 'Download Copilot')}
-                      </Button>
-                    ) : showTroubleshootCopilotCta ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openExternalDocs(COPILOT_TROUBLESHOOT_DOCS_URL)}
-                      >
-                        {t('providers.copilot.troubleshoot', 'Troubleshoot')}
-                      </Button>
-                    ) : showConnectCopilotCta ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={async () => {
-                          try {
-                            await startCopilotAuth(provider.id);
-                            notify.success(
-                              t('providers.copilotLinked', 'GitHub Copilot linked')
-                            );
-                          } catch (error) {
-                            const message = getErrorMessage(
-                              error,
-                              t(
-                                'providers.failedConnectCopilot',
-                                'Failed to connect with GitHub Copilot'
-                              )
-                            );
-                            if (message !== 'GitHub Copilot login was cancelled.') {
-                              notify.error(message);
-                            }
-                          }
-                        }}
-                      >
-                        {t('providers.connectCopilot', 'Connect GitHub Copilot')}
-                      </Button>
-                    ) : showChatGptConnectCta ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={provider.authStatus === 'authorizing'}
-                        onClick={async () => {
-                          try {
-                            await startChatGptAuth(provider.id);
-                            notify.success(t('providers.chatgptLinked', 'ChatGPT linked'));
-                          } catch (error) {
-                            notify.error(
-                              getErrorMessage(
-                                error,
-                                t('providers.failedConnectChatGpt', 'Failed to connect with ChatGPT')
-                              )
-                            );
-                          }
-                        }}
-                      >
-                        {provider.authStatus === 'authorizing'
-                          ? t('providers.connectingChatGpt', 'Connecting…')
-                          : t('providers.connectChatGpt', 'Connect with ChatGPT')}
-                      </Button>
-                    ) : null}
-
-                    {isCopilot && !isRefreshingCopilotStatus && !isCopilotDownloading ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        onClick={() => void refreshCopilotProviderStatus(provider.id)}
-                        aria-label={t('providers.copilot.recheckStatus', 'Re-check status')}
-                        title={t('providers.copilot.recheckStatus', 'Re-check status')}
-                      >
-                        <Icon name="refresh-cw" size={15} />
-                      </Button>
-                    ) : null}
-
-                    {showDisconnectCta && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={async () => {
-                          try {
-                            await disconnectProviderAuth(provider.id);
-                            notify.success(
-                              isCopilot
-                                ? t('providers.copilotDisconnected', 'GitHub Copilot disconnected')
-                                : t('providers.chatgptDisconnected', 'ChatGPT disconnected')
-                            );
-                          } catch (error) {
-                            notify.error(
-                              getErrorMessage(
-                                error,
-                                t('providers.failedDisconnect', 'Failed to disconnect')
-                              )
-                            );
-                          }
-                        }}
-                        disabled={!hasLinkedSession}
-                      >
-                        {t('providers.disconnect', 'Disconnect')}
-                      </Button>
-                    )}
-                  </div>
+            providerGroups.map((group) => (
+              <section key={group.id} className="space-y-2">
+                <SettingsSectionHeader title={group.title} />
+                <div className="settings-group">
+                  {group.providers.map(renderProvider)}
                 </div>
-
-                {isCopilotDownloading && copilotDownloadState && (
-                  <div className="mx-4 mb-4 rounded-lg border border-border/60 bg-muted/20 p-3">
-                    <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                      <span>{copilotDownloadState.message}</span>
-                      {copilotDownloadState.totalBytes ? (
-                        <span className="font-mono">
-                          {formatBytes(copilotDownloadState.downloadedBytes)} /{' '}
-                          {formatBytes(copilotDownloadState.totalBytes)}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-primary transition-all"
-                        style={{
-                          width:
-                            copilotDownloadProgressPercent === null
-                              ? '20%'
-                              : `${copilotDownloadProgressPercent}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {isCopilotAuthorizing && copilotAuthState && (
-                  <div className="mx-4 mb-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
-                    <div className="font-medium text-foreground">
-                      {t('providers.copilot.finishLoginTitle', 'Finish login in your browser')}
-                    </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {copilotAuthState.message}
-                    </div>
-                    <div className="mt-3 grid gap-3 md:grid-cols-2">
-                      <div className="rounded-md border border-border/70 bg-background px-3 py-2">
-                        <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                          {t('providers.copilot.deviceCode', 'Device code')}
-                        </div>
-                        <div className="mt-1 font-mono text-lg text-foreground">
-                          {copilotAuthState.userCode || '...'}
-                        </div>
-                      </div>
-                      <div className="rounded-md border border-border/70 bg-background px-3 py-2">
-                        <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                          {t('providers.copilot.browserUrl', 'Browser URL')}
-                        </div>
-                        <div className="mt-1 break-all text-xs text-foreground">
-                          {copilotDeviceUrl}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() =>
-                          void copyToClipboard(
-                            copilotAuthState.userCode || '',
-                            t('providers.copilot.codeCopied', 'Device code copied')
-                          )
-                        }
-                        disabled={!copilotAuthState.userCode}
-                      >
-                        <Icon name="copy" size={14} />
-                        {t('providers.copilot.copyCode', 'Copy code')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openExternalDocs(copilotDeviceUrl)}
-                      >
-                        <Icon name="external-link" size={14} />
-                        {t('providers.copilot.openBrowser', 'Open browser')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={async () => {
-                          try {
-                            await cancelCopilotAuth(provider.id);
-                          } catch (error) {
-                            notify.error(
-                              getErrorMessage(
-                                error,
-                                t(
-                                  'providers.failedConnectCopilot',
-                                  'Failed to cancel Copilot login'
-                                )
-                              )
-                            );
-                          }
-                        }}
-                      >
-                        {t('common.cancel', 'Cancel')}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {showAuthError && authError && (
-                  <div className="mx-4 mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-                    {translateAuthError(authError.code, authError.message)}
-                  </div>
-                )}
-              </div>
-            );
-          }
-
-          return (
-            <div key={provider.id} className="rounded-xl border border-border bg-card">
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4">
-                <div className="flex min-w-0 flex-1 basis-64 items-center gap-4">
-                  <div
-                    className={cn(
-                      'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
-                      provider.isEnabled
-                        ? 'bg-primary/10 text-primary'
-                        : 'bg-muted text-muted-foreground'
-                    )}
-                  >
-                    {isManagedMacroAi ? (
-                      <AndrologicProviderIcon className="h-7 w-7" />
-                    ) : (
-                      <Icon name="cpu" size={20} />
-                    )}
-                  </div>
-                  <div className="min-w-0 break-words">
-                    <h4 className="font-medium text-foreground">{provider.name}</h4>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 break-all text-xs text-muted-foreground">
-                      {isManagedMacroAi ? (
-                        <span>
-                          {t('providers.macroAi.included', 'AI included with the Macro beta')}
-                        </span>
-                      ) : (
-                        <>
-                          <span>{getProviderTypeLabel(provider.providerType)}</span>
-                          <span>{provider.baseUrl}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
-                  <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1">
-                    <status.Icon aria-hidden="true" size={13} />
-                    <span className="text-xs font-medium text-foreground">{status.label}</span>
-                  </div>
-                  {!isManagedMacroAi && (
-                    <Button variant="ghost" size="sm" onClick={() => handleEdit(provider)}>
-                      {t('common.edit', 'Edit')}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-          })}
-        </div>
+              </section>
+            ))
           )}
         </>
       ) : (

@@ -379,6 +379,23 @@ describe('ProvidersSettings Copilot timeout', () => {
     expect(container!.querySelector('input[aria-label="Search providers..."]')).toBeNull();
   });
 
+  it('reserves the missing key warning for providers that need one', async () => {
+    providerConfigsOverride = [
+      makeProvider('openai', { id: 'local', name: 'Local', isLocal: true }),
+      makeProvider('openai', { id: 'remote', name: 'Remote' }),
+    ];
+    const { ProvidersSettings } = await loadProvidersSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ProvidersSettings />);
+    });
+
+    const local = container!.querySelector('[role="group"][aria-label="Local"]');
+    expect(local?.textContent).toContain('Configured');
+    expect(local?.textContent).not.toContain('No key');
+    expect(container!.querySelector('[role="group"][aria-label="Remote"]')?.textContent).toContain('No key');
+  });
+
   it('filters providers with the shared page search', async () => {
     providerConfigsOverride = [
       makeProvider('openai', { id: 'needs-key', name: 'Needs a key' }),
