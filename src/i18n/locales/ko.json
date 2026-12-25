@@ -2127,6 +2127,8 @@
     "noMatching": "검색과 일치하는 바로가기가 없습니다.",
     "resetAll": "모두 재설정",
     "recordingHint": "지금 바로가기를 누르세요... (취소하려면 Esc를 누르세요)",
+    "arrows": "방향키 ↑ ↓",
+    "customKeys": "사용자 지정 단축키",
     "promptHistoryBehavior": "프롬프트 히스토리 동작",
     "promptHistoryBehaviorDesc": "상황별 ArrowUp/ArrowDown 대신 전용 단축키(Ctrl/Cmd + ArrowUp/ArrowDown)를 사용하세요.",
     "activeTurnSendBehavior": "응답 중 기본 작업",

@@ -2127,6 +2127,8 @@
     "noMatching": "Ningún atajo coincide con tu búsqueda.",
     "resetAll": "Restablecer todo",
     "recordingHint": "Presiona tu atajo ahora... (Esc para cancelar)",
+    "arrows": "Flechas ↑ ↓",
+    "customKeys": "Atajos personalizados",
     "promptHistoryBehavior": "Comportamiento del historial de prompts",
     "promptHistoryBehaviorDesc": "Utilice atajos dedicados (Ctrl/Cmd + Flecha arriba/Flecha abajo) en lugar de Flecha arriba/Flecha abajo contextuales.",
     "activeTurnSendBehavior": "Acción predeterminada durante una respuesta",

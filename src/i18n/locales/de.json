@@ -2127,6 +2127,8 @@
     "noMatching": "Keine Tastenkürzel entsprechen deiner Suche.",
     "resetAll": "Alles zurücksetzen",
     "recordingHint": "Drücken Sie jetzt Ihre Tastenkombination ... (Esc zum Abbrechen)",
+    "arrows": "Pfeile ↑ ↓",
+    "customKeys": "Eigene Tastenkürzel",
     "promptHistoryBehavior": "Verhalten der Prompt-Historie",
     "promptHistoryBehaviorDesc": "Verwenden Sie dedizierte Tastenkombinationen (Strg/Befehl + Pfeil nach oben/nach unten) anstelle der kontextuellen Tasten nach oben/nach unten.",
     "activeTurnSendBehavior": "Standardaktion während einer Antwort",

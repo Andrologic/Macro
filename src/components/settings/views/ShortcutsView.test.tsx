@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { create } from 'zustand';
@@ -15,9 +15,17 @@ mock.module('../../../stores/useChatStore', () => ({
     selector({ selectedConversationId: null }),
 }));
 const { ShortcutsView } = await import('./ShortcutsView');
-const container = document.createElement('div');
-document.body.appendChild(container);
-const root = createRoot(container);
+let container: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+const initial = useShortcutsStore.getState();
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  useShortcutsStore.setState(initial);
+  useAppStore.setState({ settingsOpen: true });
+});
 
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -26,6 +34,32 @@ afterEach(async () => {
 });
 
 describe('ShortcutsView', () => {
+  it('edits keys in place, cancels cleanly and restores a disabled binding', async () => {
+    await act(async () => root.render(<SettingsSearchProvider><ShortcutsView /></SettingsSearchProvider>));
+    const find = (title: string) => container.querySelector<HTMLButtonElement>(`button[title="${title}"]`)!;
+    const current = () => useShortcutsStore.getState().bindings['app.openSettings'];
+    const original = current();
+    await act(async () => find('Record shortcut').click());
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    expect(current()).toBe(original);
+    await act(async () => find('Disable shortcut').click());
+    expect(current()).toBeNull();
+    await act(async () => find('Reset to default').click());
+    expect(current()).toBe(original);
+  });
+
+  it('exposes history bindings for editing only in custom mode', async () => {
+    await act(async () => root.render(<SettingsSearchProvider><ShortcutsView /></SettingsSearchProvider>));
+    const history = () => container.querySelectorAll('button[disabled] kbd');
+    expect(Array.from(history(), key => key.textContent)).toEqual(['↑', '↓']);
+    const custom = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Custom shortcuts')!;
+    await act(async () => custom.click());
+    expect(useShortcutsStore.getState().promptHistoryNavigationMode).toBe('shortcut_only');
+    expect(history().length).toBe(0);
+  });
+
   it('caches commands and keeps the recorder listener until its inputs change', async () => {
     const list = spyOn(commandRegistry, 'list');
     const addListener = spyOn(window, 'addEventListener');

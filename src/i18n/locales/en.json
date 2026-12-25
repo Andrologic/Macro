@@ -2127,6 +2127,8 @@
     "noMatching": "No shortcuts match your search.",
     "resetAll": "Reset all",
     "recordingHint": "Press your shortcut now... (Esc to cancel)",
+    "arrows": "Arrow keys ↑ ↓",
+    "customKeys": "Custom shortcuts",
     "promptHistoryBehavior": "Prompt history behavior",
     "promptHistoryBehaviorDesc": "Use dedicated shortcuts (Ctrl/Cmd + ArrowUp/ArrowDown) instead of contextual ArrowUp/ArrowDown.",
     "activeTurnSendBehavior": "Default action during a response",

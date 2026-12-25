@@ -2127,6 +2127,8 @@
     "noMatching": "検索に一致するショートカットはありません。",
     "resetAll": "すべてリセット",
     "recordingHint": "今すぐショートカットを押してください... (キャンセルするには Esc)",
+    "arrows": "矢印キー ↑ ↓",
+    "customKeys": "カスタムショートカット",
     "promptHistoryBehavior": "Prompt 履歴の動作",
     "promptHistoryBehaviorDesc": "コンテキストに応じた ArrowUp/ArrowDown の代わりに、専用のショートカット (Ctrl/Cmd + ArrowUp/ArrowDown) を使用します。",
     "activeTurnSendBehavior": "応答中の既定の操作",

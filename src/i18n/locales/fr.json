@@ -2120,27 +2120,29 @@
       "settingsOpen": "Paramètres ouverts",
       "chatMode": "Mode Chat uniquement",
       "outsideSettings": "Hors des paramètres",
-      "streaming": "Uniquement pendant une réponse",
-      "composerShortcutMode": "Compositeur focus et mode historique par raccourci"
+      "streaming": "Pendant une réponse",
+      "composerShortcutMode": "Dans le champ de saisie avec les raccourcis personnalisés"
     },
     "searchPlaceholder": "Rechercher des raccourcis...",
     "noMatching": "Aucun raccourci ne correspond à votre recherche.",
     "resetAll": "Tout réinitialiser",
-    "recordingHint": "Appuyez sur votre raccourci maintenant... (Esc pour annuler)",
-    "promptHistoryBehavior": "Comportement de l'historique des prompts",
+    "recordingHint": "Appuyez sur les touches · Échap pour annuler",
+    "arrows": "Flèches ↑ ↓",
+    "customKeys": "Raccourcis personnalisés",
+    "promptHistoryBehavior": "Historique des messages",
     "promptHistoryBehaviorDesc": "Utilisez des raccourcis dédiés (Ctrl/Cmd + ArrowUp/ArrowDown) au lieu des ArrowUp/ArrowDown contextuels.",
-    "activeTurnSendBehavior": "Action par défaut pendant une réponse",
+    "activeTurnSendBehavior": "Entrée pendant une réponse",
     "activeTurnSendBehaviorSteer": "Entrée oriente la réponse en cours. Le raccourci secondaire met le message en attente.",
     "activeTurnSendBehaviorQueue": "Entrée met le message en attente. Le raccourci secondaire oriente la réponse en cours.",
-    "queue": "File d’attente",
-    "steer": "Orienter",
+    "queue": "Mettre en attente",
+    "steer": "Orienter la réponse",
     "disabledInContextualMode": "Désactivé lorsque le mode contextuel ArrowUp/ArrowDown est actif.",
     "conflictWith": "Conflit avec",
-    "recordShortcut": "Raccourci d'enregistrement",
+    "recordShortcut": "Modifier le raccourci",
     "disableShortcut": "Désactiver le raccourci",
-    "resetDefault": "Réinitialiser aux valeurs par défaut",
+    "resetDefault": "Rétablir le raccourci",
     "resetAllTitle": "Réinitialiser tous les raccourcis ?",
-    "resetAllDescription": "Cela restaurera toutes les combinaisons de touches à leurs valeurs par défaut.",
+    "resetAllDescription": "Les raccourcis et les réglages de saisie seront rétablis.",
     "items": {
       "appOpenSettings": {
         "label": "Ouvrir les paramètres",
@@ -2195,11 +2197,11 @@
         "description": "Déplacer le curseur vers le compositeur du chat"
       },
       "historyPrevious": {
-        "label": "Prompt précédent",
+        "label": "Message précédent",
         "description": "Revenir au message précédent dans le champ de saisie"
       },
       "historyNext": {
-        "label": "Prompt suivant",
+        "label": "Message suivant",
         "description": "Passer au message suivant dans le champ de saisie"
       },
       "secondarySend": {
