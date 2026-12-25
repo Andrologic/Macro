@@ -867,7 +867,11 @@ Les notifications doivent au minimum couvrir :
 - exécution bloquée
 - exécution terminée
 
-Si le runtime ne supporte pas les notifications bureau, les modes bureau ne doivent pas être proposés et une configuration bureau déjà persistée doit retomber sur une notification in-app plutôt que perdre l'événement.
+Les questions et approbations, les réussites et les erreurs ou interruptions ont chacune deux canaux indépendants, dans Macro et sur le bureau. Les autres notifications restent locales. Les anciens profils conservent leur réglage de fin d’exécution pour les erreurs tant qu’aucun choix distinct n’a été enregistré.
+
+Quand le bureau est indisponible, Macro masque les choix incompatibles. Si le bureau est le seul canal choisi et que Macro est au premier plan, que la permission est refusée ou que l’envoi échoue, l’alerte apparaît dans Macro. Un doublon ou une demande déjà résolue ne doit pas déclencher ce repli. Le test de bureau indique si la demande a été transmise au système, sans garantir son affichage.
+
+Les demandes simultanées d’une exécution restent indépendantes de la priorité d’affichage dans Operate. Ouvrir une demande ferme sa bannière. Le centre la conserve jusqu’à confirmation de sa résolution par l’exécution chargée, y compris après un redémarrage ou une déconnexion temporaire.
 
 La catégorie « besoin d'attention » couvre l'apparition d'un questionnaire sans réponse et celle d'une demande d'approbation d'outil dans une conversation, ainsi que les décisions attendues par une exécution. La clé de la notification combine le type de demande avec l'identifiant du message ou de l'appel d'outil, pour éviter les doublons.
 

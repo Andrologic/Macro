@@ -42,7 +42,10 @@ export function PersistenceHealthNotifications() {
           actions: [{ label: t('settings.title', 'Settings'), onClick: () => useAppStore.getState().openSettings('general') }],
         });
       }
-      for (const key of announced.keys()) if (!(key in issues)) announced.delete(key);
+      for (const key of announced.keys()) if (!(key in issues)) {
+        notify.resolve(`persistence:${key}`);
+        announced.delete(key);
+      }
     };
     report(usePersistenceHealth.getState());
     return usePersistenceHealth.subscribe(report);

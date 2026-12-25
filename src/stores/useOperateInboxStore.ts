@@ -258,8 +258,8 @@ export function snoozeOperateThread(thread: OperateThreadRow, untilMs: number) {
     untilMs, forRequest: !!thread.requestId });
 }
 
-export function openOperateRun(target: OperateRunTarget, requestId?: string) {
-  openWorkflowRun030({ scope: target.scope, machineId: operateMachine(target.location), conversationId: target.conversationId, requestId });
+export function openOperateRun(target: OperateRunTarget, requestId?: string, instanceId?: string) {
+  openWorkflowRun030({ scope: target.scope, machineId: operateMachine(target.location), conversationId: target.conversationId, requestId, instanceId });
 }
 
 export function showOperateGraph(target: OperateRunTarget) {

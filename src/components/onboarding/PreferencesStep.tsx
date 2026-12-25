@@ -45,6 +45,7 @@ const NotificationSetting: React.FC = () => {
     // Turned off, a request still shows inside Macro: a run would otherwise wait unnoticed.
     setMode('task_attention_required', enabled ? 'both' : 'toast');
     setMode('task_run_completed', enabled ? 'desktop' : 'off');
+    setMode('task_run_error', enabled ? 'both' : 'toast');
     if (!enabled) return;
     setAsking(true);
     try { await requestDesktopNotificationPermission(); } finally { setAsking(false); }

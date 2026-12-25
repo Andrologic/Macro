@@ -248,6 +248,15 @@ describe('desktopNotifications service', () => {
     expect(sendNotificationMock).toHaveBeenCalledTimes(2);
   });
 
+  it('distinguishes a duplicate from an unavailable delivery', async () => {
+    await expect(desktopNotifications.deliverDesktopNotification({ title: 'Foreground' })).resolves.toBe('unavailable');
+    await desktopNotifications.initializeDesktopNotifications();
+    windowTarget.emit('blur');
+    const request = { title: 'Background', notificationKey: 'result-key' };
+    await expect(desktopNotifications.deliverDesktopNotification(request)).resolves.toBe('sent');
+    await expect(desktopNotifications.deliverDesktopNotification(request)).resolves.toBe('duplicate');
+  });
+
   it('deduplicates notifications submitted before the first permission check resolves', async () => {
     documentFocused = false;
     documentHidden = true;
@@ -278,6 +287,23 @@ describe('desktopNotifications service', () => {
     await expect(pending).resolves.toBe(false);
     expect(sendNotificationMock).not.toHaveBeenCalled();
     await expect(desktopNotifications.maybeSendDesktopNotification(notification)).resolves.toBe(true);
+  });
+
+  it('cancels a pending delivery and permits a later event with the same key', async () => {
+    await desktopNotifications.initializeDesktopNotifications();
+    windowTarget.emit('blur');
+    let grant!: (value: boolean) => void;
+    isPermissionGrantedMock.mockImplementationOnce(() => new Promise(resolve => { grant = resolve; }));
+    const controller = new AbortController();
+    const input = { title: 'Pending', notificationKey: 'cancelled-key' };
+    const pending = desktopNotifications.deliverDesktopNotification(input, controller.signal);
+    await Promise.resolve();
+    controller.abort();
+    desktopNotifications.cancelDesktopNotification('cancelled-key');
+    grant(true);
+    await expect(pending).resolves.toBe('duplicate');
+    expect(sendNotificationMock).not.toHaveBeenCalled();
+    await expect(desktopNotifications.deliverDesktopNotification(input)).resolves.toBe('sent');
   });
 
   it('uses the Tauri focus subscription when it reports a background transition', async () => {

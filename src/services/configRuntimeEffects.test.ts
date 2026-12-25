@@ -41,7 +41,7 @@ const appStore = createMockStore({
   uiZoomLevel: 1,
   codeOverflowMode: 'wrap',
   inAppNotificationsEnabled: true,
-  notificationChannelModes: { agent: 'both' },
+  notificationChannelModes: { task_attention_required: 'both' },
 });
 const providerStore = createMockStore({ loadProviderConfigs });
 const toolsStore = createMockStore({ loadSettings: loadToolSettings });
@@ -147,7 +147,7 @@ describe('configRuntimeEffects', () => {
       uiZoomLevel: 1,
       codeOverflowMode: 'wrap',
       inAppNotificationsEnabled: true,
-      notificationChannelModes: { agent: 'both' },
+      notificationChannelModes: { task_attention_required: 'both' },
     });
     expect(applyConfiguredLanguage).toHaveBeenCalledWith('fr', expect.objectContaining({ isActive: expect.any(Function) }));
     expect(loadProviderConfigs).toHaveBeenCalledTimes(1);
@@ -168,7 +168,7 @@ describe('configRuntimeEffects', () => {
           code: { overflowMode: 'horizontal_scroll' },
           notifications: {
             inAppEnabled: false,
-            channelModes: { agent: 'in_app', system: 'desktop' },
+            channelModes: { task_attention_required: 'invalid', task_run_completed: 'off' },
           },
         },
       }),
@@ -180,7 +180,7 @@ describe('configRuntimeEffects', () => {
       uiZoomLevel: 1.25,
       codeOverflowMode: 'horizontal_scroll',
       inAppNotificationsEnabled: false,
-      notificationChannelModes: { agent: 'in_app', system: 'desktop' },
+      notificationChannelModes: { task_attention_required: 'both', task_run_completed: 'off', task_run_error: 'off' },
     });
     expect(resolveSupportedLanguage).toHaveBeenCalledWith('fr');
     expect(applyConfiguredLanguage).toHaveBeenCalledWith('fr', expect.objectContaining({ isActive: expect.any(Function) }));

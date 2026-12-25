@@ -22,6 +22,7 @@ const createStoreHook = <T,>(getSnapshot: () => T) => {
 const defaultNotificationChannelModes = {
   task_attention_required: 'both',
   task_run_completed: 'desktop',
+  task_run_error: 'both',
   task_completed: 'both',
   git_sync_completed: 'desktop',
   git_sync_attention_required: 'both',
@@ -43,6 +44,7 @@ const initializeDesktopNotificationsMock = mock(async () => undefined);
 
 let importCounter = 0;
 let desktopRuntimeSupported = true;
+let desktopStatus: 'granted' | 'denied' | 'unknown' | 'unsupported' = 'granted';
 let appState = {
   inAppNotificationsEnabled: true,
   setInAppNotificationsEnabled: setInAppNotificationsEnabledMock,
@@ -55,7 +57,7 @@ let appState = {
 const useAppStore = createStoreHook(() => appState);
 const desktopNotificationsMock = {
   isDesktopNotificationRuntimeSupported: () => desktopRuntimeSupported,
-  getDesktopNotificationStatus: () => 'granted' as const,
+  getDesktopNotificationStatus: () => desktopStatus,
   initializeDesktopNotifications: () => initializeDesktopNotificationsMock(),
   subscribeDesktopNotificationStatus: () => () => undefined,
   sendDesktopNotificationPreview: mock(async () => true),
@@ -220,13 +222,16 @@ const loadNotificationsView = async (devMode: boolean) => {
       checked,
       onCheckedChange,
       disabled,
+      'aria-label': label,
     }: {
+      'aria-label'?: string;
       checked: boolean;
       onCheckedChange: (value: boolean) => void;
       disabled?: boolean;
     }) => (
       <input
         type="checkbox"
+        aria-label={label}
         checked={checked}
         disabled={disabled}
         onChange={(event) => onCheckedChange(event.target.checked)}
@@ -294,6 +299,9 @@ describe('NotificationsView', () => {
 
   beforeEach(() => {
     desktopRuntimeSupported = true;
+    desktopStatus = 'granted';
+    desktopNotificationsMock.sendDesktopNotificationPreview.mockReset();
+    desktopNotificationsMock.sendDesktopNotificationPreview.mockResolvedValue(true);
     appState = {
       inAppNotificationsEnabled: true,
       setInAppNotificationsEnabled: setInAppNotificationsEnabledMock,
@@ -360,49 +368,62 @@ describe('NotificationsView', () => {
     ).not.toBeNull();
   });
 
-  it('updates the local in-app notification preference without an account', async () => {
+  it('updates each channel independently and allows desktop-only attention', async () => {
     const { NotificationsView } = await loadNotificationsView(false);
-
-    await act(async () => {
-      root?.render(<NotificationsView />);
-      await Promise.resolve();
-    });
-
-    const off = container!.querySelector<HTMLInputElement>('tbody tr:last-child input[value="off"]')!;
-    await act(async () => { off.click(); });
+    await act(async () => { root?.render(<NotificationsView />); });
+    const [attention, completed, error, other] = container!.querySelectorAll('tbody tr');
+    expect([attention, completed, error, other]).toHaveLength(4);
+    const attentionSwitches = attention.querySelectorAll<HTMLInputElement>('input');
+    expect(attentionSwitches[0].checked).toBe(true);
+    expect(attentionSwitches[1].checked).toBe(true);
+    await act(async () => { attentionSwitches[0].click(); });
+    expect(setNotificationChannelModeMock).toHaveBeenCalledWith('task_attention_required', 'desktop');
+    const completedSwitches = completed.querySelectorAll<HTMLInputElement>('input');
+    expect(completedSwitches[0].checked).toBe(false);
+    expect(completedSwitches[1].checked).toBe(true);
+    await act(async () => { completedSwitches[0].click(); });
+    expect(setNotificationChannelModeMock).toHaveBeenCalledWith('task_run_completed', 'both');
+    expect(other.querySelectorAll('input')).toHaveLength(1);
+    await act(async () => { other.querySelector<HTMLInputElement>('input')!.click(); });
     expect(setInAppNotificationsEnabledMock).toHaveBeenCalledWith(false);
   });
 
-  it('only offers desktop alone for completed runs and saves the selected channel', async () => {
+  it('shows the in-app fallback and hides desktop controls when unsupported', async () => {
+    desktopRuntimeSupported = false;
     const { NotificationsView } = await loadNotificationsView(false);
     await act(async () => { root?.render(<NotificationsView />); });
-    const [attention, completed, other] = container!.querySelectorAll('tbody tr');
-    expect(attention.querySelector('input[value="desktop"]')).toBeNull();
-    expect(attention.querySelector<HTMLInputElement>('input:checked')?.value).toBe('both');
-    expect(completed.querySelector<HTMLInputElement>('input:checked')?.value).toBe('desktop');
-    expect(other.querySelectorAll('input')).toHaveLength(2);
-    await act(async () => { completed.querySelector<HTMLInputElement>('input[value="off"]')!.click(); });
+    const [attention, completed] = container!.querySelectorAll('tbody tr');
+    expect(attention.querySelectorAll('input')).toHaveLength(1);
+    expect(completed.querySelector<HTMLInputElement>('input')?.checked).toBe(true);
+    expect(setNotificationChannelModeMock).not.toHaveBeenCalled();
+    await act(async () => { completed.querySelector<HTMLInputElement>('input')!.click(); });
+    expect(setNotificationChannelModeMock).toHaveBeenCalledWith('task_run_completed', 'off');
+    expect(container?.textContent).toContain('Desktop notifications are unavailable');
+  });
+
+  it('shows the in-app fallback with disabled desktop controls when permission is denied', async () => {
+    desktopStatus = 'denied';
+    const { NotificationsView } = await loadNotificationsView(false);
+    await act(async () => { root?.render(<NotificationsView />); });
+    const completed = container!.querySelectorAll('tbody tr')[1];
+    const switches = completed.querySelectorAll<HTMLInputElement>('input');
+    expect(switches[0].checked).toBe(true);
+    expect(switches[1].checked).toBe(false);
+    expect(switches[1].disabled).toBe(true);
+    await act(async () => { switches[0].click(); });
     expect(setNotificationChannelModeMock).toHaveBeenCalledWith('task_run_completed', 'off');
   });
 
-  it('hides desktop delivery modes and displays persisted desktop modes as toast when unsupported', async () => {
-    desktopRuntimeSupported = false;
+  it('tests desktop notifications in production without promising display', async () => {
     const { NotificationsView } = await loadNotificationsView(false);
-
-    await act(async () => {
-      root?.render(<NotificationsView />);
-      await Promise.resolve();
-    });
-
-    const rows = container!.querySelectorAll('tbody tr');
-    expect(rows).toHaveLength(3);
-    for (const row of rows) {
-      expect(row.querySelector<HTMLInputElement>('input:checked')?.value).toBe('toast');
-      expect(row.querySelector('input[value="desktop"], input[value="both"]')).toBeNull();
-    }
-    expect(setNotificationChannelModeMock).not.toHaveBeenCalled();
-    expect(container?.textContent).toContain('Desktop notifications are unavailable');
-    expect(container?.textContent).not.toContain('Runtime status');
+    await act(async () => { root?.render(<NotificationsView />); });
+    const button = Array.from(container!.querySelectorAll('button')).find(item => item.textContent?.includes('Test desktop notification'))!;
+    await act(async () => { button.click(); await Promise.resolve(); });
+    expect(desktopNotificationsMock.sendDesktopNotificationPreview).toHaveBeenCalledWith({ title: 'Macro notification test', body: 'This is a test notification.' });
+    expect(container?.textContent).toContain('Your system may not display it');
+    desktopNotificationsMock.sendDesktopNotificationPreview.mockResolvedValue(false);
+    await act(async () => { button.click(); await Promise.resolve(); });
+    expect(container?.textContent).toContain('Test could not be submitted');
   });
 
   it('renders only the two blueprint panels with matching preview frame shells', async () => {

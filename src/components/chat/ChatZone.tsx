@@ -1593,7 +1593,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         notify.error(presentation.title, options);
       }
     }
-    return () => { notify.dismiss(notificationKey); };
+    return () => { notify.resolve(notificationKey); };
   }, [composerDraftContextKey, composerErrorMessage, missingComposerModel, reportedComposerError, t]);
 
   const promptHistory = useMemo(() => {

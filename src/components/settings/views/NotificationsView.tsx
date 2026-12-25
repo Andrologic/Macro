@@ -2,7 +2,6 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
-  useId,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -12,11 +11,14 @@ import {
   isDesktopNotificationRuntimeSupported,
   initializeDesktopNotifications,
   subscribeDesktopNotificationStatus,
+  sendDesktopNotificationPreview,
 } from '../../../services/desktopNotifications';
 import {
   CONFIGURABLE_NOTIFICATION_CATEGORIES,
   NOTIFICATION_CATEGORY_DEFINITIONS,
-  getAllowedNotificationChannelModes,
+  sanitizeNotificationChannelModes,
+  isToastChannelMode,
+  isDesktopChannelMode,
   type NotificationChannelMode,
 } from '../../../services/notificationChannels';
 import { useAppStore } from '../../../stores/useAppStore';
@@ -121,6 +123,8 @@ export const NotificationsView: React.FC = () => {
     getDesktopNotificationStatus,
     getDesktopNotificationStatus
   );
+  const [previewPending, setPreviewPending] = useState(false);
+  const [previewResult, setPreviewResult] = useState<string | null>(null);
   const [pendingDebugActionId, setPendingDebugActionId] = useState<string | null>(null);
   const [debugStatusMessage, setDebugStatusMessage] = useState<string | null>(null);
   const [informationalDraft, setInformationalDraft] =
@@ -140,10 +144,10 @@ export const NotificationsView: React.FC = () => {
   }, [t]);
 
   const desktopRuntimeSupported = isDesktopNotificationRuntimeSupported();
-  const desktopDeliveryAvailable =
-    desktopRuntimeSupported && desktopNotificationStatus !== 'unsupported' && desktopNotificationStatus !== 'denied';
+  const desktopSupported = desktopRuntimeSupported && desktopNotificationStatus !== 'unsupported';
+  const desktopDeliveryAvailable = desktopSupported && desktopNotificationStatus !== 'denied';
   const desktopRuntimeLabel = desktopNotificationStatus === 'granted'
-    ? t('settings.desktopNotificationsStatusAllowed', 'Allowed')
+    ? t('settings.desktopNotificationsStatusGranted', 'Permission reported as granted')
     : desktopNotificationStatus === 'denied'
       ? t('settings.desktopNotificationsStatusDenied', 'Denied')
       : desktopNotificationStatus === 'unsupported'
@@ -158,32 +162,38 @@ export const NotificationsView: React.FC = () => {
         ? 'text-amber-400'
         : 'text-blue-400';
 
-  const deliveryId = useId();
-  const columns: NotificationChannelMode[] = desktopDeliveryAvailable
-    ? ['off', 'toast', 'desktop', 'both']
-    : ['off', 'toast'];
-  const rows = [
-    ...CONFIGURABLE_NOTIFICATION_CATEGORIES.map(category => {
-      const mode = notificationChannelModes[category];
-      const definition = NOTIFICATION_CATEGORY_DEFINITIONS[category];
-      return {
-        category,
-        title: t(definition.titleKey),
-        description: t(definition.descriptionKey),
-        allowed: getAllowedNotificationChannelModes(category),
-        selected: columns.includes(mode) ? mode : 'toast',
-        select: (next: NotificationChannelMode) => setNotificationChannelMode(category, next),
-      };
-    }),
-    {
-      category: 'other',
-      title: t('settings.inAppNotifications', 'Other notifications'),
-      description: '',
-      allowed: ['off', 'toast'],
-      selected: inAppNotificationsEnabled ? 'toast' : 'off',
-      select: (next: NotificationChannelMode) => setInAppNotificationsEnabled(next === 'toast'),
-    },
-  ];
+  const normalizedModes = sanitizeNotificationChannelModes(notificationChannelModes);
+  const rows = CONFIGURABLE_NOTIFICATION_CATEGORIES.map((category) => {
+    const mode = normalizedModes[category];
+    const definition = NOTIFICATION_CATEGORY_DEFINITIONS[category];
+    const desktop = desktopDeliveryAvailable && isDesktopChannelMode(mode);
+    const inApp = isToastChannelMode(mode) || (!desktopDeliveryAvailable && isDesktopChannelMode(mode));
+    const select = (nextInApp: boolean, nextDesktop: boolean) => {
+      const next: NotificationChannelMode = nextInApp
+        ? (nextDesktop ? 'both' : 'toast')
+        : (nextDesktop ? 'desktop' : 'off');
+      setNotificationChannelMode(category, next);
+    };
+    return { category, title: t(definition.titleKey), description: t(definition.descriptionKey), inApp, desktop, select };
+  });
+
+  const handleDesktopPreview = async () => {
+    setPreviewPending(true);
+    setPreviewResult(null);
+    try {
+      const sent = await sendDesktopNotificationPreview({
+        title: t('settings.desktopNotificationsTestTitle', 'Macro notification test'),
+        body: t('settings.desktopNotificationsTestBody', 'This is a test notification.'),
+      });
+      setPreviewResult(sent
+        ? t('settings.desktopNotificationsTestSent', 'Test submitted. Your system may not display it.')
+        : t('settings.desktopNotificationsTestFailed', 'Test could not be submitted. Check system notification settings.'));
+    } catch {
+      setPreviewResult(t('settings.desktopNotificationsTestFailed', 'Test could not be submitted. Check system notification settings.'));
+    } finally {
+      setPreviewPending(false);
+    }
+  };
 
   const runDebugAction = useCallback(
     async (actionId: string, work: () => Promise<string>) => {
@@ -346,53 +356,39 @@ export const NotificationsView: React.FC = () => {
             <thead className="bg-muted/40 text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-4 py-3 text-left font-medium">{t('settings.notifications')}</th>
-                {columns.map(mode => (
-                  <th scope="col" key={mode} className="w-[16%] min-w-20 px-2 py-3 font-medium">
-                    {t(`settings.notificationChannelMode.${mode}`)}
-                  </th>
-                ))}
+                <th scope="col" className="w-24 px-2 py-3 font-medium">{t('settings.notificationChannelInApp', 'In Macro')}</th>
+                {desktopSupported && <th scope="col" className="w-24 px-2 py-3 font-medium">{t('settings.notificationChannelDesktop', 'Desktop')}</th>}
               </tr>
             </thead>
             <tbody>
               {rows.map(row => (
                 <tr key={row.category} className="border-t border-border/60">
-                  <th scope="row" title={row.description} className="min-w-36 px-4 py-3 text-left font-medium">
-                    {row.title}
-                  </th>
-                  {columns.map(mode => (
-                    <td key={mode} className="p-0">
-                      {row.allowed.includes(mode) ? (
-                        <label className="flex min-h-12 cursor-pointer items-center justify-center hover:bg-muted/50">
-                          <input
-                            type="radio"
-                            name={`${deliveryId}-${row.category}`}
-                            value={mode}
-                            aria-label={`${row.title} · ${t(`settings.notificationChannelMode.${mode}`)}`}
-                            checked={row.selected === mode}
-                            onChange={() => row.select(mode)}
-                            className="h-4 w-4 cursor-pointer appearance-none rounded-full border border-muted-foreground/60 checked:border-[5px] checked:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:appearance-auto"
-                          />
-                        </label>
-                      ) : <span className="text-muted-foreground">—</span>}
-                    </td>
-                  ))}
+                  <th scope="row" title={row.description} className="min-w-36 px-4 py-3 text-left font-medium">{row.title}</th>
+                  <td className="px-2 py-2"><Switch aria-label={`${row.title} · ${t('settings.notificationChannelInApp', 'In Macro')}`} checked={row.inApp} onCheckedChange={value => row.select(value, row.desktop)} /></td>
+                  {desktopSupported && <td className="px-2 py-2"><Switch aria-label={`${row.title} · ${t('settings.notificationChannelDesktop', 'Desktop')}`} checked={row.desktop} disabled={!desktopDeliveryAvailable} onCheckedChange={value => row.select(row.inApp, value)} /></td>}
                 </tr>
               ))}
+              <tr className="border-t border-border/60">
+                <th scope="row" className="px-4 py-3 text-left font-medium">{t('settings.inAppNotifications', 'Other notifications')}</th>
+                <td className="px-2 py-2"><Switch aria-label={`${t('settings.inAppNotifications', 'Other notifications')} · ${t('settings.notificationChannelInApp', 'In Macro')}`} checked={inAppNotificationsEnabled} onCheckedChange={setInAppNotificationsEnabled} /></td>
+                {desktopSupported && <td className="text-muted-foreground">—</td>}
+              </tr>
             </tbody>
           </table>
         </div>
-        <p className="px-1 text-xs text-muted-foreground" role="status">
-          {!desktopRuntimeSupported || desktopNotificationStatus === 'unsupported'
-            ? t('settings.desktopNotificationsUnsupportedHint', 'Desktop notifications are unavailable. Alerts appear in Macro.')
-            : desktopNotificationStatus === 'unknown'
-              ? t('settings.desktopNotificationsPermissionHint', 'Macro requests permission on the first background notification.')
-              : (
-                <>
-                  {t('settings.desktopNotificationsRuntime', 'Desktop notifications')}{' · '}
-                  <span className={desktopRuntimeToneClass}>{desktopRuntimeLabel}</span>
-                </>
-              )}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 text-xs text-muted-foreground">
+          <p role="status">
+            {!desktopRuntimeSupported || desktopNotificationStatus === 'unsupported'
+              ? t('settings.desktopNotificationsUnavailable', 'Desktop notifications are unavailable in this runtime.')
+              : desktopNotificationStatus === 'unknown'
+                ? t('settings.desktopNotificationsPermissionHint', 'Macro requests permission on the first background notification.')
+                : <>{t('settings.desktopNotificationsRuntime', 'Desktop notifications')}{' · '}<span className={desktopRuntimeToneClass}>{desktopRuntimeLabel}</span></>}
+          </p>
+          <Button size="sm" variant="secondary" disabled={!desktopSupported || previewPending} isLoading={previewPending} onClick={() => void handleDesktopPreview()}>
+            {t('settings.desktopNotificationsTest', 'Test desktop notification')}
+          </Button>
+        </div>
+        {previewResult && <p className="px-1 text-xs text-muted-foreground" role="status">{previewResult}</p>}
       </section>
 
       {isDevelopmentBuild && (

@@ -84,12 +84,11 @@ export const reconcileWorkflowAttentionNotifications = (): void => {
   const center = useNotificationCenterStore.getState();
   const activeKeys = getActiveChatAttentionKeys(chat);
   const remove = (item: (typeof center.items)[number]) => {
-    if (item.sessionToastId != null) notify.dismiss(item.sessionToastId);
-    center.removeItem(item.id);
+    notify.resolve(item.id);
   };
   for (const item of center.items) {
     const navigation = item.workflowNavigation;
-    if (!navigation) continue;
+    if (navigation?.kind !== 'conversation') continue;
     if (chat.hydrationStatus !== 'ready') continue;
     const conversation = chat.conversations.find((candidate) => candidate.id === navigation.conversationId);
     if (!conversation) {
@@ -135,8 +134,7 @@ export const WorkflowAttentionNotifications = () => {
   useEffect(() => {
     const notices = new Set<string>();
     const removeNotice = (key: string) => {
-      notify.dismiss(key);
-      useNotificationCenterStore.getState().removeItem(key);
+      notify.resolve(key);
       notices.delete(key);
     };
     const sync = (prompts: OperatePrivateAccessPrompt[]) => {
@@ -147,6 +145,8 @@ export const WorkflowAttentionNotifications = () => {
         if (notices.has(key)) continue;
         notify.actionRequired(t('secretRequest.title', 'Private information requested'), {
           notificationKey: key,
+          category: 'task_attention_required',
+          desktopBody: t('secretRequest.openRequest', 'Open request'),
           description: `${prompt.toolName} · ${prompt.destination}`,
           actions: [{
             label: t('secretRequest.openRequest', 'Open request'),

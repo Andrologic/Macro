@@ -273,10 +273,10 @@ describe('SetupPage', () => {
     expect(toggle().getAttribute('aria-checked')).toBe('true');
     act(() => toggle().click());
     await settle();
-    expect(modes()).toMatchObject({ task_attention_required: 'toast', task_run_completed: 'off' });
+    expect(modes()).toMatchObject({ task_attention_required: 'toast', task_run_completed: 'off', task_run_error: 'toast' });
     act(() => toggle().click());
     await settle();
-    expect(modes()).toMatchObject({ task_attention_required: 'both', task_run_completed: 'desktop' });
+    expect(modes()).toMatchObject({ task_attention_required: 'both', task_run_completed: 'desktop', task_run_error: 'both' });
 
     const choice = (hint: string) => [...page()!.querySelectorAll<HTMLElement>('.pf-choice')].find((item) => item.textContent?.includes(hint))!;
     expect(choice(hints.automaticHint).getAttribute('aria-pressed')).toBe('true');
