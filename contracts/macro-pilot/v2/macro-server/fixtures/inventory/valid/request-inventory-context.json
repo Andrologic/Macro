@@ -1,0 +1,12 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-inventory-01",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "inventory.read",
+  "rights_generation": 1,
+  "body": {
+    "include_context": true
+  }
+}

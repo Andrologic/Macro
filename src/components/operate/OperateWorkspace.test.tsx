@@ -27,7 +27,7 @@ import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.
 import inventory from '../../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-runs.json';
 import answered from '../../../contracts/macro-pilot/v2/macro-server/fixtures/control/valid/response-question-answer.json';
 import { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
-import { serverExample, observed } from '../../services/operateServerInbox.testSupport';
+import { inventoryResult, serverExample, observed } from '../../services/operateServerInbox.testSupport';
 import { localDailyTiming, type DailyTiming } from '../../services/operateSchedules';
 import type { ServerActions } from './OperateServerRow';
 import OperateNavigator from './OperateNavigator';
@@ -566,7 +566,7 @@ it('shows a personal MCP question on refresh and sends one answer to its run and
       capabilities: ['macro-server-inventory-1', 'macro-server-decisions-1', 'macro-server-receipts-1'],
       async relay() { throw new Error('Unexpected relay request'); },
       async sealed(request) {
-        if (request.operation === 'inventory.read') return { ...structuredClone(response), request_id: request.request_id };
+        if (request.operation === 'inventory.read') return { ...response, result: inventoryResult(request, response.result), request_id: request.request_id };
         answers.push(request);
         const reply = structuredClone(answered);
         reply.request_id = request.request_id;

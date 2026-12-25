@@ -3,7 +3,7 @@
 //! Every section comes from one snapshot of SQLite, with the rights that allow to
 //! read it. Runs and requests are read from the journal of the engine. Its own
 //! readers open their transactions, so they cannot share this snapshot.
-use super::{store, unavailable};
+use super::{store, unavailable, AgentCapability};
 use crate::{
     connect::{
         canonical::{canonical_json, sha256_hex, timestamp},
@@ -19,7 +19,10 @@ use crate::{
 use macro_engine::schedule::Timing;
 use serde_json::{json, Value};
 use sqlx::{Row, SqliteConnection};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 const MAX_DEPLOYMENTS: usize = 128;
 const MAX_RUNS: usize = 128;
@@ -119,14 +122,24 @@ impl<C: Clock + Send + Sync> Inventory<C> {
             },
         )?;
         let has = |permission| rights.permissions.contains(&permission);
+        let context = request.value()["body"]["include_context"] == true;
         let (runs, mut truncated) = if has(Permission::RunsRead) {
-            let (runs, truncated) = self.runs(&mut tx, &scope.binding.instance_id).await?;
+            let (runs, truncated) = self
+                .runs(
+                    &mut tx,
+                    &scope.binding.instance_id,
+                    context,
+                    has(Permission::DeploymentsRead),
+                )
+                .await?;
             (Some(runs), truncated)
         } else {
             (None, false)
         };
         let deployments = if has(Permission::DeploymentsRead) {
-            let mut found = deployments(&mut tx, &scope.binding.instance_id).await?;
+            let show_plan =
+                context && (has(Permission::RunsLaunch) || has(Permission::SchedulesManage));
+            let mut found = deployments(&mut tx, &scope.binding.instance_id, show_plan).await?;
             if let Some(runs) = &runs {
                 if request.value()["body"]["include_departures"] == true {
                     departures(&mut tx, &scope.binding.instance_id, &mut found, runs).await?;
@@ -176,12 +189,18 @@ impl<C: Clock + Send + Sync> Inventory<C> {
 
     /// Runs of this instance: those in progress, then the finished ones, latest
     /// first. Tell whether older ones are left out.
-    async fn runs(&self, db: &mut SqliteConnection, instance: &str) -> Check<(Vec<Run>, bool)> {
+    async fn runs(
+        &self,
+        db: &mut SqliteConnection,
+        instance: &str,
+        context: bool,
+        linked: bool,
+    ) -> Check<(Vec<Run>, bool)> {
         // The server records an end after the engine. An open run may be over.
         let rows = sqlx::query(concat!(
             "WITH own AS (
                  SELECT s.rowid AS position, s.system_id, s.deployment_id, s.started_at_ms,
-                        s.ended_at_ms, ",
+                        s.ended_at_ms, r.number, ",
             system!(),
             " AS label
                  FROM server_runs s JOIN server_deployment_revisions r
@@ -191,7 +210,7 @@ impl<C: Clock + Send + Sync> Inventory<C> {
                  SELECT * FROM own WHERE ended_at_ms IS NULL
                  UNION ALL SELECT * FROM (SELECT * FROM own WHERE ended_at_ms IS NOT NULL
                      ORDER BY started_at_ms DESC, position DESC LIMIT ?))
-             SELECT l.system_id, l.deployment_id, l.label, e.invocation_id, ",
+             SELECT l.system_id, l.deployment_id, l.label, l.started_at_ms, l.number, e.invocation_id, ",
             facts!(),
             "
              FROM listed l ",
@@ -213,16 +232,25 @@ impl<C: Clock + Send + Sync> Inventory<C> {
             } else {
                 Vec::new()
             };
+            let deployment_id: String = row.try_get("deployment_id")?;
+            let mut shown = json!({
+                "run_id": id,
+                "label": label(row.try_get("label")?, &id),
+                "status": status,
+                "report_summary": null,
+                "requests": requests,
+            });
+            if context {
+                shown["started_at_ms"] = row.try_get::<i64, _>("started_at_ms")?.into();
+                shown["version"] = row.try_get::<i64, _>("number")?.into();
+                if linked {
+                    shown["deployment_id"] = json!(deployment_id);
+                }
+            }
             runs.push(Run {
-                deployment_id: row.try_get("deployment_id")?,
+                deployment_id,
                 live,
-                shown: json!({
-                    "run_id": id,
-                    "label": label(row.try_get("label")?, &id),
-                    "status": status,
-                    "report_summary": null,
-                    "requests": requests,
-                }),
+                shown,
             });
         }
         // Stable: each part keeps its order.
@@ -438,15 +466,64 @@ fn status(row: &sqlx::sqlite::SqliteRow) -> Check<(&'static str, bool)> {
     Ok((status, false))
 }
 
+/// Only these public identifiers and capability codes leave the approved plan.
+/// Omit the whole summary if it would misrepresent a model or exceed its bounds.
+fn launch_context(projection: &str) -> Option<Value> {
+    #[derive(serde::Deserialize)]
+    struct Model {
+        provider_id: String,
+        model_id: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct PermissionUse {
+        capability: AgentCapability,
+    }
+    let (uses, permissions): (Vec<Model>, Vec<PermissionUse>) =
+        serde_json::from_str(projection).ok()?;
+    let literal = |id: &str| {
+        (1..=56).contains(&id.len())
+            && id.as_bytes()[0].is_ascii_alphanumeric()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    let mut models = BTreeSet::new();
+    for model in uses {
+        if !literal(&model.provider_id) || !literal(&model.model_id) {
+            return None;
+        }
+        let name = format!("{} · {}", model.provider_id, model.model_id);
+        if !is_label(&name) {
+            return None;
+        }
+        models.insert(name);
+        if models.len() > 8 {
+            return None;
+        }
+    }
+    let mut capabilities: BTreeSet<_> = permissions.into_iter().map(|p| p.capability).collect();
+    if !models.is_empty() {
+        capabilities.insert(AgentCapability::Models);
+    }
+    Some(json!({ "models": models, "capabilities": capabilities }))
+}
+
 /// Deployments with a mandate of this instance, revoked or not. Those of an
 /// earlier association are not listed.
-async fn deployments(db: &mut SqliteConnection, instance: &str) -> Check<Vec<Value>> {
+async fn deployments(
+    db: &mut SqliteConnection,
+    instance: &str,
+    show_plan: bool,
+) -> Check<Vec<Value>> {
     // Those revoked before the space kept its mandates have none to read.
     let rows = sqlx::query(concat!(
         "SELECT ",
         system!(),
         " AS label, d.deployment_id, d.active_revision, d.state, r.number, r.plan_sha256,
-                m.mandate_id
+                m.mandate_id,
+                CASE WHEN ? AND d.mandate = 'active' THEN
+                    json_extract(r.configuration_json, '$.plan.models', '$.plan.permissions')
+                END AS projection
          FROM server_deployments d
          JOIN server_deployment_revisions r
            ON r.deployment_id = d.deployment_id AND r.revision = d.active_revision
@@ -460,6 +537,7 @@ async fn deployments(db: &mut SqliteConnection, instance: &str) -> Check<Vec<Val
            AND json_extract(r.configuration_json, '$.mandate.instance_id') = ?
          ORDER BY d.rowid LIMIT ?"
     ))
+    .bind(show_plan)
     .bind(instance)
     .bind(MAX_DEPLOYMENTS as i64 + 1)
     .fetch_all(&mut *db)
@@ -473,7 +551,7 @@ async fn deployments(db: &mut SqliteConnection, instance: &str) -> Check<Vec<Val
         let mandate: Option<&str> = row.try_get("mandate_id")?;
         let id: String = row.try_get("deployment_id")?;
         let suspended = row.try_get::<&str, _>("state")? == "suspended";
-        found.push(json!({
+        let mut item = json!({
             "deployment_id": id,
             "revision": row.try_get::<i64, _>("active_revision")?,
             "version": row.try_get::<i64, _>("number")?,
@@ -484,7 +562,14 @@ async fn deployments(db: &mut SqliteConnection, instance: &str) -> Check<Vec<Val
             "schedule": schedules.remove(&id).transpose()?.flatten(),
             "last_result": null,
             "active_run_id": null,
-        }));
+        });
+        if let Some(context) = row
+            .try_get::<Option<&str>, _>("projection")?
+            .and_then(launch_context)
+        {
+            item["launch_context"] = context;
+        }
+        found.push(item);
     }
     Ok(found)
 }
@@ -679,4 +764,41 @@ pub(super) fn respond(request: &Message, result: Value) -> Check<Message> {
         Code("message_too_large") => Code("resource_limit"),
         _ => unavailable(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn launch_context_omits_private_fields_and_never_partially_lists_models() {
+        let model = |id: &str| {
+            json!({"provider_id": "provider-demo", "model_id": id,
+            "destination": "https://provider.example", "component": "agents/analyst"})
+        };
+        let permission =
+            json!({"capability": "remote_mcp", "destination": "https://tools.example"});
+        let summary = |models: Vec<Value>| {
+            launch_context(&json!([models, [permission, permission]]).to_string())
+        };
+        let safe = model("model-demo");
+        assert_eq!(
+            summary(vec![safe.clone(), safe.clone()]),
+            Some(json!({
+                "models": ["provider-demo · model-demo"], "capabilities": ["models", "remote_mcp"]
+            }))
+        );
+        for unsafe_id in [
+            "https://model.example",
+            "/tmp/file",
+            "sk-abcdefghijklmnop",
+            "run command",
+        ] {
+            assert_eq!(summary(vec![safe.clone(), model(unsafe_id)]), None);
+        }
+        assert_eq!(
+            summary((0..9).map(|id| model(&format!("model-{id}"))).collect()),
+            None
+        );
+    }
 }

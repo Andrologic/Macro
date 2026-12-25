@@ -1,3 +1,4 @@
+import type { Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import rightsRead from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-rights-read.json';
 import active from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-mandate-read-active.json';
 import confirm from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-confirm.json';
@@ -52,4 +53,17 @@ export function database() {
       return { applied };
     },
   };
+}
+
+// Use the same inventories to exercise both the base and extended wire formats.
+export function inventoryResult(request: Wire, result: Wire) {
+  const snapshot = structuredClone(result);
+  if (request.body.include_context) {
+    for (const run of snapshot.runs ?? []) {
+      run.started_at_ms ??= Date.parse(snapshot.observed_at) - 60_000;
+      run.version ??= 1;
+      if (snapshot.deployments) run.deployment_id ??= snapshot.deployments.find((d: Wire) => d.active_run_id === run.run_id)?.deployment_id ?? 'deployment-01';
+    }
+  }
+  return snapshot;
 }

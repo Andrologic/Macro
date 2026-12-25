@@ -39,6 +39,10 @@
     [
       "request-inventory-read",
       "error-inventory-unavailable"
+    ],
+    [
+      "request-inventory-context",
+      "response-inventory-context"
     ]
   ],
   "invalid": {
@@ -63,6 +67,7 @@
     "inventory-duplicate-request": "inventory_duplicate",
     "inventory-active-run-missing": "inventory_run",
     "inventory-active-run-finished": "inventory_run",
-    "inventory-request-on-finished-run": "inventory_run"
+    "inventory-request-on-finished-run": "inventory_run",
+    "inventory-context-without-action": "inventory_rights"
   }
 }

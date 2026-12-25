@@ -132,6 +132,20 @@ assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: '
 
 // Inventaire : la borne est celle du message. Un cas courant tient avec les listes pleines, un dépassement est refusé.
 const inventory = valid['response-inventory-read'];
+const contextual = valid['response-inventory-context'];
+assert.equal(contract.validateExchange(valid['request-inventory-read'], contextual).code, 'result_correlation');
+assert.equal(contract.validateExchange(valid['request-inventory-context'], inventory).code, 'result_correlation');
+for (const name of ['https://provider.example', 'provider-demo · /tmp/model', 'provider-demo · sk-abcdefghijklmnop']) {
+  const response = structuredClone(contextual);
+  response.result.deployments[0].launch_context.models = [name];
+  assert.equal(contract.validateMessage(response).code, 'invalid_shape');
+}
+const withoutDeploymentRights = structuredClone(contextual);
+withoutDeploymentRights.result.deployments = null;
+withoutDeploymentRights.result.rights.permissions = ['server.read', 'runs.read'];
+assert.equal(contract.validateMessage(withoutDeploymentRights).code, 'inventory_rights');
+delete withoutDeploymentRights.result.runs[0].deployment_id;
+assert.equal(contract.validateExchange(valid['request-inventory-context'], withoutDeploymentRights).valid, true);
 const listed = (count, text) => {
   const { deployments: [deployment], runs: [run] } = inventory.result;
   const each = make => Array.from({ length: count }, (_, index) => make(String(index).padStart(4, '0')));

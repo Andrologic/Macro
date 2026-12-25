@@ -151,6 +151,10 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     const installed = deployments ?? [];
     if (runs === null && (truncated || installed.some(item => item.last_result !== null || item.active_run_id !== null || item.departures))) return 'inventory_rights';
     const listed = runs ?? [];
+    if ((!has('runs.launch') && !has('schedules.manage') && installed.some(item => item.launch_context))
+      || (deployments === null && listed.some(item => item.deployment_id))) return 'inventory_rights';
+    if (listed.some(run => ('version' in run) !== ('started_at_ms' in run)
+      || ('deployment_id' in run) !== (deployments !== null && 'version' in run))) return 'inventory_run';
     const live = listed.filter(item => ['active', 'paused', 'stopping'].includes(item.status));
     for (const { departures = [] } of installed) {
       if (departures.some((entry, index) => entry.first_due_at_ms > entry.due_at_ms
@@ -164,7 +168,8 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     if (!unique.every(distinct)) return 'inventory_duplicate';
     if (listed.some(item => item.requests.length && !live.includes(item))) return 'inventory_run';
     // Une exécution en cours n'est jamais retirée de la liste, même tronquée.
-    return occupied.every(id => live.some(item => item.run_id === id)) ? null : 'inventory_run';
+    return installed.every(item => !item.active_run_id || live.some(run => run.run_id === item.active_run_id
+      && (!run.deployment_id || run.deployment_id === item.deployment_id))) ? null : 'inventory_run';
   }
 
   /** Une page est une suite continue. Seule la dernière partie peut être coupée, et `next` désigne exactement la suite. */
@@ -450,7 +455,9 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       'providers.renew': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
       'providers.revoke': () => same(result, body, ['operation_id', 'connection_id']),
       'inventory.read': () => result.rights.generation === request.rights_generation
-        && (body.include_departures || !(result.deployments ?? []).some(item => item.departures)),
+        && (body.include_departures || !(result.deployments ?? []).some(item => item.departures))
+        && (body.include_context || !(result.deployments ?? []).some(item => item.launch_context))
+        && (result.runs ?? []).every(run => ('version' in run) === (body.include_context === true)),
       // Une suite porte sur le même contenu et commence là où la page précédente s'arrête.
       'run.read': () => {
         const { cursor } = body;

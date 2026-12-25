@@ -7,7 +7,7 @@ import prepareFixture from '../../contracts/macro-pilot/v2/macro-server/fixtures
 import { desktopServerContract as contract } from '../services/macroPilot/macroServerContract';
 import type { LiveServer } from '../services/macroPilot/serverSession';
 import { until } from '../services/macroPilot/serverSession.testSupport';
-import { database } from '../services/operateServerInbox.testSupport';
+import { inventoryResult, database } from '../services/operateServerInbox.testSupport';
 import { selectOperateServerRows, type OperateServerRow } from '../services/operateServerInbox';
 import type { OperateServerConnection } from '../stores/useMacroServerStore';
 import { createArchitectLaunchStore } from '../stores/useArchitectLaunchStore';
@@ -39,7 +39,7 @@ function setup(storage = database()) {
       if (request.operation === 'inventory.read') {
         state.inventory++;
         await hold;
-        return reply(request, { ...structuredClone(inventoryFixture.result), observed_at: iso(state.now),
+        return reply(request, { ...inventoryResult(request, inventoryFixture.result), observed_at: iso(state.now),
           ...(state.idle && { runs: [], deployments: inventoryFixture.result.deployments.map(item => ({ ...item, active_run_id: null })) }) });
       }
       if (request.operation === 'mandate.read') {

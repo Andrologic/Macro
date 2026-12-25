@@ -1928,6 +1928,34 @@
               }
             }
           }
+        },
+        "launch_context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "models",
+            "capabilities"
+          ],
+          "properties": {
+            "models": {
+              "type": "array",
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "$ref": "#/$defs/label",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,55} · [A-Za-z0-9][A-Za-z0-9._-]{0,55}$"
+              }
+            },
+            "capabilities": {
+              "type": "array",
+              "maxItems": 6,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/agentCapability"
+              }
+            }
+          }
         }
       }
     },
@@ -2014,6 +2042,15 @@
           "items": {
             "$ref": "#/$defs/inventoryRequest"
           }
+        },
+        "started_at_ms": {
+          "$ref": "#/$defs/instantMs"
+        },
+        "version": {
+          "$ref": "#/$defs/revision"
+        },
+        "deployment_id": {
+          "$ref": "#/$defs/id"
         }
       }
     },
@@ -7603,6 +7640,9 @@
           "required": [],
           "properties": {
             "include_departures": {
+              "const": true
+            },
+            "include_context": {
               "const": true
             }
           }

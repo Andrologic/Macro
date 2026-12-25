@@ -3,6 +3,7 @@ import { macroServerContract as contract } from '../../contracts/macro-pilot/v2/
 import type { Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import full from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read.json';
 import partial from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-truncated.json';
+import extended from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-context.json';
 import runs from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-runs.json';
 import deployments from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-deployments.json';
 import server from '../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-server.json';
@@ -11,7 +12,7 @@ import active from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/r
 import { PilotClientError } from '../services/macroPilot/clientError';
 import { readOperateInventory } from '../services/operateInventory';
 import type { MandatePort } from '../services/operateMandates';
-import { observed, serverExample } from '../services/operateServerInbox.testSupport';
+import { inventoryResult, observed, serverExample } from '../services/operateServerInbox.testSupport';
 import { createOperateServerInboxStore } from './operateServerInboxStore';
 
 function setup(example: Wire = partial) {
@@ -25,7 +26,8 @@ function setup(example: Wire = partial) {
     isCurrent: () => true,
     async sealed(request) {
       calls.push(request);
-      return { ...(request.operation === 'inventory.read' ? inventory : mandate), request_id: request.request_id };
+      const response = request.operation === 'inventory.read' ? { ...inventory, result: inventoryResult(request, inventory.result) } : mandate;
+      return { ...response, request_id: request.request_id };
     },
     async relay() { throw new Error('Unexpected Connect request'); },
   };
@@ -89,7 +91,7 @@ it('rejects uncorrelated, inconsistent, overprivileged and unavailable responses
   for (const change of changes) {
     const { port, binding } = setup();
     port.sealed = async request => {
-      const response = { ...structuredClone(partial), request_id: request.request_id };
+      const response = { ...partial, result: inventoryResult(request, partial.result), request_id: request.request_id };
       change(response);
       return response;
     };
@@ -165,7 +167,7 @@ it('reads bounded departure ranges and rejects inconsistent reasons, dates and b
   const deployment = inventory.result.deployments[0];
   deployment.departures = [entry];
   const read = await readOperateInventory(port, binding);
-  expect(calls[0].body).toEqual({ include_departures: true });
+  expect(calls[0].body).toEqual({ include_departures: true, include_context: true });
   expect(read.deployments[0].departureHistory).toEqual([{
     firstDueAtMs: 10, dueAtMs: 20, reason: 'deployment_busy', blockingRunId: 'run-0001',
   }]);
@@ -190,6 +192,40 @@ it('can read an older instance that refuses the extended inventory request', asy
     return send(request);
   };
   const read = await readOperateInventory(port, binding);
-  expect(ids.size).toBe(2);
+  expect(ids.size).toBe(3);
   expect(read.deployments[0]).not.toHaveProperty('departureHistory');
+});
+
+it('keeps the exact run version, start and deployment link, and only the permitted launch summary', async () => {
+  const { port, binding } = setup(extended);
+  const read = await readOperateInventory(port, binding);
+  expect(read.runs[0]).toMatchObject({ deploymentId: 'deployment-01', version: 2, startedAtMs: 1768028400000 });
+  expect(read.deployments[0].launchContext).toEqual({ models: ['provider-demo · model-demo'], capabilities: ['models', 'remote_mcp'] });
+  const limited = setup(runs);
+  const own = await readOperateInventory(limited.port, limited.binding);
+  expect(limited.calls[0].body).toEqual({ include_context: true });
+  expect(own.runs[0]).not.toHaveProperty('deploymentId');
+  expect(own.runs[0].version).toBe(1);
+});
+
+it('keeps departures on the previous server version and never retries a refused or superseded read', async () => {
+  const { port, binding, calls } = setup(full);
+  const send = port.sealed;
+  port.sealed = async request => {
+    if (request.body.include_context) throw new PilotClientError('unavailable');
+    return send(request);
+  };
+  const read = await readOperateInventory(port, binding);
+  expect(calls[0].body).toEqual({ include_departures: true });
+  expect(read.runs[0]).not.toHaveProperty('version');
+  for (const error of ['forbidden', 'unavailable'] as const) {
+    let count = 0;
+    port.sealed = async () => {
+      count++;
+      if (error === 'unavailable') port.permissions = ['server.read'];
+      throw new PilotClientError(error);
+    };
+    await expect(readOperateInventory(port, binding)).rejects.toThrow();
+    expect(count).toBe(1);
+  }
 });

@@ -9,7 +9,7 @@ import thread from '../../contracts/macro-pilot/v2/macro-server/fixtures/details
 import type { MandatePort } from '../services/operateMandates';
 import { appendDetail, type DetailRow } from '../services/operateRunDetail';
 import { selectOperateServerRows } from '../services/operateServerInbox';
-import { observed, serverExample } from '../services/operateServerInbox.testSupport';
+import { inventoryResult, observed, serverExample } from '../services/operateServerInbox.testSupport';
 import { createOperateServerInboxStore } from './operateServerInboxStore';
 
 async function setup(answer: (request: Wire) => Wire | Promise<Wire>, capabilities = ['macro-server-inventory-1', 'macro-server-details-1']) {
@@ -21,7 +21,7 @@ async function setup(answer: (request: Wire) => Wire | Promise<Wire>, capabiliti
     contract, usage: 'personal', permissions: rights.permissions, capabilities, isCurrent: () => true,
     async relay() { throw new Error('Unexpected Connect request'); },
     async sealed(request) {
-      if (request.operation === 'inventory.read') return { ...structuredClone(listed), request_id: request.request_id };
+      if (request.operation === 'inventory.read') return { ...listed, result: inventoryResult(request, listed.result), request_id: request.request_id };
       calls.push(request);
       return { ...structuredClone(await answer(request)), request_id: request.request_id };
     },

@@ -732,8 +732,11 @@ nouveau `request_id`.
 
 L’opération exige `server.read` et la capacité `macro-server-inventory-1`. Les
 règles des [horaires](#horaires) sur les espaces invités et les clients
-antérieurs s’appliquent aussi à cette capacité. Le corps accepte uniquement
-l’option `include_departures: true`. La demande ne
+antérieurs s’appliquent aussi à cette capacité. Le corps vide conserve le
+format historique. Les deux options `include_departures: true` et
+`include_context: true` sont indépendantes et peuvent se combiner. Une instance
+antérieure peut refuser une option inconnue. Dans ce cas, le client peut refaire
+la lecture sans cette option avec un nouveau `request_id`. La demande ne
 choisit ni l’espace ni l’appareil, qui viennent de la session authentifiée.
 
 ### Droits par section
@@ -744,6 +747,9 @@ choisit ni l’espace ni l’appareil, qui viennent de la session authentifiée.
 | `deployments`, avec `schedule` | `deployments.read` |
 | `runs`, avec `requests` et `runs_truncated` | `runs.read` |
 | `last_result`, `active_run_id` et `departures` d’un déploiement | `deployments.read` et `runs.read` |
+| `started_at_ms` et `version` d’une exécution avec contexte | `runs.read` |
+| `deployment_id` d’une exécution avec contexte | `runs.read` et `deployments.read` |
+| `launch_context` d’un déploiement | `deployments.read` et au moins un droit parmi `runs.launch` et `schedules.manage` |
 
 Une section vaut `null` si son droit manque, et une liste vide si elle n’a aucun
 élément. Sans `runs.read`, `last_result` et `active_run_id` valent `null` et
@@ -768,7 +774,21 @@ créer l’un (`schedules.manage`), ni de répondre à l’autre (`decisions.res
 - **Mandat.** `mandate_id`, `revision` et `plan_sha256` servent à le relire avec
   `mandate.read`. L’inventaire ne dit pas si un départ est autorisé.
 - **Exécution.** `report_summary` est un extrait du rapport, ou `null`. Une
-  exécution terminée n’a aucune requête.
+  exécution terminée n’a aucune requête. Avec `include_context`, chaque
+  exécution indique son départ réel en millisecondes UTC et le numéro de
+  version de la révision exécutée. Le lien au déploiement, lorsque les deux
+  lectures sont autorisées, garde son identité même si la version active
+  change ou si le déploiement disparaît de la liste.
+- **Contexte de lancement.** Avec `include_context`, le serveur peut joindre
+  `launch_context` pour un mandat actif. `models` regroupe au plus huit couples
+  distincts `provider_id · model_id` du plan actif. Chaque identifiant tient
+  sur 56 caractères ASCII, commence par une lettre ou un chiffre et accepte
+  aussi les points, tirets et tirets bas. `capabilities` regroupe les codes
+  distincts des permissions du plan, avec `models` si un modèle est prévu.
+  Le résumé exclut les entrées, destinations, chemins, commandes, noms d’outils
+  et secrets. Si un libellé est refusé ou la liste trop longue, le résumé
+  entier est absent. Des effets restent possibles dans ce cas. Le résumé ne
+  remplace ni la vérification du mandat ni l’accord de lancement.
 - **Requête.** Seules les requêtes ouvertes figurent, une fois par fil concerné.
   `question` attend une réponse, `approval` un accord ou un choix. `title` vaut
   `null` si le moteur n’a attesté aucun texte à afficher.
@@ -793,7 +813,9 @@ une limite, elle répond `resource_limit`. Une lecture qu’elle ne peut pas ren
 complète et cohérente donne `unavailable`.
 
 `validateMessage` contrôle les sections, les doublons et la présence de chaque
-exécution active. `validateExchange` exige la génération de droits demandée. La
+exécution active et sa correspondance avec le déploiement lorsqu’elle est
+indiquée. `validateExchange` exige la génération de droits demandée et
+contrôle que les champs correspondent aux options de la demande. La
 cible peut avoir retiré une donnée sans que Desktop puisse le détecter.
 
 ### Cloisonnement

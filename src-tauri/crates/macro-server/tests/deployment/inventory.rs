@@ -194,11 +194,82 @@ async fn an_inventory_follows_the_real_space_and_its_rights() {
         assert_eq!(read["rights"], json!(fixture.server.rights));
         assert_eq!(read["runs_truncated"], false);
     }
+    // Reading the context is opt-in. A run uses the version of its own revision.
+    let context = json!({"include_context": true, "include_departures": true});
+    for permissions in [
+        vec![ServerRead, RunsRead],
+        EVERY.to_vec(),
+        vec![ServerRead, DeploymentsRead, Permission::SchedulesManage],
+        vec![
+            ServerRead,
+            DeploymentsRead,
+            RunsRead,
+            Permission::RunsLaunch,
+        ],
+    ] {
+        fixture.grant(&permissions).await;
+        let answer = fixture.answer_with(context.clone()).await;
+        assert!(answer.is_response(), "{}", answer.value());
+        let read = &answer.value()["result"];
+        let summary = &read["deployments"][0]["launch_context"];
+        if permissions.contains(&Permission::RunsLaunch)
+            || permissions.contains(&Permission::SchedulesManage)
+        {
+            assert_eq!(
+                summary,
+                &json!({"models": ["provider-demo · model-demo"], "capabilities": ["models", "private_files"]})
+            );
+        } else {
+            assert!(summary.is_null());
+        }
+        if permissions.contains(&RunsRead) {
+            for (index, time) in [FIRST, START].into_iter().enumerate() {
+                let run = &read["runs"][index];
+                assert_eq!(run["started_at_ms"], time);
+                assert_eq!(run["version"], 3);
+                assert_eq!(
+                    run.get("deployment_id"),
+                    permissions
+                        .contains(&DeploymentsRead)
+                        .then_some(&deployment["deployment_id"])
+                );
+            }
+        }
+        assert!(fixture.inventory().await["deployments"][0]
+            .get("launch_context")
+            .is_none());
+    }
     // Reading left no trace but the time.
     let kinds = "server_operations WHERE kind NOT GLOB 'publication.*' AND kind NOT IN
         ('schedule.create', 'run.launch')";
     let provider_key = 2;
     assert_eq!(fixture.server.count(kinds).await, provider_key);
+}
+
+#[tokio::test]
+async fn a_report_keeps_the_version_that_ran_after_an_update() {
+    if !is_child("inventory::a_report_keeps_the_version_that_ran_after_an_update") {
+        return;
+    }
+    let provider = Provider::working();
+    let mut fixture = Fixture::new(&provider).await;
+    let deployment = fixture.publish(new(), 3).await;
+    fixture.launch("operation-run", &deployment).await.unwrap();
+    fixture.finish().await;
+    fixture.publish(update(&deployment), 4).await;
+    fixture
+        .register_device(Capability::Inventory, ServerRead)
+        .await;
+    fixture.grant(&EVERY).await;
+    let answer = fixture.answer_with(json!({"include_context": true})).await;
+    assert!(answer.is_response(), "{}", answer.value());
+    let read = &answer.value()["result"];
+    assert_eq!(read["deployments"][0]["version"], 4);
+    assert_eq!(read["runs"][0]["version"], 3);
+    assert_eq!(
+        read["runs"][0]["deployment_id"],
+        deployment["deployment_id"]
+    );
 }
 
 #[tokio::test]

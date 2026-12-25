@@ -26,28 +26,34 @@ export async function readOperateInventory(port: MandatePort, binding: Binding):
   const scope = { ...binding };
   const { account_id, instance_id, generation, origin } = scope;
   const permissions = [...port.permissions];
-  const include = permissions.includes('runs.read') && permissions.includes('deployments.read');
-  let request = { contract: CONTRACT, type: 'request', operation, request_id: crypto.randomUUID(),
-    account_id, instance_id, rights_generation: generation, body: include ? { include_departures: true } : {} };
-  if (!canReadOperateInventory(port, scope, permissions) || !port.contract.validateMessage(request).valid) {
-    throw new Error('unavailable');
+  const runsReadable = permissions.includes('runs.read');
+  const deploymentsReadable = permissions.includes('deployments.read');
+  const context = runsReadable || (deploymentsReadable &&
+    (permissions.includes('runs.launch') || permissions.includes('schedules.manage')));
+
+  async function read(withContext: boolean, withDepartures: boolean): Promise<Wire> {
+    const body = { ...(withContext && { include_context: true }), ...(withDepartures && { include_departures: true }) };
+    const request = { contract: CONTRACT, type: 'request', operation, request_id: crypto.randomUUID(),
+      account_id, instance_id, rights_generation: generation, body };
+    if (!canReadOperateInventory(port, scope, permissions) || !port.contract.validateMessage(request).valid) {
+      throw new Error('unavailable');
+    }
+    let response: Wire;
+    try {
+      response = await port.sealed(request);
+    } catch (error) {
+      // Older servers reject unknown fields when opening a sealed request. Drop
+      // one extension at a time, checking the same grant and using a fresh id.
+      if (!(error instanceof PilotClientError) || error.code !== 'unavailable'
+        || (!withContext && !withDepartures) || !canReadOperateInventory(port, scope, permissions)) throw error;
+      return read(false, withContext && withDepartures);
+    }
+    if (!canReadOperateInventory(port, scope, permissions) || !port.contract.validateExchange(request, response).valid
+      || response.type !== 'response') throw new Error('invalid_response');
+    return response.result;
   }
 
-  // Older instances reject unknown fields when opening the sealed request.
-  // Only retry this read, with a new correlation id and an unchanged grant.
-  let response: Wire;
-  try {
-    response = await port.sealed(request);
-  } catch (error) {
-    if (!include || !(error instanceof PilotClientError) || error.code !== 'unavailable'
-      || !canReadOperateInventory(port, scope, permissions)) throw error;
-    request = { ...request, request_id: crypto.randomUUID(), body: {} };
-    response = await port.sealed(request);
-  }
-  if (!canReadOperateInventory(port, scope, permissions) || !port.contract.validateExchange(request, response).valid
-    || response.type !== 'response') throw new Error('invalid_response');
-
-  const { space_id, server_label, observed_at, rights, deployments, runs, runs_truncated } = response.result;
+  const { space_id, server_label, observed_at, rights, deployments, runs, runs_truncated } = await read(context, runsReadable && deploymentsReadable);
   const observedAtMs = Date.parse(observed_at);
   const identity = { origin, space_id, rights };
   if (!matchesServerSnapshot(scope, identity) || !matchesServerSnapshot(binding, identity)
@@ -59,6 +65,7 @@ export async function readOperateInventory(port: MandatePort, binding: Binding):
     deployments: (deployments ?? []).map((item: Wire) => {
       const { deployment_id, revision, version, state, label, plan_sha256, mandate_id, schedule, last_result, active_run_id } = item;
       return { deployment_id, revision, version, state, label, plan_sha256, mandate_id,
+        ...(item.launch_context && { launchContext: item.launch_context }),
         ...(item.departures && { departureHistory: item.departures.map((entry: Wire) => ({
           firstDueAtMs: entry.first_due_at_ms, dueAtMs: entry.due_at_ms, reason: entry.reason,
           ...(entry.blocking_run_id && { blockingRunId: entry.blocking_run_id }),
@@ -68,6 +75,8 @@ export async function readOperateInventory(port: MandatePort, binding: Binding):
     }),
     runs: (runs ?? []).map((run: Wire) => ({
       id: run.run_id, label: run.label, status: run.status,
+      ...(run.started_at_ms !== undefined && { startedAtMs: run.started_at_ms, version: run.version }),
+      ...(run.deployment_id && { deploymentId: run.deployment_id }),
       ...(run.report_summary !== null && { reportSummary: run.report_summary }),
       requests: run.requests.map((item: Wire) => ({
         id: item.request_id, threadId: item.thread_id, kind: item.kind, title: item.title,

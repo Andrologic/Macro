@@ -59,7 +59,13 @@ export interface Deployment {
   activeRunId?: string;
 }
 
-interface Run {
+interface RunContext {
+  startedAtMs?: number;
+  version?: number;
+  deploymentId?: string;
+}
+
+interface Run extends RunContext {
   id: string;
   label: string;
   status: OperateRunStatus;
@@ -134,8 +140,8 @@ export type OperateServerRow = Summary & (
       lifecycle?: LifecycleStatus; lifecycleActions: readonly LifecycleOperation[];
       canReadLifecycleReceipt: boolean; canResendLifecycle: boolean }
   | { kind: 'receipt'; control: ControlStatus; canReadControl: boolean }
-  | { kind: 'run'; control?: ControlStatus; canReadControl: boolean; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean; canReadDetail: boolean }
-  | { kind: 'request'; control?: ControlStatus; canReadControl: boolean; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string | null;
+  | RunContext & { kind: 'run'; control?: ControlStatus; canReadControl: boolean; runId: string; status: OperateRunStatus; reportSummary?: string; canStop: boolean; canReadDetail: boolean }
+  | RunContext & { kind: 'request'; control?: ControlStatus; canReadControl: boolean; runId: string; requestId: string; reason: 'question' | 'approval'; threadId: string; title: string | null;
       canRespond: boolean; canApprove: boolean; canReadDetail: boolean }
 );
 
@@ -235,16 +241,20 @@ export function selectOperateServerRows(
       return { status: { control, canReadControl }, available };
     }
     for (const run of snapshot.runs) {
+      const context = {
+        ...(run.startedAtMs !== undefined && { startedAtMs: run.startedAtMs, version: run.version }),
+        ...(has('deployments.read') && run.deploymentId && { deploymentId: run.deploymentId }),
+      };
       const terminal = isFinishedOperateRun(run.status);
       const live = !terminal && run.status !== 'stopping';
       const stop = controlFor('run.stop', run.id);
-      add({ ...base, kind: 'run', key: key('run', run.id), runId: run.id, label: run.label, status: run.status,
+      add({ ...base, ...context, kind: 'run', key: key('run', run.id), runId: run.id, label: run.label, status: run.status,
         reportSummary: run.reportSummary, ...stop.status, canStop: live && stop.available, canReadDetail });
       if (terminal) continue;
       for (const request of run.requests) {
         const response = controlFor(request.kind === 'question' ? 'question.answer' : 'approval.resolve', run.id, request.id);
         const available = live && response.available && stop.status.control?.state !== 'applied';
-        add({ ...base, kind: 'request', key: key('request', run.id, request.threadId, request.id), ...response.status,
+        add({ ...base, ...context, kind: 'request', key: key('request', run.id, request.threadId, request.id), ...response.status,
           runId: run.id, requestId: request.id, label: run.label, reason: request.kind, title: request.title, threadId: request.threadId,
           canRespond: available && request.kind === 'question', canApprove: available && request.kind === 'approval', canReadDetail });
       }

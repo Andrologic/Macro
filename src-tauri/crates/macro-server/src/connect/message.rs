@@ -289,7 +289,15 @@ impl Message {
             }
             Operation::ProvidersRevoke => same(result, body, &["operation_id", "connection_id"]),
             Operation::InventoryRead => {
+                let context = body["include_context"] == true;
                 result["rights"]["generation"] == self.value["rights_generation"]
+                    && items(&result["runs"])
+                        .iter()
+                        .all(|run| run.get("version").is_some() == context)
+                    && (context
+                        || items(&result["deployments"])
+                            .iter()
+                            .all(|d| d.get("launch_context").is_none()))
                     && (body["include_departures"] == true
                         || items(&result["deployments"])
                             .iter()
@@ -730,7 +738,25 @@ fn check_inventory(result: &Value) -> Check {
             || (result["runs_truncated"] == false && !items(deployments).iter().any(revealed)),
         "inventory_rights",
     )?;
+    let linked = !deployments.is_null();
     let (deployments, runs) = (items(deployments), items(runs));
+    ensure(
+        (has(Permission::RunsLaunch)
+            || has(Permission::SchedulesManage)
+            || deployments
+                .iter()
+                .all(|d| d.get("launch_context").is_none()))
+            && (linked || runs.iter().all(|run| run.get("deployment_id").is_none())),
+        "inventory_rights",
+    )?;
+    ensure(
+        runs.iter().all(|run| {
+            let context = run.get("version").is_some();
+            run.get("started_at_ms").is_some() == context
+                && run.get("deployment_id").is_some() == (linked && context)
+        }),
+        "inventory_run",
+    )?;
     let unique = |list: &[Value], field: &str| distinct(list.iter().map(|item| text(&item[field])));
     let occupied: Vec<&str> = deployments
         .iter()
@@ -774,9 +800,15 @@ fn check_inventory(result: &Value) -> Check {
     }
     // A run in progress is never removed from the list, even a truncated one.
     ensure(
-        occupied
-            .iter()
-            .all(|id| runs.iter().any(|run| live(run) && run["run_id"] == *id)),
+        deployments.iter().all(|item| {
+            item["active_run_id"].is_null()
+                || runs.iter().any(|run| {
+                    live(run)
+                        && run["run_id"] == item["active_run_id"]
+                        && (run.get("deployment_id").is_none()
+                            || run["deployment_id"] == item["deployment_id"])
+                })
+        }),
         "inventory_run",
     )
 }
