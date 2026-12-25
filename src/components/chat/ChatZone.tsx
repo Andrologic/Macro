@@ -22,6 +22,7 @@ import { onArchiveReadersRetiring } from '../../services/conversationPortableArc
 import { acknowledgeDisplayedConversation } from '../../services/conversationManagementService';
 import { getPlanFinalizationTaskDisplayTitle } from '../../services/planFinalization';
 import { useShortcutBinding } from '../../hooks/useShortcutBinding';
+import { isStoppableChatPhase } from '../../domains/chat/runtimeState';
 import React, {
   Suspense,
   useCallback,
@@ -3809,9 +3810,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     (
       goalComposerEditSession
         ? parseConversationGoalCommand(inputValue)?.kind === 'activate'
-        : composerEditSession
-        ? Boolean(inputValue.trim())
-        : isImplementComposerInKickoffMode
+        : composerEditSession || isImplementComposerInKickoffMode || isBusySending
         ? Boolean(inputValue.trim())
         : Boolean(inputValue.trim()) || composerImages.length > 0 || composerContextRefs.length > 0
     );
@@ -4785,7 +4784,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                       <Icon name="x" size={14} />
                     </button>
                   )}
-                  {isStreaming && !showSpeechRecordingBar && (
+                  {isStoppableChatPhase(selectedConversationRuntime.phase) && !showSpeechRecordingBar && (
                     <button
                       type="button"
                       onClick={handleStopStreaming}

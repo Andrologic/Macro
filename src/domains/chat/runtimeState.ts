@@ -29,13 +29,13 @@ export const getMessageTurnId = (
   message: Pick<ChatMessage, "id" | "turn_id">,
 ): string => message.turn_id || `legacy-turn-${message.id}`;
 
+export const isStoppableChatPhase = (phase: ConversationRuntimeState['phase'] | undefined): boolean =>
+  phase === "preparing" || phase === "overflow_recovery" || phase === "streaming";
+
 export const isConversationRuntimeActive = (
   runtime: ConversationRuntimeState | undefined,
 ): boolean =>
-  runtime?.phase === "preparing" ||
-  runtime?.phase === "overflow_recovery" ||
-  runtime?.phase === "streaming" ||
-  runtime?.phase === "persisting";
+  isStoppableChatPhase(runtime?.phase) || runtime?.phase === "persisting";
 
 export const getConversationRuntimeSnapshot = (
   conversationRuntimeById: Record<string, ConversationRuntimeState | undefined>,

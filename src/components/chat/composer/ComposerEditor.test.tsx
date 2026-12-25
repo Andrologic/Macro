@@ -669,6 +669,19 @@ describe('ComposerEditor context references', () => {
     expect(onPromptHistory).toHaveBeenCalledWith('up');
   });
 
+  it('keeps focus on the conversation controls when loading a different draft', async () => {
+    const handle = React.createRef<ComposerEditorHandle>();
+    await act(async () => root.render(<>
+      <button type="button">Archives</button>
+      <ComposerEditor ref={handle} editable placeholder="Message" onTextChange={() => {}} onSend={() => {}} />
+    </>));
+    const archives = container.querySelector('button')!;
+    archives.focus();
+    await act(async () => handle.current?.setText('Draft'));
+    expect(container.querySelector('[contenteditable="true"]')?.textContent).toBe('Draft');
+    expect(document.activeElement).toBe(archives);
+  });
+
   it('emits one text change for imperative setText and clear calls', async () => {
     const onTextChange = mock((_text: string) => undefined);
     const editorRef = React.createRef<ComposerEditorHandle>();

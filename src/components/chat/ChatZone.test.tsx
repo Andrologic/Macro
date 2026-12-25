@@ -1770,6 +1770,28 @@ describe('ChatZone', () => {
     }
   });
 
+  it.each(['preparing', 'overflow_recovery'] as const)('offers stop during %s', async (phase) => {
+    const runtime = { ...getMockConversationRuntime(chatState, 'conv-1'), phase };
+    chatState = { ...chatState, getConversationRuntime: () => runtime };
+    await act(async () => requireRoot().render(<ChatZone />));
+    const button = requireContainer().querySelector<HTMLButtonElement>('[data-tour-id="chat-stop-button"]');
+    expect(button).not.toBeNull();
+    await act(async () => button!.click());
+    expect(chatState.stopStreaming).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables image-only active-turn submission until text is entered', async () => {
+    chatState = { ...chatState, isStreaming: true };
+    await act(async () => requireRoot().render(<ChatZone />));
+    await pasteComposerImage();
+    const button = requireContainer().querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')!;
+    expect(button.disabled).toBe(true);
+    await setComposerText('Describe this image');
+    expect(button.disabled).toBe(false);
+    await clickSendButton();
+    expect(chatState.submitDuringActiveTurn).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a file private while an active turn decides whether to accept a message', async () => {
     const pending = createDeferred<void>();
     chatState = { ...chatState, isStreaming: true, submitDuringActiveTurn: mock(async () => {

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { CHAT_INPUT_SELECTOR, commandRegistry, executeShortcut, isShortcutAvailable } from '../shortcuts/runtime';
+import { CHAT_INPUT_SELECTOR, chatShortcutAvailability, commandRegistry, executeShortcut, isShortcutAvailable, selectedChatPhase } from '../shortcuts/runtime';
 import { bindingMatchesEvent, isEditableTarget } from '../shortcuts/utils';
 import { useShortcutsStore } from '../stores/useShortcutsStore';
 import { useAppStore } from '../stores/useAppStore';
@@ -15,14 +15,7 @@ export const useGlobalShortcuts = (): void => {
   const promptHistoryNavigationMode = useShortcutsStore((state) => state.promptHistoryNavigationMode);
   const settingsOpen = useAppStore((state) => state.settingsOpen);
   const mode = useAppStore((state) => state.mode);
-  const isStreaming = useChatStore((state) => {
-    const selectedConversationId = state.selectedConversationId;
-    if (!selectedConversationId) {
-      return false;
-    }
-
-    return state.getConversationRuntime(selectedConversationId).phase === 'streaming';
-  });
+  const phase = useChatStore(selectedChatPhase);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -38,7 +31,7 @@ export const useGlobalShortcuts = (): void => {
       const availability = {
         editable,
         isChatInputFocused,
-        isStreaming,
+        ...chatShortcutAvailability(phase),
         mode,
         promptHistoryNavigationMode,
         settingsOpen,
@@ -80,5 +73,5 @@ export const useGlobalShortcuts = (): void => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [bindings, isStreaming, mode, promptHistoryNavigationMode, settingsOpen]);
+  }, [bindings, phase, mode, promptHistoryNavigationMode, settingsOpen]);
 };
