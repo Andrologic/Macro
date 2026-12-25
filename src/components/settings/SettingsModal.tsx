@@ -16,6 +16,7 @@ export const SettingsModal: React.FC = () => {
   const appVersion = useAppVersion();
   const closeSettingsBinding = useShortcutsStore((state) => state.bindings['app.closeSettings']);
   const { settingsOpen, closeSettings, activeSettingsTab, setSettingsTab } = useAppStore();
+  const activeTabButton = React.useRef<HTMLButtonElement>(null);
 
   useSyncExternalStore(settingsRegistry.subscribe, settingsRegistry.getRevision, settingsRegistry.getRevision);
   const context = { settingsOpen };
@@ -30,6 +31,7 @@ export const SettingsModal: React.FC = () => {
   return (
     <Dialog
       dialogId="settings"
+      initialFocusRef={activeTabButton}
       closeOnEscape={closeSettingsBinding === 'Escape'}
       title={t('settings.title') || 'Settings'}
       onClose={closeSettings}
@@ -51,6 +53,7 @@ export const SettingsModal: React.FC = () => {
               {tabs.map((tab, index) => (
                 <button
                   key={tab.id}
+                  ref={activeTab?.id === tab.id ? activeTabButton : undefined}
                   aria-current={activeTab?.id === tab.id ? 'page' : undefined}
                   onClick={(event) => {
                     setSettingsTab(tab.id)

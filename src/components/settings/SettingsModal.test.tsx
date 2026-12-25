@@ -79,6 +79,14 @@ describe('settings contributions', () => {
     expect(document.body.querySelector('[data-testid="test.a"]')).not.toBeNull();
   });
 
+  it('focuses the requested settings page when opening from another workspace', async () => {
+    settingsRegistry.register(entry('test.a'));
+    settingsRegistry.register(entry('test.b'));
+    useAppStore.setState({ activeSettingsTab: 'test.b' });
+    await render();
+    expect(document.activeElement).toBe(button('test.b'));
+  });
+
   it('renders and navigates synthetic entries in deterministic order without shell branches', async () => {
     settingsRegistry.register(entry('test.b'));
     settingsRegistry.register(entry('test.a'));
