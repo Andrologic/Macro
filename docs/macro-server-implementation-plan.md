@@ -9,6 +9,13 @@ en cours.
 
 ## État des preuves au 25 décembre 2026
 
+**Le paquet ARM64 de Macro `c6249d90b` avec Argentic `25cba5eb` a passé
+[855 contrôles](macro-server/installation.md#commandes-sous-systemd-sur-arm64).**
+Le service installé refuse la publication sans accord exact pour la commande.
+Après accord et lancement explicite, la commande s’exécute en lecture seule.
+Le scénario mixte associant commande et appel MCP direct a réussi dans les
+[tests de déploiement](../src-tauri/crates/macro-server/tests/deployment/mcp_steps.rs).
+
 **Les paquets de Macro `d552757aa` ont passé 840 contrôles par architecture.**
 Les neuf scénarios ont été exécutés séparément sur [ARM64](macro-server/installation.md#recette-consolidée-arm64).
 Sur [x86-64](macro-server/installation.md#recette-consolidée-x86-64), le service,
