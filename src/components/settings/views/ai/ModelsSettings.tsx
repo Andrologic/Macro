@@ -11,12 +11,8 @@ import { ConfirmPromptModal } from '../../../ui/ConfirmPromptModal';
 import { Input } from '../../../ui/Input';
 import { DialogContext } from '../../../ui/Dialog';
 import { Switch } from '../../../ui/Switch';
-import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-} from '../../../ui/Accordion';
+import { ConnectionIdentity } from './ConnectionRow';
+import { providerLogo } from '../../../../config/providerLogos';
 import { notify } from '../../../ui/toastService';
 import { cn } from '../../../../utils/cn';
 import {
@@ -126,7 +122,7 @@ export const ModelsSettings: React.FC = () => {
   const { t } = useTranslation();
   const dialogContext = useContext(DialogContext);
   const setSettingsTab = useAppStore((state) => state.setSettingsTab);
-  const { matches, query } = useSettingsSearch();
+  const { matches } = useSettingsSearch();
   const {
     providerConfigs,
     modelsByProvider,
@@ -181,7 +177,8 @@ export const ModelsSettings: React.FC = () => {
   const [isSavingManualModel, setIsSavingManualModel] = useState(false);
   const [isDeletingManualModel, setIsDeletingManualModel] = useState(false);
   const [isSavingContextWindow, setIsSavingContextWindow] = useState(false);
-  const [openProviderIds, setOpenProviderIds] = useState<string[]>([]);
+  const [providerFilter, setProviderFilter] = useState('');
+  const [syncingProvider, setSyncingProvider] = useState<string | null>(null);
   const [catalogStatus, setCatalogStatus] = useState<ModelContextCatalogStatus>(
     () => getModelContextCatalogStatus(),
   );
@@ -225,6 +222,19 @@ export const ModelsSettings: React.FC = () => {
     }
   }, [refreshLoadedModelContextCatalog]);
 
+  const syncProvider = async (providerId: string) => {
+    setSyncingProvider(providerId);
+    try {
+      await refreshCatalog(providerId);
+      await scanModelsForProvider(providerId);
+      notify.success(t('models.modelsRefreshed', 'Models refreshed'));
+    } catch (error) {
+      notify.error(getErrorMessage(error, t('models.refreshFailed', 'Failed to refresh models')));
+    } finally {
+      setSyncingProvider(null);
+    }
+  };
+
   const catalogStatusLabel = catalogStatus.lastFetchedAt
     ? catalogStatus.stale
       ? t('models.catalogStale', 'Catalog last synchronized {{time}}. Update overdue.', {
@@ -233,7 +243,7 @@ export const ModelsSettings: React.FC = () => {
       : t('models.catalogFresh', 'Catalog synchronized {{time}}.', {
           time: new Date(catalogStatus.lastFetchedAt).toLocaleString(),
         })
-    : t('models.catalogMissing', 'Catalog metadata has not been synchronized. Bundled snapshot in use.');
+    : t('models.catalogMissing', 'Using the built-in catalog');
 
   const handleProviderSettingsChange = async (
     providerId: string,
@@ -262,7 +272,13 @@ export const ModelsSettings: React.FC = () => {
     }
   };
 
-  const handleAllProviderModelsEnabledChange = async (providerId: string, enabled: boolean) => {
+  const setVisibleModelsEnabled = async (providerId: string, models: AIModel[], enabled: boolean) => {
+    if (models.length !== modelsByProvider[providerId]?.length) {
+      await Promise.all(models
+        .filter((model) => (model.isEnabled !== false) !== enabled)
+        .map((model) => handleProviderModelEnabledChange(providerId, model.id, enabled)));
+      return;
+    }
     try {
       await setAllProviderModelsEnabled(providerId, enabled);
     } catch (error) {
@@ -273,15 +289,18 @@ export const ModelsSettings: React.FC = () => {
   };
 
   const providers = providerConfigs;
-  const filteredProviderModels = providers.flatMap((provider) => {
+  const connectedProviders = providers.filter(providerHasCredentials);
+  const disconnectedProviders = providers.filter((provider) => !providerHasCredentials(provider));
+  const selectedProvider = providers.find((provider) => provider.id === providerFilter);
+  const visibleProviders = selectedProvider ? [selectedProvider] : connectedProviders;
+  const filteredProviderModels = visibleProviders.flatMap((provider) => {
     const allModels = modelsByProvider[provider.id] || [];
     const showFreeOnly =
       provider.providerType === 'openrouter' && providerSettingsById[provider.id]?.filterFreeModels;
-    const models = showFreeOnly ? allModels.filter((model) => model.isFree) : allModels;
     const providerMatches = matches(provider.name, provider.id, provider.providerType);
     const matchingModels = providerMatches
-      ? models
-      : models.filter((model) =>
+      ? allModels
+      : allModels.filter((model) =>
           matches(
             model.name,
             model.id,
@@ -291,12 +310,15 @@ export const ModelsSettings: React.FC = () => {
             ...(model.capabilities ?? [])
           )
         );
-    return providerMatches || matchingModels.length > 0
-      ? [{ provider, models: matchingModels }]
-      : [];
+    if (!providerMatches && matchingModels.length === 0) return [];
+    // Keep the free-only filter accessible when it hides the search results.
+    const models = showFreeOnly ? matchingModels.filter((model) => model.isFree) : matchingModels;
+    return [{ provider, models, showFreeOnly: !!showFreeOnly }];
   });
   const hasSearchResults = filteredProviderModels.length > 0;
-  const enabledCommitProviders = providers.filter((provider) => providerHasCredentials(provider));
+  const enabledCommitProviders = connectedProviders.filter((provider) =>
+    modelsByProvider[provider.id]?.some((model) => model.isEnabled !== false)
+  );
   const normalizedMetadataModelConfig = normalizeMetadataModelConfig(metadataModelConfig, {
     providerConfigs: enabledCommitProviders,
     modelsByProvider,
@@ -582,46 +604,31 @@ export const ModelsSettings: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-300">
+    <div className="space-y-5 animate-fade-in">
       <section
-          id="metadata-generation-model-settings"
-          data-settings-section="metadata-generation"
-          className="rounded-xl border border-border bg-card px-4 py-4"
-        >
-        <div className="flex flex-col gap-4">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">
-              {t('models.metadataGenerationTitle', 'Metadata generation')}
-            </h3>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t(
-                'models.metadataGenerationDescription',
-                'Choose which model Macro uses for generated commit messages, plan names, conversation titles, summaries, and feature slugs.'
-              )}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/20 p-1">
+        id="metadata-generation-model-settings"
+        data-settings-section="metadata-generation"
+        className="settings-group"
+      >
+        <div className="settings-row min-h-14">
+          <h3
+            id="metadata-model-title"
+            className="min-w-0 flex-1 basis-44 text-balance text-sm font-medium"
+            title={t('models.metadataGenerationDescription', 'Generate titles, summaries, commit messages, plan names and feature names.')}
+          >
+            {t('models.metadataGenerationTitle', 'Titles, summaries and commits')}
+          </h3>
+          <div className="settings-segments" role="group" aria-labelledby="metadata-model-title">
             <button
               type="button"
-              className={cn(
-                'rounded-md px-3 py-2 text-sm transition-colors',
-                activeMetadataModelConfig?.mode !== 'dedicated'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-              )}
+              aria-pressed={activeMetadataModelConfig?.mode !== 'dedicated'}
               onClick={() => saveCommitModelConfig({ mode: 'conversation' })}
             >
-              {t('models.metadataUseConversationModel', 'Use conversation model')}
+              {t('models.metadataUseConversationModel', 'Chat model')}
             </button>
             <button
               type="button"
-              className={cn(
-                'rounded-md px-3 py-2 text-sm transition-colors',
-                activeMetadataModelConfig?.mode === 'dedicated'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-              )}
+              aria-pressed={activeMetadataModelConfig?.mode === 'dedicated'}
               disabled={!dedicatedCommitProviderId || !dedicatedCommitModelId}
               onClick={() => {
                 if (!dedicatedCommitProviderId || !dedicatedCommitModelId) return;
@@ -635,451 +642,377 @@ export const ModelsSettings: React.FC = () => {
                 });
               }}
             >
-              {t('models.metadataUseDedicatedModel', 'Use dedicated model')}
+              {t('models.metadataUseDedicatedModel', 'Dedicated model')}
             </button>
           </div>
-
-          {activeMetadataModelConfig?.mode === 'dedicated' && (
-            <div className="grid min-w-0 gap-3 xl:grid-cols-3">
-              <label className="min-w-0 space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {t('settings.providers', 'AI Providers')}
-                </span>
-                <select
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
-                  value={dedicatedCommitProviderId}
-                  onChange={(event) => {
-                    const providerId = event.target.value;
-                    const firstModel = (modelsByProvider[providerId] || [])
-                      .find((model) => model.isEnabled !== false);
-                    if (!providerId || !firstModel) return;
-                    saveCommitModelConfig({
-                      mode: 'dedicated',
-                      providerId,
-                      modelId: firstModel.id,
-                      reasoningEffort: null,
-                    });
-                  }}
-                >
-                  {enabledCommitProviders.map((provider) => (
-                    <option key={provider.id} value={provider.id}>
-                      {provider.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="min-w-0 space-y-1.5">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {t('chat.selectModel', 'Select a model')}
-                </span>
-                <select
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
-                  value={dedicatedCommitModelId}
-                  onChange={(event) => {
-                    if (!dedicatedCommitProviderId || !event.target.value) return;
-                    saveCommitModelConfig({
-                      mode: 'dedicated',
-                      providerId: dedicatedCommitProviderId,
-                      modelId: event.target.value,
-                      reasoningEffort: null,
-                    });
-                  }}
-                >
-                  {dedicatedCommitModels.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.name || model.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className={cn(
-                'space-y-1.5',
-                isMetadataReasoningUnavailable && 'text-muted-foreground opacity-60'
-              )}>
-                <span className="text-xs font-medium text-muted-foreground">
-                  {t('models.reasoningEffort', 'Reasoning')}
-                </span>
-                <select
-                  aria-label={t('models.reasoningEffort', 'Reasoning')}
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground"
-                  value={activeMetadataModelConfig.reasoningEffort ?? ''}
-                  onChange={(event) => {
-                    if (!dedicatedCommitProviderId || !dedicatedCommitModelId) return;
-                    saveCommitModelConfig({
-                      mode: 'dedicated',
-                      providerId: dedicatedCommitProviderId,
-                      modelId: dedicatedCommitModelId,
-                      reasoningEffort: event.target.value ? event.target.value as ReasoningEffort : null,
-                    });
-                  }}
-                  disabled={isMetadataReasoningUnavailable}
-                >
-                  <option value="">{t('models.defaultReasoning', 'Default')}</option>
-                  {dedicatedCommitReasoningEfforts.map((effort) => (
-                    <option key={effort} value={effort}>
-                      {getReasoningEffortLabel(t, effort)}
-                    </option>
-                  ))}
-                </select>
-                {isMetadataReasoningUnavailable && (
-                  <span className="block text-xs text-muted-foreground">
-                    {t('models.reasoningUnavailable', 'Not supported by this model')}
-                  </span>
-                )}
-              </label>
-            </div>
-          )}
-
         </div>
+
+        {activeMetadataModelConfig?.mode === 'dedicated' && (
+          <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3 py-3">
+            <label className="min-w-0 space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                {t('models.providerLabel', 'Provider')}
+              </span>
+              <select
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                value={dedicatedCommitProviderId}
+                onChange={(event) => {
+                  const providerId = event.target.value;
+                  const firstModel = (modelsByProvider[providerId] || [])
+                    .find((model) => model.isEnabled !== false);
+                  if (!providerId || !firstModel) return;
+                  saveCommitModelConfig({
+                    mode: 'dedicated',
+                    providerId,
+                    modelId: firstModel.id,
+                    reasoningEffort: null,
+                  });
+                }}
+              >
+                {enabledCommitProviders.map((provider) => (
+                  <option key={provider.id} value={provider.id}>
+                    {provider.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="min-w-0 space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                {t('models.modelLabel', 'Model')}
+              </span>
+              <select
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                value={dedicatedCommitModelId}
+                onChange={(event) => {
+                  if (!dedicatedCommitProviderId || !event.target.value) return;
+                  saveCommitModelConfig({
+                    mode: 'dedicated',
+                    providerId: dedicatedCommitProviderId,
+                    modelId: event.target.value,
+                    reasoningEffort: null,
+                  });
+                }}
+              >
+                {dedicatedCommitModels.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.name || model.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={cn(
+              'min-w-0 space-y-1.5',
+              isMetadataReasoningUnavailable && 'text-muted-foreground'
+            )}>
+              <span className="text-xs font-medium text-muted-foreground">
+                {t('models.reasoningEffort', 'Reasoning')}
+              </span>
+              <select
+                aria-label={t('models.reasoningEffort', 'Reasoning')}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground"
+                value={activeMetadataModelConfig.reasoningEffort ?? ''}
+                onChange={(event) => {
+                  if (!dedicatedCommitProviderId || !dedicatedCommitModelId) return;
+                  saveCommitModelConfig({
+                    mode: 'dedicated',
+                    providerId: dedicatedCommitProviderId,
+                    modelId: dedicatedCommitModelId,
+                    reasoningEffort: event.target.value ? event.target.value as ReasoningEffort : null,
+                  });
+                }}
+                disabled={isMetadataReasoningUnavailable}
+              >
+                <option value="">{t('models.defaultReasoning', 'Default')}</option>
+                {dedicatedCommitReasoningEfforts.map((effort) => (
+                  <option key={effort} value={effort}>
+                    {getReasoningEffortLabel(t, effort)}
+                  </option>
+                ))}
+              </select>
+              {isMetadataReasoningUnavailable && (
+                <span className="block text-xs text-muted-foreground">
+                  {t('models.reasoningUnavailable', 'Not supported by this model')}
+                </span>
+              )}
+            </label>
+          </div>
+        )}
       </section>
 
       <SettingsCollectionHeader
         wrapActions
         searchPlaceholder={t('models.searchPlaceholder', 'Search models...')}
-        className="pt-2"
-        action={!isDemoBuild && (
-          <Button
-            variant="secondary"
-            size="sm"
-            isLoading={isRefreshingCatalog}
-            onClick={() => void refreshCatalog()}
+        action={(
+          <select
+            className="h-9 max-w-full min-w-0 basis-48 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+            aria-label={t('models.filterProvider', 'Filter by provider')}
+            value={selectedProvider?.id ?? ''}
+            onChange={(event) => setProviderFilter(event.target.value)}
           >
-            <Icon name="refresh-cw" size={14} className="mr-1.5" />
-            {t('models.refreshCatalog', 'Refresh catalog')}
-          </Button>
+            <option value="">{t('providers.configuredTitle', 'My connections')}</option>
+            {connectedProviders.map((provider) => (
+              <option key={provider.id} value={provider.id}>{provider.name}</option>
+            ))}
+            {disconnectedProviders.length > 0 && (
+              <optgroup label={t('models.disconnected', 'Not connected')}>
+                {disconnectedProviders.map((provider) => (
+                  <option key={provider.id} value={provider.id}>{provider.name}</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
         )}
       />
 
-      {!isDemoBuild && <div
-        role="status"
-        className={cn(
-          'rounded-lg border px-3 py-2 text-xs',
-          catalogStatus.stale
-            ? 'border-border bg-secondary/50 text-foreground'
-            : 'border-border bg-muted/20 text-muted-foreground',
-        )}
-      >
-        <p>{catalogStatusLabel}</p>
-        {catalogStatus.error && (
-          <p className="mt-1 text-destructive">
-            {t('models.catalogRefreshError', 'Latest catalog refresh failed: {{error}}', {
-              error: catalogStatus.error,
-            })}
-          </p>
-        )}
-      </div>}
-
-      {!hasSearchResults && (
+      {visibleProviders.length === 0 ? (
+        <SettingsEmptyState
+          icon="layers"
+          description={t('models.noProvidersTitle', 'Connect a provider to load models')}
+          action={<Button onClick={() => setSettingsTab('providers')}>
+            {t('providers.connections.title', 'AI connections')}
+          </Button>}
+        />
+      ) : !hasSearchResults && (
         <SettingsSearchEmpty
           message={t('models.noModelsFiltered', 'No models match the current filter.')}
         />
       )}
 
-      {filteredProviderModels.length > 0 && (
-        <Accordion
-          type="multiple"
-          value={query.trim() ? filteredProviderModels.map(({ provider }) => provider.id) : openProviderIds}
-          onValueChange={setOpenProviderIds}
-          className="space-y-3"
-        >
-          {filteredProviderModels.map(({ provider, models }) => {
-          const settings = providerSettingsById[provider.id];
-          const showFreeOnly = provider.providerType === 'openrouter' && settings?.filterFreeModels;
-          const filteredModels = models;
-          const allProviderModels = modelsByProvider[provider.id] || [];
-          const hasKey = providerHasCredentials(provider);
+      {filteredProviderModels.map(({ provider, models, showFreeOnly }) => {
+        const enabledCount = models.filter((model) => model.isEnabled !== false).length;
+        const hasKey = providerHasCredentials(provider);
+        return (
+          <section key={provider.id} aria-label={provider.name} className="settings-group">
+            <div className="settings-row min-h-14">
+              <ConnectionIdentity name={provider.name} logo={providerLogo(provider.id)}>
+                <p className="text-xs text-muted-foreground">
+                  {hasKey
+                    ? t('models.providerSummary', '{{enabled}} of {{total}} enabled', {
+                        total: models.length,
+                        enabled: enabledCount,
+                      })
+                    : t('providers.connections.signedOut', 'Signed out')}
+                </p>
+              </ConnectionIdentity>
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                {hasKey ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    isLoading={syncingProvider === provider.id}
+                    disabled={isRefreshingCatalog || !!syncingProvider}
+                    onClick={() => void syncProvider(provider.id)}
+                  >
+                    <Icon name="refresh-cw" size={14} />
+                    {t('models.sync', 'Sync')}
+                  </Button>
+                ) : (
+                  <Button variant="ghost" size="sm" onClick={() => setSettingsTab('providers')}>
+                    {t('providers.connections.title', 'AI connections')}
+                  </Button>
+                )}
+                <Button variant="secondary" size="sm" onClick={() => openAddManualModel(provider.id)}>
+                  <Icon name="plus" size={14} />
+                  {t('models.addModel', 'Add Model')}
+                </Button>
+              </div>
+            </div>
 
-          return (
-            <AccordionItem
-              key={provider.id}
-              value={provider.id}
-              className="bg-card border border-border rounded-xl px-4 overflow-hidden"
-            >
-              <AccordionTrigger className="hover:no-underline py-4">
-                <div className="flex min-w-0 items-center justify-between w-full pr-4">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className={cn(
-                        'w-8 h-8 rounded-md flex items-center justify-center',
-                        provider.isEnabled
-                          ? 'bg-primary/10 text-primary'
-                          : 'bg-muted text-muted-foreground'
-                      )}
-                    >
-                      <Icon name="cpu" size={16} />
-                    </div>
-                    <div className="min-w-0 break-words text-left">
-                      <div className="font-medium text-sm flex flex-wrap items-center gap-2">
-                        {provider.name}
-                        {!provider.isEnabled && (
-                          <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
-                            {t('common.disabled', 'Disabled')}
-                          </span>
+            {models.length > 0 ? (
+              <div className="max-h-96 divide-y divide-border/60 overflow-y-auto custom-scrollbar">
+                {models.map((model) => {
+                  const context = formatContextWindowTokens(model.contextWindowTokens);
+                  const source = getContextWindowSourceLabel(model.contextWindowSource);
+                  const contextAction = model.contextWindowSource === 'user_override'
+                    ? t('models.contextWindowEdit', 'Edit')
+                    : t('models.contextWindowSet', 'Set');
+                  const name = model.name || model.id;
+                  return (
+                    <div className="settings-row min-h-14" key={model.id}>
+                      <div className="min-w-0 flex-1 basis-36">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-medium" title={model.id === name ? name : name + ' · ' + model.id}>{name}</span>
+                          {model.isFree && (
+                            <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs">
+                              {t('models.freeBadge', 'Free')}
+                            </span>
+                          )}
+                        </div>
+                        {model.id.toLowerCase() !== name.toLowerCase() && (
+                          <p className="truncate text-xs text-muted-foreground" title={model.id}>{model.id}</p>
                         )}
                       </div>
-                      <div className="text-xs text-muted-foreground">
-                        {t('models.providerSummary', '{{total}} total • {{enabled}} enabled', {
-                          total: allProviderModels.length,
-                          enabled: allProviderModels.filter((model) => model.isEnabled !== false).length,
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </AccordionTrigger>
+                      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                        {model.contextWindowSource === 'provider_overflow_error' && (
+                          <button
+                            type="button"
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            title={t('models.resetLearnedContextLimit', 'Reset learned context limit')}
+                            aria-label={t('models.resetLearnedContextLimit', 'Reset learned context limit')}
+                            onClick={async () => {
+                              try {
+                                await resetProviderModelContextOverflowLimit(provider.id, model.id);
+                                notify.success(t('models.learnedContextLimitReset', 'Learned context limit reset'));
+                              } catch (error) {
+                                notify.error(
+                                  getErrorMessage(
+                                    error,
+                                    t('models.learnedContextLimitResetFailed', 'Failed to reset learned context limit')
+                                  )
+                                );
+                              }
+                            }}
+                          >
+                            <Icon name="rotate-ccw" size={14} />
+                            {t('models.learnedContextLimit', 'Learned limit')}
+                          </button>
+                        )}
 
-              <AccordionContent className="pt-0 pb-4">
-                <div className="border-t border-border pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={(event) => {
-                          event.preventDefault();
-                          openAddManualModel(provider.id);
-                        }}
-                      >
-                        <Icon name="plus" size={14} className="mr-1" />
-                        {t('models.addModel', 'Add Model')}
-                      </Button>
+                        {model.isManual && (
+                          <button
+                            type="button"
+                            className={cn(
+                              'inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors',
+                              activeManualModelActions?.providerId === provider.id &&
+                                activeManualModelActions?.modelId === model.id
+                                ? 'border-primary/40 bg-primary/10 text-primary'
+                                : 'border-border/70 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground'
+                            )}
+                            title={t('models.manualModelActions', 'Model actions')}
+                            aria-label={t('models.manualModelActions', 'Model actions')}
+                            aria-haspopup="menu"
+                            aria-expanded={activeManualModelActions?.providerId === provider.id && activeManualModelActions?.modelId === model.id}
+                            aria-controls={activeManualModelActions?.providerId === provider.id && activeManualModelActions?.modelId === model.id ? manualModelMenuId : undefined}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              const isOpenForCurrent =
+                                activeManualModelActions?.providerId === provider.id &&
+                                activeManualModelActions?.modelId === model.id;
+                              if (isOpenForCurrent) {
+                                manualModelActionsTriggerRef.current = null;
+                                setActiveManualModelActions(null);
+                                return;
+                              }
 
-                      {provider.providerType === 'openrouter' && (
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-muted/30 rounded-md border border-border/50">
-                          <span className="text-xs text-muted-foreground font-medium">
-                            {t('models.freeOnly', 'Free only')}
-                          </span>
-                          <Switch
-                            className="scale-90"
-                            checked={!!settings?.filterFreeModels}
-                            aria-label={t('models.freeOnly', 'Free only')}
-                            onCheckedChange={(checked) => {
-                              void handleProviderSettingsChange(provider.id, {
-                                filterFreeModels: checked,
+                              manualModelActionsTriggerRef.current = event.currentTarget;
+                              setActiveManualModelActions({
+                                providerId: provider.id,
+                                modelId: model.id,
+                                label: model.name || model.id,
+                                position: getManualModelMenuPosition(event.currentTarget),
                               });
                             }}
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={async (event) => {
-                          event.preventDefault();
-                          if (showFreeOnly) {
-                              await Promise.all(
-                              filteredModels.map((model) =>
-                                handleProviderModelEnabledChange(provider.id, model.id, true)
-                              )
-                            );
-                            return;
-                          }
-                          await handleAllProviderModelsEnabledChange(provider.id, true);
-                        }}
-                        disabled={filteredModels.length === 0}
-                      >
-                        {t('models.enableAll', 'Enable All')}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={async (event) => {
-                          event.preventDefault();
-                          if (showFreeOnly) {
-                              await Promise.all(
-                              filteredModels.map((model) =>
-                                handleProviderModelEnabledChange(provider.id, model.id, false)
-                              )
-                            );
-                            return;
-                          }
-                          await handleAllProviderModelsEnabledChange(provider.id, false);
-                        }}
-                        disabled={filteredModels.length === 0}
-                      >
-                        {t('models.disableAll', 'Disable All')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={async (event) => {
-                          event.preventDefault();
-                          try {
-                            await refreshCatalog(provider.id);
-                            await scanModelsForProvider(provider.id);
-                            notify.success(t('models.modelsRefreshed', 'Models refreshed'));
-                          } catch (error) {
-                            notify.error(
-                              getErrorMessage(
-                                error,
-                                t('models.refreshFailed', 'Failed to refresh models')
-                              )
-                            );
-                          }
-                        }}
-                        disabled={!hasKey}
-                      >
-                        <Icon name="refresh-cw" size={14} className="mr-1.5" />
-                        {t('models.sync', 'Sync')}
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 max-h-[320px] overflow-y-auto pr-2 custom-scrollbar">
-                    {filteredModels.map((model) => (
-                      <div
-                        key={model.id}
-                        className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-md border border-border/60 bg-muted/20 hover:bg-muted/40 transition-colors"
-                      >
-                        <div className="min-w-0 flex-1 basis-48">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate text-sm font-medium text-foreground">
-                              {model.name || model.id}
-                            </span>
-                            {model.isFree && (
-                              <span className="px-2 py-0.5 text-[10px] rounded-full bg-primary/10 text-foreground border border-primary/30">
-                                {t('models.freeBadge', 'Free')}
-                              </span>
-                            )}
-                            {model.contextWindowSource === 'provider_overflow_error' && (
-                              <span className="px-2 py-0.5 text-[10px] rounded-full border border-border bg-secondary text-secondary-foreground">
-                                {t('models.learnedContextLimit', 'Learned limit')}
-                              </span>
-                            )}
-                          </div>
-                          <div className="break-all text-xs text-muted-foreground mt-0.5 font-mono">
-                            {model.id}
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                            <span>
-                              {t('models.contextWindowLabel', 'Context')}:{' '}
-                              <span className="font-medium text-foreground">
-                                {formatContextWindowTokens(model.contextWindowTokens) ??
-                                  t('models.contextWindowUnknown', 'Estimated')}
-                              </span>
-                            </span>
-                            <span className="rounded border border-border/60 px-1.5 py-0.5">
-                              {getContextWindowSourceLabel(model.contextWindowSource)}
-                            </span>
-                            <button
-                              type="button"
-                              className="rounded px-1.5 py-0.5 text-primary transition-colors hover:bg-primary/10"
-                              onClick={(event) => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                openContextWindowEditor(provider.id, model);
-                              }}
-                            >
-                              {model.contextWindowSource === 'user_override'
-                                ? t('models.contextWindowEdit', 'Edit')
-                                : t('models.contextWindowSet', 'Set')}
-                            </button>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap shrink-0 items-center gap-1.5">
-                          <Switch
-                            checked={model.isEnabled !== false}
-                            aria-label={t('common.enable', 'Enable')}
-                            onCheckedChange={(checked) => {
-                              void handleProviderModelEnabledChange(provider.id, model.id, checked);
-                            }}
-                          />
-
-                          {model.contextWindowSource === 'provider_overflow_error' && (
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border/70 bg-background/60 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                              title={t('models.resetLearnedContextLimit', 'Reset learned context limit')}
-                              aria-label={t('models.resetLearnedContextLimit', 'Reset learned context limit')}
-                              onClick={async () => {
-                                try {
-                                  await resetProviderModelContextOverflowLimit(provider.id, model.id);
-                                  notify.success(t('models.learnedContextLimitReset', 'Learned context limit reset'));
-                                } catch (error) {
-                                  notify.error(
-                                    getErrorMessage(
-                                      error,
-                                      t('models.learnedContextLimitResetFailed', 'Failed to reset learned context limit')
-                                    )
-                                  );
-                                }
-                              }}
-                            >
-                              <Icon name="rotate-ccw" size={14} />
-                            </button>
-                          )}
-
-                          {model.isManual && (
-                            <button
-                              type="button"
-                              className={cn(
-                                'inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors',
-                                activeManualModelActions?.providerId === provider.id &&
-                                  activeManualModelActions?.modelId === model.id
-                                  ? 'border-primary/40 bg-primary/10 text-primary'
-                                  : 'border-border/70 bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground'
-                              )}
-                              title={t('models.manualModelActions', 'Model actions')}
-                              aria-label={t('models.manualModelActions', 'Model actions')}
-                              aria-haspopup="menu"
-                              aria-expanded={activeManualModelActions?.providerId === provider.id && activeManualModelActions?.modelId === model.id}
-                              aria-controls={activeManualModelActions?.providerId === provider.id && activeManualModelActions?.modelId === model.id ? manualModelMenuId : undefined}
-                              onClick={(event) => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                const isOpenForCurrent =
-                                  activeManualModelActions?.providerId === provider.id &&
-                                  activeManualModelActions?.modelId === model.id;
-                                if (isOpenForCurrent) {
-                                  manualModelActionsTriggerRef.current = null;
-                                  setActiveManualModelActions(null);
-                                  return;
-                                }
-
-                                manualModelActionsTriggerRef.current = event.currentTarget;
-                                setActiveManualModelActions({
-                                  providerId: provider.id,
-                                  modelId: model.id,
-                                  label: model.name || model.id,
-                                  position: getManualModelMenuPosition(event.currentTarget),
-                                });
-                              }}
-                            >
-                              <Icon name="more-horizontal" size={14} />
-                            </button>
-                          )}
-                        </div>
+                          >
+                            <Icon name="more-horizontal" size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                          title={contextAction + ' · ' + source}
+                          onClick={() => openContextWindowEditor(provider.id, model)}
+                        >
+                          <span className="sr-only">{name} · {contextAction} · </span>
+                          {t('models.contextWindowLabel', 'Context')}
+                          <span className="font-medium tabular-nums text-foreground">
+                            {context ?? t('models.contextWindowUnknown', 'Estimated')}
+                          </span>
+                          {context && <span className="sr-only">{source}</span>}
+                          <Icon name="edit" size={12} />
+                        </button>
+                        <Switch
+                          className="aria-[checked=false]:bg-foreground/30"
+                          checked={model.isEnabled !== false}
+                          aria-label={name}
+                          onCheckedChange={(checked) => {
+                            void handleProviderModelEnabledChange(provider.id, model.id, checked);
+                          }}
+                        />
                       </div>
-                    ))}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="py-5 text-center text-sm text-muted-foreground">
+                {!hasKey
+                  ? t('models.connectProvider', 'Connect this provider to sync models.')
+                  : (modelsByProvider[provider.id]?.length ?? 0) > 0
+                    ? t('models.noModelsFiltered', 'No models match the current filter.')
+                    : t('models.noModelsSynced', 'No models synced yet. Click sync to load models.')}
+              </p>
+            )}
 
-                    {filteredModels.length === 0 && (
-                      <div className="text-sm text-center text-muted-foreground py-8 border border-dashed border-border/60 rounded-md">
-                        {models.length === 0
-                          ? hasKey
-                            ? t(
-                                'models.noModelsSynced',
-                                'No models synced yet. Click sync to load models.'
-                              )
-                            : t(
-                                'models.connectProvider',
-                                'Connect this provider to sync models.'
-                              )
-                          : t(
-                              'models.noModelsFiltered',
-                              'No models match the current filter.'
-                            )}
-                      </div>
-                    )}
+            {(models.length > 1 || provider.providerType === 'openrouter') && (
+              <div className="settings-row">
+                {provider.providerType === 'openrouter' && (
+                  <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                    <Switch
+                      className="aria-[checked=false]:bg-foreground/30"
+                      checked={showFreeOnly}
+                      aria-label={t('models.freeOnly', 'Free only')}
+                      onCheckedChange={(checked) => {
+                        void handleProviderSettingsChange(provider.id, { filterFreeModels: checked });
+                      }}
+                    />
+                    {t('models.freeOnly', 'Free only')}
+                  </label>
+                )}
+                {models.length > 1 && (
+                  <div className="ml-auto flex flex-wrap justify-end">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="px-2 text-xs"
+                      onClick={() => void setVisibleModelsEnabled(provider.id, models, true)}
+                      disabled={enabledCount === models.length}
+                    >
+                      {t('models.enableAll', 'Enable All')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="px-2 text-xs"
+                      onClick={() => void setVisibleModelsEnabled(provider.id, models, false)}
+                      disabled={enabledCount === 0}
+                    >
+                      {t('models.disableAll', 'Disable All')}
+                    </Button>
                   </div>
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-          );
-          })}
-        </Accordion>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })}
+
+      {!isDemoBuild && (
+        <div className="settings-group">
+          <div className="settings-row">
+            <div role="status" className="min-w-0 flex-1 basis-48 break-words text-xs text-muted-foreground">
+              <p>{catalogStatusLabel}</p>
+              {catalogStatus.error && (
+                <p className="mt-1 text-destructive">
+                  {t('models.catalogRefreshError', 'Latest catalog refresh failed: {{error}}', {
+                    error: catalogStatus.error,
+                  })}
+                </p>
+              )}
+            </div>
+            <Button
+              className="ml-auto"
+              variant="ghost"
+              size="sm"
+              isLoading={isRefreshingCatalog && !syncingProvider}
+              disabled={isRefreshingCatalog || !!syncingProvider}
+              onClick={() => void refreshCatalog()}
+            >
+              <Icon name="refresh-cw" size={14} />
+              {t('models.refreshCatalog', 'Refresh catalog')}
+            </Button>
+          </div>
+        </div>
       )}
 
       {activeManualModelActions &&
@@ -1262,6 +1195,7 @@ export const ModelsSettings: React.FC = () => {
                     </p>
                   </div>
                   <Switch
+                    className="aria-[checked=false]:bg-foreground/30"
                     checked={manualReasoningConfigurable}
                     aria-label={t('models.configurableReasoning', 'Configurable reasoning')}
                     onCheckedChange={(checked) => {

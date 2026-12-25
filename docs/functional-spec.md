@@ -920,6 +920,13 @@ OpenCode peut signaler plusieurs intégrations. Macro les liste sans supposer
 laquelle est active. Cette consultation ne modifie ni les connexions ni le
 harnais utilisé pour l’exécution.
 
+Dans « Modèles », la liste montre par défaut les fournisseurs configurés.
+Le filtre permet d’isoler un fournisseur, y compris avant sa connexion pour
+ajouter un modèle manuellement. « Tout activer » et « Tout désactiver »
+s’appliquent aux modèles du fournisseur qui correspondent à la recherche
+et au filtre de gratuité. Le modèle dédié aux titres, résumés et messages de
+commit se choisit parmi les modèles activés des fournisseurs configurés.
+
 Dans le formulaire d'ajout manuel d'un modèle, le champ ID propose les modèles du catalogue du fournisseur courant. La recherche porte sur leur ID et leur nom. La sélection au clavier ou à la souris renseigne l'ID et propose le nom sans remplacer un nom personnalisé. La saisie libre reste possible. Seule la confirmation du formulaire enregistre le modèle ; la recherche ne déclenche aucun appel réseau.
 
 Macro doit exposer un contrôle utilisateur sur au moins les dimensions suivantes :
