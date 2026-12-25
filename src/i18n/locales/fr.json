@@ -2402,7 +2402,7 @@
     "connectionModelVerified": "Connexion réussie avec le modèle {{model}}.",
     "connectionModelsFound_zero": "Connexion réussie. {{count}} modèles trouvés.",
     "connectionLmStudioModelsFound_zero": "Connexion réussie. {{count}} modèles LM Studio trouvés.",
-    "testSaveFirst": "Enregistrez le provider avant de le tester.",
+    "testSaveFirst": "Enregistrez les modifications avant de tester la connexion.",
     "testConnection": "Tester la connexion",
     "saveProvider": "Enregistrer le provider",
     "connectBrowserHint": "Connectez-vous avec ChatGPT dans votre navigateur.",
