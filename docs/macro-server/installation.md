@@ -713,6 +713,17 @@ la récupération du rapport après redémarrage ont été vérifiées séparém
 La purge APT conserve les comptes Linux et les données de l’espace. La recette
 Connect exerce le retrait d’accès, sans suppression définitive du compte.
 
+Après correction du contrôle du journal dans `9e32acb98`, la recette
+`ONLY=connect` a de nouveau réussi ses 89 contrôles en 557 secondes sur
+Ubuntu 24.04 x86-64. Les 6 contrôles d’installation, 12 d’association et
+71 de Connect incluent la vérification `renewals refused: 0`. Cette reprise
+couvre un sous-ensemble des 554 contrôles précédents.
+
+Le paquet précédent était indisponible. Le paquet reconstruit hors ligne avec
+les licences et la même révision d’Argentic a pour empreinte SHA-256
+`3051031955dba76df4bc6446f54c74dc1b2286f50bf26b052a7926d2245f9ff7`.
+Le code du serveur est inchangé entre les deux recettes.
+
 ### Installation et mise à jour en une commande
 
 Le 25 décembre 2026, sur Ubuntu 24.04.5 ARM64 en VM, `service.sh` a installé le paquet
@@ -743,8 +754,6 @@ Les tests sous Bubblewrap couvrent les deux architectures pour la distribution, 
 mentions et le choix du paquet. La recette x86-64 ci-dessus couvre le paquet amd64 avec mentions.
 
 ### Vérifications restantes
-
-- Rejouer le contrôle des refus de renouvellement avec le nouveau libellé du journal.
 
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement, le relais et la durée de conservation à annoncer.
