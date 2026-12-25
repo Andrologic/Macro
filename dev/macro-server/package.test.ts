@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rename
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPackage, debianVersion, inspectBinary } from './build-package.mjs';
-import { checkDistribution, prepareDistribution } from './distribution.mjs';
+import { checkDistribution, installationCommand, prepareDistribution } from './distribution.mjs';
 import { formatNotices, licenseFiles } from './licenses.mjs';
 import { debianArchitecture, Sandbox, sandboxProblem } from './sandbox';
 
@@ -163,6 +163,20 @@ describe('licenses', () => {
   });
 });
 
+const addresses = { from: 'https://downloads.example/releases/1.2.3/', relay: 'https://relay.example:8443', retentionDays: '31' };
+
+test('only literal HTTPS addresses and valid host settings can enter an installation command', () => {
+  const invalid = (options: Partial<typeof addresses>) =>
+    expect(() => installationCommand({ directory: work, fingerprint: 'A'.repeat(40), ...addresses, ...options }));
+  for (const from of ['http://example.org', "https://example.org/'id'", 'https://example.org/$(id)', 'https://user@example.org', 'https://example.org/?token=a']) {
+    invalid({ from }).toThrow('--from');
+  }
+  for (const relay of ['https://relay.example/', 'https://relay.example:443', 'https://relay.example:65536', 'https://relay.example/a']) {
+    invalid({ relay }).toThrow('--relay');
+  }
+  for (const retentionDays of ['', '0', '65536', '1; id']) invalid({ retentionDays }).toThrow('--retention-days');
+});
+
 supported('distribution', () => {
   const packages = (options: [object, object] = [{}, {}]) => ['arm64', 'amd64'].map((architecture, index) => build({ architecture, ...options[index] }));
   const prepared = () => {
@@ -181,6 +195,31 @@ supported('distribution', () => {
     refused(packages([{}, { notices: { thirdParty: '', rust: 'x' } }])).toThrow('does not contain third-party-licenses.txt');
     expect(() => readdirSync(output)).toThrow();
     expect(() => prepareDistribution({ packages: packages(), output: prepared().directory })).toThrow('is not empty');
+  });
+
+  test('the copyable command verifies the installer before sudo and passes the announced settings unchanged', () => {
+    const { directory, toSign } = prepared();
+    const { fingerprint } = trustedKey();
+    signDistribution(directory, toSign);
+    const generate = (key: string) => command(process.execPath, [
+      join(import.meta.dir, 'distribution.mjs'), 'command', '--from', addresses.from, '--fingerprint', key,
+      '--relay', addresses.relay, '--retention-days', addresses.retentionDays, directory,
+    ]);
+    expect(() => generate('A'.repeat(40))).toThrow('valid signature');
+    const script = generate(fingerprint);
+    const run = (source: string) => spawnSync('sh', ['-c', `
+      curl() { echo "$@"; cp "$source" install.sh; }
+      sudo() { echo "sudo $*"; }
+      ${script}
+    `], { encoding: 'utf8', env: { source: join(directory, source) } });
+    const good = run('install.sh');
+    expect(good.status).toBe(0);
+    expect(good.stdout).toContain(`--proto =https --tlsv1.2 -fsSL -o install.sh ${addresses.from}install.sh`);
+    expect(good.stdout).toContain('Data retention after space removal: 31 day');
+    expect(good.stdout).toContain(`sudo sh install.sh --from https://downloads.example/releases/1.2.3 --fingerprint ${fingerprint} --relay ${addresses.relay} --retention-days 31`);
+    const bad = run('SHA256SUMS');
+    expect(bad.status).not.toBe(0);
+    expect(bad.stdout).not.toContain('sudo');
   });
 
   test('only a complete directory signed by the announced key passes', () => {
@@ -699,7 +738,7 @@ supported('installation', () => {
 
   test('an association without a result leaves nothing started and can be tried again', () => {
     for (const [code, status, message] of [
-      [75, 75, 'For a new link, run: macro-server-setup start'], [78, 1, 'the association did not finish'],
+      [75, 75, 'For a new link, run: sudo macro-server-setup start'], [78, 1, 'the association did not finish'],
       [74, 1, 'the association did not finish'], [69, 69, 'cannot serve a space yet'],
     ] as const) {
       const sandbox = newSandbox();

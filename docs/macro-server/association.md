@@ -6,8 +6,8 @@ droits viennent du [contrat F3](../../contracts/macro-pilot/v2/macro-server/cont
 les preuves et les routes du [producteur Connect](connect.md).
 
 L’offre et le service installé partagent le même libellé et la même suite HPKE.
-Le relais de recette accepte ces échanges avec des comptes fictifs. L’ouverture
-du lien et la session réelle restent à valider avec Macro Connect.
+Le relais de recette accepte ces échanges avec des comptes fictifs. Le parcours
+avec un compte réel reste à valider avec Macro Connect.
 
 ## Utiliser
 
@@ -36,6 +36,18 @@ Le lien a la forme
 `https://<relais>/#association_id=…&offer_sha256=…&secret=…`. Le secret reste dans le
 fragment. **Quiconque possède le lien peut s’associer au serveur** tant que l’offre
 est ouverte. Ne pas rediriger la sortie de la commande vers un fichier partagé.
+
+Garder le terminal ouvert. Dans Desktop, ouvrir **Paramètres → Macro Connect**,
+se connecter sur le même relais et choisir **Associer un serveur**. Coller le
+lien. Comparer le nom de la machine et l’empreinte de l’offre affichée sous
+`Offer SHA-256` dans le terminal avec ceux de Desktop avant de confirmer.
+Les 64 caractères doivent correspondre. L’empreinte de la clé qui signe le
+paquet Linux sert uniquement à l’installation.
+
+Si une confirmation est refusée et que l’offre reste ouverte, vérifier le
+relais et le lien avant de le coller à nouveau. Après expiration ou interruption
+(code 75), relancer `sudo macro-server-setup start` et comparer la nouvelle
+empreinte. Une offre dure 15 minutes.
 
 ## Déroulement
 

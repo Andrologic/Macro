@@ -57,7 +57,11 @@ pub type EncryptionKeys = (String, Zeroizing<[u8; 32]>);
 pub enum Event {
     /// The relay holds the offer. **The link contains its secret**: show it, and
     /// never write it to a journal.
-    Link { url: String, expires_at: String },
+    Link {
+        url: String,
+        expires_at: String,
+        offer_sha256: String,
+    },
     /// The new instance is confirmed but cannot start yet.
     Waiting(&'static str),
     /// The relay no longer answers, or answers again.
@@ -400,6 +404,7 @@ async fn prepare(
         // The query and the path reach the relay. The fragment never does.
         url: format!("{}/#{}", owner.origin.as_str(), pending.fragment()),
         expires_at,
+        offer_sha256: pending.subject().offer_sha256,
     });
 
     let relay = Watched {

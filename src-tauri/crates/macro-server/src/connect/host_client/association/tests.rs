@@ -216,7 +216,13 @@ impl Site {
         let store = self.open().await;
         let composition = Doubles(relay.clone());
         let observe = |event| match event {
-            Event::Link { url, expires_at } => {
+            Event::Link {
+                url,
+                expires_at,
+                offer_sha256,
+            } => {
+                assert_eq!(offer_sha256.len(), 64);
+                assert!(url.contains(&format!("&offer_sha256={offer_sha256}&")));
                 assert!(millis_left(&expires_at) > OFFER_MS - 60_000);
                 relay.links.lock().unwrap().push(url);
             }

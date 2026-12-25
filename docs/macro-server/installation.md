@@ -12,20 +12,33 @@ signature et la préparation de l’espace du propriétaire. Il applique le
 
 ## Installer
 
-Une seule commande télécharge l’installateur, contrôle et installe le paquet, écrit
-la configuration, puis affiche le lien d’association. Les valeurs entre `<>` sont à
-fournir. **Aucune adresse ni aucune empreinte officielle n’existe encore.**
+Sur Ubuntu 24.04 LTS ARM64 ou x86-64, obtenir de l’opérateur la
+[commande prête à copier](#générer-la-commande-dinstallation) par un canal de
+confiance indépendant du téléchargement. **Il n’existe pas encore de commande
+officielle.** Vérifier l’adresse, l’empreinte de la clé de signature, le relais
+et la durée de conservation des données après retrait d’un espace.
 
-```sh
-curl --proto '=https' -fsSLO "<adresse>/install.sh" && sudo sh install.sh --from "<adresse>" \
-  --fingerprint "<empreinte de la clé>" --relay "https://<relais>" --retention-days <jours>
-```
+Coller le bloc entier, parenthèses comprises, dans un terminal avec `curl` et
+`sudo`. Il vérifie le SHA-256 de l’installateur avant de demander les droits
+d’administration. L’installateur contrôle la signature du paquet, l’installe,
+écrit la configuration et affiche le lien d’association.
 
 Garder le terminal ouvert. Dans Desktop, ouvrir **Paramètres → Macro Connect**,
 se connecter au compte propriétaire sur le même relais, puis choisir
-**Associer un serveur**. Coller le lien privé du terminal, vérifier l’identité
-de la machine et confirmer. L’installation se termine alors seule.
+**Associer un serveur**. Coller le lien privé du terminal. Confirmer uniquement
+si le nom de la machine et les 64 caractères de l’empreinte de l’offre
+correspondent à ceux du terminal. L’installation se termine alors seule.
 **Ne pas rediriger la sortie ni partager le lien.** Il contient un secret.
+Après expiration (15 minutes) ou interruption, relancer `sudo macro-server-setup start`.
+
+### Installation administrée
+
+Avec un `install.sh` déjà vérifié, remplacer les valeurs entre `<>`.
+
+```sh
+sudo sh install.sh --from "<adresse>" --fingerprint "<empreinte de la clé>" \
+  --relay "https://<relais>" --retention-days <jours>
+```
 
 | Option | Rôle |
 | --- | --- |
@@ -68,9 +81,10 @@ désignée par `--fingerprint` ou `--keyring`.** L’un des deux doit venir d’
 source que le paquet. Le trousseau joint à une distribution ne prouve rien seul.
 La publication devra fournir l’empreinte officielle avec la commande d’installation.
 
-`install.sh` est lui-même exécuté par `root` avant tout contrôle de signature. Sa
-provenance repose sur HTTPS. Pour la vérifier, télécharger aussi `SHA256SUMS` et
-`SHA256SUMS.sig`, et obtenir le trousseau par une autre voie :
+Pour vérifier manuellement `install.sh` avant de l’exécuter avec `sudo`,
+télécharger aussi `SHA256SUMS` et `SHA256SUMS.sig`, et obtenir le trousseau
+de confiance par une autre voie. Dans un dossier contenant uniquement ces
+quatre fichiers, vérifier que la sortie indique bien `install.sh: OK`.
 
 ```sh
 gpgv --keyring ./macro-server.gpg SHA256SUMS.sig SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS
@@ -393,6 +407,26 @@ bun dev/macro-server/distribution.mjs check --fingerprint "<empreinte>" dist/mac
 L’hébergement doit conserver les noms exacts, dont le `~` d’une préversion. Remplacer
 les fichiers d’une adresse n’est pas atomique : une installation lancée pendant l’envoi
 peut être refusée, sans modifier la machine.
+
+### Générer la commande d’installation
+
+Depuis la racine du dépôt, l’opérateur renseigne les quatre paramètres pour
+la distribution signée. Choisir une adresse HTTPS propre à la version et une
+origine de relais identique à celle configurée dans Desktop, en minuscules,
+sans barre finale ni port 443 explicite. La durée de conservation des données
+d’un espace retiré se choisit entre 1 et 65 535 jours.
+
+```sh
+bun dev/macro-server/distribution.mjs command --from "<adresse HTTPS>" \
+  --fingerprint "<empreinte principale en 40 caractères hexadécimaux majuscules>" \
+  --relay "https://<relais>" --retention-days <jours> dist/macro-server-release
+```
+
+Le générateur refait les contrôles de `check` et tire le SHA-256 de
+`install.sh` du manifeste signé. Il affiche uniquement le bloc à transmettre
+au propriétaire. Il ne consulte aucune adresse et ne publie rien. Vérifier
+séparément que les fichiers servis correspondent à ce dossier avant de diffuser
+le bloc. Le régénérer si l’installateur change.
 
 ## Tests
 

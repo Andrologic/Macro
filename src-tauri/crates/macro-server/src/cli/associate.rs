@@ -74,6 +74,7 @@ pub(super) fn run(
         let stop = stop_signals().map_err(sqlx::Error::Io)?;
         let store = resume_and_open(space, space_key()?).await?;
         let label = (pairing.label)();
+        let display = |event| show(event, &label);
         if restored {
             return resume(
                 store,
@@ -82,7 +83,7 @@ pub(super) fn run(
                 composition,
                 pairing.keys,
                 stop,
-                show,
+                display,
             )
             .await
             .map_err(StartError::Association);
@@ -94,7 +95,7 @@ pub(super) fn run(
             composition,
             pairing.keys,
             stop,
-            show,
+            display,
         )
         .await
         .map_err(StartError::Association)
@@ -109,9 +110,13 @@ pub(super) fn run(
     Ok(Done::Associated)
 }
 
-fn show(event: Event) {
+fn show(event: Event, label: &str) {
     match event {
-        Event::Link { url, expires_at } => {
+        Event::Link {
+            url,
+            expires_at,
+            offer_sha256,
+        } => {
             let mut output = io::stdout().lock();
             if writeln!(output, "{url}")
                 .and_then(|()| output.flush())
@@ -120,8 +125,11 @@ fn show(event: Event) {
                 eprintln!("macro-server: the link cannot be shown. Stop this command.");
             }
             eprintln!(
-                "macro-server: open this link in Macro Desktop and confirm this machine before \
-                 {expires_at}. Whoever has the link can take the server: do not share it."
+                "macro-server: keep this terminal open. Anyone with this link can take the server. Do not share it.\n\
+                 In Macro Desktop, go to Settings → Macro Connect → Associate a server.\n\
+                 Sign in on the same relay and paste the private link above.\n\
+                 Confirm before {expires_at} only if the machine and offer fingerprint match.\n\
+                 Machine: {label}\nOffer SHA-256:\n{offer_sha256}"
             );
         }
         Event::Waiting(code) => eprintln!(
@@ -132,7 +140,7 @@ fn show(event: Event) {
             eprintln!("macro-server: the relay does not answer, trying again.");
         }
         Event::Rejected(code) => {
-            eprintln!("macro-server: a confirmation was refused: {code}. The link stays valid.");
+            eprintln!("macro-server: a confirmation was refused: {code}. Paste the same link again while it is valid.");
         }
     }
 }

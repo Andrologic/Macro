@@ -271,7 +271,7 @@ start() {
     case $association in
         '' | 0) fail "$failed did not start. See: journalctl --unit=$failed" ;;
         75)
-            echo "macro-server-setup: the space is kept, but not associated. For a new link, run: macro-server-setup start" >&2
+            echo "macro-server-setup: the space is kept, but not associated. For a new link, run: sudo macro-server-setup start" >&2
             exit 75
             ;;
         *) fail "the association did not finish. Follow the message above, then run: macro-server-setup start" ;;

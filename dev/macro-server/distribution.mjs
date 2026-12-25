@@ -80,7 +80,7 @@ export function prepareDistribution({ packages, output }) {
 }
 
 /** Check a signed directory as a machine would, and refuse anything unexpected in it. */
-export function checkDistribution({ directory, fingerprint }) {
+function verifyDistribution({ directory, fingerprint }) {
   if (!/^[0-9A-F]{40}$/.test(fingerprint)) throw new Error('The fingerprint must have 40 uppercase hexadecimal digits.');
   const entries = readdirSync(directory).sort();
   const found = inspectPackages(entries.filter((name) => name.endsWith('.deb')).map((name) => join(directory, name)));
@@ -90,18 +90,22 @@ export function checkDistribution({ directory, fingerprint }) {
   if (entries.join('\n') !== expected.join('\n')) {
     throw new Error(`The directory must contain exactly: ${expected.join(', ')}. Found: ${entries.join(', ')}`);
   }
-  if (readFileSync(join(directory, CHECKSUMS), 'utf8') !== checksums(directory, names)) {
+  const manifest = checksums(directory, names);
+  if (readFileSync(join(directory, CHECKSUMS), 'utf8') !== manifest) {
     throw new Error(`${CHECKSUMS} does not match the files.`);
   }
   const home = mkdtempSync(join(tmpdir(), 'macro-server-gpg-'));
   try {
     const keyring = resolve(directory, KEYRING);
+    // Verify the exact bytes from which we will take the installer digest.
+    writeFileSync(join(home, CHECKSUMS), manifest);
     const keys = run('gpg', ['--homedir', home, '--batch', '--no-autostart', '--with-colons', '--show-keys', keyring]);
     if (/^(?:sec|ssb):/m.test(keys)) throw new Error(`${KEYRING} contains a private key. Do not publish it.`);
     for (const name of signed) {
       const path = join(directory, name);
       // Same rules as install.sh: one signature, from this key or its subkeys, neither expired nor revoked.
-      const { stdout, status } = spawnSync('gpgv', ['--homedir', home, '--keyring', keyring, '--weak-digest', 'SHA1', '--status-fd', '1', `${path}.sig`, path], { encoding: 'utf8' });
+      const payload = name === CHECKSUMS ? join(home, CHECKSUMS) : path;
+      const { stdout, status } = spawnSync('gpgv', ['--homedir', home, '--keyring', keyring, '--weak-digest', 'SHA1', '--status-fd', '1', `${path}.sig`, payload], { encoding: 'utf8' });
       const results = (stdout || '').match(/^\[GNUPG:\] (?:GOODSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|BADSIG|ERRSIG) /gm) || [];
       const signer = (stdout || '').match(/^\[GNUPG:\] VALIDSIG .* ([0-9A-F]{40})$/m)?.[1];
       if (status !== 0 || results.join() !== '[GNUPG:] GOODSIG ' || signer !== fingerprint) {
@@ -111,16 +115,61 @@ export function checkDistribution({ directory, fingerprint }) {
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-  return { version: found[0].version, revision: found[0].revision };
+  return { version: found[0].version, revision: found[0].revision, installerDigest: manifest.slice(0, 64) };
+}
+
+export function checkDistribution(options) {
+  const { version, revision } = verifyDistribution(options);
+  return { version, revision };
+}
+
+/** Only public, literal HTTPS addresses in the command. No credentials or query strings. */
+function address(option, value) {
+  const url = URL.canParse(value) && new URL(value);
+  const relay = option === '--relay';
+  const base = relay ? value : value?.replace(/\/$/, '');
+  if (!url || url.protocol !== 'https:' || url.username || url.password
+    || url.hostname.length > 253 || url.hostname.split('.').some((label) => !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label))
+    || !/^\/[a-zA-Z0-9._~+/-]*$/.test(url.pathname)
+    || base !== (relay ? url.origin : url.origin + url.pathname.replace(/\/$/, ''))) {
+    throw new Error(`${option} needs a canonical HTTPS ${option === '--relay' ? 'origin' : 'address'}.`);
+  }
+  return base;
+}
+
+export function installationCommand({ directory, fingerprint, from, relay, retentionDays }) {
+  const base = address('--from', from);
+  address('--relay', relay);
+  if (!/^[1-9][0-9]{0,4}$/.test(retentionDays) || Number(retentionDays) > 65535) {
+    throw new Error('--retention-days must be between 1 and 65535.');
+  }
+  const { installerDigest } = verifyDistribution({ directory, fingerprint });
+  return `(
+  work=$(mktemp -d /tmp/macro-server.XXXXXXXXXX) || exit 1
+  trap 'rm -f -- "$work/install.sh" && rmdir -- "$work"' EXIT
+  cd "$work" &&
+  curl --disable --proto '=https' --tlsv1.2 -fsSL -o install.sh '${base}/install.sh' &&
+  echo '${installerDigest}  install.sh' | sha256sum --check --strict - &&
+  echo 'Relay: ${relay}. Data retention after space removal: ${retentionDays} day(s).' &&
+  sudo sh install.sh --from '${base}' --fingerprint '${fingerprint}' --relay '${relay}' --retention-days ${retentionDays}
+)`;
 }
 
 if (import.meta.main) {
   try {
     const { values, positionals } = parseArgs({
-      allowPositionals: true, options: { output: { type: 'string' }, fingerprint: { type: 'string' } },
+      allowPositionals: true, options: {
+        output: { type: 'string' }, fingerprint: { type: 'string' },
+        from: { type: 'string' }, relay: { type: 'string' }, 'retention-days': { type: 'string' },
+      },
     });
     const [action, ...paths] = positionals;
-    if (action === 'prepare' && values.output && paths.length > 0) {
+    const retentionDays = values['retention-days'];
+    if (action === 'command' && paths.length === 1 && values.fingerprint && !values.output) {
+      console.log(installationCommand({ directory: paths[0], ...values, retentionDays }));
+    } else if (values.from !== undefined || values.relay !== undefined || retentionDays !== undefined) {
+      throw new Error('--from, --relay and --retention-days are only for command.');
+    } else if (action === 'prepare' && values.output && paths.length > 0) {
       const { version, revision, toSign } = prepareDistribution({ packages: paths, output: resolve(values.output) });
       console.log(`Unsigned distribution of Macro Server ${version}, from ${revision}: ${resolve(values.output)}`);
       console.log(`To sign: ${toSign.join(', ')}. Then add ${KEYRING}.`);
@@ -128,7 +177,7 @@ if (import.meta.main) {
       const { version, revision } = checkDistribution({ directory: paths[0], fingerprint: values.fingerprint });
       console.log(`Macro Server ${version}, from ${revision}, is complete and signed by ${values.fingerprint}.`);
     } else {
-      throw new Error('usage: distribution.mjs prepare --output <directory> <amd64.deb> <arm64.deb> | check --fingerprint <key> <directory>');
+      throw new Error('usage: distribution.mjs prepare --output <directory> <amd64.deb> <arm64.deb> | check --fingerprint <key> <directory> | command --fingerprint <key> --from <https URL> --relay <https origin> --retention-days <days> <directory>');
     }
   } catch (error) {
     console.error(`macro-server distribution: ${error.message}`);
