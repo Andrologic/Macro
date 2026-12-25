@@ -27,9 +27,10 @@ it('keeps the scheduled archive and blocks another operation after reopening set
   await act(async () => button(en.backup.confirmReplace).click());
   await act(async () => root.render(null));
   readStatus.mockImplementationOnce(async () => ({
-    code: 'scheduled', path: '/synthetic/old-profile.json', browser: null, message: '',
+    code: 'restoreScheduled', path: '/synthetic/old-profile.json', browser: null, message: '',
   }));
   await act(async () => root.render(<BackupSettingsSection />));
+  expect(container.textContent).toContain(en.backup.restoreScheduled);
   expect(container.textContent).toContain(en.backup.scheduled);
   expect(container.textContent).toContain('/synthetic/old-profile.json');
   expect(button(en.backup.restore).disabled).toBe(true);
@@ -51,6 +52,7 @@ it('confirms the chosen destination and captures browser recovery state only on 
   await act(async () => button(en.backup.confirm).click());
   expect(schedule).toHaveBeenCalledWith('export', '/synthetic/new-profile.json', { macro_chat_queued_submissions_v1: '[]' }, true);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(container.textContent).toContain(en.backup.exportScheduled);
   expect(container.textContent).toContain(en.backup.scheduled);
   expect(button(en.backup.restore).disabled).toBe(true);
 });

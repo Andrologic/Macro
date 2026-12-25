@@ -104,7 +104,8 @@ pub struct BackupStatus {
 #[serde(rename_all = "camelCase")]
 #[derive(ts_rs::TS)]
 pub enum BackupStatusCode {
-    Scheduled,
+    ExportScheduled,
+    RestoreScheduled,
     Exported,
     Restored,
     RolledBack,
@@ -2606,12 +2607,18 @@ fn read_backup_status(data: &Path) -> Result<BackupStatus> {
     if request.try_exists().map_err(|error| error.to_string())? {
         #[derive(Deserialize)]
         struct PendingArchive {
+            operation: String,
             path: String,
         }
         let archive: PendingArchive =
             serde_json::from_slice(&read_bounded(&request)?).map_err(|error| error.to_string())?;
+        let code = match archive.operation.as_str() {
+            "export" => BackupStatusCode::ExportScheduled,
+            "restore" => BackupStatusCode::RestoreScheduled,
+            _ => return Err("Unknown backup operation".into()),
+        };
         return Ok(BackupStatus {
-            code: Some(BackupStatusCode::Scheduled),
+            code: Some(code),
             path: Some(archive.path),
             ..BackupStatus::default()
         });
@@ -2649,7 +2656,10 @@ mod tests {
     async fn backup_status_reports_the_pending_archive_until_restart() {
         let (temp, data, config) = profile().await;
         let archive = temp.path().join("profile.zip");
-        for operation in ["export", "restore"] {
+        for (operation, expected) in [
+            ("export", BackupStatusCode::ExportScheduled),
+            ("restore", BackupStatusCode::RestoreScheduled),
+        ] {
             schedule_backup(
                 &data,
                 &config,
@@ -2665,7 +2675,7 @@ mod tests {
             .await
             .unwrap();
             let status = read_backup_status(&data).unwrap();
-            assert_eq!(status.code, Some(BackupStatusCode::Scheduled));
+            assert_eq!(status.code, Some(expected));
             assert_eq!(status.path.as_deref(), archive.to_str());
             assert!(status.browser.is_none());
             assert!(data.join("local-backup/request.json").exists());

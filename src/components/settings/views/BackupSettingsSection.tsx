@@ -19,6 +19,7 @@ export function BackupSettingsSection() {
   const [action, setAction] = useState<Operation | null>(null);
   const [busy, setBusy] = useState(isTauriAvailable);
   const [status, setStatus] = useState<LocalBackupStatus | null>(null);
+  const scheduled = status?.code === 'exportScheduled' || status?.code === 'restoreScheduled';
   const cancelRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
   const pathId = useId();
@@ -53,9 +54,10 @@ export function BackupSettingsSection() {
     setStatus(null);
     try {
       await localBackupSchedule(action, path, captureBackupBrowserState(), true);
-      setStatus({ code: 'scheduled', path, browser: null, message: '' });
+      const code = action === 'restore' ? 'restoreScheduled' : 'exportScheduled';
+      setStatus({ code, path, browser: null, message: '' });
       setAction(null);
-      notify.success(t('backup.scheduledTitle'), { description: t('backup.scheduled') });
+      notify.success(t(`backup.${code}`), { description: t('backup.scheduled') });
     } catch (error) { showError(error); }
     finally { setBusy(false); }
   };
@@ -72,7 +74,7 @@ export function BackupSettingsSection() {
       <div className="divide-y divide-border">
         {(['export', 'restore'] as const).map(operation => <div key={operation} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">{t(operation === 'export' ? 'backup.exportHelp' : 'backup.restoreHelp')}</p>
-          <Button size="sm" variant="secondary" disabled={busy || status?.code === 'scheduled' || unavailable} onClick={() => void chooseFile(operation)}>{t(`backup.${operation}`)}</Button>
+          <Button size="sm" variant="secondary" disabled={busy || scheduled || unavailable} onClick={() => void chooseFile(operation)}>{t(`backup.${operation}`)}</Button>
         </div>)}
       </div>
       {unavailable && <p className="text-xs text-muted-foreground">{t('backup.desktopRequired')}</p>}
