@@ -25,6 +25,8 @@ const RENEWAL_RETRY_MS: i64 = 5 * 60_000;
 struct Renewals {
     /// Next attempt for each mandate already tried in this session.
     next: BTreeMap<String, i64>,
+    /// Next attempt for the space alone, used while it has no mandate.
+    space: Option<i64>,
     /// No attempt at all before this time. A new session does not shorten it, so
     /// a relay that refuses the session here cannot keep the loop from polling.
     paused_until: i64,
@@ -160,6 +162,7 @@ where
             self.sync_revocations().await?;
             if !self.session_synced {
                 renewals.next.clear();
+                renewals.space = None;
             }
             self.session_synced = true;
             *sync_by = Instant::now() + PERIOD;
@@ -204,6 +207,11 @@ where
         renewals
             .next
             .retain(|id, _| mandates.iter().any(|mandate| mandate.mandate_id == *id));
+        if mandates.is_empty() {
+            return self.renew_idle_space(renewals, stop, report).await;
+        }
+        // The proof that comes with a mandate dates the space too.
+        renewals.space = None;
         for mandate in mandates {
             // A session opened meanwhile must synchronize first.
             if !self.session_synced || self.needs_session() || stopping(stop) {
@@ -228,6 +236,37 @@ where
                     renewals.paused_until = started + RENEWAL_RETRY_MS;
                     return;
                 }
+            }
+        }
+    }
+
+    /// Without a mandate, nothing else would date the rights of the space: a day
+    /// later, its owner could no longer configure it.
+    async fn renew_idle_space(
+        &mut self,
+        renewals: &mut Renewals,
+        stop: &watch::Receiver<bool>,
+        report: &mut impl FnMut(Check<Step>),
+    ) {
+        let started = self.clock.now();
+        if !self.session_synced
+            || self.needs_session()
+            || stopping(stop)
+            || !self.can_renew_space()
+            || renewals.space.is_some_and(|next| waits(started, next))
+        {
+            return;
+        }
+        let result = self.renew_space().await;
+        let delay = match result {
+            Ok(()) => RENEWAL_MS,
+            Err(_) => RENEWAL_RETRY_MS,
+        };
+        renewals.space = Some(started + delay);
+        if let Err(code) = result {
+            report(Ok(Step::NotRenewed(code)));
+            if concerns_all(code) {
+                renewals.paused_until = started + RENEWAL_RETRY_MS;
             }
         }
     }

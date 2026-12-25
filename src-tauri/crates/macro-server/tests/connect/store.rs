@@ -798,3 +798,73 @@ async fn the_space_proof_and_the_mandate_commit_together_or_not_at_all() {
     );
     assert_eq!(it.generation(&it.owner).await, 1);
 }
+
+#[tokio::test]
+async fn a_space_without_a_mandate_only_takes_a_proof_of_its_current_state() {
+    use crate::connect::mandate::{SpaceRights, SpaceRightsContext, SpaceRightsProof};
+    const DAY: i64 = 24 * 60 * 60_000;
+    let (it, _) = Associated::new().await;
+    sql(
+        &it.space,
+        "UPDATE server_space SET hold='none', rights_generation=1, rights_validated_at_ms=1",
+    )
+    .await
+    .unwrap();
+    let previous = it.store.space_rights().await.unwrap();
+    let floor = it.store.clock_floor().await.unwrap();
+    // More than a day after the last validation.
+    let started = floor.max(1) + 2 * DAY;
+    let origin = relay();
+    let context = |now: i64, applied_through: i64| SpaceRightsContext {
+        relay_origin: origin.as_str(),
+        started,
+        now,
+        last_observed: 0,
+        applied_through,
+    };
+    let proof = SpaceRightsProof {
+        account_id: previous.account_id.clone(),
+        instance_id: previous.instance_id.clone(),
+        space_id: A.into(),
+        rights_generation: 1,
+        validated_at: timestamp(started + 5_000).unwrap(),
+        applied_through_sequence: 0,
+    };
+    let refused = async |space: &SpaceRights, proof: &SpaceRightsProof, context| {
+        assert_eq!(
+            it.store.renew_space(space, proof, context).await,
+            Err(StoreError)
+        );
+        assert_eq!(it.store.space_rights().await.unwrap(), previous);
+    };
+    let changed = |change: fn(&mut SpaceRightsProof)| {
+        let mut proof = proof.clone();
+        change(&mut proof);
+        proof
+    };
+    for wrong in [
+        changed(|it| it.account_id = "account-other".into()),
+        changed(|it| it.instance_id = "instance-other".into()),
+        changed(|it| it.space_id = "space-other".into()),
+        changed(|it| it.rights_generation = 2),
+        changed(|it| it.applied_through_sequence = 1),
+        changed(|it| it.validated_at = "1970-01-01T00:00:00.000Z".into()),
+    ] {
+        refused(&previous, &wrong, context(started, 0)).await;
+    }
+    // Another revocation, a clock set back, an answer a day late, another state.
+    refused(&previous, &proof, context(started, 1)).await;
+    refused(&previous, &proof, context(started - 1, 0)).await;
+    refused(&previous, &proof, context(started + DAY, 0)).await;
+    let mut stale = previous.clone();
+    stale.rights_validated_at_ms += 1;
+    refused(&stale, &proof, context(started, 0)).await;
+
+    it.store
+        .renew_space(&previous, &proof, context(started + 1, 0))
+        .await
+        .unwrap();
+    // The relay is ahead: the date is still that of the question.
+    let renewed = it.store.space_rights().await.unwrap();
+    assert_eq!(renewed.rights_validated_at_ms, started);
+}

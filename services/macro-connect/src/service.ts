@@ -7,8 +7,8 @@ import { CONTRACT, LIMITS, OPERATIONS, SPACE_RIGHTS_EXTENSION, type Wire } from 
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import type { AccountSessions, AccountStatusSource } from './accounts';
 import {
-  check, closed, ensure, ERROR_CODES, FIRST_PERMISSIONS, isId, iso, matchesHash, newToken, proofBytes, Refusal, same, tokenHash,
-  verifyProof, type Device,
+  check, closed, ensure, ERROR_CODES, FIRST_PERMISSIONS, isId, iso, matchesHash, newToken, proofBytes, Refusal, same, SPACE_RENEWAL_EXTENSION,
+  tokenHash, verifyProof, type Device,
 } from './protocol';
 import type { Instance, Offer, Store } from './store';
 
@@ -106,7 +106,7 @@ export class ConnectService {
   get closed() { return this.closing; }
 
   /** Announced only with an authority on the accounts. See README.md. */
-  get extensions(): string[] { return this.accountStatus ? [SPACE_RIGHTS_EXTENSION] : []; }
+  get extensions(): string[] { return this.accountStatus ? [SPACE_RIGHTS_EXTENSION, SPACE_RENEWAL_EXTENSION] : []; }
 
   /** Give every waiting request an answer. Outcomes already in progress stay uncertain. */
   close() {
@@ -542,12 +542,41 @@ export class ConnectService {
   private async accountProof(binding: Wire, request: Wire, authorize: () => void): Promise<number | null> {
     authorize();
     this.inspectRenewal(binding, request);
-    if (!this.accountStatus) return null;
+    return this.accountStatus ? this.activeAccount(this.accountStatus, binding.account_id) : null;
+  }
+
+  private async activeAccount(source: AccountStatusSource, accountId: string): Promise<number> {
     const asked = this.now();
-    const { active, observedAt } = await this.accountStatus.observe(binding.account_id);
+    const { active, observedAt } = await source.observe(accountId);
     ensure(active, 'forbidden');
     // The delay of 24 hours never starts after the question.
     return Math.min(asked, observedAt);
+  }
+
+  /** The same proof as with a mandate, for a space that has none to renew. It
+   * authorizes no departure by itself: that still takes a valid mandate. */
+  async spaceRights(id: string, token: string, body: Wire): Promise<Wire> {
+    const asked = closed(body.space_rights, ['space_id', 'rights_generation']);
+    const applied = body.applied_through_sequence;
+    ensure(isId(asked.space_id) && [asked.rights_generation, applied].every(Number.isSafeInteger), 'validation_failed');
+    const inspect = () => {
+      const { account_id, instance_id, space_id, association_id } = this.session(id, token).instance.binding;
+      ensure(asked.space_id === space_id, 'not_found');
+      ensure(this.accountStatus && !this.store.isWithdrawn(account_id), 'forbidden');
+      const receipt = this.store.offer(association_id)?.receipt;
+      ensure(receipt, 'unavailable');
+      ensure(asked.rights_generation === receipt.result.rights.generation, 'stale_rights');
+      ensure(applied === this.store.lastSequence(instance_id), 'revocations_pending');
+      return { source: this.accountStatus, account_id, instance_id };
+    };
+    const { source, account_id: accountId } = inspect();
+    const validatedAt = await this.activeAccount(source, accountId);
+    return this.store.write(() => {
+      // Again after the wait, as for a mandate.
+      const { account_id, instance_id } = inspect();
+      this.store.confirmRevocations(instance_id, applied, this.now());
+      return { contract: CONTRACT, space_rights: { account_id, instance_id, ...asked, validated_at: iso(validatedAt), applied_through_sequence: applied } };
+    });
   }
 
   private inspectRenewal(binding: Wire, request: Wire) {

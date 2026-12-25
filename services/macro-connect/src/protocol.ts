@@ -5,6 +5,8 @@ import schema from '../../../contracts/macro-pilot/v2/macro-server/schema.json';
 import { canonicalJson, CONTRACT, type SessionActor, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 
 export const PREFIX = '/pilot/v2/macro-server';
+/** Route `/space-rights`, for a space without any mandate to renew. */
+export const SPACE_RENEWAL_EXTENSION = 'macro-server-space-renewal-1';
 /** Same limit as the Rust producer and Desktop. */
 export const BODY_BYTES = 270_336;
 export const ERROR_CODES: readonly string[] = schema.$defs.errorCode.enum;

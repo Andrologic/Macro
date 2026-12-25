@@ -1,6 +1,6 @@
 //! Mandate that lets a deployment start work while Connect is unreachable.
 use super::{
-    canonical::{date, millis, text, timestamp},
+    canonical::{date, millis, text, timestamp, typed},
     ensure,
     identity::Binding,
     message::Message,
@@ -223,25 +223,46 @@ pub fn admit_space_rights(
         .result()
         .get("space_rights")
         .ok_or(Code("space_rights_missing"))?;
+    admit_space_proof(space, &typed(proof)?, context)
+}
+
+/// The same proof, with a mandate or alone.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpaceRightsProof {
+    pub account_id: String,
+    pub instance_id: String,
+    pub space_id: String,
+    pub rights_generation: i64,
+    pub validated_at: String,
+    pub applied_through_sequence: i64,
+}
+
+/// Return the validation time to persist, never later than the question.
+pub fn admit_space_proof(
+    space: &SpaceRights,
+    proof: &SpaceRightsProof,
+    context: &SpaceRightsContext<'_>,
+) -> Check<i64> {
     ensure(
         context.relay_origin == space.relay_origin,
         "relay_untrusted",
     )?;
     ensure(
-        proof["account_id"] == space.account_id
-            && proof["instance_id"] == space.instance_id
-            && proof["space_id"] == space.space_id,
+        proof.account_id == space.account_id
+            && proof.instance_id == space.instance_id
+            && proof.space_id == space.space_id,
         "space_rights_scope",
     )?;
     ensure(
-        proof["rights_generation"] == space.rights_generation,
+        proof.rights_generation == space.rights_generation,
         "stale_rights",
     )?;
     ensure(
-        proof["applied_through_sequence"] == context.applied_through,
+        proof.applied_through_sequence == context.applied_through,
         "revocations_pending",
     )?;
-    let validated = date(&proof["validated_at"])?.min(context.started);
+    let validated = millis(&proof.validated_at)?.min(context.started);
     ensure(
         context.now >= context.started
             && context.now >= context.last_observed

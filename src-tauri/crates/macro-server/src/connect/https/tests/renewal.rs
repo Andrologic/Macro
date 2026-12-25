@@ -255,8 +255,8 @@ async fn renew_for_weeks_against_macro_connect() {
     peer.advance_to(due - 12 * HOUR);
     assert!(pass().await.is_empty());
     assert!(departs(due).await);
-    // A revocation made while the server was away comes before any renewal.
-    let rights = state().await.1;
+    // A revocation made while the server was away comes before any renewal. Then
+    // only the space is dated, which allows no departure.
     let questions = peer.ask("counts")[1].clone();
     peer.advance_to(due);
     assert_eq!(
@@ -264,9 +264,35 @@ async fn renew_for_weeks_against_macro_connect() {
         "pending"
     );
     assert!(pass().await.is_empty());
-    assert_eq!(state().await, (None, rights));
-    assert_eq!(peer.ask("counts")[1], questions);
+    let (mandate, rights) = state().await;
+    assert!(mandate.is_none() && rights >= due && rights <= clock.now());
+    assert_eq!(
+        peer.ask("counts")[1],
+        json!(questions.as_i64().unwrap() + 1)
+    );
     daily::refused(&mut planner, due, "mandate_revoked").await;
+
+    // Four days without any mandate, then a day without the source.
+    let idle = clock.now();
+    for turn in 1..=8 {
+        peer.advance_to(idle + turn * 12 * HOUR);
+        let before = clock.now();
+        assert!(pass().await.is_empty(), "idle turn {turn}");
+        assert!(state().await.1 >= before);
+    }
+    let last = state().await;
+    peer.ask("source down");
+    peer.advance_to(last.1 + DAY + HOUR);
+    assert_eq!(pass().await, ["unavailable"]);
+    peer.ask("source up");
+    peer.ask("account inactive");
+    assert_eq!(pass().await, ["forbidden"]);
+    assert_eq!(state().await, last);
+    peer.ask("account active");
+    let before = clock.now();
+    assert!(pass().await.is_empty());
+    assert!(state().await.1 >= before);
+    assert!(!departs(clock.now()).await);
     assert_eq!(provider.requests().len(), 40);
     let totals: (i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM server_runs),

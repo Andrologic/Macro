@@ -306,6 +306,7 @@ par `/pilot/v2/macro-server`. Les routes v2 existantes ne changent pas.
 | `POST /instances/{id}/revocation` | Signature de l’instance, même révoquée | Lire la révocation ou accuser réception après le retrait local. |
 | `POST /instances/{id}/recovery` | Session de la nouvelle instance | Lire ensemble les droits initiaux et l’état des anciennes instances. |
 | `POST /instances/{id}/messages` | Session de service | `rights.publish`, `mandate.sync`, `mandate.validate`. |
+| `POST /instances/{id}/space-rights` | Session de service | Dater les droits d’un [espace sans mandat](../../contracts/macro-pilot/v2/macro-server/contract.md#espace-sans-mandat). |
 | `POST /instances/{id}/deliveries/poll` | Session de service | 200 avec une livraison, ou 204 après 25 secondes. |
 | `POST /instances/{id}/deliveries/{delivery}/authorize` | Session de service | `{contract, execute_before}`, juste avant un effet. |
 | `POST /instances/{id}/deliveries/{delivery}/result` | Session de service | Réponse scellée, ou refus de la livraison. 204. |
@@ -419,6 +420,10 @@ le producteur demande aussi une [preuve des droits de l’espace](../../contract
 Le stockage vérifie à nouveau l’association, la génération, la date et les
 révocations avant de valider les deux écritures ensemble. Si la preuve demandée
 manque, aucune date ne change. Les droits des appareils restent indépendants.
+
+Sans aucun mandat actif, le producteur demande cette preuve seule, au même rythme,
+si le relais annonce `macro-server-space-renewal-1`. L’espace reste ainsi configurable
+après plus de 24 heures d’inactivité.
 
 ### Retrait confirmé par Connect
 
@@ -687,10 +692,9 @@ restées incertaines.
 
 **Limites.**
 
-- Sans mandat actif ou sans relais capable de fournir la preuve, les droits de
-  l’espace expirent après 24 heures. Le relais de test propose cette extension
-  sur demande. [Macro Connect](../../services/macro-connect/README.md#statut-du-compte-sans-desktop)
-  l’annonce seulement avec une source de statut des comptes. Aucune source réelle
+- Sans relais capable de fournir la preuve, les droits de l’espace expirent après
+  24 heures. Le relais de test la propose sur demande, avec un mandat seulement. [Macro Connect](../../services/macro-connect/README.md#statut-du-compte-sans-desktop)
+  la fournit aussi sans mandat, mais exige une source de statut des comptes. Aucune source réelle
   n’est encore disponible.
 
 ### Chiffrement HPKE

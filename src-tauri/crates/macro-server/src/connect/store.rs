@@ -5,7 +5,10 @@
 //! associated again, therefore answers nothing to an older producer.
 use super::{
     identity::Binding,
-    mandate::{admit_space_rights, admit_validation, Mandate, SpaceRights},
+    mandate::{
+        admit_space_proof, admit_space_rights, admit_validation, Mandate, SpaceRights,
+        SpaceRightsContext, SpaceRightsProof,
+    },
     producer::{
         Committed, DeviceRecord, InstanceStore, Revocation, RightsCommit, SpaceProof, StoreError,
     },
@@ -580,6 +583,24 @@ impl InstanceStore for SpaceInstanceStore {
         Ok(space)
     }
 
+    async fn renew_space(
+        &self,
+        previous: &SpaceRights,
+        proof: &SpaceRightsProof,
+        mut context: SpaceRightsContext<'_>,
+    ) -> Result<(), StoreError> {
+        let mut tx = self.begin(WRITE).await?;
+        let (space, floor) = self.read_rights(&mut tx).await?;
+        if space != *previous || self.sequence(&mut tx).await? != context.applied_through {
+            return Err(StoreError);
+        }
+        context.last_observed = context.last_observed.max(floor);
+        let validated = admit_space_proof(&space, proof, &context).map_err(|_| StoreError)?;
+        write_rights(&mut tx, validated).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     async fn renew_with_rights(
         &self,
         previous: &Mandate,
@@ -667,10 +688,7 @@ impl SpaceInstanceStore {
             }
             let validated =
                 admit_space_rights(&space, request, response, &context).map_err(|_| StoreError)?;
-            sqlx::query("UPDATE server_space SET rights_validated_at_ms = ? WHERE singleton = 1")
-                .bind(validated)
-                .execute(&mut *tx)
-                .await?;
+            write_rights(&mut tx, validated).await?;
         }
         let updated = sqlx::query(
             "UPDATE server_mandates
@@ -700,6 +718,14 @@ impl SpaceInstanceStore {
         tx.commit().await?;
         Ok(())
     }
+}
+
+async fn write_rights(connection: &mut SqliteConnection, validated: i64) -> Result<(), StoreError> {
+    sqlx::query("UPDATE server_space SET rights_validated_at_ms = ? WHERE singleton = 1")
+        .bind(validated)
+        .execute(connection)
+        .await?;
+    Ok(())
 }
 
 impl From<SpaceError> for StoreError {

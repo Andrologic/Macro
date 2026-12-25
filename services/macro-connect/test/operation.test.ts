@@ -151,7 +151,7 @@ test('the program starts from its configuration alone and stops cleanly', async 
   const started = new TextDecoder().decode((await output.read()).value);
   expect(started).toContain(`port ${port}`);
   expect(started).not.toContain(connect.status.credential);
-  expect((await connect.send('')).body.extensions).toEqual(['macro-server-space-rights-1']);
+  expect((await connect.send('')).body.extensions).toEqual(['macro-server-space-rights-1', 'macro-server-space-renewal-1']);
   informed.kill('SIGTERM');
   expect(await informed.exited).toBe(0);
 }, 20_000); // Two starts of the program.

@@ -56,14 +56,33 @@ compte, la session et l’appareil, puis les compare au message.
 - La session est vérifiée de nouveau avant de créer l’instance, de remettre une
   livraison, d’autoriser un effet et de rendre une réponse.
 
+**Contrat vérifié.** Le 25 décembre 2026, [`account-check.ts`](test/account-check.ts) a
+réussi avec le code actuel du service de comptes et sa fixture locale, où GitHub est
+simulé. Ce n’est pas une preuve sur la production.
+
+| Constat | Conséquence |
+| --- | --- |
+| Session active | `/me` donne le compte, la session et l’appareil attendus. |
+| Session fermée, compte supprimé ou jeton inconnu | Même 401. Un refus ne prouve donc jamais une suppression. |
+| Nouvelle connexion après une suppression | Autre `account_id`. Le retrait définitif de l’ancien compte ne bloque pas le nouveau. |
+| `macro-account-status-1` | Absent. Voir la section suivante. |
+
+Pour le relancer, démarrer `bun run fixture:pilot` dans le dépôt du service de comptes,
+puis passer l’origine affichée. Le script n’accepte que `127.0.0.1` et supprime le
+compte de cette fixture :
+
+```sh
+bun services/macro-connect/test/account-check.ts http://127.0.0.1:<port>
+```
+
 Les comptes synthétiques n’existent que dans [`test/`](test/accounts.ts), derrière un
 vrai serveur HTTPS séparé.
 
 ## Statut du compte sans Desktop
 
 `/me` exige le jeton d’un appareil. Quand Desktop est absent, seule une source
-autorisée peut donc confirmer que le compte est actif. **Aucun service déployé
-connu n’implémente cet échange.** `macro-account-status-1` est une proposition de
+autorisée peut donc confirmer que le compte est actif. **Le service de comptes actuel
+n’implémente pas cet échange.** `macro-account-status-1` est une proposition de
 ce dépôt, à valider avec le responsable des comptes.
 
 `POST /internal/v1/account-status`, en HTTPS, avec le jeton de service en Bearer
@@ -93,7 +112,8 @@ source. La réponse n’est pas signée et ne peut pas servir à un tiers.
 
 ### Renouvellement
 
-Avec une source, `GET` sur le préfixe annonce `macro-server-space-rights-1`. Pour
+Avec une source, `GET` sur le préfixe annonce `macro-server-space-rights-1` et
+`macro-server-space-renewal-1`. Pour
 chaque `mandate.validate`, le service procède dans cet ordre :
 
 1. Vérifier la session, le retrait local du compte, les révocations connues, le
@@ -111,7 +131,13 @@ Tant que la source confirme le compte, les droits se renouvellent sans limite de
 Si la source, ce service ou le réseau s’arrête, les départs cessent 24 heures après la
 dernière validation. Le mandat demandé sans preuve des droits suit la même règle.
 
-**Sans source**, l’extension n’est pas annoncée et une demande de preuve reçoit
+**Espace sans mandat.** `/space-rights` suit le même ordre et la même règle de date,
+sans mandat. Macro Server l’appelle toutes les 30 minutes tant qu’il n’a aucun mandat
+actif. Sans cet appel, un espace inactif depuis 24 heures refusait même la configuration
+d’un fournisseur (`rights_expired`). Des droits déjà expirés reviennent dès que la source
+confirme le compte. Cette preuve n’autorise aucun départ : il faut toujours un mandat valide.
+
+**Sans source**, aucune des deux extensions n’est annoncée et une demande de preuve reçoit
 `forbidden`. Le mandat seul reste renouvelé, mais les départs s’arrêtent 24 heures après
 l’association. Le service le signale à son démarrage.
 
@@ -131,6 +157,7 @@ Préfixe : `/pilot/v2/macro-server`. Tout est en `POST`, sauf la négociation.
 | `/instances/{ancienne}/offers` | Offre de remplacement signée par la machine et l’espace |
 | `/instances/{nouvelle}/replacement` | Session de la nouvelle instance |
 | `/instances/{id}/recovery` | Session de service de la nouvelle instance |
+| `/instances/{id}/space-rights` | Session de service. Droits de l’espace [sans mandat](#renouvellement). |
 | `/instances/{id}/messages`, `/deliveries/poll`, `/deliveries/{livraison}/authorize`, `/deliveries/{livraison}/result` | Session de service |
 | `/device/messages` | Session de l’appareil. `association.read`, `association.confirm`, `mandate.revoke` et lecture de son reçu. |
 | `/device/deliveries` | Session de l’appareil. Enveloppe scellée. |
@@ -232,6 +259,11 @@ version antérieure.
 
 ### Raccorder la suppression d’un compte
 
+**Raccordement absent.** Le service de comptes actuel supprime un compte avec
+`account.delete`, sans conserver de tâche de retrait ni appeler Connect. Les étapes
+ci-dessous restent à réaliser de son côté. La suppression y efface aussi le compte :
+enregistrer la tâche dans la même transaction, sinon l’identifiant est perdu.
+
 Le service de comptes décide seul d’une suppression. Il la transmet en exécutant
 `withdraw-account` sur la machine de Connect, sous le compte du service. Aucune
 route HTTP ne le permet.
@@ -260,14 +292,15 @@ n’en déduit lui-même aucun retrait.
 
 ## Limites
 
-- **Source de statut.** Elle reste à fournir. Sans elle, les départs s’arrêtent
+- **Service de comptes.** Il lui manque la [source de statut](#statut-du-compte-sans-desktop)
+  et l’[appel au retrait](#raccorder-la-suppression-dun-compte). Sans source, les départs s’arrêtent
   24 heures après l’association, même en ligne.
 - **Compte supprimé.** Avec une source, la suppression empêche le prochain
   renouvellement, demandé toutes les 30 minutes. Les départs déjà autorisés restent
   possibles jusqu’à 24 heures après la dernière validation si le serveur reste hors ligne.
   Raccorder le [retrait explicite](#raccorder-la-suppression-dun-compte) pour fermer les instances dès leur reconnexion.
-- **Espace sans mandat.** La preuve accompagne un mandat. Sans déploiement actif pendant
-  24 heures, les droits de l’espace expirent. Un mandat validé ensuite les renouvelle.
+- **Un seul service.** Les associations, clés et révocations vivent dans cette base. Une
+  origine ne doit avoir qu’une implémentation de `/pilot/v2/macro-server`.
 - **Mandats.** Ils sont créés dans une publication scellée. `mandate.validate` accepte
   donc tout mandat non révoqué de l’instance.
 - **Invitations.** La preuve de remplacement ne donne aucun droit sur un espace invité.
@@ -298,7 +331,7 @@ Son espace est un double en TypeScript, et son coffre est simulé.
 
 [`renewal.test.ts`](test/renewal.test.ts) avance l’horloge de trois semaines sans aucune
 session d’appareil, puis coupe la source et vérifie la limite de 24 heures à la
-milliseconde. La source y est synthétique.
+milliseconde. Il rétablit aussi un espace resté trois jours sans mandat ni validation. La source y est synthétique.
 
 ### Rapports quotidiens sans Desktop
 
@@ -327,6 +360,9 @@ de l’espace auprès de Connect. Le test ne modifie aucune date en base.
   une session synthétique revient pour révoquer le mandat. Le producteur applique
   la révocation avant toute nouvelle consultation du statut. Le planificateur
   refuse le départ avec `mandate_revoked`, sans appel au modèle.
+- L’espace reste ensuite sans mandat. Ses droits sont renouvelés pendant quatre jours,
+  expirent sans source, restent expirés si le compte est inactif, puis reviennent
+  avec un compte actif. Aucun départ n’est autorisé.
 
 Le service, SQLite, le planificateur et le moteur sont réels. Les comptes,
 la source de statut et le modèle sont synthétiques. Le test avance les horloges

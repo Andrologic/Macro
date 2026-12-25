@@ -14,7 +14,7 @@ use super::{
     control::is_control,
     ensure,
     identity::{Binding, Usage},
-    mandate::{admit_validation, Mandate, SpaceRights, SpaceRightsContext},
+    mandate::{admit_validation, Mandate, SpaceRights, SpaceRightsContext, SpaceRightsProof},
     message::Message,
     operation::{Capability, Operation},
     receipt::{inspect_retry, Attempt, Receipt},
@@ -243,8 +243,7 @@ pub(super) async fn open_session(
         origin,
         session_refused: &AtomicBool::new(false),
     };
-    let space_rights =
-        super::transport::supports_space_rights(&link.send(Route::Support, None, &[]).await?)?;
+    let extensions = super::transport::extensions(&link.send(Route::Support, None, &[]).await?)?;
     let instance = binding.instance_id.as_str();
     let body = json!({ "contract": CONTRACT });
     let challenge: Challenge = link
@@ -273,7 +272,7 @@ pub(super) async fn open_session(
         .exchange(Route::SessionOpen { instance }, None, &body)
         .await?;
     let mut session = ServiceSession::admit(&grant, &subject, started, clock.now())?;
-    session.space_rights = space_rights;
+    session.extensions = extensions;
     Ok(session)
 }
 
@@ -388,6 +387,16 @@ pub trait InstanceStore {
 
     /// Unsupported stores must never silently discard a required proof.
     fn space_rights(&self) -> impl Future<Output = Result<SpaceRights, StoreError>> + Send {
+        async { Err(StoreError) }
+    }
+
+    /// Date the space alone, without touching any mandate.
+    fn renew_space(
+        &self,
+        _previous: &SpaceRights,
+        _proof: &SpaceRightsProof,
+        _context: SpaceRightsContext<'_>,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send {
         async { Err(StoreError) }
     }
 
@@ -1428,7 +1437,11 @@ where
             "mandate_revoked",
         )?;
         self.ensure_session().await?;
-        let rights = if self.session.as_ref().is_some_and(|s| s.space_rights) {
+        let rights = if self
+            .session
+            .as_ref()
+            .is_some_and(|s| s.extensions.space_rights)
+        {
             Some(self.store.space_rights().await?)
         } else {
             None
@@ -1479,6 +1492,58 @@ where
             self.store.renew_mandate(mandate, &renewed).await?;
         }
         Ok(renewed)
+    }
+
+    /// Whether the relay can date the rights of the space without a mandate.
+    #[cfg(target_os = "linux")]
+    fn can_renew_space(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.extensions.space_renewal)
+    }
+
+    /// Refresh the rights of a space that has no mandate to renew, always after
+    /// the known revocations are applied. No departure starts from this alone.
+    #[cfg(target_os = "linux")]
+    async fn renew_space(&mut self) -> Check {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Answer {
+            contract: String,
+            space_rights: SpaceRightsProof,
+        }
+        let applied = self.sync_revocations().await?;
+        self.ensure_session().await?;
+        ensure(self.can_renew_space(), "unavailable")?;
+        let previous = self.store.space_rights().await?;
+        let floor = self.store.clock_floor().await?;
+        let started = self.clock.now();
+        ensure(started >= floor, "clock_untrusted")?;
+        let body = json!({
+            "contract": CONTRACT,
+            "applied_through_sequence": applied,
+            "space_rights": {
+                "space_id": previous.space_id, "rights_generation": previous.rights_generation,
+            },
+        });
+        let route = Route::SpaceRights {
+            instance: &self.instance.binding.instance_id,
+        };
+        let result = self.exchange(route, self.session.as_ref(), &body).await;
+        self.forget_refused_session(&result);
+        let answer: Answer = result?;
+        ensure(answer.contract == CONTRACT, "unsupported_version")?;
+        let context = SpaceRightsContext {
+            relay_origin: self.instance.origin.as_str(),
+            started,
+            now: self.clock.now(),
+            last_observed: floor,
+            applied_through: self.store.revocation_sequence().await?,
+        };
+        let proof = &answer.space_rights;
+        super::mandate::admit_space_proof(&previous, proof, &context)?;
+        self.store.renew_space(&previous, proof, context).await?;
+        Ok(())
     }
 
     /// Send a message readable by Connect as this instance, and match its answer.

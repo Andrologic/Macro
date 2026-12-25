@@ -314,7 +314,7 @@ fn report(event: Event) {
         Event::AccountDeleted => eprintln!(
             "macro-server: account deleted: the host will remove the data of the space at the end of the retention"
         ),
-        Event::NotRenewed(code) => eprintln!("macro-server: a mandate was not renewed: {code}"),
+        Event::NotRenewed(code) => eprintln!("macro-server: a mandate or the rights of the space were not renewed: {code}"),
         Event::Departures(tick) => eprintln!(
             "macro-server: departures: {} schedules refused, {} failures, clock behind: {}",
             tick.refused.len(),

@@ -73,6 +73,10 @@ pub enum Route<'a> {
     Recovery {
         instance: &'a str,
     },
+    /// Proof of the rights of a space that has no mandate to renew.
+    SpaceRights {
+        instance: &'a str,
+    },
     /// `rights.publish`, `mandate.sync` and `mandate.validate`.
     Message {
         instance: &'a str,
@@ -141,6 +145,7 @@ impl Route<'_> {
             }
             Self::Revocation { instance } => instance_path(instance, "revocation"),
             Self::Recovery { instance } => instance_path(instance, "recovery"),
+            Self::SpaceRights { instance } => instance_path(instance, "space-rights"),
             Self::Message { instance } => instance_path(instance, "messages"),
             Self::Poll { instance } => instance_path(instance, "deliveries/poll"),
             Self::Authorize { instance, delivery } => {
@@ -222,10 +227,19 @@ struct Support {
 
 /// Require this exact contract. An older relay answers 404 or another list.
 pub fn negotiate(reply: &RelayReply) -> Check {
-    supports_space_rights(reply).map(|_| ())
+    extensions(reply).map(|_| ())
 }
 
-pub(super) fn supports_space_rights(reply: &RelayReply) -> Check<bool> {
+/// Optional proofs of the rights of the space that this relay can give.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Extensions {
+    /// With the renewal of a mandate.
+    pub space_rights: bool,
+    /// Alone, on [`Route::SpaceRights`].
+    pub space_renewal: bool,
+}
+
+pub(super) fn extensions(reply: &RelayReply) -> Check<Extensions> {
     ensure(reply.status != 503 && reply.status != 429, "unavailable")?;
     ensure(reply.status == 200, "unsupported_version")?;
     let support: Support =
@@ -234,10 +248,11 @@ pub(super) fn supports_space_rights(reply: &RelayReply) -> Check<bool> {
         support.contracts.iter().any(|name| name == CONTRACT),
         "unsupported_version",
     )?;
-    Ok(support
-        .extensions
-        .iter()
-        .any(|name| name == "macro-server-space-rights-1"))
+    let announces = |wanted: &str| support.extensions.iter().any(|name| name == wanted);
+    Ok(Extensions {
+        space_rights: announces("macro-server-space-rights-1"),
+        space_renewal: announces("macro-server-space-renewal-1"),
+    })
 }
 
 /// Decode a successful answer, or map its status to a contract code.

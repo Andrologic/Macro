@@ -78,7 +78,7 @@ async function route(service: ConnectService, path: string, request: Request): P
 
   // The session is checked before the body is read, then again by each call.
   const [, delivery, effect] = /^deliveries\/([^/]+)\/(authorize|result)$/.exec(action) ?? [];
-  ensure(delivery || action === 'replacement' || action === 'recovery' || action === 'messages' || action === 'deliveries/poll', 'not_found');
+  ensure(delivery || action === 'replacement' || action === 'recovery' || action === 'space-rights' || action === 'messages' || action === 'deliveries/poll', 'not_found');
   const token = bearer(request);
   service.session(id, token);
   if (action === 'replacement') return service.replacement(id, token, await body(request, ['contract', 'revoked_instance_id', 'nonce']));
@@ -86,6 +86,7 @@ async function route(service: ConnectService, path: string, request: Request): P
     const { former_instance_ids } = await body(request, ['contract', 'former_instance_ids']);
     return service.recovery(id, token, former_instance_ids);
   }
+  if (action === 'space-rights') return service.spaceRights(id, token, await body(request, ['contract', 'applied_through_sequence', 'space_rights']));
   if (action === 'messages') return service.instanceMessage(id, token, await body(request));
   if (effect === 'result') {
     service.result(id, token, delivery, await body(request));

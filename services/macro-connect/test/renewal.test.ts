@@ -56,6 +56,11 @@ class Space {
     this.rights.rights_validated_at_ms = rights.rights_validated_at_ms;
     return null;
   }
+  /** The space alone, without any mandate. */
+  alone(change: Wire = {}) {
+    return connect.send(`${this.target.path}/space-rights`, { contract, applied_through_sequence: this.sequence,
+      space_rights: { space_id: this.rights.space_id, rights_generation: 1 }, ...change }, this.token);
+  }
   /** Both authorizations of a departure, at a time given to the millisecond. */
   departs(now: number) {
     const { mandate_id, revision, state, validated_at, expires_at, revoked_at, applied_through_sequence, ...scope } = this.mandate;
@@ -79,6 +84,7 @@ test('without a source of account status, nothing is announced nor dated', async
   const space = await associated({});
   expect((await connect.send('')).body).toEqual({ contracts: [contract] });
   expect((await space.validate()).body.code).toBe('forbidden');
+  expect((await space.alone()).status).toBe(403);
   const alone = (await space.validate({ space_rights: undefined })).body;
   expect(alone.type).toBe('response');
   expect(alone.result.space_rights).toBeUndefined();
@@ -87,7 +93,7 @@ test('without a source of account status, nothing is announced nor dated', async
 
 test('three weeks without Desktop, then exactly 24 hours without the source', async () => {
   const space = await associated();
-  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-space-rights-1'] });
+  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-space-rights-1', 'macro-server-space-renewal-1'] });
   const start = connect.now();
   let renewals = 0;
   for (; connect.now() < start + 21 * DAY; connect.skew += 3 * HOUR) {
@@ -226,4 +232,58 @@ test('the proof covers the space and generation of this association only', async
   // The rights of a device have their own generation, and dating the space leaves them alone.
   await connect.publish(space.target, space.token, { generation: 2, state: 'revoked', permissions: [] });
   expect(await space.renew()).toBeNull();
+});
+
+test('a space without a mandate is dated by the same authority, even after more than 24 hours', async () => {
+  const space = await associated();
+  const { account_id, instance_id, space_id } = space.rights;
+  connect.skew += 3 * DAY;
+  await connect.restart();
+  await space.open();
+  const asked = connect.now();
+  const { status, body } = await space.alone();
+  expect(status).toBe(200);
+  expect(body).toEqual({ contract, space_rights: { account_id, instance_id, space_id, rights_generation: 1, validated_at: expect.any(String), applied_through_sequence: 0 } });
+  expect(Date.parse(body.space_rights.validated_at)).toBeGreaterThanOrEqual(asked);
+  expect(connect.status.questions).toEqual([account_id]);
+  // The mandate keeps its own date: the space alone allows no departure.
+  space.rights.rights_validated_at_ms = Date.parse(body.space_rights.validated_at);
+  expect(space.departs(connect.now())).toBe(false);
+
+  const observed = connect.now() - 30_000;
+  connect.status.override = answer => Response.json({ ...answer, observed_at: iso(observed) });
+  expect((await space.alone()).body.space_rights.validated_at).toBe(iso(observed));
+  connect.status.override = () => new Response(null, { status: 503 });
+  expect((await space.alone()).status).toBe(503);
+  connect.status.override = null;
+  connect.status.states.set(account_id, 'inactive');
+  expect((await space.alone()).status).toBe(403);
+  // An inactive answer is not a withdrawal.
+  connect.status.states.set(account_id, 'active');
+  expect((await space.alone()).status).toBe(200);
+  expect(connect.accounts.requests).toEqual([]);
+});
+
+test('the proof of a space alone keeps every other refusal, before and after the question', async () => {
+  const space = await associated();
+  const other = await connect.associate();
+  const { space_id } = space.rights;
+  const code = async (change: Wire) => (await space.alone(change)).body.code;
+  expect(await code({ space_rights: { space_id: other.binding.space_id, rights_generation: 1 } })).toBe('not_found');
+  expect(await code({ space_rights: { space_id, rights_generation: 2 } })).toBe('stale_rights');
+  expect(await code({ applied_through_sequence: 1 })).toBe('revocations_pending');
+  for (const change of [{ applied_through_sequence: '0' }, { space_rights: { space_id, rights_generation: 1.5 } }, { space_rights: { space_id } },
+    { space_rights: null }, { note: 'x' }]) expect(await code(change)).toBe('validation_failed');
+  expect((await connect.send(`${other.path}/space-rights`, { contract }, space.token)).status).toBe(401);
+  expect(connect.status.questions).toEqual([]);
+
+  const admin = new Store(connect.database);
+  try {
+    connect.status.override = answer => { admin.withdrawAccount(space.rights.account_id, connect.now()); return Response.json(answer); };
+    expect((await space.alone()).status).toBe(401);
+  } finally { admin.close(); }
+  connect.status.override = null;
+  // Final, even if the source still says active.
+  expect((await space.alone()).status).toBe(401);
+  expect(connect.status.questions).toHaveLength(1);
 });

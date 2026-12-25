@@ -321,7 +321,8 @@ impl RelayTransport for MemoryRelay {
             | Route::OfferChallenge
             | Route::OfferRegister
             | Route::OfferPoll { .. }
-            | Route::OfferDecision { .. } => (404, Value::Null),
+            | Route::OfferDecision { .. }
+            | Route::SpaceRights { .. } => (404, Value::Null),
         };
         Ok(reply(status, value))
     }

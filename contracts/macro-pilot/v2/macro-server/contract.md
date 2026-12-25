@@ -685,8 +685,27 @@ révocations. Il compare aussi l’heure à la dernière observation durable.
 Si le mandat a changé entre-temps, la nouvelle date des droits est annulée
 avec le reste de la transaction. La génération et les appareils restent inchangés.
 
-**Limite.** La preuve accompagne un mandat. Un espace sans mandat à renouveler
-pendant 24 heures ne peut pas dater ses droits de cette façon. Ce cas reste à définir.
+#### Espace sans mandat
+
+La preuve précédente accompagne un mandat. L’extension facultative
+`macro-server-space-renewal-1` la donne aussi à un espace qui n’en a aucun à renouveler.
+C’est une route du relais, pas une opération : le schéma des messages ne change pas.
+**Proposition appliquée par Macro Connect local et Macro Server, à valider avec tout autre relais.**
+
+`POST /instances/{id}/space-rights`, avec la session de service :
+
+```json
+{"contract": "macro-server-1", "applied_through_sequence": 0, "space_rights": {"space_id": "…", "rights_generation": 1}}
+```
+
+La réponse contient exactement `contract` et `space_rights`, la même preuve que
+ci-dessus. Les règles de date, de portée, de génération et de révocation sont identiques
+des deux côtés. Un refus est une réponse HTTP avec `{contract, code}`.
+
+- L’instance synchronise les révocations, puis appelle cette route seulement si elle n’a
+  aucun mandat actif et si le relais annonce l’extension.
+- Des droits expirés peuvent revenir : la preuve date d’un nouveau contrôle du compte.
+- Aucun mandat n’est créé ni prolongé. Un départ exige toujours les deux autorisations.
 
 ## Inventaire
 
