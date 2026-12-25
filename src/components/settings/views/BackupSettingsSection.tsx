@@ -17,15 +17,20 @@ export function BackupSettingsSection() {
   const issues = usePersistenceHealth((state) => state.issues);
   const [path, setPath] = useState('');
   const [action, setAction] = useState<Operation | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(isTauriAvailable);
   const [status, setStatus] = useState<LocalBackupStatus | null>(null);
-  const [scheduled, setScheduled] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
   const pathId = useId();
   const showError = (error: unknown) => setStatus({ code: 'failed', message: String(error), browser: null });
   useEffect(() => {
-    if (isTauriAvailable()) void localBackupStatus().then(setStatus).catch(showError);
+    if (!isTauriAvailable()) return;
+    let active = true;
+    void localBackupStatus()
+      .then(result => { if (active) setStatus(result); })
+      .catch(error => { if (active) showError(error); })
+      .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
   }, []);
   const chooseFile = async (operation: Operation) => {
     setBusy(true);
@@ -48,7 +53,7 @@ export function BackupSettingsSection() {
     setStatus(null);
     try {
       await localBackupSchedule(action, path, captureBackupBrowserState(), true);
-      setScheduled(true);
+      setStatus({ code: 'scheduled', path, browser: null, message: '' });
       setAction(null);
       notify.success(t('backup.scheduledTitle'), { description: t('backup.scheduled') });
     } catch (error) { showError(error); }
@@ -67,13 +72,12 @@ export function BackupSettingsSection() {
       <div className="divide-y divide-border">
         {(['export', 'restore'] as const).map(operation => <div key={operation} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <p className="min-w-0 flex-1 basis-48 text-xs text-muted-foreground">{t(operation === 'export' ? 'backup.exportHelp' : 'backup.restoreHelp')}</p>
-          <Button size="sm" variant="secondary" disabled={busy || scheduled || unavailable} onClick={() => void chooseFile(operation)}>{t(`backup.${operation}`)}</Button>
+          <Button size="sm" variant="secondary" disabled={busy || status?.code === 'scheduled' || unavailable} onClick={() => void chooseFile(operation)}>{t(`backup.${operation}`)}</Button>
         </div>)}
       </div>
       {unavailable && <p className="text-xs text-muted-foreground">{t('backup.desktopRequired')}</p>}
     </details>
     {Object.entries(issues).map(([key, message]) => <div role="alert" key={key} className="text-xs text-destructive"><span className="font-medium">{t('backup.recovery')}</span><details><summary>{t('backup.diagnostics')}</summary><pre className="whitespace-pre-wrap break-all">{message}</pre></details></div>)}
-    {scheduled && <div role="status" className="space-y-1 rounded border border-border bg-background p-3 text-xs"><p className="font-medium">{t('backup.scheduledTitle')}</p><p>{t('backup.scheduled')}</p><p className="break-all">{path}</p></div>}
     {status && !action && <BackupRecoveryStatus status={status} />}
     {action && <Dialog title={t(action === 'restore' ? 'backup.restore' : 'backup.export')} onClose={() => { if (!busy) setAction(null); }} initialFocusRef={cancelRef} ariaDescribedBy={descriptionId} panelClassName="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-xl border border-border bg-background p-5 shadow-xl">
       <div className="space-y-4" aria-busy={busy}>

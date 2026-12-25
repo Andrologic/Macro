@@ -15,6 +15,13 @@ const statusKeys = {
 export function BackupRecoveryStatus({ status }: { status: LocalBackupStatus }) {
   const { t } = useTranslation();
   if (!status.code && !status.message) return null;
+  if (status.code === 'scheduled') {
+    return <div role="status" className="space-y-1 rounded border border-border bg-background p-3 text-xs">
+      <p className="font-medium">{t('backup.scheduledTitle')}</p>
+      <p>{t('backup.scheduled')}</p>
+      <p className="break-all">{status.path}</p>
+    </div>;
+  }
   const key = status.code && statusKeys[status.code];
   return <div className="space-y-2 break-words text-xs">
     <p role="status">{t(key || 'backup.resultLegacy')}</p>

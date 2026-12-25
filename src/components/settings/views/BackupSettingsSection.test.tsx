@@ -5,10 +5,11 @@ import en from '../../../i18n/locales/en.json';
 const save = mock(async () => '/synthetic/new-profile.json' as string | null);
 const open = mock(async () => '/synthetic/old-profile.json' as string | null);
 const schedule = mock(async (..._args: unknown[]) => {});
+const readStatus = mock(async () => ({ message: '', browser: null }));
 const success = mock(() => {});
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key.split('.').reduce((v: any, k) => v?.[k], en) ?? key }) }));
 mock.module('../../../services/tauriDialog', () => ({ open, save }));
-mock.module('../../../services/tauriIpc', () => ({ isTauriAvailable: () => true, localBackupStatus: async () => ({ browser: null }), localBackupSchedule: schedule }));
+mock.module('../../../services/tauriIpc', () => ({ isTauriAvailable: () => true, localBackupStatus: readStatus, localBackupSchedule: schedule }));
 mock.module('../../../services/localBackup', () => ({ captureBackupBrowserState: () => ({ macro_chat_queued_submissions_v1: '[]' }) }));
 mock.module('../../ui/toastService', () => ({ notify: { success } }));
 const { BackupSettingsSection } = await import('./BackupSettingsSection');
@@ -21,6 +22,19 @@ beforeEach(async () => {
   await act(async () => root.render(<BackupSettingsSection />));
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
+it('keeps the scheduled archive and blocks another operation after reopening settings', async () => {
+  await act(async () => button(en.backup.restore).click());
+  await act(async () => button(en.backup.confirmReplace).click());
+  await act(async () => root.render(null));
+  readStatus.mockImplementationOnce(async () => ({
+    code: 'scheduled', path: '/synthetic/old-profile.json', browser: null, message: '',
+  }));
+  await act(async () => root.render(<BackupSettingsSection />));
+  expect(container.textContent).toContain(en.backup.scheduled);
+  expect(container.textContent).toContain('/synthetic/old-profile.json');
+  expect(button(en.backup.restore).disabled).toBe(true);
+  expect(button(en.backup.export).disabled).toBe(true);
+});
 it('cancels the native selector without preparing an operation', async () => {
   save.mockImplementationOnce(async () => null);
   await act(async () => button(en.backup.export).click());

@@ -104,6 +104,7 @@ pub struct BackupStatus {
 #[serde(rename_all = "camelCase")]
 #[derive(ts_rs::TS)]
 pub enum BackupStatusCode {
+    Scheduled,
     Exported,
     Restored,
     RolledBack,
@@ -2598,6 +2599,27 @@ pub fn local_backup_status(app: tauri::AppHandle) -> Result<BackupStatus> {
 }
 
 fn read_backup_status(data: &Path) -> Result<BackupStatus> {
+    // The request is published atomically. Until restart it supersedes the
+    // previous result, but its captured browser state must never be applied.
+    let request = data.join("local-backup/request.json");
+    safe_parent(&request, data)?;
+    if request.try_exists().map_err(|error| error.to_string())? {
+        #[derive(Deserialize)]
+        struct PendingArchive {
+            path: String,
+        }
+        let archive: PendingArchive =
+            serde_json::from_slice(&read_bounded(&request)?).map_err(|error| error.to_string())?;
+        return Ok(BackupStatus {
+            code: Some(BackupStatusCode::Scheduled),
+            path: Some(archive.path),
+            ..BackupStatus::default()
+        });
+    }
+    read_backup_result(data)
+}
+
+fn read_backup_result(data: &Path) -> Result<BackupStatus> {
     let path = status_path(&data.join("local-backup"))?;
     safe_parent(&path, data)?;
     match fs::symlink_metadata(&path) {
@@ -2616,13 +2638,47 @@ pub fn local_backup_acknowledge(app: tauri::AppHandle) -> Result<()> {
         return Ok(());
     }
     let _backup_lock = backup_lock(&dir)?;
-    let mut status = read_backup_status(&data)?;
+    let mut status = read_backup_result(&data)?;
     status.browser = None;
     publish_status(&dir, &status)
 }
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn backup_status_reports_the_pending_archive_until_restart() {
+        let (temp, data, config) = profile().await;
+        let archive = temp.path().join("profile.zip");
+        for operation in ["export", "restore"] {
+            schedule_backup(
+                &data,
+                &config,
+                Request {
+                    operation: operation.into(),
+                    path: archive.to_str().unwrap().into(),
+                    browser: BTreeMap::from([(
+                        "macro_chat_composer_drafts_v1".into(),
+                        "{}".into(),
+                    )]),
+                },
+            )
+            .await
+            .unwrap();
+            let status = read_backup_status(&data).unwrap();
+            assert_eq!(status.code, Some(BackupStatusCode::Scheduled));
+            assert_eq!(status.path.as_deref(), archive.to_str());
+            assert!(status.browser.is_none());
+            assert!(data.join("local-backup/request.json").exists());
+            if operation == "export" {
+                process_startup(&data, &config).await.unwrap();
+                assert_eq!(
+                    read_backup_status(&data).unwrap().code,
+                    Some(BackupStatusCode::Exported)
+                );
+            }
+        }
+    }
+
     #[test]
     fn unreadable_status_blocks_startup_instead_of_reporting_no_restore() {
         let root = tempfile::tempdir().unwrap();
