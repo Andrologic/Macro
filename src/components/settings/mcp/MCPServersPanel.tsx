@@ -383,7 +383,8 @@ const MCPServerRow: React.FC<{
               )}
             </div>}
             {server.lastError && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-red-500">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-foreground">
+                <Icon name="triangle-alert" size={14} className="text-destructive" />
                 <p className="max-w-2xl truncate" title={server.lastError}>
                   {server.lastError}
                 </p>

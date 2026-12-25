@@ -1,3 +1,4 @@
+import { SettingsNotice } from '../SettingsNotice';
 import { Dialog } from '../../ui/Dialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -169,12 +170,12 @@ export const ToolSecuritySettingsSection: React.FC<
         )}
 
         {toolRiskLevel === 'yolo' && (
-          <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
+          <SettingsNotice className="mt-3">
             {t(
               'tools.security.yoloWarning',
               'YOLO allows most tools without an extra Macro approval. Terminal commands still require approval.'
             )}
-          </div>
+          </SettingsNotice>
         )}
       </div>
 

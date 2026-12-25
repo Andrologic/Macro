@@ -1,3 +1,4 @@
+import { noticeActionClass, SettingsNotice } from '../SettingsNotice';
 /* Hallmark · component: update channel settings · genre: modern-minimal · theme: Macro
  * states: default · hover · focus · active · disabled · loading · error · success
  * contrast: existing Macro theme tokens · pre-emit critique: P5 H5 E5 S5 R5 V5
@@ -241,24 +242,21 @@ export const UpdateChannelSettings: React.FC = () => {
       )}
 
       {channelRefreshError ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="min-w-0 space-y-0.5">
+        <SettingsNotice role="alert" inline>
+          <div className="min-w-0 flex-1 basis-64 space-y-0.5">
             <p className="font-medium">
               {t(
                 'settings.updateChannel.refreshFailed',
                 'Update channel saved, but update information could not be refreshed.',
               )}
             </p>
-            <p className="break-words text-xs text-muted-foreground">{channelRefreshError}</p>
+            <p className="break-words text-xs">{channelRefreshError}</p>
           </div>
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            className="h-8 shrink-0 border border-amber-500/30 px-3 hover:bg-amber-500/10"
+            variant="secondary"
+            className={noticeActionClass}
             disabled={saving}
             isLoading={saving}
             leftIcon={<Icon name="refresh-cw" size={13} />}
@@ -266,7 +264,7 @@ export const UpdateChannelSettings: React.FC = () => {
           >
             {t('common.retry', 'Retry')}
           </Button>
-        </div>
+        </SettingsNotice>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">

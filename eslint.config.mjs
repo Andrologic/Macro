@@ -3,7 +3,8 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-const fixedSettingsColor = '/(text|bg|border|ring|fill|stroke|outline)-(black|white|(?!offset-)[a-z]+-[0-9]+|\\[#)/';
+// Match color utilities, not layout classes such as border-x-2 or outline-offset-2.
+const fixedSettingsColor = /(?:text|bg|border(?:-[xytrblse])?|divide|ring(?:-offset)?|fill|stroke|outline|from|via|to|shadow|decoration|placeholder|caret|accent)-(?:black|white|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]+|\[(?:color:)?(?:#|(?:rgba?|hsla?|oklch|oklab|lab|lch)\((?!var\()))/;
 
 export default tseslint.config(
   {
@@ -57,10 +58,8 @@ export default tseslint.config(
     },
   },
   {
-    files: [
-      'src/components/settings/Settings{SectionHeader,Notice}.tsx',
-      'src/components/settings/views/**/*View.tsx',
-    ],
+    files: ['src/components/settings/**/*.{ts,tsx}', 'src/services/mcp/display.ts'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': ['error', {
         selector: `Literal[value=${fixedSettingsColor}], TemplateElement[value.raw=${fixedSettingsColor}]`,

@@ -1,4 +1,4 @@
-import { SettingsNotice } from '../SettingsNotice';
+import { noticeActionClass, SettingsNotice } from '../SettingsNotice';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Monitor, Smartphone, RefreshCw, ChevronRight } from 'lucide-react';
 import { ConnectConsumerLauncher } from '../../connect/ConnectConsumerLauncher';
@@ -48,8 +48,6 @@ const errorFallbacks: Record<string, string> = {
   context_changed: 'The connected account changed. Refresh and try again.',
   offline: 'The relay cannot be reached. Local Macro features remain available.',
 };
-
-const noticeActionClass = 'border border-border bg-background text-foreground hover:bg-muted';
 
 export const PilotView: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -415,8 +413,8 @@ export const PilotView: React.FC = () => {
               <span>{t('settings.pilot.preparingDevice', 'Setting up this device…')}</span>
               {!store.busy && <Button size="sm" variant="ghost" onClick={() => run(store.ensureDesktopInstance)}>{t('common.retry', 'Retry')}</Button>}
             </div>}
-            {store.instance && (store.instanceAccess?.state !== 'granted' || !PERMISSIONS.every(permission => store.instanceAccess?.permissions.includes(permission))) && <SettingsNotice role="alert">
-              <span className="block">{t('settings.pilot.limitedAccess', 'Access to this computer needs to be restored.')}</span>
+            {store.instance && (store.instanceAccess?.state !== 'granted' || !PERMISSIONS.every(permission => store.instanceAccess?.permissions.includes(permission))) && <SettingsNotice role="alert" inline>
+              <span>{t('settings.pilot.limitedAccess', 'Access to this computer needs to be restored.')}</span>
               <Button size="sm" variant="secondary" className={noticeActionClass} disabled={store.busy} onClick={connectInstance}>{t('settings.pilot.reattach', 'Restore access')}</Button>
             </SettingsNotice>}
             {store.instance && (

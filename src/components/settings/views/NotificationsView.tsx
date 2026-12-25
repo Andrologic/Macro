@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Info, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Ban, Info, TriangleAlert } from 'lucide-react';
 import React, {
   useCallback,
   useEffect,
@@ -158,7 +158,7 @@ export const NotificationsView: React.FC = () => {
   const StatusIcon = desktopNotificationStatus === 'granted'
     ? CircleCheck
     : desktopNotificationStatus === 'denied'
-      ? CircleX
+      ? Ban
       : desktopNotificationStatus === 'unsupported'
         ? TriangleAlert
         : Info;

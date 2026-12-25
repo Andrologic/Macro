@@ -53,7 +53,7 @@ export const ThemeCardGrid: React.FC<ThemeCardGridProps> = ({
             <div className={cn(
               "w-full aspect-[4/3] rounded-lg mb-2 border border-border/10 shadow-inner flex overflow-hidden",
               compact && "aspect-[16/9] mb-0",
-              theme.type === 'dark' ? "bg-slate-900" : "bg-slate-100"
+              "bg-muted"
             )} />
           )}
 

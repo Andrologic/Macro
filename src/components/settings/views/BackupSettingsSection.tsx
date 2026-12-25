@@ -1,3 +1,4 @@
+import { SettingsNotice } from '../SettingsNotice';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isTauriAvailable, localBackupSchedule, localBackupStatus } from '../../../services/tauriIpc';
@@ -78,7 +79,7 @@ export function BackupSettingsSection() {
           <p>{t('backup.scope')}</p>
           <p>{t('backup.exclusions')}</p>
           <p>{t('backup.limits')}</p>
-          <p className="rounded-lg bg-amber-500/10 p-3 text-foreground">{t('backup.secrets')}</p>
+          <SettingsNotice>{t('backup.secrets')}</SettingsNotice>
         </div>
         <div className="space-y-1">
           <label htmlFor={pathId} className="text-xs font-medium">{t(action === 'restore' ? 'backup.source' : 'backup.destination')}</label>

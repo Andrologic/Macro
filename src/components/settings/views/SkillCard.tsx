@@ -1,3 +1,4 @@
+import { SettingsNotice } from '../SettingsNotice';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SkillManifest, SkillSettings } from '../../../types';
@@ -115,12 +116,12 @@ export const SkillCard: React.FC<SkillCardProps> = ({
               )}
 
               {availabilityReasons.length > 0 && (
-                <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                <SettingsNotice>
                   <p className="font-medium">{t('skills.unavailableStatus', 'Unavailable')}</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4">
                     {availabilityReasons.map((reason) => <li key={reason}>{reason}</li>)}
                   </ul>
-                </div>
+                </SettingsNotice>
               )}
 
               {skill.validationErrors.length > 0 && (
@@ -167,7 +168,7 @@ export const SkillCard: React.FC<SkillCardProps> = ({
                       {diagnostics.map((diagnostic) => (
                         <div key={`${diagnostic.code}:${diagnostic.message}`} className={cn(
                           diagnostic.severity === 'error' && 'text-destructive',
-                          diagnostic.severity === 'warning' && 'text-amber-700 dark:text-amber-300',
+                          diagnostic.severity === 'warning' && 'text-foreground font-medium',
                         )}>
                           {diagnostic.severity}: {diagnostic.message}
                         </div>

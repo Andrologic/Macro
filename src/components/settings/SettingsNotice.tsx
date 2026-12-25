@@ -4,17 +4,29 @@ import { cn } from '../../utils/cn';
 
 type SettingsNoticeProps = ComponentPropsWithoutRef<'div'> & {
   pending?: boolean;
+  inline?: boolean;
 };
 
-export function SettingsNotice({ pending, className, children, ...props }: SettingsNoticeProps) {
+export const noticeActionClass = 'border border-border bg-background text-foreground hover:border-primary hover:bg-background/80';
+
+export function SettingsNotice({ pending, inline, className, children, ...props }: SettingsNoticeProps) {
   const Symbol = pending ? Info : TriangleAlert;
   return (
     <div
-      className={cn('flex items-start gap-2 rounded-lg border border-border bg-secondary px-3 py-2 text-xs leading-relaxed text-secondary-foreground', className)}
+      className={cn(
+        'flex gap-2 rounded-lg border border-border bg-secondary/50 px-3 py-2 text-xs leading-normal text-foreground',
+        inline ? 'items-center' : 'items-start',
+        className,
+      )}
       {...props}
     >
       <Symbol aria-hidden="true" size={15} className="mt-0.5 shrink-0" />
-      <div className="min-w-0 flex-1 space-y-2 break-words">{children}</div>
+      <div className={cn(
+        'min-w-0 flex-1 break-words',
+        inline ? 'flex flex-wrap items-center justify-between gap-3' : 'space-y-2',
+      )}>
+        {children}
+      </div>
     </div>
   );
 }

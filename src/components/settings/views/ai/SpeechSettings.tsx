@@ -372,7 +372,7 @@ export const SpeechSettings: React.FC = () => {
               </div>
             </div>
             {testResult && (
-              <p role="status" className="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-sm text-foreground">
+              <p role="status" className="mt-3 rounded-lg border border-border bg-secondary/50 px-3 py-2 text-sm text-foreground">
                 {testResult}
               </p>
             )}
@@ -419,7 +419,7 @@ export const SpeechSettings: React.FC = () => {
           const isManagedAndrologic = isMacroAiSpeechProvider(provider.id);
           return (
             <div key={provider.id} className="flex items-center gap-3 rounded-xl border border-border bg-card/60 p-4">
-            <div className={cn('rounded-lg p-2', provider.isLocal ? 'bg-emerald-500/10 text-emerald-500' : 'bg-primary/10 text-primary')}>
+            <div className={cn('rounded-lg p-2', provider.isLocal ? 'bg-secondary text-secondary-foreground' : 'bg-primary/10 text-primary')}>
               {isManagedAndrologic
                 ? <AndrologicProviderIcon className="h-[18px] w-[18px]" />
                 : <Icon name={provider.isLocal ? 'hard-drive' : 'cloud'} size={18} />}

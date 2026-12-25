@@ -1,3 +1,4 @@
+import { CircleCheck, CircleDashed, CircleX, LoaderCircle, Minus, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -299,79 +300,69 @@ export const ProvidersSettings: React.FC = () => {
       if (downloadState) {
         return {
           label: t('providers.status.downloading', 'Downloading'),
-          dot: 'bg-blue-500',
-          text: 'text-blue-600',
+          Icon: LoaderCircle,
         };
       }
 
       if (authState) {
         return {
           label: t('providers.status.connecting', 'Connecting'),
-          dot: 'bg-blue-500',
-          text: 'text-blue-600',
+          Icon: LoaderCircle,
         };
       }
 
       if (isRefreshing && !runtime) {
         return {
           label: t('providers.status.checking', 'Checking'),
-          dot: 'bg-blue-500',
-          text: 'text-blue-600',
+          Icon: LoaderCircle,
         };
       }
 
       if (!runtime || runtime.runtime_status === 'missing') {
         return {
           label: t('providers.status.runtimeMissing', 'Not installed'),
-          dot: 'bg-amber-500',
-          text: 'text-amber-600',
+          Icon: CircleDashed,
         };
       }
 
       if (runtime.runtime_status === 'update_required') {
         return {
           label: t('providers.status.updateRequired', 'Update required'),
-          dot: 'bg-amber-500',
-          text: 'text-amber-600',
+          Icon: CircleDashed,
         };
       }
 
       if (runtime.runtime_status === 'error') {
         return {
           label: t('providers.status.error', 'Error'),
-          dot: 'bg-red-500',
-          text: 'text-red-600',
+          Icon: CircleX,
         };
       }
 
       if (runtime.auth_status === 'connected') {
         return {
           label: t('providers.status.connected', 'Connected'),
-          dot: 'bg-emerald-500',
-          text: 'text-emerald-600',
+          Icon: CircleCheck,
         };
       }
 
       if (runtime.auth_status === 'policy_blocked') {
         return {
           label: t('providers.status.policyBlocked', 'Policy blocked'),
-          dot: 'bg-red-500',
-          text: 'text-red-600',
+          Icon: CircleX,
         };
       }
 
       if (runtime.auth_status === 'quota_or_auth_error' || runtime.auth_status === 'error') {
         return {
           label: t('providers.status.error', 'Error'),
-          dot: 'bg-red-500',
-          text: 'text-red-600',
+          Icon: CircleX,
         };
       }
 
       return {
         label: t('providers.status.notLinked', 'Not linked'),
-        dot: 'bg-muted-foreground',
-        text: 'text-muted-foreground',
+        Icon: Minus,
       };
     }
 
@@ -381,63 +372,55 @@ export const ProvidersSettings: React.FC = () => {
       if (authStatus === 'authorizing') {
         return {
           label: t('providers.status.connecting', 'Connecting'),
-          dot: 'bg-blue-500',
-          text: 'text-blue-600',
+          Icon: LoaderCircle,
         };
       }
 
       if (authStatus === 'refreshing') {
         return {
           label: t('providers.status.refreshing', 'Refreshing'),
-          dot: 'bg-blue-500',
-          text: 'text-blue-600',
+          Icon: LoaderCircle,
         };
       }
 
       if (authStatus === 'authenticated' || authStatus === 'connected') {
         return {
           label: t('providers.status.linked', 'Linked'),
-          dot: 'bg-emerald-500',
-          text: 'text-emerald-600',
+          Icon: CircleCheck,
         };
       }
 
       if (authStatus === 'expired') {
         return {
           label: t('providers.status.expired', 'Expired'),
-          dot: 'bg-amber-500',
-          text: 'text-amber-600',
+          Icon: CircleDashed,
         };
       }
 
       if (authStatus === 'policy_blocked') {
         return {
           label: t('providers.status.policyBlocked', 'Policy blocked'),
-          dot: 'bg-red-500',
-          text: 'text-red-600',
+          Icon: CircleX,
         };
       }
 
       if (authStatus === 'quota_or_auth_error' || authStatus === 'error') {
         return {
           label: t('providers.status.error', 'Error'),
-          dot: 'bg-red-500',
-          text: 'text-red-600',
+          Icon: CircleX,
         };
       }
 
       return {
         label: t('providers.status.notLinked', 'Not linked'),
-        dot: 'bg-muted-foreground',
-        text: 'text-muted-foreground',
+        Icon: Minus,
       };
     }
 
     if (!provider.hasStoredApiKey && !provider.apiKey) {
       return {
         label: t('providers.status.noKey', 'No key'),
-        dot: 'bg-orange-500',
-        text: 'text-orange-600',
+        Icon: TriangleAlert,
       };
     }
 
@@ -445,28 +428,24 @@ export const ProvidersSettings: React.FC = () => {
     if (reachability?.status === 'checking') {
       return {
         label: t('providers.status.checking', 'Checking'),
-        dot: 'bg-blue-500',
-        text: 'text-blue-600',
+        Icon: LoaderCircle,
       };
     }
     if (reachability?.status === 'reachable') {
       return {
         label: t('providers.status.active', 'Active'),
-        dot: 'bg-emerald-500',
-        text: 'text-emerald-600',
+        Icon: CircleCheck,
       };
     }
     if (reachability?.status === 'unreachable') {
       return {
         label: t('providers.status.offline', 'Offline'),
-        dot: 'bg-red-500',
-        text: 'text-red-600',
+        Icon: CircleX,
       };
     }
     return {
       label: t('providers.status.configured', 'Configured'),
-      dot: 'bg-amber-500',
-      text: 'text-amber-600',
+      Icon: CircleDashed,
     };
   };
 
@@ -951,7 +930,7 @@ export const ProvidersSettings: React.FC = () => {
               className={cn(
                 'rounded-md p-3 text-sm',
                 testResult.success
-                  ? 'bg-emerald-500/10 text-emerald-500'
+                  ? 'bg-secondary text-secondary-foreground'
                   : 'bg-destructive/10 text-destructive'
               )}
             >
@@ -1181,8 +1160,8 @@ export const ProvidersSettings: React.FC = () => {
 
                   <div className="flex min-w-0 flex-wrap items-center gap-3">
                     <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1">
-                      <div className={cn('h-2 w-2 rounded-full', status.dot)} />
-                      <span className={cn('text-xs font-medium', status.text)}>{status.label}</span>
+                      <status.Icon aria-hidden="true" size={13} />
+                      <span className="text-xs font-medium text-foreground">{status.label}</span>
                     </div>
 
                     <Button variant="ghost" size="sm" onClick={() => handleEdit(provider)}>
@@ -1496,8 +1475,8 @@ export const ProvidersSettings: React.FC = () => {
 
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1">
-                    <div className={cn('h-2 w-2 rounded-full', status.dot)} />
-                    <span className={cn('text-xs font-medium', status.text)}>{status.label}</span>
+                    <status.Icon aria-hidden="true" size={13} />
+                    <span className="text-xs font-medium text-foreground">{status.label}</span>
                   </div>
                   {!isManagedMacroAi && (
                     <Button variant="ghost" size="sm" onClick={() => handleEdit(provider)}>

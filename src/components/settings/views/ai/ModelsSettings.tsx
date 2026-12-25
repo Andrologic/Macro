@@ -755,7 +755,7 @@ export const ModelsSettings: React.FC = () => {
         className={cn(
           'rounded-lg border px-3 py-2 text-xs',
           catalogStatus.stale
-            ? 'border-amber-500/25 bg-amber-500/5 text-amber-700 dark:text-amber-300'
+            ? 'border-border bg-secondary/50 text-foreground'
             : 'border-border bg-muted/20 text-muted-foreground',
         )}
       >
@@ -940,12 +940,12 @@ export const ModelsSettings: React.FC = () => {
                               {model.name || model.id}
                             </span>
                             {model.isFree && (
-                              <span className="px-2 py-0.5 text-[10px] rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+                              <span className="px-2 py-0.5 text-[10px] rounded-full bg-primary/10 text-foreground border border-primary/30">
                                 {t('models.freeBadge', 'Free')}
                               </span>
                             )}
                             {model.contextWindowSource === 'provider_overflow_error' && (
-                              <span className="px-2 py-0.5 text-[10px] rounded-full border border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                              <span className="px-2 py-0.5 text-[10px] rounded-full border border-border bg-secondary text-secondary-foreground">
                                 {t('models.learnedContextLimit', 'Learned limit')}
                               </span>
                             )}
@@ -1145,7 +1145,7 @@ export const ModelsSettings: React.FC = () => {
         )}
 
       {manualModelEditor && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 backdrop-blur-sm p-4">
           <div className="flex max-h-[calc(100vh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
             <div className="mb-0 flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
               <h4 className="text-base font-semibold">
@@ -1411,7 +1411,7 @@ export const ModelsSettings: React.FC = () => {
                         </label>
                       </div>
                     ) : (
-                      <p className="text-xs text-amber-700 dark:text-amber-300">
+                      <p className="text-xs text-foreground font-medium">
                         {t(
                           'models.reasoningLevelRequired',
                           'Add at least one reasoning level.'
@@ -1482,7 +1482,7 @@ export const ModelsSettings: React.FC = () => {
       )}
 
       {contextWindowEditor && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 backdrop-blur-sm p-4">
           <div className="flex max-h-[calc(100vh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
             <div className="mb-0 flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
               <div className="min-w-0">
