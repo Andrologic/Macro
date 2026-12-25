@@ -728,7 +728,8 @@ Le mode Chat peut accéder :
 Sur ordinateur, la mise en route et les réglages généraux définissent le niveau
 de permission par défaut de l’assistant. Dans la zone de saisie de Chat et
 d’Architect, chaque conversation peut suivre ce défaut ou retenir son propre
-niveau Strict, Équilibré ou YOLO. Un choix plus permissif reste soumis aux
+niveau Strict, Automatique ou YOLO. Automatique est le réglage initial.
+Un choix plus permissif reste soumis aux
 restrictions de projet. Le passage à YOLO exige une confirmation. Les
 [permissions de la conversation](assistant-permissions-integration.md)
 ne modifient pas les droits des agents définis par le blueprint AgSDL.

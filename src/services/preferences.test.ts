@@ -45,7 +45,7 @@ const installConfigRuntime = () => {
           settings: { language: 'fr', appearance: { theme: 'macro-dark' } },
           agents: { maxTurns: 0 },
           providers: { speech: { maxDurationSeconds: 120, enhancementEnabled: false } },
-          tools: { riskLevel: 'balanced' },
+          tools: { riskLevel: 'automatic' },
           skills: {},
           git: {},
           runtime: {},

@@ -22,7 +22,7 @@ let lastError: string | null = null;
 let nativeToolsSupported = true;
 let runtimeSkillsSupported = true;
 let runtimeSkillCreationSupported = true;
-let toolRiskLevel: 'strict' | 'balanced' | 'yolo' = 'balanced';
+let toolRiskLevel: 'strict' | 'automatic' | 'yolo' = 'automatic';
 let settingsSearchQuery = '';
 
 const defaultSettings: SkillSettings = {
@@ -265,7 +265,7 @@ describe('SkillsView', () => {
     nativeToolsSupported = true;
     runtimeSkillsSupported = true;
     runtimeSkillCreationSupported = true;
-    toolRiskLevel = 'balanced';
+    toolRiskLevel = 'automatic';
     settingsSearchQuery = '';
     container = document.createElement('div');
     document.body.appendChild(container);

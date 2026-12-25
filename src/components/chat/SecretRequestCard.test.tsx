@@ -32,7 +32,7 @@ it('sends the masked value only through the private reply, then returns a status
   const selector = { serverId: 'fixture', projectIds: [] };
   const secret = 'synthetic-private-token';
   const config: ScopedTurnConfiguration = {
-    projectIds: [], focusProjectId: null, riskLevel: 'balanced', maxTurns: null,
+    projectIds: [], focusProjectId: null, riskLevel: 'automatic', maxTurns: null,
     models: {}, builtInTools: {}, modeTools: {}, allowedMcpServerIds: ['fixture'],
     mcpServers: { fixture: { enabled: true, transport: { type: 'streamable_http', url: 'https://fixture.test/mcp' } } },
   };
@@ -114,7 +114,7 @@ it('sends the masked value only through the private reply, then returns a status
 
 it('declines without sending the value if the live Chat policy changed', async () => {
   const config: ScopedTurnConfiguration = {
-    projectIds: [], focusProjectId: null, riskLevel: 'balanced', maxTurns: null,
+    projectIds: [], focusProjectId: null, riskLevel: 'automatic', maxTurns: null,
     models: {}, builtInTools: {}, modeTools: {}, allowedMcpServerIds: ['fixture'],
     mcpServers: { fixture: { enabled: true, transport: { type: 'streamable_http', url: 'https://fixture.test/mcp' } } },
   };

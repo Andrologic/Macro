@@ -117,7 +117,7 @@ const makeApproval = (conversation: Conversation): PendingToolApproval => ({
   toolCallId: 'tool-call-1',
   toolId: 'apply_patch',
   actionGroup: 'change',
-  riskLevel: 'balanced',
+  riskLevel: 'automatic',
   summary: 'Modify the workspace',
   rememberKey: 'change:workspace',
 });

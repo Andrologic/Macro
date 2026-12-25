@@ -33,7 +33,7 @@ export function ConversationPermissionDropdown({ conversationId, disabled, activ
     optionRefs, select, setActiveIndex, triggerRef,
   } = useDropdownListNavigation({
     isOpen: expanded, setIsOpen: setOpen, itemCount: choices.length,
-    selectedIndex: choices.indexOf(selected ?? null),
+    selectedIndex: choices.findIndex(choice => choice === (selected ?? null)),
     onSelect: index => {
       const next = choices[index];
       if (!expanded || next === selected) return;
@@ -71,7 +71,7 @@ export function ConversationPermissionDropdown({ conversationId, disabled, activ
   const current = shown ? label(shown) : failed && activeLevel === undefined ? errorLabel : '…';
 
   return (
-    <div className="relative flex items-center gap-2" data-tour-id="conversation-permissions"
+    <div className="relative ml-auto flex items-center gap-2" data-tour-id="conversation-permissions"
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}>
       <button type="button" ref={triggerRef} aria-haspopup={failed ? undefined : 'listbox'} aria-expanded={failed ? undefined : expanded}
         aria-controls={expanded ? id : undefined} aria-label={`${title} · ${current}`} title={invalid ? t('tools.security.invalidPermission') : title}

@@ -1,7 +1,7 @@
 # Permissions de l’assistant par conversation
 
-Dans l’application de bureau, la carte de mise en route propose **Strict**,
-**Équilibré** et **Automatique**. Dans **Paramètres → Général → Sécurité et approbations**, on peut
+Dans l’application de bureau, la carte de mise en route propose **Automatique** et
+**Strict**. Dans **Paramètres → Général → Sécurité et approbations**, on peut
 aussi choisir **YOLO**. Ce réglage donne le niveau par défaut de Chat et
 d’Architect.
 
@@ -11,12 +11,12 @@ explicite. Un choix explicite reste propre à la conversation, même s’il coï
 avec le réglage général au moment du choix. **Par défaut** rétablit le suivi des
 réglages. Le passage à YOLO demande confirmation, y compris lors de ce retour.
 
-| Action disponible | Strict | Équilibré | Automatique | YOLO |
-| --- | --- | --- | --- | --- |
-| Lecture autorisée par le contexte | Libre | Libre | Libre | Libre |
-| Modification courante, par exemple une mise à jour dans Architect | Accord | Libre | Libre | Libre |
-| Web, outils MCP et scripts de skills | Bloqués | Accord | Revue par l’IA | Libre |
-| Commande de terminal dans Chat | Accord à chaque commande | Accord à chaque commande | Accord à chaque commande | Accord à chaque commande |
+| Action disponible | Strict | Automatique | YOLO |
+| --- | --- | --- | --- |
+| Lecture autorisée par le contexte | Libre | Libre | Libre |
+| Modification courante, par exemple une mise à jour dans Architect | Accord | Libre | Libre |
+| Web, outils MCP et scripts de skills | Bloqués | Revue par l’IA | Libre |
+| Commande de terminal dans Chat | Accord à chaque commande | Accord à chaque commande | Accord à chaque commande |
 
 « Libre » signifie que le niveau de permission n’ajoute aucune demande d’accord.
 Chaque outil conserve ses propres contrôles. Le terminal est indépendant de
@@ -51,7 +51,7 @@ blueprint ni la politique de son exécution.
 
 ## Revue automatique
 
-Pour chaque action qui demanderait un accord en mode Équilibré, Macro interroge
+Pour chaque accès au Web, appel MCP ou exécution de script, Macro interroge
 le modèle du tour dans une requête séparée, sans outils. Le fournisseur reçoit
 la demande du tour, l’identité de l’outil et ses arguments. Cette requête peut
 entraîner un coût supplémentaire. Le terminal et les demandes privées de secrets
@@ -68,8 +68,10 @@ revue automatique.
   nouvelle consigne a été transmise au cours du tour.
 
 La trace de l’outil conserve le verdict dans `automatic_review` ou `ERROR`
-en cas d’échec. La revue par modèle peut se tromper. Pour décider soi-même
-des accès externes, conserver **Équilibré**, le réglage initial.
+en cas d’échec. La revue par modèle peut se tromper. Le réglage initial
+est **Automatique**. Macro interprète les anciennes valeurs `balanced` comme
+`automatic`, y compris dans les conversations existantes, sans réécrire les
+données enregistrées. Pour bloquer les accès externes, choisir **Strict**.
 
 Argentic 0.3.0 fournit la revue des agents AgSDL selon `permissions.reviewer`.
 Cette API est interne au moteur. Chat et Architect appliquent les trois verdicts

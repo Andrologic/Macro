@@ -343,7 +343,7 @@ export const isPreferenceValueValid = (
       return value === null || isNonNegativeFiniteNumber(value);
 
     case 'toolRiskLevel':
-      return value === 'strict' || value === 'balanced' || value === 'automatic' || value === 'yolo';
+      return value === 'strict' || value === 'automatic' || value === 'yolo';
 
     case 'implementDiffPresentationMode':
       return value === 'focused' || value === 'full';

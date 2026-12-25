@@ -15,7 +15,7 @@ const fixture = () => {
   const app: ReturnType<ChatMessagePreparationPorts["app"]> = { mode: "Chat" };
   const ports: ChatMessagePreparationPorts = {
     app: () => app, skills: () => skills, executionContext: () => context,
-    loadRiskLevel: async () => "balanced",
+    loadRiskLevel: async () => "automatic",
     repositoryInstructions: async () => ({ contextBlock: null, sources: [], issues: [], totalBytes: 0 }),
     contextCitations: () => [], orderedMessages: () => messages,
     composerContextRefs: () => { throw new Error("A saved turn must own its context refs"); },

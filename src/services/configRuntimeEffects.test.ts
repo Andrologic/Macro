@@ -91,7 +91,7 @@ const snapshot = (effective: Record<string, unknown>): ConfigSnapshot => ({
 const initialSnapshot = snapshot({
   settings: { language: 'en', appearance: { theme: 'macro-dark' } },
   providers: { default: 'openai' },
-  tools: { riskLevel: 'balanced' },
+  tools: { riskLevel: 'automatic' },
   skills: { directories: [] },
 });
 

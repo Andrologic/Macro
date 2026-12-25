@@ -44,7 +44,7 @@ const click = (button: HTMLButtonElement) => act(async () => { button.click(); }
 const choose = async (label: string) => {
   await click(trigger());
   const options = [...host.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-  expect(options).toHaveLength(5);
+  expect(options).toHaveLength(4);
   await click(options.find(option => option.textContent?.startsWith(label))!);
 };
 const respond = (label: string) => click([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
@@ -57,7 +57,7 @@ test('keeps choices separate across composers and confirms YOLO before applying 
   await choose(labels.strict);
   expect(await risk('Architect', 'blueprint')).toBe('strict');
   await render('chat');
-  expect(trigger().textContent).toBe(labels.balanced);
+  expect(trigger().textContent).toBe(labels.automatic);
   await choose(labels.yolo);
   await respond(fr.common.cancel);
   expect(await readConversationPermission('chat')).toBeNull();
@@ -69,19 +69,19 @@ test('keeps choices separate across composers and confirms YOLO before applying 
   expect(trigger().textContent).toBe(labels.strict);
   await render('blueprint');
   await choose('Par défaut');
-  expect(await risk('Architect', 'blueprint')).toBe('balanced');
+  expect(await risk('Architect', 'blueprint')).toBe('automatic');
   expect(await risk('Chat', 'chat')).toBe('yolo');
 });
 
 test('an explicit choice survives a default change and resetting to YOLO needs confirmation', async () => {
   await render('chat');
-  await choose(labels.balanced);
+  await choose(labels.automatic);
   const snapshot = await configurationGetSnapshot();
   snapshot.effective.tools = { riskLevel: 'yolo' };
   act(() => useConfigStore.setState({ snapshot }));
-  expect(trigger().textContent).toBe(labels.balanced);
+  expect(trigger().textContent).toBe(labels.automatic);
   await choose('Par défaut');
-  expect(await readConversationPermission('chat')).toBe('balanced');
+  expect(await readConversationPermission('chat')).toBe('automatic');
   await respond(labels.yoloConfirmCta);
   expect(await readConversationPermission('chat')).toBeNull();
   expect(trigger().textContent).toBe(labels.yolo);
@@ -130,10 +130,11 @@ test('a transient read failure only offers retry and preserves the saved choice'
   expect(trigger().textContent).toBe(labels.strict);
 });
 
-test('automatic review is scoped to the selected conversation', async () => {
+test('legacy choices resolve to automatic and keep their explicit scope', async () => {
+  await dbSetAppSetting({ key: 'assistantPermission:blueprint', valueJson: '"balanced"' });
   await render('blueprint');
-  await choose(labels.automatic);
+  expect(await readConversationPermission('blueprint')).toBe('automatic');
   expect(trigger().textContent).toBe(labels.automatic);
   expect(await risk('Architect', 'blueprint')).toBe('automatic');
-  expect(await risk('Chat', 'other')).toBe('balanced');
+  expect(await risk('Chat', 'other')).toBe('automatic');
 });

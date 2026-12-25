@@ -60,7 +60,7 @@ const NotificationSetting: React.FC = () => {
   );
 };
 
-const AUTONOMY_LEVELS = ['balanced', 'strict', 'automatic'] as const satisfies readonly ToolRiskLevel[];
+const AUTONOMY_LEVELS = ['automatic', 'strict'] as const satisfies readonly ToolRiskLevel[];
 
 const AutonomySetting: React.FC = () => {
   const { t } = useTranslation();
@@ -85,7 +85,7 @@ const AutonomySetting: React.FC = () => {
 
   return (
     <SettingCard icon="shield" index={1} titleId={titleId} title={t('onboarding.preferences.autonomy.title')} hint={t('onboarding.preferences.autonomy.hint')}>
-      <div role="group" aria-labelledby={titleId} className="mt-4 grid gap-3 md:grid-cols-3">
+      <div role="group" aria-labelledby={titleId} className="mt-4 grid gap-3 sm:grid-cols-2">
         {AUTONOMY_LEVELS.map((item) => (
           <button key={item} type="button" aria-pressed={level === item} onClick={() => void choose(item)} className="pf-choice">
             <span className="flex items-center justify-between gap-2 text-sm font-semibold text-foreground">

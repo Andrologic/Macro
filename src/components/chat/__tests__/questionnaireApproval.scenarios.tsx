@@ -71,7 +71,7 @@ export const registerQuestionnaireApprovalScenarios = (
           toolCallId: 'tool-call-1',
           toolId: 'terminal_run',
           actionGroup: 'escape',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
           isDestructive: true,
           summary: 'Run a terminal command',
           detail: 'npm test',
@@ -156,7 +156,7 @@ export const registerQuestionnaireApprovalScenarios = (
           toolCallId: 'tool-call-1',
           toolId: 'web_fetch',
           actionGroup: 'escape',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
           isDestructive: false,
           summary: 'Fetch a web page',
           detail: 'example.com',
@@ -200,7 +200,7 @@ export const registerQuestionnaireApprovalScenarios = (
           toolCallId: 'tool-call-1',
           toolId: 'web_fetch',
           actionGroup: 'escape',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
           isDestructive: false,
           summary: 'Fetch a web page',
           detail: 'example.com',
@@ -719,10 +719,10 @@ export const registerQuestionnaireApprovalScenarios = (
     expect(requireContainer().querySelector('textarea')).toBeNull();
     expect(requireContainer().querySelector('[data-testid="composer-editor"]')).toBeNull();
 
-    const balancedButton = Array.from(requireContainer().querySelectorAll('button')).find(
+    const automaticButton = Array.from(requireContainer().querySelectorAll('button')).find(
       (button) => button.textContent?.trim() === 'Balanced'
     );
-    expect(balancedButton?.className).toContain('border-primary/50');
+    expect(automaticButton?.className).toContain('border-primary/50');
   });
 
   it('reopens questionnaire responses from conversation-indexed messages after reload', async () => {

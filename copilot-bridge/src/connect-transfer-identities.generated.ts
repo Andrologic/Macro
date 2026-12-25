@@ -42,7 +42,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "copilot-bridge/src/connect-transfer-protocol.ts",
-    "sha256": "2c92703d75c789b72e6fe7a7c40892184414a208cf883fbd2ebc32fb7ff51bea"
+    "sha256": "c0e8604bf80e9e461d81bd6d16d19648565a76701ac1c455b9dbf9d8a3d7c9f5"
   },
   {
     "path": "copilot-bridge/src/connect-transfer-values.ts",
@@ -306,7 +306,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/toolSecurityPolicy.ts",
-    "sha256": "561658312642d59fe833d6ffb29f6a46d255807089b1f8ccbe75e0140a4ea867"
+    "sha256": "fb4a2419efd60cc51ea55c583b323fba9d41219be02591067565c1d8b6070e95"
   },
   {
     "path": "src/services/toolTraceState.ts",
@@ -460,5 +460,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "e43224f79ea210a255a1966810b9bc8710755faac7a0839d730dd52c92118ecc"
+  "preparation_set_sha256": "fe517edcf4246b8c854cf6074def27e690aba027d6e284aabd803c7f2b9b8605"
 } as const;

@@ -2980,7 +2980,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [messageIndexById, scrollToMessageIndex]);
 
   const modelControls = (
-    <div className="flex min-w-0 flex-wrap items-center gap-2" data-tour-id="chat-control-row">
+    <div className="flex w-full min-w-0 flex-wrap items-center gap-2" data-tour-id="chat-control-row">
       <ModelDropdown
         isOpen={openModelSelector === 'model'}
         onOpenChange={(open) => setOpenModelSelector((current) => open ? 'model' : current === 'model' ? null : current)}

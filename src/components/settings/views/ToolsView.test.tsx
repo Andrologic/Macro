@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
-const loadPreferenceMock = mock(async (_key?: string): Promise<unknown> => 'balanced');
+const loadPreferenceMock = mock(async (_key?: string): Promise<unknown> => 'automatic');
 const loadSettingsMock = mock(async () => undefined);
 const refreshMcpRuntimeSnapshotMock = mock(async () => undefined);
 const restoreChatToolDefault = mock(async (_id: string) => undefined);

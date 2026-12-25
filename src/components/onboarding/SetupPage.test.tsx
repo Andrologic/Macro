@@ -279,7 +279,7 @@ describe('SetupPage', () => {
     expect(modes()).toMatchObject({ task_attention_required: 'both', task_run_completed: 'desktop' });
 
     const choice = (hint: string) => [...page()!.querySelectorAll<HTMLElement>('.pf-choice')].find((item) => item.textContent?.includes(hint))!;
-    expect(choice(hints.balancedHint).getAttribute('aria-pressed')).toBe('true');
+    expect(choice(hints.automaticHint).getAttribute('aria-pressed')).toBe('true');
     act(() => choice(hints.strictHint).click());
     await settle();
     expect(choice(hints.strictHint).getAttribute('aria-pressed')).toBe('true');

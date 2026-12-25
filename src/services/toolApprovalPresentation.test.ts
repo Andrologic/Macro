@@ -9,7 +9,7 @@ const t = (_key: string, fallback: string) => fallback;
 describe('toolApprovalPresentation', () => {
   it('maps risk levels to distinct icons', () => {
     expect(getToolRiskLevelPresentation('strict', t).riskIcon).toBe('lock');
-    expect(getToolRiskLevelPresentation('balanced', t).riskIcon).toBe(
+    expect(getToolRiskLevelPresentation('automatic', t).riskIcon).toBe(
       'shield'
     );
     expect(getToolRiskLevelPresentation('yolo', t).riskIcon).toBe('zap');
@@ -20,7 +20,7 @@ describe('toolApprovalPresentation', () => {
       getToolApprovalPresentation(
         {
           toolId: 'apply_patch',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
           isDestructive: true,
         },
         t
@@ -33,7 +33,7 @@ describe('toolApprovalPresentation', () => {
       getToolApprovalPresentation(
         {
           toolId: 'web_fetch',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
         },
         t
       ).category
@@ -45,7 +45,7 @@ describe('toolApprovalPresentation', () => {
       getToolApprovalPresentation(
         {
           toolId: 'terminal_run',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
         },
         t
       ).category
@@ -55,7 +55,7 @@ describe('toolApprovalPresentation', () => {
       getToolApprovalPresentation(
         {
           toolId: 'git_reset',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
         },
         t
       ).category
@@ -65,7 +65,7 @@ describe('toolApprovalPresentation', () => {
       getToolApprovalPresentation(
         {
           toolId: 'git_add',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
         },
         t
       ).category
@@ -75,7 +75,7 @@ describe('toolApprovalPresentation', () => {
       getToolApprovalPresentation(
         {
           toolId: 'git_commit',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
         },
         t
       ).category

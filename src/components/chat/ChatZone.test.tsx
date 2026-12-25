@@ -1439,7 +1439,7 @@ describe('ChatZone', () => {
 
     const approval: PendingToolApproval = {
       conversationId: 'conv-1', assistantMessageId: traceMessage.id, toolCallId: 'selected-call',
-      toolId: 'terminal_run', actionGroup: 'escape', riskLevel: 'balanced',
+      toolId: 'terminal_run', actionGroup: 'escape', riskLevel: 'automatic',
       summary: 'Run selected command', detail: 'echo selected-request', rememberKey: '',
       canApproveForConversation: false,
     };
@@ -3849,7 +3849,7 @@ describe('ChatZone', () => {
         useChatStore.setState({ pendingToolApprovalByConversationId: { 'conv-1': {
           conversationId: 'conv-1', assistantMessageId: 'msg-assistant-1',
           toolCallId: 'skill-call', toolId: 'skill_run_script', actionGroup: 'escape',
-          riskLevel: 'balanced', isDestructive: false, summary: 'Run a skill script',
+          riskLevel: 'automatic', isDestructive: false, summary: 'Run a skill script',
           rememberKey: 'skill:sample',
         } } });
       });

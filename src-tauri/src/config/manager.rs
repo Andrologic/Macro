@@ -4722,7 +4722,7 @@ mod tests {
                 .await
                 .expect("snapshot")
                 .effective["tools"]["riskLevel"],
-            json!("balanced")
+            json!("automatic")
         );
     }
 
@@ -5342,7 +5342,7 @@ mod tests {
             assert_eq!(document.etag, proposed_etag);
             let effective = manager.effective_user_document(key.kind).await;
             assert!(effective.get("languageServer").is_none());
-            assert_eq!(effective["riskLevel"], "balanced");
+            assert_eq!(effective["riskLevel"], "automatic");
             assert!(manager
                 .secret_reference_documents()
                 .await
@@ -5518,7 +5518,7 @@ mod tests {
         let snapshot = manager.get_snapshot(&[]).await.expect("snapshot");
         assert_eq!(
             snapshot.effective["tools"].get("riskLevel"),
-            Some(&json!("balanced"))
+            Some(&json!("automatic"))
         );
         manager
             .accept_pending_change(&result.pending_change.expect("pending").id)
@@ -5703,7 +5703,7 @@ mod tests {
         let snapshot = restarted.get_snapshot(&[]).await.expect("snapshot");
         assert_eq!(
             snapshot.effective["tools"].get("riskLevel"),
-            Some(&json!("balanced"))
+            Some(&json!("automatic"))
         );
         assert_eq!(restarted.list_pending_changes().await[0].id, pending_id);
     }
@@ -5906,7 +5906,7 @@ mod tests {
             .expect("corrupt approved baseline");
         let restarted = ConfigManager::initialize(root).await.expect("safe restart");
         let snapshot = restarted.get_snapshot(&[]).await.expect("snapshot");
-        assert_eq!(snapshot.effective["tools"]["riskLevel"], json!("balanced"));
+        assert_eq!(snapshot.effective["tools"]["riskLevel"], json!("automatic"));
         assert_eq!(restarted.list_pending_changes().await.len(), 1);
         assert!(snapshot
             .diagnostics
@@ -5956,7 +5956,7 @@ mod tests {
         let snapshot = restarted.get_snapshot(&[]).await.expect("snapshot");
         assert_eq!(
             snapshot.effective["tools"].get("riskLevel"),
-            Some(&json!("balanced"))
+            Some(&json!("automatic"))
         );
     }
 
@@ -6062,7 +6062,7 @@ mod tests {
         assert_eq!(error.code, "config.pending.unresolved");
         assert_eq!(
             second.get_snapshot(&[]).await.expect("snapshot").effective["tools"]["riskLevel"],
-            json!("balanced")
+            json!("automatic")
         );
         assert_eq!(second.list_pending_changes().await.len(), 1);
     }
@@ -8705,16 +8705,18 @@ mod tests {
                 .map(|s| s.effective["tools"]["riskLevel"].clone())
         };
         assert_eq!(level(Some("one")).await.unwrap(), "yolo");
+        set_app_setting(&db, key, r#""balanced""#).await.unwrap();
+        assert_eq!(level(Some("one")).await.unwrap(), "automatic");
         set_app_setting(&db, key, r#""automatic""#).await.unwrap();
         assert_eq!(level(Some("one")).await.unwrap(), "automatic");
-        assert_eq!(level(Some("two")).await.unwrap(), "balanced");
-        assert_eq!(level(None).await.unwrap(), "balanced");
+        assert_eq!(level(Some("two")).await.unwrap(), "automatic");
+        assert_eq!(level(None).await.unwrap(), "automatic");
         set_app_setting(&db, key, r#""strict""#).await.unwrap();
         assert_eq!(level(Some("one")).await.unwrap(), "strict");
         set_app_setting(&db, key, r#""unknown""#).await.unwrap();
         assert!(level(Some("one")).await.is_err());
         delete_app_setting(&db, key).await.unwrap();
-        assert_eq!(level(Some("one")).await.unwrap(), "balanced");
+        assert_eq!(level(Some("one")).await.unwrap(), "automatic");
     }
 
     #[tokio::test]
