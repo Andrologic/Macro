@@ -261,6 +261,9 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     return result.complete || result.revocations.length ? null : 'revocation_order';
   }
 
+  // Without a secret, there is neither a name nor a header to approve.
+  const checkDeclaration = ({ delivery, secret_name: name }) => (delivery.kind === 'none') === (name === null) ? null : 'connection_secret';
+
   function checkRequest(message) {
     const body = message.body;
     switch (message.operation) {
@@ -271,7 +274,10 @@ export function createMacroServerContract({ shape, sha256Hex }) {
         const { first_at_ms: first, repeat } = body.timing;
         return repeat.kind !== 'hourly' || repeat.hours <= Math.floor((LIMITS.scheduleEndMs - first) / 3_600_000) ? null : 'schedule_interval';
       }
-      case 'connections.add': return body.declaration.destination.startsWith('https://') ? null : 'insecure_destination';
+      case 'connections.add': {
+        if (!body.declaration.destination.startsWith('https://')) return 'insecure_destination';
+        return checkDeclaration(body.declaration) ?? ((body.declaration.delivery.kind === 'none') === (body.secret === null) ? null : 'connection_secret');
+      }
       case 'question.answer':
         return body.answer.kind === 'text' && (!body.answer.text.trim() || size(body.answer.text) > 16384) ? 'invalid_input' : null;
       case 'rights.set': return (body.permissions.length === 0) === (body.device_encryption_public_key === null) ? null : 'device_key';
@@ -307,7 +313,9 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     }
     switch (operation) {
       case 'association.read': return checkOffer(result);
-      case 'connections.read': return distinct(result.connections.map(item => item.connection_id)) ? null : 'duplicate_connection';
+      case 'connections.read':
+        if (!distinct(result.connections.map(item => item.connection_id))) return 'duplicate_connection';
+        return result.connections.some(({ declaration }) => declaration && checkDeclaration(declaration)) ? 'connection_secret' : null;
       case 'capabilities.read': return result.instance_id === instanceId ? checkCapabilities(result) : 'result_scope';
       case 'rights.read': return result.account_id === accountId && result.instance_id === instanceId ? checkRights(result) : 'result_scope';
       case 'providers.read':

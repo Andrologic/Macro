@@ -1529,7 +1529,7 @@
         "issue": {
           "name": "The server cannot use this service name. Rename it in the system.",
           "address": "This service needs a public HTTPS address.",
-          "secret": "This service must require exactly one secret.",
+          "secret": "This service asks for several secrets. A personal server accepts one at most.",
           "tools": "Every agent that uses this service must name each allowed tool exactly. Patterns and direct calls are not supported."
         },
         "delivery": "Send the secret as",
@@ -1537,6 +1537,7 @@
         "header": "HTTP header",
         "headerName": "Header name",
         "legacy": "The service only supports the older MCP protocol",
+        "keyless": "This service asks for no key. Anyone can read it, and Macro sends it no identity.",
         "readOnly": "I confirm that these tools only read data",
         "invalid": {
           "header": "Enter a header name that MCP does not reserve.",

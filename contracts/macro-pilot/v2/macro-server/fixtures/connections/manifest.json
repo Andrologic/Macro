@@ -13,6 +13,10 @@
       "response-connections-add-header"
     ],
     [
+      "request-connections-add-none",
+      "response-connections-add-none"
+    ],
+    [
       "request-connections-renew",
       "response-connections-renew"
     ],
@@ -52,6 +56,9 @@
     "connections-receipt-read": "invalid_shape",
     "connections-clear-destination": "insecure_destination",
     "connections-read-duplicate": "duplicate_connection",
-    "capability-invited-connections": "capability_forbidden"
+    "capability-invited-connections": "capability_forbidden",
+    "connections-secret-for-none": "connection_secret",
+    "connections-name-for-none": "connection_secret",
+    "connections-add-without-secret": "connection_secret"
   }
 }

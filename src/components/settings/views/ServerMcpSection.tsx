@@ -64,6 +64,7 @@ function ConnectionRow({ service, connection, connections, busy }: {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const { connection_id: id, state, declaration } = connection;
+  const keyless = declaration?.delivery.kind === 'none';
   const duplicate = declaration && state === 'active'
     && connections.some(item => item !== connection && item.state === 'active' && servesMcp(item, declaration));
   return <li className="space-y-2 break-all border-t border-border pt-2">
@@ -73,10 +74,11 @@ function ConnectionRow({ service, connection, connections, busy }: {
       <p>{t('settings.server.mcp.tools')} · <bdi className="font-mono">{declaration.read_tools.join(', ') || '—'}</bdi></p>
     </> : <p>{t('settings.server.mcp.incomplete')}</p>}
     {duplicate && <p role="alert">{t('settings.server.mcp.duplicate')}</p>}
-    {open && declaration ? <SecretForm name={declaration.secret_name} busy={busy} close={() => setOpen(false)}
+    {open && declaration?.secret_name ? <SecretForm name={declaration.secret_name} busy={busy} close={() => setOpen(false)}
       save={secret => service.setSecret(id, secret)} />
       : <fieldset disabled={busy} className="flex flex-wrap gap-2">
-        {declaration && <Button type="button" size="sm" onClick={() => setOpen(true)}>
+        {declaration && !(keyless && state === 'active') && <Button type="button" size="sm"
+          onClick={() => { if (keyless) void service.setSecret(id, null); else setOpen(true); }}>
           {t(state === 'active' ? 'settings.server.access.renew' : 'settings.server.access.connect')}
         </Button>}
         {state !== 'revoked' && <RevokeButton key={connection.generation} label={t('settings.server.access.revoke')}
@@ -98,6 +100,7 @@ function DeclarationForm({ service, declared, connections, busy, close }: {
   // Another version of the system may still need the tools allowed before.
   const known = connections.filter(item => servesMcp(item, declared)).sort((a, b) => Number(b.state === 'active') - Number(a.state === 'active'))[0]?.declaration;
   const start = known?.delivery ?? declared.delivery;
+  const keyless = declared.delivery.kind === 'none';
   const [kind, setKind] = useState(start.kind);
   const [header, setHeader] = useState(start.kind === 'header' ? start.name : '');
   const [legacy, setLegacy] = useState(known?.protocol === 'legacy');
@@ -116,17 +119,17 @@ function DeclarationForm({ service, declared, connections, busy, close }: {
     const wrong: Invalid[] = [];
     if (kind === 'header' && !validMcpHeader(name)) wrong.push('header');
     if (!readOnly) wrong.push('readOnly');
-    if (!validMcpSecret(field.current?.value.trim() ?? '')) wrong.push('secret');
+    if (!keyless && !validMcpSecret(field.current?.value.trim() ?? '')) wrong.push('secret');
     setInvalid(wrong);
     const secret = wrong.length ? null : takeSecret(field.current);
-    if (!secret) return;
+    if (wrong.length || (!keyless && !secret)) return;
     void service.connect({ ...declared, read_tools: tools, protocol: legacy ? 'legacy' : 'auto',
-      delivery: kind === 'header' ? { kind, name } : { kind } }, secret).then(saved => { if (saved) close(); });
+      delivery: keyless ? { kind: 'none' } : kind === 'header' ? { kind, name } : { kind: 'bearer' } }, secret).then(saved => { if (saved) close(); });
   }
 
   return <form className="space-y-2" onSubmit={submit}>
     <p className="break-all" dir="ltr">{declared.destination}</p>
-    <Select label={t('settings.server.mcp.delivery')} value={kind} disabled={busy}
+    {keyless ? <p>{t('settings.server.mcp.keyless')}</p> : <><Select label={t('settings.server.mcp.delivery')} value={kind} disabled={busy}
       onChange={event => setKind(event.target.value === 'header' ? 'header' : 'bearer')}>
       <option value="bearer">{t('settings.server.mcp.bearer')}</option>
       <option value="header">{t('settings.server.mcp.header')}</option>
@@ -139,7 +142,7 @@ function DeclarationForm({ service, declared, connections, busy, close }: {
     <label className="block">{t('settings.server.access.secret')} · <bdi>{declared.secret_name}</bdi>
       <PrivateSecretInput ref={field} disabled={busy} error={invalid.includes('secret')} {...described('secret')} />
     </label>
-    {error('secret')}
+    {error('secret')}</>}
     <p className="break-all">{t('settings.server.mcp.tools')} · <bdi className="font-mono">{tools.join(', ')}</bdi></p>
     <label className="flex items-center gap-2">
       <input type="checkbox" checked={readOnly} disabled={busy} {...described('readOnly')} onChange={event => setReadOnly(event.target.checked)} />

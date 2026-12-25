@@ -1,7 +1,7 @@
 import type { ArchitectProject, BlueprintSummary, BlueprintVersionSummary, VersionKey } from '../ipc/architectLibrary';
 import type { LaunchPreview } from '../ipc/architectLaunch';
 
-export type McpDelivery = { kind: 'bearer' } | { kind: 'header'; name: string };
+export type McpDelivery = { kind: 'bearer' } | { kind: 'header'; name: string } | { kind: 'none' };
 export type McpProtocol = 'auto' | 'legacy' | 'modern';
 
 /** Remote MCP server that the owner allows for one system. Never its secret. */
@@ -9,7 +9,8 @@ export interface McpDeclaration {
   /** `<library_id>/<system_id>` of the publication. */
   origin: string;
   server: string;
-  secret_name: string;
+  /** null when the version asks for no secret, with the delivery `none`. */
+  secret_name: string | null;
   delivery: McpDelivery;
   destination: string;
   protocol: McpProtocol;
@@ -79,9 +80,10 @@ const exactTools = (tools: readonly string[]) =>
   tools.length > 0 && new Set(tools).size === tools.length && tools.every(tool => NAME.test(tool));
 
 export function validMcpDeclaration(value: McpDeclaration): boolean {
-  return NAME.test(value.server) && Boolean(value.origin.trim() && value.secret_name.trim())
+  return NAME.test(value.server) && Boolean(value.origin.trim())
+    && (value.delivery.kind === 'none' ? value.secret_name === null : Boolean(value.secret_name?.trim()))
     && publicMcpAddress(value.destination) && exactTools(value.read_tools)
-    && (value.delivery.kind === 'bearer' || validMcpHeader(value.delivery.name));
+    && (value.delivery.kind !== 'header' || validMcpHeader(value.delivery.name));
 }
 
 /** Tools that the agents name on this server, or null if a rule is not exact. */
@@ -126,11 +128,11 @@ export function versionMcpServices(preview: Preview, libraryId: string, systemId
     const destination = transport.url;
     const tools = namedTools(preview.permissions, server);
     const issue: McpServiceIssue | null = !NAME.test(server) ? 'name' : !publicMcpAddress(destination) ? 'address'
-      : requiredSecrets.length !== 1 ? 'secret' : !tools ? 'tools' : null;
-    const [secret_name] = requiredSecrets;
+      : requiredSecrets.length > 1 ? 'secret' : !tools ? 'tools' : null;
+    const secret_name = requiredSecrets[0] ?? null;
     return [{ server, destination, issue, declaration: issue ? null : {
       origin: `${libraryId}/${systemId}`, server, secret_name, destination, protocol: 'auto',
-      delivery: knownDelivery(preview, server, secret_name), read_tools: tools!,
+      delivery: secret_name === null ? { kind: 'none' } : knownDelivery(preview, server, secret_name), read_tools: tools!,
     } }];
   });
 }

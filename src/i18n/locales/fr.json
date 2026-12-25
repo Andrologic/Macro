@@ -1528,7 +1528,7 @@
         "issue": {
           "name": "Le serveur ne peut pas utiliser ce nom de service. Renommez-le dans le système.",
           "address": "Ce service doit avoir une adresse HTTPS publique.",
-          "secret": "Ce service doit demander un seul secret.",
+          "secret": "Ce service demande plusieurs secrets. Un serveur personnel en accepte un au plus.",
           "tools": "Chaque agent qui utilise ce service doit nommer exactement chaque outil autorisé. Les motifs et les appels directs ne sont pas pris en charge."
         },
         "delivery": "Envoyer le secret comme",
@@ -1536,6 +1536,7 @@
         "header": "En-tête HTTP",
         "headerName": "Nom de l’en-tête",
         "legacy": "Le service n’accepte que l’ancien protocole MCP",
+        "keyless": "Ce service ne demande aucune clé. Il est public et Macro ne lui envoie aucune identité.",
         "readOnly": "Je confirme que ces outils ne font que lire des données",
         "invalid": {
           "header": "Saisissez un nom d’en-tête non réservé par MCP.",

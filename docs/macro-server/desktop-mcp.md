@@ -24,7 +24,8 @@ par les agents. L’en-tête vient du lancement local ou de sa suggestion. Il re
 - saisir le secret.
 
 Un service inutilisable sur le serveur affiche la correction à faire : adresse non
-publique, zéro ou plusieurs secrets, motif d’outil ou appel direct.
+publique, plusieurs secrets, motif d’outil ou appel direct. Un service [sans
+clé](mcp.md#service-sans-clé) n’affiche ni en-tête ni champ de secret.
 
 Reconnecter un service déjà connu garde son identifiant et les outils déjà autorisés,
 dont une version en service peut dépendre.

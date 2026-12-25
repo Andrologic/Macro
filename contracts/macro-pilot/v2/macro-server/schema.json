@@ -1621,6 +1621,18 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
             "kind",
             "name"
           ],
@@ -1660,8 +1672,16 @@
           "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
         },
         "secret_name": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+          "description": "null si la version ne demande aucun secret, avec delivery.kind = none.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "delivery": {
           "$ref": "#/$defs/mcpDelivery"
@@ -5057,7 +5077,14 @@
               "$ref": "#/$defs/mcpDeclaration"
             },
             "secret": {
-              "$ref": "#/$defs/mcpSecret"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/mcpSecret"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         }

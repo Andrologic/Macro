@@ -42,7 +42,7 @@ export const validMcpSecret = (secret: string) => secret.length <= MAX_SECRET &&
 
 const sameJson = (left: unknown, right: unknown) => canonicalJson(left) === canonicalJson(right);
 const lowerDelivery = ({ delivery }: McpDeclaration) =>
-  delivery.kind === 'bearer' ? ['bearer', 'authorization'] : ['header', delivery.name.toLowerCase()];
+  delivery.kind === 'header' ? ['header', delivery.name.toLowerCase()] : delivery.kind === 'none' ? ['none'] : ['bearer', 'authorization'];
 
 /** The server ties a secret to these fields for good. Deriving the connection
  * from them finds the same one again after an interrupted addition. */
@@ -125,7 +125,7 @@ export class ServerMcp {
   }
 
   /** Send one change, then the same operation again while its answer is missing. */
-  private async change({ operation, body }: Change, secret?: string): Promise<Failure | null> {
+  private async change({ operation, body }: Change, secret?: string | null): Promise<Failure | null> {
     const key = canonicalJson([operation, body]);
     const id: string = body.connection_id;
     const kept = this.unanswered.get(id);
@@ -189,10 +189,10 @@ export class ServerMcp {
 
   /** Whatever the outcome, the server is read again. A refused generation is
    * never replaced here: the person decides from the new reading. */
-  private async run(plan: (connections: McpConnection[]) => Change | null, secret?: string): Promise<boolean> {
+  private async run(plan: (connections: McpConnection[]) => Change | null, secret?: string | null): Promise<boolean> {
     const { connections, busy } = this.state;
     if (busy || !connections) return false;
-    const change = secret === undefined || validMcpSecret(secret) ? plan(connections) : null;
+    const change = secret == null || validMcpSecret(secret) ? plan(connections) : null;
     if (!change) {
       this.set({ notice: 'refused' });
       return false;
@@ -206,18 +206,20 @@ export class ServerMcp {
     return !failure || notice === 'saved' || notice === 'observed';
   }
 
-  /** Connect a declared service, again if it is already known. */
-  connect = (declaration: McpDeclaration, secret: string) => this.run(connections => {
-    if (!validMcpDeclaration(declaration)) return null;
+  /** Connect a declared service, again if it is already known. Only a service
+   * without a key has a null secret. */
+  connect = (declaration: McpDeclaration, secret: string | null) => this.run(connections => {
+    if (!validMcpDeclaration(declaration) || (secret === null) !== (declaration.delivery.kind === 'none')) return null;
     const connection_id = connectionFor(declaration, connections);
     const expected_generation = connections.find(item => item.connection_id === connection_id)?.generation ?? 0;
     return { operation: 'connections.add', body: { connection_id, expected_generation, declaration } };
   }, secret);
 
   /** Replace the secret of an active connection, or connect it again as it was. */
-  setSecret = (id: string, secret: string) => this.run(connections => {
+  setSecret = (id: string, secret: string | null) => this.run(connections => {
     const found = connections.find(item => item.connection_id === id);
-    if (!found?.declaration) return null;
+    if (!found?.declaration || (secret === null) !== (found.declaration.delivery.kind === 'none')) return null;
+    if (secret === null && found.state === 'active') return null;
     const body = { connection_id: id, expected_generation: found.generation };
     return found.state === 'active' ? { operation: 'connections.renew', body }
       : { operation: 'connections.add', body: { ...body, declaration: found.declaration } };

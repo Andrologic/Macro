@@ -36,6 +36,21 @@ describe('personal MCP connections', () => {
     expect(new Set(changes().map(item => item.body.operation_id)).size).toBe(4);
   });
 
+  it('connects a service without a key, which has no secret to send or renew', async () => {
+    const { service, changes } = await open();
+    const keyless = { ...declaration, secret_name: null, delivery: { kind: 'none' as const } };
+    expect(await service.connect(keyless, SECRET)).toBe(false);
+    expect(await service.connect(declaration, null)).toBe(false);
+    expect(changes()).toEqual([]);
+    expect(await service.connect(keyless, null)).toBe(true);
+    expect(changes()[0].body).toMatchObject({ declaration: keyless, secret: null });
+    const [{ connection_id: id }] = service.snapshot().connections!;
+    expect(await service.setSecret(id, null)).toBe(false);
+    expect(await service.revoke(id)).toBe(true);
+    expect(await service.setSecret(id, null)).toBe(true);
+    expect(changes().map(item => item.operation)).toEqual(['connections.add', 'connections.revoke', 'connections.add']);
+  });
+
   it('sends the same operation again when the answer is lost', async () => {
     const { service, test, changes } = await open([active]);
     let losses = 1;

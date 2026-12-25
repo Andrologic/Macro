@@ -107,6 +107,9 @@ impl<C: Clock + Send + Sync + 'static> ConnectionService for SpaceConnections<C>
 }
 
 fn secret(value: &Value) -> Check<McpSecret> {
+    if value.is_null() {
+        return Ok(McpSecret::keyless());
+    }
     McpSecret::new(text(value).as_bytes().to_vec()).map_err(refusal)
 }
 
@@ -120,6 +123,7 @@ fn declaration(connection_id: String, value: &Value) -> Check<McpServer> {
         secret_name: named("secret_name"),
         delivery: match text(&delivery["kind"]) {
             "bearer" => SecretDelivery::Bearer,
+            "none" => SecretDelivery::None,
             _ => SecretDelivery::Header(text(&delivery["name"]).to_owned()),
         },
         destination: named("destination"),
@@ -133,10 +137,11 @@ fn described(connection: &McpState) -> Value {
         json!({
             "origin": server.origin,
             "server": server.server,
-            "secret_name": server.secret_name,
+            "secret_name": server.secret_names().first(),
             "delivery": match &server.delivery {
                 SecretDelivery::Bearer => json!({ "kind": "bearer" }),
                 SecretDelivery::Header(name) => json!({ "kind": "header", "name": name }),
+                SecretDelivery::None => json!({ "kind": "none" }),
             },
             "destination": server.destination,
             "protocol": server.protocol,

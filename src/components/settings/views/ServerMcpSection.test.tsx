@@ -94,3 +94,17 @@ it('sends nothing without the right to manage connections', async () => {
     expect(view.sent).toEqual([]);
   } finally { view.unmount(); }
 });
+
+it('offers no secret field for a service without a key', async () => {
+  const keyless = { ...declaration, secret_name: null, delivery: { kind: 'none' as const } };
+  const view = await setup([{ connection_id: 'mcp_public-1', generation: 1, state: 'revoked', declaration: keyless }]);
+  try {
+    await view.show();
+    await click(byText('button', 'Connecter'));
+    await flush();
+    expect(view.changes()[0].body).toMatchObject({ expected_generation: 1, declaration: keyless, secret: null });
+    expect(view.host.textContent).toContain('Accès actif');
+    expect(byText('button', 'Renouveler')).toBeUndefined();
+    expect(byText('button', 'Révoquer')).toBeDefined();
+  } finally { view.unmount(); }
+});

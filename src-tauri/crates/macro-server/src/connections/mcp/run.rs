@@ -92,7 +92,7 @@ impl McpCatalog {
                 Some(known.origin.as_str()) == origin
                     && known.server == server
                     && known.destination == url
-                    && secrets == [known.secret_name.as_str()]
+                    && secrets == known.secret_names()
             })
             .collect();
         let selected = candidates
@@ -127,7 +127,7 @@ impl McpUse {
             component,
             connection_id: self.server.connection_id.clone(),
             destination: self.server.destination.clone(),
-            secret_names: vec![self.server.secret_name.clone()],
+            secret_names: self.server.secret_names().to_vec(),
         }
     }
 
@@ -269,7 +269,7 @@ impl RunMcp {
         self.uses.iter().find(|used| {
             *source == self.source
                 && used.server.server == server
-                && names == [used.server.secret_name.as_str()]
+                && names == used.server.secret_names()
         })
     }
 
@@ -291,10 +291,12 @@ impl RunMcp {
                 .iter()
                 .all(|address| is_public(address.ip()) && Some(address.port()) == port);
         let delivery = match &used.delivery {
-            SecretDelivery::Bearer => McpHttpSecret::Bearer,
-            SecretDelivery::Header(name) => McpHttpSecret::Header(name.clone()),
+            SecretDelivery::Bearer => Some(McpHttpSecret::Bearer),
+            SecretDelivery::Header(name) => Some(McpHttpSecret::Header(name.clone())),
+            SecretDelivery::None => None,
         };
-        reachable.then(|| BTreeMap::from([(used.secret_name.clone(), delivery)]))
+        let named = |delivery| (used.secret_name.clone(), delivery);
+        reachable.then(|| delivery.map(named).into_iter().collect())
     }
 
     /// Secret of one session, as the last check left it. Argentic takes a plain
@@ -311,6 +313,9 @@ impl RunMcp {
             return None;
         }
         let (_, secret) = ready.secrets.get(&used.server.connection_id)?;
+        if used.server.delivery == SecretDelivery::None {
+            return Some(BTreeMap::new());
+        }
         let value = std::str::from_utf8(secret.expose()).ok()?.to_owned();
         Some(BTreeMap::from([(used.server.secret_name.clone(), value)]))
     }

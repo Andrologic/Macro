@@ -228,6 +228,84 @@ async fn a_run_reads_with_the_current_secret_and_never_writes() {
     }
 }
 
+/// A public service without a key: declared, revoked and checked like any other one.
+#[tokio::test]
+async fn a_service_without_a_key_receives_no_header_and_can_be_revoked() {
+    if !is_child("mcp::a_service_without_a_key_receives_no_header_and_can_be_revoked") {
+        return;
+    }
+    let provider = calling(READ);
+    let (mut fixture, service) = Fixture::with_service(&provider).await;
+    let store = fixture.server.store.clone();
+    let mut server = declared(&service);
+    server.delivery = SecretDelivery::None;
+    // A name without a secret, then a secret without a name.
+    let forged = |name: &str, delivery| McpServer {
+        secret_name: name.into(),
+        delivery,
+        ..server.clone()
+    };
+    for invalid in [
+        forged("ORDERS_TOKEN", SecretDelivery::None),
+        forged("", SecretDelivery::Bearer),
+    ] {
+        let refused = invalid.save(&store, Kind::Owner).await.unwrap_err();
+        assert_eq!(refused.code(), "validation_failed");
+    }
+    server.secret_name = String::new();
+    server.connection_id = "connection-public".into();
+    let connection = ConnectionRef {
+        id: server.connection_id.clone(),
+        class: ConnectionClass::Mcp,
+        binding_sha256: server.binding_sha256(),
+        generation: 0,
+    };
+    let operation = Operation {
+        id: "operation-public".into(),
+        actor: "synthetic".into(),
+        params_sha256: sha256_hex(b"public"),
+    };
+    let reason = WriteReason::Reconnection;
+    let written = store.write_secret(&operation, &connection, reason, b"placeholder");
+    assert!(written.await.unwrap().succeeded);
+    server.save(&store, Kind::Owner).await.unwrap();
+    fixture.offer().await;
+
+    let archive = report::archive_with(json!({ "name": "demo/model" }), |project| {
+        project["flow"].as_object_mut().unwrap().remove("input");
+        project["mcpServers"] = json!({ "orders": { "url": service.destination } });
+        let agent = &mut project["agents"]["analyst"];
+        agent["mcpServers"] = json!(["orders"]);
+        agent["permissions"] = json!({ "preset": "read-only", "rules": [
+            { "action": "mcp", "match": "orders/read-orders", "effect": "allow" }
+        ]});
+    });
+    let configuration = json!({ "start_message": null, "inputs": [],
+        "connections": [{ "component": COMPONENT, "connection_id": "connection-public" }] });
+    let deployment = fixture
+        .publish_configured(new(), 3, archive, SETTINGS, configuration)
+        .await;
+    let plan = fixture.plan().await;
+    assert_eq!(plan["connections"][0]["secret_names"], json!([]));
+
+    let launched = fixture.launch("operation-run-1", &deployment).await;
+    launched.unwrap();
+    assert_eq!(fixture.verdict().await, "succeeded");
+    fixture.finish().await;
+    assert_eq!(service.tools(), ["read-orders"]);
+    let received = service.received();
+    assert!(received
+        .iter()
+        .all(|request| request.authorization.is_none()));
+
+    Database(fixture.server.root.join("data/macro.db")).change(
+        "UPDATE server_connections SET state = 'revoked' WHERE connection_id = 'connection-public'",
+    );
+    let refused = fixture.launch("operation-run-2", &deployment).await;
+    refused.unwrap_err();
+    assert_eq!(service.received().len(), received.len());
+}
+
 /// The same agent reads a service, writes what it got, then loses the service alone.
 #[tokio::test]
 async fn one_agent_reads_the_service_and_writes_in_its_folder() {

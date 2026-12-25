@@ -1528,7 +1528,7 @@
         "issue": {
           "name": "El servidor no puede usar este nombre de servicio. Cámbialo en el sistema.",
           "address": "Este servicio necesita una dirección HTTPS pública.",
-          "secret": "Este servicio debe requerir un único secreto.",
+          "secret": "Este servicio pide varios secretos. Un servidor personal acepta uno como máximo.",
           "tools": "Cada agente que usa este servicio debe nombrar con exactitud cada herramienta permitida. No se admiten patrones ni llamadas directas."
         },
         "delivery": "Enviar el secreto como",
@@ -1536,6 +1536,7 @@
         "header": "Cabecera HTTP",
         "headerName": "Nombre de la cabecera",
         "legacy": "El servicio solo admite el protocolo MCP antiguo",
+        "keyless": "Este servicio no pide ninguna clave. Es público y Macro no le envía ninguna identidad.",
         "readOnly": "Confirmo que estas herramientas solo leen datos",
         "invalid": {
           "header": "Introduce un nombre de cabecera que MCP no reserve.",

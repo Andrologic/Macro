@@ -6,7 +6,11 @@ use super::{
     detached, operation, refused, Access, Author, Clock, Permission, PersonalSetup, Result,
 };
 use crate::{
-    connections::{check_request, find, mcp::McpServer, receipt, record, Operation, Receipt},
+    connections::{
+        check_request, find,
+        mcp::{McpServer, SecretDelivery, KEYLESS},
+        receipt, record, Operation, Receipt,
+    },
     connections::{WriteReason, REVOKE, WRITE},
     error::SpaceError,
     vault::{Class, MAX_VALUE},
@@ -37,6 +41,13 @@ impl McpSecret {
         valid
             .then_some(secret)
             .ok_or_else(|| SpaceError::InvalidRequest.into())
+    }
+}
+
+impl McpSecret {
+    /// For a server that asks for no secret.
+    pub fn keyless() -> Self {
+        Self(Zeroizing::new(KEYLESS.to_vec()))
     }
 }
 
@@ -158,7 +169,8 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
             server,
             secret,
         } = request;
-        if !server.is_valid() {
+        let keyless = server.delivery == SecretDelivery::None;
+        if !server.is_valid() || keyless != (secret.0.as_slice() == KEYLESS) {
             return Err(SpaceError::InvalidRequest.into());
         }
         let params = json!(["connections.add/1", server, generation]);
@@ -244,10 +256,13 @@ impl<C: Clock + Send + Sync + 'static> PersonalSetup<C> {
                 .fetch_optional(&mut *tx)
                 .await?;
         tx.rollback().await?;
-        let connection = raw
+        let server = raw
             .and_then(|raw| declared(&connection_id, &raw))
-            .ok_or(SpaceError::NotFound)?
-            .connection(generation);
+            .ok_or(SpaceError::NotFound)?;
+        if server.delivery == SecretDelivery::None {
+            return Err(SpaceError::InvalidRequest.into());
+        }
+        let connection = server.connection(generation);
         let params = json!([
             "connections.renew/1",
             connection.id,

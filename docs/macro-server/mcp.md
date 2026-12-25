@@ -44,7 +44,8 @@ pas vérifier ce que fait réellement un outil distant.
 | Motif `*`, règle sans outil, `deny`, serveur sans règle | `capability_unavailable` |
 | Étape `call` vers un service MCP | `capability_unavailable`, voir les [limites d’Argentic](#limites-dargentic) |
 | Protocole `modern` seul | `capability_unavailable` |
-| Origine, adresse ou nom de secret différents, zéro ou plusieurs secrets | `connection_missing` |
+| Origine, adresse ou nom de secret différents, plusieurs secrets | `connection_missing` |
+| Aucun secret demandé, service déclaré [sans clé](#service-sans-clé) | Accepté |
 | Plusieurs connexions possibles et aucun choix valable | `connection_ambiguous` |
 | Espace invité | Refusé avant toute lecture |
 
@@ -53,6 +54,21 @@ permission `remote_mcp` vers la destination. L’utilisateur choisit la connexio
 dans la configuration. L’hôte doit qualifier `remote_mcp`. Le contrat ne prévoit
 pas de champ pour les noms d’outils : ils sont fixés par l’archive, dont
 l’empreinte figure dans le plan, et bornés par la déclaration.
+
+### Service sans clé
+
+Une version qui ne demande aucun secret peut lire un service public. La déclaration porte
+`delivery: none` et aucun nom de secret. Macro n’envoie alors aucun en-tête
+d’authentification. La connexion se choisit, se révoque et se vérifie comme les autres, et
+la liste `read-tools` reste obligatoire. Son entrée du coffre ne contient qu’un marqueur, jamais
+envoyé. Un service qui demande une clé répond par un refus au premier appel : corriger
+la version pour qu’elle nomme son secret.
+
+### Serveur local
+
+Un serveur MCP fourni dans l’archive suit les règles des
+[scripts approuvés](engine.md#serveur-mcp-intégré), pas celles de cette page. Un service HTTP
+du réseau local reste refusé : l’accord `local_network` ne couvre que l’adresse d’un modèle.
 
 ## Au lancement et pendant l’exécution
 

@@ -182,8 +182,8 @@ interrompu après l’enregistrement du secret.
 | Champ de `declaration` | Règle |
 | --- | --- |
 | `origin` | `<library_id>/<system_id>` de la publication qui utilise le service. |
-| `server`, `secret_name` | Noms du service et de son seul secret dans la version. |
-| `delivery` | `{kind: "bearer"}` ou `{kind: "header", name}`. Les en-têtes du transport et du protocole sont refusés. |
+| `server`, `secret_name` | Noms du service et de son seul secret dans la version. `secret_name` vaut `null` si elle n’en demande aucun. |
+| `delivery` | `{kind: "bearer"}`, `{kind: "header", name}` ou `{kind: "none"}`. Avec `none`, et seulement là, `secret_name` et `secret` valent `null` et `renew` est refusé. Les en-têtes du transport et du protocole sont refusés. |
 | `destination` | Adresse HTTPS avec un nom public. Un appareil ne peut pas déclarer un réseau local. |
 | `protocol` | `auto`, `legacy` ou `modern`. |
 | `read_tools` | Noms exacts des outils que le propriétaire déclare en lecture. Une liste vide n’en autorise aucun. |
