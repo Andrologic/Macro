@@ -1,68 +1,224 @@
-// Check the adapter of `/pilot/v1/me` against the synthetic fixture of the real
-// account server, which runs from its own checkout. See README.md.
-//   bun services/macro-connect/test/account-check.ts http://127.0.0.1:<port>
-// It deletes the account of the fixture, so it only accepts a loopback address
-// and the simulated sign-in code.
-import { createHash, randomUUID } from 'node:crypto';
+// Macro Connect with the real account server, from its own built checkout. See README.md.
+//   bun services/macro-connect/test/account-check.ts <account service directory>
+// Everything is started here, on loopback, with a new database, simulated GitHub
+// identities and random credentials. No existing account can be reached.
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
-import { ConnectAccountSessions, STATUS_PATH } from '../src/accounts';
-import { ensure, isId, newToken } from '../src/protocol';
+import { ConnectAccountSessions, HttpsAccountStatus, STATUS_PATH } from '../src/accounts';
+import { ensure, newToken } from '../src/protocol';
+import { Store } from '../src/store';
+import type { Login } from './accounts';
+import { certificate, contract, Harness, id, type Associated } from './support';
 
-const origin = process.argv[2] ?? '';
-if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error('Usage: account-check.ts http://127.0.0.1:<port>');
-
-async function send(method: string, path: string, body?: Wire, token?: string) {
-  const request_id = body?.request_id ?? `request:${randomUUID()}`;
-  const response = await fetch(`${origin}${path}`, {
-    method, redirect: 'error', signal: AbortSignal.timeout(10_000), body: body && JSON.stringify(body),
-    headers: { 'x-request-id': request_id, ...(body && { 'content-type': 'application/json' }), ...(token && { authorization: `Bearer ${token}` }) },
-  });
-  const text = await response.text();
-  return { status: response.status, body: (text.startsWith('{') ? JSON.parse(text) : null) as Wire };
+const checkout = process.argv[2] ?? '';
+if (!existsSync(join(checkout, 'ops/pilot-server.mjs')) || !existsSync(join(checkout, '.next'))) {
+  throw new Error('Usage: account-check.ts <directory of the account service, installed and built>');
 }
+const directory = mkdtempSync(join(tmpdir(), 'macro-account-check-'));
+const file = (name: string) => join(directory, name);
 const step = (name: string, valid: unknown) => {
   if (!valid) throw new Error(`Failed: ${name}`);
   console.log(`ok ${name}`);
 };
+async function until(name: string, condition: () => boolean) {
+  const deadline = performance.now() + 20_000;
+  while (!condition()) {
+    if (performance.now() > deadline) throw new Error(`Never reached: ${name}\n${output}`);
+    await Bun.sleep(20);
+  }
+}
 
-/** Device Flow of docs/macro-pilot/native-transport.md, with GitHub simulated. */
-async function signIn(): Promise<string> {
+// The roles of the proxy of the operator: one public origin, and a separate one
+// for the status. Both speak HTTPS and overwrite the forwarding headers.
+let accountPort = 0;
+const front = (allowed: (path: string) => boolean) => Bun.serve({
+  hostname: '127.0.0.1', port: 0, tls: certificate, development: false,
+  async fetch(request) {
+    const { pathname, search } = new URL(request.url);
+    if (!allowed(pathname)) return new Response(null, { status: 404 });
+    const headers = new Headers(request.headers);
+    const host = new URL(publicOrigin).host;
+    for (const [name, value] of Object.entries({ host, 'x-forwarded-host': host, 'x-forwarded-proto': 'https', 'x-forwarded-for': '127.0.0.1' })) headers.set(name, value);
+    try {
+      const reply = await fetch(`http://127.0.0.1:${accountPort}${pathname}${search}`, { method: request.method, headers, redirect: 'manual', body: request.method === 'POST' ? await request.text() : undefined });
+      return new Response(await reply.arrayBuffer(), { status: reply.status, headers: { 'content-type': reply.headers.get('content-type') ?? 'text/plain' } });
+    } catch { return new Response(null, { status: 502 }); }
+  },
+});
+const publicFront = front(path => path.startsWith('/pilot/'));
+const statusFront = front(path => path === STATUS_PATH);
+const publicOrigin = `https://127.0.0.1:${publicFront.port}`;
+const statusOrigin = `https://127.0.0.1:${statusFront.port}`;
+
+const credential = newToken();
+writeFileSync(file('key'), randomBytes(32).toString('base64url'), { mode: 0o600 });
+writeFileSync(file('token'), credential, { mode: 0o600 });
+const person = (number: number) => writeFileSync(file('identity'), JSON.stringify({ id: number, login: `synthetic-${number}` }));
+person(1);
+
+const connect = new Harness({ authority: { origin: publicOrigin, status: { origin: statusOrigin, credential } } });
+
+// The program of the operator, around the real admin.ts. `refuse` never reaches
+// it. `lost` loses its answer after it has worked.
+const mode = (value: 'refuse' | 'lost' | 'ok') => writeFileSync(file('mode'), value);
+mode('refuse');
+writeFileSync(file('calls'), '');
+writeFileSync(file('confirm'), `#!/bin/sh
+echo "$@" >> '${file('calls')}'
+export MACRO_CONNECT_DATABASE='${connect.database}'
+case "$(cat '${file('mode')}')" in
+  ok) exec '${process.execPath}' --no-env-file '${join(import.meta.dir, '../src/admin.ts')}' "$@" ;;
+  lost) '${process.execPath}' --no-env-file '${join(import.meta.dir, '../src/admin.ts')}' "$@" > /dev/null; exit 1 ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o700 });
+const calls = () => readFileSync(file('calls'), 'utf8').split('\n').filter(Boolean);
+
+let server: ReturnType<typeof Bun.spawn> | undefined;
+let output = '';
+async function start() {
+  output = '';
+  const child = Bun.spawn(['node', '--import', 'tsx', '--import', join(import.meta.dir, 'account-github.mjs'), 'ops/pilot-server.mjs'], {
+    cwd: checkout, stdout: 'pipe', stderr: 'pipe',
+    env: { PATH: process.env.PATH, HOME: directory, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', PORT: '0',
+      MACRO_PILOT_ORIGIN: publicOrigin, MACRO_TRUSTED_PROXY_IPS: '127.0.0.1', MACRO_ACCOUNT_DB: file('accounts.sqlite'), MACRO_PILOT_KEY_FILE: file('key'),
+      MACRO_CONNECT_STATUS_TOKEN_FILE: file('token'), MACRO_CONNECT_DELETION_COMMAND: file('confirm'),
+      GITHUB_OAUTH_CLIENT_ID: 'synthetic', GITHUB_OAUTH_USER_AGENT: 'Macro-tests', MACRO_CHECK_IDENTITY: file('identity') },
+  });
+  server = child;
+  for (const stream of [child.stdout, child.stderr]) void (async () => { for await (const chunk of stream) output += new TextDecoder().decode(chunk); })();
+  const port = () => /loopback port (\d+)/.exec(output)?.[1];
+  await until('account server ready', () => !!port() || child.exitCode !== null);
+  if (!port()) throw new Error(output);
+  accountPort = Number(port());
+}
+async function stop(signal: NodeJS.Signals) {
+  server?.kill(signal);
+  await server?.exited;
+}
+
+async function send(method: string, path: string, body?: Wire, token?: string) {
+  const request_id = body?.request_id ?? `request:${randomUUID()}`;
+  const response = await fetch(`${publicOrigin}${path}`, {
+    method, redirect: 'error', signal: AbortSignal.timeout(10_000), body: body && JSON.stringify(body), tls: { ca: certificate.cert },
+    headers: { 'x-request-id': request_id, ...(body && { 'content-type': 'application/json' }), ...(token && { authorization: `Bearer ${token}` }) },
+  } as RequestInit);
+  const text = await response.text();
+  return { status: response.status, body: (text.startsWith('{') ? JSON.parse(text) : null) as Wire };
+}
+const accounts = new ConnectAccountSessions(publicOrigin, certificate.cert);
+const status = new HttpsAccountStatus(statusOrigin, credential, certificate.cert);
+
+/** Device Flow of docs/macro-pilot/native-transport.md, then the reading of `/me`. */
+async function signIn(): Promise<Login> {
   const claim_secret = newToken();
   const transport_version = '1.0';
   const attempt = (await send('POST', '/pilot/v1/auth/attempts', { transport_version, client_kind: 'desktop', device_label: 'Synthetic desktop',
     claim_challenge: createHash('sha256').update(claim_secret).digest('base64url') })).body;
-  if (attempt.user_code !== 'TEST-CODE') throw new Error('Not the synthetic fixture');
+  if (attempt.user_code !== 'TEST-CODE') throw new Error('GitHub is not simulated');
   const path = `/pilot/v1/auth/attempts/${attempt.attempt_id}`;
   for (let turn = 0; turn < 5; turn++) {
     await Bun.sleep(attempt.interval * 1_000);
     const { body } = await send('POST', `${path}/poll`, { transport_version }, attempt.poll_secret);
     if (body.status !== 'identified') continue;
     const claimed = await send('POST', `${path}/claim`, { transport_version, account_id: body.account.account_id, claim_secret }, attempt.poll_secret);
-    return claimed.body.session_token;
+    const token = claimed.body.session_token as string;
+    const device = await accounts.authenticate(token);
+    ensure(device, 'unauthorized');
+    return { token, device };
   }
   throw new Error('The simulated sign-in did not finish');
 }
-
-const accounts = new ConnectAccountSessions(origin);
-const token = await signIn();
-const device = await accounts.authenticate(token);
-ensure(device, 'unauthorized');
-step('an active session gives a device', isId(device.account_id) && isId(device.session_id) && isId(device.device_id));
-step('an unknown token gives none', await accounts.authenticate(newToken()) === null);
-step(`${STATUS_PATH} is not served`, (await send('POST', STATUS_PATH, {}, token)).status === 404);
-
-const other = await signIn();
-const { account_id } = device;
-const account = (operation: string, body: Wire, bearer: string) => send('POST', '/pilot/v2/account/requests',
-  { contract_version: '2.0', type: 'request', request_id: `request:${randomUUID()}`, account_id, operation, body }, bearer);
-for (const bearer of [token, other]) {
-  await send('POST', '/pilot/extensions/negotiate', { negotiation_version: '1.0', type: 'negotiate', request_id: `request:${randomUUID()}`, supported_versions: ['2.0'] }, bearer);
+async function account({ token, device }: Login, operation: string, body: Wire = {}) {
+  await send('POST', '/pilot/extensions/negotiate', { negotiation_version: '1.0', type: 'negotiate', request_id: `request:${randomUUID()}`, supported_versions: ['2.0'] }, token);
+  const request = (name: string, content: Wire) => send('POST', '/pilot/v2/account/requests',
+    { contract_version: '2.0', type: 'request', request_id: `request:${randomUUID()}`, account_id: device.account_id, operation: name, body: content }, token);
+  const change = { idempotency_key: `intent:${randomUUID()}`, ...body };
+  if (operation === 'session.logout') return request(operation, change);
+  return request(operation, { ...change, expected_revision: (await request('account.get', {})).body.result.revision });
 }
-await account('session.logout', { idempotency_key: `intent:${randomUUID()}` }, other);
-step('a closed session gives none, and the other one remains', await accounts.authenticate(other) === null && await accounts.authenticate(token));
 
-const { revision } = (await account('account.get', {}, token)).body.result;
-await account('account.delete', { expected_revision: revision, idempotency_key: `intent:${randomUUID()}`, confirmation: 'delete_cloud_account' }, token);
-step('a deleted account gives none, like any refused session', await accounts.authenticate(token) === null);
-const again = await accounts.authenticate(await signIn());
-step('the same person then gets another account_id', again && again.account_id !== account_id);
+/** The renewal that an instance asks for without Desktop nor mandate. */
+async function renew(target: Associated, token: string) {
+  const { status, body } = await connect.send(`${target.path}/space-rights`, { contract, applied_through_sequence: 0,
+    space_rights: { space_id: target.binding.space_id, rights_generation: target.rights.generation } }, token);
+  return status === 200 ? 'renewed' : body.code as string;
+}
+/** What the instance reads with its own signature, even once revoked. */
+async function attestation({ path, binding, key }: Associated) {
+  const challenge = (await connect.send(`${path}/revocation/challenges`, { contract })).body;
+  const { account_id, instance_id, space_id } = binding;
+  const subject = { account_id, instance_id, space_id, applied: false };
+  return (await connect.send(`${path}/revocation`, { contract, challenge_id: challenge.challenge_id, subject, include: ['account_deletion'],
+    signature: connect.prove(key.privateKey, 'instance-revocation-proof', challenge, subject) })).body;
+}
+const active = async (accountId: string) => (await status.observe(accountId)).active;
+const refused = (answer: Promise<unknown>) => answer.then(() => false, error => error.code === 'unavailable');
+
+try {
+  await start();
+  const [desktop, other] = await Promise.all([signIn(), signIn()]);
+  person(2);
+  const neighbour = await signIn();
+  person(1);
+  const { account_id } = desktop.device;
+  step('two sessions of one account, and another account', other.device.account_id === account_id && neighbour.device.account_id !== account_id);
+  step('an unknown token gives no device', await accounts.authenticate(newToken()) === null);
+  step('the status is active for a known account only', await active(account_id) && !await active(id('account')));
+  step('a wrong service credential proves nothing', await refused(new HttpsAccountStatus(statusOrigin, newToken(), certificate.cert).observe(account_id)));
+  step('the public origin does not serve the status', (await send('POST', STATUS_PATH, {}, credential)).status === 404);
+
+  const [mine, theirs] = [await connect.associate(desktop), await connect.associate(neighbour)];
+  const [session, theirSession] = [await connect.open(mine), await connect.open(theirs)];
+  step('rights are renewed from the real status', await renew(mine, session) === 'renewed');
+
+  await account(other, 'session.logout');
+  step('a closed session gives no device', await accounts.authenticate(other.token) === null && await accounts.authenticate(desktop.token));
+  await account(desktop, 'sessions.revoke_all');
+  step('every session of the account is now refused', await accounts.authenticate(desktop.token) === null);
+  step('yet the account is active and its rights are renewed', await active(account_id) && await renew(mine, session) === 'renewed');
+  const reader = new Store(connect.database);
+  try {
+    step('no deletion was sent and nothing was withdrawn', calls().length === 0 && !reader.isWithdrawn(account_id) && (await attestation(mine)).state === 'active');
+
+    const again = await signIn();
+    step('signing in again keeps the account', again.device.account_id === account_id);
+    await account(again, 'account.delete', { confirmation: 'delete_cloud_account' });
+    step('the deletion ends the status and the renewal at once', !await active(account_id) && await renew(mine, session) === 'forbidden');
+    await until('first attempt', () => calls().length > 0 && output.includes('"status":"retry"'));
+    step('a failed transmission withdraws nothing', !reader.isWithdrawn(account_id) && (await attestation(mine)).account_deleted_at === null);
+
+    await stop('SIGKILL');
+    step('without the account service, no proof', await refused(status.observe(account_id)));
+    mode('lost');
+    await start();
+    await until('confirmation without its answer', () => reader.deletionConfirmedAt(account_id) !== null && output.includes('"status":"retry"'));
+    const first = await attestation(mine);
+    step('after a crash, the deletion reaches Connect and is attested', first.state === 'revoked' && first.account_deleted_at && first.revoked_at);
+    mode('ok');
+    await until('confirmation', () => output.includes('"status":"confirmed"'));
+    const { observed_at: _, challenge_id: __, ...last } = await attestation(mine);
+    step('the repetition keeps the first dates', last.account_deleted_at === first.account_deleted_at && last.revoked_at === first.revoked_at);
+    step('only this account was sent', new Set(calls()).size === 1 && calls()[0] === `confirm-account-deletion ${account_id}`);
+    step('the instance has lost its session', await renew(mine, session) === 'unauthorized');
+
+    const total = calls().length;
+    await stop('SIGTERM');
+    await start();
+    const fresh = await signIn();
+    step('nothing is sent again after a restart', calls().length === total);
+    step('the same person gets another account', fresh.device.account_id !== account_id && await active(fresh.device.account_id));
+    const next = await connect.associate(fresh);
+    step('which can associate a server', await renew(next, await connect.open(next)) === 'renewed');
+    step('the other account kept its rights', await renew(theirs, theirSession) === 'renewed' && !reader.isWithdrawn(neighbour.device.account_id));
+  } finally { reader.close(); }
+  step('Connect reported no unexpected failure', connect.failures.length === 0);
+} finally {
+  await stop('SIGTERM');
+  await connect.stop();
+  await Promise.all([publicFront.stop(true), statusFront.stop(true)]);
+  rmSync(directory, { recursive: true, force: true });
+}

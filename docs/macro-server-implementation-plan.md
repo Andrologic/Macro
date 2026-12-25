@@ -13,8 +13,10 @@ en cours.
 Les [83 contrôles du service persistant](../services/macro-connect/README.md#avec-le-vrai-macro-server)
 ont réussi. Ils couvrent notamment la récupération des reçus après redémarrage, la
 révocation d’un mandat hors ligne et le [retrait d’un compte](macro-server/connect.md#retrait-confirmé-par-connect)
-pendant un travail, confirmé sans commande locale. Le service de comptes doit encore appeler
-`confirm-account-deletion` lors d’une suppression définitive.
+pendant un travail, confirmé sans commande locale. L’appel de
+`confirm-account-deletion` par le vrai service de comptes et sa source de statut ont passé
+[23 contrôles locaux](../services/macro-connect/README.md#identité). Le correctif de ce service
+reste à intégrer et à déployer.
 Le parcours utilise le canal de Desktop et les deux implémentations HPKE.
 Les comptes Connect et les services de modèles restent simulés. La validation
 avec les services réels et la diffusion du paquet restent ouvertes.

@@ -392,8 +392,8 @@ S’il est arrêté avant l’enregistrement, son prochain démarrage interroge 
 - `macro-server-setup` refuse ensuite cette machine, car il ne recrée pas l’espace du
   propriétaire. Il signale un compte Linux ou une clé manquants.
 - Macro Connect fournit l’attestation uniquement après `confirm-account-deletion`.
-  L’appel automatique par le service de comptes reste à raccorder. Un ancien retrait
-  d’accès ne déclenche aucune purge.
+  L’[appel automatique par le service de comptes](../../services/macro-connect/README.md#raccorder-la-suppression-dun-compte)
+  est essayé localement, pas encore intégré ni déployé. Un ancien retrait d’accès ne déclenche aucune purge.
 
 ### Remplacer une instance révoquée
 

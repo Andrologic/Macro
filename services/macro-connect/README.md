@@ -56,23 +56,26 @@ compte, la session et l’appareil, puis les compare au message.
 - La session est vérifiée de nouveau avant de créer l’instance, de remettre une
   livraison, d’autoriser un effet et de rendre une réponse.
 
-**Contrat vérifié.** Le 25 décembre 2026, [`account-check.ts`](test/account-check.ts) a
-réussi avec le code actuel du service de comptes et sa fixture locale, où GitHub est
-simulé. Ce n’est pas une preuve sur la production.
+**Contrat vérifié.** Le 25 décembre 2026, [`account-check.ts`](test/account-check.ts) a passé
+23 contrôles avec le [raccordement proposé](#raccorder-la-suppression-dun-compte) au service de
+comptes. Son vrai programme tourne dans son propre processus, avec SQLite sur disque. GitHub et le
+proxy HTTPS sont simulés. Ce n’est pas une preuve sur la production.
 
 | Constat | Conséquence |
 | --- | --- |
 | Session active | `/me` donne le compte, la session et l’appareil attendus. |
 | Session fermée, compte supprimé ou jeton inconnu | Même 401. Un refus ne prouve donc jamais une suppression. |
-| Nouvelle connexion après une suppression | Autre `account_id`. Le retrait définitif de l’ancien compte ne bloque pas le nouveau. |
-| `macro-account-status-1` | Absent. Voir la section suivante. |
+| Toutes les sessions révoquées | Le compte reste `active`, ses droits se renouvellent et rien n’est transmis. |
+| Suppression | Le statut devient `inactive` aussitôt. Connect n’est retiré qu’après la commande. |
+| Commande refusée, service de comptes tué, puis réponse perdue | La tâche reprend au démarrage et les premières dates sont conservées. |
+| Nouvelle connexion après une suppression | Autre `account_id`, qui peut associer un serveur. |
 
-Pour le relancer, démarrer `bun run fixture:pilot` dans le dépôt du service de comptes,
-puis passer l’origine affichée. Le script n’accepte que `127.0.0.1` et supprime le
-compte de cette fixture :
+Pour le relancer, préparer une copie du service de comptes avec ce raccordement, y exécuter
+`bun install --frozen-lockfile` et `bun run build`, puis passer son dossier. Il faut Node 24.14 ou
+ultérieur dans le `PATH`. Le script crée sa propre base et n’atteint aucun compte existant :
 
 ```sh
-bun services/macro-connect/test/account-check.ts http://127.0.0.1:<port>
+bun services/macro-connect/test/account-check.ts <dossier du service de comptes>
 ```
 
 Les comptes synthétiques n’existent que dans [`test/`](test/accounts.ts), derrière un
@@ -81,9 +84,8 @@ vrai serveur HTTPS séparé.
 ## Statut du compte sans Desktop
 
 `/me` exige le jeton d’un appareil. Quand Desktop est absent, seule une source
-autorisée peut donc confirmer que le compte est actif. **Le service de comptes actuel
-n’implémente pas cet échange.** `macro-account-status-1` est une proposition de
-ce dépôt, à valider avec le responsable des comptes.
+autorisée peut donc confirmer que le compte est actif. Le raccordement proposé au service de
+comptes sert `macro-account-status-1`. **Il n’est ni intégré ni déployé.**
 
 `POST /internal/v1/account-status`, en HTTPS, avec le jeton de service en Bearer
 (32 octets aléatoires en base64url) :
@@ -266,10 +268,11 @@ Sur demande explicite de l’instance, la [réponse de révocation](../../docs/m
 indique la première date de confirmation reçue par Connect. L’accusé de retrait
 confirme l’arrêt des travaux, sans prouver que les données ont déjà été purgées.
 
-**Raccordement absent.** Le service de comptes actuel supprime un compte avec
-`account.delete`, sans conserver de tâche de retrait ni appeler Connect. Les étapes
-ci-dessous restent à réaliser de son côté. La suppression y efface aussi le compte :
-enregistrer la tâche dans la même transaction, sinon l’identifiant est perdu.
+**Raccordement proposé, à intégrer.** Un correctif du service de comptes enregistre la tâche dans
+la transaction `account.delete`, puis exécute la commande ci-dessous jusqu’à sa confirmation, même
+après un redémarrage. Il a passé l’[essai entre les deux services](#identité), sur une seule machine et sous
+un seul compte Unix. Tant que ce correctif n’est pas intégré, une suppression ne laisse aucune tâche et
+son identifiant est perdu.
 
 Le service de comptes décide seul d’une suppression. Il la transmet en exécutant
 `confirm-account-deletion` sur la machine de Connect, sous le compte du service. Aucune
@@ -299,13 +302,14 @@ n’en déduit lui-même aucun retrait.
 
 ## Limites
 
-- **Service de comptes.** Il lui manque la [source de statut](#statut-du-compte-sans-desktop)
-  et l’[appel au retrait](#raccorder-la-suppression-dun-compte). Sans source, les départs s’arrêtent
-  24 heures après l’association, même en ligne.
+- **Service de comptes.** La [source de statut](#statut-du-compte-sans-desktop) et
+  l’[appel au retrait](#raccorder-la-suppression-dun-compte) existent dans un correctif non intégré. Sans source,
+  les départs s’arrêtent 24 heures après l’association, même en ligne.
+- **Transport de la commande.** Entre deux comptes Unix ou deux machines, il reste à choisir et à essayer.
 - **Compte supprimé.** Avec une source, la suppression empêche le prochain
   renouvellement, demandé toutes les 30 minutes. Les départs déjà autorisés restent
   possibles jusqu’à 24 heures après la dernière validation si le serveur reste hors ligne.
-  Raccorder le [retrait explicite](#raccorder-la-suppression-dun-compte) pour fermer les instances dès leur reconnexion.
+  Intégrer le [retrait explicite](#raccorder-la-suppression-dun-compte) pour fermer les instances dès leur reconnexion.
 - **Un seul service.** Les associations, clés et révocations vivent dans cette base. Une
   origine ne doit avoir qu’une implémentation de `/pilot/v2/macro-server`.
 - **Mandats.** Ils sont créés dans une publication scellée. `mandate.validate` accepte

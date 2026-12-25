@@ -27,6 +27,9 @@ export function signingKey() {
 /** Two servers of the same test share one certificate, for 127.0.0.1 only. */
 export const certificate = ephemeralCertificate();
 
+/** Another account service than the synthetic ones, behind the same exchanges. */
+export interface AccountAuthority { origin: string; status: { origin: string; credential: string } }
+
 /** The real service over HTTPS, on a real file that survives `restart`. */
 export class Harness {
   readonly directory = mkdtempSync(join(tmpdir(), 'macro-connect-test-'));
@@ -46,20 +49,22 @@ export class Harness {
   private server!: ReturnType<typeof serveConnect>;
 
   private readonly options: { replacementKey?: KeyObject; pollMs?: number; deliveryMs?: number; syncPage?: number };
-  private readonly withStatus: boolean;
+  private readonly accountOrigin: string;
+  private readonly statusSource?: AccountAuthority['status'];
 
-  constructor({ status = false, ...options }: { replacementKey?: KeyObject; status?: boolean; pollMs?: number; deliveryMs?: number; syncPage?: number } = {}) {
+  constructor({ status = false, authority, ...options }: { replacementKey?: KeyObject; status?: boolean; authority?: AccountAuthority; pollMs?: number; deliveryMs?: number; syncPage?: number } = {}) {
     this.options = options;
-    this.withStatus = status;
+    this.accountOrigin = authority?.origin ?? this.accounts.origin;
+    this.statusSource = authority?.status ?? (status ? this.status : undefined);
     this.start();
   }
 
   private start() {
     this.running = true;
-    this.store = new Store(this.database, { origin: this.origin, accountOrigin: this.accounts.origin });
+    this.store = new Store(this.database, { origin: this.origin, accountOrigin: this.accountOrigin });
     this.server = serveConnect({
-      store: this.store, accounts: new ConnectAccountSessions(this.accounts.origin, certificate.cert, this.now),
-      ...(this.withStatus && { accountStatus: new HttpsAccountStatus(this.status.origin, this.status.credential, certificate.cert, this.now) }),
+      store: this.store, accounts: new ConnectAccountSessions(this.accountOrigin, certificate.cert, this.now),
+      ...(this.statusSource && { accountStatus: new HttpsAccountStatus(this.statusSource.origin, this.statusSource.credential, certificate.cert, this.now) }),
       origin: this.origin, hostname: '127.0.0.1', port: this.port, tls: certificate, now: this.now,
       pollMs: 300, syncPage: 2, report: failure => this.failures.push(failure), ...this.options,
     });
