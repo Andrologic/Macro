@@ -174,8 +174,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   useWindowRestoration();
   useUiZoom();
 
-  useGlobalShortcuts();
-
   const [initStatus, setInitStatus] = useState<AppBootstrapSnapshot>(
     INITIAL_BOOTSTRAP_SNAPSHOT,
   );
@@ -385,7 +383,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   }, [operating, graphLayout, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   // Handle manual toggles: clear/update auto-collapse memory
-  const handleToggleLeft = () => {
+  const handleToggleLeft = React.useCallback(() => {
     const nextState = !isLeftOpen;
     setLeftOpen(nextState);
     autoCollapseRef.current.left = false; // Manually toggled, clear memory
@@ -395,7 +393,9 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       autoCollapseRef.current.right = !agentView;
       setRightOpen(false);
     }
-  };
+  }, [agentView, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+
+  useGlobalShortcuts(handleToggleLeft);
 
   const handleToggleRight = () => {
     const nextState = !isRightOpen;
@@ -765,7 +765,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       </Suspense>
 
       <Suspense fallback={null}>
-        <OnboardingGuide />
+        <OnboardingGuide architectNavigatorHidden={architect && leftPanelOpen && !isLeftOpen} />
       </Suspense>
     </div>
   );

@@ -96,9 +96,9 @@ describe('useGlobalShortcuts', () => {
   let promptHistoryDirections: string[];
   let cleanupPromptHistoryListener: (() => void) | null;
 
-  const renderHook = async (children: React.ReactNode = null) => {
+  const renderHook = async (children: React.ReactNode = null, onToggleLeftPanel?: () => void) => {
     const TestComponent = () => {
-      useGlobalShortcuts();
+      useGlobalShortcuts(onToggleLeftPanel);
       return <>{children}</>;
     };
     await act(async () => {
@@ -427,6 +427,14 @@ describe('useGlobalShortcuts', () => {
 
     expect(appState.setLeftPanelOpen.mock.calls).toEqual([[false]]);
     expect(appState.setRightPanelOpen.mock.calls).toEqual([[false]]);
+  });
+
+  it('lets the shell toggle the visible navigator instead of flipping its saved preference', async () => {
+    const toggle = mock(() => undefined);
+    await renderHook(null, toggle);
+    await dispatchShortcut('app.toggleLeftPanel');
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
   });
 
   it('toggles the graph for an open agent without changing task panel preferences', async () => {

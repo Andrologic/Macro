@@ -295,7 +295,7 @@ const resolvePanelPosition = (
   };
 };
 
-export const OnboardingGuide: React.FC = () => {
+export const OnboardingGuide: React.FC<{ architectNavigatorHidden?: boolean }> = ({ architectNavigatorHidden }) => {
   const { t } = useTranslation();
   const {
     mode,
@@ -491,11 +491,16 @@ export const OnboardingGuide: React.FC = () => {
       setLeftPanelOpen(true);
     }
 
+    if (activeStep.id === 'architect-navigator' && architectNavigatorHidden) {
+      setRightPanelOpen(false);
+    }
+
     if (activeStep.openRight && !isRightOpen) {
       setRightPanelOpen(true);
     }
   }, [
     activeStep,
+    architectNavigatorHidden,
     isLeftOpen,
     isOpen,
     isRightOpen,

@@ -349,7 +349,7 @@ describe('OnboardingGuide positioning', () => {
     if (node) setRect(node, makeRect(left, 60, 120, 32));
   };
 
-  const renderGuideWithShell = async () => {
+  const renderGuideWithShell = async (narrow = false) => {
     const { OnboardingGuide } = await import('./OnboardingGuide');
     const TestShell = () => {
       const snapshot = React.useSyncExternalStore(
@@ -361,6 +361,7 @@ describe('OnboardingGuide positioning', () => {
         () => storeSnapshot
       );
 
+      const navigatorHidden = narrow && snapshot.mode === 'Architect' && snapshot.isRightPanelOpen;
       return (
         <>
           <div data-tour-id="app-shell" ref={positionTarget(40)} />
@@ -371,7 +372,7 @@ describe('OnboardingGuide positioning', () => {
           <button data-tour-id="toggle-left-panel" ref={positionTarget(120)} type="button" />
           {snapshot.mode === 'Architect' && (
             <>
-              {snapshot.isLeftPanelOpen && <aside data-tour-id="architect-project-navigator" ref={positionTarget(160)} />}
+              {snapshot.isLeftPanelOpen && !navigatorHidden && <aside data-tour-id="architect-project-navigator" ref={positionTarget(160)} />}
               <header data-tour-id="mode-context-header" ref={positionTarget(180)} />
               {snapshot.isRightPanelOpen && <aside data-tour-id="architect-agsdl-panel" ref={positionTarget(200)} />}
             </>
@@ -392,7 +393,7 @@ describe('OnboardingGuide positioning', () => {
           </header>
           <button data-tour-id="onboarding-help" ref={positionTarget(360)} type="button">Help</button>
           <button data-tour-id="settings-button" ref={positionTarget(380)} type="button">Settings</button>
-          <OnboardingGuide />
+          <OnboardingGuide architectNavigatorHidden={navigatorHidden} />
         </>
       );
     };
@@ -457,6 +458,21 @@ describe('OnboardingGuide positioning', () => {
         await flushFrames();
       }
     }
+  });
+
+  it('reveals the Architect navigator on a narrow shell and restores the graph on dismissal', async () => {
+    setStorePatch({ mode: 'Architect', isLeftPanelOpen: true, isRightPanelOpen: true });
+    await renderGuideWithShell(true);
+    clickByText('Architect');
+    await flushFrames();
+    clickByText('Next');
+    await flushFrames();
+    expect(document.querySelector('[data-tour-id="architect-project-navigator"]')).not.toBeNull();
+    expect(document.querySelector('[data-onboarding-highlight="true"]')?.getAttribute('x')).toBe('154');
+
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    await flushFrames();
+    expect(storeSnapshot).toMatchObject({ isLeftPanelOpen: true, isRightPanelOpen: true });
   });
 
   it('keeps header step highlights anchored near the viewport edge', async () => {

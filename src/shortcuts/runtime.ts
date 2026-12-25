@@ -62,6 +62,7 @@ export interface ShortcutHandlerContext {
   document: Document;
   window: Window;
   availability?: ShortcutAvailabilityContext;
+  onToggleLeftPanel?: () => void;
   onStreamStopped?: (conversationId: string) => void;
 }
 
@@ -181,8 +182,9 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
   'app.toggleLeftPanel': createRuntimeDefinition('app.toggleLeftPanel', {
     constraints: {},
     contextHints: [],
-    handler: ({ appState }) => {
-      appState.setLeftPanelOpen(!appState.isLeftPanelOpen);
+    handler: ({ appState, onToggleLeftPanel }) => {
+      if (onToggleLeftPanel) onToggleLeftPanel();
+      else appState.setLeftPanelOpen(!appState.isLeftPanelOpen);
       return true;
     },
   }),

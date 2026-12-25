@@ -41,6 +41,7 @@ type AppBootstrapSnapshot = {
 };
 
 let appState: AppStoreState;
+let toggleLeftFromShortcut: (() => void) | undefined;
 let appBootstrapSnapshot: AppBootstrapSnapshot;
 let importCounter = 0;
 let browserRuntimeEnabled = false;
@@ -88,7 +89,7 @@ const registerAppMocks = () => {
   }));
 
   mock.module('./hooks/useGlobalShortcuts', () => ({
-    useGlobalShortcuts: () => undefined,
+    useGlobalShortcuts: (onToggleLeft?: () => void) => { toggleLeftFromShortcut = onToggleLeft; },
   }));
 
   mock.module('./stores/useAppStore', () => ({
@@ -392,6 +393,35 @@ describe('App layout containment', () => {
       expect(container.querySelector<HTMLElement>('[data-tour-id="left-panel"]')?.style.width).toBe('420px');
       expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('600px');
       expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
+    } finally {
+      if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
+  });
+
+  it('reveals the hidden Architect navigator with the shortcut and restores the graph when widened', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    appState.mode = 'Architect';
+    appState.rightPanelWidth = 400;
+    appState.setLeftPanelOpen = (open) => { appState.isLeftPanelOpen = open; };
+    appState.setRightPanelOpen = (open) => { appState.isRightPanelOpen = open; };
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 });
+      await act(async () => { root?.render(<App />); });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).toBeNull();
+      await act(async () => { toggleLeftFromShortcut?.(); root?.render(<App />); });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+      expect(container.querySelector('[data-tour-id="right-panel"]')).toBeNull();
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+      expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
     } finally {
       if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
       else Reflect.deleteProperty(window, 'innerWidth');

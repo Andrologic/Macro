@@ -10,7 +10,7 @@ import { hasOpenDialog } from '../components/ui/dialogPresence';
 import { isTopmostDialog } from '../components/ui/Dialog';
 import { isCompositionKeyEvent } from '../utils/isCompositionKeyEvent';
 
-export const useGlobalShortcuts = (): void => {
+export const useGlobalShortcuts = (onToggleLeftPanel?: () => void): void => {
   const bindings = useShortcutsStore((state) => state.bindings);
   const promptHistoryNavigationMode = useShortcutsStore((state) => state.promptHistoryNavigationMode);
   const settingsOpen = useAppStore((state) => state.settingsOpen);
@@ -55,6 +55,7 @@ export const useGlobalShortcuts = (): void => {
         appState: useAppStore.getState(),
         chatState: useChatStore.getState(),
         providerState: useProviderStore.getState(),
+        onToggleLeftPanel,
         availability,
         onStreamStopped: (conversationId) => {
           const goalState = useConversationGoalStore.getState();
@@ -73,5 +74,5 @@ export const useGlobalShortcuts = (): void => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [bindings, phase, mode, promptHistoryNavigationMode, settingsOpen]);
+  }, [bindings, phase, mode, onToggleLeftPanel, promptHistoryNavigationMode, settingsOpen]);
 };
