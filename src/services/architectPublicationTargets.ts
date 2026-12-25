@@ -40,6 +40,8 @@ export function describeVersion(preview: PublicationPreview): Omit<Description, 
       // Runs by itself on the answers of the agent, so the plan asks for it separately.
       ...(agent.completionCheck ? [{ component: `agents/${name}/completionCheck`, command: agent.completionCheck }] : []),
     ]),
+    ...(preview.permissions?.directCalls ?? []).flatMap(({ component, usage, target }) =>
+      component && usage === 'reachable' && target.type === 'shell' ? [{ component, command: target.command }] : []),
     ...Object.entries(preview.permissions?.mcpServers ?? {}).flatMap(([name, { review }]) =>
       review ? [{ component: 'mcpServers/' + name, command: review }] : [])],
     // Connections belong to the server, which names the missing ones in its plan.

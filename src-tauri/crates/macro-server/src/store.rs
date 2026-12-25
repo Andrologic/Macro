@@ -41,6 +41,9 @@ pub struct SpaceStore {
     /// between two steps of a write or of a revocation.
     vault: Mutex<Vault>,
     revocations: AtomicU64,
+    /// Publication cannot replace an approved plan between the command check
+    /// and spawn. Always acquire before the database transaction.
+    pub(crate) command_plans: Arc<tokio::sync::RwLock<()>>,
     /// Shared with every SQLite connection, so that a clone of the pool or a
     /// connection that outlives this value still holds the lock.
     space: Arc<LockedSpace>,
@@ -91,6 +94,7 @@ impl SpaceStore {
             pool,
             vault: Mutex::new(vault),
             revocations: AtomicU64::new(0),
+            command_plans: Default::default(),
             space,
         })
     }

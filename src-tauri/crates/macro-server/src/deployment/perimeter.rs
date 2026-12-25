@@ -16,8 +16,7 @@
 //! - **Local network.** The model of one agent, at one declared address. Neither
 //!   agents nor scripts can reach the network themselves.
 //!
-//! The steps with a `command` stay refused: this revision of Argentic does not
-//! confine them on Linux.
+//! Direct command steps have separate exact grants. They never become shell rules.
 use super::{AgentCapability, ModelUse, Qualified};
 use crate::{
     connect::{canonical::sha256_hex, identity::Usage},
@@ -48,6 +47,8 @@ pub struct Perimeter {
     local_network: bool,
     /// Whether the sandbox starts from this very process.
     confined: fn() -> bool,
+    #[cfg(test)]
+    command_probe: Option<bool>,
 }
 
 impl Default for Perimeter {
@@ -63,7 +64,26 @@ impl Perimeter {
             scripts: qualified.contains(&AgentCapability::CustomScripts),
             local_network: qualified.contains(&AgentCapability::LocalNetwork),
             confined,
+            #[cfg(test)]
+            command_probe: None,
         }
+    }
+
+    /// The agent sandbox probe cannot attest to the direct call transport.
+    pub(super) async fn commands_confined(&self) -> bool {
+        #[cfg(test)]
+        if let Some(result) = self.command_probe {
+            return result;
+        }
+        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+        return argentic_runtime::api::qualify_linux_command().await.is_ok();
+        #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+        false
+    }
+
+    /// No shell pattern matching for a direct step. The entire visible line is approved.
+    pub(super) fn command(&self, script: &str) -> Option<String> {
+        (self.scripts && visible_command(script)).then(|| script_sha256(script))
     }
 
     /// Digests of the scripts of an agent, or `None` without any or if one of them
@@ -145,6 +165,42 @@ fn script_sha256(script: &str) -> String {
     sha256_hex(script.as_bytes())
 }
 
+fn visible_command(script: &str) -> bool {
+    !script.trim().is_empty()
+        && script.len() <= MAX_SCRIPT_BYTES
+        && script.chars().all(|c| is_visible(c) && !c.is_control())
+}
+
+pub(super) fn command_component(component: &str) -> bool {
+    component.starts_with("flow/steps/") || component.starts_with("compositions/")
+}
+
+/// Recover only approved step texts from the same assembled version.
+pub(super) fn approved_commands(plan: &Value, needs: &SourceRequirements) -> Option<Vec<String>> {
+    use macro_engine::requirements::CallTarget;
+    let mut expected = std::collections::BTreeMap::new();
+    for call in &needs.direct_calls {
+        if let (SourceUsage::Reachable, CallTarget::Shell { command }) = (call.usage, &call.target)
+        {
+            expected.insert(call.component.as_str(), command);
+        }
+    }
+    let mut commands = Vec::new();
+    for permission in approved(plan, AgentCapability::CustomScripts) {
+        let permission = permission?;
+        let component = permission["component"].as_str()?;
+        if !command_component(component) {
+            continue;
+        }
+        let command = expected.remove(component)?;
+        if !visible_command(command) || permission["subject_sha256"] != script_sha256(command) {
+            return None;
+        }
+        commands.push(command.clone());
+    }
+    expected.is_empty().then_some(commands)
+}
+
 /// Scripts that a personal plan approved, found again in the version. `None` if the
 /// plan and the document do not agree, or if an approval is missing.
 pub(super) fn approved_scripts(plan: &Value, document: &Value) -> Option<BTreeSet<String>> {
@@ -152,8 +208,8 @@ pub(super) fn approved_scripts(plan: &Value, document: &Value) -> Option<BTreeSe
     for permission in approved(plan, AgentCapability::CustomScripts) {
         let permission = permission?;
         let component = permission["component"].as_str()?;
-        if component.starts_with(SERVERS) {
-            continue; // Read by `approved_servers`.
+        if component.starts_with(SERVERS) || command_component(component) {
+            continue; // Separate grants, never agent shell rules.
         }
         let agent = component.strip_prefix("agents/")?;
         let (agent, check) = match agent.strip_suffix(CHECK) {
@@ -254,6 +310,7 @@ impl Perimeter {
     pub(super) fn with_sandbox(starts: bool) -> Self {
         Self {
             scripts: true,
+            command_probe: Some(starts),
             local_network: true,
             confined: if starts { || true } else { || false },
         }

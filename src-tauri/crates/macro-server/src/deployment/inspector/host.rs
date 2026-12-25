@@ -6,7 +6,7 @@
 //! may also use the exact tools that the owner declared to only read, on a remote
 //! MCP server of the space. Exact scripts, packaged MCP servers and local models need
 //! a [`Perimeter`] of the host. An agent may read the skills packaged with the version, which grant it
-//! nothing. Direct calls, other tools and external content are refused. Only a
+//! nothing. Direct MCP calls, other tools and external content are refused. Only a
 //! binary approval at entry can be answered from the inventory alone. Inspection
 //! grants no rights.
 use super::{read_version, OpenedVersion, VALIDATION};
@@ -17,16 +17,17 @@ use crate::{
         mcp::{is_name, McpCatalog, McpServer, McpUse},
     },
     deployment::{
-        perimeter::CHECK, private_files::FolderAccess, AgentCapability, Blocker, Inspection,
-        ModelUse, Perimeter, PermissionUse, Provider, ReceivedVersion, Requirements,
-        VersionInspector,
+        perimeter::{command_component, CHECK},
+        private_files::FolderAccess,
+        AgentCapability, Blocker, Inspection, ModelUse, Perimeter, PermissionUse, Provider,
+        ReceivedVersion, Requirements, VersionInspector,
     },
 };
 use macro_engine::{
     reachable,
     requirements::{
-        AgentRequirement, McpTransport, ReferenceKind, RequestedPermissions, SourceRequirements,
-        Usage as SourceUsage,
+        AgentRequirement, CallTarget, McpTransport, ReferenceKind, RequestedPermissions,
+        SourceRequirements, Usage as SourceUsage,
     },
     settings::WorkingFolderMode,
 };
@@ -155,10 +156,27 @@ impl VersionInspector for HostInspector {
             origin: McpServer::origin_of(version.source),
             connections: version.configuration["connections"].clone(),
         };
-        read_version(version, move |opened| {
+        let result = read_version(version, move |opened| {
             qualify(&opened, &host, usage, &chosen)
         })
-        .await
+        .await?;
+        if let Inspection::Ready(needs) = &result {
+            let command = needs.permissions.iter().find(|p| {
+                p.capability == AgentCapability::CustomScripts && command_component(&p.component)
+            });
+            if let Some(command) = command {
+                if self.perimeter.commands_confined().await {
+                    return Ok(result);
+                }
+                let mut found = Findings::default();
+                found.unavailable(
+                    Some(AgentCapability::CustomScripts),
+                    Some(&command.component),
+                );
+                return Ok(Inspection::Blocked(found.blockers));
+            }
+        }
+        Ok(result)
     }
 }
 
@@ -232,7 +250,7 @@ fn qualify(
         contract,
         entry_point,
         agents,
-        direct_calls: _, // Read with the other steps, which name the component.
+        direct_calls,
         mcp_servers,
         external_references,
         warnings,
@@ -330,6 +348,32 @@ fn qualify(
         }
     }
 
+    // A read-only command mount can coexist with exact MCP tools, but not
+    // with writes or agent shell rules (including completion checks).
+    let compatible = !found.permissions.iter().any(|p| {
+        p.access == "write"
+            || (p.capability == AgentCapability::CustomScripts
+                && p.component.starts_with("agents/"))
+    });
+    for call in direct_calls
+        .iter()
+        .filter(|call| call.usage == SourceUsage::Reachable)
+    {
+        let CallTarget::Shell { command } = &call.target else {
+            continue;
+        };
+        match host.perimeter.command(command) {
+            Some(digest) if compatible => found.permissions.push(PermissionUse {
+                component: call.component.clone(),
+                capability: AgentCapability::CustomScripts,
+                access: "execute",
+                destination: None,
+                subject_sha256: Some(digest),
+            }),
+            _ => found.unavailable(Some(AgentCapability::CustomScripts), Some(&call.component)),
+        }
+    }
+
     // The ceiling is shared by the run, and the preset of a writer allows any tool of
     // its servers. Refuse it the tools that only another agent names.
     for (at, server, named) in std::mem::take(&mut found.writers) {
@@ -367,12 +411,12 @@ fn qualify(
     }))
 }
 
-/// Only steps that stay inside the engine are accepted.
+/// Command permissions are checked separately from the assembled call inventory.
 fn check_steps(scope: &Value, name: &str, review: Option<&str>, found: &mut Findings) {
     for (id, step) in scope["steps"].as_object().into_iter().flatten() {
         let capability = match step["type"].as_str() {
             Some("agent" | "compose" | "join") => continue,
-            Some("call") if step.get("command").is_some() => Some(AgentCapability::CustomScripts),
+            Some("call") if step["command"].is_string() => continue,
             Some("call") => Some(AgentCapability::RemoteMcp),
             Some("approval") if review == Some(id.as_str()) && binary_review(step) => continue,
             _ => None,

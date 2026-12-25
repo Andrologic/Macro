@@ -378,6 +378,11 @@ where
         .await
         .map_err(mcp_refused)?;
         let rights = Rights {
+            plan: Arc::new(host::CommandPlan {
+                store: self.store.clone(),
+                deployment: cause.deployment_id().to_owned(),
+                digest: version.plan_sha256.clone(),
+            }),
             granted: version.granted.clone(),
             mcp: mcp.clone(),
         };
@@ -424,6 +429,7 @@ where
             call_permissions: &call_permissions,
             observed: None,
             model_overrides: &Default::default(),
+            linux_commands: !rights.granted.commands.is_empty(),
             local_mcp_supported: false,
         };
         let catalogue = json!({
@@ -442,12 +448,29 @@ where
             )
             .await?;
         let captured_ceiling = json!(rights.approved());
-        let capture = input.capture(
+        let mut capture = input.capture(
             &material,
             &engine_request,
             session.generation(),
             Some(captured_ceiling.clone()),
         )?;
+
+        let commands = &rights.granted.commands;
+        if !commands.is_empty() {
+            #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+            return Err(refusal("HOST_CAPABILITY", "call.command"));
+            #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+            {
+                let mut private: Value = serde_json::from_str(&capture.private_capture_json)?;
+                private["linuxReadOnlyCommands"] = json!(commands.as_ref());
+                capture.private_capture_json = private.to_string();
+                argentic_runtime::api::qualify_linux_command_start(
+                    &capture,
+                    &host_lease,
+                    &project_lease,
+                )?;
+            }
+        }
 
         if let Cause::Remote(remote) = cause {
             remote.ask().await?;
@@ -467,6 +490,17 @@ where
             },
         )
         .with_harnesses(confirmed);
+        let run_context = if commands.is_empty() {
+            run_context
+        } else {
+            let root = ensure_directory(
+                self.space.root().as_path(),
+                &["command-state"],
+                self.store.space().context().uid(),
+            )
+            .map_err(refused)?;
+            run_context.with_private_data_root(root)
+        };
         let run_context = mcp.connect(run_context);
         let authority = ArchiveStart {
             session: &session,

@@ -78,7 +78,7 @@ personnel. Sans modèle déclaré, il bloque aussi toutes les versions.
 | Modèle | Nom exact, ou [modèle par défaut](providers.md#modèle-par-défaut) si la version n’en nomme aucun. Effort pris en charge, si précisé | Nom inconnu, aucun modèle par défaut utilisable, effort non déclaré, destination locale hors du [périmètre](#scripts-et-réseau-local) |
 | Permissions | `read-only`, ou [écriture dans le dossier privé](#écriture-dans-le-dossier-privé), sans dossier supplémentaire. Règles limitées aux [outils MCP de lecture](mcp.md) et aux scripts exacts du [périmètre](#scripts-et-réseau-local) | `workspace` seul, `full`, autres règles, relecteur sans outil `ask`, permissions sans préréglage |
 | Contenu | Texte intégré, fichier de l’archive ou [skill intégrée](#skills-intégrées) | URI externe, skill externe, absente ou illisible |
-| Étapes | Agent, composition, jonction, approbation binaire en entrée | Commande, appel MCP, autre approbation |
+| Étapes | Agent, composition, jonction, approbation binaire en entrée, [commande en lecture seule](#étapes-command) | Appel MCP, autre approbation |
 | Connexions | [Service MCP HTTP personnel](mcp.md) déclaré par le propriétaire, ou [serveur MCP intégré](#serveur-mcp-intégré) approuvé, pour un agent | Service non déclaré, outil distant non déclaré en lecture |
 
 Une approbation en entrée exige les capacités d’inventaire, de décision et de
@@ -254,7 +254,8 @@ Le [service installé](connect.md#capacités-des-agents) exige un accord pour ch
 
 | Besoin | Admis après accord | Toujours refusé |
 | --- | --- | --- |
-| Script | Une commande Bash littérale d’un agent, dans une règle `{"action":"shell","match":"…","effect":"allow"}` sous le préréglage `read-only`, sans caractère invisible. Au plus 16 par agent et 16 Kio chacune | Motif avec `*`, liste de commandes, effet `ask`, [étape `command`](#étapes-command) |
+| Script | Une commande Bash littérale d’un agent, dans une règle `{"action":"shell","match":"…","effect":"allow"}` sous le préréglage `read-only`, sans caractère invisible. Au plus 16 par agent et 16 Kio chacune | Motif avec `*`, liste de commandes, effet `ask` |
+| [Étape `command`](#étapes-command) | Une ligne visible de 16 Kio au plus, approuvée en entier pour cette étape | Écriture dans le dossier, règle shell d’agent, absence de confinement |
 | Vérification finale | Un `completionCheck` identique à l’un de ces scripts. Voir [ses règles](#vérification-finale) | Commande absente des règles `shell` de l’agent, agent qui écrit |
 | Serveur MCP intégré | Un serveur local de l’archive, lisible en entier et sans secret. Voir [ses règles](#serveur-mcp-intégré) | Programme de la machine, fichier binaire ou illisible, secret, réseau, motif d’outil |
 | Réseau local | Le modèle d’un agent, à l’adresse déclarée par l’hôte, en HTTPS ou en HTTP sur la boucle locale | HTTP vers une autre machine, accès réseau d’un agent ou d’un script |
@@ -318,19 +319,31 @@ dont la vérification réussit, puis une autre dont la vérification tente d’�
 
 ### Étapes `command`
 
-Elles restent refusées avec `capability_unavailable`. À la révision `eda18da2`,
-`SandboxPolicy::command` d’Argentic ne sait lancer une étape `command` que sous macOS ARM64,
-avec Seatbelt. Sous Linux, il renvoie une erreur et aucun processus ne démarre. Le bac à
-sable Bubblewrap n’est raccordé qu’aux outils d’un agent, à `completionCheck` et aux
-serveurs MCP d’un agent.
+Sur un serveur personnel Linux x86-64 ou ARM64, le propriétaire approuve
+chaque étape `call` avec `command` du flux et des compositions accessibles.
+Desktop associe le chemin de l’étape dans le document assemblé (par exemple
+`compositions/rapport/steps/lire`) et l’empreinte au texte local complet.
+Les espaces comptent. Le serveur refuse les caractères de contrôle et les
+caractères invisibles. L’accord couvre le script et ses sous-processus,
+sans figer le contenu des fichiers lus.
 
-Il manque donc dans Argentic :
+Argentic teste le confinement à la préparation et avant d’annoncer
+`call.command` au moteur. Bubblewrap monte le dossier de l’exécution en
+lecture seule sous `/workspace`. Landlock interdit les écritures. La commande
+utilise `/bin/sh -c`, avec `PATH=/usr/bin:/bin`, sans réseau ni environnement
+de l’hôte. Les témoins de fin des processus restent hors du montage, dans
+`data/command-state`. Un échec du confinement interdit tout lancement de secours.
 
-1. un lancement confiné sous Linux des étapes `command`, avec son essai préalable ;
-2. un plafond propre à l’étape. `require_current_call_policy` exige aujourd’hui le
-   préréglage `workspace` entier, qui ouvre l’écriture dans le dossier.
-
-En attendant, confier la commande à un agent, avec un script approuvé.
+Le plafond reste `read-only`. Seules des autorisations MCP exactes peuvent
+s’y ajouter. Les scripts d’agent, y compris les vérifications finales, et les
+agents qui écrivent nécessitent un autre flux. Aucun accord de commande
+ne donne accès à un outil. Avant le démarrage, Argentic compare les commandes
+instanciées à la liste privée `linuxReadOnlyCommands` et aux listes de l’hôte
+et du projet. Les deux autorisations sont maintenues jusqu’à la validation
+de la transaction, puis vérifiées de nouveau à l’attachement et à chaque appel.
+Le projet compare à nouveau l’empreinte du plan actif sous verrou jusqu’au
+lancement du processus. Si une publication remplace le plan, une commande
+encore en attente échoue avec `CALL_FAILED`, même si son texte est inchangé.
 
 ### Serveur MCP intégré
 

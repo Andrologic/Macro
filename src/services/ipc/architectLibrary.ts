@@ -140,7 +140,7 @@ export interface ImportPreview {
     mcpServers: string[]; completionCheck: string | null; completionCheckChoices?: string[];
     completionCheckMaxFailures?: string;
   }>;
-  directCalls: { location: ProjectLocation; usage: Usage;
+  directCalls: { component?: string; location: ProjectLocation; usage: Usage;
     target: { type: "shell"; command: string } | { type: "mcp"; server: string; tool: string } }[];
   mcpServers: Record<string, { usage: Usage; transport: { type: "local"; command: string[] } | { type: "remote"; url: string };
     packagedFiles: string[]; requiredSecrets: string[];

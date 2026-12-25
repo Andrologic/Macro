@@ -112,6 +112,8 @@ pub struct Location {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DirectCall {
+    /// Step in the assembled document, independent of the source file layout.
+    pub component: String,
     /// Declaration site.
     pub location: Location,
     /// Static use relative to the flow.
@@ -347,6 +349,7 @@ pub fn inspect(source: &OpenedSource) -> Result<SourceRequirements, InspectError
                     }
                 };
                 direct_calls.push(DirectCall {
+                    component: at[1..].to_owned(),
                     location: location(source, &at),
                     usage,
                     target,

@@ -322,6 +322,7 @@ impl QuestionRun {
             }),
             observed: None,
             model_overrides: &Default::default(),
+            linux_commands: false,
             local_mcp_supported: false,
         };
         let catalogue = json!({

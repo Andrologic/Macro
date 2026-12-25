@@ -586,3 +586,70 @@ async fn a_local_model_is_called_only_at_the_approved_address() {
     assert_eq!(provider.requests().len(), called);
     assert_eq!(other.requests().len(), 0);
 }
+
+#[tokio::test]
+async fn direct_command_needs_exact_approval_and_cannot_write() {
+    if !is_child("perimeter::direct_command_needs_exact_approval_and_cannot_write") {
+        return;
+    }
+    const COMMAND: &str = "if touch forbidden; then exit 1; fi; printf  confined";
+    let (release, waiting) = std::sync::mpsc::channel();
+    let provider = Provider::start(move |index| {
+        if index == 1 {
+            waiting.recv_timeout(Duration::from_secs(20)).unwrap();
+        }
+        Some((
+            "agsdl_submit_result",
+            json!({ "results": { "report": "three orders" } }),
+        ))
+    });
+    let mut fixture = Fixture::new(&provider).await;
+    let archive = archive_with(json!({ "name": "demo/model" }), |project| {
+        let steps = &mut project["flow"]["steps"];
+        steps["summarize"]["next"] = json!("probe");
+        steps["probe"] = json!({ "type": "call", "command": COMMAND });
+    });
+    let blocked = prepare(&fixture, new(), 3, &archive).await;
+    assert_eq!(blocked["outcome"], "blocked");
+    qualify(&mut fixture, &[AgentCapability::CustomScripts]).await;
+    let prepared = prepare(&fixture, new(), 4, &archive).await;
+    let asked = sensitive(&prepared);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["component"], "flow/steps/probe");
+    assert_eq!(asked[0]["subject_sha256"], sha256_hex(COMMAND.as_bytes()));
+    let refused = confirm(&fixture, "operation-confirm-none", &prepared, json!([])).await;
+    assert_eq!(rejected(refused), "forbidden");
+    fixture.assert_nothing_started().await;
+    let confirmed = confirm(
+        &fixture,
+        "operation-confirm-4",
+        &prepared,
+        json!([asked[0]["approval_id"]]),
+    )
+    .await;
+    let deployment = applied(confirmed)["deployment"].clone();
+    fixture.open(&provider).await;
+    fixture
+        .launch("operation-run-1", &deployment)
+        .await
+        .unwrap();
+    fixture.finish().await;
+    let state = fixture.state().await;
+    assert_eq!(state["verdict"], "succeeded", "{state}");
+    assert!(state.to_string().contains("confined"), "{state}");
+    assert!(!fixture.folders()[0].join("forbidden").exists());
+
+    // Replacing the approval while the agent is working revokes the next
+    // command, even though its exact text is still in the private capture.
+    fixture
+        .launch("operation-run-2", &deployment)
+        .await
+        .unwrap();
+    wait_for_requests(&provider, 2).await;
+    fixture.publish(update(&deployment), 5).await;
+    release.send(()).unwrap();
+    fixture.finish().await;
+    let state = fixture.state().await;
+    assert!(state.to_string().contains("CALL_FAILED"), "{state}");
+    assert!(!state.to_string().contains("confined"), "{state}");
+}

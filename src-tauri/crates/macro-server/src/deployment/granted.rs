@@ -5,7 +5,7 @@
 //! and only adds exact permissions. Nothing here opens another folder, the network
 //! or a delegation.
 use super::{
-    perimeter::{approved_scripts, approved_servers},
+    perimeter::{approved_commands, approved_scripts, approved_servers},
     private_files::FolderAccess,
 };
 use argentic_runtime::permissions::{
@@ -24,6 +24,8 @@ const FOLDER: &str = "**";
 pub(super) struct Granted {
     files: FolderAccess,
     scripts: BTreeSet<String>,
+    /// Immutable owner approvals for this run, separate from agent permissions.
+    pub commands: std::sync::Arc<Vec<String>>,
     /// Tools of the packaged MCP servers. Nothing can revoke them during the run.
     local_tools: Vec<PermissionRule>,
 }
@@ -34,6 +36,7 @@ impl Granted {
     pub fn read(plan: &Value, document: &Value, needs: &SourceRequirements) -> Option<Self> {
         Some(Self {
             files: FolderAccess::approved(plan)?,
+            commands: approved_commands(plan, needs)?.into(),
             scripts: approved_scripts(plan, document)?,
             local_tools: approved_servers(plan, needs)?,
         })
@@ -105,6 +108,7 @@ mod tests {
         for files in [FolderAccess::Read, FolderAccess::Write] {
             let granted = Granted {
                 files,
+                commands: Default::default(),
                 scripts: BTreeSet::new(),
                 local_tools: Vec::new(),
             };
@@ -168,6 +172,7 @@ mod tests {
         };
         let granted = Granted {
             files: FolderAccess::Write,
+            commands: Default::default(),
             scripts: BTreeSet::new(),
             local_tools: Vec::new(),
         };

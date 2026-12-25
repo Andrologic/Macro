@@ -211,6 +211,7 @@ impl ReferenceHost {
             call_permissions: &calls,
             observed: Some(&observed),
             model_overrides: &Default::default(),
+            linux_commands: false,
             local_mcp_supported: false,
         };
         let catalogue = json!({"catalogue":{"revision":"native-codex","models":[],"unavailableProviders":[]},"providers":[],"codexAccountDigest":observed.account_digest});

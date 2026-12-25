@@ -33,10 +33,33 @@ use std::{
 /// Everything that one run may do. The permissions of each agent still apply below.
 #[derive(Clone)]
 pub(super) struct Rights {
+    pub plan: Arc<CommandPlan>,
     /// From the plan in force. It never changes during the run.
     pub granted: Granted,
     /// Tools that a revocation or a narrower declaration removes at once.
     pub mcp: Arc<RunMcp>,
+}
+
+/// Only the project lease locks publication. The host qualification is fixed
+/// for the lifetime of the locked space and the policy gate is read afresh.
+pub(super) struct CommandPlan {
+    pub store: Arc<crate::store::SpaceStore>,
+    pub deployment: String,
+    pub digest: String,
+}
+
+impl CommandPlan {
+    async fn lock(&self) -> Result<(tokio::sync::OwnedRwLockReadGuard<()>, bool)> {
+        let guard = self.store.command_plans.clone().read_owned().await;
+        let mut db = self.store.pool().acquire().await?;
+        let installed = super::store::deployment(&mut db, &self.deployment)
+            .await
+            .map_err(super::refused)?;
+        let current = installed.is_some_and(|version| {
+            super::plan_digest(&version.installed.plan).is_ok_and(|digest| digest == self.digest)
+        });
+        Ok((guard, current))
+    }
 }
 
 impl Rights {
@@ -97,7 +120,10 @@ struct GrantedPolicy {
 
 impl GrantedPolicy {
     fn check(&self) -> Result<()> {
-        self.gate.storage().map_err(admission)?;
+        let policy = self.gate.storage().map_err(admission)?;
+        if policy.kind() != crate::host::Kind::Owner {
+            return Err(refusal("PERMISSION", "usage"));
+        }
         let known = self.capture.call_permissions.is_none()
             && self
                 .capture
@@ -126,6 +152,17 @@ impl PolicySource for GrantedPolicy {
                 read_only: self.rights.granted.read_only(),
             };
             let current = self.rights.current().await?;
+            #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+            if !self.rights.granted.commands.is_empty() {
+                let (guard, active) = self.rights.plan.lock().await?;
+                let commands = if active {
+                    self.rights.granted.commands.as_ref().clone()
+                } else {
+                    Vec::new()
+                };
+                return Ok(ProjectPolicyLease::new(tools, current, guard)
+                    .with_read_only_commands(commands));
+            }
             Ok(ProjectPolicyLease::new(tools, current, ()))
         })
     }
@@ -135,11 +172,17 @@ impl PolicySource for GrantedPolicy {
             // The digest names the approved ceiling. Losing a tool narrows the
             // permissions without preventing the rest of the run.
             let approved = json!(self.rights.approved()).to_string();
-            Ok(HostPolicyLease::new(
+            let commands = &self.rights.granted.commands;
+            let lease = HostPolicyLease::new(
                 self.rights.current().await?,
                 format!("macro-server-rights/1:{}", sha256_hex(approved.as_bytes())),
-                (),
-            ))
+                self.rights.plan.clone(),
+            );
+            #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+            if !commands.is_empty() {
+                return Ok(lease.with_read_only_commands(commands.as_ref().clone()));
+            }
+            Ok(lease)
         })
     }
 }

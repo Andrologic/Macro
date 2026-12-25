@@ -250,3 +250,37 @@ fn a_local_address_is_approved_for_one_component() {
         assert!(!local_model_approved(&plan, &known));
     }
 }
+
+#[test]
+fn command_approval_binds_the_step_and_exact_text_without_granting_shell() {
+    use macro_engine::requirements::{CallTarget, DirectCall, Location};
+    let mut needs = needs(None);
+    let component = "compositions/body/steps/check";
+    needs.direct_calls.push(DirectCall {
+        component: component.into(),
+        location: Location {
+            file: "body.json".into(),
+            pointer: "/steps/check".into(),
+        },
+        usage: SourceUsage::Reachable,
+        target: CallTarget::Shell {
+            command: SCRIPT.into(),
+        },
+    });
+    let mut plan = plan();
+    let read = |plan: &Value| Granted::read(plan, &document(), &needs);
+    assert!(read(&plan).is_none());
+    plan["permissions"][1]["component"] = json!(component);
+    let grant = read(&plan).unwrap();
+    assert_eq!(grant.commands.as_slice(), [SCRIPT]);
+    assert!(grant.read_only());
+    assert_eq!(json!(grant.ceiling(vec![])), "read-only");
+    assert!(!grant.covers(&ActionRequest::Shell {
+        command: SCRIPT.into()
+    }));
+    plan["permissions"][1]["subject_sha256"] = json!(script_sha256(&format!("{SCRIPT} ")));
+    assert!(read(&plan).is_none());
+    plan["permissions"][1]["subject_sha256"] = json!(script_sha256(SCRIPT));
+    plan["permissions"][1]["approval_id"] = Value::Null;
+    assert!(read(&plan).is_none());
+}

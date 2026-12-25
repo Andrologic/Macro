@@ -124,10 +124,10 @@ async fn a_script_that_the_plan_cannot_describe_is_refused() {
 }
 
 #[tokio::test]
-async fn command_steps_and_unreadable_local_servers_stay_refused() {
+async fn incompatible_command_steps_and_unreadable_local_servers_stay_refused() {
     let host = host().with_perimeter(open());
     let scripts = Some(AgentCapability::CustomScripts);
-    let mut direct = project();
+    let mut direct = scripted(&[SCRIPT]);
     direct["flow"]["steps"]["summarize"]["next"] = json!("effect");
     direct["flow"]["steps"]["effect"] = json!({ "type": "call", "command": "true" });
     assert_eq!(
@@ -266,5 +266,45 @@ async fn a_plan_too_large_for_the_contract_is_refused() {
     assert_eq!(
         blockers(&host().with_perimeter(open()), &project).await,
         [blocker("limit_reached", None, None)]
+    );
+}
+
+#[tokio::test]
+async fn a_command_refuses_guests_writers_and_invisible_text() {
+    let host = host().with_perimeter(open());
+    let mut direct = project();
+    direct["flow"]["steps"]["summarize"]["next"] = json!("probe");
+    direct["flow"]["steps"]["probe"] = json!({ "type": "call", "command": "true" });
+    let denied = |code| {
+        blocker(
+            code,
+            Some(AgentCapability::CustomScripts),
+            Some("flow/steps/probe"),
+        )
+    };
+    let Inspection::Blocked(found) = inspect_with(&host, &direct, &settings(), Usage::Invited)
+        .await
+        .unwrap()
+    else {
+        panic!("guest command accepted");
+    };
+    assert!(found.contains(&denied("capability_forbidden")));
+    let disabled = host.clone().with_perimeter(Perimeter::with_sandbox(false));
+    assert_eq!(
+        blockers(&disabled, &direct).await,
+        [denied("capability_unavailable")]
+    );
+    let mut writer = direct.clone();
+    writer["agents"]["analyst"]["permissions"] = json!({ "preset": "workspace", "rules": [
+        { "action": "shell", "effect": "deny" }, { "action": "delegate", "effect": "deny" }
+    ]});
+    assert_eq!(
+        blockers(&host, &writer).await,
+        [denied("capability_unavailable")]
+    );
+    direct["flow"]["steps"]["probe"]["command"] = json!("printf \u{202e}hidden");
+    assert_eq!(
+        blockers(&host, &direct).await,
+        [denied("capability_unavailable")]
     );
 }

@@ -520,6 +520,7 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
             refused = definitive(self.copy_version(staging, &mut record).await)?;
         }
         let permit = self.permit(gate).await?;
+        let _plans = self.store.command_plans.write().await;
         let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
         let (now, sequence) = self.recheck(&mut tx, caller, gate, &permit).await?;
         if refused.is_none() {

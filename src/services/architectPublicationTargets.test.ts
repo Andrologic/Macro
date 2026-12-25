@@ -26,3 +26,19 @@ test('a local service is reviewed whole, like the scripts of an agent', () => {
   // Without its text, the plan names a digest that nothing explains, so it is refused.
   expect(describe(null)).toEqual([script]);
 });
+
+test('command review uses the assembled step and preserves every space', () => {
+  const checked = permissions(null);
+  const component = 'compositions/report/steps/check';
+  const location = { file: 'report.json', pointer: '/steps/check' };
+  const command = 'printf  "a b" ';
+  const target = { type: 'shell' as const, command };
+  checked.directCalls = [
+    { component, location, usage: 'reachable', target },
+    { component: 'compositions/unused/steps/check', location, usage: 'declaredOnly', target },
+  ];
+  expect(describeVersion({ startMessageRequired: false, permissions: checked }).scripts).toEqual([
+    { component: 'agents/analyst', command: 'true' },
+    { component, command },
+  ]);
+});

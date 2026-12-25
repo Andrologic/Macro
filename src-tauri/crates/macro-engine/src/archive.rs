@@ -178,6 +178,8 @@ pub struct RegistryInputs<'a> {
     pub observed: Option<&'a CodexObservation>,
     /// Model choices approved for this launch.
     pub model_overrides: &'a BTreeMap<String, ModelOverride>,
+    /// Request a Linux command probe before advertising native commands.
+    pub linux_commands: bool,
     /// Whether this host supports confined local MCP.
     pub local_mcp_supported: bool,
 }
@@ -196,6 +198,7 @@ impl RegistryInputs<'_> {
             call_permissions,
             observed,
             model_overrides,
+            linux_commands,
             local_mcp_supported,
         } = self;
         let (harnesses, agents) = if let Some(observed) = observed {
@@ -218,7 +221,18 @@ impl RegistryInputs<'_> {
         {
             capabilities.push(json!({"name":"approval","support":"native","evidenceJson":"{\"runtime\":\"flow-human-clock\"}"}));
         }
-        if local_mcp_supported {
+        #[cfg(all(
+            target_os = "linux",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        ))]
+        let commands =
+            linux_commands && argentic_runtime::api::qualify_linux_command().await.is_ok();
+        #[cfg(not(all(
+            target_os = "linux",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        )))]
+        let commands = !linux_commands && local_mcp_supported;
+        if commands {
             capabilities.push(json!({"name":"call.command","support":"native","evidenceJson":"{\"transport\":\"confined-local\"}"}));
         }
         let has_remote = document["mcpServers"]

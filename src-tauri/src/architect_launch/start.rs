@@ -297,6 +297,7 @@ pub(crate) async fn launch_occurrence(
         call_permissions: &call_permissions,
         observed: observed.as_ref(),
         model_overrides: &request.model_overrides,
+        linux_commands: false,
         local_mcp_supported: LOCAL_MCP_SUPPORTED,
     };
     let material = version
@@ -477,6 +478,7 @@ pub(super) async fn registry(
         call_permissions,
         observed,
         model_overrides,
+        linux_commands: false,
         local_mcp_supported: LOCAL_MCP_SUPPORTED,
     }
     .build(context, document, request, host_permissions)
