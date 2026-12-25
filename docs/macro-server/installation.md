@@ -825,26 +825,30 @@ La recette ne compile pas Desktop. Sur les deux architectures, les paquets
 de `d552757aa` précèdent les changements OAuth et MCP, le contrôle supplémentaire
 d’Operate et la prise en charge de `completionCheck`.
 
-### Commandes sous systemd sur ARM64
+### Commandes sous systemd sur ARM64 et x86-64
 
-Le 25 décembre 2026, neuf scénarios en VM KVM Ubuntu 24.04 ont validé
-855 contrôles en 25 min 35 s. Les neuf scénarios se sont terminés avec le code 0.
-Le même paquet non signé `macro-server_0.1.8_arm64.deb`, compilé en mode release
-avec les trois fichiers de licence, a servi à toute la série. Il provient de
-Macro `c6249d90b` et d’Argentic `25cba5eb`. Son empreinte SHA-256 est
-`db085b182fd83fdd477cc6b7aba2779cf952906609cdf07d2c95274cd527bf9d`.
+Le 25 décembre 2026, les neuf scénarios en VM KVM Ubuntu 24.04 ont validé
+855 contrôles par architecture, sans échec. La série a duré 25 min 35 s sur
+ARM64 et 44 min 47 s sur x86-64. Les deux paquets non signés ont été compilés
+en mode release avec les licences à partir de Macro `c6249d90b` et d’Argentic
+`25cba5eb`. Chaque architecture a conservé le même paquet pour les neuf essais.
 
-| Scénario | Contrôles réussis | Durée |
-| --- | ---: | ---: |
-| Service installé | 113 | 141 s |
-| Connect local | 90 | 223 s |
-| Rapports | 75 | 104 s |
-| Résilience | 97 | 179 s |
-| Installation et mises à jour | 215 | 207 s |
-| Récupération hors ligne | 60 | 120 s |
-| Transfert standard | 68 | 170 s |
-| Restauration sur place | 69 | 187 s |
-| Transfert Connect | 68 | 203 s |
+| Paquet | Empreinte SHA-256 |
+| --- | --- |
+| `macro-server_0.1.8_arm64.deb` | `db085b182fd83fdd477cc6b7aba2779cf952906609cdf07d2c95274cd527bf9d` |
+| `macro-server_0.1.8_amd64.deb` | `07aaeeab2dd32b0ddb80c169ac3bd39c318bff1f103d22a6d9da56eba67f2149` |
+
+| Scénario | Contrôles par architecture | ARM64 | x86-64 |
+| --- | ---: | ---: | ---: |
+| Service installé | 113 | 141 s | 416 s |
+| Connect local | 90 | 223 s | 297 s |
+| Rapports | 75 | 104 s | 175 s |
+| Résilience | 97 | 179 s | 240 s |
+| Installation et mises à jour | 215 | 207 s | 344 s |
+| Récupération hors ligne | 60 | 120 s | 214 s |
+| Transfert standard | 68 | 170 s | 406 s |
+| Restauration sur place | 69 | 187 s | 255 s |
+| Transfert Connect | 68 | 203 s | 340 s |
 
 Par rapport aux 840 contrôles précédents, Connect vérifie aussi la lecture
 d’Operate avant la panne simulée. La [recette des rapports](connect.md#recette-du-service-sous-systemd)
@@ -853,7 +857,10 @@ pour publier la commande. Après les deux accords, la publication ne déclenche
 aucune exécution. Le lancement explicite produit le rapport `write denied`
 et aucun fichier témoin n’apparaît dans les dossiers de travail.
 
-Après la coupure simulée, systemd signale `degraded` dans la VM. L’association
+Les 26 tests préparatoires d’Argentic sur l’hôte Ubuntu 26.04 x86-64 ont
+réussi séparément. Ils sont exclus du décompte des contrôles du paquet.
+
+Sur ARM64, après la coupure simulée, systemd signale `degraded` dans la VM. L’association
 incomplète est bien refusée avec le code 78 sans relance, et les deux unités
 hôtes sont actives. Le journal ne permet pas de recenser les unités en échec.
 
