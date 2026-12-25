@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Header } from "./components/layout/Header";
 import { useWindowRestoration } from "./hooks/useWindowRestoration";
 import { useUiZoom } from "./hooks/useUiZoom";
-import { isOperateWorkspace, operatePanelBreakpoint, setOperateGraphOpen, useOperateSelection } from "./services/operateWorkspace";
+import { CENTER_PANEL_RESERVE, isOperateWorkspace, workspacePanelBreakpoint, setOperateGraphOpen, useOperateSelection } from "./services/operateWorkspace";
 import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
@@ -239,16 +239,24 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   const agentView = operating && selection.kind === 'agents';
   const isRightOpen = agentView ? !!selection.graphOpen : panelOpen;
   const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
-  const dualPanelWidth = operating ? operatePanelBreakpoint(leftPanelWidth, rightPanelWidth) : 1024;
-  const [narrow, setNarrow] = useState(() => window.innerWidth < dualPanelWidth);
-  // A requested graph temporarily takes the navigator's place on smaller screens.
-  // Leave the stored left-panel preference untouched so closing it brings the agents back.
-  const isLeftOpen = leftPanelOpen && !(agentView && hasRightPanel && isRightOpen && narrow);
+  const architect = workspaceView?.leftWidthPreference === "architect";
+  const activeLeftPanelWidth = architect ? architectLeftPanelWidth : leftPanelWidth;
+  const resizeActiveLeftPanel = architect ? setArchitectLeftPanelWidth : setLeftPanelWidth;
+  const dualPanelWidth = operating || architect ? workspacePanelBreakpoint(activeLeftPanelWidth, rightPanelWidth) : 1024;
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  // Temporarily hide the navigator without overwriting the user's preference.
+  const graphLayout = agentView || architect;
+  const isLeftOpen = leftPanelOpen && !(graphLayout && hasRightPanel && isRightOpen && viewportWidth < dualPanelWidth);
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
-  const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
-  const activeLeftPanelWidth = workspaceView?.leftWidthPreference === "architect" ? architectLeftPanelWidth : leftPanelWidth;
-  const resizeActiveLeftPanel = workspaceView?.leftWidthPreference === "architect" ? setArchitectLeftPanelWidth : setLeftPanelWidth;
+  const showCompactVersion = architect && architectVersionNumber !== null;
+  // Stop a drag at the available space instead of removing the handle mid-drag.
+  const panelLimit = (oppositeWidth: number) => !architect ? Infinity
+    : oppositeWidth ? viewportWidth - CENTER_PANEL_RESERVE - oppositeWidth : Math.floor(viewportWidth / 2);
+  const leftLimit = panelLimit(isRightOpen && hasRightPanel ? rightPanelWidth : 0);
+  const rightLimit = panelLimit(isLeftOpen ? activeLeftPanelWidth : 0);
+  const visibleLeftWidth = Math.min(activeLeftPanelWidth, leftLimit);
+  const visibleRightWidth = Math.min(rightPanelWidth, rightLimit);
 
   useEffect(() => {
     const archiveHydration = useConversationArchiveStore.getState().hydrateArchivedConversationIds(application);
@@ -321,7 +329,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       const width = window.innerWidth;
       const lastWidth = lastWidthRef.current;
       lastWidthRef.current = width;
-      setNarrow(width < dualPanelWidth);
+      setViewportWidth(width);
 
       // 1. COLLAPSE LOGIC (Window shrinking)
       if (width < 640 && lastWidth >= 640) {
@@ -334,7 +342,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           autoCollapseRef.current.right = true;
           setRightOpen(false);
         }
-      } else if (!agentView && width < dualPanelWidth && (operating || lastWidth >= dualPanelWidth)) {
+      } else if (!graphLayout && width < dualPanelWidth && (operating || lastWidth >= dualPanelWidth)) {
         if (isLeftOpen && hasRightPanel && isRightOpen) {
           // Keep the agent list when opening a conversation in a narrow window.
           if (operating) {
@@ -374,7 +382,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     if (operating) handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [operating, agentView, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+  }, [operating, graphLayout, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   // Handle manual toggles: clear/update auto-collapse memory
   const handleToggleLeft = () => {
@@ -395,7 +403,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     autoCollapseRef.current.right = false; // Manually toggled, clear memory
 
     // If opening right in tablet mode, toggle left to auto-collapse
-    if (nextState && !agentView && window.innerWidth < dualPanelWidth && isLeftOpen) {
+    if (nextState && !graphLayout && window.innerWidth < dualPanelWidth && isLeftOpen) {
       autoCollapseRef.current.left = true;
       setLeftOpen(false);
     }
@@ -674,12 +682,12 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
             <div
               className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
               data-tour-id="left-panel"
-              style={{ width: activeLeftPanelWidth }}
+              style={{ width: visibleLeftWidth }}
             >
               <ModeRouter panel="left" />
             </div>
             <PanelResizer
-              onResize={(delta) => resizeActiveLeftPanel(activeLeftPanelWidth + delta)}
+              onResize={(delta) => resizeActiveLeftPanel(Math.min(leftLimit, visibleLeftWidth + delta))}
               className="hidden sm:flex"
               ariaLabel="Resize left panel"
             />
@@ -695,7 +703,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         {hasRightPanel && (isRightOpen || showCompactVersion) && (
           <>
             {isRightOpen && <PanelResizer
-              onResize={(delta) => setRightPanelWidth(rightPanelWidth - delta)}
+              onResize={(delta) => setRightPanelWidth(Math.min(rightLimit, visibleRightWidth - delta))}
               className="hidden sm:flex"
               ariaLabel="Resize right panel"
             />}
@@ -706,7 +714,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
                   : "hidden min-w-0 sm:flex sm:flex-col"
               }`}
               data-tour-id="right-panel"
-              style={{ width: rightPanelWidth }}
+              style={{ width: visibleRightWidth }}
             >
               <ModeRouter panel="right" />
             </div>
