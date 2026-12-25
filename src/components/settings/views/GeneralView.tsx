@@ -14,6 +14,7 @@ import {
 import { loadPreference, PREF_KEYS, savePreference } from '../../../services/preferences';
 import { Select } from '../../ui/Select';
 import { Input } from '../../ui/Input';
+import { Icon } from '../../ui/Icon';
 import { Switch } from '../../ui/Switch';
 import { ToolSecuritySettingsSection } from './ToolSecuritySettingsSection';
 import { notify } from '../../ui/toastService';
@@ -150,7 +151,7 @@ export const GeneralView: React.FC = () => {
     return (
         <div className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300">
             <section aria-label={t('settings.application', 'Application')} className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-2">
                     <label htmlFor="settings-language" className="text-sm font-medium text-foreground">{t('settings.language', 'Language')}</label>
                     <div className="w-[220px] max-w-full">
                         <Select
@@ -171,59 +172,61 @@ export const GeneralView: React.FC = () => {
 
                 <ToolSecuritySettingsSection />
                 <LaunchFolderSettings />
-                <section aria-label={t('settings.updates', 'Updates')} className="py-3">
+                <section aria-label={t('settings.updates', 'Updates')} className="py-2">
                     <UpdateChannelSettings />
                 </section>
             </section>
 
-            <details className="space-y-3 rounded-lg border border-border bg-card/40 p-4">
-                <summary className="cursor-pointer text-sm font-semibold">{t('settings.advanced', 'Advanced settings')}</summary>
-                <div className="flex flex-col gap-3">
-                    <div className="space-y-1">
-                        <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
-                            {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
-                        </label>
-                        <p className="text-xs text-muted-foreground">
-                            {t(
-                                'settings.agentLoop.limitEnabledDescription',
-                                'Stop long tool loops by forcing a final answer after a configured number of cycles.'
-                            )}
-                        </p>
-                    </div>
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3">
-                            <Switch
-                                id="chat-max-turns-enabled"
-                                checked={isChatMaxTurnsEnabled}
-                                onCheckedChange={updateChatMaxTurnsEnabled}
-                            />
-                        </div>
-                        <div className={isChatMaxTurnsEnabled ? "flex items-center gap-3" : "hidden"}>
-                            <label htmlFor="chat-max-turns" className="text-sm font-medium text-foreground">
-                                {t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
+            <div className="divide-y divide-border/60 rounded-xl border border-border bg-card/40 px-4">
+                <details className="open:pb-3">
+                    <summary className="settings-disclosure">{t('settings.advanced', 'Advanced settings')}<Icon name="chevron-right" size={14} /></summary>
+                    <div className="flex flex-col gap-3">
+                        <div className="space-y-1">
+                            <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
+                                {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
                             </label>
-                            <Input
-                                id="chat-max-turns"
-                                type="number"
-                                min={CHAT_MAX_TURNS_MIN}
-                                max={CHAT_MAX_TURNS_MAX}
-                                step={1}
-                                value={chatMaxTurnsDraft}
-                                disabled={!isChatMaxTurnsEnabled}
-                                onChange={(event) => {
-                                    chatMaxTurnsTouchedRef.current = true;
-                                    setChatMaxTurnsDraft(event.target.value);
-                                }}
-                                onBlur={commitChatMaxTurnsDraft}
-                                onKeyDown={handleChatMaxTurnsKeyDown}
-                                className="w-28"
-                                aria-label={t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
-                            />
+                            <p className="text-xs text-muted-foreground">
+                                {t(
+                                    'settings.agentLoop.limitEnabledDescription',
+                                    'Stop long tool loops by forcing a final answer after a configured number of cycles.'
+                                )}
+                            </p>
+                        </div>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-center gap-3">
+                                <Switch
+                                    id="chat-max-turns-enabled"
+                                    checked={isChatMaxTurnsEnabled}
+                                    onCheckedChange={updateChatMaxTurnsEnabled}
+                                />
+                            </div>
+                            <div className={isChatMaxTurnsEnabled ? "flex items-center gap-3" : "hidden"}>
+                                <label htmlFor="chat-max-turns" className="text-sm font-medium text-foreground">
+                                    {t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
+                                </label>
+                                <Input
+                                    id="chat-max-turns"
+                                    type="number"
+                                    min={CHAT_MAX_TURNS_MIN}
+                                    max={CHAT_MAX_TURNS_MAX}
+                                    step={1}
+                                    value={chatMaxTurnsDraft}
+                                    disabled={!isChatMaxTurnsEnabled}
+                                    onChange={(event) => {
+                                        chatMaxTurnsTouchedRef.current = true;
+                                        setChatMaxTurnsDraft(event.target.value);
+                                    }}
+                                    onBlur={commitChatMaxTurnsDraft}
+                                    onKeyDown={handleChatMaxTurnsKeyDown}
+                                    className="w-28"
+                                    aria-label={t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
+                                />
+                            </div>
                         </div>
                     </div>
-                </div>
-            </details>
-            <BackupSettingsSection />
+                </details>
+                <BackupSettingsSection />
+            </div>
         </div>
     );
 };

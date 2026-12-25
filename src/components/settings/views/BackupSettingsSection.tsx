@@ -1,3 +1,4 @@
+import { Icon } from '../../ui/Icon';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isTauriAvailable, localBackupSchedule, localBackupStatus } from '../../../services/tauriIpc';
@@ -55,9 +56,9 @@ export function BackupSettingsSection() {
     finally { setBusy(false); }
   };
   const unavailable = !isTauriAvailable();
-  return <section className="min-w-0 space-y-3 rounded-lg border border-border bg-card/40 p-4">
-    <details className="space-y-3">
-      <summary className="cursor-pointer text-sm font-semibold">{t('backup.title')}</summary>
+  return <section className="min-w-0 space-y-3">
+    <details className="space-y-3 open:pb-3">
+      <summary className="settings-disclosure">{t('backup.title')}<Icon name="chevron-right" size={14} /></summary>
       <p className="text-xs text-muted-foreground">{t('backup.scope')}</p>
       <p className="text-xs text-muted-foreground">{t('backup.exclusions')}</p>
       <details className="text-xs text-muted-foreground">

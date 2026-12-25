@@ -79,13 +79,18 @@ export const ToolSecuritySettingsSection: React.FC<
   return (
     <>
       <div className={cn('py-3', className)}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h4 className="text-sm font-medium text-foreground">
-            {t('tools.security.title', 'Security & approvals')}
-          </h4>
-          <div className="flex flex-wrap gap-2" role="group" aria-label={t('tools.security.description')}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1 basis-64 space-y-1">
+            <h4 className="text-sm font-medium text-foreground">
+              {t('tools.security.title', 'Security & approvals')}
+            </h4>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t(`tools.security.${toolRiskLevel}Hint`)}
+            </p>
+          </div>
+          <div className="settings-segments" role="group" aria-label={t('tools.security.description')}>
             {TOOL_RISK_LEVELS.map(level => {
-              const { riskIcon, riskIconClassName } = getToolRiskLevelPresentation(
+              const { riskIcon } = getToolRiskLevelPresentation(
                 level, (key, fallback) => t(key, fallback)
               );
               return (
@@ -95,28 +100,16 @@ export const ToolSecuritySettingsSection: React.FC<
                   aria-pressed={toolRiskLevel === level}
                   title={t(`tools.security.${level}Hint`)}
                   onClick={() => updateToolRiskLevel(level)}
-                  className={cn(
-                    'flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors',
-                    toolRiskLevel === level
-                      ? level === 'yolo'
-                        ? 'border-red-500/40 bg-red-500/10 text-foreground'
-                        : 'border-primary/30 bg-primary/15 text-primary'
-                      : 'border-border/60 bg-muted/50 text-muted-foreground hover:text-foreground'
-                  )}
                 >
-                  <Icon name={riskIcon} size={14} className={riskIconClassName} />
+                  <Icon name={riskIcon} size={14} />
                   {labels[level]}
                 </button>
               );
             })}
           </div>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t(`tools.security.${toolRiskLevel}Hint`)}
-        </p>
-
-        <details className="mt-3">
-          <summary className="cursor-pointer text-xs font-medium text-foreground">
+        <details className="mt-1.5">
+          <summary className="w-fit cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
             {t('tools.security.compare', 'Compare permissions')}
           </summary>
           <div className="mt-2 overflow-x-auto rounded-xl border border-border/70">
@@ -151,7 +144,7 @@ export const ToolSecuritySettingsSection: React.FC<
         </details>
 
         {toolRiskLevel === 'yolo' && (
-          <div className="mt-3 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
+          <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
             {t(
               'tools.security.yoloWarning',
               'YOLO allows most tools without an extra Macro approval. Terminal commands still require approval.'

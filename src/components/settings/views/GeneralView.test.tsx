@@ -308,11 +308,11 @@ describe('GeneralView', () => {
       await Promise.resolve();
     });
 
-    expect(strictButton?.className).not.toContain('border-primary');
+    expect(strictButton?.getAttribute('aria-pressed')).toBe('false');
     const automaticButton = Array.from(container?.querySelectorAll('button') ?? []).find(
       (button) => button.textContent?.includes('Automatic')
     );
-    expect(automaticButton?.className).toContain('border-primary');
+    expect(automaticButton?.getAttribute('aria-pressed')).toBe('true');
     expect(notifyErrorMock).toHaveBeenCalledTimes(1);
   });
 

@@ -1304,3 +1304,19 @@ button.ag-card:hover .ag-action, button.ag-card:focus-visible .ag-action { backg
 }
 @keyframes ag-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
 @keyframes ag-pop { from { opacity: 0; transform: scale(0.3); } }
+
+/* Settings use the same selection treatment for toggles and radio groups. */
+.settings-segments {
+  @apply ml-auto flex max-w-full flex-wrap items-stretch gap-0.5 rounded-lg border border-border/70 bg-muted/50 p-0.5;
+}
+.settings-segments > button {
+  @apply flex min-h-7 min-w-0 items-center justify-center gap-1.5 rounded-md px-3 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50;
+}
+.settings-segments > button:is([aria-checked=true], [aria-pressed=true]) {
+  @apply bg-primary/15 text-foreground;
+}
+.settings-disclosure {
+  @apply flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-medium;
+}
+.settings-disclosure::-webkit-details-marker { display: none; }
+details[open] > .settings-disclosure > svg { transform: rotate(90deg); }

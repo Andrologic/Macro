@@ -266,7 +266,7 @@ describe('UpdateChannelSettings', () => {
   it('shows a failed manual check next to the button without a notification', async () => {
     Object.assign(updateState, { phase: 'idle', availableUpdate: null });
     await renderSettings();
-    await act(async () => buttonByText('Check for updates')?.click());
+    await act(async () => buttonByText('Search')!.click());
     expect(checkForUpdatesMock).toHaveBeenCalledWith({ explicit: true });
     Object.assign(updateState, { phase: 'error', errorOperation: 'check', error: 'Connection timed out' });
     await renderSettings();
