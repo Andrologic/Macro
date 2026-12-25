@@ -1482,7 +1482,11 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
 
       <ConfirmPromptModal
         isOpen={isBulkDeleteOpen}
-        title={showArchived ? t('chat.deleteArchivedConversationsTitle', 'Delete archived conversations') : t('chat.deleteConversationTitle', 'Delete conversation')}
+        title={selectedIds.size <= 1
+          ? t('chat.deleteConversationTitle', 'Delete conversation')
+          : showArchived
+            ? t('chat.deleteArchivedConversationsTitle', 'Delete archived conversations')
+            : t('chat.deleteSelectedConversationsTitle', 'Delete selected conversations')}
         description={
           bulkDeleteError ||
           (selectedIds.size > 1

@@ -1013,6 +1013,7 @@
     "noArchivedResults": "Ninguna conversación archivada coincide con esta búsqueda.",
     "noArchivedConversations": "Aún no hay conversaciones archivadas",
     "noActiveConversationsDescription": "Inicia una conversación para verla aquí.",
+    "deleteSelectedConversationsTitle": "Eliminar las conversaciones seleccionadas",
     "deleteArchivedConversationsTitle": "Eliminar conversaciones archivadas",
     "questionnaireResponseSummaryTitle": "Respuestas al cuestionario",
     "questionnaireLabel": "Pregunta",

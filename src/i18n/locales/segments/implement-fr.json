@@ -209,7 +209,7 @@
   "openWorktreeFailed": "Impossible d'ouvrir le worktree",
   "openRepository": "Ouvrir le dépôt",
   "openRepositoryFailed": "Impossible d'ouvrir le dépôt",
-  "deleteTaskDescription": "Supprime cette fonctionnalité autonome, ignore les changements locaux, supprime son worktree et sa branche locale, et efface sa conversation.",
+  "deleteTaskDescription": "La tâche et sa conversation seront supprimées. Macro supprime aussi le worktree et sa branche locale. Les modifications locales du worktree bloquent l’opération. En édition directe, Macro conserve les fichiers et supprime le point de reprise.",
   "projectFilterAll": "Tous les projets",
   "projectFilterAllDescription": "{{count}} tâches actives",
   "projectFilterAllHelp": "Afficher toutes les tâches de tous les projets",

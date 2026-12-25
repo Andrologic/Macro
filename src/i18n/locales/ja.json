@@ -1013,6 +1013,7 @@
     "noArchivedResults": "この検索に一致するアーカイブ済みの会話はありません。",
     "noArchivedConversations": "アーカイブ済みの会話はまだありません",
     "noActiveConversationsDescription": "新しい会話を始めるとここに表示されます。",
+    "deleteSelectedConversationsTitle": "選択した会話を削除",
     "deleteArchivedConversationsTitle": "アーカイブ済みの会話を削除",
     "questionnaireResponseSummaryTitle": "質問票への回答",
     "questionnaireLabel": "質問",

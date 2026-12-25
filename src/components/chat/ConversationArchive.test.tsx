@@ -237,6 +237,8 @@ describe('ConversationArchive', () => {
   });
 
   it('keeps multi-select compact until the header button activates its toolbar', async () => {
+    const first = useChatStore.getState().conversations[0];
+    useChatStore.setState({ conversations: [first, { ...first, id: 'conversation-2', title: 'Second conversation' }] });
     await act(async () => {
       root?.render(<ConversationArchive />);
       await flushRender();
@@ -281,7 +283,9 @@ describe('ConversationArchive', () => {
       toolbar?.querySelector<HTMLButtonElement>('[aria-label="Delete"]')?.click();
       await flushRender();
     });
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Delete selected conversations');
+    expect(dialog?.textContent).toContain('2 conversations will be deleted.');
     await act(async () => {
       Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
         .find((button) => button.textContent?.trim() === 'Cancel')?.click();

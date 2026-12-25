@@ -1013,6 +1013,7 @@
     "noArchivedResults": "검색과 일치하는 보관된 대화가 없습니다.",
     "noArchivedConversations": "아직 보관된 대화가 없습니다",
     "noActiveConversationsDescription": "새 대화를 시작하면 여기에 표시됩니다.",
+    "deleteSelectedConversationsTitle": "선택한 대화 삭제",
     "deleteArchivedConversationsTitle": "보관된 대화 삭제",
     "questionnaireResponseSummaryTitle": "질문지 응답",
     "questionnaireLabel": "질문",
