@@ -115,7 +115,10 @@ function verifyDistribution({ directory, fingerprint }) {
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-  return { version: found[0].version, revision: found[0].revision, installerDigest: manifest.slice(0, 64) };
+  return {
+    version: found[0].version, revision: found[0].revision, installerDigest: manifest.slice(0, 64),
+    manifestDigest: createHash('sha256').update(manifest).digest('hex'),
+  };
 }
 
 export function checkDistribution(options) {
@@ -143,7 +146,7 @@ export function installationCommand({ directory, fingerprint, from, relay, reten
   if (!/^[1-9][0-9]{0,4}$/.test(retentionDays) || Number(retentionDays) > 65535) {
     throw new Error('--retention-days must be between 1 and 65535.');
   }
-  const { installerDigest } = verifyDistribution({ directory, fingerprint });
+  const { installerDigest, manifestDigest } = verifyDistribution({ directory, fingerprint });
   return `(
   work=$(mktemp -d /tmp/macro-server.XXXXXXXXXX) || exit 1
   trap 'rm -f -- "$work/install.sh" && rmdir -- "$work"' EXIT
@@ -151,7 +154,7 @@ export function installationCommand({ directory, fingerprint, from, relay, reten
   curl --disable --proto '=https' --tlsv1.2 -fsSL -o install.sh '${base}/install.sh' &&
   echo '${installerDigest}  install.sh' | sha256sum --check --strict - &&
   echo 'Relay: ${relay}. Data retention after space removal: ${retentionDays} day(s).' &&
-  sudo sh install.sh --from '${base}' --fingerprint '${fingerprint}' --relay '${relay}' --retention-days ${retentionDays}
+  sudo sh install.sh --from '${base}' --fingerprint '${fingerprint}' --manifest-sha256 '${manifestDigest}' --relay '${relay}' --retention-days ${retentionDays}
 )`;
 }
 

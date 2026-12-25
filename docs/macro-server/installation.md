@@ -20,8 +20,9 @@ et la durée de conservation des données après retrait d’un espace.
 
 Coller le bloc entier, parenthèses comprises, dans un terminal avec `curl` et
 `sudo`. Il vérifie le SHA-256 de l’installateur avant de demander les droits
-d’administration. L’installateur contrôle la signature du paquet, l’installe,
-écrit la configuration et affiche le lien d’association.
+d’administration. L’installateur vérifie que le paquet correspond exactement à
+la distribution annoncée et contrôle sa signature. Il l’installe, écrit la
+configuration et affiche le lien d’association.
 
 Garder le terminal ouvert. Dans Desktop, ouvrir **Paramètres → Macro Connect**,
 se connecter au compte propriétaire sur le même relais, puis choisir
@@ -44,6 +45,7 @@ sudo sh install.sh --from "<adresse>" --fingerprint "<empreinte de la clé>" \
 | --- | --- |
 | `--from` | Adresse `https://` ou dossier local de la [distribution](#préparer-une-distribution). L’architecture est choisie automatiquement. |
 | `--fingerprint` | Empreinte complète (40 chiffres hexadécimaux) de la clé principale qui doit avoir signé le paquet, directement ou par une sous-clé. |
+| `--manifest-sha256` | Empreinte de `SHA256SUMS` en 64 caractères hexadécimaux minuscules. Fournie automatiquement dans le bloc à copier. Facultative en installation administrée avec `--from`. |
 | `--keyring` | Trousseau de confiance déjà présent sur la machine. Il remplace celui de la distribution. Avec `--from`, il faut cette option ou `--fingerprint`. Les deux peuvent être réunies. |
 | `--relay`, `--retention-days` | Écrivent la [configuration de l’hôte](#configuration-de-lhôte) à la première installation. Toujours ensemble. |
 | `--package`, `--signature` | Fichiers locaux, à la place de `--from`. Demandent `--keyring`. |
@@ -59,7 +61,9 @@ sudo sh install.sh --package "macro-server_${version}_${arch}.deb" \
 [`install.sh`](../../dev/macro-server/install.sh) effectue les opérations suivantes.
 
 1. Télécharger ou copier les fichiers dans un dossier privé. La suite n’utilise que ces
-   copies. Seul HTTPS est accepté, y compris après une redirection.
+   copies. Seul HTTPS est accepté, y compris après une redirection. Si le bloc
+   indique `--manifest-sha256`, vérifier d’abord l’empreinte de `SHA256SUMS`,
+   puis celle du paquet sélectionné pour cette architecture.
 2. Vérifier la signature avec `gpgv`, fourni avec Ubuntu. Il faut une signature
    unique, d’une clé du trousseau indiqué, ni expirée ni révoquée. L’empreinte de la
    clé est affichée et comparée à `--fingerprint`.
@@ -422,11 +426,13 @@ bun dev/macro-server/distribution.mjs command --from "<adresse HTTPS>" \
   --relay "https://<relais>" --retention-days <jours> dist/macro-server-release
 ```
 
-Le générateur refait les contrôles de `check` et tire le SHA-256 de
-`install.sh` du manifeste signé. Il affiche uniquement le bloc à transmettre
+Le générateur refait les contrôles de `check`. Le bloc reprend le SHA-256
+de l’installateur et celui du manifeste signé pour les deux architectures.
+Même une autre version signée par la même clé est alors refusée.
+Le générateur affiche uniquement le bloc à transmettre
 au propriétaire. Il ne consulte aucune adresse et ne publie rien. Vérifier
 séparément que les fichiers servis correspondent à ce dossier avant de diffuser
-le bloc. Le régénérer si l’installateur change.
+le bloc. Le régénérer dès que l’installateur ou l’un des deux paquets change.
 
 ### Essayer la commande dans une machine vierge
 
@@ -928,7 +934,8 @@ hôtes sont actives. Le journal ne permet pas de recenser les unités en échec.
 
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement, le relais et la durée de conservation à annoncer.
-- Une signature ancienne reste valide. Une adresse compromise peut donc proposer une
-  version antérieure à une nouvelle machine. `apt-get` ne la refuse que si une version
-  plus récente est déjà installée.
+- Distribuer le bloc par un canal de confiance et conserver une adresse distincte
+  par version. Une ancienne commande conserve sa distribution d’origine. Lors
+  d’une installation administrée sans `--manifest-sha256`, la signature seule
+  ne fixe aucune version pour une machine vierge.
 - Les mentions de licence doivent être relues avant la première publication.

@@ -203,6 +203,7 @@ associate)
     is "link emitted once" 1 "$(grep -c '#association_id=' associate.out)"
     if [ "${2:-}" = distribution ]; then
         is "installer verified before sudo" 1 "$(grep -cx 'install.sh: OK' associate.out)"
+        is "pinned package verified" 1 "$(grep -Fxc 'Package matches the selected release.' associate.out)"
         is "association instructions" 1 "$(grep -c 'Macro Connect' associate.log)"
         is "offer fingerprint matches the link" yes "$(python3 -Ic '
 import re

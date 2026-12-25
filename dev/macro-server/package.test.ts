@@ -216,7 +216,8 @@ supported('distribution', () => {
     expect(good.status).toBe(0);
     expect(good.stdout).toContain(`--proto =https --tlsv1.2 -fsSL -o install.sh ${addresses.from}install.sh`);
     expect(good.stdout).toContain('Data retention after space removal: 31 day');
-    expect(good.stdout).toContain(`sudo sh install.sh --from https://downloads.example/releases/1.2.3 --fingerprint ${fingerprint} --relay ${addresses.relay} --retention-days 31`);
+    const digest = command('sha256sum', ['SHA256SUMS'], directory).split(' ')[0];
+    expect(good.stdout).toContain(`sudo sh install.sh --from https://downloads.example/releases/1.2.3 --fingerprint ${fingerprint} --manifest-sha256 ${digest} --relay ${addresses.relay} --retention-days 31`);
     const bad = run('SHA256SUMS');
     expect(bad.status).not.toBe(0);
     expect(bad.stdout).not.toContain('sudo');
@@ -422,12 +423,36 @@ supported('installation from a distribution', () => {
     return { sandbox, offer, run, pinned: ['--fingerprint', trustedKey().fingerprint] };
   }
 
+  test('the selected release pins both the list and the package, even when another release has the same signer', () => {
+    const { sandbox, offer, run, pinned } = machine();
+    const directory = join(sandbox.path, 'input/dist');
+    const digest = command('sha256sum', ['SHA256SUMS'], directory).split(' ')[0];
+    const release = ['--manifest-sha256', digest];
+    for (const invalid of [['--manifest-sha256', 'short'], [...release, ...release]]) {
+      expect(run(...pinned, ...invalid, ...settings).status).toBe(64);
+    }
+
+    const manifest = sandbox.read('input/dist/SHA256SUMS');
+    offer('1.2.2');
+    const attempt = () => run(...pinned, ...release, ...settings);
+    expect(attempt()).toMatchObject({ status: 1, output: expect.stringContaining('SHA256SUMS does not match') });
+    sandbox.write('input/dist/SHA256SUMS', manifest);
+    const file = (version: string) => join(directory, `macro-server_${version}_${debianArchitecture}.deb`);
+    for (const suffix of ['', '.sig']) renameSync(file('1.2.2') + suffix, file('1.2.3') + suffix);
+    expect(attempt()).toMatchObject({ status: 1, output: expect.stringContaining('.deb does not match') });
+    expectNothingInstalled(sandbox);
+    expect(sandbox.exists(config)).toBe(false);
+  });
+
   test('one command installs, configures and shows the association link, then updates', () => {
     const { sandbox, offer, run, pinned } = machine();
     sandbox.startStatus(78);
     sandbox.write('run/test/on-associate', "echo 'https://relay.example/#association_id=synthetic'; echo 0 >/run/test/start-status; exit 0\n");
-    const result = run(...pinned, ...settings);
-    expect(result).toMatchObject({ status: 0, output: expect.stringContaining('https://relay.example/#association_id=synthetic') });
+    const digest = command('sha256sum', ['SHA256SUMS'], join(sandbox.path, 'input/dist')).split(' ')[0];
+    const result = run(...pinned, '--manifest-sha256', digest, ...settings);
+    expect(result.status).toBe(0);
+    expect(result.output).toContain('https://relay.example/#association_id=synthetic');
+    expect(result.output).toContain('Package matches the selected release.');
     expect(JSON.parse(sandbox.read(config))).toEqual(written);
     expect(statSync(join(sandbox.path, config)).mode & 0o777).toBe(0o644);
     expect(statSync(join(sandbox.path, 'etc/macro-server')).mode & 0o777).toBe(0o755);

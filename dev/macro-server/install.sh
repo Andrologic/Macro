@@ -12,15 +12,15 @@ fail() {
 usage() {
     [ "$#" -eq 0 ] || echo "macro-server: $*. Nothing was installed" >&2
     cat >&2 <<'USAGE'
-usage: install.sh --from <https URL or directory> --fingerprint <signing key> [configuration]
-       install.sh --from <https URL or directory> --keyring <file.gpg> [configuration]
+usage: install.sh --from <https URL or directory> --fingerprint <signing key> [--manifest-sha256 <digest>] [configuration]
+       install.sh --from <https URL or directory> --keyring <file.gpg> [--manifest-sha256 <digest>] [configuration]
        install.sh --package <file.deb> --signature <file.sig> --keyring <file.gpg> [configuration]
 configuration, for the first installation: --relay <https://host> --retention-days <1 to 65535>
 USAGE
     exit 64
 }
 
-from='' package='' signature='' keyring='' expected='' relay='' retention=''
+from='' package='' signature='' keyring='' expected='' manifest='' relay='' retention=''
 while [ "$#" -gt 0 ]; do
     [ "$#" -ge 2 ] && [ -n "$2" ] || usage
     case $1 in
@@ -29,6 +29,7 @@ while [ "$#" -gt 0 ]; do
         --keyring) [ -z "$keyring" ] || usage; keyring=$2 ;;
         --from) [ -z "$from" ] || usage; from=${2%/} ;;
         --fingerprint) [ -z "$expected" ] || usage; expected=$2 ;;
+        --manifest-sha256) [ -z "$manifest" ] || usage; manifest=$2 ;;
         --relay) [ -z "$relay" ] || usage; relay=$2 ;;
         --retention-days) [ -z "$retention" ] || usage; retention=$2 ;;
         *) usage ;;
@@ -38,7 +39,7 @@ done
 if [ -n "$from" ]; then
     [ -z "$package$signature" ] && [ -n "$keyring$expected" ] || usage
 else
-    [ -n "$package" ] && [ -n "$signature" ] && [ -n "$keyring" ] || usage
+    [ -n "$package" ] && [ -n "$signature" ] && [ -n "$keyring" ] && [ -z "$manifest" ] || usage
 fi
 
 # matches VALUE PATTERN: the whole value, on one line, follows this expression.
@@ -56,6 +57,9 @@ if [ -n "$expected" ]; then
     # As gpg prints it, with or without its spaces.
     expected=$(printf '%s' "$expected" | tr -d ' ' | tr a-f A-F)
     matches "$expected" '[0-9A-F]{40}' || usage "--fingerprint needs the 40 hexadecimal digits of the signing key"
+fi
+if [ -n "$manifest" ]; then
+    matches "$manifest" '[0-9a-f]{64}' || usage "--manifest-sha256 needs 64 lowercase hexadecimal digits"
 fi
 # Same rules as the host, which refuses to start with another value.
 if [ -n "$relay$retention" ]; then
@@ -120,16 +124,26 @@ fetch() {
         *) cp -- "$from/$1" "$2" ;;
     esac || fail "$1 cannot be read from $from. Nothing was installed"
 }
+verify_digest() {
+    actual=$(sha256sum <"$2") || fail "cannot read $3. Nothing was installed"
+    [ "${actual%% *}" = "$1" ] || fail "$3 does not match the selected release. Nothing was installed"
+}
 if [ -n "$from" ]; then
     case $from in
         https://*) command -v curl >/dev/null || fail "curl is missing. Install it, then try again. Nothing was installed" ;;
     esac
-    # This list only names the package. Its signature is what counts, below.
+    # A generated command pins the signed manifest as well as the signing key.
+    # Administrators using a key alone still use this list only for discovery.
     fetch SHA256SUMS "$work/list" 65536
+    [ -z "$manifest" ] || verify_digest "$manifest" "$work/list" SHA256SUMS
     name=$(sed -nE "s/^[0-9a-f]{64}  (macro-server_[0-9][0-9A-Za-z.~+-]*_$architecture\\.deb)\$/\\1/p" "$work/list")
     matches "$name" 'macro-server_.*' ||
         fail "$from does not offer exactly one package for $architecture. Nothing was installed"
     fetch "$name" "$work/macro-server.deb" 536870912
+    if [ -n "$manifest" ]; then
+        verify_digest "$(awk -v file="$name" '$2 == file { print $1 }' "$work/list")" "$work/macro-server.deb" "$name"
+        echo "Package matches the selected release."
+    fi
     fetch "$name.sig" "$work/macro-server.deb.sig" 65536
     [ -n "$keyring" ] || fetch macro-server.gpg "$work/keyring.gpg" 65536
 else
