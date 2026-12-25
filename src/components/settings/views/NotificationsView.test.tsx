@@ -398,7 +398,7 @@ describe('NotificationsView', () => {
     expect(setNotificationChannelModeMock).not.toHaveBeenCalled();
     await act(async () => { completed.querySelector<HTMLInputElement>('input')!.click(); });
     expect(setNotificationChannelModeMock).toHaveBeenCalledWith('task_run_completed', 'off');
-    expect(container?.textContent).toContain('Desktop notifications are unavailable');
+    expect(container?.querySelector('thead button')).toBeNull();
   });
 
   it('shows the in-app fallback with disabled desktop controls when permission is denied', async () => {
@@ -410,6 +410,7 @@ describe('NotificationsView', () => {
     expect(switches[0].checked).toBe(true);
     expect(switches[1].checked).toBe(false);
     expect(switches[1].disabled).toBe(true);
+    expect(container?.querySelector('thead [role="status"]')?.textContent).toBe('Denied');
     await act(async () => { switches[0].click(); });
     expect(setNotificationChannelModeMock).toHaveBeenCalledWith('task_run_completed', 'off');
   });
@@ -417,7 +418,8 @@ describe('NotificationsView', () => {
   it('tests desktop notifications in production without promising display', async () => {
     const { NotificationsView } = await loadNotificationsView(false);
     await act(async () => { root?.render(<NotificationsView />); });
-    const button = Array.from(container!.querySelectorAll('button')).find(item => item.textContent?.includes('Test desktop notification'))!;
+    const button = container!.querySelector<HTMLButtonElement>('thead button[aria-label="Test desktop notification"]')!;
+    expect(container!.querySelector('[role="status"]')).toBeNull();
     await act(async () => { button.click(); await Promise.resolve(); });
     expect(desktopNotificationsMock.sendDesktopNotificationPreview).toHaveBeenCalledWith({ title: 'Macro notification test', body: 'This is a test notification.' });
     expect(container?.textContent).toContain('Your system may not display it');

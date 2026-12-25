@@ -1324,6 +1324,7 @@
     "notificationChannelDesktop": "데스크톱",
     "desktopNotificationsStatusGranted": "권한이 허용된 것으로 보고됨",
     "desktopNotificationsUnavailable": "이 환경에서는 데스크톱 알림을 사용할 수 없습니다.",
+    "notificationTestShort": "테스트",
     "desktopNotificationsTest": "데스크톱 알림 테스트",
     "desktopNotificationsTestTitle": "Macro 알림 테스트",
     "desktopNotificationsTestBody": "테스트 알림입니다.",

@@ -1324,6 +1324,7 @@
     "notificationChannelDesktop": "Auf dem Desktop",
     "desktopNotificationsStatusGranted": "Berechtigung als erteilt gemeldet",
     "desktopNotificationsUnavailable": "Desktop-Benachrichtigungen sind in dieser Umgebung nicht verfügbar.",
+    "notificationTestShort": "Testen",
     "desktopNotificationsTest": "Desktop-Benachrichtigung testen",
     "desktopNotificationsTestTitle": "Macro-Benachrichtigungstest",
     "desktopNotificationsTestBody": "Dies ist eine Testbenachrichtigung.",

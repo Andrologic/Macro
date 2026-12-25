@@ -1324,6 +1324,7 @@
     "notificationChannelDesktop": "Notification système",
     "desktopNotificationsStatusGranted": "Autorisation signalée comme accordée",
     "desktopNotificationsUnavailable": "Les notifications système sont indisponibles ici.",
+    "notificationTestShort": "Tester",
     "desktopNotificationsTest": "Tester la notification système",
     "desktopNotificationsTestTitle": "Test de notification Macro",
     "desktopNotificationsTestBody": "Ceci est une notification de test.",

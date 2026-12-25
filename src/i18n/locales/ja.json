@@ -1324,6 +1324,7 @@
     "notificationChannelDesktop": "デスクトップ",
     "desktopNotificationsStatusGranted": "権限は許可済みと報告されています",
     "desktopNotificationsUnavailable": "この環境ではデスクトップ通知を利用できません。",
+    "notificationTestShort": "テスト",
     "desktopNotificationsTest": "デスクトップ通知をテスト",
     "desktopNotificationsTestTitle": "Macro 通知テスト",
     "desktopNotificationsTestBody": "これはテスト通知です。",

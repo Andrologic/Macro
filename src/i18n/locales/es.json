@@ -1324,6 +1324,7 @@
     "notificationChannelDesktop": "Escritorio",
     "desktopNotificationsStatusGranted": "Permiso comunicado como concedido",
     "desktopNotificationsUnavailable": "Las notificaciones de escritorio no están disponibles en este entorno.",
+    "notificationTestShort": "Probar",
     "desktopNotificationsTest": "Probar notificación de escritorio",
     "desktopNotificationsTestTitle": "Prueba de notificación de Macro",
     "desktopNotificationsTestBody": "Esta es una notificación de prueba.",

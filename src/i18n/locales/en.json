@@ -1325,6 +1325,7 @@
     "notificationChannelDesktop": "Desktop",
     "desktopNotificationsStatusGranted": "Permission reported as granted",
     "desktopNotificationsUnavailable": "Desktop notifications are unavailable in this runtime.",
+    "notificationTestShort": "Test",
     "desktopNotificationsTest": "Test desktop notification",
     "desktopNotificationsTestTitle": "Macro notification test",
     "desktopNotificationsTestBody": "This is a test notification.",

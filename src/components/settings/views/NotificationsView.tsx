@@ -177,6 +177,12 @@ export const NotificationsView: React.FC = () => {
     return { category, title: t(definition.titleKey), description: t(definition.descriptionKey), inApp, desktop, select };
   });
 
+  useEffect(() => {
+    if (!previewResult) return;
+    const timeout = setTimeout(() => setPreviewResult(null), 6000);
+    return () => clearTimeout(timeout);
+  }, [previewResult]);
+
   const handleDesktopPreview = async () => {
     setPreviewPending(true);
     setPreviewResult(null);
@@ -357,7 +363,25 @@ export const NotificationsView: React.FC = () => {
               <tr>
                 <th scope="col" className="px-4 py-3 text-left font-medium">{t('settings.notifications')}</th>
                 <th scope="col" className="w-40 px-2 py-3 font-medium">{t('settings.notificationChannelInApp', 'In Macro')}</th>
-                {desktopSupported && <th scope="col" className="w-40 px-2 py-3 font-medium">{t('settings.notificationChannelDesktop', 'Desktop')}</th>}
+                {desktopSupported && (
+                  <th scope="col" className="w-52 px-2 py-2 font-medium">
+                    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                      {t('settings.notificationChannelDesktop', 'Desktop')}
+                      <button
+                        type="button"
+                        className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-50"
+                        aria-label={t('settings.desktopNotificationsTest', 'Test desktop notification')}
+                        disabled={previewPending}
+                        onClick={() => void handleDesktopPreview()}
+                      >
+                        {t('settings.notificationTestShort', 'Test')}
+                      </button>
+                    </div>
+                    {desktopNotificationStatus === 'denied' && (
+                      <span role="status" className="text-destructive">{desktopRuntimeLabel}</span>
+                    )}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -374,21 +398,13 @@ export const NotificationsView: React.FC = () => {
                 {desktopSupported && <td className="text-muted-foreground">—</td>}
               </tr>
             </tbody>
+            {previewResult && desktopSupported && (
+              <tfoot className="border-t border-border/60 text-xs text-muted-foreground">
+                <tr><td colSpan={3} className="px-4 py-2 text-right"><span role="status">{previewResult}</span></td></tr>
+              </tfoot>
+            )}
           </table>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 text-xs text-muted-foreground">
-          <p role="status">
-            {!desktopRuntimeSupported || desktopNotificationStatus === 'unsupported'
-              ? t('settings.desktopNotificationsUnavailable', 'Desktop notifications are unavailable in this runtime.')
-              : desktopNotificationStatus === 'unknown'
-                ? t('settings.desktopNotificationsPermissionHint', 'Macro requests permission on the first background notification.')
-                : <>{t('settings.desktopNotificationsRuntime', 'Desktop notifications')}{' · '}<span className={desktopRuntimeToneClass}>{desktopRuntimeLabel}</span></>}
-          </p>
-          <Button size="sm" variant="secondary" disabled={!desktopSupported || previewPending} isLoading={previewPending} onClick={() => void handleDesktopPreview()}>
-            {t('settings.desktopNotificationsTest', 'Test desktop notification')}
-          </Button>
-        </div>
-        {previewResult && <p className="px-1 text-xs text-muted-foreground" role="status">{previewResult}</p>}
       </section>
 
       {isDevelopmentBuild && (
