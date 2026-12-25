@@ -10,8 +10,9 @@ en cours.
 ## État des preuves au 25 décembre 2026
 
 **Sur ARM64, le paquet installé sous systemd fonctionne avec Macro Connect local.**
-Les [83 contrôles du service persistant](../services/macro-connect/README.md#avec-le-vrai-macro-server)
-ont réussi. Ils couvrent notamment la récupération des reçus après redémarrage, la
+Les neuf scénarios exécutés séparément ont validé [840 contrôles](macro-server/installation.md#recette-consolidée-arm64).
+Deux échecs intermittents de Connect restent à expliquer. Les 89 contrôles Connect
+ont réussi au dernier passage. Ils couvrent notamment la récupération des reçus après redémarrage, la
 révocation d’un mandat hors ligne et le [retrait d’un compte](macro-server/connect.md#retrait-confirmé-par-connect)
 pendant un travail, confirmé sans commande locale. L’appel de
 `confirm-account-deletion` par le vrai service de comptes et sa source de statut ont passé

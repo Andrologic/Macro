@@ -753,6 +753,37 @@ l’attente après `SIGKILL` pouvait finir avant le redémarrage de l’unité.
 Les tests sous Bubblewrap couvrent les deux architectures pour la distribution, les
 mentions et le choix du paquet. La recette x86-64 ci-dessus couvre le paquet amd64 avec mentions.
 
+### Recette consolidée ARM64
+
+Le 25 décembre 2026, les neuf scénarios exécutés séparément ont validé
+840 contrôles sous Ubuntu 24.04.5 LTS avec KVM, le noyau 6.8.0-155 et systemd 255.4.
+Le paquet `macro-server_0.1.8_arm64.deb` a été compilé en mode release à partir de
+Macro `d552757aa` et d’Argentic `eda18da28`. Les trois fichiers de licence ont été
+vérifiés. Son empreinte SHA-256 est
+`b4e791fe795ed41b3bd5298a5121ba0db216411c64fb9401dfc5cf19757182d0`.
+
+| Scénario | Contrôles réussis |
+| --- | ---: |
+| Service installé | 113 |
+| Rapports | 61 |
+| Résilience | 97 |
+| Connect local | 89 |
+| Installation et mise à jour | 215 |
+| Restauration hors ligne | 60 |
+| Transfert standard | 68 |
+| Restauration sur place | 69 |
+| Transfert Connect | 68 |
+
+Deux exécutions groupées se sont interrompues avec le code 143. Connect a échoué
+une fois au démarrage du relais et une fois à la relecture du déploiement dans
+Operate. La cause reste inconnue. Le dernier passage sur le banc d’origine a
+validé les 89 contrôles, dont la révocation, la récupération du reçu et le refus
+de lancement.
+
+La VM a confirmé le retrait du compte et la fermeture des accès. Seuls les tests
+Rust avec horloge simulée ont vérifié la purge à échéance après suppression
+définitive du compte.
+
 ### Vérifications restantes
 
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
