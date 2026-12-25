@@ -693,6 +693,26 @@ a été renouvelé, le rapport retrouvé et Operate a retrouvé le serveur en li
 Le banc place désormais les fichiers compilés un niveau plus bas et vérifie
 le chargement des schémas avant de démarrer la VM.
 
+Sur la même plateforme, les cinq scénarios suivants ont utilisé le même paquet
+`macro-server_0.1.8_amd64.deb` avec licences, issu de Macro `c116de746` et
+d’Argentic `eda18da2`. Son empreinte SHA-256 est
+`b5c2fa869002a029593925a3cc1c4095112ee1f39c4ae76e8efd7d230cba2ca0`.
+Connect a démarré sans lien temporaire.
+
+| Recette | Contrôles réussis | Durée |
+| --- | ---: | ---: |
+| `ONLY=connect` | 89 | 255 s |
+| `ONLY=service` | 113 | 215 s |
+| `transfer.sh --in-place` | 69 | 249 s |
+| `transfer.sh --connect` | 68 | 320 s |
+| `run.sh` | 215 | 342 s |
+
+Sur ces 554 contrôles, celui qui recherche les refus de renouvellement dans
+le journal utilisait encore l’ancien libellé. La demande de renouvellement et
+la récupération du rapport après redémarrage ont été vérifiées séparément.
+La purge APT conserve les comptes Linux et les données de l’espace. La recette
+Connect exerce le retrait d’accès, sans suppression définitive du compte.
+
 ### Installation et mise à jour en une commande
 
 Le 25 décembre 2026, sur Ubuntu 24.04.5 ARM64 en VM, `service.sh` a installé le paquet
@@ -724,7 +744,7 @@ mentions et le choix du paquet. La recette x86-64 ci-dessus couvre le paquet amd
 
 ### Vérifications restantes
 
-- Rejouer la version intégrée sur x86-64 sans lien temporaire pour les schémas.
+- Rejouer le contrôle des refus de renouvellement avec le nouveau libellé du journal.
 
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de
   téléchargement, le relais et la durée de conservation à annoncer.

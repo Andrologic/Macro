@@ -532,7 +532,7 @@ connect)
     renewed() { [ "$(seen mandate.validate)" -gt "$validated" ]; }
     wait_for 10 renewed
     is "mandate validated again" yes "$(renewed && echo yes || echo no)"
-    is "mandates refused" 0 "$(journal | grep -c 'mandate was not renewed')"
+    is "renewals refused" 0 "$(journal | grep -Ec 'macro-server: a mandate (was|or the rights of the space were) not renewed:')"
     report_is default first
     is "nothing started again" '[1, 1, 2, 0]' "$(departures)"
 
