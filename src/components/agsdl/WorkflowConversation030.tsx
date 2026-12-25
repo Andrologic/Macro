@@ -5,7 +5,7 @@ import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { ChatTextTurn } from '../chat/ChatTurn';
-import { messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
+import { createMessageComposerState030, type MessageComposerState030, messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
 import { operateMachine, openWorkflowRun030, setOperateGraphOpen, useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
 import { surfacedRequest } from '../../services/operateInboxModel';
@@ -18,17 +18,16 @@ import { useAgsdlTranslation } from './useAgsdlTranslation';
 
 type ConversationRequests = NonNullable<HumanRequests030Props['conversation']>;
 
-// Retain only ordinary, unsent text and reading positions during this access session.
+// Keep ordinary message drafts, delivery state and reading positions for this access session.
 // Structured answers and private prompts have their own storage and submission paths.
-type ReadingState = { getDraft: () => string; setDraft: (value: string) => void; top?: number };
+type ReadingState = { composer: MessageComposerState030; top?: number };
 const sessions = new WeakMap<RunInspectionAccess030, Map<string, ReadingState>>();
 function readingState(access: RunInspectionAccess030, key: string) {
   const entries = sessions.get(access) ?? new Map<string, ReadingState>();
   if (!sessions.has(access)) sessions.set(access, entries);
   const previous = entries.get(key);
   if (previous) return previous;
-  let draft = '';
-  const state: ReadingState = { getDraft: () => draft, setDraft: value => { draft = value; } };
+  const state: ReadingState = { composer: createMessageComposerState030() };
   entries.set(key, state);
   return state;
 }
@@ -206,7 +205,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
             composer, title, requestId: preferred,
             onRequestSelect: selected => setSelection({ requested: requestId, selected }),
             renderTranscript: (requests = [], notice, replying) => <Messages030 instanceId={instanceId} agentName={agentName}
-              run={run} stale={stale || !local} refresh={refresh} conversation reading={reading}
+              run={run} stale={stale || !local} refresh={refresh} conversation messageComposer={reading.composer}
               composer={composer} replying={replying} requests={requests} notice={notice} />,
           })}
           {nextDecision && <button type="button" className="readable-controls inline-flex max-w-full items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-medium hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
