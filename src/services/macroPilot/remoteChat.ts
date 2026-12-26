@@ -1,0 +1,115 @@
+import type { ContentConversation } from './contentProtocol';
+import { PilotClientError } from './clientError';
+import { assertDeliveryResult, object, same, stableJson, validateA1, type Actor, type Command } from './protocol';
+
+export type ChatTarget = ContentConversation;
+export type ChatExchange = { transport_version: '1.0'; type: 'exchange'; exchange_id: string; message: Command };
+type Status = 'idle' | 'pending' | 'invalid' | 'failed' | 'stale' | 'uncertain';
+export type ChatDraft = { text: string; status: Status };
+const empty: ChatDraft = { text: '', status: 'idle' };
+export const remoteMessageLimit = 4000;
+
+interface ChatPort {
+  actor: Actor;
+  id(prefix: string): string;
+  now(): number;
+  request(exchange: ChatExchange, poll: boolean, signal: AbortSignal, guard: () => void, dispatched: () => void):
+    Promise<{ status: number; data: unknown }>;
+}
+
+function receipt(exchange: ChatExchange, data: unknown): Status | 'accepted' {
+  assertDeliveryResult(data);
+  const result = object(data);
+  const reply = object(result.message);
+  if (result.exchange_id !== exchange.exchange_id) throw new PilotClientError('invalid_response');
+  if (reply.type === 'error') {
+    if (reply.request_id !== exchange.exchange_id) throw new PilotClientError('invalid_response');
+  } else {
+    const sent = exchange.message;
+    if (reply.type !== 'command_result' || reply.command_id !== sent.command_id ||
+      reply.idempotency_key !== sent.idempotency_key || !same(reply.target, sent.target) ||
+      reply.previous_revision !== sent.expected_revision) throw new PilotClientError('invalid_response');
+    if ((reply.outcome === 'accepted' || reply.outcome === 'duplicate') && !reply.error) return 'accepted';
+    if (reply.outcome !== 'rejected') throw new PilotClientError('invalid_response');
+  }
+  const code = object(reply.error).code;
+  if (code === 'conflict' && reply.type === 'error') return 'uncertain';
+  return code === 'stale_revision' ? 'stale' : 'failed';
+}
+
+/** In-memory drafts and pending commands belong to one authenticated reader scope.
+ * Only an explicit retry can replay an uncertain command, always byte-for-byte. */
+export class RemoteChatOutbox {
+  private drafts = new Map<string, ChatDraft>();
+  private attempts = new Map<string, ChatExchange>();
+  private listeners = new Set<() => void>();
+  constructor(private readonly port: ChatPort) {}
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  get(ref: ChatTarget): ChatDraft { return this.drafts.get(stableJson(ref)) ?? empty; }
+  private update(key: string, value: ChatDraft) {
+    if (value === empty) this.drafts.delete(key);
+    else this.drafts.set(key, value);
+    for (const listener of this.listeners) listener();
+  }
+  edit(ref: ChatTarget, text: string) {
+    const key = stableJson(ref);
+    if (!this.attempts.has(key)) this.update(key, text ? { text, status: 'idle' } : empty);
+  }
+  async send(ref: ChatTarget, revision: number, guard: () => void): Promise<Status | 'accepted'> {
+    const key = stableJson(ref);
+    const { text, status } = this.get(ref);
+    if (status === 'pending' || !text.trim()) return status;
+    const previous = this.attempts.get(key);
+    const command: Command = previous?.message ?? {
+      contract_version: '1.0', type: 'command', kind: 'conversation.send',
+      command_id: this.port.id('command'), idempotency_key: this.port.id('intent'),
+      issued_at: new Date(this.port.now()).toISOString(), issued_by: { ...this.port.actor },
+      target: { ...ref }, expected_revision: revision, payload: { content: text },
+    };
+    if (!validateA1(command) || !Number.isSafeInteger(command.expected_revision)) {
+      this.update(key, { text, status: 'invalid' });
+      return 'invalid';
+    }
+    const exchange: ChatExchange = previous ?? {
+      type: 'exchange', transport_version: '1.0', exchange_id: this.port.id('exchange'), message: command,
+    };
+    this.attempts.set(key, exchange);
+    this.update(key, { text, status: 'pending' });
+    let sent = Boolean(previous);
+    let outcome: Status | 'accepted';
+    try {
+      guard();
+      const signal = AbortSignal.timeout(60_000);
+      const request = (poll: boolean) => this.port.request(exchange, poll, signal, guard, () => { sent = true; });
+      let result = await request(false);
+      // A correlated refusal at submission proves non-admission. A polling
+      // failure (or any failure after a lost receipt) cannot prove that.
+      if (!previous && [400, 401, 403, 404, 413, 429].includes(result.status) && object(result.data).type === 'error') {
+        sent = false;
+        throw new PilotClientError('unavailable');
+      }
+      let expiry: number | undefined;
+      for (let count = 0; result.status === 202; count++) {
+        const ack = object(result.data);
+        const expires = Date.parse(String(ack.expires_at));
+        if (ack.transport_version !== '1.0' || ack.exchange_id !== exchange.exchange_id ||
+          Object.keys(ack).length !== 3 || typeof ack.expires_at !== 'string' || !Number.isFinite(expires) || expires <= this.port.now() ||
+          expiry !== undefined && expires !== expiry || count >= 64) throw new PilotClientError('invalid_response');
+        expiry = expires;
+        await new Promise(resolve => setTimeout(resolve, count < 3 ? 350 : 1000));
+        signal.throwIfAborted();
+        result = await request(true);
+      }
+      if (result.status !== 200) throw new PilotClientError('invalid_response');
+      outcome = receipt(exchange, result.data);
+    } catch (error) {
+      outcome = sent ? 'uncertain' : error instanceof PilotClientError && error.code === 'stale_revision' ? 'stale' : 'failed';
+    }
+    if (outcome !== 'uncertain') this.attempts.delete(key);
+    this.update(key, outcome === 'accepted' ? empty : { text, status: outcome });
+    return outcome;
+  }
+}

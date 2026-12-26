@@ -1,3 +1,4 @@
+import type { ChatTarget, RemoteChatOutbox } from './remoteChat';
 import type { WorkspaceMode } from './workspaceNavigation';
 import type { ConsumerConnections, ConsumerLease, SharedConsumerReadPage } from './consumerConnections';
 import type { ConsumerDirectorySnapshot } from './consumerDirectory';
@@ -10,6 +11,7 @@ import { stableJson } from './protocol';
 export const READER_PAGE_LIMIT = 10;
 export const READER_ID_LIMIT = 500;
 export interface ConsumerReaderPorts {
+  outbox?: RemoteChatOutbox;
   createOwner(): ConsumerConnections;
   context(): ConsumerIdentity;
   subscribe(listener: () => void): () => void;
@@ -21,7 +23,13 @@ export type ReaderMode = 'Chat' | WorkspaceMode;
 type Operation = 'workspace.list' | 'conversations.catalog' | 'conversation.window';
 type Page = SharedConsumerReadPage<Operation>;
 export interface ReaderRow { page: Page | null; busy: boolean; error: PilotClientErrorCode | null; limited: boolean }
+export interface ReaderReply {
+  ref: ChatTarget;
+  revision: number;
+  blocked?: 'generating' | 'tool_approval' | 'user_request';
+}
 export interface ReaderPanel {
+  reply?: ReaderReply;
   key: string; instanceId: string; label: string; phase: string; error: PilotClientErrorCode | null;
   passive?: boolean;
   /** Keep local actions hidden while a remote selection is temporarily redacted. */
@@ -66,6 +74,41 @@ export class ConsumerReader {
   private readonly listeners = new Set<() => void>();
   private snapshot: ReaderSnapshot = { phase: 'loading', error: null, choices: [], panels: [] };
   constructor(private readonly ports: ConsumerReaderPorts, readonly mode: ReaderMode = 'Chat') { this.now = ports.monotonicNow ?? (() => performance.now()); this.timer = ports.timer ?? consumerTimer; }
+  get outbox() { return this.ports.outbox; }
+  private replyFor(p: Panel): ReaderReply | undefined {
+    if (!this.outbox || this.mode !== 'Chat' || p.archived || p.selected?.ref.kind !== 'conversation' ||
+        !this.canAct(p) || p.error || p.catalog.error || p.detail.error || p.catalog.busy || p.detail.busy) return;
+    const catalog = p.catalog.page, detail = p.detail.page;
+    if (catalog?.response.operation !== 'conversations.catalog' || detail?.response.operation !== 'conversation.window' ||
+        !this.valid(p.catalog, catalog) || !this.valid(p.detail, detail) || !p.catalog.lease?.state().canSendChat ||
+        !this.snapshot.choices.some(c => c.id === p.id && c.available && c.respond && !c.local)) return;
+    const { ref } = p.selected;
+    const card = catalog.response.result.items.find(item => stableJson(item.ref) === stableJson(ref));
+    if (!card || card.mode !== 'Chat' || card.archived || ref.instance_id !== p.id ||
+        detail.request.operation !== 'conversation.window' || stableJson(detail.request.body.ref) !== stableJson(ref)) return;
+    const { page, items } = detail.response.result;
+    if (page.offset + items.length !== page.total) return;
+    const blocked = card.attention === 'generating' || card.attention === 'user_request' || card.attention === 'tool_approval'
+      ? card.attention : items.at(-1)?.content_state === 'pending' ? 'generating' : undefined;
+    return { ref: { ...ref }, revision: card.revision, blocked };
+  }
+  async sendMessage(key: string, reply: ReaderReply): Promise<void> {
+    const panel = this.panels.get(key);
+    if (!panel || !this.outbox || reply.blocked) return;
+    const guard = () => {
+      if (this.closed || this.panels.get(key) !== panel || this.snapshot.phase !== 'ready' ||
+          stableJson(this.replyFor(panel)) !== stableJson(reply)) throw new PilotClientError('stale_revision');
+    };
+    const outcome = await this.outbox.send(reply.ref, reply.revision, guard);
+    if (this.panels.get(key) !== panel || stableJson(panel.selected?.ref) !== stableJson(reply.ref)) return;
+    if (outcome === 'accepted' || outcome === 'stale') this.refreshChat(key);
+  }
+  refreshChat(key: string): void {
+    const panel = this.panels.get(key);
+    if (this.mode !== 'Chat' || !panel?.selected || !this.canAct(panel)) return;
+    this.restart(key, 'detail');
+    this.restart(key, 'catalog');
+  }
   getSnapshot = (): ReaderSnapshot => {
     // Recheck at restitution as well as on the timer. Never return an expired projection.
     let expired = false;
@@ -87,7 +130,8 @@ export class ConsumerReader {
       const catalog = row(p.catalog, p.visible), detail = row(p.detail, p.visible);
       const passive = !this.online || p.phase === 'offline';
       const locked = Boolean(p.catalog.page && !catalog.page || p.detail.page && !detail.page);
-      return { key: p.key, instanceId: p.id, label: passive || locked ? '' : p.label,
+      return { reply: phase === 'ready' && !passive && !locked ? this.replyFor(p) : undefined,
+        key: p.key, instanceId: p.id, label: passive || locked ? '' : p.label,
         phase: !p.visible ? 'revalidating' : locked ? 'authority_expired' : p.phase, error: p.error, archived: p.archived,
         history: p.history, passive, retryable: Boolean(p.catalog.lease) && this.online && phase === 'ready',
         viewing: Boolean(p.selected || p.entryId),

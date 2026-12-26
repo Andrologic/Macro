@@ -48,6 +48,7 @@ export class PilotTargetClient {
   private readonly identity: ConsumerIdentity;
   private readonly connectionId: string;
   private readonly offered: readonly ConsumerCapability[];
+  private chatSelected = false;
   private selected: readonly ConsumerCapability[] | null = null;
   private generation = 0;
   private closed = false;
@@ -82,6 +83,9 @@ export class PilotTargetClient {
     return { ...this.identity, instanceId: this.instanceId, connectionId: this.connectionId, generation: this.generation,
       ...(this.access ? { accessRevision: this.access.revision } : {}) };
   }
+  canSendChat(): boolean {
+    return this.chatSelected && this.access?.state === 'granted' && this.access.permissions.includes('respond');
+  }
   capabilities(): readonly ConsumerCapability[] { return [...this.selected ?? []]; }
 
   setSession(session: ConsumerSessionObservation | undefined): void {
@@ -104,6 +108,7 @@ export class PilotTargetClient {
     this.generation++;
     this.grant = undefined;
     this.selected = null;
+    this.chatSelected = false;
     this.renewing?.controller.abort(); this.renewing = null;
     this.reading?.controller.abort(); this.reading = null;
     this.monitoring?.controller.abort(); this.monitoring = null;
@@ -177,17 +182,22 @@ export class PilotTargetClient {
   private selectAuthority(renewal: boolean, signal?: AbortSignal): Promise<readonly ConsumerCapability[]> {
     return this.exclusive(renewal ? 'renewing' : 'reading', signal, async (generation, signal) => {
       let offered = [...this.offered];
+      let commands = renewal ? this.chatSelected : Boolean(this.transport.chatOutbox && this.access?.permissions.includes('respond'));
       for (;;) {
         const request = { negotiation_version: '1.0' as const, type: 'negotiate' as const,
-          request_id: this.transport.id(), instance_id: this.instanceId, supported_versions: ['2.0'], capabilities: offered };
+          request_id: this.transport.id(), instance_id: this.instanceId, supported_versions: ['2.0'], capabilities: offered,
+          ...(commands ? { commands: ['conversation.send' as const] } : {}) };
         const started = this.tick(); // Before the port and its credential wait, once per exact attempt.
         let response;
         try { response = await this.send({ kind: 'negotiate', request }, generation, signal); }
         catch (error) {
-          if (!renewal && offered.includes('workspace-navigation-1') && error instanceof CapabilityCompatibilityError && error.requestId === request.request_id) {
+          if (renewal || !(error instanceof CapabilityCompatibilityError) || error.requestId !== request.request_id) throw error;
+          // An older relay may reject the commands field. Preserve existing read capabilities first.
+          if (commands) { commands = false; continue; }
+          if (offered.includes('workspace-navigation-1')) {
             offered = offered.filter(value => value !== 'workspace-navigation-1'); continue;
           }
-          if (!renewal && offered.includes('read-authority-1') && error instanceof CapabilityCompatibilityError && error.requestId === request.request_id) {
+          if (offered.includes('read-authority-1')) {
             offered = offered.filter(value => value !== 'read-authority-1'); continue;
           }
           throw error;
@@ -204,6 +214,7 @@ export class PilotTargetClient {
           if (renewal) { this.reset(); throw new PilotClientError('context_changed'); }
           this.grant = undefined;
         }
+        this.chatSelected = commands && Boolean(response.commands?.includes('conversation.send'));
         this.selected = selected; return this.capabilities();
       }
     });

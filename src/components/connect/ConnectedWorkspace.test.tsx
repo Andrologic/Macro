@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { RemoteChatOutbox, type ChatExchange } from '../../services/macroPilot/remoteChat';
 import en from '../../i18n/locales/en.json';
 import { createConnectConsumerFixture } from '../../../dev/fixtures/connectConsumer';
 mock.module('../../i18n/format', () => ({ formatDate: (date: string) => date }));
@@ -25,10 +26,12 @@ function Workspace() {
 let root: Root, container: HTMLDivElement;
 afterEach(async () => { if (root) await act(async () => root.unmount()); container?.remove(); });
 const settle = async (check: () => boolean) => { const end = Date.now() + 5000; while (!check() && Date.now() < end) await act(async () => { await new Promise(done => setTimeout(done, 3)); }); expect(check()).toBe(true); };
-async function mount(options: Parameters<typeof createConnectConsumerFixture>[0] = {}) {
+async function mount(options: Parameters<typeof createConnectConsumerFixture>[0] = {},
+  setup?: (fixture: ReturnType<typeof createConnectConsumerFixture>) => void) {
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   const fixture = createConnectConsumerFixture(options);
+  setup?.(fixture);
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
   const render = (enabled = true, archived = false, localId = 'local') =>
     act(async () => root.render(<StrictMode>
@@ -50,7 +53,78 @@ async function open(name: string) {
   await settle(() => document.body.textContent!.includes('instance:' + name.toLowerCase() + ' message'));
 }
 
+function enableSending(fixture: ReturnType<typeof createConnectConsumerFixture>, delivered: ChatExchange[]) {
+  const { accountId, sessionId } = fixture.ports.context();
+  const outbox = new RemoteChatOutbox({
+    actor: { account_id: accountId, session_id: sessionId, device_id: 'device:fixture' },
+    now: Date.now, id: prefix => prefix + ':' + crypto.randomUUID(),
+    request: async (exchange, _, __, guard, dispatched) => {
+      guard();
+      dispatched();
+      delivered.push(exchange);
+      const command = exchange.message;
+      return { status: 200, data: { transport_version: '1.0', type: 'delivery_result',
+        exchange_id: exchange.exchange_id, delivery_id: 'delivery:example', message: { contract_version: '1.0',
+          type: 'command_result', outcome: 'accepted', command_id: command.command_id,
+          idempotency_key: command.idempotency_key, target: command.target, previous_revision: 8, resulting_revision: 9 } } };
+    },
+  });
+  fixture.ports.outbox = outbox;
+  fixture.transport.chatOutbox = () => outbox;
+  fixture.negotiate((id, dispatch) => Promise.resolve({ ...fixture.negotiated(id, dispatch), commands: dispatch.request.commands }));
+  fixture.directoryRead(async request => {
+    const page = fixture.directory(request);
+    for (const item of page.items) if (item.type === 'instance_access') Object.assign(item, { permissions: ['supervise', 'respond'] });
+    return page;
+  });
+  fixture.read(async (id, dispatch) => {
+    const data = fixture.terminal(id, dispatch);
+    if (data.operation === 'conversations.catalog') {
+      Object.assign(data.result.items[0], { revision: 8, attention: delivered.length ? 'generating' : 'none' });
+    } else if (data.operation === 'conversation.window' && delivered.length) {
+      Object.assign(data.result.items.at(-1)!, { text: delivered[0].message.payload.content, role: 'user' });
+    }
+    return data;
+  });
+}
+
 describe('Connected workspace', () => {
+  it('isolates drafts and sends to the displayed machine using the card revision, then refreshes the transcript', async () => {
+    const exchanges: ChatExchange[] = [];
+    const { fixture } = await mount({}, f => enableSending(f, exchanges));
+    const input = () => document.querySelector('textarea')!;
+    await open('Alpha');
+    expect(input()).toBeTruthy();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input(), 'Bonjour Alpha');
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await open('Beta');
+    expect(input().value).toBe('');
+    await open('Alpha');
+    expect(input().value).toBe('Bonjour Alpha');
+    await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); });
+    expect(exchanges).toHaveLength(0);
+    await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await settle(() => [...document.querySelectorAll('article')].some(article => article.textContent === 'Bonjour Alpha'));
+    expect(exchanges).toHaveLength(1);
+    expect(exchanges[0].message).toMatchObject({ expected_revision: 8, payload: { content: 'Bonjour Alpha' },
+      target: { instance_id: 'instance:alpha', conversation_id: 'conversation:same' } });
+    expect(input().value).toBe('');
+    expect(document.querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')?.disabled).toBe(true);
+    await act(async () => fixture.changeAccount());
+    expect(input()).toBeNull();
+  });
+  it.each(['unsupported', 'supervise only', 'archived'] as const)('keeps %s chats read-only', async scenario => {
+    const { render } = await mount({}, f => {
+      enableSending(f, []);
+      if (scenario === 'unsupported') f.negotiate((id, request) => Promise.resolve(f.negotiated(id, request)));
+      if (scenario === 'supervise only') f.directoryRead(async request => f.directory(request));
+    });
+    if (scenario === 'archived') await render(true, true);
+    await open('Alpha');
+    expect(document.querySelector('textarea')).toBeNull();
+  });
   it('switches between equal IDs without local actions or a dialog and releases subscriptions', async () => {
     const { fixture, render } = await mount();
     expect(fixture.owner()!.diagnostics().targets).toBe(2);

@@ -6,6 +6,7 @@ import { useConsumerReader } from '../../hooks/useConsumerReader';
 import type { ConsumerReaderPorts, ReaderMode, ReaderPanel } from '../../services/macroPilot/consumerReader';
 import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspaceEntry } from '../../services/macroPilot/contentProtocol';
 import { TranscriptPositionContext, type TranscriptPosition } from '../chat/transcriptPosition';
+import { RemoteChatComposer } from './RemoteChatComposer';
 import { Button } from '../ui/Button';
 import { cn } from '../../utils/cn';
 import { formatDate } from '../../i18n/format';
@@ -224,9 +225,9 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
         <h1 className="truncate text-sm font-medium">{entry?.name || panel.selected?.title || t('settings.connectReader.conversation')}</h1>
         {panel.label && <p className="truncate text-xs text-muted-foreground">{panel.label}</p>}
       </div>
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole size={13}/>{t('settings.connectReader.readOnly')}</span>
-      {entry && !panel.passive && <Button size="sm" variant="ghost" disabled={panel.catalog.busy || panel.phase !== 'ready'}
-        aria-label={t('common.refresh')} onClick={() => remote?.reader?.restart(panel.key, 'catalog')}><RefreshCw size={14} /></Button>}
+      {!panel.reply && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole size={13}/>{t('settings.connectReader.readOnly')}</span>}
+      {(entry || panel.reply) && !panel.passive && <Button size="sm" variant="ghost" disabled={panel.catalog.busy || panel.phase !== 'ready'}
+        aria-label={t('common.refresh')} onClick={() => entry ? remote?.reader?.restart(panel.key, 'catalog') : remote?.reader?.refreshChat(panel.key)}><RefreshCw size={14} /></Button>}
       <Button size="sm" variant="ghost" aria-label={t('common.close')} onClick={close}><X size={15}/></Button>
     </header>
     {!entry && !panel.selected && !panel.detail.error && !panel.catalog.error && <p role="status" className="p-3 text-xs text-muted-foreground">
@@ -249,6 +250,8 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
       </div>
     </div>
     <PageActions panel={panel} kind="detail" />
+    {panel.reply && remote?.reader?.outbox && <RemoteChatComposer reader={remote.reader}
+      outbox={remote.reader.outbox} panelKey={panel.key} reply={panel.reply} />}
   </div>;
 }
 

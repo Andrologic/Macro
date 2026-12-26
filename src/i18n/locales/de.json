@@ -1012,6 +1012,15 @@
   },
   "settings": {
     "connectReader": {
+      "write": "Nachricht schreiben…",
+      "limitMessage": "Maximal {{count}} Zeichen.",
+      "sendState": {
+        "pending": "Wird gesendet…",
+        "invalid": "Entferne vor dem Senden lokale Pfade oder sensible Daten.",
+        "failed": "Senden fehlgeschlagen. Dein Entwurf bleibt erhalten.",
+        "stale": "Die Unterhaltung hat sich geändert. Prüfe vor dem erneuten Senden die letzten Nachrichten.",
+        "uncertain": "Versand unbestätigt. Beim erneuten Versuch wird dieselbe Anfrage verwendet."
+      },
       "threads": "Agenten-Threads",
       "started": "Beginn",
       "finished": "Ende",

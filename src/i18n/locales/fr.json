@@ -1012,6 +1012,15 @@
   },
   "settings": {
     "connectReader": {
+      "write": "Écrire un message…",
+      "limitMessage": "Limite de {{count}} caractères.",
+      "sendState": {
+        "pending": "Envoi en cours…",
+        "invalid": "Retire les chemins locaux ou les données sensibles avant l’envoi.",
+        "failed": "Échec de l’envoi. Ton brouillon est conservé.",
+        "stale": "La conversation a changé. Vérifie les derniers messages avant de renvoyer.",
+        "uncertain": "Envoi non confirmé. Réessayer reprend le même envoi."
+      },
       "threads": "Fils d’agents",
       "started": "Début",
       "finished": "Fin",

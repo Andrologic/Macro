@@ -6,7 +6,7 @@ import {
 import { PilotClientError } from './clientError';
 import type { ReadAuthoritySupport } from './readAuthority';
 
-// D1 deliberately implements no commands, files, reflections or interactions.
+// The read transport never submits commands. Sending uses the separate v1 exchange port.
 export const CONSUMER_READ_OPERATIONS = [
   'workspace.list', 'instance.models', 'projects.list', 'conversations.list', 'conversation.read',
   'conversations.catalog', 'conversation.window',
@@ -37,6 +37,7 @@ export type ConsumerDispatch =
   | { kind: 'events'; request: ContentEventsRequest };
 export interface ConsumerTransport {
   readAuthority?: ReadAuthoritySupport;
+  chatOutbox?(context: ConsumerIdentity): import('./remoteChat').RemoteChatOutbox;
   context(): ConsumerIdentity;
   subscribe(listener: () => void): () => void;
   id(): string;
@@ -69,7 +70,7 @@ export function consumerWire(instanceId: string, dispatch: ConsumerDispatch) {
   }
   const base = `/pilot/v2/instances/${encodeURIComponent(instanceId)}`;
   if (dispatch.kind === 'negotiate') {
-    if (request.type !== 'negotiate' || request.instance_id !== instanceId || request.commands?.length) throw new PilotClientError('invalid_configuration');
+    if (request.type !== 'negotiate' || request.instance_id !== instanceId || request.commands?.some(command => command !== 'conversation.send')) throw new PilotClientError('invalid_configuration');
     checkConsumerCapabilities(request.capabilities ?? []);
     return { method: 'POST', path: '/pilot/extensions/negotiate', body: request };
   }
@@ -95,7 +96,7 @@ export function validConsumerResponse(dispatch: ConsumerDispatch, status: number
   if (status === 202 || data.type !== 'error' && status !== 200) return false;
   if (dispatch.kind === 'negotiate' && data.type === 'negotiated') {
     try { checkConsumerCapabilities(data.capabilities ?? []); } catch { return false; }
-    if (data.commands?.length) return false;
+    if (data.commands?.length && (data.selected_version !== '2.0' || !dispatch.request.commands?.includes('conversation.send'))) return false;
   }
   return validateContentResponse(dispatch.request, data);
 }

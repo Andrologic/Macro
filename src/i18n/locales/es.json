@@ -1012,6 +1012,15 @@
   },
   "settings": {
     "connectReader": {
+      "write": "Escribe un mensaje…",
+      "limitMessage": "Límite de {{count}} caracteres.",
+      "sendState": {
+        "pending": "Enviando…",
+        "invalid": "Elimina las rutas locales o los datos confidenciales antes de enviar.",
+        "failed": "Error al enviar. Se conserva tu borrador.",
+        "stale": "La conversación ha cambiado. Revisa los últimos mensajes antes de volver a enviar.",
+        "uncertain": "Envío sin confirmar. Se reutilizará la misma solicitud al reintentar."
+      },
       "threads": "Hilos de agentes",
       "started": "Inicio",
       "finished": "Fin",

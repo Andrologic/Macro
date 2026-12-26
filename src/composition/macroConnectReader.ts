@@ -18,6 +18,6 @@ export function macroConnectReaderPorts(native: MacroPilotNativeClient): Consume
   const transport = native.consumerTransport();
   const opened = transport.context();
   const context = () => { const current = transport.context(); if (current.key !== opened.key || current.credentialGeneration !== opened.credentialGeneration) throw new PilotClientError('context_changed'); return current; };
-  return { createOwner: () => { context(); return createMacroConnectConsumer(native, connectReaderLimits, connectReaderRetry); },
+  return { outbox: transport.chatOutbox?.(opened), createOwner: () => { context(); return createMacroConnectConsumer(native, connectReaderLimits, connectReaderRetry); },
     context, subscribe: transport.subscribe, localInstanceId: native.getState().instance?.ref.instance_id };
 }

@@ -813,3 +813,120 @@ it('reads target models without creating a conversation and refuses missing nego
     await expect(a.read('instance.models', { instance_id: a.instanceId })).rejects.toMatchObject({ code: 'extension_unavailable' });
   } finally { h.dispose(); }
 });
+
+describe('remote Chat exchange', () => {
+  it('preserves workspace navigation if the relay rejects the commands field', async () => {
+    const h = await harness();
+    const remote = h.target('instance:a', { ...access(), permissions: ['supervise', 'respond'] });
+    h.intercept(async w => w.request.commands ? json({
+      contract_version: '1.0', type: 'error', request_id: w.requestId,
+      error: { code: 'validation_failed', message: 'Unknown field', retryable: false },
+    }, w.requestId, 400) : undefined);
+    try {
+      expect(await remote.negotiate()).toContain('workspace-navigation-1');
+      expect(remote.canSendChat()).toBe(false);
+      const calls = h.requests.filter(w => w.request.type === 'negotiate');
+      expect(calls.map(w => w.request.commands)).toEqual([['conversation.send'], undefined]);
+      expect(calls[1].request.capabilities).toEqual(calls[0].request.capabilities);
+    } finally { h.dispose(); }
+  });
+
+  it('keeps a refused message editable but protects an admitted exchange when polling fails', async () => {
+    const h = await harness();
+    const target = ref('instance:a');
+    const outbox = h.transport.chatOutbox!(h.transport.context());
+    let allow = false;
+    h.intercept(async w => allow && w.init.method === 'POST'
+      ? json({ transport_version: '1.0', exchange_id: w.request.exchange_id,
+        expires_at: new Date(time + 60000).toISOString() }, w.requestId, 202)
+      : json({ contract_version: '1.0', type: 'error', request_id: w.requestId,
+        error: { code: 'forbidden', message: 'Forbidden', retryable: false } }, w.requestId, 403));
+    try {
+      outbox.edit(target, 'Bonjour');
+      expect(await outbox.send(target, 5, () => {})).toBe('failed');
+      expect(outbox.get(target).text).toBe('Bonjour');
+      allow = true;
+      outbox.edit(target, 'Bonjour à tous');
+      expect(await outbox.send(target, 5, () => {})).toBe('uncertain');
+      outbox.edit(target, 'Autre texte');
+      expect(outbox.get(target).text).toBe('Bonjour à tous');
+    } finally { h.dispose(); }
+  });
+
+  it('negotiates respond, polls a pending exchange and accepts only its correlated receipt', async () => {
+    const h = await harness();
+    const target = ref('instance:a');
+    const remote = h.target(target.instance_id, { ...access(), permissions: ['supervise', 'respond'] });
+    const outbox = h.transport.chatOutbox!(h.transport.context());
+    const exchangeRequests: WireRequest[] = [];
+    h.intercept(async w => {
+      if (w.request.type === 'negotiate') return json({
+        negotiation_version: '1.0', type: 'negotiated', request_id: w.requestId,
+        instance_id: target.instance_id, selected_version: '2.0', capabilities: w.request.capabilities,
+        commands: w.request.commands,
+      }, w.requestId);
+      exchangeRequests.push(w);
+      const exchange = exchangeRequests[0].request;
+      if (w.init.method === 'POST') return json({ transport_version: '1.0', exchange_id: exchange.exchange_id,
+        expires_at: new Date(time + 60000).toISOString() }, w.requestId, 202);
+      const command = exchange.message as Record<string, unknown>;
+      return json({ transport_version: '1.0', type: 'delivery_result', exchange_id: exchange.exchange_id,
+        delivery_id: 'delivery:test', message: { contract_version: '1.0', type: 'command_result', outcome: 'accepted',
+          command_id: command.command_id, idempotency_key: command.idempotency_key, target,
+          previous_revision: 23, resulting_revision: 24 } }, w.requestId);
+    });
+    try {
+      await remote.negotiate();
+      expect(remote.canSendChat()).toBe(true);
+      outbox.edit(target, 'Continue le résumé.');
+      const result = outbox.send(target, 23, () => {});
+      expect(await outbox.send(target, 23, () => {})).toBe('pending');
+      expect(await result).toBe('accepted');
+      expect(outbox.get(target).text).toBe('');
+      expect(exchangeRequests).toHaveLength(2);
+      const [post, poll] = exchangeRequests;
+      expect(post.url.pathname).toBe('/pilot/v1/instances/instance:a/exchanges');
+      expect(poll.url.pathname).toBe(post.url.pathname + '/' + post.request.exchange_id);
+      expect(poll.init.method).toBe('GET');
+      expect(post.request.message).toMatchObject({ kind: 'conversation.send', expected_revision: 23, target,
+        issued_by: { account_id: account.account_id, session_id: session.ref.session_id, device_id: session.device_id },
+        payload: { content: 'Continue le résumé.' } });
+      for (const w of exchangeRequests) {
+        expect(new Headers(w.init.headers).get('authorization')).toBe('Bearer ' + h.secret);
+        expect(new Headers(w.init.headers).has('x-instance-key')).toBe(false);
+      }
+      remote.setAccess(access('instance:a', 2));
+      expect(remote.canSendChat()).toBe(false);
+    } finally { h.dispose(); }
+  });
+
+  it('rechecks the selected chat after the credential wait and preserves an uncertain intent on explicit retry', async () => {
+    const h = await harness();
+    const outbox = h.transport.chatOutbox!(h.transport.context());
+    const target = ref('instance:b');
+    const requests: Record<string, unknown>[] = [];
+    h.intercept(async w => {
+      const command = w.request.message as Record<string, unknown>;
+      requests.push(w.request);
+      return json({ transport_version: '1.0', type: 'delivery_result', exchange_id: w.request.exchange_id,
+        delivery_id: 'delivery:test', message: { contract_version: '1.0', type: 'command_result', outcome: 'duplicate',
+          command_id: command.command_id, idempotency_key: command.idempotency_key,
+          target: requests.length === 1 ? ref('instance:a') : target, previous_revision: 5, resulting_revision: 6 } }, w.requestId);
+    });
+    try {
+      outbox.edit(target, '/tmp/example.txt');
+      expect(await outbox.send(target, 5, () => {})).toBe('invalid');
+      outbox.edit(target, 'Bonjour');
+      let current = true;
+      h.secretWait(async () => { current = false; });
+      expect(await outbox.send(target, 5, () => { if (!current) throw new PilotClientError('stale_revision'); })).toBe('stale');
+      expect(requests).toHaveLength(0);
+      expect(await outbox.send(target, 5, () => {})).toBe('uncertain');
+      outbox.edit(target, 'Autre message');
+      expect(outbox.get(target).text).toBe('Bonjour');
+      expect(await outbox.send(target, 6, () => {})).toBe('accepted');
+      expect(requests).toHaveLength(2);
+      expect(requests[1]).toEqual(requests[0]);
+    } finally { h.dispose(); }
+  });
+});

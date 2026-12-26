@@ -1012,6 +1012,15 @@
   },
   "settings": {
     "connectReader": {
+      "write": "Write a message…",
+      "limitMessage": "Limit of {{count}} characters.",
+      "sendState": {
+        "pending": "Sending…",
+        "invalid": "Remove local paths or sensitive data before sending.",
+        "failed": "Couldn’t send. Your draft is saved.",
+        "stale": "The conversation changed. Check the latest messages before sending again.",
+        "uncertain": "Delivery unconfirmed. Retry uses the same request."
+      },
       "threads": "Agent threads",
       "started": "Started",
       "finished": "Finished",

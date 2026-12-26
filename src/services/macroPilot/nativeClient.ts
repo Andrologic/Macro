@@ -12,6 +12,7 @@ import { validateContentMessage, validateContentResponse } from './contentProtoc
 export type { PilotAccountCatalog, PilotAccountConfirmation } from './accountClient';
 import { tauriFetch } from '../tauriHttp';
 import { validateA1 } from './protocol';
+import { RemoteChatOutbox } from './remoteChat';
 import { validDirectoryRequest, type ConsumerDirectoryTransport } from './consumerDirectory';
 import { consumerWire, validConsumerResponse, type ConsumerTransport, type ConsumerIdentity, type ConsumerDispatch } from './consumerTransport';
 import {
@@ -765,6 +766,27 @@ export class MacroPilotNativeClient {
   /** D1 client port. Credentials never leave this owner or become target keys. */
   consumerTransport(): ConsumerTransport {
     return {
+      chatOutbox: context => {
+        this.checkConsumerContext(context);
+        const { accountId, sessionId } = this.consumerIdentity();
+        const actor = { account_id: accountId, session_id: sessionId, device_id: this.publicState.deviceSession!.device_id };
+        return new RemoteChatOutbox({
+          actor, id: prefix => createOpaqueId(prefix, this.dependencies), now: () => this.dependencies.now().getTime(),
+          request: async (exchange, poll, signal, guard, onDispatch) => {
+            this.checkConsumerContext(context);
+            const id = exchange.message.target.instance_id;
+            const base = `/instances/${encodeURIComponent(id)}/exchanges`;
+            const result = await this.sendRequest(poll ? 'GET' : 'POST',
+              poll ? `${base}/${encodeURIComponent(exchange.exchange_id)}` : base, poll ? undefined : exchange,
+              { authenticated: true, signal, onDispatch, beforeSend: async () => {
+                this.checkConsumerContext(context);
+                if (!poll) guard();
+              } }, 'consumer-exchange');
+            this.checkConsumerContext(context);
+            return result;
+          },
+        });
+      },
       context: () => this.consumerIdentity(),
       subscribe: listener => this.subscribe(listener),
       id: () => createOpaqueId('request', this.dependencies),
@@ -920,7 +942,7 @@ export class MacroPilotNativeClient {
 
   private async sendRequest<T = unknown>(
     method: string, path: string, body: unknown, options: PilotRequestOptions,
-    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'transfer' = false, requestId = createOpaqueId('request', this.dependencies), consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
+    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'consumer-exchange' | 'transfer' = false, requestId = createOpaqueId('request', this.dependencies), consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
   ): Promise<PilotResponse<T>> {
     const readController = method === 'GET' ? new AbortController() : null;
     if (readController) this.pendingReads.add(readController);
@@ -933,12 +955,12 @@ export class MacroPilotNativeClient {
 
   private async sendRequestOnce<T = unknown>(
     method: string, path: string, body: unknown, options: PilotRequestOptions,
-    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'transfer', requestId: string, consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
+    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'consumer-exchange' | 'transfer', requestId: string, consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
   ): Promise<PilotResponse<T>> {
     if (!this.persisted?.relayOrigin) throw new PilotClientError('invalid_configuration');
     const context = this.contextKey();
-    const targetOnly = extension === 'consumer' || extension === 'session-check' || extension === 'consumer-directory';
-    const v2 = Boolean(extension) && extension !== 'session-check' && extension !== 'consumer-directory';
+    const targetOnly = extension === 'consumer' || extension === 'session-check' || extension === 'consumer-directory' || extension === 'consumer-exchange';
+    const v2 = Boolean(extension) && extension !== 'session-check' && extension !== 'consumer-directory' && extension !== 'consumer-exchange';
     const signals = [this.scopeController.signal];
     if (options.signal) signals.push(options.signal);
     let signal = AbortSignal.any(signals);
@@ -1060,12 +1082,16 @@ export class MacroPilotNativeClient {
       if (failure) throw new PilotClientError(failure.code as PilotClientErrorCode, response.status, failure.retryable ?? false, requestId);
       return { status: response.status, data: data as T, requestId };
     }
-    if (extension === 'consumer-directory') {
+    if (extension === 'consumer-exchange' && responseHeader !== requestId) {
+      throw new PilotClientError('invalid_response', response.status);
+    }
+    if (extension === 'consumer-directory' || (extension === 'consumer-exchange' && !response.ok)) {
       if (responseHeader !== requestId || !validateA1(data) || !isRecord(data)) throw new PilotClientError('invalid_response', response.status);
       if (data.type === 'error') {
         if (response.ok || data.request_id !== requestId || !isRecord(data.error)) throw new PilotClientError('invalid_response', response.status);
         const authenticationError = data.error.code === 'unauthorized' || data.error.code === 'session_revoked';
         if ((response.status === 401) !== authenticationError) throw new PilotClientError('invalid_response', response.status);
+        if (extension === 'consumer-exchange') return { status: response.status, data: data as T, requestId };
       } else if (!response.ok) throw new PilotClientError('invalid_response', response.status);
     }
     if (extension === 'session-check') {

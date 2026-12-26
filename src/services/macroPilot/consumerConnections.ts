@@ -14,6 +14,7 @@ export interface ResourceState { revision: number | null; legacyRevision: number
 export interface ConsumerConnectionState {
   authority?: { deadline: number; valid: boolean };
   scope: ConsumerTargetScope;
+  canSendChat?: boolean;
   capabilities: readonly ConsumerCapability[];
   phase: Phase;
   version: number;
@@ -227,7 +228,7 @@ export class ConsumerConnections {
     target.subscribers.add(subscriber); this.subscriberCount++;
     this.updateDemand(target, demanded);
     return {
-      state: () => { this.current(target); if (subscriber.released) throw changed(); return { ...target.state, scope: target.client.scope(), capabilities: target.client.capabilities(), authority: this.presentationAuthority(target), resources: Object.fromEntries([...target.resources].map(([key, value]) => [key, { ...value }])) }; },
+      state: () => { this.current(target); if (subscriber.released) throw changed(); return { ...target.state, scope: target.client.scope(), canSendChat: target.client.canSendChat(), capabilities: target.client.capabilities(), authority: this.presentationAuthority(target), resources: Object.fromEntries([...target.resources].map(([key, value]) => [key, { ...value }])) }; },
       read: async (operation, body, options = {}) => this.request(target, subscriber, operation, body, options) as unknown as Promise<SharedConsumerReadPage<typeof operation>>,
       setVisible: visible => {
         this.current(target); if (subscriber.released || subscriber.visible === visible) return;

@@ -103,8 +103,9 @@ The additive `conversation.send` command uses the v1 exchange and durable
 command journal. Its target is the v2 Chat reference
 `{instance_id, kind: "conversation", conversation_id}`, its payload is
 `{content}` with 1 to 4000 characters, and `expected_revision` is the latest
-`conversations.list` item revision. The content host checks that reference and
-catalog revision before authorization can admit an effect.
+`conversations.catalog` card's `revision` on a desktop with conversation management.
+The producer rechecks that reference and revision before authorizing an effect.
+The legacy producer without conversation management uses the global catalog clock.
 
 Clients opt into `commands: ["conversation.send"]` during v2 negotiation and
 show the composer only if the live producer returns that capability. The desktop
@@ -150,16 +151,16 @@ polling, UI integration, automatic target discovery or service-provider switch.
 The local producer and desktop service composition keep their existing owners.
 This infrastructure does not complete the desktop multi-PC product workflow.
 
-The closed D1 read set is `projects.list`, `conversations.list`,
-`conversation.read`, `conversations.catalog` and `conversation.window`.
-The only offered capabilities are `network-reliability-1`, `conversations-1`
-and `conversation-history-1`. History requires conversations; catalog and window
-reads require conversations, and backward windows also require history.
-Consistency and conditional project reads require the selected reliability
-capability. The caller opts into consistency in its typed request body.
-Files, reflections, interactions, model selection, telemetry, commands and
-mutations are unavailable through this port. Capability selection never grants
-permission; the relay still checks current authority for every exchange.
+The closed read set and capabilities are defined in `consumerTransport.ts`.
+History requires conversations. Catalog and window reads require conversations,
+and backward windows also require history. Consistency and conditional project
+reads require the selected reliability capability. The caller opts into
+consistency in its typed request body.
+
+The v2 read port cannot submit mutations. A separate session-bound outbox
+uses v1 exchanges for `conversation.send`. The client offers that command
+only for targets with `respond` and requires explicit negotiation. Access
+changes reset the selection. The relay checks authority on every exchange.
 
 Create a target with the native transport, await `negotiate()`, then call
 `read(operation, body)` or `events()`. An optional directory access record must
@@ -360,7 +361,14 @@ Remote selection replaces the center and hides local tools. Local stores
 retain the previous selection. Search applies to loaded pages.
 
 Chat uses `conversations.catalog` with the Chat filter and `conversation.window`.
-A separate local menu action transfers ownership after explicit confirmation.
+The reader checks the active card, latest window, permissions, availability
+and revision at submission and again after the credential wait. Drafts and
+pending commands stay in memory per instance and conversation within one
+credential scope. HTTP 202 only starts polling. A matching terminal receipt
+clears the draft and refreshes the transcript and catalog. Uncertain delivery
+keeps the original exchange and command for explicit retry. The client never
+automatically sends a new command. A separate local menu action transfers
+ownership after explicit confirmation.
 Architect and Operate use `workspace.list` when `workspace-navigation-1` is
 negotiated. Architect may also use `conversation.window` for the linked design
 conversation. Operate exposes archive-backed run summaries. These reads

@@ -867,7 +867,11 @@ Architect regroupe les blueprints distants par ordinateur et par projet dans la 
 
 Ces deux modes nécessitent la capacité `workspace-navigation-1` sur le relais et le poste distant. Sans elle, Chat reste disponible selon ses propres autorisations. Dans les trois modes, consulter un élément distant conserve la sélection locale et masque les outils d’édition. Fermer la vue ou sélectionner un élément local rend la main au mode courant.
 
-Ouvrir un fil distant affiche les messages en lecture seule dans la zone centrale. Cette consultation laisse le brouillon local intact et ne marque aucune réponse comme lue. Le menu d’une conversation locale éligible propose séparément de la transférer si les deux ordinateurs autorisent l’accès et si la destination accepte les réponses. Le modèle d’origine est conservé quand il est disponible. Après transfert, la copie locale reste en lecture seule.
+Ouvrir un fil distant affiche les messages dans la zone centrale. Cette consultation laisse le brouillon local intact et ne marque aucune réponse comme lue. Chat permet de répondre dans un fil existant non archivé lorsque le poste prend en charge `conversation.send`, que la session dispose des droits de consultation et de réponse et que les derniers messages sont affichés. L’envoi est suspendu pendant une génération ou dans l’attente d’une réponse ou d’une approbation. Architect et Operate restent en lecture seule à distance.
+
+Le champ accepte du texte seul, jusqu’à 4 000 caractères. Entrée envoie le message et Maj + Entrée ajoute une ligne. Le poste distant conserve le projet, le fournisseur et le modèle du fil. Les brouillons distants sont conservés en mémoire par session, ordinateur et conversation. Une confirmation manquante conserve la demande initiale pour une nouvelle tentative explicite. L’acceptation confirme la prise en charge du message par le poste distant. La réponse de l’agent apparaît au fil des mises à jour du poste.
+
+Le menu d’une conversation locale éligible propose séparément de la transférer si les deux ordinateurs autorisent l’accès et si la destination accepte les réponses. Le modèle d’origine est conservé quand il est disponible. Après transfert, la copie locale reste en lecture seule.
 
 Un téléphone associé dispose de l'accès standard à tous les projets de l'instance, sans configuration de droits par projet. Les conversations du mode Chat y sont consultables. Les anciennes tâches de code n’y figurent plus. Les contenus en cours, incomplets ou non transmis doivent être signalés explicitement.
 

@@ -44,7 +44,7 @@ producer offer and receive only legacy events after fallback.
 | Value | Meaning |
 | --- | --- |
 | `conversations.list.result.page.revision` | Durable catalog clock. Advances when catalog metadata or a watched transcript changes. |
-| Summary `revision` | Existing global clock used by v1 `conversation.send.expected_revision`. Preserved for compatibility. |
+| Summary `revision` | Legacy global clock for producers without conversation management. |
 | Summary `content_revision` | Last durable clock value at which this conversation's identity, metadata, activity, diagnostic, policy or observed transcript changed. |
 | Enhanced `conversation.read.result.page.revision` | This conversation's `content_revision`, independent of other conversations. |
 | Legacy transcript page revision | Global catalog clock, unchanged legacy behavior. |
@@ -140,12 +140,11 @@ Keep these independent signals when presenting an action:
   Never manufacture a successful completion or automatically resend as a new
   action. `recovery` is advice for a future explicit decision, not replay consent.
 
-`summary.revision`, not `content_revision` or transcript page revision, remains
-the expected revision for v1 sends. An unrelated edit can still make a **send
-preflight** stale; it no longer invalidates an enhanced transcript capture.
-This conservative command check intentionally preserves existing idempotence
-and authorization deadlines. A later per-conversation command revision would
-need its own explicitly tagged contract change.
+Desktop producers with conversation management validate v1 sends against
+the Chat card's `revision` from `conversations.catalog`. Only the legacy fallback
+uses `summary.revision`. Neither the transcript page revision nor
+`content_revision` is a send precondition. A stale revision requires a fresh
+catalog and an explicit user decision.
 
 ## Conditional project metadata
 
