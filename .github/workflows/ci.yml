@@ -88,6 +88,9 @@ jobs:
         # Shard 0 runs the contracts, doctests and HTTP smoke.
         shard: [0, 1, 2, 3, 4]
     env:
+      # Replaying cached diagnostics with ANSI colors can fill the runner's
+      # stderr pipe before Cargo starts the IPC contract check.
+      CARGO_TERM_COLOR: never
       CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
       CARGO_PROFILE_TEST_DEBUG: 'line-tables-only'
     steps:

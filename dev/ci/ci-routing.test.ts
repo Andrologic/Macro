@@ -42,6 +42,7 @@ describe('GitHub CI routing', () => {
     const native = workflow.jobs['linux-native'];
     expect(native.if).toContain("needs.classify.outputs.native == 'true' || needs.classify.outputs.configuration == 'true'");
     expect(native.strategy.matrix.shard).toEqual([0, 1, 2, 3, 4]);
+    expect(native.env.CARGO_TERM_COLOR).toBe('never');
     expect(stepByName('linux-native', 'Run native test shard').run)
       .toContain('--partition "hash:$SHARD/4"');
     const processRecovery = stepByName('linux-native', 'Verify native process interruption recovery');
