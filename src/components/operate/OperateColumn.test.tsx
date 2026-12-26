@@ -256,6 +256,7 @@ it('opens the chat from the whole row and keeps the graph in its actions', async
   await click(menuItem(text('menu.openRun')));
   expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-a' } });
   expect(workflowRunTargetSnapshot030()).not.toHaveProperty('instanceId');
+  expect(workflowRunTargetSnapshot030()).not.toHaveProperty('requestId');
 });
 
 it('uses one card per request with the task title or agent name', async () => {
