@@ -248,7 +248,7 @@ export const PilotView: React.FC = () => {
   };
   const requestSignOut = (revoke = false) => {
     const state = currentServer?.snapshot();
-    if (state && ('instance' in state || state.phase === 'recover' || state.phase === 'confirming')) {
+    if (store.ownsServerKey || (state && ('instance' in state || state.phase === 'recover' || state.phase === 'confirming'))) {
       setSignOutTarget({ scope: connectionScope(store), revoke });
     } else disconnect(revoke);
   };
@@ -341,6 +341,8 @@ export const PilotView: React.FC = () => {
             </div>
           )}
 
+          {store.sessionEndReason && !store.deviceSession && !store.attempt && !vaultRecoveryStatus &&
+            <p className="text-xs text-muted-foreground">{t('settings.serverDevices.reconnect', 'Sign in with the same account, then request access again or recover it on the server.')}</p>}
           {!store.deviceSession && !store.attempt && !vaultRecoveryStatus && (
             <Button disabled={store.busy} onClick={startConnection}>
               {t('settings.pilot.signIn', 'Connect with GitHub')}
@@ -569,7 +571,7 @@ export const PilotView: React.FC = () => {
         }}
       >
         <p className="text-sm">@{allTarget?.identity.login}</p>
-        {currentServer && allTargetCurrent && <p className="text-sm">{t('settings.serverDevices.disconnectAllWarning',
+        {(store.ownsServerKey || currentServer) && allTargetCurrent && <p className="text-sm">{t('settings.serverDevices.disconnectAllWarning',
           'Disconnecting every device also removes server access. To restore it, you need administrator access to the server. Recovery interrupts running jobs.')}</p>}
         {!allTargetCurrent && <p role="alert" className="text-xs text-destructive">{t('settings.pilot.errors.context_changed', errorFallbacks.context_changed)}</p>}
       </ConfirmPromptModal>

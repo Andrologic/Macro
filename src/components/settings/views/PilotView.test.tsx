@@ -22,6 +22,7 @@ const pilotState = {
   status: 'connected',
   vaultStatus: 'ready' as PilotVaultStatus,
   sessionVerification: null as PilotPublicState['sessionVerification'],
+  ownsServerKey: false,
   sessionEndReason: null as PilotPublicState['sessionEndReason'],
   configurationId: 'config:desktop',
   relayOrigin: 'https://macro.andrologic.ai' as string | null,
@@ -113,6 +114,7 @@ describe('PilotView', () => {
     initializeMock.mockReset(); initializeMock.mockImplementation(async () => undefined);
     pilotState.busy = false; pilotState.reading = false;
     pilotState.status = 'connected'; pilotState.vaultStatus = 'ready'; pilotState.lastError = null;
+    pilotState.ownsServerKey = false;
     pilotState.sessionVerification = null; pilotState.sessionEndReason = null;
     pilotState.instance.connection_state = 'reachable';
     pilotState.instance.last_seen_at = undefined;
@@ -496,6 +498,7 @@ describe('PilotView', () => {
   it.each(['unauthorized', 'session_revoked'] as const)('explains %s after session references and the shared error are cleared', async reason => {
     pilotState.status = 'signed_out'; pilotState.sessionEndReason = reason; pilotState.lastError = null;
     await act(async () => root.render(<PilotView />));
+    expect(container.textContent).toContain('Sign in with the same account');
     expect(container.textContent).toContain(reason === 'unauthorized' ? 'Your Macro Connect session has expired.' : 'Access for this device was revoked.');
     expect(button('Connect with GitHub')).toBeDefined();
     expect(button('Restore connection')).toBeUndefined();
@@ -773,6 +776,14 @@ describe('PilotView', () => {
     expect(container.textContent).not.toContain(new Date('2026-09-09T10:00:00.000Z').toLocaleString(testLanguage));
     expect([...container.querySelectorAll('button')].filter(item => item.textContent === 'Disconnect this device')).toHaveLength(1);
     expect(container.querySelector('section[aria-label="Devices"] h4')?.textContent).toEndWith('1');
+  });
+
+  it('warns when this session created a server key but has no displayed association', async () => {
+    pilotState.ownsServerKey = true;
+    await showAccount();
+    await act(async () => button('Sign out').click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('server key');
+    expect(pilotState.logout).not.toHaveBeenCalled();
   });
 
   it('warns before removing the server key from either sign-out entry point', async () => {

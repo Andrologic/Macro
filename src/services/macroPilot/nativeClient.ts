@@ -132,6 +132,8 @@ export interface PilotPublicState {
   vaultStatus?: PilotVaultStatus;
   /** Fresh /me check, independent of unrelated read errors and store activity. */
   sessionVerification?: 'pending' | 'failed' | null;
+  /** A key may already exist before the first association is confirmed. */
+  ownsServerKey?: boolean;
   /** Redacted reason retained after credentials and session references are cleared. */
   sessionEndReason?: 'unauthorized' | 'session_revoked' | null;
   status: PilotConnectionState;
@@ -451,7 +453,9 @@ export class MacroPilotNativeClient {
   private publish(patch: Partial<PilotPublicState>): void {
     const status = patch.status ?? this.publicState.status;
     if (status === 'connected' || status === 'offline') patch = { ...patch, ...this.blockedVaultState() };
-    this.publicState = { ...this.publicState, ...patch, sessionVerification: this.sessionVerification?.phase ?? null };
+    this.publicState = { ...this.publicState, ...patch,
+      ownsServerKey: !!this.persisted?.serverSessionId && this.persisted.serverSessionId === this.persisted.deviceSession?.ref.session_id,
+      sessionVerification: this.sessionVerification?.phase ?? null };
     for (const listener of this.listeners) listener();
   }
 
@@ -851,7 +855,10 @@ export class MacroPilotNativeClient {
     // The durable reference precedes the first entry, so logout always finds it.
     const own = async (context: ServerIdentity) => {
       this.checkConsumerContext(context);
-      if (this.persisted?.serverSessionId !== context.sessionId) await this.persist({ serverSessionId: context.sessionId });
+      if (this.persisted?.serverSessionId !== context.sessionId) {
+        await this.persist({ serverSessionId: context.sessionId });
+        this.publish({});
+      }
       this.checkConsumerContext(context);
     };
     return {
@@ -878,9 +885,10 @@ export class MacroPilotNativeClient {
         this.checkConsumerContext(context);
         const saved = structuredClone(message);
         try {
-          const { data } = await this.sendRequest('POST', SERVER_PATHS[route], saved,
+          const { data, status } = await this.sendRequest('POST', SERVER_PATHS[route], saved,
             { authenticated: true, beforeSend: async () => { this.checkConsumerContext(context); } }, 'server', saved.request_id);
           this.checkConsumerContext(context);
+          if (route === 'rights' && status !== 200) throw new PilotClientError('invalid_response', status);
           return data;
         } catch (error) {
           // Only /me can prove that this session has ended.

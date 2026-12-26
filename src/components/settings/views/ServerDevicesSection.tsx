@@ -69,6 +69,7 @@ function AddDevice({ devices, disabled, run }: { devices: ServerDevices; disable
       <Select label={t('settings.serverDevices.level')} value={access ?? ''} onChange={event => setChoice(event.target.value as DeviceAccess)}>
         {levels.map(level => <option key={level} value={level}>{t(`settings.serverDevices.access.${level}`)}</option>)}
       </Select>
+      {access && <p>{t('settings.serverDevices.permissions')} <code dir="ltr" className="break-words">{devices.permissions(access).join(', ')}</code></p>}
       <Button type="button" size="sm" disabled={disabled || !accepted || !access} onClick={() => void allow()}>{t('settings.serverDevices.allow')}</Button>
     </>}
   </div>;
@@ -85,7 +86,7 @@ function Devices({ devices, association }: { devices: ServerDevices; association
   const [shown, setShown] = useState(manages);
   if (online && shown !== manages) setShown(manages);
   useEffect(() => { if (manages) void devices.load(); }, [devices, manages]);
-  if (!shown || phase === 'denied') return null;
+  if (!shown || phase === 'denied' || phase === 'restricted') return null;
   const run: Run = async work => {
     setOutcome(null);
     const result = await work;

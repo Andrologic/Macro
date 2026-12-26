@@ -22,6 +22,8 @@ export function syntheticServer() {
   const test = {
     now: Date.parse('2026-09-06T10:00:00Z'),
     contracts: ['macro-server-1'],
+    extensions: [] as string[],
+    published: undefined as Wire | undefined,
     connected: true,
     current: true,
     epoch: 1,
@@ -114,12 +116,13 @@ export function syntheticServer() {
     connected: () => test.connected,
     isCurrent,
     subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    async negotiate(context) { guard(context); return { contracts: test.contracts }; },
+    async negotiate(context) { guard(context); return { contracts: test.contracts, extensions: test.extensions }; },
     async send(context, route, message) {
       guard(context);
       sent.push({ route, message: structuredClone(message) });
       if (!test.connected) throw new PilotClientError('offline');
-      const reply = route === 'messages' ? connect(message) : deliver(message);
+      const reply = route === 'rights' ? { ...message, rights: { ...rights(), ...test.published } }
+        : route === 'messages' ? connect(message) : deliver(message);
       const result = test.intercept ? test.intercept(message, structuredClone(reply)) : structuredClone(reply);
       guard(context);
       return result;

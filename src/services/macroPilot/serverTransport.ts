@@ -7,6 +7,7 @@ import type { ConsumerIdentity } from './consumerTransport';
 export const SERVER_PREFIX = '/pilot/v2/macro-server';
 export const SERVER_PATHS = {
   /** Clear messages of the Connect plane. */
+  rights: SERVER_PREFIX + '/device/rights',
   messages: SERVER_PREFIX + '/device/messages',
   /** Envelopes that only the instance can open. */
   deliveries: SERVER_PREFIX + '/device/deliveries',

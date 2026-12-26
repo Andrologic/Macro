@@ -1,5 +1,6 @@
 import { expect, it } from 'bun:test';
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import revoke from '../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-rights-revoke.json';
 import { database } from '../operateServerInbox.testSupport';
 import { desktopServerContract as contract } from './macroServerContract';
 import type { ServerAssociation } from './serverAssociation';
@@ -13,6 +14,7 @@ function desktop(remote = syntheticServer(), storage = database()) {
   const shown: { association: ServerAssociation | null; server?: LiveServer } = { association: null };
   const session = createServerSession({
     transport: remote.transport, contract, storage, now: () => remote.test.now,
+    uncertain: () => events.push('unknown'),
     publish: association => { shown.association = association; },
     surfaces: {
       online: server => { events.push('online'); shown.server = server; },
@@ -211,7 +213,7 @@ it('sends nothing to a relay that does not announce the contract', async () => {
   const setup = desktop();
   setup.remote.test.contracts = ['macro-pilot-2'];
   await setup.session.openLink(setup.remote.link);
-  await until(() => setup.phase() === 'unavailable');
+  await until(() => setup.phase() === 'incompatible');
   expect(setup.remote.sent).toEqual([]);
   setup.stop();
 });
@@ -286,5 +288,97 @@ it('does not reach an instance with other keys, even from an accepted code', asy
   expect(await session.acceptAccess(writeServerCode({ relay_origin, ...holder, ...forged }))).toBe('accepted');
   await until(() => phase() === 'offline');
   expect(session.current()).toBeNull();
+  stop();
+});
+
+async function withPublication() {
+  const remote = syntheticServer();
+  remote.test.extensions.push('macro-server-device-rights-1');
+  const setup = await associate(desktop(remote));
+  remote.test.generation = 2;
+  await setup.shown.association!.refresh();
+  remote.sent.length = 0;
+  remote.test.intercept = (request, reply) => request.type === 'sealed'
+    ? { contract: request.contract, outcome: 'refused', code: 'forbidden' } : reply;
+  return setup;
+}
+
+it.each([
+  { generation: 1 }, { device_id: 'device-other' }, { session_id: 'session-other' },
+  { account_id: 'account-other' }, { instance_id: 'instance-other' }, { permissions: ['server.read'] },
+])('ignores a stale, unrelated or inconsistent withdrawal %j', async patch => {
+  const { remote, shown, phase, events, stop } = await withPublication();
+  remote.test.published = { state: 'revoked', permissions: [], ...patch };
+  await shown.association!.refresh();
+  expect(remote.sent.map(item => item.route)).toEqual(['deliveries', 'rights']);
+  expect(phase()).toBe('offline');
+  expect(shown.association!.lastRead).toBeDefined();
+  expect(events.slice(-2)).toEqual(['online', 'offline']);
+  expect(shown.server!.isCurrent()).toBe(true);
+  stop();
+});
+
+it('withdraws protected views only on a verified publication and never reuses a retired port', async () => {
+  const { remote, shown, session, phase, stop } = await withPublication();
+  const old = shown.server!;
+  remote.test.published = { state: 'revoked', generation: 3, permissions: [] };
+  await shown.association!.refresh();
+  expect(phase()).toBe('denied');
+  expect(shown.association!.lastRead).toBeUndefined();
+  expect(session.current()).toBeNull();
+  expect(remote.sent[1].message).toEqual({ contract: 'macro-server-1', extension: 'macro-server-device-rights-1',
+    request_id: expect.any(String), instance_id: old.binding.instance_id });
+  await expect(old.sealed({})).rejects.toThrow('context_changed');
+  await expect(old.relay({})).rejects.toThrow('context_changed');
+  expect(remote.sent).toHaveLength(2);
+  remote.test.intercept = undefined;
+  await shown.association!.refresh();
+  expect(session.current()).toBeNull();
+  remote.test.generation = 4;
+  await shown.association!.refresh();
+  expect(phase()).toBe('online');
+  expect(old.isCurrent()).toBe(false);
+  stop();
+});
+
+it('keeps the previous read offline if Connect cannot verify rights and blocks new instance commands', async () => {
+  const { remote, shown, phase, stop } = await withPublication();
+  const refuse = remote.test.intercept!;
+  remote.test.intercept = (request, reply) => {
+    if (request.extension) throw new Error('unavailable');
+    return refuse(request, reply);
+  };
+  await shown.association!.refresh();
+  expect(phase()).toBe('offline');
+  expect(shown.server!.isCurrent()).toBe(true);
+  await expect(shown.server!.sealed(revoke)).rejects.toThrow('offline');
+  expect(remote.sent.map(item => item.route)).toEqual(['deliveries', 'rights']);
+  stop();
+});
+
+it('distinguishes a missing read permission from withdrawal', async () => {
+  const { remote, shown, phase, stop } = await withPublication();
+  remote.test.published = { permissions: ['runs.read'] };
+  await shown.association!.refresh();
+  expect(phase()).toBe('restricted');
+  expect(shown.association!.missingPermission).toBe('server.read');
+  expect(shown.server!.isCurrent()).toBe(false);
+  stop();
+});
+
+it('explains a missing action permission, reads the remaining grant and never replays the operation', async () => {
+  const { remote, shown, phase, events, stop } = await withPublication();
+  const old = shown.server!;
+  remote.test.permissions = ['server.read', 'runs.read'];
+  remote.test.generation++;
+  const refuse = remote.test.intercept!;
+  remote.test.intercept = (request, reply) => request.operation === 'rights.set' ? refuse(request, reply) : reply;
+  await expect(old.sealed({ ...revoke, account_id: old.scope.account_id, instance_id: old.binding.instance_id,
+    rights_generation: old.generation })).rejects.toThrow('unavailable');
+  await until(() => phase() === 'online');
+  expect(events).toContain('unknown');
+  expect(shown.association!.missingPermission).toBe('devices.manage');
+  expect(shown.server!.permissions).toEqual(remote.test.permissions);
+  expect(remote.sent.map(item => item.message.operation ?? item.route)).toEqual(['rights.set', 'rights', 'rights.read', 'capabilities.read']);
   stop();
 });

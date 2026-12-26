@@ -81,6 +81,19 @@ it.each([[403, 'forbidden'], [404, 'not_found'], [503, 'unavailable']])('rejects
   expect(client.getState().status).toBe('connected');
 });
 
+it('reads published rights only on the authenticated device route and checks an isolated 401', async () => {
+  const { transport, context, state, requests, client } = await setup();
+  const request = { contract: message.contract, extension: 'macro-server-device-rights-1', request_id: message.request_id, instance_id: 'instance-test' };
+  state.reply = () => Response.json(request, { status: 202 });
+  await expect(transport.send(context, 'rights', request)).rejects.toMatchObject({ code: 'invalid_response' });
+  expect(requests[0].url).toBe('https://relay.example/pilot/v2/macro-server/device/rights');
+  expect(new Headers(requests[0].init.headers).get('authorization')).toBe('Bearer ' + secret(1));
+  state.reply = () => Response.json({ code: 'unauthorized' }, { status: 401 });
+  await expect(transport.send(context, 'rights', request)).rejects.toMatchObject({ code: 'unauthorized' });
+  expect(requests.at(-1)!.url).toEndWith('/pilot/v1/me');
+  expect(client.getState().status).toBe('connected');
+});
+
 it('rejects an answer to another request and an oversized answer', async () => {
   const { transport, context, state } = await setup();
   state.reply = () => Response.json({}, { headers: { 'x-request-id': 'request-other-1' } });
@@ -120,12 +133,14 @@ it('removes the device key and the pinned association at logout', async () => {
   expect(await transport.deviceKey(context, false)).toBeNull();
   expect(JSON.stringify(values)).not.toContain('serverSessionId');
   expect(await transport.deviceKey(context, true)).toBe(secret(3));
+  expect(client.getState().ownsServerKey).toBe(true);
   await transport.writePin(context, secret(7));
   expect(await transport.readPin(context)).toBe(secret(7));
   expect(native.at(-1)).toEqual([{ configuration_id: 'config:test-01', relay_origin: 'https://relay.example',
     kind: 'server_device_key', resource_id: session.ref.session_id }, '1', true]);
   state.reply = () => { throw new Error('offline'); };
   await client.logout();
+  expect(client.getState().ownsServerKey).toBe(false);
   await new Promise(resolve => setTimeout(resolve, 20));
   expect([...secrets.keys()]).toEqual([]);
   await expect(transport.seal(context, { recipientPublicKey: secret(5), associatedData: '', message: '' })).rejects.toThrow();

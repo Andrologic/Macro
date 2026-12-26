@@ -78,6 +78,8 @@ describe('Macro Server association', () => {
       expect(node.textContent).not.toContain('macro-server-publication-1');
       await click('Actualiser');
       expect(node.textContent).toContain('Serveur injoignable');
+      expect(node.textContent).toContain(fr.settings.server.lastRead);
+      expect(node.textContent).toContain(new Date(capabilities.result.observed_at).toLocaleString(i18n.language));
     } finally {
       await act(async () => root.unmount());
     }

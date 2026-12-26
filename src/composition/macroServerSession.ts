@@ -29,6 +29,7 @@ export function startMacroServerSession(client: Pick<typeof macroPilotNativeClie
       publish: operate => useMacroServerStore.setState({ operate }),
       publicationFailed: () => { notify.error(i18n.t('agsdl.deploy.unavailable', { ns: 'agsdl' })); },
     }),
+    uncertain: () => notify.warning(i18n.t('settings.serverDevices.state.unknown')),
     publish: association => useMacroServerStore.setState({ association }),
   });
   const { openLink, dismiss, forget } = session;

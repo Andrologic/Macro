@@ -33,7 +33,10 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
           <p>{machine.platform} · {machine.architecture}</p>
         </div>
       )}
-      <p role="status" className="text-muted-foreground">{t(`settings.server.${phase}`)}</p>
+      <p role="status" className="text-muted-foreground">{t(`settings.server.${phase === 'unsupported' ? 'incompatible' : phase}`)}</p>
+      {service.missingPermission && <p role="alert">{t('settings.server.missingPermission')} <code dir="ltr">{service.missingPermission}</code></p>}
+      {service.lastRead && (phase === 'offline' || phase === 'stale') &&
+        <p>{t('settings.server.lastRead')} {new Date(service.lastRead).toLocaleString(i18n.language)}</p>}
       {phase === 'review' && (
         <>
           <p>{t('settings.server.fingerprint')}
@@ -46,14 +49,14 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
           </div>
         </>
       )}
-      {(phase === 'ready' || phase === 'unavailable') && <Button size="sm" onClick={service.open}>{t('settings.server.open')}</Button>}
+      {(phase === 'ready' || phase === 'unavailable' || phase === 'incompatible') && <Button size="sm" onClick={service.open}>{t('settings.server.open')}</Button>}
       {phase === 'recover' && <Button size="sm" onClick={service.confirm}>{t('settings.server.retry')}</Button>}
       {phase === 'expired' && <code dir="ltr" className="block select-all">sudo macro-server-setup start</code>}
       {phase === 'online' && state.access.mcp && mcp?.instanceId !== state.instance && <McpConnections key={state.access.mcp.key} panel={state.access.mcp} />}
       {/* Stays mounted while the rights are read again, to keep an open form. */}
-      {'instance' in state && phase !== 'denied' && providers?.instanceId === state.instance
+      {'instance' in state && phase !== 'denied' && phase !== 'restricted' && providers?.instanceId === state.instance
         && <ServerProvidersSection key={`providers-${state.instance}`} service={providers} />}
-      {'instance' in state && phase !== 'denied' && mcp?.instanceId === state.instance
+      {'instance' in state && phase !== 'denied' && phase !== 'restricted' && mcp?.instanceId === state.instance
         && <ServerMcpSection key={`mcp-${state.instance}`} service={mcp} />}
       {machine && <details className="text-muted-foreground">
         <summary className="cursor-pointer py-1">{t('settings.server.details')}</summary>

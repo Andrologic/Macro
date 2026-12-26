@@ -1,5 +1,6 @@
-import type { MacroServerContract, Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { operationPolicy, type MacroServerContract, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import type { RevocationStorage } from '../operateRevocationJournal';
+import { PilotClientError } from './clientError';
 import { ServerAssociation } from './serverAssociation';
 import { deviceLabel, keyCheck, readServerCode, writeDeviceCode } from './serverAccessCodes';
 import { createServerChannel, type ServerChannel } from './serverChannel';
@@ -46,6 +47,8 @@ interface Dependencies {
   contract: MacroServerContract;
   storage: RevocationStorage;
   surfaces: ServerSurfaces;
+  /** A delivery failure leaves the operation unresolved, even if access has changed. */
+  uncertain?(): void;
   /** Association to display, null when there is none. */
   publish(association: ServerAssociation | null): void;
   now?: () => number;
@@ -60,7 +63,7 @@ type Track = {
 
 /** One personal server per Connect session: association from a link, discovery
  * after a restart, renewal and loss of the session. */
-export function createServerSession({ transport, contract, storage, surfaces, publish, now = Date.now }: Dependencies) {
+export function createServerSession({ transport, contract, storage, surfaces, publish, uncertain, now = Date.now }: Dependencies) {
   let context: ServerIdentity | null = null;
   let scopeEpoch = 0;
   let channel: ServerChannel;
@@ -114,7 +117,7 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
     let phase = association.snapshot().phase;
     item.stop = association.subscribe(() => {
       const state = association.snapshot();
-      if (state.phase === phase && state.phase !== 'online') return;
+      if (state.phase === phase) return;
       phase = state.phase;
       if (!transport.isCurrent(identity)) return;
       if (item === linking) {
@@ -137,10 +140,10 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
         item.server = server();
         if (item.server) surfaces.online(item.server);
         schedule(Math.max(RETRY_MS, association.remaining(state.expires) - RENEW_MS), association.refresh);
-      } else if (state.phase === 'offline' || state.phase === 'stale') {
+      } else if (state.phase === 'offline' || state.phase === 'unsupported' || state.phase === 'stale') {
         surfaces.offline();
         retry();
-      } else if (state.phase === 'denied') {
+      } else if (state.phase === 'denied' || state.phase === 'restricted') {
         // Retire this grant even if another device restores the same rights later.
         item.server = undefined;
         surfaces.closed();
@@ -160,6 +163,51 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
     let rights: Wire | undefined;
     let live: LiveServer | undefined;
     let owner: Track | undefined;
+    let generation = 0;
+
+    function retire() {
+      if (owner && owner === active && owner.server) {
+        owner.server = undefined;
+        surfaces.closed();
+      }
+    }
+
+    async function deliver(request: Wire, grant?: LiveServer): Promise<Wire> {
+      if (!confirmed || !owner || owner !== active || (grant && !grant.isCurrent())) throw new PilotClientError('context_changed');
+      const association = owner.association;
+      if (grant && ['offline', 'stale', 'unsupported'].includes(association.snapshot().phase)) throw new PilotClientError('offline');
+      const current = () => transport.isCurrent(identity) && owner === active && (!grant || grant.isCurrent());
+      let response: Wire | undefined;
+      try {
+        response = await io.sealed(request, confirmed.binding);
+        if (!current()) throw new PilotClientError('context_changed');
+        if (response.type !== 'error' || !['forbidden', 'stale_rights'].includes(response.code)
+          || !contract.validateExchange(request, response).valid) return response;
+      } catch (error) {
+        if (!current() || (error instanceof PilotClientError && ['invalid_configuration', 'extension_unavailable'].includes(error.code))) throw error;
+      }
+      if (!response && grant && request.operation !== 'operation.read' && request.body?.operation_id) uncertain?.();
+      const published = await io.publishedRights(confirmed.binding.instance_id).catch(() => null);
+      if (!current()) throw new PilotClientError('context_changed');
+      const permission = operationPolicy(request).permission;
+      if (published && published.generation >= generation) {
+        generation = published.generation;
+        if (published.state === 'revoked') association.report('denied');
+        else if (!published.permissions.includes('server.read')) association.report('restricted', 'server.read');
+        else {
+          const missing = permission && !published.permissions.includes(permission) ? permission : undefined;
+          if (owner?.server?.permissions.some(right => !published.permissions.includes(right))) {
+            // Invalidate protected views before re-reading the remaining sections.
+            retire();
+            association.report('offline', missing);
+            if (grant) void association.refresh();
+          } else if (missing) association.report('online', missing);
+          else if (grant && !response) association.report('offline');
+        }
+      } else if (grant && !response) association.report('offline');
+      if (response) return response;
+      throw new PilotClientError('unavailable');
+    }
 
     async function exchange(request: Wire): Promise<Wire> {
       if (request.operation === 'association.read') {
@@ -179,9 +227,17 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
         return response;
       }
       if (!confirmed) throw new Error('unavailable');
-      const response = await io.sealed(request, confirmed.binding);
+      const response = await deliver(request);
       if (contract.validateExchange(request, response).valid && response.type === 'response') {
-        if (request.operation === 'rights.read') rights = response.result;
+        if (request.operation === 'rights.read') {
+          const result = response.result;
+          if (result.session_id !== identity.sessionId || result.device_id !== identity.deviceId || result.generation < generation) {
+            throw new PilotClientError('invalid_response');
+          }
+          generation = result.generation;
+          if (result.permissions.includes('server.read') && owner?.server?.permissions.some(right => !result.permissions.includes(right))) retire();
+          rights = result;
+        }
         if (request.operation === 'capabilities.read' && rights) {
           const next = { generation: rights.generation, permissions: [...rights.permissions], capabilities: response };
           if (live && owner?.server === live) Object.assign(live, next);
@@ -189,8 +245,8 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
             const grant: LiveServer = {
               contract, scope: scopeFields(identity), binding: confirmed.binding, label: confirmed.machine.label, ...next,
               isCurrent: () => transport.isCurrent(identity) && !!owner && owner === active && owner.server === grant,
-              relay: message => io.relay(message),
-              sealed: message => io.sealed(message, confirmed!.binding),
+              relay: message => grant.isCurrent() ? io.relay(message) : Promise.reject(new PilotClientError('context_changed')),
+              sealed: message => deliver(message, grant),
             };
             live = grant;
           }

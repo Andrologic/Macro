@@ -103,7 +103,9 @@ it('shows this computer’s code, then names the machine before connecting', asy
   expect(shown()).toContain(keyCheck(device.public_key));
   // The way back in when no other device is left.
   expect(shown()).toContain(text.recoverHelp);
-  expect(shown()).toContain('sudo macro-server-setup recover-access');
+  expect(shown()).toContain('sudo macro-server-setup recover-access --revoke-others');
+  expect(shown()).toContain(text.recoverCheck);
+  expect(shown()).toContain(text.revokeOthers);
   await fillField(reply, 'macro-access-1:broken');
   expect(shown()).toContain(text.problem.invalid_code);
   expect(byText<HTMLButtonElement>('button', text.connect)!.disabled).toBe(true);
@@ -113,6 +115,18 @@ it('shows this computer’s code, then names the machine before connecting', asy
   expect(acceptAccess).toHaveBeenCalledWith(answer);
 });
 
+it('offers a new authorization for a withdrawn device without replacing its pinned server', async () => {
+  const forget = mock(async () => {});
+  useMacroServerStore.setState({ association: association('denied').service, session: { openLink: async () => 'opened', dismiss: () => {}, forget } });
+  useServerDevicesStore.setState({ joining: { accessCode: async () => ({ code: writeDeviceCode(device), check: keyCheck(device.public_key) }),
+    acceptAccess: async () => 'accepted' } });
+  await render(<ServerPairingSection />);
+  await click(byText('button', text.showCode));
+  expect(shown()).toContain(text.refreshAccess);
+  expect(shown()).not.toContain(text.stepReceive);
+  expect(forget).not.toHaveBeenCalled();
+});
+
 function manager(rows: DeviceRow[] = []) {
   let state = { rows: rows as readonly DeviceRow[], ready: true, busy: false };
   const listeners = new Set<() => void>();
@@ -120,6 +134,7 @@ function manager(rows: DeviceRow[] = []) {
   const devices = {
     snapshot: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    permissions: () => ['server.read', 'runs.read'],
     canManage: () => test.manages, levels: () => ['read', 'use', 'full'] as DeviceAccess[], accepts: () => test.manages,
     load: mock(async () => 'applied' as const), serverCode: () => answer,
     grant: mock(async () => test.outcome), revoke: mock(async () => test.outcome),
@@ -139,6 +154,7 @@ it('reviews a device and its access before granting, then gives the reply code',
   expect(shown()).toContain('Portable');
   expect(shown()).toContain(keyCheck(device.public_key));
   expect(host.host.querySelector('select')!.value).toBe('use');
+  expect(shown()).toContain('server.read, runs.read');
   expect(devices.grant).not.toHaveBeenCalled();
   await click(byText('button', text.allow));
   expect(devices.grant).toHaveBeenCalledWith(device, 'use');

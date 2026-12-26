@@ -168,6 +168,7 @@ export function createServerDevices(server: () => { live: LiveServer; associatio
     snapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     canManage: () => !!usable(),
+    permissions: (access: DeviceAccess) => accessPermissions(access, usable()?.live.permissions ?? []),
     /** Levels that differ, given the rights of this computer. */
     levels(): DeviceAccess[] {
       const held = usable()?.live.permissions ?? [];

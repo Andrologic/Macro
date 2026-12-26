@@ -51,7 +51,7 @@ function LinkForm() {
 }
 
 /** Two steps: give this computer's code, then bring the answer back. */
-function JoinForm() {
+function JoinForm({ known = false }: { known?: boolean }) {
   const { t } = useTranslation();
   const joining = useServerDevicesStore(state => state.joining);
   const id = useId();
@@ -88,8 +88,14 @@ function JoinForm() {
     <div className="space-y-1">
       <p>{t('settings.serverDevices.recoverHelp')}</p>
       <code dir="ltr" className="block select-all break-all">{RECOVER_ACCESS}</code>
+      <p>{t('settings.serverDevices.recoverCheck')}</p>
+      <details>
+        <summary className="cursor-pointer">{t('settings.serverDevices.lost')}</summary>
+        <p>{t('settings.serverDevices.revokeOthers')}</p>
+        <code dir="ltr" className="block select-all break-all">{RECOVER_ACCESS} --revoke-others</code>
+      </details>
     </div>
-    <div className="space-y-2">
+    {known ? <p>{t('settings.serverDevices.refreshAccess')}</p> : <div className="space-y-2">
       <label htmlFor={id} className="block">{t('settings.serverDevices.stepReceive')}</label>
       <Textarea id={id} rows={3} dir="ltr" value={text} disabled={busy} spellCheck={false} className="break-all font-mono text-xs"
         onChange={event => { setText(event.target.value); setProblem(null); }} />
@@ -98,7 +104,7 @@ function JoinForm() {
         <code dir="ltr">{keyCheck(answer.binding.instance_encryption_public_key)}</code></p>}
       {problem && <p role="alert">{t(`settings.serverDevices.problem.${problem}`)}</p>}
       <Button type="button" size="sm" disabled={busy || !answer} onClick={() => void accept()}>{t('settings.serverDevices.connect')}</Button>
-    </div>
+    </div>}
   </div>;
 }
 
@@ -106,7 +112,11 @@ function RetryLink({ association, onRetry }: { association: ServerAssociation; o
   const { t } = useTranslation();
   const session = useMacroServerStore(state => state.session);
   const { phase } = useSyncExternalStore(association.subscribe, association.snapshot);
-  if (!session || !['expired', 'invalid', 'unavailable'].includes(phase)) return null;
+  if (phase === 'denied' || phase === 'restricted') return <details className="space-y-2 text-xs">
+    <summary className="cursor-pointer">{t('settings.serverDevices.join')}</summary>
+    <JoinForm known />
+  </details>;
+  if (!session || !['expired', 'invalid', 'unavailable', 'incompatible'].includes(phase)) return null;
   const restart = async () => {
     onRetry();
     session.dismiss();

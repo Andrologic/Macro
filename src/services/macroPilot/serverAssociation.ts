@@ -1,3 +1,4 @@
+import { PilotClientError } from './clientError';
 import { serverAccess, type ServerAccess, type ServerAccessPort } from './serverAccess';
 import type { MacroServerContract, Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 
@@ -38,12 +39,17 @@ export interface ConfirmedServerPort extends Pick<ServerAssociationPort, 'scope'
 
 type State =
   | { phase: 'ready' | 'reading' | 'expired' | 'invalid' | 'unavailable' | 'cancelled' }
+  | { phase: 'incompatible' }
   | { phase: 'review' | 'confirming' | 'recover'; offer: Offer }
-  | { phase: 'refreshing' | 'offline' | 'denied' | 'stale'; offer: Server; instance: string }
+  | { phase: 'refreshing' | 'offline' | 'denied' | 'restricted' | 'unsupported' | 'stale'; offer: Server; instance: string }
   | { phase: 'online'; access: ServerAccess; offer: Server; instance: string; expires: string; capabilities: string[] };
 
 export class ServerAssociation {
   private state: State = { phase: 'ready' };
+  private observedAt?: string;
+  private missing?: string;
+  get lastRead() { return this.observedAt; }
+  get missingPermission() { return this.missing; }
   private listeners = new Set<() => void>();
   private confirmation?: Wire;
   private management?: { generation: number; allowed: boolean };
@@ -57,7 +63,7 @@ export class ServerAssociation {
       rights_generation: adapter.scope.rights_generation };
     const current = () => {
       const grant = this.management;
-      return this.state.phase !== 'denied' && this.port.access === adapter && adapter.invitations === invitations
+      return this.state.phase !== 'denied' && this.state.phase !== 'restricted' && this.port.access === adapter && adapter.invitations === invitations
         && this.matches(target) && adapter.isCurrent() && invitations.canManage()
         && (!grant || (grant.allowed && grant.generation === target.rights_generation))
         && (Object.keys(target) as (keyof typeof target)[]).every(key => adapter.scope[key] === target[key]);
@@ -108,7 +114,7 @@ export class ServerAssociation {
   }
 
   open = async () => {
-    if (!('link' in this.port) || !['ready', 'unavailable'].includes(this.state.phase)) return;
+    if (!('link' in this.port) || !['ready', 'unavailable', 'incompatible'].includes(this.state.phase)) return;
     this.set({ phase: 'reading' });
     try {
       const { association_id, offer_sha256 } = this.port.link;
@@ -118,8 +124,8 @@ export class ServerAssociation {
       const offer = response.result.offer;
       if (this.now() < Date.parse(offer.issued_at)) return this.set({ phase: 'invalid' });
       this.set(this.now() >= Date.parse(offer.expires_at) ? { phase: 'expired' } : { phase: 'review', offer });
-    } catch {
-      this.set({ phase: 'unavailable' });
+    } catch (error) {
+      this.set({ phase: error instanceof PilotClientError && error.code === 'extension_unavailable' ? 'incompatible' : 'unavailable' });
     }
   };
 
@@ -176,19 +182,43 @@ export class ServerAssociation {
     if ('instance' in this.state && this.state.phase !== 'refreshing') await this.loadServer(this.state.offer, this.state.instance);
   };
 
+  // A concurrent renewal cannot restore a grant after a verified withdrawal.
+  report(phase: 'offline' | 'denied' | 'restricted' | 'online', permission?: string) {
+    const state = this.state;
+    if (!('instance' in state)) return;
+    this.missing = permission;
+    if (phase === 'online') {
+      if (state.phase === 'online') this.set({ ...state });
+      return;
+    }
+    if (phase !== 'offline') {
+      this.observedAt = undefined;
+      this.management = { generation: 0, allowed: false };
+    }
+    this.set({ phase, instance: state.instance, offer: state.offer });
+  }
+
   private async loadServer(offer: Server, instance: string) {
     const server = { offer, instance };
-    this.set({ ...server, phase: 'refreshing' });
+    const checking = { ...server, phase: 'refreshing' as const };
+    this.set(checking);
     try {
       const response = await this.read('rights.read', { instance_id: instance });
+      if (this.state !== checking) return;
       const rights = response?.result;
       const { scope } = this.port;
       if (!response || response.retryable) return this.set({ ...server, phase: 'offline' });
-      this.management = { generation: rights?.generation, allowed: false };
-      if (rights?.state !== 'granted' || rights.session_id !== scope.session_id || rights.device_id !== scope.device_id
-        || !rights.permissions.includes('server.read')) return this.set({ ...server, phase: 'denied' });
-      this.management.allowed = rights.permissions.includes('invitations.manage');
+      if (response.type === 'error') {
+        if (response.code === 'not_found') return this.report('denied');
+        if (response.code === 'forbidden') return this.report('restricted');
+        return this.set({ ...server, phase: 'offline' });
+      }
+      if (rights.session_id !== scope.session_id || rights.device_id !== scope.device_id) return this.set({ ...server, phase: 'offline' });
+      if (rights.state === 'revoked') return this.report('denied');
+      if (!rights.permissions.includes('server.read')) return this.report('restricted', 'server.read');
+      this.management = { generation: rights.generation, allowed: rights.permissions.includes('invitations.manage') };
       const result = (await this.read('capabilities.read', { instance_id: instance, rights_generation: rights.generation }))?.result;
+      if (this.state !== checking) return;
       if (result?.usage !== offer.space.usage) return this.set({ ...server, phase: 'offline' });
       if (this.now() < Date.parse(result.observed_at) || this.now() >= Date.parse(result.expires_at)) {
         return this.set({ ...server, phase: 'stale' });
@@ -198,10 +228,13 @@ export class ServerAssociation {
       };
       online.access = serverAccess(this.port.access, {
         ...scope, instance_id: instance, space_id: offer.space.space_id, rights_generation: rights.generation,
-      }, rights.permissions, () => result, () => this.state === online && this.remaining(online.expires) > 0);
+      }, rights.permissions, () => result, () => this.state.phase === 'online' && this.state.access === online.access && this.remaining(online.expires) > 0);
+      this.observedAt = result.observed_at;
+      if (rights.permissions.includes(this.missingPermission)) this.missing = undefined;
       this.set(online);
-    } catch {
-      this.set({ ...server, phase: 'offline' });
+    } catch (error) {
+      if (this.state !== checking) return;
+      this.set({ ...server, phase: error instanceof PilotClientError && error.code === 'extension_unavailable' ? 'unsupported' : 'offline' });
     }
   }
 }

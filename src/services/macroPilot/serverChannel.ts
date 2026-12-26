@@ -1,4 +1,4 @@
-import { CONTRACT, canonicalJson, operationPolicy, sealedAssociatedData, type MacroServerContract, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { CONTRACT, DEVICE_RIGHTS_EXTENSION, validateDeviceRights, canonicalJson, operationPolicy, sealedAssociatedData, type MacroServerContract, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { parseStoredJsonStrict } from '../../../contracts/macro-pilot/v2/strict-json.mjs';
 import { PilotClientError } from './clientError';
 import type { ServerIdentity, ServerTransport } from './serverTransport';
@@ -14,13 +14,15 @@ const record = (value: unknown): Wire | null =>
 export function createServerChannel(transport: Pick<ServerTransport, 'negotiate' | 'send' | 'deviceKey' | 'seal' | 'open'>,
   context: ServerIdentity,
   contract: MacroServerContract, now: () => number) {
-  let negotiated: Promise<void> | undefined;
+  let negotiated: Promise<boolean> | undefined;
 
   // No proof, key or message leaves before the relay announces the contract.
   function negotiate() {
     negotiated ??= transport.negotiate(context).then(data => {
-      const contracts = record(data)?.contracts;
-      if (!Array.isArray(contracts) || !contracts.includes(CONTRACT)) throw new PilotClientError('extension_unavailable');
+      const { contracts, extensions } = record(data) ?? {};
+      if (!Array.isArray(contracts)) throw new PilotClientError('invalid_response');
+      if (!contracts.includes(CONTRACT)) throw new PilotClientError('extension_unavailable');
+      return Array.isArray(extensions) && extensions.includes(DEVICE_RIGHTS_EXTENSION);
     }).catch(error => {
       negotiated = undefined;
       throw error;
@@ -79,7 +81,18 @@ export function createServerChannel(transport: Pick<ServerTransport, 'negotiate'
     return message;
   }
 
-  return { relay, sealed };
+  // Never synthesize a sealed answer or a receipt from this observation.
+  async function publishedRights(instance_id: string): Promise<Wire | null> {
+    if (!negotiated || !await negotiated) return null;
+    const request = { contract: CONTRACT, extension: DEVICE_RIGHTS_EXTENSION, request_id: crypto.randomUUID(), instance_id };
+    const reply = await transport.send(context, 'rights', request);
+    const result = validateDeviceRights(contract, request, reply, {
+      account_id: context.accountId, session_id: context.sessionId, device_id: context.deviceId,
+    });
+    return result.valid ? result.rights : null;
+  }
+
+  return { relay, sealed, publishedRights };
 }
 
 export type ServerChannel = ReturnType<typeof createServerChannel>;
