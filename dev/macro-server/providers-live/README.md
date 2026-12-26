@@ -89,8 +89,11 @@ espace personnel Rust. Les échanges HTTPS restent sur la boucle locale.
 Le banc perd la réponse de confirmation, redémarre le processus IPC, retrouve
 l’association, puis configure deux fournisseurs. Pour chaque rapport, il
 vérifie le refus sans approbation, confirme la destination prévue, lance le
-rapport et rejoue la même demande. L’inventaire doit contenir deux exécutions
-réussies. Chaque fournisseur reçoit deux requêtes, une pour lister les
+rapport et rejoue la même demande. Le [lecteur d’Operate](../system-test/connect-native.ts)
+doit voir le déploiement sans exécution avant le lancement. Il relit le modèle
+et l’accès au réseau local, puis retrouve une seule exécution liée pour chaque
+demande rejouée. Il vérifie la version, l’heure de début et le rapport complet.
+Avec les modèles simulés, chaque fournisseur reçoit deux requêtes, une pour lister les
 fichiers et une pour rendre son rapport.
 
 - Les commandes Tauri de stockage, de coffre et de chiffrement, SQLite,

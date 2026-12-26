@@ -10,10 +10,40 @@ import { newComputer, until } from '../../../services/macro-connect/test/desktop
 import { desktopServerContract } from '../../../src/services/macroPilot/macroServerContract';
 import { MacroPilotNativeClient, type PilotClientDependencies } from '../../../src/services/macroPilot/nativeClient';
 import type { ServerAssociation } from '../../../src/services/macroPilot/serverAssociation';
-import { createServerSession } from '../../../src/services/macroPilot/serverSession';
+import { createServerSession, type LiveServer } from '../../../src/services/macroPilot/serverSession';
+import { selectOperateServerRows } from '../../../src/services/operateServerInbox';
+import { selectedServerRow, serverTarget } from '../../../src/services/operateServerSelection';
 import * as storage from '../../../src/services/tauriIpc';
+import { createOperateServerInboxStore } from '../../../src/stores/operateServerInboxStore';
 import { nativeDependencies, startDesktopIpc } from '../relay/desktopIpc';
 import { reportCommands } from './service-reports';
+
+// Exercise the Desktop reader against the same space as the publication,
+// including its mandate, optional inventory context and detailed report.
+function operateReader(live: LiveServer) {
+  const { scope, binding, generation } = live;
+  const { inbox, connect } = createOperateServerInboxStore(Date.now, storage);
+  const stream = connect({
+    binding: { origin: scope.relayOrigin, account_id: scope.account_id, session_id: scope.session_id,
+      device_id: scope.device_id, instance_id: binding.instance_id, space_id: binding.space_id, generation },
+    mandates: {
+      contract: live.contract, usage: live.capabilities.result.usage,
+      get permissions() { return live.permissions; },
+      get capabilities() { return live.capabilities.result.capabilities; },
+      isCurrent: () => live.isCurrent() && live.generation === generation,
+      sealed: request => live.sealed(request), relay: request => live.relay(request),
+    },
+    async syncRevocations() {},
+  });
+  return {
+    async rows() {
+      assert.equal(await stream.refresh(), true, 'Operate inventory');
+      return selectOperateServerRows(inbox.getState(), {}, Date.now());
+    },
+    readDetail: stream.readDetail,
+    close: stream.close,
+  };
+}
 
 export async function nativeJourney(directory: string, origin: string, accounts: SyntheticAccounts, tls: { ca: string }, args: string[]) {
   assert.ok(args.length === 0 || args.length === 4, 'expected PORT1 MODEL1 PORT2 MODEL2');
@@ -114,10 +144,27 @@ export async function nativeJourney(directory: string, origin: string, accounts:
       },
     });
     assert.deepEqual(await commands.models({}), [`first/${endpoints?.[0].model ?? 'synthetic-model'}`, 'active', 'active']);
+    const operate = operateReader(live());
+    const published = new Set<string>();
     for (const [report, model] of [['default', 'first'], ['explicit', 'second']]) {
       assert.deepEqual(await commands.propose({ report }), [['provider-' + model], [['local_network', 'agents/analyst', model]]]);
       assert.deepEqual(await commands.refuse({ report }), ['forbidden', ['rejected', 'forbidden']]);
       assert.equal(await commands.approve({ report }), 'applied');
+      const before = await operate.rows();
+      const fresh = before.filter(row => row.kind === 'deployment' && !published.has(row.deploymentId));
+      assert.equal(fresh.length, 1);
+      const [deployment] = fresh;
+      assert.ok(deployment.kind === 'deployment' && deployment.canLaunch);
+      published.add(deployment.deploymentId);
+      assert.ok(!before.some(row => row.kind === 'run' && row.deploymentId === deployment.deploymentId));
+      const expectedModel = endpoints?.[model === 'first' ? 0 : 1].model ?? 'synthetic-model';
+      // F3 omits the entire summary for a model identifier over 56 bytes.
+      if (expectedModel.length <= 56) {
+        assert.deepEqual(deployment.launchContext?.models, [`provider-${model} · ${expectedModel}`]);
+        assert.ok(deployment.launchContext?.capabilities.includes('local_network'));
+      } else {
+        assert.equal(deployment.launchContext, undefined);
+      }
       assert.equal(await commands.launch({ report }), 'applied');
       assert.deepEqual(await commands.repeat({ report }), ['applied', true, true]);
       const deadline = Date.now() + 60_000;
@@ -127,8 +174,21 @@ export async function nativeJourney(directory: string, origin: string, accounts:
         result = await commands.report({ report }) as unknown[];
       } while (result[1] === 'active' && Date.now() < deadline);
       assert.deepEqual(result, ['succeeded', 'succeeded', 'report-' + report, endpoints ? '3 orders' : '3 orders, from the ' + model + ' model']);
+      const after = await operate.rows();
+      const selected = selectedServerRow(after, serverTarget(deployment));
+      assert.ok(selected?.kind === 'deployment' && selected.lastResult === 'succeeded');
+      const runs = after.filter(row => row.kind === 'run' && row.deploymentId === deployment.deploymentId);
+      assert.equal(runs.length, 1, 'one run for the replayed launch');
+      const [run] = runs;
+      assert.ok(run.kind === 'run' && run.startedAtMs && run.startedAtMs <= run.observedAtMs);
+      assert.equal(run.version, deployment.version);
+      const detail = await operate.readDetail(run, null);
+      assert.ok(detail.state === 'ready' && !detail.page.next);
+      assert.equal(detail.page.parts.filter(part => part.section === 'report').map(part => part.text).join(''), result[3]);
+      console.log('Operate: one linked run and matching full report for version', run.version);
       console.log(report, result[1], result[3]);
     }
+    operate.close();
     assert.deepEqual(await commands.departures({}), endpoints ? [2, 2] : [2, 2, 2, 2]);
     completed = true;
     return endpoints ? 'local' : 'simulated';
