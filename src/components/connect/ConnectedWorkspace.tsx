@@ -3,17 +3,20 @@ import { useTranslation } from 'react-i18next';
 import { LockKeyhole, Monitor, Pin, RefreshCw, X } from 'lucide-react';
 import { connectReaderLimits } from '../../composition/macroConnectConsumer';
 import { useConsumerReader } from '../../hooks/useConsumerReader';
-import type { ConsumerReaderPorts, ReaderPanel } from '../../services/macroPilot/consumerReader';
-import type { ContentConversationCard, ContentTranscriptMessage } from '../../services/macroPilot/contentProtocol';
+import type { ConsumerReaderPorts, ReaderMode, ReaderPanel } from '../../services/macroPilot/consumerReader';
+import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspaceEntry } from '../../services/macroPilot/contentProtocol';
 import { Button } from '../ui/Button';
 import { cn } from '../../utils/cn';
 import { formatDate } from '../../i18n/format';
 
 export type RemoteRow = { kind: 'remote'; id: string; card: ContentConversationCard; panel: ReaderPanel };
+export type WorkspaceRow = { id: string; entry: ContentWorkspaceEntry; panel: ReaderPanel };
 type Workspace = ReturnType<typeof useConsumerReader> & {
   active?: ReaderPanel;
   transferPorts: ConsumerReaderPorts | null;
   rows: RemoteRow[];
+  entries: WorkspaceRow[];
+  selectEntry(row: WorkspaceRow, trigger: HTMLButtonElement): void;
   local(): void;
   close(): void;
   select(row: RemoteRow, trigger: HTMLButtonElement): void;
@@ -21,16 +24,17 @@ type Workspace = ReturnType<typeof useConsumerReader> & {
   cycle(): void;
 };
 const Context = createContext<Workspace | null>(null);
-export const useRemoteChat = () => useContext(Context);
+export const useConnectedWorkspace = () => useContext(Context);
 
-export function RemoteChatProvider({ ports, children, archived = false, localId, transferEnabled }: {
+export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archived = false, localId, transferEnabled }: {
   ports: ConsumerReaderPorts | null;
   children: ReactNode;
   archived?: boolean;
-  localId?: string | null;
+  mode?: ReaderMode;
+  localId?: string | object | null;
   transferEnabled?: boolean;
 }) {
-  const { reader, state } = useConsumerReader(ports);
+  const { reader, state } = useConsumerReader(ports, mode);
   const [offset, setOffset] = useState(0);
   const available = state.choices.filter(c => !c.local && c.available);
   const limit = connectReaderLimits.targets;
@@ -61,15 +65,27 @@ export function RemoteChatProvider({ ports, children, archived = false, localId,
     }
   }, [reader, state, archived, start, limit]);
 
+  const entries = useMemo(() => state.panels.flatMap(panel => {
+    const response = panel.catalog.page?.response;
+    if (response?.operation !== 'workspace.list') return [];
+    return response.result.items.map(entry => ({
+      id: JSON.stringify([mode, panel.instanceId, entry.entry_id]), panel, entry,
+    }));
+  }), [mode, state]);
   const rows = useMemo(() => state.panels.flatMap(panel => {
-    if (panel.archived !== archived || !panel.catalog.page) return [];
+    if (panel.archived !== archived || panel.catalog.page?.response.operation !== 'conversations.catalog') return [];
     const cards = panel.catalog.page.response.result.items as ContentConversationCard[];
     return cards.map(card => ({
       kind: 'remote' as const, id: JSON.stringify([panel.instanceId, card.ref.conversation_id]), card, panel,
     }));
   }), [archived, state]);
   const value = reader ? {
-    state, reader, active, rows, local,
+    state, reader, active, rows, entries, local,
+    selectEntry: ({ panel, entry }: WorkspaceRow, button: HTMLButtonElement) => {
+      trigger.current = new WeakRef(button);
+      if (active && active.key !== panel.key) reader.back(active.key);
+      reader.selectEntry(panel.key, entry.entry_id);
+    },
     transferPorts: transferEnabled && available.some(c => c.respond) ? ports : null,
     close: () => {
       const button = trigger.current?.deref();
@@ -87,7 +103,7 @@ export function RemoteChatProvider({ ports, children, archived = false, localId,
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
-function useProtectedText(panel: ReaderPanel) {
+export function useProtectedText(panel: ReaderPanel) {
   const ref = useRef<HTMLDivElement>(null);
   const disabled = panel.passive || panel.phase !== 'ready';
   useEffect(() => {
@@ -105,7 +121,7 @@ function useProtectedText(panel: ReaderPanel) {
 }
 
 export function RemoteConversationItem({ row }: { row: RemoteRow }) {
-  const remote = useRemoteChat();
+  const remote = useConnectedWorkspace();
   const { card, panel } = row;
   const selected = remote?.active?.key === panel.key && panel.selected?.ref.conversation_id === card.ref.conversation_id;
   const protectedText = useProtectedText(panel);
@@ -136,7 +152,7 @@ export function RemoteConversationItem({ row }: { row: RemoteRow }) {
 
 function PageActions({ panel, kind }: { panel: ReaderPanel; kind: 'catalog' | 'detail' }) {
   const { t } = useTranslation();
-  const remote = useRemoteChat();
+  const remote = useConnectedWorkspace();
   const reader = remote?.reader;
   const row = panel[kind], page = row.page?.response.result.page;
   const catalog = kind === 'catalog';
@@ -160,11 +176,12 @@ function PageActions({ panel, kind }: { panel: ReaderPanel; kind: 'catalog' | 'd
 }
 
 export function RemoteCatalogActions() {
-  const remote = useRemoteChat();
+  const remote = useConnectedWorkspace();
   const { t } = useTranslation();
   if (!remote) return null;
   return <>
-    {remote.state.phase === 'ready' && remote.state.panels.map(panel => <PageActions key={panel.key} panel={panel} kind="catalog" />)}
+    {remote.state.phase === 'ready' && remote.state.panels.filter(panel =>
+      remote.reader?.mode === 'Chat' || panel.error !== 'extension_unavailable').map(panel => <PageActions key={panel.key} panel={panel} kind="catalog" />)}
     {(remote.state.phase === 'error' || (remote.state.phase === 'ready' && !remote.state.panels.length && remote.state.choices.some(c => !c.local))) && <Button variant="ghost" size="sm" onClick={() => void remote.reader?.refresh()}>
       <RefreshCw size={13} />{t('settings.connectReader.verify')}
     </Button>}
@@ -173,18 +190,22 @@ export function RemoteCatalogActions() {
 }
 
 export function LocalTools({ children }: { children: ReactNode }) {
-  return useRemoteChat()?.active ? null : children;
+  return useConnectedWorkspace()?.active ? null : children;
 }
 
-export function ChatCenter({ children }: { children: ReactNode }) {
-  const remote = useRemoteChat();
+export function WorkspaceCenter({ children, compact }: { children: ReactNode; compact?: boolean }) {
+  const remote = useConnectedWorkspace();
   const panel = remote?.active;
-  return panel ? <RemoteConversation key={JSON.stringify(panel.selected?.ref)} panel={panel} close={remote.close} /> : children;
+  return <div data-tour-id="center-panel" className={cn('flex-1 h-full min-h-0 min-w-0 overflow-hidden', compact && !panel && 'max-sm:hidden')}>
+    {panel ? <RemoteConversation key={JSON.stringify([panel.key, panel.entry?.entry_id, panel.selected?.ref])} panel={panel} close={remote.close} /> : children}
+  </div>;
 }
 
 function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): void }) {
   const { t } = useTranslation();
   const guard = useProtectedText(panel);
+  const { entry } = panel;
+  const remote = useConnectedWorkspace();
   const messages = panel.detail.page?.response.result.items as ContentTranscriptMessage[] | undefined;
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -195,18 +216,22 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border/50 px-4">
       <Monitor className="shrink-0 text-primary" size={16} aria-hidden />
       <div className="min-w-0 flex-1">
-        <h1 className="truncate text-sm font-medium">{panel.selected?.title || t('settings.connectReader.conversation')}</h1>
+        <h1 className="truncate text-sm font-medium">{entry?.name || panel.selected?.title || t('settings.connectReader.conversation')}</h1>
         {panel.label && <p className="truncate text-xs text-muted-foreground">{panel.label}</p>}
       </div>
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole size={13}/>{t('settings.connectReader.readOnly')}</span>
+      {entry && !panel.passive && <Button size="sm" variant="ghost" disabled={panel.catalog.busy || panel.phase !== 'ready'}
+        aria-label={t('common.refresh')} onClick={() => remote?.reader?.restart(panel.key, 'catalog')}><RefreshCw size={14} /></Button>}
       <Button size="sm" variant="ghost" aria-label={t('common.close')} onClick={close}><X size={15}/></Button>
     </header>
-    {!panel.selected && !panel.detail.error && <p role="status" className="p-3 text-xs text-muted-foreground">
+    {!entry && !panel.selected && !panel.detail.error && !panel.catalog.error && <p role="status" className="p-3 text-xs text-muted-foreground">
       {t(panel.passive ? 'settings.connectReader.phase.locked' : 'settings.connectReader.phase.revalidating')}
     </p>}
-    {panel.passive && panel.selected && <p role="status" className="p-3 text-xs text-muted-foreground">{t('settings.connectReader.passive')}</p>}
+    {panel.passive && (panel.selected || entry) && <p role="status" className="p-3 text-xs text-muted-foreground">{t('settings.connectReader.passive')}</p>}
     <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-4xl space-y-6 p-5">
+        {entry && <WorkspaceDetails entry={entry} />}
+        {panel.catalog.error && !entry && !panel.selected && <PageActions panel={panel} kind="catalog" />}
         {panel.detail.busy && <p role="status" className="text-sm text-muted-foreground">{t('common.loading')}</p>}
         {panel.freshAnchor && <p className="text-xs text-muted-foreground">{t('settings.connectReader.newCapture')}</p>}
         {messages?.length === 0 && <p className="text-sm text-muted-foreground">{t('settings.connectReader.emptyWindow')}</p>}
@@ -220,4 +245,24 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
     </div>
     <PageActions panel={panel} kind="detail" />
   </div>;
+}
+
+function WorkspaceDetails({ entry }: { entry: ContentWorkspaceEntry }) {
+  const { t } = useTranslation();
+  const when = (value: string) => formatDate(value, { dateStyle: 'medium', timeStyle: 'short' });
+  const fields: [string, string][] = [[t('project.project'), entry.project]];
+  if (entry.mode === 'Operate') {
+    fields.push(
+      [t('agsdl.system', { ns: 'agsdl' }), entry.system + ' · ' + t('agsdl.library.version', { number: entry.version, ns: 'agsdl' })],
+      [t('common.status'), t(`agsdl.inbox.status.${entry.status}`, { ns: 'agsdl' })],
+      [t('settings.connectReader.threads'), String(entry.thread_count)],
+    );
+    if (entry.started_at) fields.push([t('settings.connectReader.started'), when(entry.started_at)]);
+    if (entry.finished_at) fields.push([t('settings.connectReader.finished'), when(entry.finished_at)]);
+  }
+  return <dl className="divide-y divide-border/60 border-b border-border/60 text-sm">
+    {fields.map(([name, value]) => <div key={name} className="grid grid-cols-[minmax(6rem,30%)_1fr] gap-3 py-3">
+      <dt className="text-muted-foreground">{name}</dt><dd className="min-w-0 break-words">{value}</dd>
+    </div>)}
+  </dl>;
 }

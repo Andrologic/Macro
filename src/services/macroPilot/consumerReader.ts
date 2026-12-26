@@ -1,7 +1,8 @@
+import type { WorkspaceMode } from './workspaceNavigation';
 import type { ConsumerConnections, ConsumerLease, SharedConsumerReadPage } from './consumerConnections';
 import type { ConsumerDirectorySnapshot } from './consumerDirectory';
 import type { ConsumerIdentity } from './consumerTransport';
-import type { ContentConversationCard, ContentConversationRef } from './contentProtocol';
+import type { ContentConversationCard, ContentConversationRef, ContentWorkspaceEntry } from './contentProtocol';
 import { PilotClientError, type PilotClientErrorCode } from './clientError';
 import { consumerTimer } from './consumerPolicy';
 import { stableJson } from './protocol';
@@ -16,7 +17,8 @@ export interface ConsumerReaderPorts {
   monotonicNow?(): number;
   timer?(callback: () => void, ms: number): () => void;
 }
-type Operation = 'conversations.catalog' | 'conversation.window';
+export type ReaderMode = 'Chat' | WorkspaceMode;
+type Operation = 'workspace.list' | 'conversations.catalog' | 'conversation.window';
 type Page = SharedConsumerReadPage<Operation>;
 export interface ReaderRow { page: Page | null; busy: boolean; error: PilotClientErrorCode | null; limited: boolean }
 export interface ReaderPanel {
@@ -24,6 +26,7 @@ export interface ReaderPanel {
   passive?: boolean;
   /** Keep local actions hidden while a remote selection is temporarily redacted. */
   viewing: boolean;
+  entry?: ContentWorkspaceEntry;
   archived: boolean; history: boolean; retryable: boolean; selected: { ref: ContentConversationRef; title: string } | null;
   catalog: ReaderRow; detail: ReaderRow; freshAnchor: boolean;
 }
@@ -39,6 +42,7 @@ interface Channel {
 }
 interface Panel {
   visible: boolean;
+  entryId?: string;
   key: string; id: string; label: string; archived: boolean; phase: string; error: PilotClientErrorCode | null;
   selected: ReaderPanel['selected']; history: boolean; catalog: Channel; detail: Channel; freshAnchor: boolean;
 }
@@ -61,7 +65,7 @@ export class ConsumerReader {
   private readonly panels = new Map<string, Panel>();
   private readonly listeners = new Set<() => void>();
   private snapshot: ReaderSnapshot = { phase: 'loading', error: null, choices: [], panels: [] };
-  constructor(private readonly ports: ConsumerReaderPorts) { this.now = ports.monotonicNow ?? (() => performance.now()); this.timer = ports.timer ?? consumerTimer; }
+  constructor(private readonly ports: ConsumerReaderPorts, readonly mode: ReaderMode = 'Chat') { this.now = ports.monotonicNow ?? (() => performance.now()); this.timer = ports.timer ?? consumerTimer; }
   getSnapshot = (): ReaderSnapshot => {
     // Recheck at restitution as well as on the timer. Never return an expired projection.
     let expired = false;
@@ -71,7 +75,7 @@ export class ConsumerReader {
       }
     }
     if (expired) this.publish(this.snapshot.phase, this.snapshot.error, false);
-    if (this.snapshot.panels.some(p => [p.catalog.page, p.detail.page].some(page => page && !this.valid(this.panels.get(p.key)![page.request.operation === 'conversations.catalog' ? 'catalog' : 'detail'], page)))) this.publish(this.snapshot.phase, this.snapshot.error, false);
+    if (this.snapshot.panels.some(p => [p.catalog.page, p.detail.page].some(page => page && !this.valid(this.panels.get(p.key)![page.request.operation === 'conversation.window' ? 'detail' : 'catalog'], page)))) this.publish(this.snapshot.phase, this.snapshot.error, false);
     return this.snapshot;
   };
   subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
@@ -86,7 +90,9 @@ export class ConsumerReader {
       return { key: p.key, instanceId: p.id, label: passive || locked ? '' : p.label,
         phase: !p.visible ? 'revalidating' : locked ? 'authority_expired' : p.phase, error: p.error, archived: p.archived,
         history: p.history, passive, retryable: Boolean(p.catalog.lease) && this.online && phase === 'ready',
-        viewing: Boolean(p.selected),
+        viewing: Boolean(p.selected || p.entryId),
+        entry: catalog.page?.response.operation === 'workspace.list'
+          ? catalog.page.response.result.items.find(item => item.entry_id === p.entryId) : undefined,
         selected: p.selected && (detail.page || catalog.page) ? { ...p.selected, title: catalog.page ? p.selected.title : '' } : null,
         catalog, detail, freshAnchor: p.freshAnchor };
     }) };
@@ -134,7 +140,7 @@ export class ConsumerReader {
   }
   private retire(phase: 'locked' | 'error', error: PilotClientErrorCode): void {
     this.generation++; this.proofTimer?.(); this.proofTimer = undefined;
-    for (const p of this.panels.values()) { this.clear(p.catalog, true); this.clear(p.detail, true); p.selected = null; p.label = ''; p.phase = phase; p.error = error; }
+    for (const p of this.panels.values()) { this.clear(p.catalog, true); this.clear(p.detail, true); p.selected = null; p.entryId = undefined; p.label = ''; p.phase = phase; p.error = error; }
     this.owner?.dispose(); this.owner = undefined;
     this.snapshot = { ...this.snapshot, choices: [] }; this.publish(phase, error);
   }
@@ -142,7 +148,7 @@ export class ConsumerReader {
     if (this.closed || !this.available || !this.online) return;
     const generation = ++this.generation;
     this.proofTimer?.();
-    for (const p of this.panels.values()) { this.clear(p.catalog, true); this.clear(p.detail, true); p.selected = null; p.label = ''; p.freshAnchor = false; p.phase = 'revalidating'; p.error = null; }
+    for (const p of this.panels.values()) { this.clear(p.catalog, true); this.clear(p.detail, true); p.selected = null; p.entryId = undefined; p.label = ''; p.freshAnchor = false; p.phase = 'revalidating'; p.error = null; }
     this.snapshot = { ...this.snapshot, choices: [] }; this.publish('loading', null);
     try {
       const owner = this.owner ??= this.ports.createOwner();
@@ -238,12 +244,12 @@ export class ConsumerReader {
         const expired = Date.parse(row.page.response.result.page.expires_at) <= Date.now() || row.page.captureDeadline !== undefined && this.now() >= row.page.captureDeadline;
         this.clear(row); if (expired) row.error = 'snapshot_expired'; if (row === p.detail) p.freshAnchor = false; if (row === p.catalog && p.selected) p.selected = { ...p.selected, title: '' };
       }
-      if (p.selected && state.resources[stableJson(p.selected.ref)]?.removed) { this.clear(p.detail, true); p.selected = null; }
+      if (p.selected && state.resources[stableJson(p.selected.ref)]?.removed) { this.clear(p.detail, true); p.selected = null; p.entryId = undefined; }
       if (state.phase !== 'ready' && state.phase !== 'offline') {
-        if (state.phase === 'error') { this.clear(p.catalog); this.clear(p.detail, true); p.selected = null; p.freshAnchor = false; }
+        if (state.phase === 'error') { this.clear(p.catalog); this.clear(p.detail, true); p.selected = null; p.entryId = undefined; p.freshAnchor = false; }
         for (const row of [p.catalog, p.detail]) { row.page = null; row.timer?.(); row.ids.clear(); row.pages = 0; }
-      } else if (!state.capabilities.includes('conversations-1')) {
-        p.error = 'extension_unavailable'; this.clear(p.catalog); this.clear(p.detail, true); p.selected = null;
+      } else if (!state.capabilities.includes(this.mode === 'Chat' ? 'conversations-1' : 'workspace-navigation-1')) {
+        p.error = 'extension_unavailable'; this.clear(p.catalog); this.clear(p.detail, true); p.selected = null; p.entryId = undefined;
       } else if (this.canAct(p)) {
         if (!p.catalog.page && !p.catalog.busy && !p.catalog.error) void this.load(p, 'catalog');
         if (p.selected && !p.detail.page && !p.detail.busy && !p.detail.error) void this.load(p, 'detail');
@@ -252,7 +258,24 @@ export class ConsumerReader {
       this.publish();
     } catch { this.dispose(); }
   }
+  selectEntry(key: string, id: string): void {
+    const p = this.panels.get(key);
+    const page = p?.catalog.page;
+    if (!p || !this.canAct(p) || !page || !this.valid(p.catalog, page) || page.response.operation !== 'workspace.list') return;
+    const entry = page.response.result.items.find(item => item.entry_id === id && item.mode === this.mode);
+    if (!entry) return;
+    this.clear(p.detail, true);
+    p.entryId = id;
+    p.selected = null;
+    p.freshAnchor = false;
+    if (entry.mode === 'Architect' && entry.conversation_id && p.catalog.lease?.state().capabilities.includes('conversations-1')) {
+      p.selected = { ref: { kind: 'conversation', instance_id: p.id, conversation_id: entry.conversation_id }, title: entry.name };
+      p.detail.lease = this.owner!.acquire(p.id, () => this.sync(p));
+      void this.load(p, 'detail');
+    } else this.publish();
+  }
   select(key: string, ref: ContentConversationRef): void {
+    if (this.mode !== 'Chat') return;
     const p = this.panels.get(key);
     const page = p?.catalog.page;
     if (!p || !this.canAct(p) || !page || !this.valid(p.catalog, page)) return;
@@ -261,8 +284,9 @@ export class ConsumerReader {
     this.clear(p.detail, true); p.selected = { ref: structuredClone(card.ref), title: card.title }; p.freshAnchor = false;
     p.detail.lease = this.owner!.acquire(p.id, () => this.sync(p)); void this.load(p, 'detail');
   }
-  back(key: string): void { const p = this.panels.get(key); if (p) { this.clear(p.detail, true); p.selected = null; this.publish(); } }
+  back(key: string): void { const p = this.panels.get(key); if (p) { this.clear(p.detail, true); p.selected = null; p.entryId = undefined; this.publish(); } }
   filter(key: string, archived: boolean): void {
+    if (this.mode !== 'Chat') return;
     const p = this.panels.get(key); if (!p || !this.canAct(p)) return;
     this.back(key); this.clear(p.catalog); p.archived = archived; void this.load(p, 'catalog');
   }
@@ -285,7 +309,7 @@ export class ConsumerReader {
   async retry(key: string): Promise<void> {
     const p = this.panels.get(key), owner = this.owner, generation = this.generation;
     if (!p || !owner || this.snapshot.phase !== 'ready') return;
-    this.clear(p.catalog); this.clear(p.detail); p.selected = null;
+    this.clear(p.catalog); this.clear(p.detail); p.selected = null; p.entryId = undefined;
     try {
       if (!p.catalog.lease) throw new PilotClientError('unavailable');
       await owner.retryTarget(p.id);
@@ -310,18 +334,30 @@ export class ConsumerReader {
     const continuation = previous ? { snapshot_id: previous.response.result.page.snapshot_id, cursor: previous.response.result.page.next_cursor! } : undefined;
     this.publish();
     try {
-      const page: Page = kind === 'catalog'
+      const page: Page = kind === 'catalog' && this.mode !== 'Chat'
+        ? await row.lease.read('workspace.list', { instance_id: p.id, mode: this.mode, ...(continuation ? { continuation } : {}) },
+            { signal: abort.signal, previous, seenIdentities: row.ids })
+        : kind === 'catalog'
         ? await row.lease.read('conversations.catalog', { instance_id: p.id, kind: 'conversation', filter: { mode: 'Chat', archived: p.archived ? 'archived' : 'active' }, ...(continuation ? { continuation } : {}) }, { signal: abort.signal, previous, seenIdentities: row.ids })
         : await row.lease.read('conversation.window', { ref: p.selected!.ref, ...(p.history ? { direction: 'backward' as const } : {}), ...(row.anchor ? { message_id: row.anchor } : {}), ...(continuation ? { continuation } : {}) }, { signal: abort.signal, previous, seenIdentities: row.ids });
       if (!this.current(owner, generation) || this.panels.get(p.key) !== p || row.seq !== seq || abort.signal.aborted) return;
       if (!this.valid(row, page)) throw new PilotClientError('snapshot_expired');
       const items = page.response.result.items;
       if (items.length > 50 || new TextEncoder().encode(JSON.stringify(page.response)).byteLength > 256 * 1024 ||
-          kind === 'catalog' && (items as ContentConversationCard[]).some(item => item.mode !== 'Chat' || item.ref.instance_id !== p.id || item.ref.kind !== 'conversation' || item.archived !== p.archived)) throw new PilotClientError('invalid_response');
+          page.response.operation === 'workspace.list' && (page.response.result.mode !== this.mode || page.response.result.instance_id !== p.id) ||
+          page.response.operation === 'conversations.catalog' && (items as ContentConversationCard[]).some(item => item.mode !== 'Chat' || item.ref.instance_id !== p.id || item.ref.kind !== 'conversation' || item.archived !== p.archived)) throw new PilotClientError('invalid_response');
       // D1 expects canonical raw IDs; the set itself belongs to this fully qualified channel.
-      const rawIds = items.map(item => 'ref' in item ? item.ref.conversation_id : item.message_id);
+      const rawIds = items.map(item => 'entry_id' in item ? item.entry_id : 'ref' in item ? item.ref.conversation_id : item.message_id);
       if (row.ids.size + new Set(rawIds).size > READER_ID_LIMIT) throw new PilotClientError('resource_limit');
-      if (kind === 'catalog' && p.selected) {
+      if (page.response.operation === 'workspace.list' && p.entryId) {
+        const current = page.response.result.items.find(entry => entry.entry_id === p.entryId);
+        if (!current || p.selected && (current.mode !== 'Architect' || current.conversation_id !== p.selected.ref.conversation_id)) {
+          this.clear(p.detail, true);
+          p.selected = null;
+          p.entryId = undefined;
+        } else if (p.selected) p.selected = { ...p.selected, title: current.name };
+      }
+      if (page.response.operation === 'conversations.catalog' && p.selected) {
         const selectedRef = stableJson(p.selected.ref);
         const selected = (items as ContentConversationCard[]).find(item => stableJson(item.ref) === selectedRef);
         if (selected) p.selected = { ...p.selected, title: selected.title };

@@ -8,16 +8,16 @@ mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, 
   const value = key.split('.').reduce((v: unknown, k) => v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined, en);
   return Object.entries(options ?? {}).reduce((text, [name, item]) => text.replace(`{{${name}}}`, item), typeof value === 'string' ? value : options?.defaultValue ?? key);
 } }) }));
-const { ChatCenter, RemoteCatalogActions, RemoteChatProvider, RemoteConversationItem, useRemoteChat, LocalTools } = await import('./ConnectedWorkspace');
+const { WorkspaceCenter, RemoteCatalogActions, RemoteWorkspaceProvider, RemoteConversationItem, useConnectedWorkspace, LocalTools } = await import('./ConnectedWorkspace');
 
 function Workspace() {
-  const remote = useRemoteChat();
+  const remote = useConnectedWorkspace();
   return <>
     <aside>
       {remote?.rows.map(row => <RemoteConversationItem key={row.id} row={row} />)}
       <RemoteCatalogActions />
     </aside>
-    <ChatCenter>Local Chat</ChatCenter>
+    <WorkspaceCenter>Local Chat</WorkspaceCenter>
     <LocalTools>Local tools</LocalTools>
   </>;
 }
@@ -32,9 +32,9 @@ async function mount(options: Parameters<typeof createConnectConsumerFixture>[0]
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
   const render = (enabled = true, archived = false, localId = 'local') =>
     act(async () => root.render(<StrictMode>
-      <RemoteChatProvider ports={enabled ? fixture.ports : null} archived={archived} localId={localId}>
+      <RemoteWorkspaceProvider ports={enabled ? fixture.ports : null} archived={archived} localId={localId}>
         <Workspace />
-      </RemoteChatProvider>
+      </RemoteWorkspaceProvider>
     </StrictMode>));
   await render(false);
   expect(fixture.owner()).toBeUndefined();

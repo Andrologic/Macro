@@ -1,6 +1,6 @@
 import type { ConsumerReaderPorts } from '../../services/macroPilot/consumerReader';
 import { ArrowRightLeft } from 'lucide-react';
-import { useRemoteChat, RemoteConversationItem, RemoteCatalogActions, type RemoteRow } from '../connect/ConnectedWorkspace';
+import { useConnectedWorkspace, RemoteConversationItem, RemoteCatalogActions, type RemoteRow } from '../connect/ConnectedWorkspace';
 import { matchesLocalSearchQuery } from '../../services/localModeSearch';
 import { persistConversationArchives } from '../../services/conversationManagementService';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -481,7 +481,7 @@ function canTransfer(conversation: Conversation) {
 const OldConversationsDialog = React.lazy(() => import('./OldConversationsDialog'));
 
 export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ className }) => {
-  const remote = useRemoteChat();
+  const remote = useConnectedWorkspace();
   const returnLocal = remote?.local;
   const [panelMenuPosition, setPanelMenuPosition] = useState<SidebarMenuPosition | null>(null);
   const [showOldConversations, setShowOldConversations] = useState(false);

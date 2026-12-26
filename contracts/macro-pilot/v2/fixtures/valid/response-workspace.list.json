@@ -1,0 +1,36 @@
+{
+  "contract_version": "2.0",
+  "type": "response",
+  "operation": "workspace.list",
+  "request_id": "request-demo",
+  "account_id": "account-demo",
+  "result": {
+    "instance_id": "instance-demo",
+    "mode": "Operate",
+    "page": {
+      "snapshot_id": "snapshot:demo",
+      "revision": 0,
+      "observed_at": "2026-01-01T10:00:00Z",
+      "expires_at": "2026-01-01T10:05:00Z",
+      "export_policy_revision": "visible-1",
+      "total": 1,
+      "offset": 0,
+      "next_cursor": null
+    },
+    "items": [
+      {
+        "mode": "Operate",
+        "entry_id": "entry:demo",
+        "project_key": "project:demo",
+        "project": "Reports",
+        "name": "Morning review",
+        "system": "Weekly review",
+        "version": 2,
+        "status": "active",
+        "thread_count": 3,
+        "started_at": "2026-01-01T09:30:00Z",
+        "finished_at": null
+      }
+    ]
+  }
+}

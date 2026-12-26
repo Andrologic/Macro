@@ -293,6 +293,7 @@ export class PilotRuntime {
     let conversations = true;
     let history = true;
     let interactions = true;
+    let workspace = host.workspaceAvailable();
     let models = Boolean(this.ports.providers);
     let machines = true;
     let files = host.filesAvailable();
@@ -304,7 +305,7 @@ export class PilotRuntime {
     while (!signal.aborted && host.isAvailable() && !isAppShutdownGateActive()) {
       if (pending && pending.expiresAt <= Date.now()) pending = undefined;
       try {
-        const poll = { transport_version: '2.0' as const, type: 'poll' as const, commands: ['conversation.send' as const], ...(extended ? { capabilities: [...TASK_COMPLETION_CAPABILITIES, ...(models ? ['instance-models-1'] : []), ...(readAuthority ? ['read-authority-1'] : []), ...(reflections && conversations ? [REFLECTION_CAPABILITY] : []), ...(files ? FILE_CAPABILITIES : []), ...(machines ? MACHINE_CAPABILITIES : []), ...(reliability ? ['network-reliability-1'] : []), ...(conversations ? ['conversations-1', ...(history ? ['conversation-history-1'] : []), ...(interactions ? ['conversation-interactions-1', ...(models ? ['conversation-models-1'] : [])] : [])] : [])] } : {}) };
+        const poll = { transport_version: '2.0' as const, type: 'poll' as const, commands: ['conversation.send' as const], ...(extended ? { capabilities: [...TASK_COMPLETION_CAPABILITIES, ...(workspace ? ['workspace-navigation-1'] : []), ...(models ? ['instance-models-1'] : []), ...(readAuthority ? ['read-authority-1'] : []), ...(reflections && conversations ? [REFLECTION_CAPABILITY] : []), ...(files ? FILE_CAPABILITIES : []), ...(machines ? MACHINE_CAPABILITIES : []), ...(reliability ? ['network-reliability-1'] : []), ...(conversations ? ['conversations-1', ...(history ? ['conversation-history-1'] : []), ...(interactions ? ['conversation-interactions-1', ...(models ? ['conversation-models-1'] : [])] : [])] : [])] } : {}) };
         const response = await this.client.requestContent!(`${base}/poll`, poll, signal);
         if (signal.aborted) break;
         this.producerCapabilities = [...poll.capabilities ?? []];
@@ -378,12 +379,13 @@ export class PilotRuntime {
         failures = 0;
       } catch (error) {
         if (signal.aborted) break;
+        if (!advertised && workspace && error instanceof CapabilityCompatibilityError) { workspace = false; continue; }
         if (!advertised && readAuthority) {
           if (error instanceof CapabilityCompatibilityError) { readAuthority = false; continue; }
           this.publish('unavailable'); await pause(Math.min(1000 * 2 ** Math.min(failures++, 5), 30_000), signal); continue;
         }
         const status = object(error).status;
-        if (!advertised && extended && (status === 400 || status === 422)) { if (reflections) reflections = false; else if (files) files = false; else if (machines) machines = false; else if (models) models = false; else if (interactions) interactions = false; else if (history) history = false; else if (conversations) conversations = false; else if (reliability) reliability = false; else extended = false; continue; }
+        if (!advertised && extended && (status === 400 || status === 422)) { if (workspace) workspace = false; else if (reflections) reflections = false; else if (files) files = false; else if (machines) machines = false; else if (models) models = false; else if (interactions) interactions = false; else if (history) history = false; else if (conversations) conversations = false; else if (reliability) reliability = false; else extended = false; continue; }
         this.publish('unavailable'); await pause(Math.min(1000 * 2 ** Math.min(failures++, 5), 30_000), signal);
       }
     }

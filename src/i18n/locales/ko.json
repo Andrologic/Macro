@@ -1012,8 +1012,11 @@
   },
   "settings": {
     "connectReader": {
+      "threads": "에이전트 스레드",
+      "started": "시작",
+      "finished": "종료",
       "readOnly": "읽기 전용",
-      "nextMachines": "다른 원격 대화",
+      "nextMachines": "다음 컴퓨터",
       "verify": "컴퓨터 확인",
       "passive": "일시적인 오프라인 읽기입니다. 복사와 탐색에는 연결 재확인이 필요합니다.",
       "unread": "읽지 않음",

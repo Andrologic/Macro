@@ -62,6 +62,13 @@ async function contentRead(command:string,args:Record<string,unknown>) {
 const core = await import('@tauri-apps/api/core');
 mock.module('@tauri-apps/api/core', () => ({ ...core, invoke: async (command: string, args: Record<string, unknown> = {}) => {
   nativeCalls.push(command);
+  if (command === 'architect_list_projects') return [{ id: 'p1', name: 'Demo' }];
+  if (command === 'architect_list_blueprints') return [{ id: 's1', projectId: 'p1', name: 'Daily report', conversationId: null, archived: false }];
+  if (command === 'architect_launch_run_systems') return [{ owner: { projectId: 'archive', planId: 'p1', branch: 'main' }, systemLabel: 'Daily report',
+    systemStartId: 'run1', version: { blueprintId: 's1', number: 2 }, runName: 'Monday', projectId: 'p1', projectName: 'Demo' }];
+  if (command === 'execution_list_runs030') return { nextCursor: null, runs: [{ systemStartId: 'run1',
+    source: { owner: { projectId: 'archive', planId: 'p1', branch: 'main' } }, interruptedAt: null, verdict: 'succeeded', physicalPending: '0',
+    inbox: { threads: [], startedAtMs: 1, finishedAtMs: 2 } }] };
   if (command.startsWith('db_conversation_catalog_')) return catalogRead(command, args);
   if (command.startsWith('db_conversation_content_')) return contentRead(command,args);
   if (command === 'db_get_app_setting') return settings.has(String(args.key)) ? { value_json: settings.get(String(args.key)) } : null;
@@ -215,7 +222,7 @@ function harness(readAuthoritySupport?: ReadAuthoritySupport, transfers?: Constr
   if (transfers) client.transferConnection = capabilities => ({ context: { configuration_id: 'config:test', relay_origin: 'https://pilot.example.test', owner_id: 'session:desktop' }, generation: 'synthetic', instanceCreationId: 'creation:test', accountId, deviceId: 'device:desktop', instanceId, capabilities: [...capabilities] });
   const runtime = new PilotRuntime(client, undefined, transfers ? { ...desktopStorePorts, chat: () => ({ ...desktopStorePorts.chat(), reconcileConversationAdmission: async () => ({ runtime: 'synthetic-browser', handle: 'synthetic-inspection' }) }) } : desktopStorePorts, readAuthoritySupport, transfers);
   function enqueue(input: ContentRequest, source = 'session:mobile') {
-    const delivery: ContentDelivery = { transport_version: '2.0', type: 'delivery', request_id: input.request_id, instance_id: instanceId, account_id: accountId, source_session_id: source, expires_at: deliveredRequests.get(input.request_id)?.expires_at ?? new Date(Date.now() + 60_000).toISOString(), request: input, ...(input.operation === 'conversations.search' ? { capabilities: ['conversations-1'] } : input.operation === 'conversation.files.list' ? { authority_binding: 'grant:files', capabilities: ['conversation-files-1'] } : input.operation === 'conversation.reflections.read' ? { authority_binding: 'grant:reflections',capabilities: ['conversations-1','conversation-reflections-1'] } : input.operation === 'instance.telemetry' || input.operation === 'project.icon' ? { capabilities: ['host-telemetry-1', 'project-icons-1'] } : 'consistency' in input.body ? { capabilities: ['task-details-1', 'network-reliability-1'] } : {}) };
+    const delivery: ContentDelivery = { transport_version: '2.0', type: 'delivery', request_id: input.request_id, instance_id: instanceId, account_id: accountId, source_session_id: source, expires_at: deliveredRequests.get(input.request_id)?.expires_at ?? new Date(Date.now() + 60_000).toISOString(), request: input, ...(input.operation === 'workspace.list' ? { capabilities: ['workspace-navigation-1'] } : input.operation === 'conversations.search' ? { capabilities: ['conversations-1'] } : input.operation === 'conversation.files.list' ? { authority_binding: 'grant:files', capabilities: ['conversation-files-1'] } : input.operation === 'conversation.reflections.read' ? { authority_binding: 'grant:reflections',capabilities: ['conversations-1','conversation-reflections-1'] } : input.operation === 'instance.telemetry' || input.operation === 'project.icon' ? { capabilities: ['host-telemetry-1', 'project-icons-1'] } : 'consistency' in input.body ? { capabilities: ['task-details-1', 'network-reliability-1'] } : {}) };
     expect(validateContentMessage(delivery)).toBe(true);
     if (delivery.authority_binding) authorityBindings.set(input.request_id, delivery.authority_binding);
     deliveredRequests.set(input.request_id, delivery); queue.push(delivery); wake?.();
@@ -441,21 +448,23 @@ it('falls back from the reliability offer while retaining negotiated task capabi
   const h = harness(); h.legacyRelay();
   try {
     await h.runtime.start();
-    await until(() => h.requests.filter(r => r.path.includes('/v2/') && r.path.endsWith('/poll')).length >= 7);
+    await until(() => h.requests.filter(r => r.path.includes('/v2/') && r.path.endsWith('/poll')).length >= 8);
     const polls = h.requests.filter(r => r.path.includes('/v2/') && r.path.endsWith('/poll'));
+    expect(polls[0].body.capabilities).toContain('workspace-navigation-1');
+    expect(polls[1].body.capabilities).toEqual((polls[0].body.capabilities as string[]).filter(c => c !== 'workspace-navigation-1'));
     expect(polls[0].body.capabilities).toContain('network-reliability-1');
     expect(polls[0].body.capabilities).toContain('conversations-1');
     expect(polls[0].body.capabilities).toContain('conversation-history-1');
     expect(polls[0].body.capabilities).toContain('conversation-interactions-1');
     expect(polls[0].body.capabilities).toContain('host-telemetry-1');
     expect(polls[0].body.capabilities).toContain('project-icons-1');
-    expect(polls[1].body.capabilities).not.toContain('host-telemetry-1');
-    expect(polls[1].body.capabilities).not.toContain('project-icons-1');
-    expect(polls[2].body.capabilities).toEqual(['task-details-1', 'task-actions-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1', 'conversation-interactions-1']);
-    expect(polls[3].body.capabilities).toEqual(['task-details-1', 'task-actions-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1']);
-    expect(polls[4].body.capabilities).toEqual(['task-details-1', 'task-actions-1', 'network-reliability-1', 'conversations-1']);
-    expect(polls[5].body.capabilities).toEqual(['task-details-1', 'task-actions-1', 'network-reliability-1']);
-    expect(polls[6].body.capabilities).toEqual(['task-details-1', 'task-actions-1']);
+    expect(polls[2].body.capabilities).not.toContain('host-telemetry-1');
+    expect(polls[2].body.capabilities).not.toContain('project-icons-1');
+    expect(polls[3].body.capabilities).toEqual(['task-details-1', 'task-actions-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1', 'conversation-interactions-1']);
+    expect(polls[4].body.capabilities).toEqual(['task-details-1', 'task-actions-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1']);
+    expect(polls[5].body.capabilities).toEqual(['task-details-1', 'task-actions-1', 'network-reliability-1', 'conversations-1']);
+    expect(polls[6].body.capabilities).toEqual(['task-details-1', 'task-actions-1', 'network-reliability-1']);
+    expect(polls[7].body.capabilities).toEqual(['task-details-1', 'task-actions-1']);
     const catalog = await h.deliver(request('conversations.list', { instance_id: instanceId, kind: 'conversation' }));
     expect(JSON.stringify(catalog)).not.toContain('content_revision');
     conversations[0].title = 'Legacy edit';
@@ -775,13 +784,14 @@ it('keeps the producer B7 offer absent without an independently demonstrated lif
     expect(h.requests.filter(r=>r.path.includes('/v2/') && r.path.endsWith('/poll')).every(r=>!(r.body.capabilities as string[]).includes('read-authority-1'))).toBe(true);
   } finally { await h.runtime.stop(); }
 });
-it('drops only B7 after a closed correlated old-relay error while keeping the local producer alive', async () => {
+it('drops workspace navigation before B7 after a closed correlated old-relay error while keeping the local producer alive', async () => {
   const h=harness({suspensionBarrierVerified:true}); h.rejectAuthority('canonical');
   try {
-    await h.runtime.start(); await until(()=>h.requests.filter(r=>r.path.includes('/v2/') && r.path.endsWith('/poll')).length>=2);
+    await h.runtime.start(); await until(()=>h.requests.filter(r=>r.path.includes('/v2/') && r.path.endsWith('/poll')).length>=3);
     const polls=h.requests.filter(r=>r.path.includes('/v2/') && r.path.endsWith('/poll'));
     expect(polls[0].body.capabilities).toContain('read-authority-1');
-    expect(polls[1].body.capabilities).toEqual((polls[0].body.capabilities as string[]).filter(c=>c!=='read-authority-1'));
+    expect(polls[1].body.capabilities).toEqual((polls[0].body.capabilities as string[]).filter(c => c !== 'workspace-navigation-1'));
+    expect(polls[2].body.capabilities).toEqual((polls[1].body.capabilities as string[]).filter(c => c !== 'read-authority-1'));
     expect(polls[0].headers.get('x-request-id')).not.toBe(polls[1].headers.get('x-request-id'));
     expect(h.client.getState().status).toBe('connected'); expect(h.runtime.isStarted()).toBe(true);
   } finally { await h.runtime.stop(); }
@@ -854,5 +864,21 @@ it('reports a relay-recorded cancellation or pending activation as a transfer ou
     await expect(send()).rejects.toMatchObject({ outcome: 'aborted' });
     await expect(send()).rejects.toMatchObject({ outcome: 'pending' });
     await expect(send()).rejects.toEqual({ message: 'codec_cancelled' });
+  } finally { await h.runtime.stop(); }
+});
+
+it('publishes the library and real archive run summaries through supervised reads only', async () => {
+  const h = harness();
+  try {
+    await h.runtime.start();
+    for (const mode of ['Architect', 'Operate'] as const) {
+      const input = request('workspace.list', { instance_id: instanceId, mode });
+      const reply = await h.deliver(input);
+      expect(reply).toMatchObject({ type: 'response', operation: 'workspace.list', result: { mode, items: [
+        mode === 'Architect' ? { name: 'Daily report', project: 'Demo' } : { name: 'Monday', status: 'succeeded', version: 2 },
+      ] } });
+      expect(h.requests.find(r => r.path.endsWith('/authorize') && r.body.request_id === input.request_id)?.body.required_permissions).toEqual(['supervise']);
+      expect(JSON.stringify(reply)).not.toContain('planId');
+    }
   } finally { await h.runtime.stop(); }
 });

@@ -1012,8 +1012,11 @@
   },
   "settings": {
     "connectReader": {
+      "threads": "Hilos de agentes",
+      "started": "Inicio",
+      "finished": "Fin",
       "readOnly": "Solo lectura",
-      "nextMachines": "Más conversaciones remotas",
+      "nextMachines": "Siguientes equipos",
       "verify": "Verificar ordenadores",
       "passive": "Lectura temporal sin conexión. Copiar y navegar requiere una conexión verificada.",
       "unread": "Sin leer",

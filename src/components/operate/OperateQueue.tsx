@@ -1,3 +1,4 @@
+import { RemoteCatalogActions } from '../connect/ConnectedWorkspace';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
@@ -24,6 +25,7 @@ export interface OperateQueueRow {
 }
 
 interface OperateQueueProps {
+  showRemote?: boolean;
   rows: OperateQueueRow[];
   activeFilters: { label: string; description?: string; remove: () => void }[];
   clearFilters: () => void;
@@ -44,7 +46,7 @@ const byUrgency = (a: OperateQueueRow, b: OperateQueueRow) => a.priority - b.pri
 const rowKey = (row: OperateQueueRow) => row.id;
 
 /** Search, filters and order of the Operate column. `OperateColumn` decides what a row is. */
-export function OperateQueue({ rows, activeFilters: scopeFilters, clearFilters, query, onQuery, filters, summary, empty,
+export function OperateQueue({ showRemote, rows, activeFilters: scopeFilters, clearFilters, query, onQuery, filters, summary, empty,
   onProjectChange, projectCounts, onSelectable }: OperateQueueProps) {
   const { t } = useTranslation();
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
@@ -265,6 +267,7 @@ export function OperateQueue({ rows, activeFilters: scopeFilters, clearFilters, 
             ))}
           </div>
         </div>}
+        {showRemote && <RemoteCatalogActions />}
       </div>
     </aside>
   );

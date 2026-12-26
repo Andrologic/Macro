@@ -1,3 +1,4 @@
+import { useConnectedWorkspace } from '../connect/ConnectedWorkspace';
 import { useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { cn } from '../../utils/cn';
 import { Icon, type IconName } from '../ui/Icon';
@@ -17,7 +18,7 @@ function requestBadgeClass(icon: IconName) {
   return icon === 'shield' ? 'bg-amber-500/10 text-amber-500' : 'bg-blue-500/10 text-blue-500';
 }
 
-function OperateCardLines({ context, title, titleTip, unread, markers, time, meta, end, actionsOpen }: {
+export function OperateCardLines({ context, title, titleTip, unread, markers, time, meta, end, actionsOpen }: {
   context: ReactNode;
   title: string;
   titleTip?: string;
@@ -46,7 +47,7 @@ function OperateCardLines({ context, title, titleTip, unread, markers, time, met
 }
 
 /** Shared task card frame with a separate actions slot. */
-function OperateTaskCard({ badge, children, selected, dimmed, openLabel, openTitle, openRef, onOpen,
+export function OperateTaskCard({ badge, children, selected, dimmed, openLabel, openTitle, openRef, onOpen,
   actions, actionsOpen, wideActions, onContextMenu, tourId, describedBy, pressed }: {
   badge: ReactNode;
   children: ReactNode;
@@ -107,6 +108,7 @@ export function OperateRow({ status, context, title, titleTip, markers, time, me
   renderMenu: (close: () => void, position: SidebarMenuPosition) => ReactNode;
 }) {
   const { t } = useAgsdlTranslation();
+  const workspace = useConnectedWorkspace();
   const [menu, setMenu] = useState<SidebarMenuPosition | null>(null);
   const open = menu !== null;
   const actions = <div className={cn('absolute right-2 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-md',
@@ -123,8 +125,8 @@ export function OperateRow({ status, context, title, titleTip, markers, time, me
       <Icon name="more-vertical" size={14} />
     </button>
   </div>;
-  return <><OperateTaskCard selected={selected} dimmed={dimmed} openLabel={openLabel} openTitle={openTitle}
-    openRef={openRef} onOpen={onOpen} actions={actions} actionsOpen={open} wideActions={!!quickAction}
+  return <><OperateTaskCard selected={!workspace?.active && selected} dimmed={dimmed} openLabel={openLabel} openTitle={openTitle}
+    openRef={openRef} onOpen={onOpen && (() => { workspace?.local(); onOpen(); })} actions={actions} actionsOpen={open} wideActions={!!quickAction}
     onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenu(sidebarMenuPosition(event)); }}
     badge={<span data-operate-status aria-hidden="true" className={cn(operateBadgeClass,
       status.icon === 'shield' || status.icon === 'message-circle-question' ? requestBadgeClass(status.icon)

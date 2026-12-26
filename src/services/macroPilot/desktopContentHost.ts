@@ -1,3 +1,4 @@
+import { desktopWorkspaceNavigation } from './desktopWorkspaceNavigation';
 import { secretForms } from './secretForms';
 export { secretForms } from './secretForms';
 import { desktopConversationReflections } from './desktopConversationReflections';
@@ -34,6 +35,7 @@ export function createDesktopContentHost(options: DesktopContentOptions): Conten
     storage: { load: async () => (await dbGetAppSetting(managerKey))?.value_json ?? null,
       compareAndSwap: async (previous, next) => (await dbCompareAndSwapAppSetting({ key: managerKey, expectedValueJson: previous, valueJson: next })).applied } });
   return new ContentHost({ accountId, instanceId, signal, conversations, conversationManagement,
+    workspace: desktopWorkspaceNavigation(),
     models: policy => desktopTransferModels(options.ports, policy),
     files: desktopAttachmentFiles({ instanceId, ports: options.ports, conversations: managementCaptures, signal, validateSendTarget: (ref, revision) => conversationManagement.validateSendTarget(ref, revision, policy) }),
     reflections: desktopConversationReflections({ instanceId,ports: options.ports,signal }),

@@ -1012,8 +1012,11 @@
   },
   "settings": {
     "connectReader": {
+      "threads": "エージェントのスレッド",
+      "started": "開始",
+      "finished": "終了",
       "readOnly": "読み取り専用",
-      "nextMachines": "ほかのリモートの会話",
+      "nextMachines": "次のコンピューター",
       "verify": "コンピューターを確認",
       "passive": "一時的なオフライン閲覧です。コピーと移動には接続の再確認が必要です。",
       "unread": "未読",

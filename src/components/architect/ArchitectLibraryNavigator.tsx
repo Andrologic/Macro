@@ -1,3 +1,5 @@
+import { useConnectedWorkspace, RemoteCatalogActions, useProtectedText, type WorkspaceRow } from '../connect/ConnectedWorkspace';
+import { matchesLocalSearchQuery } from '../../services/localModeSearch';
 import { useEffect, useRef, useState } from "react";
 import type { BlueprintSummary } from "../../services/ipc/architectLibrary";
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
@@ -36,8 +38,44 @@ const rowButton = "flex min-h-8 min-w-0 flex-1 items-center gap-2 px-2 py-1.5 te
 const moreButton = "flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 group-hover/row:opacity-100 group-focus-within/row:opacity-100 disabled:pointer-events-none";
 const menuItem = "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent";
 
+function RemoteBlueprint({ row }: { row: WorkspaceRow }) {
+  const workspace = useConnectedWorkspace();
+  const { entry, panel } = row;
+  const guard = useProtectedText(panel);
+  const selected = workspace?.active?.key === panel.key && panel.entry?.entry_id === entry.entry_id;
+  return <div {...guard}>
+    <button type="button" className={cn(rowButton, "w-full rounded-md text-xs", selected
+      ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}
+      disabled={panel.passive || panel.phase !== 'ready'} aria-current={selected ? 'page' : undefined}
+      onClick={event => workspace?.selectEntry(row, event.currentTarget)}>
+      <Icon name="layout-template" size={12} className={cn("shrink-0", selected ? "text-primary" : "opacity-70")} />
+      <span className="truncate">{entry.name}</span>
+    </button>
+  </div>;
+}
+
+function RemoteProject({ rows, searching }: { rows: WorkspaceRow[]; searching: boolean }) {
+  const [expanded, setExpanded] = useState(true);
+  const { entry, panel } = rows[0];
+  const guard = useProtectedText(panel);
+  const open = searching || expanded;
+  return <section className="mb-1" onContextMenu={event => event.stopPropagation()}>
+    <div {...guard}>
+      <button type="button" aria-expanded={open} disabled={panel.passive || searching}
+        onClick={() => setExpanded(!expanded)} className={cn(rowButton, "w-full rounded-md font-medium hover:bg-accent/60")}>
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={12} className="shrink-0 text-muted-foreground" />
+        <Icon name={open ? "folder-open" : "folder"} size={12} className="shrink-0 opacity-70" />
+        <span className="truncate">{entry.project}</span>
+        <span className="ml-auto max-w-[44%] truncate text-[10px] font-normal text-muted-foreground">{panel.label}</span>
+      </button>
+    </div>
+    {open && <div className="ml-7 space-y-0.5 py-0.5">{rows.map(row => <RemoteBlueprint key={row.id} row={row} />)}</div>}
+  </section>;
+}
+
 export default function ArchitectLibraryNavigator() {
   const { t } = useAgsdlTranslation();
+  const workspace = useConnectedWorkspace();
   const library = useArchitectLibraryStore();
   const { projectId, projects, blueprintId, draft, versionNumber, version, projectBlueprints } = library;
   const documentTarget = { blueprintId: draft?.id ?? "", ...(versionNumber !== null && { number: versionNumber }) };
@@ -72,6 +110,18 @@ export default function ArchitectLibraryNavigator() {
   const projectList = projects.status === "ready" ? projects.value : [];
   const blueprintsOf = (id: string) => { const read = projectBlueprints[id]; return read?.status === "ready" ? read.value : []; };
   const searching = query.trim().length > 0;
+  const groups = new Map<string, WorkspaceRow[]>();
+  const remoteArchives = new Map<string, WorkspaceRow[]>();
+  let remoteArchiveCount = 0;
+  for (const row of workspace?.entries ?? []) {
+    const { entry, panel } = row;
+    if (entry.mode !== 'Architect' || !matchesLocalSearchQuery(query, [entry.name, entry.project, panel.label])) continue;
+    if (entry.archived) remoteArchiveCount++;
+    const group = entry.archived ? remoteArchives : groups;
+    const key = JSON.stringify([panel.instanceId, entry.project_key]);
+    const rows = group.get(key);
+    if (rows) rows.push(row); else group.set(key, [row]);
+  }
   const entries = libraryEntries(projectList, blueprintsOf, query);
   const archived = archivedEntries(projectList, blueprintsOf, query);
   const loading = projects.status === "loading" || projects.status === "idle";
@@ -119,6 +169,7 @@ export default function ArchitectLibraryNavigator() {
   };
   const run = (action: MenuAction, target: MenuTarget) => {
     setMenu(undefined);
+    workspace?.local();
     switch (action.id) {
       case "newProject": setCreation({ kind: "project" }); break;
       case "newBlueprint": {
@@ -182,7 +233,7 @@ export default function ArchitectLibraryNavigator() {
   </button>;
 
   const blueprintRow = (blueprint: BlueprintSummary, projectLabel?: string) => {
-    const selected = blueprintId === blueprint.id;
+    const selected = !workspace?.active && blueprintId === blueprint.id;
     const target: MenuTarget = { kind: "blueprint", blueprint };
     const label = architectLibraryLabel(blueprint, blueprintsOf(blueprint.projectId));
     return <li key={blueprint.id}>
@@ -190,7 +241,8 @@ export default function ArchitectLibraryNavigator() {
         selected ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")} {...rowMenu(target)}>
         <button type="button" className={rowButton} aria-current={selected ? "page" : undefined}
           title={label} onClick={() => {
-            if (!selected || !library.draft) void openBlueprint(blueprint);
+            workspace?.local();
+            if (blueprintId !== blueprint.id || !library.draft) void openBlueprint(blueprint);
           }}>
           <Icon name="layout-template" size={12} className={cn("shrink-0", selected ? "text-primary" : "opacity-70")} />
           <span className="min-w-0 flex-1">
@@ -203,8 +255,9 @@ export default function ArchitectLibraryNavigator() {
     </li>;
   };
 
-  const empty = projects.status === "ready" && !projectList.length;
-  const nothingFound = !empty && projects.status === "ready" && searching && !entries.length && !archived.length;
+  const empty = projects.status === "ready" && !projectList.length && !workspace?.entries.length;
+  const archiveCount = archived.length + remoteArchiveCount;
+  const nothingFound = !empty && projects.status === "ready" && searching && !entries.length && !archiveCount && !groups.size;
   return <nav className="flex h-full min-h-0 flex-col border-r border-border bg-background text-xs" aria-label={t("agsdl.library.title")} data-tour-id="architect-project-navigator"
     onContextMenu={event => { if (isSidebarTextInput(event.target)) return; event.preventDefault(); openMenu({ kind: "create" }, sidebarMenuPosition(event)); }}>
     {resources.input}
@@ -229,8 +282,10 @@ export default function ArchitectLibraryNavigator() {
         <PanelHeaderIconButton icon={searchOpen ? "x" : "search"} label={searchOpen ? t("agsdl.close") : t("agsdl.architect.tree.search")} pressed={searchOpen}
           className={searchOpen ? "h-8 w-8" : undefined} onClick={() => { if (searchOpen) setQuery(""); setSearchOpen(open => !open); }} />
         {!searchOpen && <>
-          <PanelHeaderIconButton icon="upload" label={t("agsdl.architect.tree.import")} aria-haspopup="menu" disabled={!projectList.length}
-            onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); openMenu({ kind: "import", projectId: projectId ?? projectList[0]?.id ?? "" }, { left: rect.right - 224, top: rect.bottom + 4 }); }} />
+          {projectList.length > 0 && (
+            <PanelHeaderIconButton icon="upload" label={t("agsdl.architect.tree.import")} aria-haspopup="menu"
+              onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); openMenu({ kind: "import", projectId: projectId ?? projectList[0]?.id ?? "" }, { left: rect.right - 224, top: rect.bottom + 4 }); }} />
+          )}
           <PanelHeaderIconButton icon="plus" label={t("agsdl.architect.tree.new")} aria-haspopup="menu"
             onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); openMenu({ kind: "create" }, { left: rect.right - 224, top: rect.bottom + 4 }); }} />
         </>}
@@ -274,13 +329,16 @@ export default function ArchitectLibraryNavigator() {
           </div>}
         </section>;
       })}
-      {archived.length > 0 && <section aria-label={t("agsdl.library.archives")} className="mt-2 border-t border-border pt-2">
+      {Array.from(groups, ([key, rows]) => <RemoteProject key={key} rows={rows} searching={searching} />)}
+      {archiveCount > 0 && <section aria-label={t("agsdl.library.archives")} className="mt-2 border-t border-border pt-2">
         <h3 className="m-0"><button type="button" aria-expanded={archivedOpen || searching} onClick={() => setArchivedOpen(open => !open)}
           className="flex h-7 w-full items-center gap-1.5 rounded px-1.5 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70">
           <Icon name={archivedOpen || searching ? "chevron-down" : "chevron-right"} size={12} />
-          {t("agsdl.architect.tree.archived", { count: archived.length })}</button></h3>
-        {(archivedOpen || searching) && <ul>{archived.map(({ project, blueprint }) => blueprintRow(blueprint, project.name))}</ul>}
+          {t("agsdl.architect.tree.archived", { count: archiveCount })}</button></h3>
+        {(archivedOpen || searching) && <ul>{archived.map(({ project, blueprint }) => blueprintRow(blueprint, project.name))}
+          {Array.from(remoteArchives, ([key, rows]) => <li key={key}><RemoteProject rows={rows} searching={searching} /></li>)}</ul>}
       </section>}
+      <RemoteCatalogActions />
     </div>
     {creation?.kind === "project" && <BlueprintNameDialog title={t("agsdl.library.newProject")} onSave={library.createProject} onClose={() => setCreation(undefined)} />}
     {creation?.kind === "blueprint" && <BlueprintNameDialog title={t("agsdl.library.newBlueprint")} onSave={name => library.createBlueprint(creation.projectId, name)} onClose={() => setCreation(undefined)} />}

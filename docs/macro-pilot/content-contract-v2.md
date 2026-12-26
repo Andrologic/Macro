@@ -178,7 +178,7 @@ This proof can govern display of successful, already authorized instance read
 results from the following existing operations. Each operation retains its
 normal permissions, capability, correlation, policy and capture checks:
 
-- `projects.list`, `conversations.list`, `conversation.read`,
+- `workspace.list`, `projects.list`, `conversations.list`, `conversation.read`,
   `conversations.catalog`, `conversations.search`, `conversation.window`;
 - `task.cards.list`, `task.get`, `task.artifacts.list`, `task.artifact.read`,
   `conversation.tools.list`, `conversation.tool.read`;
@@ -192,6 +192,27 @@ are excluded. Sending, retrying an effect, replying to a question, approving,
 changing a model, reviewing, copying/exporting protected content and every other
 action require their existing fresh authorization. Offline display never enables
 an action or changes an idempotency/reconciliation rule.
+
+## Desktop navigation `workspace-navigation-1`
+
+The relay and producer must support this optional capability before a reader
+can issue `workspace.list` for an instance with `supervise` access. The external
+relay must recognize the operation, route its requests and responses, and
+validate the capability on delivery. Chat negotiates independently.
+
+The requested mode is echoed on the result and every row. Architect lists
+blueprints with project labels, archive state and optional conversation IDs.
+Reading a linked conversation still requires a separate authorized
+`conversation.window` request. Operate lists archive-backed runs with system,
+version, state, thread count and optional dates. Legacy Implement tasks, files,
+paths, blueprint contents, agent messages and execution controls are excluded.
+Qualify all opaque project and entry keys by producer instance.
+
+The desktop producer bounds scans to 500 projects and 500 blueprints, or 500
+launch records and 500 examined runs. Pages contain up to 50 entries. The
+five-minute snapshot binds account, reader session, instance, mode, text policy,
+observation time and the ordered projection. On continuation and before
+publication the producer re-reads the source and rejects a changed projection.
 
 ## Scope and access
 

@@ -71,6 +71,10 @@ export function validateMessage(message) {
     }
     if (r.question) reject(new Set(r.question.steps.map(s => s.step_id)).size !== r.question.steps.length, 'duplicate questions');
   }
+  if (message.type === 'delivery') reject(message.request.operation === 'workspace.list' && !(message.capabilities ?? []).includes('workspace-navigation-1'), 'workspace navigation not negotiated');
+  if (message.type === 'response' && message.operation === 'workspace.list') {
+    reject(message.result.items.some(item => item.mode !== message.result.mode), 'workspace item mode mismatch');
+  }
   if (message.type === 'delivery') reject(message.request.operation === 'instance.models' && !(message.capabilities ?? []).includes('instance-models-1'), 'unattested instance models capability');
   if (message.type === 'response' && message.operation === 'instance.models') {
     const r = message.result, lifetime = Date.parse(r.expires_at) - Date.parse(r.observed_at);
@@ -181,7 +185,7 @@ export function validateMessage(message) {
     reject(page.direction && message.operation !== 'conversation.window', 'history direction outside window');
     reject((page.next_cursor === null) !== (page.direction === 'backward' ? page.offset === 0 : page.offset + result.items.length === page.total), 'cursor does not match remaining items');
     reject(result.items.length === 0 && page.next_cursor !== null, 'empty nonterminal page');
-    const identities = result.items.map((item) => item.fragment_id ?? item.hit_id ?? item.trace_id ?? item.artifact_id ?? item.message_id ?? item.file_id ?? item.session_id ?? item.project_id ?? item.ref?.conversation_id ?? item.ref?.task_id);
+    const identities = result.items.map((item) => item.entry_id ?? item.fragment_id ?? item.hit_id ?? item.trace_id ?? item.artifact_id ?? item.message_id ?? item.file_id ?? item.session_id ?? item.project_id ?? item.ref?.conversation_id ?? item.ref?.task_id);
     reject(new Set(identities).size !== identities.length, 'duplicate page identities');
     result.items.forEach((item, index) => {
       if ('position' in item) reject(item.position !== page.offset + index, 'noncontiguous positions');
@@ -274,7 +278,7 @@ export function validateExchange(request, response) {
       const body = request.body;
       const result = response.result;
       const expectedSnapshot = body.snapshot_id ?? body.continuation?.snapshot_id;
-      if (expectedSnapshot && ['diff.read', 'diff.files', 'conversation.read', 'conversations.list', 'projects.list', 'sessions.list', 'task.cards.list', 'task.artifacts.list', 'task.artifact.read', 'conversation.tools.list', 'conversation.tool.read', 'conversations.catalog', 'conversations.search', 'conversation.window', 'conversation.files.list', 'conversation.file.read'].includes(request.operation)) reject(expectedSnapshot !== (result.snapshot_id ?? result.page?.snapshot_id), 'snapshot mismatch');
+      if (expectedSnapshot && ['workspace.list', 'diff.read', 'diff.files', 'conversation.read', 'conversations.list', 'projects.list', 'sessions.list', 'task.cards.list', 'task.artifacts.list', 'task.artifact.read', 'conversation.tools.list', 'conversation.tool.read', 'conversations.catalog', 'conversations.search', 'conversation.window', 'conversation.files.list', 'conversation.file.read'].includes(request.operation)) reject(expectedSnapshot !== (result.snapshot_id ?? result.page?.snapshot_id), 'snapshot mismatch');
       if (request.operation === 'conversation.reflections.read') {
         reject(JSON.stringify(body.ref) !== JSON.stringify(result.ref) && (Object.keys(body.ref).length !== Object.keys(result.ref).length || Object.keys(body.ref).some(k => body.ref[k] !== result.ref[k])), 'reflection reference mismatch');
         reject(body.message_id !== result.message_id, 'reflection message mismatch');
@@ -310,6 +314,7 @@ export function validateExchange(request, response) {
       if (['task.artifact.read', 'conversation.tool.read', 'conversations.catalog', 'conversations.search', 'conversation.window'].includes(request.operation)) reject(body.item_id !== result.item_id || body.offset_bytes !== result.offset_bytes, 'item or offset mismatch');
       if ('expected_revision' in body && request.operation !== 'conversation.send.attachments') reject(result.revision !== body.expected_revision + 1, 'mutation revision mismatch');
       if (request.operation === 'sessions.list') reject(body.include_last_seen !== true && result.items.some(item => 'last_seen_at' in item), 'unrequested activity projection');
+      if (request.operation === 'workspace.list') reject(result.instance_id !== body.instance_id || result.mode !== body.mode, 'workspace scope mismatch');
       if (['instance.telemetry', 'instance.models'].includes(request.operation)) reject(result.instance_id !== body.instance_id, 'instance mismatch');
       if (request.operation === 'project.icon') reject(Object.keys(body.ref).some(key => body.ref[key] !== result.ref[key]), 'icon project mismatch');
       if (fileCapability(request.operation) && request.operation !== 'conversation.files.list') {
@@ -348,7 +353,7 @@ export function validatePageContinuation(previous, next) {
   }
   if (previous.account_id !== next.account_id || previous.operation !== next.operation) errors.push('page scope changed');
   if (a.next_cursor === null || (a.direction === 'backward' ? b.offset + next.result.items.length !== a.offset : b.offset !== a.offset + previous.result.items.length)) errors.push('page continuation gap');
-  const identity = (item) => item.fragment_id ?? item.hit_id ?? item.trace_id ?? item.artifact_id ?? item.message_id ?? item.file_id ?? item.session_id ?? item.project_id ?? item.ref?.conversation_id ?? item.ref?.task_id;
+  const identity = (item) => item.entry_id ?? item.fragment_id ?? item.hit_id ?? item.trace_id ?? item.artifact_id ?? item.message_id ?? item.file_id ?? item.session_id ?? item.project_id ?? item.ref?.conversation_id ?? item.ref?.task_id;
   if (previous.operation === 'conversation.reflections.read') {
     for (const key of ['ref','message_id','turn_id','source','generation_id','content_state']) if (JSON.stringify(previous.result[key]) !== JSON.stringify(next.result[key])) errors.push(`reflection ${key} changed`);
     const last=previous.result.items.at(-1),first=next.result.items[0];

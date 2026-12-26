@@ -863,6 +863,10 @@ Désactiver l’accès arrête sur cet ordinateur la réception des nouvelles de
 
 Chat réunit les conversations locales et celles des ordinateurs accessibles dans la même liste, même quand l’accès entrant est désactivé sur cet ordinateur. Le nom de la machine identifie chaque fil distant. Les épingles, le tri par date et les archives s’appliquent aux deux sources. La recherche distante porte sur le titre, la description et le nom de la machine pour les pages chargées. Le lecteur consulte jusqu’à deux ordinateurs à la fois et permet de passer aux suivants.
 
+Architect regroupe les blueprints distants par ordinateur et par projet dans la bibliothèque. La sélection affiche le projet et, si elle est accessible, la conversation de conception. Operate intègre les exécutions issues des versions archivées dans la file et affiche leur résumé (système, version, état, nombre de fils et dates disponibles). Les filtres propres à un projet, à un système ou à une exécution locale restent locaux.
+
+Ces deux modes nécessitent la capacité `workspace-navigation-1` sur le relais et le poste distant. Sans elle, Chat reste disponible selon ses propres autorisations. Dans les trois modes, consulter un élément distant conserve la sélection locale et masque les outils d’édition. Fermer la vue ou sélectionner un élément local rend la main au mode courant.
+
 Ouvrir un fil distant affiche les messages en lecture seule dans la zone centrale. Cette consultation laisse le brouillon local intact et ne marque aucune réponse comme lue. Le menu d’une conversation locale éligible propose séparément de la transférer si les deux ordinateurs autorisent l’accès et si la destination accepte les réponses. Le modèle d’origine est conservé quand il est disponible. Après transfert, la copie locale reste en lecture seule.
 
 Un téléphone associé dispose de l'accès standard à tous les projets de l'instance, sans configuration de droits par projet. Les conversations du mode Chat y sont consultables. Les anciennes tâches de code n’y figurent plus. Les contenus en cours, incomplets ou non transmis doivent être signalés explicitement.

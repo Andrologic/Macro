@@ -33,6 +33,9 @@ const json = (data: unknown, requestId: string, status = 200) => new Response(JS
 });
 function terminal(request: Record<string, unknown>, instanceId: string) {
   const operation = request.operation as ConsumerOperation;
+  if (operation === 'workspace.list') return { contract_version: '2.0', type: 'response', operation,
+    request_id: request.request_id, account_id: account.account_id, result: { instance_id: instanceId,
+      mode: (request.body as {mode: string}).mode, items: [], page: { ...catalogFixture.result.page, total: 0, offset: 0, next_cursor: null } } };
   if (operation === 'instance.models') return { contract_version: '2.0', type: 'response', operation, request_id: String(request.request_id), account_id: account.account_id, result: { instance_id: instanceId, observed_at: new Date(time).toISOString(), expires_at: new Date(time + 30000).toISOString(), models: [] } };
   const fixtures = { 'conversation.read': conversationFixture, 'conversations.list': conversationsFixture,
     'conversations.catalog': catalogFixture, 'conversation.window': windowFixture, 'projects.list': projectsFixture };
@@ -113,6 +116,8 @@ describe('D1 desktop target reads', () => {
       expect(await a.negotiate()).toEqual(CONSUMER_CAPABILITIES.filter(value => value !== 'read-authority-1'));
       const read = await a.read('conversation.read', { ref: ref(a.instanceId) });
       expect(read.response.result.items[0]).toMatchObject({ text: 'From instance:a' });
+      const workspace = await a.read('workspace.list', { instance_id: a.instanceId, mode: 'Operate' });
+      expect(workspace.response.result.mode).toBe('Operate');
       await a.read('projects.list', { instance_id: a.instanceId });
       await a.read('conversations.list', { instance_id: a.instanceId, kind: 'conversation' });
       await a.read('conversations.catalog', { instance_id: a.instanceId, kind: 'conversation' });
@@ -345,7 +350,7 @@ describe('D1 desktop target reads', () => {
         if (w.request.type !== 'request') return;
         const response = terminal(w.request, w.instanceId);
         const continuing = Boolean((w.request.body as { continuation?: unknown }).continuation);
-        if (!('page' in response.result)) throw Error('expected transcript');
+        if (!response.result.page) throw Error('expected transcript');
         response.result.page.total = 2;
         if (continuing) {
           response.result.page.offset = 1; response.result.items[0].position = 1; response.result.items[0].message_id = 'message:second';
@@ -768,8 +773,11 @@ for(const issue of ['canonical','malformed','header','401','403'] as const) it(`
     });
     if(issue==='canonical') {
       expect(await target.negotiate()).not.toContain('read-authority-1');
-      const calls=h.requests.filter(w=>w.request.type==='negotiate'); expect(calls).toHaveLength(2);
-      expect(calls[0].requestId).not.toBe(calls[1].requestId); expect(calls[1].request.capabilities).toEqual((calls[0].request.capabilities as string[]).filter(c=>c!=='read-authority-1'));
+      const calls = h.requests.filter(w => w.request.type === 'negotiate');
+      expect(calls).toHaveLength(3);
+      expect(new Set(calls.map(c => c.requestId)).size).toBe(3);
+      expect(calls[1].request.capabilities).toEqual((calls[0].request.capabilities as string[]).filter(c => c !== 'workspace-navigation-1'));
+      expect(calls[2].request.capabilities).toEqual((calls[1].request.capabilities as string[]).filter(c => c !== 'read-authority-1'));
     } else {
       await expect(target.negotiate()).rejects.toBeInstanceOf(PilotClientError);
       expect(h.requests.filter(w=>w.request.type==='negotiate')).toHaveLength(1);

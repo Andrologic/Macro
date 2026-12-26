@@ -353,14 +353,18 @@ read authority. Sequenced outbox events and acknowledgement retries are unchange
 
 ### Desktop reader composition
 
-Chat owns a session-bound reader for up to two eligible remote computers at a time.
-It merges qualified remote rows with local rows only for presentation. Selection
-replaces the local composer and tools with a read-only transcript. Search matches
-labels and metadata on loaded pages. A separate local menu action transfers
-ownership after explicit confirmation. The reader uses only `conversations.catalog` with the server-side Chat mode
-filter and `conversation.window`. It never marks responses read or enables
-conversation mutations. The local producer, service ports and conversation
-stores remain local. Missing negotiated capabilities remain unavailable.
+The active mode owns a session-bound reader for up to two eligible remote
+computers. Switching modes retires the previous reader and its leases. Rows
+are qualified by instance and merged with local results only for display.
+Remote selection replaces the center and hides local tools. Local stores
+retain the previous selection. Search applies to loaded pages.
+
+Chat uses `conversations.catalog` with the Chat filter and `conversation.window`.
+A separate local menu action transfers ownership after explicit confirmation.
+Architect and Operate use `workspace.list` when `workspace-navigation-1` is
+negotiated. Architect may also use `conversation.window` for the linked design
+conversation. Operate exposes archive-backed run summaries. These reads
+never mark messages as read, edit blueprints or control a run.
 
 The explicit composition in `macroConnectConsumer.ts` admits two targets, four
 leases and two concurrent reading slots. Directory admission is 16 pages, 256

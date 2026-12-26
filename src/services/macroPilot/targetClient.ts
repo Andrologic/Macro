@@ -184,6 +184,9 @@ export class PilotTargetClient {
         let response;
         try { response = await this.send({ kind: 'negotiate', request }, generation, signal); }
         catch (error) {
+          if (!renewal && offered.includes('workspace-navigation-1') && error instanceof CapabilityCompatibilityError && error.requestId === request.request_id) {
+            offered = offered.filter(value => value !== 'workspace-navigation-1'); continue;
+          }
           if (!renewal && offered.includes('read-authority-1') && error instanceof CapabilityCompatibilityError && error.requestId === request.request_id) {
             offered = offered.filter(value => value !== 'read-authority-1'); continue;
           }
@@ -220,6 +223,7 @@ export class PilotTargetClient {
         account_id: this.identity.accountId, operation, body }) as ConsumerReadRequest;
       if (!validateContentMessage(request)) throw new PilotClientError('invalid_configuration');
       const input = request.body as { consistency?: string; continuation?: { snapshot_id: string; cursor: string }; direction?: string };
+      if (operation === 'workspace.list' && !this.selected.includes('workspace-navigation-1')) throw new PilotClientError('extension_unavailable');
       if (operation === 'instance.models' && !this.selected.includes('instance-models-1')) throw new PilotClientError('extension_unavailable');
       if (['conversations.catalog', 'conversation.window'].includes(operation) && !this.selected.includes('conversations-1') ||
         input.direction === 'backward' && !this.selected.includes('conversation-history-1') ||

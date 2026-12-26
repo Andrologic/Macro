@@ -1,5 +1,5 @@
 import { createConnectConsumerFixture } from '../../../dev/fixtures/connectConsumer';
-import { ChatCenter, RemoteChatProvider } from '../connect/ConnectedWorkspace';
+import { WorkspaceCenter, RemoteWorkspaceProvider } from '../connect/ConnectedWorkspace';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act, useState } from 'react';
 import { SettingsModal } from '../settings/SettingsModal';
@@ -650,10 +650,10 @@ describe('ConversationArchive', () => {
     const selectConversation = mock(async (_id: string) => true);
     useChatStore.setState({ conversations: [local], selectedConversationId: local.id, selectConversation });
     await act(async () => {
-      root?.render(<RemoteChatProvider ports={fixture.ports}>
+      root?.render(<RemoteWorkspaceProvider ports={fixture.ports}>
         <ConversationArchive />
-        <ChatCenter>Local composer</ChatCenter>
-      </RemoteChatProvider>);
+        <WorkspaceCenter>Local composer</WorkspaceCenter>
+      </RemoteWorkspaceProvider>);
       await flushRender();
     });
     const button = (label: string) => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))

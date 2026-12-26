@@ -1,5 +1,5 @@
 import { ConnectedWorkspace } from './components/connect/WorkspaceConnection';
-import { ChatCenter, LocalTools } from './components/connect/ConnectedWorkspace';
+import { WorkspaceCenter, LocalTools } from './components/connect/ConnectedWorkspace';
 import { isTauri as isNativeWebView } from '@tauri-apps/api/core';
 import { createLifecycleScope, type LifecycleScope } from './services/lifecycleScope';
 import React, { useEffect, useRef, Suspense, lazy, useState } from "react";
@@ -604,9 +604,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
             )}
 
             {/* Center - Chat Zone (all modes use chat in center) */}
-            <div className={`flex-1 h-full min-h-0 min-w-0 overflow-hidden ${showCompactVersion ? "max-sm:hidden" : ""}`} data-tour-id="center-panel">
-              <ChatCenter><ModeRouter panel="center" /></ChatCenter>
-            </div>
+            <WorkspaceCenter compact={showCompactVersion}><ModeRouter panel="center" /></WorkspaceCenter>
 
             {/* Right Panel - Mode-specific content */}
             {hasRightPanel && (isRightOpen || showCompactVersion) && (

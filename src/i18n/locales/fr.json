@@ -1012,8 +1012,11 @@
   },
   "settings": {
     "connectReader": {
+      "threads": "Fils d’agents",
+      "started": "Début",
+      "finished": "Fin",
       "readOnly": "Lecture seule",
-      "nextMachines": "Autres conversations à distance",
+      "nextMachines": "Ordinateurs suivants",
       "verify": "Vérifier les ordinateurs",
       "passive": "Consultation temporaire pendant la panne. La copie et la navigation nécessitent une connexion revalidée.",
       "unread": "Non lu",

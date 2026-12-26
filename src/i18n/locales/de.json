@@ -1012,8 +1012,11 @@
   },
   "settings": {
     "connectReader": {
+      "threads": "Agenten-Threads",
+      "started": "Beginn",
+      "finished": "Ende",
       "readOnly": "Schreibgeschützt",
-      "nextMachines": "Weitere entfernte Unterhaltungen",
+      "nextMachines": "Weitere Computer",
       "verify": "Computer prüfen",
       "passive": "Vorübergehend offline lesen. Kopieren und Navigation erfordern eine erneut geprüfte Verbindung.",
       "unread": "Ungelesen",
