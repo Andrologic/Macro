@@ -45,7 +45,8 @@ bun services/macro-connect/src/main.ts
 
 Desktop n’utilise qu’une origine. Un routeur doit donc envoyer `/pilot/v1/*` au
 service de comptes et `/pilot/v2/macro-server*` à ce service. Son délai d’attente
-doit dépasser 60 secondes.
+doit dépasser 60 secondes. Les [exemples d’exploitation](ops/README.md)
+précisent les deux écoutes TLS, les comptes Unix et les dossiers privés.
 
 ## Identité
 
@@ -59,10 +60,10 @@ compte, la session et l’appareil, puis les compare au message.
 - La session est vérifiée de nouveau avant de créer l’instance, de remettre une
   livraison, d’autoriser un effet et de rendre une réponse.
 
-**Contrat vérifié.** Le 26 décembre 2026, [`account-check.ts`](test/account-check.ts) a passé
-24 contrôles avec le [raccordement local](#raccorder-la-suppression-dun-compte) au service de
-comptes. Son vrai programme tourne dans son propre processus, avec SQLite sur disque. GitHub et le
-proxy HTTPS sont simulés. Ce n’est pas une preuve sur la production.
+**Contrat vérifié localement le 26 décembre 2026.** [`account-check.ts`](test/account-check.ts)
+a passé 24 contrôles avec un proxy simulé puis 31 avec Nginx 1.24, le programme de
+comptes et le relais en mode `production` dans trois processus distincts. Les deux
+services utilisent SQLite sur disque. Le fournisseur GitHub est simulé dans les deux essais.
 
 | Constat | Conséquence |
 | --- | --- |
@@ -78,8 +79,23 @@ Pour le relancer, préparer une copie du service de comptes avec ce raccordement
 ultérieur dans le `PATH`. Le script crée sa propre base et n’atteint aucun compte existant :
 
 ```sh
-bun services/macro-connect/test/account-check.ts <dossier du service de comptes>
+bun --no-env-file services/macro-connect/test/account-check.ts "$accounts"
+bun --no-env-file services/macro-connect/test/account-check.ts "$accounts" --nginx "$(command -v nginx)"
 ```
+
+Définir `accounts` au chemin de la copie compilée. La seconde commande démarre
+Nginx au premier plan sur des ports éphémères de la boucle locale avec le modèle
+`ops/nginx/pilot.conf.example` des comptes et [edge.conf](ops/edge.conf).
+Elle vérifie entre autres deux certificats distincts, le routage public et privé,
+les attentes réelles de 25 et 60 secondes, la perte de la source de statut et
+les retraits après redémarrage du relais. Les journaux du proxy se limitent
+au service, à la date, à la durée et au code HTTP.
+
+Le parcours tourne sous une identité Unix. Dans un conteneur séparé sans réseau,
+deux utilisateurs distincts ont aussi transmis une confirmation via le socket
+et obtenu le même reçu après redémarrage. Le compte émetteur ne pouvait ni
+remplacer le socket ni accéder au dossier privé du relais. Un utilisateur
+extérieur au groupe n’a pas pu transmettre la commande.
 
 Les comptes synthétiques n’existent que dans [`test/`](test/accounts.ts), derrière un
 vrai serveur HTTPS séparé.

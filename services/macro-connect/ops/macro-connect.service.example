@@ -1,0 +1,33 @@
+[Unit]
+Description=Macro Connect personal server relay
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=macro-connect
+Group=macro-deletion
+WorkingDirectory=/opt/macro
+EnvironmentFile=/etc/macro-connect/relay.env
+Environment=MACRO_CONNECT_MODE=production
+Environment=MACRO_CONNECT_DATABASE=/var/lib/macro-connect/connect.db
+Environment=MACRO_CONNECT_DELETION_SOCKET=/run/macro-connect/deletion.sock
+Environment=MACRO_CONNECT_ACCOUNT_STATUS_TOKEN_FILE=%d/status-token
+LoadCredential=status-token:/etc/macro-connect/status-token
+ExecStart=/usr/local/bin/bun --no-env-file services/macro-connect/src/main.ts
+StateDirectory=macro-connect
+StateDirectoryMode=0700
+RuntimeDirectory=macro-connect
+RuntimeDirectoryMode=0750
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

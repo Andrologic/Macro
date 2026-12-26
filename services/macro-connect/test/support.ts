@@ -30,67 +30,10 @@ export const certificate = ephemeralCertificate();
 /** Another account service than the synthetic ones, behind the same exchanges. */
 export interface AccountAuthority { origin: string; status: { origin: string; credential: string } }
 
-/** The real service over HTTPS, on a real file that survives `restart`. */
-export class Harness {
-  readonly directory = mkdtempSync(join(tmpdir(), 'macro-connect-test-'));
-  readonly database = join(this.directory, 'connect.db');
-  readonly accounts = new SyntheticAccounts(certificate);
-  /** Added to the real clock, to reach an expiry without waiting. */
-  skew = 0;
-  now = () => Date.now() + this.skew;
-  /** Used by the service only with the option `status`. */
-  readonly status = new SyntheticAccountStatus(certificate, this.now);
-  // After the other servers, which could otherwise be given this port.
-  readonly port = freePort();
-  readonly origin = `https://127.0.0.1:${this.port}`;
-  readonly certificate = certificate.cert;
-  readonly failures: string[] = [];
-  private store!: Store;
-  private server!: ReturnType<typeof serveConnect>;
-
-  private readonly options: { replacementKey?: KeyObject; pollMs?: number; deliveryMs?: number; syncPage?: number };
-  private readonly accountOrigin: string;
-  private readonly statusSource?: AccountAuthority['status'];
-
-  constructor({ status = false, authority, ...options }: { replacementKey?: KeyObject; status?: boolean; authority?: AccountAuthority; pollMs?: number; deliveryMs?: number; syncPage?: number } = {}) {
-    this.options = options;
-    this.accountOrigin = authority?.origin ?? this.accounts.origin;
-    this.statusSource = authority?.status ?? (status ? this.status : undefined);
-    this.start();
-  }
-
-  private start() {
-    this.running = true;
-    this.store = new Store(this.database, { origin: this.origin, accountOrigin: this.accountOrigin });
-    this.server = serveConnect({
-      store: this.store, accounts: new ConnectAccountSessions(this.accountOrigin, certificate.cert, this.now),
-      ...(this.statusSource && { accountStatus: new HttpsAccountStatus(this.statusSource.origin, this.statusSource.credential, certificate.cert, this.now) }),
-      origin: this.origin, hostname: '127.0.0.1', port: this.port, tls: certificate, now: this.now,
-      pollMs: 300, syncPage: 2, report: failure => this.failures.push(failure), ...this.options,
-    });
-  }
-  private running = false;
-  async halt() {
-    if (!this.running) return;
-    this.running = false;
-    await this.server.stop();
-    this.store.close();
-  }
-  async restart() { await this.halt(); this.start(); }
-  async stop() {
-    await this.halt();
-    await this.accounts.stop();
-    await this.status.stop();
-    rmSync(this.directory, { recursive: true, force: true });
-  }
-  /** Every stored value, as an attacker with a copy of the file sees them. */
-  dump(): string {
-    const db = new Database(this.database, { readonly: true });
-    try {
-      const tables = db.query("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as { name: string }[];
-      return JSON.stringify(tables.map(({ name }) => db.query(`SELECT * FROM ${name}`).all()));
-    } finally { db.close(); }
-  }
+/** Same wire exchanges against a test service or a separate production process. */
+export abstract class RelayPeer {
+  abstract readonly origin: string;
+  abstract readonly now: () => number;
 
   async send(path: string, body?: unknown, token?: string, init: RequestInit = {}) {
     const response = await fetch(`${this.origin}${PREFIX}${path}`, {
@@ -149,7 +92,7 @@ export class Harness {
   }
   message(login: Login, message: Wire) { return this.send('/device/messages', message, login.token); }
 
-  async associate(login = this.accounts.open(), created = this.newOffer()) {
+  async associate(login: Login, created = this.newOffer()) {
     const offerToken = await this.register(created);
     const request = this.confirmation(login, created);
     const [answer] = await Promise.all([this.message(login, request), this.decide(created, offerToken)]);
@@ -195,8 +138,76 @@ export class Harness {
     };
   }
 }
-export type NewOffer = ReturnType<Harness['newOffer']>;
-export type Associated = Awaited<ReturnType<Harness['associate']>>;
+
+/** The real service over HTTPS, on a real file that survives `restart`. */
+export class Harness extends RelayPeer {
+  readonly directory = mkdtempSync(join(tmpdir(), 'macro-connect-test-'));
+  readonly database = join(this.directory, 'connect.db');
+  readonly accounts = new SyntheticAccounts(certificate);
+  /** Added to the real clock, to reach an expiry without waiting. */
+  skew = 0;
+  now = () => Date.now() + this.skew;
+  /** Used by the service only with the option `status`. */
+  readonly status = new SyntheticAccountStatus(certificate, this.now);
+  // After the other servers, which could otherwise be given this port.
+  readonly port = freePort();
+  readonly origin = `https://127.0.0.1:${this.port}`;
+  readonly certificate = certificate.cert;
+  readonly failures: string[] = [];
+  private store!: Store;
+  private server!: ReturnType<typeof serveConnect>;
+
+  private readonly options: { replacementKey?: KeyObject; pollMs?: number; deliveryMs?: number; syncPage?: number };
+  private readonly accountOrigin: string;
+  private readonly statusSource?: AccountAuthority['status'];
+
+  constructor({ status = false, authority, ...options }: { replacementKey?: KeyObject; status?: boolean; authority?: AccountAuthority; pollMs?: number; deliveryMs?: number; syncPage?: number } = {}) {
+    super();
+    this.options = options;
+    this.accountOrigin = authority?.origin ?? this.accounts.origin;
+    this.statusSource = authority?.status ?? (status ? this.status : undefined);
+    this.start();
+  }
+
+  private start() {
+    this.running = true;
+    this.store = new Store(this.database, { origin: this.origin, accountOrigin: this.accountOrigin });
+    this.server = serveConnect({
+      store: this.store, accounts: new ConnectAccountSessions(this.accountOrigin, certificate.cert, this.now),
+      ...(this.statusSource && { accountStatus: new HttpsAccountStatus(this.statusSource.origin, this.statusSource.credential, certificate.cert, this.now) }),
+      origin: this.origin, hostname: '127.0.0.1', port: this.port, tls: certificate, now: this.now,
+      pollMs: 300, syncPage: 2, report: failure => this.failures.push(failure), ...this.options,
+    });
+  }
+  private running = false;
+  async halt() {
+    if (!this.running) return;
+    this.running = false;
+    await this.server.stop();
+    this.store.close();
+  }
+  async restart() { await this.halt(); this.start(); }
+  async stop() {
+    await this.halt();
+    await this.accounts.stop();
+    await this.status.stop();
+    rmSync(this.directory, { recursive: true, force: true });
+  }
+  /** Every stored value, as an attacker with a copy of the file sees them. */
+  dump(): string {
+    const db = new Database(this.database, { readonly: true });
+    try {
+      const tables = db.query("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as { name: string }[];
+      return JSON.stringify(tables.map(({ name }) => db.query(`SELECT * FROM ${name}`).all()));
+    } finally { db.close(); }
+  }
+
+  override associate(login = this.accounts.open(), created = this.newOffer()) {
+    return super.associate(login, created);
+  }
+}
+export type NewOffer = ReturnType<RelayPeer['newOffer']>;
+export type Associated = Awaited<ReturnType<RelayPeer['associate']>>;
 export const sealedAnswer = (request: Wire, change: Wire = {}): Wire => ({
   ...request, direction: 'response', sender_public_key: request.recipient_public_key, recipient_public_key: request.sender_public_key,
   ciphertext: randomBytes(96).toString('base64'), ...change,

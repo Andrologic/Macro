@@ -1,5 +1,5 @@
 // Macro Connect with the real account server, from its own built checkout. See README.md.
-//   bun services/macro-connect/test/account-check.ts <account service directory>
+//   bun services/macro-connect/test/account-check.ts <account service directory> [--nginx /path/to/nginx]
 // Everything is started here, on loopback, with a new database, simulated GitHub
 // identities and random credentials. No existing account can be reached.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -12,11 +12,13 @@ import { serveDeletions } from '../src/deletion-socket';
 import { ensure, newToken } from '../src/protocol';
 import { Store } from '../src/store';
 import type { Login } from './accounts';
+import { Gateway } from './gateway';
 import { certificate, contract, Harness, id, type Associated } from './support';
 
-const checkout = process.argv[2] ?? '';
-if (!existsSync(join(checkout, 'ops/pilot-server.mjs')) || !existsSync(join(checkout, '.next'))) {
-  throw new Error('Usage: account-check.ts <directory of the account service, installed and built>');
+const [checkout = '', flag, nginx, ...extra] = process.argv.slice(2);
+if (!checkout || !existsSync(join(checkout, 'ops/pilot-server.mjs')) || !existsSync(join(checkout, '.next')) ||
+  (flag !== undefined && (flag !== '--nginx' || !nginx || extra.length))) {
+  throw new Error('Usage: account-check.ts <directory of the account service, installed and built> [--nginx /path/to/nginx]');
 }
 const directory = mkdtempSync(join(tmpdir(), 'macro-account-check-'));
 const file = (name: string) => join(directory, name);
@@ -49,10 +51,12 @@ const front = (allowed: (path: string) => boolean) => Bun.serve({
     } catch { return new Response(null, { status: 502 }); }
   },
 });
-const publicFront = front(path => path.startsWith('/pilot/'));
-const statusFront = front(path => path === STATUS_PATH);
-const publicOrigin = `https://127.0.0.1:${publicFront.port}`;
-const statusOrigin = `https://127.0.0.1:${statusFront.port}`;
+const gateway = nginx ? new Gateway(directory, checkout, nginx) : null;
+const publicFront = gateway ? null : front(path => path.startsWith('/pilot/'));
+const statusFront = gateway ? null : front(path => path === STATUS_PATH);
+const publicOrigin = gateway ? gateway.origin : `https://127.0.0.1:${publicFront!.port}`;
+const statusOrigin = gateway ? gateway.statusOrigin : `https://127.0.0.1:${statusFront!.port}`;
+const statusCa = gateway ? gateway.statusCertificate.cert : certificate.cert;
 
 const credential = newToken();
 writeFileSync(file('key'), randomBytes(32).toString('base64url'), { mode: 0o600 });
@@ -60,12 +64,12 @@ writeFileSync(file('token'), credential, { mode: 0o600 });
 const person = (number: number) => writeFileSync(file('identity'), JSON.stringify({ id: number, login: `synthetic-${number}` }));
 person(1);
 
-const connect = new Harness({ authority: { origin: publicOrigin, status: { origin: statusOrigin, credential } } });
+const connect = gateway ?? new Harness({ authority: { origin: publicOrigin, status: { origin: statusOrigin, credential } } });
 
 // Initially no listener. Then lose the first receipt after the transaction.
 const socket = file('deletion.sock');
-const mode = (value: 'lost' | 'ok') => writeFileSync(file('mode'), value);
-mode('lost');
+const mode = (value: 'offline' | 'lost' | 'ok') => writeFileSync(file('mode'), value);
+mode(gateway ? 'offline' : 'lost');
 writeFileSync(file('calls'), '');
 writeFileSync(file('confirm'), `#!/bin/sh
 if [ "$#" != 2 ] || [ "$1" != confirm-account-deletion ] || [ "$2" != "$(cat '${file('expected')}')" ]; then
@@ -73,6 +77,7 @@ if [ "$#" != 2 ] || [ "$1" != confirm-account-deletion ] || [ "$2" != "$(cat '${
   exit 1
 fi
 echo attempt >> '${file('calls')}'
+if [ "$(cat '${file('mode')}')" = offline ]; then exit 1; fi
 confirm() {
   '${process.execPath}' --no-env-file '${join(import.meta.dir, '../src/deletion-client.ts')}' '${socket}' "$@"
 }
@@ -90,7 +95,7 @@ async function start() {
   output = '';
   const child = Bun.spawn(['node', '--import', 'tsx', '--import', join(import.meta.dir, 'account-github.mjs'), 'ops/pilot-server.mjs'], {
     cwd: checkout, stdout: 'pipe', stderr: 'pipe',
-    env: { PATH: process.env.PATH, HOME: directory, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', PORT: '0',
+    env: { PATH: process.env.PATH, HOME: directory, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', PORT: gateway ? String(gateway.accountPort) : '0',
       MACRO_PILOT_ORIGIN: publicOrigin, MACRO_TRUSTED_PROXY_IPS: '127.0.0.1', MACRO_ACCOUNT_DB: file('accounts.sqlite'), MACRO_PILOT_KEY_FILE: file('key'),
       MACRO_CONNECT_STATUS_TOKEN_FILE: file('token'), MACRO_CONNECT_DELETION_COMMAND: file('confirm'),
       GITHUB_OAUTH_CLIENT_ID: 'synthetic', GITHUB_OAUTH_USER_AGENT: 'Macro-tests', MACRO_CHECK_IDENTITY: file('identity') },
@@ -117,7 +122,7 @@ async function send(method: string, path: string, body?: Wire, token?: string) {
   return { status: response.status, body: (text.startsWith('{') ? JSON.parse(text) : null) as Wire };
 }
 const accounts = new ConnectAccountSessions(publicOrigin, certificate.cert);
-const status = new HttpsAccountStatus(statusOrigin, credential, certificate.cert);
+const status = new HttpsAccountStatus(statusOrigin, credential, statusCa);
 
 /** Device Flow of docs/macro-pilot/native-transport.md, then the reading of `/me`. */
 async function signIn(): Promise<Login> {
@@ -167,6 +172,14 @@ const refused = (answer: Promise<unknown>) => answer.then(() => false, error => 
 
 try {
   await start();
+  if (gateway) {
+    await gateway.start();
+    const discovery = (await gateway.send('')).body;
+    step('the public origin announces the contract and both renewal extensions', discovery.contracts.includes(contract) &&
+      discovery.extensions.includes('macro-server-space-rights-1') && discovery.extensions.includes('macro-server-space-renewal-1'));
+    const internal = await fetch(`${statusOrigin}/pilot/v1/me`, { tls: { ca: statusCa } } as RequestInit);
+    step('the private listener does not route user sessions', internal.status === 404);
+  }
   const [desktop, other] = await Promise.all([signIn(), signIn()]);
   person(2);
   const neighbour = await signIn();
@@ -175,12 +188,25 @@ try {
   step('two sessions of one account, and another account', other.device.account_id === account_id && neighbour.device.account_id !== account_id);
   step('an unknown token gives no device', await accounts.authenticate(newToken()) === null);
   step('the status is active for a known account only', await active(account_id) && !await active(id('account')));
-  step('a wrong service credential proves nothing', await refused(new HttpsAccountStatus(statusOrigin, newToken(), certificate.cert).observe(account_id)));
+  step('a wrong service credential proves nothing', await refused(new HttpsAccountStatus(statusOrigin, newToken(), statusCa).observe(account_id)));
   step('the public origin does not serve the status', (await send('POST', STATUS_PATH, {}, credential)).status === 404);
 
   const [mine, theirs] = [await connect.associate(desktop), await connect.associate(neighbour)];
   const [session, theirSession] = [await connect.open(mine), await connect.open(theirs)];
   step('rights are renewed from the real status', await renew(mine, session) === 'renewed');
+
+  if (gateway) {
+    // Let Connect, not nginx, end both requests on its normal deadlines.
+    const start = performance.now();
+    const [idle, unanswered] = await Promise.all([
+      gateway.poll(theirs, theirSession).then(reply => ({ ...reply, elapsed: performance.now() - start })),
+      gateway.deliver(desktop, gateway.envelope(mine)),
+    ]);
+    step('the idle poll reached the 25-second relay deadline', idle.status === 204 && idle.elapsed >= 24_000);
+    step('the unanswered delivery reached the 60-second relay deadline', performance.now() - start >= 59_000 &&
+      unanswered.status === 200 && unanswered.body.outcome === 'refused' &&
+      unanswered.body.code === 'instance_offline' && unanswered.body.contract === contract);
+  }
 
   await account(other, 'session.logout');
   step('a closed session gives no device', await accounts.authenticate(other.token) === null && await accounts.authenticate(desktop.token));
@@ -202,7 +228,9 @@ try {
 
     await stop('SIGKILL');
     step('without the account service, no proof', await refused(status.observe(account_id)));
-    listener = await serveDeletions(socket, reader);
+    if (gateway) step('a status outage cannot renew the other account', await renew(theirs, theirSession) === 'unavailable');
+    if (gateway) mode('lost');
+    else listener = await serveDeletions(socket, reader);
     await start();
     await until('confirmation without its answer', () => reader.deletionConfirmedAt(account_id) !== null && output.includes('"status":"retry"'));
     const first = await attestation(mine);
@@ -218,6 +246,13 @@ try {
 
     const total = calls();
     await stop('SIGTERM');
+    if (gateway) {
+      await gateway.restart();
+      const after = await attestation(mine);
+      step('the production relay keeps the withdrawal and signed acknowledgement after restart',
+        after.account_deleted_at === first.account_deleted_at && after.revoked_at === first.revoked_at &&
+        after.acknowledged_at === acknowledgement.acknowledged_at);
+    }
     await start();
     const fresh = await signIn();
     step('nothing is sent again after a restart', calls() === total);
@@ -226,10 +261,14 @@ try {
     step('which can associate a server', await renew(next, await connect.open(next)) === 'renewed');
     step('the other account kept its rights', await renew(theirs, theirSession) === 'renewed' && !reader.isWithdrawn(neighbour.device.account_id));
   } finally { await listener?.stop(true); reader.close(); }
+  if (gateway) {
+    await gateway.stop();
+    step('the proxy logged only service names, dates, status codes and timings', gateway.validLog());
+  }
   step('Connect reported no unexpected failure', connect.failures.length === 0);
 } finally {
   await stop('SIGTERM');
   await connect.stop();
-  await Promise.all([publicFront.stop(true), statusFront.stop(true)]);
+  await Promise.all([publicFront?.stop(true), statusFront?.stop(true)]);
   rmSync(directory, { recursive: true, force: true });
 }
