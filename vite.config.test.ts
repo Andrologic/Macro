@@ -2,7 +2,28 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import viteConfig, { isMacroPilotValidatorsImport, isPathInside, validatePublicSecretFiles } from './vite.config';
+import viteConfig, { connectPreproductionOrigin, isMacroPilotValidatorsImport, isPathInside, validatePublicSecretFiles } from './vite.config';
+
+it('embeds a dedicated HTTPS relay only for explicit preproduction builds', async () => {
+  if (typeof viteConfig !== 'function') throw new Error('Expected Vite config factory');
+  const key = 'import.meta.env.VITE_MACRO_CONNECT_PREPRODUCTION_ORIGIN';
+  const previous = process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN;
+  try {
+    process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN = 'https://pilot.test';
+    const config = await viteConfig({ command: 'build', mode: 'macro-preproduction' });
+    expect(config.define?.[key]).toBe('"https://pilot.test"');
+    const release = await viteConfig({ command: 'build', mode: 'production' });
+    expect(release.define?.[key]).toBe('""');
+    for (const origin of [undefined, '', 'http://pilot.test', 'https://user@pilot.test', 'https://pilot.test/',
+      'https://pilot.test:443', 'https://pilot.test:8444', 'https://pilot.test#x', 'https://pilot.test?key=value',
+      'https://127.0.0.1', 'https://localhost', 'https://-invalid.test', 'https://pilot.test\n']) {
+      expect(() => connectPreproductionOrigin('macro-preproduction', origin)).toThrow('HTTPS origin');
+    }
+  } finally {
+    if (previous === undefined) delete process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN;
+    else process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN = previous;
+  }
+});
 
 it('assigns shared startup helpers and deferred modules to their designated chunks', async () => {
   if (typeof viteConfig !== 'function') throw new Error('Expected Vite config factory');

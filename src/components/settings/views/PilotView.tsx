@@ -19,7 +19,8 @@ import { notify } from '../../ui/toastService';
 import { accountConnectionStatus, connectionScope, computerAvailability, computerAvailabilityMessages, getVaultRecoveryStatus, sessionVerificationStatus, vaultRecoveryMessages } from '../../../services/macroPilot/connectionPresentation';
 
 const PERMISSIONS: PilotPermission[] = ['supervise', 'respond', 'approve_tools', 'review'];
-const PILOT_RELAY_ORIGIN = 'https://macro.andrologic.ai';
+const PREPRODUCTION_ORIGIN = import.meta.env.VITE_MACRO_CONNECT_PREPRODUCTION_ORIGIN;
+const PILOT_RELAY_ORIGIN = PREPRODUCTION_ORIGIN || 'https://macro.andrologic.ai';
 const accessScopeOf = (state: PilotPublicState) => state.deviceSession && state.instance
   ? JSON.stringify([state.configurationId, state.relayOrigin, state.account?.account_id, state.deviceSession.ref.session_id, state.instance.ref.instance_id])
   : null;
@@ -287,6 +288,12 @@ export const PilotView: React.FC = () => {
               </div>
             </div>
           ) : <p className="text-sm text-muted-foreground">{t('settings.serverDevices.signIn', 'Sign in with GitHub to connect your devices or pair your personal server with this account.')}</p>}
+
+          {PREPRODUCTION_ORIGIN && (
+            <p className="break-all text-xs text-muted-foreground">
+              {t('settings.pilot.preproductionRelay', 'Test build · New connections use {{origin}}', { origin: PREPRODUCTION_ORIGIN })}
+            </p>
+          )}
 
           {legacyRelayOrigin && (
             <p role="alert" className="break-words rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">

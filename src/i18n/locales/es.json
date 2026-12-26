@@ -1253,7 +1253,7 @@
       "recoverCheck": "Compara la huella del terminal con la que aparece aquí antes de escribir «yes». La cuenta por sí sola no basta.",
       "lost": "Equipo perdido o robado",
       "revokeOthers": "Para retirar el acceso a todos los demás dispositivos, usa esta variante. Cierra también la sesión del equipo perdido en Macro Connect.",
-      "refreshAccess": "Tras recibir autorización, actualiza para comprobar tus permisos en este servidor.",
+      "refreshAccess": "2. Tras recibir autorización, actualiza para comprobar tus permisos en este servidor.",
       "permissions": "Permisos concedidos",
       "recoverHelp": "Si no tienes otro dispositivo autorizado, ejecuta este comando como administrador en el servidor y pega el código de este equipo. Al confirmar, el servicio se reinicia y se interrumpen las tareas en curso.",
       "joinHelp": "Muestra el código de este equipo. Apruébalo desde otro dispositivo autorizado o usa el servidor si tienes permisos de administrador.",
@@ -1636,6 +1636,7 @@
         "resuming": "Restableciendo conexión…"
       },
       "relayOrigin": "Origen HTTPS del relé",
+      "preproductionRelay": "Versión de prueba · Las conexiones nuevas usan {{origin}}",
       "legacyRelay": "Esta sesión sigue usando el relé configurado anteriormente: {{origin}}. Cierra sesión y vuelve a conectarte con GitHub para usar el relé de Macro.",
       "deviceLabel": "Nombre del dispositivo",
       "signIn": "Conectar con GitHub",

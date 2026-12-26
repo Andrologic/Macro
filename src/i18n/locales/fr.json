@@ -1253,7 +1253,7 @@
       "recoverCheck": "Comparez l’empreinte du terminal à celle affichée ici avant de répondre « yes ». Le compte seul ne suffit pas.",
       "lost": "Ordinateur perdu ou volé",
       "revokeOthers": "Pour retirer l’accès de tous les autres appareils, utilisez cette variante et fermez aussi la session du poste perdu dans Macro Connect.",
-      "refreshAccess": "Une fois l’accès accordé, cliquez sur « Actualiser » pour vérifier vos droits sur ce serveur.",
+      "refreshAccess": "2. Une fois l’accès accordé, cliquez sur « Actualiser » pour vérifier vos droits sur ce serveur.",
       "permissions": "Droits accordés",
       "recoverHelp": "Sans autre appareil autorisé, exécutez cette commande en tant qu’administrateur sur le serveur et collez le code de cet ordinateur. La confirmation redémarre le service et interrompt les travaux en cours.",
       "joinHelp": "Affichez le code de cet ordinateur. Faites-le approuver depuis un autre appareil autorisé ou utilisez le serveur si vous en êtes administrateur.",
@@ -1636,6 +1636,7 @@
         "resuming": "Rétablissement de la connexion…"
       },
       "relayOrigin": "Origine HTTPS du relais",
+      "preproductionRelay": "Version de test · Les nouvelles connexions utilisent {{origin}}",
       "legacyRelay": "Cette session utilise encore le relais précédemment configuré : {{origin}}. Déconnectez-vous, puis reconnectez-vous avec GitHub pour utiliser le relais Macro.",
       "deviceLabel": "Nom de l’appareil",
       "signIn": "Se connecter avec GitHub",

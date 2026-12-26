@@ -24,6 +24,9 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
   const { phase } = state;
   const invitations = service.invitations();
   const machine = 'offer' in state ? state.offer.machine : null;
+  const missing = service.missingPermission && (
+    <p role={phase === 'restricted' ? undefined : 'alert'}>{t('settings.server.missingPermission')} <code dir="ltr">{service.missingPermission}</code></p>
+  );
   return (
     <section aria-label="Macro Server" className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
       <h3 className="text-sm font-medium">Macro Server</h3>
@@ -34,7 +37,7 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
         </div>
       )}
       <p role="status" className="text-muted-foreground">{t(`settings.server.${phase === 'unsupported' ? 'incompatible' : phase}`)}</p>
-      {service.missingPermission && <p role="alert">{t('settings.server.missingPermission')} <code dir="ltr">{service.missingPermission}</code></p>}
+      {phase !== 'restricted' && missing}
       {service.lastRead && (phase === 'offline' || phase === 'stale') &&
         <p>{t('settings.server.lastRead')} {new Date(service.lastRead).toLocaleString(i18n.language)}</p>}
       {phase === 'review' && (
@@ -60,6 +63,7 @@ export function ServerAssociationSection({ service }: { service: ServerAssociati
         && <ServerMcpSection key={`mcp-${state.instance}`} service={mcp} />}
       {machine && <details className="text-muted-foreground">
         <summary className="cursor-pointer py-1">{t('settings.server.details')}</summary>
+        {phase === 'restricted' && missing}
         <div className="space-y-1 break-all font-mono" dir="ltr">
           <p>{machine.machine_id}</p>
           {'instance' in state && <p>{state.offer.space.space_id} · {state.instance}</p>}

@@ -85,6 +85,21 @@ describe('Macro Server association', () => {
     }
   });
 
+  it('explains restricted access and keeps the technical permission in the server details', async () => {
+    const { service } = setup(offer, applied, { ...rights, result: { ...rights.result, permissions: ['runs.read'] } });
+    const i18n = createInstance();
+    await i18n.init({ lng: 'fr', resources: { fr: { translation: fr } } });
+    const view = createHost();
+    try {
+      await service.open();
+      await service.confirm();
+      await view.render(<I18nextProvider i18n={i18n}><ServerAssociationSection service={service} /></I18nextProvider>);
+      expect(view.host.querySelector('[role="status"]')?.textContent).toBe(fr.settings.server.restricted);
+      expect(view.host.querySelector('details code')?.textContent).toBe('server.read');
+      expect(view.host.querySelector('details')?.open).toBe(false);
+    } finally { view.unmount(); }
+  });
+
   it('replays the exact confirmation after loss and expiry without trusting the original rights', async () => {
     const revoked = { ...rights, result: { ...rights.result, generation: 2, state: 'revoked', permissions: [] } };
     const { service, expire, prepareConfirmation, exchange } = setup(offer, null, { ...applied, result: { ...applied.result, replayed: true } }, revoked);

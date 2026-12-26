@@ -24,6 +24,40 @@ ni la validité de l’application GitHub.
 python3 -B prepare.py "$template" "$public" "$internal" "$client_id" --output "$out"
 ```
 
+## Préparer Desktop pour la même origine
+
+Depuis la racine de Macro, utiliser un profil de test et le même nom public
+que pour la passerelle. Fournir l’origine HTTPS en minuscules, sans port,
+chemin ni barre finale. Elle concerne les nouvelles connexions. Les réglages
+indiquent l’origine d’essai et conservent celle d’une session existante.
+Le mode de compilation standard ignore cette variable.
+
+Exemple pour un exécutable de développement Linux avec les dépendances
+de [Desktop](../../../DEVELOPMENT.md) déjà installées. Compiler le runtime
+IA de la machine au préalable avec `bun run build:ai-runtime`. Réserver un
+dossier de compilation à cet essai.
+
+```bash
+set -e
+qa=$(mktemp -d)
+export CARGO_TARGET_DIR="$qa/target"
+MACRO_CONNECT_PREPRODUCTION_ORIGIN="https://${public:?}" NODE_ENV=production \
+  node node_modules/vite/bin/vite.js build --mode macro-preproduction --outDir "$qa/ui"
+config=$(node -e '
+  const qa = require("./src-tauri/tauri.qa.conf.json");
+  qa.build = { frontendDist: process.argv[1] };
+  console.log(JSON.stringify(qa));
+' "$qa/ui")
+TAURI_CONFIG="$config" cargo build --locked --manifest-path src-tauri/Cargo.toml \
+  -p macro --bin macro --features custom-protocol
+```
+
+Le programme `$qa/target/debug/macro` embarque cette interface avec
+l’identifiant de Macro Connect QA et les mises à jour désactivées. Exécuter
+le test dans un compte système dédié. Utiliser aussi `--relay "https://$public"`
+pour la [commande d’installation du serveur](../../../docs/macro-server/installation.md).
+Ne jamais distribuer cette compilation comme version publique.
+
 ## Préparer la cible
 
 - Linux avec systemd prenant en charge `LoadCredential` et `%d`, Nginx

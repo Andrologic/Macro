@@ -475,6 +475,20 @@ const PUBLIC_VITE_ENV_KEYS = [
   'VITE_REMOTE_WORKSPACE_ID',
 ] as const;
 
+// An explicit build mode keeps staging out of releases, including on machines
+// that also build the test client. The address never comes from a link.
+export function connectPreproductionOrigin(mode: string, value: string | undefined): string {
+  if (mode !== 'macro-preproduction') return '';
+  const url = value && URL.canParse(value) ? new URL(value) : null;
+  const labels = url?.hostname.split('.') ?? [];
+  if (!url || url.protocol !== 'https:' || value !== url.origin || url.port
+    || url.hostname.length > 253 || labels.length < 2 || /^\d+$/.test(labels.at(-1)!)
+    || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
+    throw new Error('Set MACRO_CONNECT_PREPRODUCTION_ORIGIN to an HTTPS origin with a DNS name and no port or path.');
+  }
+  return url.origin;
+}
+
 export default defineConfig(({ command, mode }): UserConfig => {
   const appVersion = readPackageVersion(projectRoot);
   const loadedEnv = loadEnv(mode, projectRoot, '');
@@ -496,6 +510,9 @@ export default defineConfig(({ command, mode }): UserConfig => {
     envPrefix: '__MACRO_NO_PUBLIC_ENV__',
     define: {
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
+      'import.meta.env.VITE_MACRO_CONNECT_PREPRODUCTION_ORIGIN': JSON.stringify(
+        connectPreproductionOrigin(mode, process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN),
+      ),
       ...publicDefines,
       'import.meta.env.VITE_MACRO_DEMO': JSON.stringify(
         command === 'build' ? '' : loadedEnv.VITE_MACRO_DEMO ?? '',
