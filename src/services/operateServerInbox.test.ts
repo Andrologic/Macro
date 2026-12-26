@@ -6,6 +6,34 @@ import { selectOperateServerRows } from './operateServerInbox';
 
 const select = (inbox: ReturnType<typeof serverExample>, now = observed) => selectOperateServerRows(inbox, {}, now);
 
+it('distinguishes a future departure from the last known time and a retained schedule', () => {
+  const inbox = serverExample();
+  const [read] = inbox.reads;
+  const [item] = read.snapshot.deployments;
+  // The fixture is observed one second before its grant expires.
+  item.schedule = { nextAtMs: observed + 500, timeZone: 'Europe/Paris' };
+  const departure = (now = observed) => {
+    const [row] = select(inbox, now);
+    return row.kind === 'deployment' && row.departure;
+  };
+  expect(departure()).toBe('next');
+  expect(departure(item.schedule.nextAtMs)).toBe('unconfirmed');
+  expect(departure(observed + 1_000)).toBe('held');
+  read.online = false;
+  expect(departure()).toBe('unconfirmed');
+  read.refreshing = true;
+  expect(departure()).toBe('next');
+  read.refreshing = false;
+  read.online = true;
+  item.localRevocation = 'pending';
+  expect(departure()).toBe('unconfirmed');
+  item.localRevocation = 'applied';
+  expect(departure()).toBe('held');
+  delete item.localRevocation;
+  item.state = 'suspended';
+  expect(departure()).toBe('held');
+});
+
 it('keeps the F3 deployment separate from the F4 report and open requests', () => {
   const inbox = serverExample();
   const [deployment, report, run, question, approval] = select(inbox);

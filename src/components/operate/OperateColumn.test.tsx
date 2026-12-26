@@ -725,7 +725,8 @@ it('shows 08:00 Paris across both clock changes with a pending revocation and la
       loading={false} readFailed={false} setFilter={() => {}} serverInbox={inbox} />));
     const detail = host.querySelector('[data-operate-server="deployment"]')?.textContent;
     const parisMorning = new Date(utc.slice(0, 10) + 'T08:00:00Z').toLocaleString(i18n.resolvedLanguage, { timeZone: 'UTC' });
-    expect(detail).toContain(`${text('server.next')} ${parisMorning} (Europe/Paris)`);
+    expect(detail).toContain(`${text('server.panel.lastSchedule')} ${parisMorning} (Europe/Paris)`);
+    expect(detail).not.toContain(text('server.next'));
     expect(detail).toContain(text('server.pending'));
     expect(detail).toContain(text('status.succeeded'));
     expect(detail).toContain(new Date(observed).toLocaleString(i18n.resolvedLanguage));

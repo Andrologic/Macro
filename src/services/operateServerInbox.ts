@@ -135,7 +135,7 @@ interface Summary {
 export type OperateServerRow = Summary & (
   | { kind: 'deployment'; deploymentId: string; mandateId: string; mandateRevision: number; revision: number; version: number; state: Deployment['state']; mandate: MandateStatus;
       departureHistory?: Deployment['departureHistory']; launchContext?: Deployment['launchContext'];
-      schedule?: Deployment['schedule']; lastResult?: OperateRunStatus;
+      schedule?: Deployment['schedule']; departure?: 'next' | 'held' | 'unconfirmed'; lastResult?: OperateRunStatus;
       activeRun?: { id: string; label: string };
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
       preparingLaunch?: boolean; preparingSchedule?: boolean;
@@ -207,6 +207,11 @@ export function selectOperateServerRows(
       const schedulable = ready && !!instanceCanSchedule && !item.schedule && has('schedules.manage');
       const lifecycle = item.lifecycle && permitted(item.lifecycle.operation) ? item.lifecycle : undefined;
       const settled = !item.lifecycle || item.lifecycle.state === 'stale' || item.lifecycle.state === 'refused';
+      // The inventory reports the next unprocessed time, even while a schedule
+      // is suspended. A stale snapshot or an unresolved change cannot promise a run.
+      const held = item.state === 'suspended' || mandate === 'expired' || mandate === 'revoked';
+      const upcoming = ready && (online || refreshing) && settled && !item.schedulePending
+        && item.schedule && item.schedule.nextAtMs > Math.max(now, observedAtMs);
       // Suspending or clearing only removes departures, so an expired mandate does not prevent them.
       const possible = {
         'deployment.suspend': item.state === 'active' && (mandate === 'allowed' || mandate === 'expired'),
@@ -217,7 +222,8 @@ export function selectOperateServerRows(
         deploymentId: item.deployment_id, mandateId: item.mandate_id, mandateRevision: item.mandateRead.mandate.revision,
         revision: item.revision,
         launchContext: has('runs.launch') || has('schedules.manage') ? item.launchContext : undefined,
-        version: item.version, state: item.state, mandate, schedule: item.schedule,
+        version: item.version, state: item.state, mandate,
+        schedule: item.schedule, departure: item.schedule && (held ? 'held' : upcoming ? 'next' : 'unconfirmed'),
         activeRun: has('runs.read') && item.activeRunId
           ? { id: item.activeRunId, label: snapshot.runs.find(run => run.id === item.activeRunId)?.label || item.activeRunId }
           : undefined,

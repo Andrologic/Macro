@@ -124,7 +124,7 @@ function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerAc
   </>;
 }
 
-function MandateControl({ row, actions }: { row: DeploymentRow; actions: ServerActions }) {
+function MandateControl({ row, actions, expanded }: { row: DeploymentRow; actions: ServerActions; expanded?: boolean }) {
   const { t } = useAgsdlTranslation();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -163,6 +163,7 @@ function MandateControl({ row, actions }: { row: DeploymentRow; actions: ServerA
       onClick={() => receipt ? void submit() : setConfirming(true)}>
       {receipt ? t('agsdl.inbox.server.revocationReceipt') : t('agsdl.inbox.server.revoke')}
     </button>
+    {expanded && !receipt && <p className="mt-1 text-xs text-muted-foreground">{t('agsdl.inbox.server.panel.retirement')}</p>}
     {failure && !(receipt && failure === 'revoke') && <div role="alert">
       {receipt ? t('agsdl.inbox.server.receiptUnavailable') : t('agsdl.inbox.server.revokeFailed')}
     </div>}
@@ -262,8 +263,13 @@ function RunControl({ row, actions, expanded }: { expanded?: boolean; row: Exclu
   </div>;
 }
 
-function DeploymentDetails({ row, actions, visibleRun, held }: {
-  row: DeploymentRow; actions: ServerActions; visibleRun?: VisibleRun; held: boolean;
+function scheduleTitle({ departure }: DeploymentRow) {
+  if (departure === 'held') return 'agsdl.inbox.server.panel.retained';
+  return departure === 'next' ? 'agsdl.inbox.server.next' : 'agsdl.inbox.server.panel.lastSchedule';
+}
+
+function DeploymentDetails({ row, actions, visibleRun }: {
+  row: DeploymentRow; actions: ServerActions; visibleRun?: VisibleRun;
 }) {
   const { t, i18n } = useAgsdlTranslation();
   const history = row.departureHistory ?? [];
@@ -292,8 +298,8 @@ function DeploymentDetails({ row, actions, visibleRun, held }: {
         </dd>
       </div>}
       {row.schedule && <div>
-        <dt className="text-xs text-muted-foreground">{t(held ? 'agsdl.inbox.server.panel.retained' : 'agsdl.inbox.server.next')}</dt>
-        <dd>{serverScheduleStamp(row.schedule, i18n.resolvedLanguage, held ? 'held' : 'full')}</dd>
+        <dt className="text-xs text-muted-foreground">{t(scheduleTitle(row))}</dt>
+        <dd>{serverScheduleStamp(row.schedule, i18n.resolvedLanguage, row.departure === 'held' ? 'held' : 'full')}</dd>
       </div>}
     </dl>}
     {showHistory && <OperateDepartures entries={history} visibleRun={visibleRun} />}
@@ -302,8 +308,7 @@ function DeploymentDetails({ row, actions, visibleRun, held }: {
     {actions.changeDeployment && (row.lifecycle || row.lifecycleActions.length > 0) &&
       <LifecycleControl row={row} change={actions.changeDeployment} expanded />}
     {(row.canRevoke || row.canReadRevocationReceipt) && <div className="border-t border-border pt-3">
-      <MandateControl key={row.activeRun?.id} row={row} actions={actions} />
-      <p className="mt-1 text-xs text-muted-foreground">{t('agsdl.inbox.server.panel.retirement')}</p>
+      <MandateControl key={row.activeRun?.id} row={row} actions={actions} expanded />
     </div>}
   </div>;
 }
@@ -315,14 +320,13 @@ export function OperateServerRowView({ row, actions, visibleRun, expanded = fals
   const { t, i18n } = useAgsdlTranslation();
   const detail = [];
   if (row.kind === 'deployment') {
-    const held = row.state === 'suspended' || row.mandate === 'expired' || row.mandate === 'revoked';
-    if (expanded && actions) return <DeploymentDetails row={row} actions={actions} visibleRun={visibleRun} held={held} />;
+    if (expanded && actions) return <DeploymentDetails row={row} actions={actions} visibleRun={visibleRun} />;
     if (row.state === 'suspended') detail.push(t('agsdl.inbox.server.suspended'));
     detail.push(t(`agsdl.inbox.server.${row.mandate}`));
     if (row.lastResult) detail.push(t(`agsdl.inbox.status.${row.lastResult}`));
     if (row.schedule) {
       const next = serverScheduleStamp(row.schedule, i18n.resolvedLanguage, 'full');
-      detail.push(`${t(held ? 'agsdl.inbox.server.panel.retained' : 'agsdl.inbox.server.next')} ${next}`);
+      detail.push(`${t(scheduleTitle(row))} ${next}`);
     }
   } else if (row.kind === 'request') {
     if (row.title === null) detail.push(t(`agsdl.inbox.untitled.${row.reason}`));

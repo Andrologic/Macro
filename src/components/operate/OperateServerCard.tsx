@@ -16,7 +16,8 @@ export function OperateServerCard({ row, selected, open }: {
   const control = row.kind === 'deployment' ? undefined : row.control;
   const message = serverControlMessage(control);
   const ready = row.kind === 'deployment' && row.state === 'active' && row.mandate === 'allowed';
-  const next = ready && row.schedule && serverScheduleStamp(row.schedule, i18n.resolvedLanguage, 'short');
+  const next = row.kind === 'deployment' && row.schedule && row.departure === 'next'
+    && serverScheduleStamp(row.schedule, i18n.resolvedLanguage, 'short');
   const last = row.kind === 'deployment' && row.lastResult && t(`agsdl.inbox.status.${row.lastResult}`);
   const status = message ? t(`agsdl.inbox.server.control.${message}`)
     : row.kind === 'run' ? t(`agsdl.inbox.status.${row.status}`)
