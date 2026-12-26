@@ -49,7 +49,7 @@ fn answers(provider: &Provider) -> Vec<String> {
     requests.map(last).collect()
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_step_reads_a_service_for_an_agent_that_stays_read_only() {
     if !is_child("mcp::steps::a_step_reads_a_service_for_an_agent_that_stays_read_only") {
         return;
@@ -138,12 +138,16 @@ async fn a_step_reads_a_service_for_an_agent_that_stays_read_only() {
     ] {
         // After the version was read, then before the next attempt.
         let changed = database.clone();
-        *fixture.prepared.lock().unwrap() = Some(Box::new(move || changed.change(change)));
+        // The verdict can precede the engine's last journal writes. Let
+        // Tokio finish them while the synchronous hook waits for SQLite.
+        *fixture.prepared.lock().unwrap() = Some(Box::new(move || {
+            tokio::task::block_in_place(|| changed.change(change));
+        }));
         for code in [during, before] {
             let refused = fixture.launch("operation-run-2", &deployment).await;
             assert_eq!(refused.unwrap_err(), code);
         }
-        database.change(undo);
+        tokio::task::block_in_place(|| database.change(undo));
     }
     fixture.server.qualified.remove(&AgentCapability::RemoteMcp);
     fixture.open(&provider).await;

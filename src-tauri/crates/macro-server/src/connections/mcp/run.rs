@@ -260,6 +260,9 @@ impl RunMcp {
         }
         let (consent, vault) = (self.clone(), self.clone());
         context
+            // Operate can surface and answer a question from a published agent.
+            // This does not grant access to any additional tool or server.
+            .with_agent_mcp_questions(true)
             .with_mcp_http(Arc::new(move |source, server, url, addresses, names| {
                 consent.authorize(source, server, url, addresses, names)
             }))

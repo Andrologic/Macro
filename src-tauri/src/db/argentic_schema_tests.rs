@@ -93,7 +93,7 @@ async fn standalone_post042_matches_migrated_macro_schema_and_constraints() {
             objects(pool)
                 .await
                 .into_iter()
-                .partition(|(_, name, table, _)| {
+                .partition(|(kind, name, table, sql)| {
                     matches!(
                         table.as_str(),
                         "engine_flow030_agent_mcp_http_intents"
@@ -104,15 +104,35 @@ async fn standalone_post042_matches_migrated_macro_schema_and_constraints() {
                             | "engine_flow030_clock_deltas_v1"
                             | "engine_flow030_event_records_v1"
                     ) || name.starts_with("engine_human_observation_")
+                        // Standalone's observer log and immutable Start keys
+                        // have their own tables outside the embedded schema.
+                        || (kind == "trigger"
+                            && name.starts_with("engine_change_")
+                            && sql.contains("INSERT INTO engine_run_change_input"))
+                        || (name == "engine_start_request_link_insert"
+                            && sql.contains("INSERT INTO engine_start_request_links"))
                         || matches!(
                             name.as_str(),
                             "engine_flow030_clock_answers_v1"
                                 | "engine_flow030_diagnostics_v1"
                                 | "engine_flow030_live_clock_requests_v1"
                                 | "engine_flow030_live_clock_works_v1"
+                                | "engine_flow030_human_event_request_v1"
+                                | "engine_start_claimed_delivery"
+                                | "engine_start_displaced_keys"
                         )
                 });
         assert_eq!(shared, expected);
+        for name in [
+            "engine_change_start",
+            "engine_start_request_link_insert",
+            "engine_flow030_human_event_request_v1",
+        ] {
+            assert!(
+                extensions.iter().any(|(_, found, _, _)| found == name),
+                "{name}"
+            );
+        }
         assert!(extensions
             .iter()
             .any(|(_, name, _, _)| name == "engine_flow030_event_records_v1"));

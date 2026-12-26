@@ -5,7 +5,8 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex},
+    time::Duration,
 };
 
 /// Request with its method, its `Authorization` header and its message.
@@ -40,18 +41,31 @@ impl Service {
             .unwrap();
         let (config, received) = (Arc::new(config), Arc::new(Mutex::new(Vec::new())));
         let log = received.clone();
+        let changed = Arc::new(Condvar::new());
         std::thread::spawn(move || {
             for socket in listener.incoming() {
                 let tls = ServerConnection::new(config.clone()).unwrap();
                 let mut stream = StreamOwned::new(tls, socket.unwrap());
                 let log = log.clone();
+                let changed = changed.clone();
                 std::thread::spawn(move || {
                     let Some(request) = receive(&mut stream) else {
                         return;
                     };
-                    let answer = answer(&request);
-                    log.lock().unwrap().push(request);
-                    let _ = stream.write_all(answer.as_bytes());
+                    let ask = request.called == "tools/call"
+                        && request.message["params"]["name"] == "ask-day";
+                    let offset = {
+                        let mut messages = log.lock().unwrap();
+                        messages.push(request.clone());
+                        changed.notify_all();
+                        messages.len()
+                    };
+                    if ask {
+                        let _ =
+                            ask_day(&mut stream, &request.message["id"], &log, &changed, offset);
+                    } else {
+                        let _ = stream.write_all(answer(&request).as_bytes());
+                    }
                     stream.conn.send_close_notify();
                     let _ = stream.flush();
                 });
@@ -105,6 +119,40 @@ fn receive(stream: &mut impl Read) -> Option<Received> {
     })
 }
 
+// A terminal tool result withdraws any unanswered question. Keep this SSE
+// response open until the client posts its answer over the second connection.
+fn ask_day(
+    stream: &mut impl Write,
+    id: &Value,
+    log: &Mutex<Vec<Received>>,
+    changed: &Condvar,
+    offset: usize,
+) -> std::io::Result<()> {
+    let question = json!({
+        "jsonrpc": "2.0", "id": "question-day", "method": "elicitation/create",
+        "params": { "message": "Quel jour ?", "requestedSchema": {
+            "type": "object", "properties": { "day": { "type": "string" } } } },
+    });
+    let done = json!({ "jsonrpc": "2.0", "id": id, "result": {
+        "content": [{ "type": "text", "text": "no day" }], "isError": true } });
+    let first = format!("data: {question}\n\n");
+    let last = format!("data: {done}\n\n");
+    write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{first}", first.len() + last.len())?;
+    stream.flush()?;
+    let (messages, timeout) = changed
+        .wait_timeout_while(log.lock().unwrap(), Duration::from_secs(15), |messages| {
+            !messages[offset..]
+                .iter()
+                .any(|m| m.message["id"] == "question-day")
+        })
+        .unwrap();
+    drop(messages);
+    if timeout.timed_out() {
+        return Err(std::io::ErrorKind::TimedOut.into());
+    }
+    stream.write_all(last.as_bytes())
+}
+
 fn answer(request: &Received) -> String {
     let tool = |name: &str| {
         json!({ "name": name, "description": "Demo", "inputSchema": { "type": "object" },
@@ -118,20 +166,6 @@ fn answer(request: &Received) -> String {
         "tools/list" => json!({
             "tools": [tool("read-orders"), tool("cancel-order"), tool("ask-day")],
         }),
-        "tools/call" if request.message["params"]["name"] == "ask-day" => {
-            let question = json!({
-                "jsonrpc": "2.0", "id": "question-day", "method": "elicitation/create",
-                "params": { "message": "Quel jour ?", "requestedSchema": {
-                    "type": "object", "properties": { "day": { "type": "string" } } } },
-            });
-            let done = json!({ "jsonrpc": "2.0", "id": request.message["id"], "result": {
-                "content": [{ "type": "text", "text": "no day" }], "isError": true } });
-            return http(
-                "200 OK",
-                "text/event-stream",
-                &format!("data: {question}\n\ndata: {done}\n\n"),
-            );
-        }
         "tools/call" => json!({
             "content": [{ "type": "text", "text": "fresh orders: 42" }], "isError": false,
         }),
