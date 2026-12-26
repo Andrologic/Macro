@@ -75,7 +75,7 @@ pub(crate) async fn catalogue(
 
 /// What the vault holds for this account.
 pub(crate) async fn tokens(store: &SpaceStore, server: &McpServer) -> Value {
-    let secret = super::read_secret(store, server).await.unwrap();
+    let (_, secret) = super::read_secret(store, server).await.unwrap();
     serde_json::from_slice(secret.expose()).unwrap()
 }
 

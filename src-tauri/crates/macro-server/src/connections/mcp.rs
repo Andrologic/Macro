@@ -9,7 +9,7 @@
 //! The protocol follows the Desktop client (`commands/mcp/streamable_http.rs`):
 //! the same versions, the same evidence before `initialize` and the same limits.
 //! A stream that stops before its answer is an error and is never resumed.
-use super::{find, ConnectionClass, ConnectionRef};
+use super::{ConnectionClass, ConnectionRef};
 use crate::host::Kind;
 use crate::{
     connect::canonical::sha256_hex, deployment::ConnectionUse, error::SpaceError,
@@ -444,13 +444,17 @@ async fn read_tools(
     tools
 }
 
-async fn read_secret(store: &SpaceStore, declared: &McpServer) -> Result<SecretValue, McpError> {
-    let current = find(&mut *store.pool().acquire().await?, &declared.connection_id)
-        .await?
-        .ok_or(SpaceError::ReauthRequired)?;
-    let connection = declared.connection(current.generation);
-    // Checks the state, the class, the binding and the generation.
-    Ok(store.read_secret(&connection).await?)
+async fn read_secret(
+    store: &SpaceStore,
+    declared: &McpServer,
+) -> Result<(i64, SecretValue), McpError> {
+    Ok(store
+        .read_current_secret(
+            &declared.connection_id,
+            ConnectionClass::Mcp,
+            &declared.binding_sha256(),
+        )
+        .await?)
 }
 
 async fn resolve(url: &Url) -> Result<Vec<SocketAddr>, McpError> {

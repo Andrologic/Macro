@@ -1,6 +1,6 @@
 //! Everything a running space owns below its root.
 use crate::{
-    connections::{self, ConnectionRef, Operation, Receipt, WriteReason},
+    connections::{self, ConnectionClass, ConnectionRef, Operation, Receipt, WriteReason},
     database,
     error::SpaceError,
     lock::LockedSpace,
@@ -114,7 +114,29 @@ impl SpaceStore {
     /// caller read `connection`.
     pub async fn read_secret(&self, connection: &ConnectionRef) -> Result<SecretValue, SpaceError> {
         let vault = self.vault.lock().await;
-        connections::read(&self.pool, &vault, connection).await
+        let (_, secret) = connections::read(
+            &self.pool,
+            &vault,
+            &connection.id,
+            connection.class,
+            &connection.binding_sha256,
+            Some(connection.generation),
+        )
+        .await?;
+        Ok(secret)
+    }
+
+    /// Resolve an active declaration that accepts a renewed credential. Read
+    /// the generation under the same vault lock as the value, so a concurrent
+    /// renewal cannot replace it between the SQLite lookup and the vault read.
+    pub(crate) async fn read_current_secret(
+        &self,
+        id: &str,
+        class: ConnectionClass,
+        binding: &str,
+    ) -> Result<(i64, SecretValue), SpaceError> {
+        let vault = self.vault.lock().await;
+        connections::read(&self.pool, &vault, id, class, binding, None).await
     }
 
     /// Replace the secret of a connection, or create the connection. A refusal

@@ -12,7 +12,7 @@ use crate::{
     error::SpaceError,
     host::Kind,
     store::SpaceStore,
-    vault::Class,
+    vault::{Class, SecretValue},
 };
 use serde_json::json;
 use sqlx::{Connection as _, SqliteConnection};
@@ -60,6 +60,19 @@ impl ProviderDeclaration {
             binding_sha256: self.binding_sha256(),
             generation,
         }
+    }
+
+    pub(super) async fn current_key(
+        &self,
+        store: &SpaceStore,
+    ) -> Result<(i64, SecretValue), SpaceError> {
+        store
+            .read_current_secret(
+                &self.connection_id,
+                ConnectionClass::Model,
+                &self.binding_sha256(),
+            )
+            .await
     }
 }
 
@@ -142,16 +155,9 @@ impl ProviderCatalog {
         validate(declared)?;
         let mut connected = Vec::new();
         for provider in declared {
-            let current =
-                find(&mut *store.pool().acquire().await?, &provider.connection_id).await?;
-            let Some(current) = current else { continue };
-            // Checks the state, the class, the binding and the generation, then
-            // decrypts the entry. The value is erased at once.
-            match store
-                .read_secret(&provider.connection(current.generation))
-                .await
-            {
-                Ok(_) => connected.push((provider.clone(), current.generation)),
+            // Only keep the generation that was checked against the vault.
+            match provider.current_key(store).await {
+                Ok((generation, _)) => connected.push((provider.clone(), generation)),
                 Err(SpaceError::ReauthRequired) => {}
                 Err(error) => return Err(error.into()),
             }

@@ -117,6 +117,12 @@ le compte de la personne (`delivery: account`, OAuth 2.1 avec PKCE).
    moins de dix minutes est renouvelé à la moitié de sa durée. Le serveur remet seulement le
    jeton d’accès à Argentic, en `Bearer`.
 
+Si deux exécutions demandent le même renouvellement, le serveur relit ensemble
+la génération et la valeur de la connexion sous le verrou du coffre. Après
+le premier renouvellement réussi, la seconde exécution reçoit le nouveau
+jeton sans nouvel appel au service. Le contrôle de la destination et de
+l’état actif s’applique à chaque lecture.
+
 | Règle | Effet |
 | --- | --- |
 | Adresses | HTTPS public, sans redirection, pour le service, la connexion, l’enregistrement et les jetons |

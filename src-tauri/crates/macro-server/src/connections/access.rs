@@ -3,7 +3,6 @@
 //! Each adapter receives only the approved models. Credentials are resolved
 //! again against live declarations when Argentic opens or restores a session.
 use super::{
-    find,
     mcp::{resolve_with, system_names, Names},
     providers::{validate, PlannedModel, ProviderDeclaration, ProviderError},
 };
@@ -121,19 +120,7 @@ impl PersonalModels {
         approved: &ApprovedModel,
         expected: &PersonalProvider,
     ) -> Result<SecretValue, ProviderError> {
-        let provider = &expected.declaration;
-        let generation = find(
-            &mut *self.store.pool().acquire().await?,
-            &provider.connection_id,
-        )
-        .await?
-        .ok_or(SpaceError::ReauthRequired)?
-        .generation;
-        // Checks the state, the class, the binding and the generation.
-        let key = self
-            .store
-            .read_secret(&provider.connection(generation))
-            .await?;
+        let (_, key) = expected.declaration.current_key(&self.store).await?;
         if provider_of(&self.current(), approved)? != expected {
             return Err(ProviderError::PlanChanged);
         }

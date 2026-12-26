@@ -85,21 +85,23 @@ struct Connection {
 pub(crate) async fn read(
     pool: &SqlitePool,
     vault: &Vault,
-    connection: &ConnectionRef,
-) -> Result<SecretValue, SpaceError> {
-    let class = connection.class.into();
-    let current = find(&mut *pool.acquire().await?, &connection.id)
+    id: &str,
+    class: ConnectionClass,
+    binding: &str,
+    expected: Option<i64>,
+) -> Result<(i64, SecretValue), SpaceError> {
+    let class = class.into();
+    let current = find(&mut *pool.acquire().await?, id)
         .await?
-        .filter(|current| {
-            current.active && current.class == class && current.binding == connection.binding_sha256
-        })
+        .filter(|current| current.active && current.class == class && current.binding == binding)
         .ok_or(SpaceError::ReauthRequired)?;
-    if current.generation != connection.generation {
+    if expected.is_some_and(|generation| generation != current.generation) {
         return Err(SpaceError::GenerationConflict);
     }
-    vault
-        .get(class, &connection.id, connection.generation)?
-        .ok_or(SpaceError::ReauthRequired)
+    let secret = vault
+        .get(class, id, current.generation)?
+        .ok_or(SpaceError::ReauthRequired)?;
+    Ok((current.generation, secret))
 }
 
 /// Check of an operation that needs no other right than its caller has.

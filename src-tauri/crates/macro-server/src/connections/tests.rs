@@ -287,6 +287,26 @@ async fn a_repeated_operation_returns_its_receipt_and_never_changes() {
 }
 
 #[tokio::test]
+async fn a_current_read_waits_for_a_renewal_but_never_follows_a_revocation() {
+    let spaces = Spaces::new();
+    let store = connected(&spaces.create(A)).await;
+    let known = at(1);
+    let current = || store.read_current_secret(&known.id, known.class, &known.binding_sha256);
+    // The writer takes the vault lock before its first database operation.
+    let (updated, read) = tokio::join!(biased; replay(&store, "next", 1), current());
+    assert!(updated.succeeded);
+    let (generation, key) = read.unwrap();
+    assert_eq!(generation, 2);
+    assert_eq!(key.expose(), b"late");
+    assert_eq!(value(&store, 1).await, Err("GENERATION_CONFLICT"));
+    store
+        .revoke_connection(&operation("revoke"), ID)
+        .await
+        .unwrap();
+    assert!(matches!(current().await, Err(SpaceError::ReauthRequired)));
+}
+
+#[tokio::test]
 async fn a_different_connection_is_never_served() {
     let spaces = Spaces::new();
     let a = spaces.create(A);
@@ -306,6 +326,10 @@ async fn a_different_connection_is_never_served() {
     for connection in [other_binding, other_class, unknown] {
         let read = store.read_secret(&connection).await.map(|_| ());
         assert_eq!(read.unwrap_err().code(), "CONNECTION_REAUTH_REQUIRED");
+        let current = store
+            .read_current_secret(&connection.id, connection.class, &connection.binding_sha256)
+            .await;
+        assert!(matches!(current, Err(SpaceError::ReauthRequired)));
         let write = store
             .write_secret(&operation("w"), &connection, WriteReason::Renewal, b"x")
             .await;

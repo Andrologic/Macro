@@ -44,15 +44,19 @@ n’accepte aucun effort.
 
 `key` compare le fournisseur, le modèle, l’effort et la destination approuvés à la
 déclaration actuelle. Il exige une connexion de classe `model`, active et liée à
-cette destination. Une clé renouvelée est acceptée. Une révocation prend effet à
-la lecture suivante.
+cette destination. La génération de la connexion et sa clé sont lues sous le
+même verrou du coffre. Un renouvellement déjà engagé se termine avant cette
+lecture. Une révocation prend effet à la lecture suivante.
 
 | Situation | Code |
 | --- | --- |
 | Fournisseur, destination, modèle ou effort modifié | `plan_changed` |
 | Connexion absente, révoquée ou liée à une autre destination | `CONNECTION_REAUTH_REQUIRED` |
-| Clé remplacée pendant la lecture | `GENERATION_CONFLICT` |
 | Coffre illisible | `VAULT_UNAVAILABLE` |
+
+Une lecture qui exige explicitement une génération antérieure reste refusée
+avec `GENERATION_CONFLICT`. Le catalogue vérifie toujours la génération du
+modèle approuvé dans la transaction de départ.
 
 La valeur rendue est effacée de la mémoire à sa libération. Le module ne l’écrit
 ni dans une variable d’environnement, ni dans un journal, ni dans un fichier.

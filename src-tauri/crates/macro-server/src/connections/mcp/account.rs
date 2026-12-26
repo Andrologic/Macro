@@ -9,12 +9,13 @@
 //! Only public clients with PKCE are supported, registered by the service itself. A
 //! service that needs a client created by hand is refused.
 use super::{
-    client, pinned_client, read_body, resolve, McpError, McpServer, SecretDelivery, SecretValue,
+    client, pinned_client, read_body, read_secret, resolve, McpError, McpServer, SecretDelivery,
+    SecretValue,
 };
 use crate::{
     connect::canonical::{canonical_json, encode_key, sha256_hex},
     connect::session::Secret,
-    connections::{destination::destination, find, Operation, WriteReason},
+    connections::{destination::destination, Operation, WriteReason},
     error::SpaceError,
     store::SpaceStore,
 };
@@ -432,7 +433,7 @@ async fn access_with(
     web: &Web,
     now: i64,
 ) -> Result<Access, McpError> {
-    let (generation, secret) = current(store, server).await?;
+    let (generation, secret) = read_secret(store, server).await?;
     if server.delivery != SecretDelivery::Account {
         return Ok(Access {
             generation,
@@ -452,7 +453,7 @@ async fn access_with(
     }
     let _one = RENEWING.lock().await;
     // Another run may have renewed it, or the user revoked it.
-    let (generation, secret) = current(store, server).await?;
+    let (generation, secret) = read_secret(store, server).await?;
     let mut tokens = Tokens::read(&secret)?;
     if fresh(&tokens) {
         return Ok(ready(generation, &tokens));
@@ -532,17 +533,6 @@ async fn expired(store: &SpaceStore, server: &McpServer, generation: i64) -> Res
     .execute(store.pool())
     .await?;
     Err(SpaceError::ReauthRequired.into())
-}
-
-async fn current(store: &SpaceStore, server: &McpServer) -> Result<(i64, SecretValue), McpError> {
-    let found = find(&mut *store.pool().acquire().await?, &server.connection_id)
-        .await?
-        .ok_or(SpaceError::ReauthRequired)?;
-    // Checks the state, the class, the binding and the generation.
-    let secret = store
-        .read_secret(&server.connection(found.generation))
-        .await?;
-    Ok((found.generation, secret))
 }
 
 struct Challenge {
