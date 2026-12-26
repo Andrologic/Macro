@@ -1674,8 +1674,8 @@
     "builtInToolsDescription": "Controla qué herramientas pueden usar los modelos",
     "mcpServersDescription": "Gestiona las conexiones de herramientas externas",
     "restoreChatDefault": "Activar por defecto en el chat",
-    "searchBuiltInTools": "Buscar herramientas...",
-    "searchMcpServers": "Buscar servidores MCP...",
+    "searchBuiltInTools": "Buscar una herramienta…",
+    "searchMcpServers": "Buscar un servidor o una herramienta…",
     "title": "Configuración de herramientas",
     "subtitle": "Administrar capacidades disponibles y servidores MCP",
     "addServer": "Agregar servidor",
@@ -1690,9 +1690,7 @@
     "resetConfirm": "¿Está seguro de que desea restablecer todas las herramientas y servidores MCP a los valores predeterminados?",
     "resetDefaults": "Restablecer valores predeterminados",
     "changesAutoSave": "Cambios guardados automáticamente",
-    "modeHintChat": "Modo Chat: las tools seleccionadas por el usuario en la toolbox del chat se respetan antes de ejecutar.",
     "modeHintDebug": "Modo Debug: todas las tools habilitadas globalmente están disponibles para pruebas (sin restricción del modo chat).",
-    "modeHintAuto": "Architect/Operate: las tools habilitadas pueden ejecutarse automáticamente cuando el modelo las necesita; el uso se muestra inline en el chat.",
     "nativeToolSupportWarning": "El provider o modelo seleccionado no soporta tool calling nativo. Las tools siguen configurables aquí, pero no se inyectarán hasta elegir un modelo compatible.",
     "agentLoop": {
       "maxTurnsLabel": "Turnos máximos del agente",
@@ -1734,7 +1732,7 @@
       "compare": "Comparar permisos"
     },
     "needNativeToolSupportTooltip": "Selecciona un modelo compatible con tool calling nativo para usar esta tool.",
-    "noCustomMcpServers": "No hay servidores MCP personalizados configurados.",
+    "noCustomMcpServers": "No hay servidores MCP",
     "tabs": {
       "builtInTools": "Herramientas integradas",
       "mcpServers": "Servidores MCP"
@@ -1742,20 +1740,14 @@
     "mcp": {
       "editServer": "Editar servidor MCP",
       "addServer": "Agregar servidor MCP",
-      "stdioOnly": "Solo servidores stdio. Los valores sensibles de entorno se guardan de forma segura y se muestran enmascarados aquí.",
       "namePlaceholder": "Nombre del servidor",
       "nameRequired": "El nombre del servidor es obligatorio.",
       "commandRequired": "El comando es obligatorio para un servidor local.",
       "urlRequired": "La URL es obligatoria para un servidor remoto.",
-      "commandPlaceholder": "Comando, p. ej. npx",
-      "argsPlaceholder": "Args, p. ej. -y @modelcontextprotocol/server-filesystem .",
       "envPlaceholder": "ENV_NAME=valor",
       "enableServer": "Activar servidor",
-      "toolCount": "{{count}} herramientas",
-      "discoveredAt": "Descubierto {{time}}",
+      "discoveredAt": "Última actualización el {{time}}",
       "refreshTools": "Actualizar herramientas",
-      "errorActionAuthorize": "Conectar cuenta",
-      "errorActionEdit": "Revisar configuración",
       "errorActionRetry": "Intentar de nuevo",
       "validationFailed": "El nombre y el comando son obligatorios.",
       "serverUpdated": "Servidor MCP actualizado.",
@@ -1767,9 +1759,8 @@
       "saveFailed": "No se pudo guardar el servidor MCP.",
       "deleteFailed": "No se pudo eliminar el servidor MCP.",
       "toggleFailed": "No se pudo actualizar el servidor MCP.",
-      "transportHint": "Usa stdio para servidores locales o Streamable HTTP para servidores remotos heredados y sin estado.",
       "transport": {
-        "stdio": "Stdio local",
+        "stdio": "Servidor local (stdio)",
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://ejemplo.com/mcp",
@@ -1781,13 +1772,8 @@
       },
       "oauth": {
         "enable": "Usar OAuth",
-        "scopes": "Ámbitos separados por espacios",
-        "clientId": "ID de cliente preregistrado opcional",
-        "clientSecretStored": "Secreto de cliente guardado; déjalo en blanco para conservarlo",
-        "clientSecret": "Secreto de cliente opcional",
-        "clientMetadataUrl": "URL HTTPS opcional de metadatos del cliente",
-        "registrationHint": "Usa un ID de cliente o una URL de metadatos del cliente. Deja ambos vacíos solo si el servidor admite el registro dinámico de clientes.",
-        "authorizeHint": "Autorizar este servidor MCP",
+        "clientSecretStored": "Déjalo vacío para conservarlo",
+        "registrationHint": "Indica el ID de cliente o la URL de metadatos. Para el registro dinámico, deja ambos campos vacíos.",
         "authorize": "Conectar",
         "logout": "Eliminar la autorización OAuth",
         "clientIdentityConflict": "Usa un ID de cliente OAuth o una URL de metadatos del cliente, pero no ambos.",
@@ -1797,14 +1783,35 @@
         "authorized": "Servidor MCP autorizado y conectado.",
         "failed": "Falló la autorización MCP.",
         "loggedOut": "Autorización MCP eliminada.",
-        "logoutFailed": "No se pudo eliminar la autorización MCP."
+        "logoutFailed": "No se pudo eliminar la autorización MCP.",
+        "permissions": "Permisos solicitados",
+        "idLabel": "ID de cliente",
+        "secretLabel": "Secreto de cliente",
+        "metadataLabel": "URL de metadatos del cliente"
       },
       "status": {
         "online": "En línea",
         "degraded": "Degradado",
         "offline": "Sin conexión",
         "unconfigured": "Sin configurar"
-      }
+      },
+      "emptyHint": "Conecta Macro a herramientas de este equipo o de un servidor remoto.",
+      "noMatches": "No se encontraron servidores ni herramientas",
+      "catalog": "Herramientas de {{name}}",
+      "toolCount_one": "{{count}} herramienta",
+      "toolCount_other": "{{count}} herramientas",
+      "signIn": "Inicia sesión",
+      "local": "En este equipo",
+      "enableNamed": "Activar {{name}}",
+      "connection": "Tipo de conexión",
+      "command": "Comando",
+      "address": "Dirección del servidor",
+      "args": "Argumentos",
+      "protocolLabel": "Protocolo MCP",
+      "environment": "Variables de entorno",
+      "headers": "Cabeceras HTTP",
+      "deleteTitle": "Eliminar servidor MCP",
+      "deleteConfirm": "¿Eliminar {{name}} y su configuración de Macro?"
     },
     "labels": {
       "web_fetch": "Leer una página web",
@@ -1839,7 +1846,12 @@
       "agsdl_save_version": "Guardar una versión del blueprint",
       "agsdl_download": "Ofrecer la descarga del blueprint",
       "agsdl_update": "Actualizar el blueprint"
-    }
+    },
+    "sharedModes": "Chat y Architect",
+    "webHint": "Lee una URL concreta sin hacer una búsqueda web.",
+    "secretHint": "El modelo no ve el valor que introduzcas.",
+    "commandHint": "Cada comando requiere tu aprobación.",
+    "blockedStrict": "Bloqueado en modo estricto"
   },
   "account": {
     "title": "cuenta",

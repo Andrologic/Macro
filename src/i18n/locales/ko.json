@@ -1674,8 +1674,8 @@
     "builtInToolsDescription": "모델이 사용할 수 있는 도구를 관리합니다",
     "mcpServersDescription": "외부 도구 연결을 관리합니다",
     "restoreChatDefault": "채팅에서 기본으로 사용",
-    "searchBuiltInTools": "도구 검색...",
-    "searchMcpServers": "MCP 서버 검색...",
+    "searchBuiltInTools": "도구 검색…",
+    "searchMcpServers": "서버 또는 도구 검색…",
     "title": "도구 구성",
     "subtitle": "사용 가능한 기능 및 MCP 서버 관리",
     "addServer": "서버 추가",
@@ -1690,9 +1690,7 @@
     "resetConfirm": "모든 도구와 MCP 서버를 기본값으로 재설정하시겠습니까?",
     "resetDefaults": "기본값 재설정",
     "changesAutoSave": "자동 저장 변경사항",
-    "modeHintChat": "Chat 모드: 채팅 toolbox 에서 선택한 tools 가 실행 전에 반영됩니다.",
     "modeHintDebug": "Debug 모드: 전역으로 활성화된 tools 는 모두 테스트에 사용할 수 있습니다(채팅 모드 제한 없음).",
-    "modeHintAuto": "Architect/Operate: 활성화된 tools 는 모델이 필요로 할 때 자동 실행될 수 있고, 사용 내역은 채팅에 inline 으로 표시됩니다.",
     "nativeToolSupportWarning": "현재 선택된 프로바이더 또는 모델은 네이티브 도구 호출을 지원하지 않습니다. 여기서 tools 를 설정할 수는 있지만, 호환되는 모델을 선택하기 전까지는 inject 되지 않습니다.",
     "agentLoop": {
       "maxTurnsLabel": "최대 에이전트 턴",
@@ -1734,7 +1732,7 @@
       "compare": "권한 비교"
     },
     "needNativeToolSupportTooltip": "이 tool 을 사용하려면 네이티브 도구 호출을 지원하는 모델을 선택하세요.",
-    "noCustomMcpServers": "사용자 정의 MCP 서버가 구성되지 않았습니다.",
+    "noCustomMcpServers": "설정된 MCP 서버 없음",
     "tabs": {
       "builtInTools": "내장 도구",
       "mcpServers": "MCP 서버"
@@ -1742,20 +1740,14 @@
     "mcp": {
       "editServer": "MCP 서버 편집",
       "addServer": "MCP 서버 추가",
-      "stdioOnly": "stdio 서버만 지원합니다. 민감한 환경 값은 안전하게 저장되고 여기서는 마스킹됩니다.",
       "namePlaceholder": "서버 이름",
       "nameRequired": "서버 이름은 필수입니다.",
       "commandRequired": "로컬 서버에는 명령이 필요합니다.",
       "urlRequired": "원격 서버에는 URL이 필요합니다.",
-      "commandPlaceholder": "명령, 예: npx",
-      "argsPlaceholder": "인수, 예: -y @modelcontextprotocol/server-filesystem .",
       "envPlaceholder": "ENV_NAME=값",
       "enableServer": "서버 활성화",
-      "toolCount": "도구 {{count}}개",
-      "discoveredAt": "{{time}} 발견",
+      "discoveredAt": "마지막 업데이트 {{time}}",
       "refreshTools": "도구 새로 고침",
-      "errorActionAuthorize": "계정 연결",
-      "errorActionEdit": "설정 검토",
       "errorActionRetry": "다시 시도",
       "validationFailed": "이름과 명령은 필수입니다.",
       "serverUpdated": "MCP 서버가 업데이트되었습니다.",
@@ -1767,9 +1759,8 @@
       "saveFailed": "MCP 서버를 저장하지 못했습니다.",
       "deleteFailed": "MCP 서버를 삭제하지 못했습니다.",
       "toggleFailed": "MCP 서버를 업데이트하지 못했습니다.",
-      "transportHint": "로컬 서버에는 stdio를, 레거시 및 상태 비저장 원격 서버에는 Streamable HTTP를 사용합니다.",
       "transport": {
-        "stdio": "로컬 stdio",
+        "stdio": "로컬 (stdio)",
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://example.com/mcp",
@@ -1781,13 +1772,8 @@
       },
       "oauth": {
         "enable": "OAuth 사용",
-        "scopes": "공백으로 구분된 범위",
-        "clientId": "선택적 사전 등록 클라이언트 ID",
-        "clientSecretStored": "클라이언트 시크릿이 저장되었습니다. 유지하려면 비워 두세요",
-        "clientSecret": "선택적 클라이언트 시크릿",
-        "clientMetadataUrl": "선택적 HTTPS 클라이언트 메타데이터 URL",
-        "registrationHint": "클라이언트 ID 또는 클라이언트 메타데이터 URL 중 하나를 사용하세요. 서버가 동적 클라이언트 등록을 지원하는 경우에만 둘 다 비워 두세요.",
-        "authorizeHint": "이 MCP 서버 인증",
+        "clientSecretStored": "유지하려면 비워 두세요",
+        "registrationHint": "클라이언트 ID 또는 메타데이터 URL을 입력하세요. 동적 등록을 사용하려면 두 필드를 모두 비워 두세요.",
         "authorize": "연결",
         "logout": "OAuth 인증 제거",
         "clientIdentityConflict": "OAuth 클라이언트 ID 또는 클라이언트 메타데이터 URL 중 하나만 사용하세요.",
@@ -1797,14 +1783,35 @@
         "authorized": "MCP 서버를 인증하고 연결했습니다.",
         "failed": "MCP 인증에 실패했습니다.",
         "loggedOut": "MCP 인증을 제거했습니다.",
-        "logoutFailed": "MCP 인증을 제거하지 못했습니다."
+        "logoutFailed": "MCP 인증을 제거하지 못했습니다.",
+        "permissions": "요청한 권한",
+        "idLabel": "클라이언트 ID",
+        "secretLabel": "클라이언트 시크릿",
+        "metadataLabel": "클라이언트 메타데이터 URL"
       },
       "status": {
         "online": "온라인",
         "degraded": "성능 저하",
         "offline": "오프라인",
         "unconfigured": "미설정"
-      }
+      },
+      "emptyHint": "이 컴퓨터 또는 원격 서버의 도구를 Macro에 연결하세요.",
+      "noMatches": "일치하는 서버나 도구가 없습니다.",
+      "catalog": "{{name}}의 도구",
+      "toolCount_one": "도구 {{count}}개",
+      "toolCount_other": "도구 {{count}}개",
+      "signIn": "로그인 필요",
+      "local": "이 컴퓨터",
+      "enableNamed": "{{name}} 활성화",
+      "connection": "연결 유형",
+      "command": "명령",
+      "address": "서버 주소",
+      "args": "인수",
+      "protocolLabel": "MCP 프로토콜",
+      "environment": "환경 변수",
+      "headers": "HTTP 헤더",
+      "deleteTitle": "MCP 서버 삭제",
+      "deleteConfirm": "Macro에서 {{name}} 및 해당 설정을 삭제할까요?"
     },
     "labels": {
       "web_fetch": "웹 페이지 읽기",
@@ -1839,7 +1846,12 @@
       "agsdl_save_version": "블루프린트 버전 저장",
       "agsdl_download": "블루프린트 다운로드 제공",
       "agsdl_update": "블루프린트 업데이트"
-    }
+    },
+    "sharedModes": "Chat 및 Architect",
+    "webHint": "웹 검색 없이 지정된 URL을 읽습니다.",
+    "secretHint": "입력한 값은 모델에 표시되지 않습니다.",
+    "commandHint": "명령마다 승인이 필요합니다.",
+    "blockedStrict": "엄격 모드에서 차단됨"
   },
   "account": {
     "title": "계정",

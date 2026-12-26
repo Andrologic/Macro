@@ -1674,8 +1674,8 @@
     "builtInToolsDescription": "Steuern, welche Tools Modelle verwenden können",
     "mcpServersDescription": "Externe Tool-Verbindungen verwalten",
     "restoreChatDefault": "Im Chat standardmäßig aktivieren",
-    "searchBuiltInTools": "Tools suchen...",
-    "searchMcpServers": "MCP-Server suchen...",
+    "searchBuiltInTools": "Werkzeug suchen…",
+    "searchMcpServers": "Server oder Werkzeug suchen…",
     "title": "Tools-Konfiguration",
     "subtitle": "Verwalten Sie verfügbare Funktionen und MCP-Server",
     "addServer": "Server hinzufügen",
@@ -1690,9 +1690,7 @@
     "resetConfirm": "Sind Sie sicher, dass Sie alle Tools und MCP-Server auf die Standardeinstellungen zurücksetzen möchten?",
     "resetDefaults": "Standardeinstellungen zurücksetzen",
     "changesAutoSave": "Änderungen werden automatisch gespeichert",
-    "modeHintChat": "Chat-Modus: Die vom Benutzer in der Chat-Toolbox ausgewählten Tools werden vor der Ausführung berücksichtigt.",
     "modeHintDebug": "Debug-Modus: Alle global aktivierten Tools stehen zum Testen zur Verfügung (ohne Einschränkung durch den Chat-Modus).",
-    "modeHintAuto": "Architect/Operate: Aktivierte Tools können automatisch laufen, wenn das Modell sie braucht; die Nutzung wird inline im Chat angezeigt.",
     "nativeToolSupportWarning": "Der ausgewählte Provider oder das Modell unterstützt kein natives Tool-Calling. Die Tools bleiben hier konfigurierbar, werden aber erst nach Auswahl eines kompatiblen Modells injiziert.",
     "agentLoop": {
       "maxTurnsLabel": "Maximale Agent-Turns",
@@ -1734,7 +1732,7 @@
       "compare": "Berechtigungen vergleichen"
     },
     "needNativeToolSupportTooltip": "Wähle ein Modell mit nativem Tool-Calling, um dieses Tool zu verwenden.",
-    "noCustomMcpServers": "Keine benutzerdefinierten MCP-Server konfiguriert.",
+    "noCustomMcpServers": "Keine MCP-Server eingerichtet",
     "tabs": {
       "builtInTools": "Integrierte Tools",
       "mcpServers": "MCP-Server"
@@ -1742,20 +1740,14 @@
     "mcp": {
       "editServer": "MCP-Server bearbeiten",
       "addServer": "MCP-Server hinzufügen",
-      "stdioOnly": "Nur stdio-Server. Sensible Umgebungswerte werden sicher gespeichert und hier maskiert.",
       "namePlaceholder": "Servername",
       "nameRequired": "Der Servername ist erforderlich.",
       "commandRequired": "Für einen lokalen Server ist ein Befehl erforderlich.",
       "urlRequired": "Für einen Remote-Server ist eine URL erforderlich.",
-      "commandPlaceholder": "Befehl, z. B. npx",
-      "argsPlaceholder": "Argumente, z. B. -y @modelcontextprotocol/server-filesystem .",
       "envPlaceholder": "ENV_NAME=Wert",
       "enableServer": "Server aktivieren",
-      "toolCount": "{{count}} Tools",
-      "discoveredAt": "Entdeckt {{time}}",
+      "discoveredAt": "Zuletzt aktualisiert am {{time}}",
       "refreshTools": "Tools aktualisieren",
-      "errorActionAuthorize": "Konto verbinden",
-      "errorActionEdit": "Einstellungen prüfen",
       "errorActionRetry": "Erneut versuchen",
       "validationFailed": "Name und Befehl sind erforderlich.",
       "serverUpdated": "MCP-Server aktualisiert.",
@@ -1767,9 +1759,8 @@
       "saveFailed": "Der MCP-Server konnte nicht gespeichert werden.",
       "deleteFailed": "Der MCP-Server konnte nicht gelöscht werden.",
       "toggleFailed": "Der MCP-Server konnte nicht aktualisiert werden.",
-      "transportHint": "Verwende stdio für lokale Server oder Streamable HTTP für ältere und zustandslose Remote-Server.",
       "transport": {
-        "stdio": "Lokales stdio",
+        "stdio": "Lokal (stdio)",
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://beispiel.de/mcp",
@@ -1781,13 +1772,8 @@
       },
       "oauth": {
         "enable": "OAuth verwenden",
-        "scopes": "Durch Leerzeichen getrennte Bereiche",
-        "clientId": "Optionale vorregistrierte Client-ID",
-        "clientSecretStored": "Client-Secret gespeichert — zum Beibehalten leer lassen",
-        "clientSecret": "Optionales Client-Secret",
-        "clientMetadataUrl": "Optionale HTTPS-URL für Client-Metadaten",
-        "registrationHint": "Verwende entweder eine Client-ID oder eine URL für Client-Metadaten. Lasse beide nur leer, wenn der Server die dynamische Client-Registrierung unterstützt.",
-        "authorizeHint": "Diesen MCP-Server autorisieren",
+        "clientSecretStored": "Leer lassen, um es zu behalten",
+        "registrationHint": "Gib eine Client-ID oder eine Metadaten-URL an. Für die dynamische Registrierung bleiben beide Felder leer.",
         "authorize": "Verbinden",
         "logout": "OAuth-Autorisierung entfernen",
         "clientIdentityConflict": "Verwende entweder eine OAuth-Client-ID oder eine URL für Client-Metadaten, nicht beides.",
@@ -1797,14 +1783,35 @@
         "authorized": "MCP-Server autorisiert und verbunden.",
         "failed": "MCP-Autorisierung fehlgeschlagen.",
         "loggedOut": "MCP-Autorisierung entfernt.",
-        "logoutFailed": "MCP-Autorisierung konnte nicht entfernt werden."
+        "logoutFailed": "MCP-Autorisierung konnte nicht entfernt werden.",
+        "permissions": "Angeforderte Berechtigungen",
+        "idLabel": "Client-ID",
+        "secretLabel": "Client-Geheimnis",
+        "metadataLabel": "URL der Client-Metadaten"
       },
       "status": {
         "online": "Verbunden",
         "degraded": "Beeinträchtigt",
         "offline": "Getrennt",
         "unconfigured": "Nicht konfiguriert"
-      }
+      },
+      "emptyHint": "Verbinde Macro mit lokalen oder externen Werkzeugen.",
+      "noMatches": "Kein passender Server oder passendes Werkzeug",
+      "catalog": "Werkzeuge von {{name}}",
+      "toolCount_one": "{{count}} Werkzeug",
+      "toolCount_other": "{{count}} Werkzeuge",
+      "signIn": "Anmeldung nötig",
+      "local": "Auf diesem Computer",
+      "enableNamed": "{{name}} aktivieren",
+      "connection": "Verbindungstyp",
+      "command": "Befehl",
+      "address": "Serveradresse",
+      "args": "Argumente",
+      "protocolLabel": "MCP-Protokoll",
+      "environment": "Umgebungsvariablen",
+      "headers": "HTTP-Header",
+      "deleteTitle": "MCP-Server entfernen",
+      "deleteConfirm": "{{name}} und die zugehörigen Einstellungen aus Macro entfernen?"
     },
     "labels": {
       "web_fetch": "Webseite lesen",
@@ -1839,7 +1846,12 @@
       "agsdl_save_version": "Blueprint-Version speichern",
       "agsdl_download": "Blueprint zum Download anbieten",
       "agsdl_update": "Blueprint aktualisieren"
-    }
+    },
+    "sharedModes": "Chat und Architect",
+    "webHint": "Liest eine bestimmte URL ohne Websuche.",
+    "secretHint": "Das Modell sieht den eingegebenen Wert nicht.",
+    "commandHint": "Jeder Befehl erfordert deine Zustimmung.",
+    "blockedStrict": "Im strikten Modus gesperrt"
   },
   "account": {
     "title": "Konto",

@@ -92,7 +92,13 @@ export const parseMCPArgs = (value: string): string[] => {
   return args;
 };
 
-export const formatMCPArgsForEdit = (args: string[] = []): string => JSON.stringify(args);
+export const formatMCPArgsForEdit = (args: string[] = []): string => {
+  const plain = args.join(' ');
+  const parsed = parseMCPArgs(plain);
+  return parsed.length === args.length && parsed.every((value, i) => value === args[i])
+    ? plain
+    : JSON.stringify(args);
+};
 
 export const parseMCPEnv = (
   value: string,

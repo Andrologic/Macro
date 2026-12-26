@@ -1,12 +1,10 @@
 import { SettingsNotice } from '../SettingsNotice';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToolsStore } from '../../../stores/useToolsStore';
 import { notify } from '../../ui/toastService';
-import { Icon } from '../../ui/Icon';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui/Tabs';
+import { Tabs, TabsContent } from '../../ui/Tabs';
 import { Switch } from '../../ui/Switch';
-import { useAppStore } from '../../../stores/useAppStore';
 import { useProviderStore } from '../../../stores/useProviderStore';
 import { getToolModePolicy } from '../../../services/toolModePolicy';
 import { loadPreference, PREF_KEYS } from '../../../services/preferences';
@@ -21,14 +19,22 @@ import {
   SettingsSearchEmpty,
   useSettingsSearch,
 } from '../search/SettingsSearch';
+import { Server, Wrench } from 'lucide-react';
+import { SettingsSectionHeader } from '../SettingsSectionHeader';
+import { SettingsTabsList } from '../SettingsTabsList';
+import { Button } from '../../ui/Button';
 
-/** Tools an agent can actually be given in Chat or Architect. */
-const USABLE_TOOL_IDS = new Set([...getToolModePolicy('Chat').allowedToolIds, ...getToolModePolicy('Architect').allowedToolIds]);
+const chatTools = new Set(getToolModePolicy('Chat').allowedToolIds);
+const architectTools = new Set(getToolModePolicy('Architect').allowedToolIds);
+const supportedIds = [...new Set([...chatTools, ...architectTools])];
+const strictTools = new Set(filterDeniedToolIdsForRiskLevel(supportedIds, 'strict'));
 
 export const ToolsView: React.FC = () => {
   const { t } = useTranslation();
   const {
     internalTools,
+    isLoading,
+    lastError,
     legacyChatDisabledIds,
     restoreChatToolDefault,
     mcpServers,
@@ -45,35 +51,11 @@ export const ToolsView: React.FC = () => {
     deleteMCPOAuthClientSecret,
     isToolEnabled,
   } = useToolsStore();
-  const mode = useAppStore((state) => state.mode);
   const nativeToolsSupported = useProviderStore((state) =>
     state.selectedSupportsNativeToolCalling()
   );
   const [toolRiskLevel, setToolRiskLevel] =
     useState<ToolRiskLevel>(DEFAULT_TOOL_RISK_LEVEL);
-
-  const chatPolicy = useMemo(
-    () => ({
-      ...getToolModePolicy('Chat'),
-      allowedToolIds: filterDeniedToolIdsForRiskLevel(
-        getToolModePolicy('Chat').allowedToolIds,
-        toolRiskLevel,
-        'Chat'
-      ),
-    }),
-    [toolRiskLevel]
-  );
-  const architectPolicy = useMemo(
-    () => ({
-      ...getToolModePolicy('Architect'),
-      allowedToolIds: filterDeniedToolIdsForRiskLevel(
-        getToolModePolicy('Architect').allowedToolIds,
-        toolRiskLevel,
-        'Architect'
-      ),
-    }),
-    [toolRiskLevel]
-  );
 
   const { query, setQuery, matches } = useSettingsSearch();
   const [activeToolsTab, setActiveToolsTab] = useState('tools');
@@ -111,129 +93,127 @@ export const ToolsView: React.FC = () => {
     };
   }, []);
 
-  const filteredTools = useMemo(
-    () => Object.values(internalTools).filter(
-      (tool) => tool.config?.visible !== false && USABLE_TOOL_IDS.has(tool.id) && matches(tool.name, tool.description, tool.category, t(`tools.labels.${tool.id}`, tool.name))
-    ),
-    [internalTools, matches, t]
+  // Group by mode support. A conversation may override the default permission level.
+  const groups = [
+    { id: 'shared', title: t('tools.sharedModes', 'Chat and Architect') },
+    { id: 'chat', title: t('header.chat', 'Chat') },
+    { id: 'architect', title: t('header.architect', 'Architect') },
+  ];
+  const hints: Record<string, string> = {
+    web_fetch: t('tools.webHint', 'Reads a specific URL without a web search.'),
+    request_secret: t('tools.secretHint', 'The model cannot see the value you enter.'),
+    terminal_run: t('tools.commandHint', 'Each command requires your approval.'),
+  };
+  const visibleTools = Object.values(internalTools).filter(tool =>
+    tool.config?.visible !== false && (chatTools.has(tool.id) || architectTools.has(tool.id))
   );
-  const modeHint =
-    mode === 'Chat'
-      ? t(
-          'tools.modeHintChat',
-          'Chat mode: user-selected tools from the Chat toolbox are respected before execution.'
-        )
-      : t(
-            'tools.modeHintAuto',
-            'Architect/Operate: enabled tools may run automatically when the model needs them; usage is shown inline in chat.'
-          );
+  const sections = groups.map(group => ({
+    ...group,
+    tools: visibleTools.filter(tool => {
+      const mode = chatTools.has(tool.id) ? architectTools.has(tool.id) ? 'shared' : 'chat' : 'architect';
+      return group.id === mode && matches(
+        group.title, tool.id, tool.name, tool.description, tool.category, hints[tool.id],
+        t(`tools.labels.${tool.id}`, tool.name),
+        t(`chat.contextToolbox.toolDescriptions.${tool.id}`, ''),
+      );
+    }),
+  })).filter(group => group.tools.length > 0);
+
+  const strictMessage = t('tools.blockedStrict', 'Blocked in Strict mode');
+  if (Object.keys(internalTools).length === 0 && !mcpServers.length) {
+    if (isLoading) return <p role="status" className="text-sm text-muted-foreground">{t('common.loading', 'Loading...')}</p>;
+    if (lastError) return (
+      <SettingsNotice inline role="alert">
+        <span className="flex-1">{lastError}</span>
+        <Button size="sm" variant="secondary" onClick={() => void loadSettings()}>
+          {t('common.retry', 'Retry')}
+        </Button>
+      </SettingsNotice>
+    );
+  }
 
   return (
-    <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <Tabs
+      defaultValue="tools"
+      value={activeToolsTab}
+      onValueChange={(nextTab) => {
+        if (nextTab === activeToolsTab) return;
+        setActiveToolsTab(nextTab);
+        setQuery('');
+      }}
+      className="animate-fade-in"
+    >
+      <SettingsTabsList
+        label={t('settings.tools', 'Tools & MCP')}
+        tabs={[
+          { value: 'tools', icon: Wrench, label: t('tools.tabs.builtInTools', 'Built-in Tools') },
+          { value: 'mcp', icon: Server, label: t('tools.tabs.mcpServers', 'MCP Servers') },
+        ]}
+      />
       {!nativeToolsSupported && (
-        <SettingsNotice className="mb-4">
-          {t(
-            'tools.nativeToolSupportWarning',
-            'The currently selected provider or model does not support native tool calling. Tools remain configurable here, but they will not be injected until a compatible model is selected.'
-          )}
+        <SettingsNotice className="mt-4">
+          {t('tools.nativeToolSupportWarning', 'Select a compatible model to use these tools.')}
         </SettingsNotice>
       )}
-
-      <Tabs
-        defaultValue="tools"
-        value={activeToolsTab}
-        onValueChange={(nextTab) => {
-          setActiveToolsTab(nextTab);
-          setQuery('');
-        }}
-        className="flex-1 flex flex-col overflow-hidden"
-      >
-        <TabsList className="shrink-0 overflow-x-auto">
-          <TabsTrigger value="tools" className="flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs">
-            <Icon name="tool" size={14} />
-            {t('tools.tabs.builtInTools', 'Built-in Tools')}
-          </TabsTrigger>
-          <TabsTrigger value="mcp" className="flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs">
-            <Icon name="server" size={14} />
-            {t('tools.tabs.mcpServers', 'MCP Servers')}
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="tools" className="flex-1 overflow-y-auto space-y-3">
-          <SettingsCollectionHeader
-            searchPlaceholder={t('tools.searchBuiltInTools', 'Search tools...')}
-          />
-          <p className="text-xs text-muted-foreground">{modeHint}</p>
-          {filteredTools.map((tool) => {
-            const label = t(`tools.labels.${tool.id}`, tool.name);
-            const modes = [
-              chatPolicy.allowedToolIds.includes(tool.id) && t('header.chat', 'Chat'),
-              architectPolicy.allowedToolIds.includes(tool.id) && t('header.architect', 'Architect'),
-            ].filter(Boolean);
-
-            return (
-              <div key={tool.id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-border/60 px-1 pb-3">
-                <details className="group/tool min-w-0 flex-1">
-                  <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-sm font-medium text-foreground">
-                    <Icon name="chevron-right" size={14} className="shrink-0 text-muted-foreground group-open/tool:rotate-90" />
-                    <span className="min-w-0 break-words">{label}</span>
-                    {modes.length > 0 && modes.length < 2 && (
-                      <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">{modes.join(' · ')}</span>
-                    )}
-                  </summary>
-                  <div className="mt-1 space-y-1 pl-6 text-xs text-muted-foreground">
-                    <p>{t(`chat.contextToolbox.toolDescriptions.${tool.id}`, tool.description)}</p>
-                    {modes.length === 2 && <p>{modes.join(' · ')}</p>}
+      <TabsContent value="tools" className="space-y-4">
+        <SettingsCollectionHeader searchPlaceholder={t('tools.searchBuiltInTools', 'Search tools...')} />
+        {sections.map(group => (
+          <section key={group.id} className="space-y-2" aria-label={group.title}>
+            <SettingsSectionHeader title={group.title} />
+            <div className="settings-group">
+              {group.tools.map(tool => {
+                const label = t(`tools.labels.${tool.id}`, tool.name);
+                const enabled = isToolEnabled(tool.id);
+                const hint = toolRiskLevel === 'strict' && !strictTools.has(tool.id)
+                  ? strictMessage : hints[tool.id];
+                return (
+                  <div key={tool.id} className="settings-row min-h-10 py-1.5">
+                    <div className="min-w-0 flex-1 basis-40">
+                      <label htmlFor={tool.id} className="block text-sm font-medium">{label}</label>
+                      {hint && <p id={`${tool.id}-hint`} className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+                      {enabled && legacyChatDisabledIds.includes(tool.id) && (
+                        <button
+                          type="button"
+                          className="mt-1 text-left text-xs font-medium text-foreground underline decoration-muted-foreground underline-offset-2"
+                          onClick={() => void restoreChatToolDefault(tool.id).catch(() =>
+                            notify.error(t('settings.configuration.saveFailed', 'Could not save configuration')))}
+                        >
+                          {t('tools.restoreChatDefault', 'Enable by default in Chat')}
+                        </button>
+                      )}
+                    </div>
+                    <Switch
+                      id={tool.id}
+                      aria-label={label}
+                      aria-describedby={hint ? `${tool.id}-hint` : undefined}
+                      checked={enabled}
+                      disabled={tool.config?.locked === true}
+                      className="ml-auto aria-[checked=false]:bg-foreground/30"
+                      onCheckedChange={() => void toggleTool(tool.id)}
+                    />
                   </div>
-                </details>
-                {legacyChatDisabledIds.includes(tool.id) && isToolEnabled(tool.id) && (
-                  <button
-                    type="button"
-                    className="min-h-6 text-xs text-primary hover:underline"
-                    onClick={() => void restoreChatToolDefault(tool.id).catch(() =>
-                      notify.error(t('settings.configuration.saveFailed', 'Could not save configuration')))}
-                  >
-                    {t('tools.restoreChatDefault', 'Enable by default in Chat')}
-                  </button>
-                )}
-                <Switch
-                  checked={isToolEnabled(tool.id)}
-                  onCheckedChange={() => void toggleTool(tool.id)}
-                  aria-label={label}
-                  id={tool.id}
-                />
-
-              </div>
-            );
-          })}
-
-          {filteredTools.length === 0 && (
-            query.trim()
-              ? <SettingsSearchEmpty message={t('tools.noToolsFound', 'No tools found')} />
-              : (
-                <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-                  {t('tools.noToolsFound', 'No tools found')}
-                </div>
-              )
-          )}
-        </TabsContent>
-
-        <TabsContent value="mcp" className="flex-1 overflow-y-auto space-y-3">
-          <MCPServersPanel
-            servers={mcpServers}
-            searchQuery={query}
-            onToggleServer={toggleMCPServer}
-            onUpsertServer={upsertMCPServer}
-            onRemoveServer={removeMCPServer}
-            onRefreshServerTools={refreshMCPServerTools}
-            onAuthorizeServer={authorizeMCPServer}
-            onLogoutServer={logoutMCPServer}
-            onStoreOAuthClientSecret={storeMCPOAuthClientSecret}
-            onDeleteOAuthClientSecret={deleteMCPOAuthClientSecret}
-          />
-        </TabsContent>
-      </Tabs>
-
-    </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+        {!sections.length && <SettingsSearchEmpty message={t('tools.noToolsFound', 'No tools found')} />}
+      </TabsContent>
+      <TabsContent value="mcp" className="space-y-4">
+        {toolRiskLevel === 'strict' && mcpServers.length > 0 && <SettingsNotice>{strictMessage}</SettingsNotice>}
+        <MCPServersPanel
+          servers={mcpServers}
+          searchQuery={query}
+          onToggleServer={toggleMCPServer}
+          onUpsertServer={upsertMCPServer}
+          onRemoveServer={removeMCPServer}
+          onRefreshServerTools={refreshMCPServerTools}
+          onAuthorizeServer={authorizeMCPServer}
+          onLogoutServer={logoutMCPServer}
+          onStoreOAuthClientSecret={storeMCPOAuthClientSecret}
+          onDeleteOAuthClientSecret={deleteMCPOAuthClientSecret}
+        />
+      </TabsContent>
+    </Tabs>
   );
 };

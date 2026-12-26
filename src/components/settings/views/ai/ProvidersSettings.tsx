@@ -9,7 +9,7 @@ import {
 import { Icon } from '../../../ui/Icon';
 import { ExternalHarnessSettings } from './ExternalHarnessSettings';
 import { ConnectionIdentity, ConnectionStatus } from './ConnectionRow';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/Tabs';
+import { Tabs, TabsContent } from '../../../ui/Tabs';
 import { Button } from '../../../ui/Button';
 import { Input } from '../../../ui/Input';
 import { Switch } from '../../../ui/Switch';
@@ -21,6 +21,7 @@ import { isMacroAiProvider } from '../../../../config/macroAi';
 import { providerLogo } from '../../../../config/providerLogos';
 import { providerHasUsableCredentials } from '../../../../services/providerCredentials';
 import { isSecureProviderEndpoint } from '../../../../services/providerEndpoint';
+import { SettingsTabsList } from '../../SettingsTabsList';
 import { SettingsSectionHeader } from '../../SettingsSectionHeader';
 import {
   SettingsCollectionHeader,
@@ -67,7 +68,6 @@ const formatBytes = (value: number): string => {
   return `${normalized.toFixed(normalized >= 10 || exponent === 0 ? 0 : 1)} ${units[exponent]}`;
 };
 
-const tabClass = 'inline-flex min-w-0 flex-1 items-center justify-center gap-2 px-2 py-2 text-[13px] text-muted-foreground aria-selected:bg-primary/15 aria-selected:text-foreground';
 const connectClass = 'min-w-36 text-[13px]';
 
 const timeoutMsToMinutesInput = (timeoutMs?: number | null): string =>
@@ -1359,16 +1359,13 @@ export const ProvidersSettings: React.FC = () => {
 
   return (
     <Tabs defaultValue="argentic" className="animate-fade-in">
-      <TabsList className="flex w-full border-border/70 bg-muted/50" aria-label={t('providers.connections.title', 'AI connections')}>
-        <TabsTrigger value="argentic" className={tabClass}>
-          <Layers aria-hidden="true" size={16} className="shrink-0" />
-          {t('providers.connections.argentic', 'Model providers')}
-        </TabsTrigger>
-        <TabsTrigger value="external" className={tabClass}>
-          <SquareTerminal aria-hidden="true" size={16} className="shrink-0" />
-          {t('providers.connections.external', 'External assistants')}
-        </TabsTrigger>
-      </TabsList>
+      <SettingsTabsList
+        label={t('providers.connections.title', 'AI connections')}
+        tabs={[
+          { value: 'argentic', icon: Layers, label: t('providers.connections.argentic', 'Model providers') },
+          { value: 'external', icon: SquareTerminal, label: t('providers.connections.external', 'External assistants') },
+        ]}
+      />
       <TabsContent value="argentic" className="space-y-6">
         {providerConfigs.length > 0 ? (
           <>

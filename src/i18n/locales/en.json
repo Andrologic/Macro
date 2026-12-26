@@ -1680,8 +1680,8 @@
     "builtInToolsDescription": "Control which tools models can use",
     "mcpServersDescription": "Manage external tool connections",
     "restoreChatDefault": "Enable by default in Chat",
-    "searchBuiltInTools": "Search tools...",
-    "searchMcpServers": "Search MCP servers...",
+    "searchBuiltInTools": "Search tools…",
+    "searchMcpServers": "Search servers or tools…",
     "enabled": "Enabled",
     "disabled": "Disabled",
     "searchPlaceholder": "Search tools & servers...",
@@ -1690,9 +1690,7 @@
     "resetConfirm": "Are you sure you want to reset all tools and MCP servers to defaults?",
     "resetDefaults": "Reset defaults",
     "changesAutoSave": "Changes auto-save",
-    "modeHintChat": "Chat mode: user-selected tools from the Chat toolbox are respected before execution.",
     "modeHintDebug": "Debug mode: all globally enabled tools are available for testing (no chat-mode restriction).",
-    "modeHintAuto": "Architect/Operate: enabled tools may run automatically when the model needs them; usage is shown inline in chat.",
     "nativeToolSupportWarning": "The currently selected provider or model does not support native tool calling. Tools remain configurable here, but they will not be injected until a compatible model is selected.",
     "agentLoop": {
       "maxTurnsLabel": "Max agent turns",
@@ -1734,7 +1732,7 @@
       "compare": "Compare permissions"
     },
     "needNativeToolSupportTooltip": "Select a model with native tool calling support to use this tool.",
-    "noCustomMcpServers": "No custom MCP servers configured.",
+    "noCustomMcpServers": "No MCP servers configured",
     "tabs": {
       "builtInTools": "Built-in Tools",
       "mcpServers": "MCP Servers"
@@ -1742,20 +1740,14 @@
     "mcp": {
       "editServer": "Edit MCP server",
       "addServer": "Add MCP server",
-      "stdioOnly": "Stdio servers only. Sensitive env values are stored securely and masked here.",
       "namePlaceholder": "Server name",
       "nameRequired": "Server name is required.",
       "commandRequired": "Command is required for a local server.",
       "urlRequired": "URL is required for a remote server.",
-      "commandPlaceholder": "Command, e.g. npx",
-      "argsPlaceholder": "Args, e.g. -y @modelcontextprotocol/server-filesystem .",
       "envPlaceholder": "ENV_NAME=value",
       "enableServer": "Enable server",
-      "toolCount": "{{count}} tools",
-      "discoveredAt": "Discovered {{time}}",
+      "discoveredAt": "Last refreshed {{time}}",
       "refreshTools": "Refresh tools",
-      "errorActionAuthorize": "Connect account",
-      "errorActionEdit": "Review settings",
       "errorActionRetry": "Try again",
       "validationFailed": "Name and command are required.",
       "serverUpdated": "MCP server updated.",
@@ -1767,9 +1759,8 @@
       "saveFailed": "Failed to save MCP server.",
       "deleteFailed": "Failed to delete MCP server.",
       "toggleFailed": "Failed to update MCP server.",
-      "transportHint": "Use stdio for local servers or Streamable HTTP for legacy and stateless remote servers.",
       "transport": {
-        "stdio": "Local stdio",
+        "stdio": "Local server (stdio)",
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://example.com/mcp",
@@ -1781,13 +1772,8 @@
       },
       "oauth": {
         "enable": "Use OAuth",
-        "scopes": "Scopes, separated by spaces",
-        "clientId": "Optional pre-registered client ID",
-        "clientSecretStored": "Client secret stored — leave blank to keep it",
-        "clientSecret": "Optional client secret",
-        "clientMetadataUrl": "Optional HTTPS client metadata URL",
-        "registrationHint": "Use either a client ID or a client metadata URL. Leave both empty only for servers that support dynamic client registration.",
-        "authorizeHint": "Authorize this MCP server",
+        "clientSecretStored": "Leave blank to keep it",
+        "registrationHint": "Enter a client ID or a metadata URL. Leave both blank for dynamic registration.",
         "authorize": "Connect",
         "logout": "Remove OAuth authorization",
         "clientIdentityConflict": "Use either an OAuth client ID or a client metadata URL, not both.",
@@ -1797,19 +1783,40 @@
         "authorized": "MCP server authorized and connected.",
         "failed": "MCP authorization failed.",
         "loggedOut": "MCP authorization removed.",
-        "logoutFailed": "Failed to remove MCP authorization."
+        "logoutFailed": "Failed to remove MCP authorization.",
+        "permissions": "Requested permissions",
+        "idLabel": "Client ID",
+        "secretLabel": "Client secret",
+        "metadataLabel": "Client metadata URL"
       },
       "status": {
         "online": "Online",
         "degraded": "Degraded",
         "offline": "Offline",
         "unconfigured": "Unconfigured"
-      }
+      },
+      "emptyHint": "Connect Macro to tools on this computer or a remote server.",
+      "noMatches": "No matching server or tool",
+      "catalog": "Tools from {{name}}",
+      "toolCount_one": "{{count}} tool",
+      "toolCount_other": "{{count}} tools",
+      "signIn": "Sign-in required",
+      "local": "This computer",
+      "enableNamed": "Enable {{name}}",
+      "connection": "Connection type",
+      "command": "Command",
+      "address": "Server URL",
+      "args": "Command arguments",
+      "protocolLabel": "MCP protocol",
+      "environment": "Environment variables",
+      "headers": "HTTP headers",
+      "deleteTitle": "Remove MCP server",
+      "deleteConfirm": "Remove {{name}} and its settings from Macro?"
     },
     "labels": {
       "web_fetch": "Read a web page",
       "question": "Ask a question",
-      "request_secret": "Request a secret",
+      "request_secret": "Ask for a key or password",
       "read_file": "Read an attached file",
       "list": "List files",
       "read": "Read a file",
@@ -1839,7 +1846,12 @@
       "agsdl_save_version": "Save a blueprint version",
       "agsdl_download": "Offer the blueprint for download",
       "agsdl_update": "Update the blueprint"
-    }
+    },
+    "sharedModes": "Chat and Architect",
+    "webHint": "Reads a specific URL without a web search.",
+    "secretHint": "The model cannot see the value you enter.",
+    "commandHint": "Each command requires your approval.",
+    "blockedStrict": "Blocked in Strict mode"
   },
   "account": {
     "title": "Account",

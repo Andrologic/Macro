@@ -1674,8 +1674,8 @@
     "builtInToolsDescription": "モデルが使用できるツールを管理します",
     "mcpServersDescription": "外部ツールへの接続を管理します",
     "restoreChatDefault": "チャットで既定で有効にする",
-    "searchBuiltInTools": "ツールを検索...",
-    "searchMcpServers": "MCP サーバーを検索...",
+    "searchBuiltInTools": "ツールを検索…",
+    "searchMcpServers": "サーバーまたはツールを検索…",
     "title": "ツールの構成",
     "subtitle": "利用可能な機能と MCP サーバーを管理する",
     "addServer": "サーバーの追加",
@@ -1690,9 +1690,7 @@
     "resetConfirm": "すべてのツールと MCP サーバーをデフォルトにリセットしてもよろしいですか?",
     "resetDefaults": "デフォルトにリセットする",
     "changesAutoSave": "変更の自動保存",
-    "modeHintChat": "Chat モード: チャットの toolbox で選択した tools が実行前に反映されます。",
     "modeHintDebug": "Debug モード: グローバルで有効な tools はすべてテストに使えます（chat モード制限なし）。",
-    "modeHintAuto": "Architect/Operate: 有効な tools はモデルが必要としたときに自動実行され、使用状況はチャットに inline 表示されます。",
     "nativeToolSupportWarning": "現在選択されているプロバイダーまたはモデルはネイティブのツール呼び出しをサポートしていません。ここで tools を設定することはできますが、互換性のあるモデルを選ぶまで inject されません。",
     "agentLoop": {
       "maxTurnsLabel": "エージェント最大ターン数",
@@ -1734,7 +1732,7 @@
       "compare": "権限を比較"
     },
     "needNativeToolSupportTooltip": "この tool を使うには、ネイティブのツール呼び出しをサポートするモデルを選択してください。",
-    "noCustomMcpServers": "カスタム MCP サーバーが構成されていません。",
+    "noCustomMcpServers": "MCP サーバーがありません",
     "tabs": {
       "builtInTools": "内蔵ツール",
       "mcpServers": "MCPサーバー"
@@ -1742,20 +1740,14 @@
     "mcp": {
       "editServer": "MCP サーバーを編集",
       "addServer": "MCP サーバーを追加",
-      "stdioOnly": "stdio サーバーのみ対応します。機密の環境変数値は安全に保存され、ここではマスクされます。",
       "namePlaceholder": "サーバー名",
       "nameRequired": "サーバー名は必須です。",
       "commandRequired": "ローカルサーバーにはコマンドが必要です。",
       "urlRequired": "リモートサーバーにはURLが必要です。",
-      "commandPlaceholder": "コマンド（例: npx）",
-      "argsPlaceholder": "引数（例: -y @modelcontextprotocol/server-filesystem .）",
       "envPlaceholder": "ENV_NAME=値",
       "enableServer": "サーバーを有効化",
-      "toolCount": "{{count}} 個のツール",
-      "discoveredAt": "{{time}} に検出",
+      "discoveredAt": "最終更新 {{time}}",
       "refreshTools": "ツールを更新",
-      "errorActionAuthorize": "アカウントを接続",
-      "errorActionEdit": "設定を確認",
       "errorActionRetry": "再試行",
       "validationFailed": "名前とコマンドは必須です。",
       "serverUpdated": "MCP サーバーを更新しました。",
@@ -1767,9 +1759,8 @@
       "saveFailed": "MCP サーバーを保存できませんでした。",
       "deleteFailed": "MCP サーバーを削除できませんでした。",
       "toggleFailed": "MCP サーバーを更新できませんでした。",
-      "transportHint": "ローカルサーバーには stdio、従来型およびステートレスのリモートサーバーには Streamable HTTP を使用します。",
       "transport": {
-        "stdio": "ローカル stdio",
+        "stdio": "ローカル (stdio)",
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://example.com/mcp",
@@ -1781,13 +1772,8 @@
       },
       "oauth": {
         "enable": "OAuth を使用",
-        "scopes": "スペース区切りのスコープ",
-        "clientId": "任意の事前登録済みクライアント ID",
-        "clientSecretStored": "クライアントシークレットは保存済みです。維持するには空欄のままにしてください",
-        "clientSecret": "任意のクライアントシークレット",
-        "clientMetadataUrl": "任意の HTTPS クライアントメタデータ URL",
-        "registrationHint": "クライアント ID またはクライアントメタデータ URL のいずれかを使用してください。サーバーが動的クライアント登録に対応している場合のみ、両方を空欄にできます。",
-        "authorizeHint": "この MCP サーバーを認証",
+        "clientSecretStored": "空欄で現在の値を保持",
+        "registrationHint": "クライアント ID またはメタデータの URL を入力します。動的登録の場合は両方とも空欄にします。",
         "authorize": "接続",
         "logout": "OAuth 認証を削除",
         "clientIdentityConflict": "OAuth クライアント ID またはクライアントメタデータ URL のいずれか一方を使用してください。",
@@ -1797,14 +1783,35 @@
         "authorized": "MCP サーバーを認証して接続しました。",
         "failed": "MCP 認証に失敗しました。",
         "loggedOut": "MCP 認証を削除しました。",
-        "logoutFailed": "MCP 認証を削除できませんでした。"
+        "logoutFailed": "MCP 認証を削除できませんでした。",
+        "permissions": "要求する権限",
+        "idLabel": "クライアント ID",
+        "secretLabel": "クライアントシークレット",
+        "metadataLabel": "クライアントメタデータの URL"
       },
       "status": {
         "online": "オンライン",
         "degraded": "機能低下",
         "offline": "オフライン",
         "unconfigured": "未設定"
-      }
+      },
+      "emptyHint": "このコンピューターまたはリモートサーバーのツールを追加できます。",
+      "noMatches": "一致するサーバーやツールがありません",
+      "catalog": "{{name}} のツール",
+      "toolCount_one": "ツール {{count}} 件",
+      "toolCount_other": "ツール {{count}} 件",
+      "signIn": "ログインが必要",
+      "local": "このコンピューター",
+      "enableNamed": "{{name}} を有効にする",
+      "connection": "接続方法",
+      "command": "コマンド",
+      "address": "サーバーの URL",
+      "args": "引数",
+      "protocolLabel": "MCP プロトコル",
+      "environment": "環境変数",
+      "headers": "HTTP ヘッダー",
+      "deleteTitle": "MCP サーバーを削除",
+      "deleteConfirm": "Macro から {{name}} とその設定を削除しますか？"
     },
     "labels": {
       "web_fetch": "ウェブページを読む",
@@ -1839,7 +1846,12 @@
       "agsdl_save_version": "ブループリントのバージョンを保存",
       "agsdl_download": "ブループリントのダウンロードを提案",
       "agsdl_update": "ブループリントを更新"
-    }
+    },
+    "sharedModes": "Chat と Architect",
+    "webHint": "ウェブ検索を行わず、指定した URL を読み取ります。",
+    "secretHint": "入力した値はモデルには表示されません。",
+    "commandHint": "コマンドごとに承認が必要です。",
+    "blockedStrict": "厳格モードでは使用不可"
   },
   "account": {
     "title": "アカウント",
