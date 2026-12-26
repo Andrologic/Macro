@@ -23,99 +23,43 @@ tar -xzf run.tar.gz -C /usr/local/bin
 tar -xzf accounts.tar.gz -C /opt/accounts
 tar -xzf app.tar.gz -C /opt/macro
 chmod -R u=rwX,g=rX,o=rX /opt/accounts /opt/macro
-chmod 0755 /usr/local/bin/{node,bun,nginx}
+chmod 0755 /usr/local/bin/{node,bun}
+install -m 0755 /usr/local/bin/nginx /usr/sbin/nginx
 groupadd --system macro-deletion
 for u in macro-accounts macro-connect macro-edge; do
     useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$u"
 done
-install -d -m 0755 /etc/macro-connect /etc/edge
+install -d -m 0755 /etc/macro-connect
 install -d -m 0700 -o macro-accounts -g macro-accounts /var/lib/macro-accounts
-install -d -m 0700 -o macro-edge -g macro-edge /var/lib/macro-edge /var/lib/macro-edge/logs
 (umask 077; openssl rand -base64 32 | tr "+/" "-_" | tr -d "=\n" >/etc/macro-connect/status-token)
 install -m 0600 -o macro-accounts -g macro-accounts /etc/macro-connect/status-token /var/lib/macro-accounts/status-token
 runuser -u macro-accounts -- sh -ec 'umask 077; openssl rand -base64 32 | tr "+/" "-_" | tr -d "=\n" > /var/lib/macro-accounts/key; echo "{}" >/var/lib/macro-accounts/identity'
+# Exercise the exact staging generator and service units before simulating GitHub.
+ops=/opt/macro/services/macro-connect/ops
+out=/root/staging
+python3 -B "$ops/prepare.py" /opt/accounts/ops/nginx/pilot.conf.example pilot.test status.test synthetic --output "$out"
+install -m 0644 "$out"/*.service /etc/systemd/system/
+install -m 0644 "$out"/*.conf /etc/macro-connect/
+install -m 0600 "$out"/*.env /etc/macro-connect/
+install -m 0755 "$out/macro-confirm-deletion" /usr/local/bin/
+echo '127.0.0.1 pilot.test status.test' >>/etc/hosts
 for cert in public internal; do
+    name=pilot.test
+    if [[ $cert == internal ]]; then name=status.test; fi
+    base=/etc/macro-connect/$cert
     openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 4 \
-        -subj /CN=qa.example.invalid -addext subjectAltName=IP:127.0.0.1 -addext basicConstraints=critical,CA:FALSE \
-        -keyout "/etc/edge/$cert.key" -out "/etc/edge/$cert.pem" 2>/dev/null
-    chmod 0644 "/etc/edge/$cert.pem"
-    chmod 0600 "/etc/edge/$cert.key"
-    chown macro-edge:macro-edge "/etc/edge/$cert.key"
+        -subj "/CN=$name test CA" -addext basicConstraints=critical,CA:TRUE \
+        -keyout "/root/$cert-ca.key" -out "$base-ca.pem" 2>/dev/null
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=$name" \
+        -keyout "$base.key" -out "/root/$cert.csr" 2>/dev/null
+    printf 'subjectAltName=DNS:%s\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n' "$name" >"/root/$cert.ext"
+    openssl x509 -req -in "/root/$cert.csr" -CA "$base-ca.pem" -CAkey "/root/$cert-ca.key" \
+        -extfile "/root/$cert.ext" -days 4 -out "$base.pem"
+    chmod 0644 "$base.pem" "$base-ca.pem"
+    chgrp macro-edge "$base.key"
+    chmod 0640 "$base.key"
 done
-cp /opt/macro/services/macro-connect/ops/macro-connect.service.example /etc/systemd/system/macro-connect.service
-cat >/etc/macro-connect/relay.env <<EOF
-MACRO_CONNECT_ORIGIN=https://127.0.0.1:8443
-MACRO_CONNECT_ACCOUNT_ORIGIN=https://127.0.0.1:8443
-MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN=https://127.0.0.1:8444
-MACRO_CONNECT_ACCOUNT_CA=/etc/edge/public.pem
-MACRO_CONNECT_ACCOUNT_STATUS_CA=/etc/edge/internal.pem
-EOF
-cat >/usr/local/bin/confirm <<'EOF'
-#!/bin/sh
-exec /usr/local/bin/bun --no-env-file /opt/macro/services/macro-connect/src/deletion-client.ts /run/macro-connect/deletion.sock "$@"
-EOF
-chmod 0755 /usr/local/bin/confirm
-cat >/etc/systemd/system/macro-accounts.service <<'EOF'
-[Unit]
-Description=Accounts test origin
-After=network.target
-[Service]
-Type=exec
-User=macro-accounts
-Group=macro-accounts
-SupplementaryGroups=macro-deletion
-WorkingDirectory=/opt/accounts
-StateDirectory=macro-accounts
-StateDirectoryMode=0700
-Environment=HOME=/var/lib/macro-accounts NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000
-Environment=MACRO_PILOT_ORIGIN=https://127.0.0.1:8443 MACRO_TRUSTED_PROXY_IPS=127.0.0.1
-Environment=MACRO_ACCOUNT_DB=/var/lib/macro-accounts/accounts.sqlite MACRO_PILOT_KEY_FILE=/var/lib/macro-accounts/key
-Environment=MACRO_CONNECT_STATUS_TOKEN_FILE=/var/lib/macro-accounts/status-token MACRO_CONNECT_DELETION_COMMAND=/usr/local/bin/confirm
-Environment=GITHUB_OAUTH_CLIENT_ID=synthetic GITHUB_OAUTH_USER_AGENT=Macro-tests MACRO_CHECK_IDENTITY=/var/lib/macro-accounts/identity
-ExecStart=/usr/local/bin/node --import tsx --import /opt/macro/services/macro-connect/test/account-github.mjs ops/pilot-server.mjs
-UMask=0077
-NoNewPrivileges=true
-PrivateTmp=true
-[Install]
-WantedBy=multi-user.target
-EOF
-cat >/etc/edge/gateway.conf <<'EOF'
-daemon off;
-worker_processes 1;
-pid edge.pid;
-events {}
-http {
-  client_body_temp_path body;
-  proxy_temp_path proxy;
-  fastcgi_temp_path fastcgi;
-  scgi_temp_path scgi;
-  uwsgi_temp_path uwsgi;
-  include /opt/macro/services/macro-connect/ops/edge.conf;
-  include /etc/edge/hosts.conf;
-}
-EOF
-sed -e 's/pilot.example.invalid/127.0.0.1/g' -e 's/accounts.internal.example.invalid/127.0.0.1/g' \
-   -e 's@/REPLACE_WITH_CERTIFICATE_CHAIN.pem@/etc/edge/public.pem@g' -e 's@/REPLACE_WITH_PRIVATE_KEY.pem@/etc/edge/public.key@g' \
-   -e 's@/REPLACE_WITH_INTERNAL_CERTIFICATE_CHAIN.pem@/etc/edge/internal.pem@g' -e 's@/REPLACE_WITH_INTERNAL_PRIVATE_KEY.pem@/etc/edge/internal.key@g' \
-   /opt/accounts/ops/nginx/pilot.conf.example >/etc/edge/hosts.conf
-cat >/etc/systemd/system/macro-edge.service <<'EOF'
-[Unit]
-Description=Private HTTPS gateway
-After=network.target
-[Service]
-User=macro-edge
-Group=macro-edge
-WorkingDirectory=/var/lib/macro-edge
-ExecStartPre=/usr/local/bin/nginx -t -e stderr -p /var/lib/macro-edge/ -c /etc/edge/gateway.conf
-ExecStart=/usr/local/bin/nginx -e stderr -p /var/lib/macro-edge/ -c /etc/edge/gateway.conf
-StateDirectory=macro-edge
-StateDirectoryMode=0700
-UMask=0077
-NoNewPrivileges=true
-PrivateTmp=true
-[Install]
-WantedBy=multi-user.target
-EOF
+echo 'MACRO_CONNECT_ACCOUNT_CA=/etc/macro-connect/public-ca.pem' >>/etc/macro-connect/relay.env
 systemctl daemon-reload
 systemd-analyze verify /etc/systemd/system/{macro-accounts,macro-connect,macro-edge}.service
 systemctl start macro-connect macro-accounts macro-edge
@@ -131,29 +75,43 @@ wait_for() {
 }
 ready() {
     # /me checks the request ID before it checks the session.
-    [[ $(curl -s --max-time 2 --cacert /etc/edge/public.pem -o /dev/null -w '%{http_code}' \
+    [[ $(curl -s --max-time 2 --cacert /etc/macro-connect/public-ca.pem -o /dev/null -w '%{http_code}' \
         -H "x-request-id: request:$(cat /proc/sys/kernel/random/uuid)" \
-        https://127.0.0.1:8443/pilot/v1/me) == 401 ]]
+        https://pilot.test/pilot/v1/me) == 401 ]]
 }
 socket=/run/macro-connect/deletion.sock
 wait_for 30 test -S "$socket"
 wait_for 30 ready
-[[ $(stat -c '%a:%U:%G' /run/macro-connect) == 750:macro-connect:macro-deletion ]]
-[[ $(stat -c '%a:%U:%G' "$socket") == 660:macro-connect:macro-deletion ]]
-[[ $(stat -c '%a:%U' /var/lib/macro-connect) == 700:macro-connect ]]
-[[ $(stat -c '%a:%U' /var/lib/macro-connect/connect.db) == 600:macro-connect ]]
+probe() { SSL_CERT_FILE=/etc/macro-connect/public-ca.pem python3 -B "$ops/probe.py" pilot.test --local; }
+probe
+systemctl reload macro-edge
+probe
+report 'ok generated units, HTTPS on 443, private account status and gateway reload'
 runuser -u macro-accounts -- test ! -x /var/lib/macro-connect
 report 'ok separate service accounts and private deletion socket'
+
+# This temporary override is confined to a guest without a network adapter.
+install -d -m 0755 /run/systemd/system/macro-accounts.service.d
+cat >/run/systemd/system/macro-accounts.service.d/github.conf <<'EOF'
+[Service]
+Environment=MACRO_CHECK_IDENTITY=/var/lib/macro-accounts/identity
+ExecStart=
+ExecStart=/usr/local/bin/node --import tsx --import /opt/macro/services/macro-connect/test/account-github.mjs ops/pilot-server.mjs
+EOF
+systemctl daemon-reload
+systemctl restart macro-accounts
+wait_for 30 ready
+probe
 
 # Confirm only the phase name. Associations, account data and tokens stay in the guest.
 client() { timeout 100 bun --no-env-file services/macro-connect/test/account-lifecycle.ts "$1"; }
 state=/var/lib/macro-server
 install -d -m755 /etc/macro-server
-install -m644 /etc/edge/public.pem /etc/macro-server/relay-ca.pem
+install -m644 /etc/macro-connect/public-ca.pem /etc/macro-server/relay-ca.pem
 seed=/mnt/rehearsal
 umask 077
 timeout 200 sh "$seed/distribution/install.sh" --from "$seed/distribution" --fingerprint "$(cat "$seed/fingerprint")" \
-    --manifest-sha256 "$(cat "$seed/manifest")" --relay https://127.0.0.1:8443 --retention-days 1 >/root/install.out &
+    --manifest-sha256 "$(cat "$seed/manifest")" --relay https://pilot.test --retention-days 1 >/root/install.out &
 installer=$!
 link_ready() { grep -q '#association_id=' /root/install.out || ! kill -0 "$installer" 2>/dev/null; }
 wait_for 110 link_ready

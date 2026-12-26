@@ -61,7 +61,7 @@ compte, la session et l’appareil, puis les compare au message.
   livraison, d’autoriser un effet et de rendre une réponse.
 
 **Contrat vérifié localement le 26 décembre 2026.** [`account-check.ts`](test/account-check.ts)
-a passé 24 contrôles avec un proxy simulé puis 31 avec Nginx 1.24, le programme de
+a passé 25 contrôles avec un proxy simulé puis 32 avec Nginx 1.24, le programme de
 comptes et le relais en mode `production` dans trois processus distincts. Les deux
 services utilisent SQLite sur disque. Le fournisseur GitHub est simulé dans les deux essais.
 
@@ -102,7 +102,8 @@ programme de comptes a retransmis une suppression restée en attente pendant
 une panne du relais. Le second compte a conservé ses droits après redémarrage.
 La [recette avec le paquet signé](../../dev/macro-server/system-test/account-lifecycle.md)
 vérifie aussi le renouvellement sans mandat, l’arrêt de l’espace et sa purge
-après le délai de conservation.
+après le délai de conservation. Elle applique les [unités et la sonde de
+préproduction](ops/preproduction.md) avant de simuler la connexion GitHub.
 
 Les comptes synthétiques n’existent que dans [`test/`](test/accounts.ts), derrière un
 vrai serveur HTTPS séparé.

@@ -95,7 +95,8 @@ def main():
     request(args.public, STATUS, 404, body={})
     relay = request(args.public, "/pilot/v2/macro-server", 200)
     check("macro-server-1" in relay["contracts"] and {
-        "macro-server-space-renewal-1", "macro-server-space-rights-1", "macro-server-account-deletion-1",
+        "macro-server-space-renewal-1", "macro-server-space-rights-1",
+        "macro-server-account-deletion-1", "macro-server-device-rights-1",
     }.issubset(relay["extensions"]), "Connect capabilities")
     if args.local:
         local(args.public)

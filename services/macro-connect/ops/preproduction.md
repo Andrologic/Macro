@@ -2,7 +2,7 @@
 
 ## Préparer hors ligne
 
-Depuis ce dossier, définir `accounts` sur la livraison de comptes
+Depuis ce dossier, définir `accounts` sur la livraison de comptes intégrant
 `ca85c8d33`, `public` et `internal` sur deux noms DNS distincts en minuscules,
 `client_id` sur l’identifiant **public** de l’application OAuth GitHub de
 recette. Python 3.10+ suffit. Le premier appel vérifie les paramètres et
@@ -96,7 +96,8 @@ les refus sans authentification et le statut d’un identifiant aléatoire
 inconnu. Elle ne demande aucune suppression. Depuis un réseau extérieur,
 exécuter aussi `python3 -B probe.py "$public"` avec les deux scripts Python.
 Attendre les états `alive` et `ready`, 401 sur `/me`, 404 sur le statut
-public et les trois extensions du relais. Aucune redirection n’est suivie.
+public et les quatre extensions du relais, dont la lecture des droits de
+l’appareil. Aucune redirection n’est suivie.
 
 Superviser les sorties non nulles des sondes, les redémarrages et les échecs
 des trois unités, les expirations des deux certificats et l’espace disque.
@@ -111,11 +112,13 @@ Ne pas exporter de journaux bruts, codes, liens, identifiants ou jetons.
 
 ## Recette avec autorisation et comptes jetables
 
-Le [banc isolé](../../../dev/macro-server/system-test/account-guest.sh)
-précharge un faux GitHub, utilise deux certificats locaux pour une IP,
-le port 8443 et une horloge accélérée. Ici Node lance directement
-`--import tsx ops/pilot-server.mjs`. Ne pas avancer l’horloge. Les sondes
-ne prouvent ni l’authentification GitHub ni la reprise des retraits.
+Le [banc isolé](../../../dev/macro-server/system-test/account-lifecycle.md)
+exécute le générateur, les trois unités et la sonde ci-dessus sur les ports
+443 et 8444. Il utilise deux noms locaux avec des autorités de test. Après
+le premier contrôle et le rechargement du proxy, la VM seule précharge un
+faux GitHub et avance son horloge. En préproduction, conserver l’horloge
+réelle et le démarrage direct de Node avec `--import tsx ops/pilot-server.mjs`.
+Les sondes seules ne prouvent ni l’authentification GitHub ni la reprise des retraits.
 
 1. Depuis Desktop, utiliser l’origine publique, saisir le code sur
    `https://github.com/login/device`, vérifier le compte proposé avant

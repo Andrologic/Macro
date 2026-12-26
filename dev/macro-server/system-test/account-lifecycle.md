@@ -3,8 +3,12 @@
 [Le banc](account-lifecycle.sh) installe le paquet signé de test dans une VM KVM
 Ubuntu 24.04 jetable, sans carte réseau ni accès SSH. Nginx, le relais et le
 service de comptes tournent sous trois comptes Unix. La seule interface réseau
-est la boucle locale de la VM. L’adresse de l’API publique et celle du statut
-interne ont des certificats distincts.
+est la boucle locale de la VM. Le banc applique les [fichiers de
+préproduction](../../../services/macro-connect/ops/preproduction.md) et
+contrôle les routes sur `https://pilot.test` et `https://status.test:8444`
+avec deux autorités distinctes. Il vérifie d’abord les unités sans doublure,
+puis le rechargement de Nginx et la sonde locale. Une surcharge systemd
+temporaire ajoute ensuite le simulateur GitHub dans la seule VM.
 
 ## Rejouer
 

@@ -11,10 +11,10 @@ const read = (file: string) => readFileSync(file, 'utf8').trim();
 if (hostname() !== 'macro-accounts-qa' || read('/run/macro-accounts-qa') !== 'disposable') {
   throw new Error('Run account-lifecycle.sh in a disposable VM');
 }
-const origin = 'https://127.0.0.1:8443';
-const ca = read('/etc/edge/public.pem');
+const origin = 'https://pilot.test';
+const ca = read('/etc/macro-connect/public-ca.pem');
 const { send, signIn, account, accounts } = accountClient(origin, ca);
-const status = new HttpsAccountStatus('https://127.0.0.1:8444', read('/etc/macro-connect/status-token'), read('/etc/edge/internal.pem'));
+const status = new HttpsAccountStatus('https://status.test:8444', read('/etc/macro-connect/status-token'), read('/etc/macro-connect/internal-ca.pem'));
 const active = async (id: string) => (await status.observe(id)).active;
 const person = (id: number) => writeFileSync('/var/lib/macro-accounts/identity', JSON.stringify({ id, login: `synthetic-${id}` }));
 
