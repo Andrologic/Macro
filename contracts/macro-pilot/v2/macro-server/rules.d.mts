@@ -12,6 +12,8 @@ type Device = Pick<SessionActor, 'account_id' | 'session_id' | 'device_id'>;
 export const CONTRACT: 'macro-server-1';
 export const LIMITS: Readonly<Record<'messageBytes' | 'sealedBytes' | 'chunkBytes' | 'offerMs' | 'capabilitiesMs' | 'mandateMs' | 'scheduleEndMs', number>>;
 export const SPACE_RIGHTS_EXTENSION: 'macro-server-space-rights-1';
+export const DEVICE_RIGHTS_EXTENSION: 'macro-server-device-rights-1';
+export function validateDeviceRights(contract: MacroServerContract, request: Wire, reply: unknown, device: Device): Checked<{ rights: Wire }>;
 export const OPERATIONS: Readonly<Record<string, OperationPolicy>>;
 export function operationPolicy(request: Wire): OperationPolicy;
 export function canonicalJson(value: unknown): string;

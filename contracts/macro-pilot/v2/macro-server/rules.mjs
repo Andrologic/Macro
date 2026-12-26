@@ -68,6 +68,8 @@ export const OPERATIONS = Object.freeze({
 
 /** Annoncée par le relais à la négociation, jamais par `capabilities.read`. Absente par défaut. */
 export const SPACE_RIGHTS_EXTENSION = 'macro-server-space-rights-1';
+/** Lecture du dernier état publié pour le poste, même si les livraisons sont refusées. */
+export const DEVICE_RIGHTS_EXTENSION = 'macro-server-device-rights-1';
 
 const LIFECYCLE_OPERATIONS = Object.keys(OPERATIONS).filter(name => OPERATIONS[name].capability === LIFECYCLE);
 
@@ -87,6 +89,24 @@ const fail = code => ({ valid: false, code });
 const same = (left, right, fields) => fields.every(field => left[field] === right[field]);
 const equal = (left, right) => canonicalJson(left) === canonicalJson(right);
 const distinct = values => new Set(values).size === values.length;
+
+/** Un constat du relais peut restreindre les accès, jamais les accorder ni confirmer une opération. */
+export function validateDeviceRights(contract, request, reply, device) {
+  const fields = ['contract', 'extension', 'request_id', 'instance_id'];
+  const closed = (value, names) => value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name));
+  if (!closed(request, fields) || !closed(reply, [...fields, 'rights'])) return fail('invalid_shape');
+  if (request.contract !== CONTRACT || request.extension !== DEVICE_RIGHTS_EXTENSION || !same(request, reply, fields)) {
+    return fail('result_correlation');
+  }
+  // Réutiliser la forme et les invariants de rights.read, sans confondre les deux sources.
+  const { request_id, instance_id, rights } = reply;
+  const check = contract.validateMessage({ contract: CONTRACT, type: 'response', operation: 'rights.read',
+    request_id, instance_id, account_id: device.account_id, result: rights });
+  if (!check.valid) return check;
+  if (!same(rights, device, ['account_id', 'session_id', 'device_id'])) return fail('result_scope');
+  return ok({ rights });
+}
 
 /** JSON canonique : clés triées, entiers sûrs, texte Unicode valide, sans espace. */
 export function canonicalJson(value) {

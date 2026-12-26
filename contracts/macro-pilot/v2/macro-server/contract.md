@@ -139,6 +139,32 @@ antérieure à celle qu’il connaît. Une référence d’un autre compte donne
 Le droit `invitations.manage` est nommé pour séparer
 les pouvoirs dès l’association. Ses opérations restent à définir.
 
+### Droits du poste publiés auprès de Connect
+
+Quand le relais annonce `macro-server-device-rights-1` dans `extensions`,
+Desktop peut relire les derniers droits publiés pour sa propre session,
+même après un refus de livraison. Cette extension facultative du relais
+reste indépendante des capacités de l’instance. Les anciennes versions
+continuent à utiliser la lecture scellée `rights.read`.
+
+Avec le jeton de la session, envoyer `POST /pilot/v2/macro-server/device/rights`.
+Le corps contient uniquement `contract` (`macro-server-1`), `extension`
+(`macro-server-device-rights-1`), `request_id` et `instance_id`. Le relais
+déduit le compte, la session et l’appareil de l’authentification. Sa réponse
+reprend ces quatre champs et ajoute `rights`, de même forme que le résultat
+de `rights.read`. `validateDeviceRights` vérifie la correspondance avec la
+requête et les trois identifiants de la session courante. Une publication
+`revoked` reste lisible par ce poste tant que sa session est valide.
+
+Une instance inconnue, inactive, d’un autre compte ou sans publication pour
+ce poste donne la même réponse `404`. Une erreur de transport, une absence de
+publication ou une génération antérieure à celle déjà connue ne prouve aucun
+retrait. Un `401` demande de vérifier la session auprès de `/me`.
+
+Le relais peut expliquer une restriction ou un retrait. Seule l’instance
+peut confirmer une autorisation, le résultat d’une commande ou son reçu.
+Cette lecture ne déclenche aucun nouvel envoi de la commande initiale.
+
 ## Publication
 
 1. `publication.begin` déclare l’origine, l’installation à créer ou à mettre à

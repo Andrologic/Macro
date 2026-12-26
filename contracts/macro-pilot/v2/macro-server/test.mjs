@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { validateMessage as validateV2 } from '../validate.mjs';
-import { OPERATIONS, LIMITS, SPACE_RIGHTS_EXTENSION, associationTranscript, canonicalJson } from './rules.mjs';
+import { OPERATIONS, LIMITS, SPACE_RIGHTS_EXTENSION, DEVICE_RIGHTS_EXTENSION, validateDeviceRights, associationTranscript, canonicalJson } from './rules.mjs';
 import { macroServerContract as contract, shape } from './validate.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -85,6 +85,31 @@ assert.equal(contract.validateExchange(without(askedRights, 'body'), without(pro
 // L'extension se négocie avec le relais. Desktop ne la reçoit jamais comme une capacité de l'instance.
 const announced = valid['response-capabilities-personal'];
 assert.equal(shape({ ...announced, result: { ...announced.result, capabilities: [...announced.result.capabilities, SPACE_RIGHTS_EXTENSION] } }), false);
+
+// L'état publié est corrélé à la lecture et à la session authentifiée, y compris après retrait.
+{
+  const { contract: version, request_id, instance_id, result: rights } = valid['response-rights-read'];
+  const read = { contract: version, extension: DEVICE_RIGHTS_EXTENSION, request_id, instance_id };
+  const reply = { ...read, rights };
+  const inspect = (response, request = read) => validateDeviceRights(contract, request, response, rights);
+  const revoked = { ...rights, state: 'revoked', permissions: [], generation: 2 };
+  for (const value of [rights, revoked]) {
+    assert.deepEqual(inspect({ ...read, rights: value }), { valid: true, code: null, rights: value });
+  }
+  for (const key of ['account_id', 'session_id', 'device_id', 'instance_id']) {
+    assert.equal(inspect({ ...read, rights: { ...rights, [key]: 'other-id' } }).code, 'result_scope');
+  }
+  for (const key of Object.keys(read)) assert.equal(inspect({ ...reply, [key]: 'other-id' }).code, 'result_correlation');
+  const wrong = { ...read, extension: SPACE_RIGHTS_EXTENSION };
+  assert.equal(inspect({ ...wrong, rights }, wrong).valid, false);
+  assert.equal(inspect(reply, { ...read, device_id: rights.device_id }).valid, false);
+  for (const value of [null, [], read, { ...reply, extra: true }, { ...reply, rights: null },
+    { ...reply, rights: { ...revoked, permissions: ['server.read'] } },
+    { ...reply, rights: { ...rights, permissions: [] } }, { ...reply, rights: { ...rights, generation: 0 } }]) {
+    assert.equal(inspect(value).valid, false);
+  }
+  assert.equal(shape({ ...announced, result: { ...announced.result, capabilities: [...announced.result.capabilities, DEVICE_RIGHTS_EXTENSION] } }), false);
+}
 
 // Horaire : le dernier intervalle représentable passe, et chaque paramètre compte dans l'empreinte.
 const daily = valid['request-schedule-create-daily'];
