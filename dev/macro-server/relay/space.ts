@@ -50,6 +50,7 @@ export class TestSpace {
   private binding!: Wire;
   private rights!: Wire;
   private deviceKey = '';
+  private serviceToken?: string;
   private serving: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly relay: TestRelay) {}
@@ -62,6 +63,19 @@ export class TestSpace {
     if (response.status === 204) return null;
     if (!response.ok) throw new Refused(`${path}: ${await response.text()}`);
     return await response.json() as Wire;
+  }
+
+  /** Publish a new generation through the instance's authenticated channel. */
+  async publishAccess(permissions: string[] | null) {
+    if (!this.serviceToken) throw new Error('Instance has no session');
+    const { account_id, instance_id } = this.binding;
+    const rights = { ...this.rights, generation: this.rights.generation + 1,
+      state: permissions === null ? 'revoked' : 'granted', permissions: permissions ?? [] };
+    const answer = await this.post(`/instances/${instance_id}/messages`, {
+      type: 'request', request_id: id('request'), account_id, instance_id, operation: 'rights.publish', body: { rights },
+    }, this.serviceToken);
+    if (answer?.type !== 'response') throw new Error('Access not published');
+    this.rights = rights;
   }
 
   private prove(key: KeyObject, domain: Proof, challenge: Wire, subject: Wire) {
@@ -110,6 +124,7 @@ export class TestSpace {
     const challenge = (await this.post(`${path}/sessions/challenges`, {}))!;
     const session = (await this.post(`${path}/sessions`, { challenge_id: challenge.challenge_id, subject,
       signature: this.prove(this.space.privateKey, 'service-session-proof', challenge, subject) }))!;
+    this.serviceToken = session.session_token;
     for (;;) {
       const next = await this.post(`${path}/deliveries/poll`, {}, session.session_token);
       if (!next) continue;

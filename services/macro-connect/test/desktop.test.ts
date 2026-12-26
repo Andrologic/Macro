@@ -56,6 +56,34 @@ test('Desktop associates a server, reads it sealed, and finds a lost receipt aft
   expect(connect.dump()).not.toContain(space.secret);
 });
 
+test('Desktop distinguishes a withdrawn device from a signed-out account and reads restored rights', async () => {
+  const login = connect.accounts.open();
+  const app = desktop(newComputer(connect.origin, connect.accounts, login));
+  try {
+    await app.client.initialize();
+    const link = await space.offer();
+    await until(() => app.client.getState().status === 'connected', 'account');
+    await app.session.openLink(link);
+    await until(() => app.phase() === 'review', 'review');
+    await app.association()!.confirm();
+    await until(() => app.phase() === 'online', 'online');
+
+    await space.publishAccess(null);
+    const count = space.requests.length;
+    await app.association()!.refresh();
+    expect(app.phase()).toBe('denied');
+    expect(space.requests.length).toBe(count);
+    expect(app.client.getState().status).toBe('connected');
+
+    await space.publishAccess(['server.read']);
+    await app.association()!.refresh();
+    expect(app.phase()).toBe('online');
+    expect(app.session.current()?.live.permissions).toEqual(['server.read']);
+  } finally {
+    app.stop();
+  }
+});
+
 test('Desktop signs out once the account service ends its session', async () => {
   const login = connect.accounts.open();
   const app = desktop(newComputer(connect.origin, connect.accounts, login));

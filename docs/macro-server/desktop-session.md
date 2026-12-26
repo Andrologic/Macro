@@ -95,17 +95,32 @@ prochain départ sont distincts.
 
 | Méthode et route | Corps | Réponse 200 |
 | --- | --- | --- |
-| `GET /pilot/v2/macro-server` | Aucun, sans authentification | `{contracts: ["macro-server-1"]}` |
+| `GET /pilot/v2/macro-server` | Aucun, sans authentification | `contracts` doit contenir `macro-server-1`. Le relais peut aussi annoncer des `extensions`. |
 | `POST /pilot/v2/macro-server/device/messages` | Message en clair du plan Connect | Message `response` ou `error`. Un refus de règle est un message `error`. |
 | `POST /pilot/v2/macro-server/device/deliveries` | Enveloppe `sealed` | `{contract, outcome: "answered", message}` ou `{contract, outcome: "refused", code}` |
+| `POST /pilot/v2/macro-server/device/rights` | `contract`, `extension`, `request_id` et `instance_id` | Les quatre champs et les [droits publiés pour ce poste](../../contracts/macro-pilot/v2/macro-server/contract.md#droits-du-poste-publiés-auprès-de-connect). |
 
-- Les deux `POST` portent le jeton de la session Macro Connect existante. Le relais
+- Les trois `POST` portent le jeton de la session Macro Connect existante. Le relais
   en déduit le compte, la session et l’appareil.
 - `X-Request-Id` reprend le `request_id` du message. S’il revient, il doit être identique.
 - Un refus HTTP contient `{contract, code}`. Après un 401, seule une réponse de `/me`
   peut mettre fin à la session Connect.
-- Une réponse dépasse au plus 270 336 octets et 75 secondes. Aucune redirection n’est suivie.
+- Le client limite les réponses à 270 336 octets et l’attente à 75 secondes. Il ne suit aucune redirection.
 - Le client ne lit jamais un `refused` comme une réponse de l’instance.
+
+### Distinguer une panne d’un retrait d’accès
+
+Si une livraison échoue ou si l’instance refuse les droits, Desktop consulte
+`device/rights` quand Connect annonce `macro-server-device-rights-1`. Il vérifie
+la cible, la session, l’appareil et la génération des droits. Un retrait confirmé
+ferme les vues protégées. La perte de `server.read` affiche « Droits insuffisants ».
+Dans les deux cas, les réglages permettent de demander une nouvelle autorisation
+ou de [récupérer l’accès sur la machine](#reprendre-la-main-sans-autre-appareil). Après
+l’autorisation, **Actualiser** vérifie les droits auprès du même serveur.
+
+Une coupure, un relais plus ancien ou une publication absente ou périmée ne
+prouvent aucun retrait. La lecture des droits ne rejoue jamais une commande.
+Si sa réponse a été perdue, vérifier le reçu avant toute nouvelle tentative.
 
 ## Secrets et stockage
 
@@ -223,9 +238,6 @@ Aucune récupération n’est possible sans accès administrateur à la machine.
   retiré ici : la demande échoue avec `stale_revision`.
 - **Annonce et découverte.** Une opération Connect qui publie la clé d’un appareil et
   une autre qui renvoie l’association du compte supprimeraient les deux codes.
-- **Refus du relais.** Un appareil sans droit reçoit du relais un refus non authentifié.
-  Desktop affiche « Serveur injoignable » au lieu d’un défaut de droits, et garde
-  la dernière lecture visible hors ligne.
 
 ## Limites
 

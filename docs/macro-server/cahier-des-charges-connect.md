@@ -14,16 +14,17 @@ hors périmètre.
 
 ## Point de départ
 
-**Le service de relais du serveur personnel existe en local. Sa mise à
-disposition reste à réaliser.** Les essais ci-dessous ne prouvent ni le
-fonctionnement avec un compte réel ni le passage entre deux réseaux.
+**Le relais, les comptes et la passerelle HTTPS fonctionnent ensemble en VM.**
+Le [guide de préproduction](../../services/macro-connect/ops/preproduction.md)
+décrit le déploiement sur un hôte dédié. La connexion GitHub réelle et le
+passage entre deux réseaux restent à valider.
 
 | Déjà vérifié ou implémenté | Limite actuelle |
 | --- | --- |
 | [Macro Connect local](../../services/macro-connect/README.md#avec-le-vrai-macro-server) avec le serveur installé, en HTTPS, et [Desktop avec IPC natif](desktop-session.md#essai-distinct-avec-macro-connect-local). Association, canal chiffré et reprise sur reçu. | Comptes synthétiques. Le [relais de recette](../../dev/macro-server/relay/README.md) utilisé par d’autres essais est un programme distinct. |
-| [Essai entre services](../../services/macro-connect/README.md#identité) avec le programme de comptes, le relais et Nginx sur une seule origine locale. [Essai du paquet signé en VM](../../dev/macro-server/system-test/account-lifecycle.md) avec renouvellement sans Desktop, reprise du service de comptes et purge à l’échéance. [Parcours Desktop sur ARM64](desktop-session.md#essai-avec-le-service-de-comptes-et-nginx) avec connexion, trousseau, deux services locaux d’inférence et rapports d’Operate. | GitHub simulé. Raccordement du service de comptes à intégrer et à déployer. Sans source de statut, les départs cessent 24 heures après l’association, même en ligne. |
+| [Essai entre services](../../services/macro-connect/README.md#identité) avec le programme de comptes, le relais et Nginx sur une seule origine locale. [Essai du paquet signé en VM](../../dev/macro-server/system-test/account-lifecycle.md) avec renouvellement sans Desktop, reprise du service de comptes et purge à l’échéance. [Parcours Desktop sur ARM64](desktop-session.md#essai-avec-le-service-de-comptes-et-nginx) avec connexion, trousseau, deux services locaux d’inférence et rapports d’Operate. | GitHub simulé. La livraison intégrée du service de comptes reste à déployer sur la cible. Sans source de statut, les départs cessent 24 heures après l’association, même en ligne. |
 | [Accès depuis un autre appareil](desktop-session.md#autoriser-un-autre-appareil) par échange de deux codes et récupération sur la machine. | La liste de Desktop ne connaît que les droits accordés depuis ce poste. Les sessions du compte ne renseignent pas les droits sur le serveur. |
-| [Contrat actuel](../../contracts/macro-pilot/v2/macro-server/contract.md) pour les droits, les reçus et la lecture des demandes dans Operate. | Il manque la découverte, la liste complète des accès et une réponse fiable quand le relais bloque un appareil. La notification entre postes reste à démontrer. |
+| [Lecture des droits du poste](desktop-session.md#distinguer-une-panne-dun-retrait-daccès) après un refus du relais, retrait des vues protégées et rétablissement après une nouvelle autorisation. | La découverte et la liste complète des accès restent à réaliser. La notification entre postes reste à démontrer. |
 
 ## Qui décide de quoi
 
@@ -93,11 +94,12 @@ tout renouvellement, sans rattraper les échéances manquées.
 
 ### 3. P0 · Expliquer un refus sans masquer une panne
 
-Le [canal actuel](../../src/services/macroPilot/serverChannel.ts) traite
-`outcome: refused` comme une indisponibilité. Prévoir une vérification
-authentifiée auprès de Connect des droits publiés pour la session courante,
-même si le relais bloque déjà la livraison. Ce besoin exige un accord de
-contrat. Un refus de transport seul ne prouve jamais le résultat d’une commande.
+Le [canal Desktop](../../src/services/macroPilot/serverChannel.ts) négocie
+l’extension [`macro-server-device-rights-1`](../../contracts/macro-pilot/v2/macro-server/contract.md#droits-du-poste-publiés-auprès-de-connect).
+Connect donne à la session courante ses derniers droits publiés, même si
+le relais bloque déjà la livraison. Sans preuve valide et à jour, Desktop
+ne conclut pas à un retrait. Un refus de transport seul ne prouve jamais le
+résultat d’une commande.
 
 | Signal vérifié | Comportement attendu dans Desktop |
 | --- | --- |
