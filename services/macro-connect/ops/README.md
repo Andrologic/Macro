@@ -1,17 +1,16 @@
 # Raccorder le relais au service de comptes
 
-Ces exemples visent un premier hôte Linux avec systemd, Nginx et **un seul
-processus de relais par base**. Ils ne créent aucun compte système et
-n’installent aucun service. Le service de comptes doit fournir le statut et
-la transmission durable des suppressions, comme dans sa révision `ca85c8d33`.
+Pour la préproduction sur un hôte Linux dédié, suivre la
+[procédure de livraison et de retour arrière](preproduction.md). Elle prépare
+les trois unités systemd, les deux écoutes TLS et le raccordement au service
+de comptes `ca85c8d33`. Un seul processus de relais ouvre la base de l’origine.
 
 ## Une adresse pour Desktop
 
-Dans un bloc `http` Nginx dédié, inclure [edge.conf](edge.conf) puis la copie
-adaptée de `ops/nginx/pilot.conf.example` du service de comptes. Remplacer les
-noms, ports et certificats d’exemple. Vérifier la configuration avec `nginx -t`
-avant d’activer l’écoute. Conserver les deux serveurs applicatifs sur la boucle
-locale. Seule l’écoute HTTPS publique doit être joignable depuis les clients.
+Le [générateur](prepare.py) combine [edge.conf](edge.conf) avec le modèle
+Nginx des comptes. Il conserve les deux serveurs HTTPS, supprime l’écoute
+HTTP et fixe le port public à 443. Les deux applications restent sur la
+boucle locale.
 
 | Adresse | Destination |
 | --- | --- |
@@ -31,7 +30,7 @@ rotation. Vérifier les journaux hérités et ceux de tout autre intermédiaire.
 Les erreurs Nginx peuvent inclure l’URL. L’exemple écarte leur détail pour
 les requêtes et conserve le contrôle de démarrage séparé.
 
-## Deux identités système
+## Identités système
 
 Utiliser des comptes Unix distincts. Réserver le groupe `macro-deletion` au
 relais et au processus de comptes chargé des suppressions. Ce dernier peut
@@ -50,23 +49,12 @@ qui rejoint ce groupe peut confirmer un retrait définitif.
 - Définir côté comptes `MACRO_PILOT_ORIGIN` à l’origine publique,
   `MACRO_TRUSTED_PROXY_IPS=127.0.0.1` et `MACRO_CONNECT_DELETION_COMMAND`
   au chemin absolu du [programme de transmission](../README.md#raccorder-la-suppression-dun-compte).
-  Garder ce programme et les données de comptes hors du dépôt.
+  Installer le programme hors des livraisons et conserver les données de comptes hors du dépôt.
 
-Exemple de `/etc/macro-connect/relay.env` à adapter aux certificats et aux
-adresses de l’exploitant. Les trois origines sont canoniques, sans barre finale.
-Le nom interne doit résoudre sur la boucle locale.
-
-```ini
-MACRO_CONNECT_ORIGIN=https://pilot.example.invalid:8443
-MACRO_CONNECT_ACCOUNT_ORIGIN=https://pilot.example.invalid:8443
-MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN=https://accounts.internal.example.invalid:8444
-MACRO_CONNECT_ACCOUNT_STATUS_CA=/etc/macro-connect/internal-ca.pem
-```
-
-Conserver ce fichier sous le contrôle de l’exploitant. Une variable de
-`EnvironmentFile` remplace celle de l’unité. Garder les chemins privés et
-`MACRO_CONNECT_MODE=production` dans l’unité. Si l’autorité publique ne figure
-pas parmi celles de Bun, indiquer aussi `MACRO_CONNECT_ACCOUNT_CA`.
+Le générateur écrit les origines canoniques dans `relay.env` et
+`accounts.env`. Garder ces fichiers sous le contrôle de l’exploitant.
+Une variable de `EnvironmentFile` remplace celle de l’unité. Garder les
+chemins privés et `MACRO_CONNECT_MODE=production` dans les unités.
 
 ## Reprise après une panne
 

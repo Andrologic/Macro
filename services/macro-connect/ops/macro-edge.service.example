@@ -1,0 +1,33 @@
+[Unit]
+Description=Macro HTTPS gateway
+After=network.target macro-accounts.service macro-connect.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=macro-edge
+Group=macro-edge
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+StateDirectory=macro-edge
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/macro-edge
+ExecStartPre=/usr/bin/mkdir -p logs
+ExecStartPre=/usr/sbin/nginx -t -e stderr -p /var/lib/macro-edge/ -c /etc/macro-connect/gateway.conf
+ExecStart=/usr/sbin/nginx -e stderr -p /var/lib/macro-edge/ -c /etc/macro-connect/gateway.conf
+ExecReload=/usr/sbin/nginx -t -e stderr -p /var/lib/macro-edge/ -c /etc/macro-connect/gateway.conf
+ExecReload=/bin/kill -HUP $MAINPID
+KillSignal=SIGQUIT
+KillMode=mixed
+TimeoutStopSec=90s
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

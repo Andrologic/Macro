@@ -1,0 +1,34 @@
+[Unit]
+Description=Macro Pilot accounts and GitHub Device Flow
+After=network.target macro-connect.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=macro-accounts
+Group=macro-accounts
+SupplementaryGroups=macro-deletion
+WorkingDirectory=/opt/accounts
+StateDirectory=macro-accounts
+StateDirectoryMode=0700
+EnvironmentFile=/etc/macro-connect/accounts.env
+Environment=HOME=/var/lib/macro-accounts NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000
+Environment=MACRO_TRUSTED_PROXY_IPS=127.0.0.1
+Environment=MACRO_ACCOUNT_DB=/var/lib/macro-accounts/accounts.sqlite
+Environment=MACRO_PILOT_KEY_FILE=/var/lib/macro-accounts/key
+Environment=MACRO_CONNECT_STATUS_TOKEN_FILE=/var/lib/macro-accounts/status-token
+Environment=MACRO_CONNECT_DELETION_COMMAND=/usr/local/bin/macro-confirm-deletion
+ExecStart=/usr/local/bin/node --import tsx ops/pilot-server.mjs
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=-/opt/accounts/.next/cache
+
+[Install]
+WantedBy=multi-user.target

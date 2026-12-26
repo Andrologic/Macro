@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+[ "$#" -eq 2 ] && [ "$1" = confirm-account-deletion ] || exit 64
+exec /usr/local/bin/bun --no-env-file /opt/macro/services/macro-connect/src/deletion-client.ts /run/macro-connect/deletion.sock "$@"
