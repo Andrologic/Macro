@@ -170,13 +170,12 @@ const DEFAULT_INTERNAL_PROFILE_PROMPTS = {
     "Internal agent profile is PLAN_EXPLORER. Inspect the existing plan context, structure what matters, and propose the next useful planning step. Stay exploration-first and avoid code-execution behavior outside the dedicated planning and read-only inspection tools.",
 } as const;
 
-export const PROMPT_PREFERENCE_KEYS = [
-  PREF_KEYS.PROMPT_ARCHITECT,
-  PREF_KEYS.PROMPT_CHAT,
-  PREF_KEYS.PROMPT_PLAN_EXPLORER,
-] as const;
+const PROMPT_DEFAULTS = {
+  ...DEFAULT_MODE_PROMPTS,
+  ...DEFAULT_INTERNAL_PROFILE_PROMPTS,
+} as const;
 
-export type PromptPreferenceKey = (typeof PROMPT_PREFERENCE_KEYS)[number];
+export type PromptPreferenceKey = keyof typeof PROMPT_DEFAULTS;
 
 export const MODE_PROMPT_KEYS_BY_MODE: Record<Exclude<AppMode, 'Implement'>, PromptPreferenceKey> = {
   Architect: PREF_KEYS.PROMPT_ARCHITECT,
@@ -189,11 +188,6 @@ export const INTERNAL_AGENT_PROFILE_PROMPT_KEYS = {
 
 export type PromptBackedInternalAgentProfile =
   keyof typeof INTERNAL_AGENT_PROFILE_PROMPT_KEYS;
-
-const PROMPT_DEFAULTS = {
-  ...DEFAULT_MODE_PROMPTS,
-  ...DEFAULT_INTERNAL_PROFILE_PROMPTS,
-} as const satisfies Record<PromptPreferenceKey, string>;
 
 export const DEFAULT_SMART_COMMIT_PROMPT =
   "You generate concise Git commit messages. Return JSON only. Do not include markdown fences.\n" +
@@ -819,13 +813,6 @@ export async function savePreferences(
   for (const [key, value] of Object.entries(preferences)) {
     await savePreference(key as PrefKey, value);
   }
-}
-
-export async function savePromptPreferences(
-  changes: Partial<Record<PromptPreferenceKey, string>>,
-): Promise<void> {
-  if (isConfigurationClientAvailable()) return saveConfigPreferencesAtomically(changes);
-  return savePreferences(changes);
 }
 
 /** Persist a set of preferences in one configuration-document transaction. */

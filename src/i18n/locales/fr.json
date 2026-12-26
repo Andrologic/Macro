@@ -1112,7 +1112,6 @@
       "ai": "Gérer les modèles d'IA, les fournisseurs et les clés API",
       "tools": "Gérer les serveurs MCP locaux et distants",
       "skills": "Gérer les skills réutilisables et leurs sources",
-      "prompts": "Personnaliser les prompts système utilisés par Macro",
       "architect": "Configurer les modèles de nommage des cibles et des branches d’Architect",
       "shortcuts": "Configurer les raccourcis clavier",
       "diagnostics": "Générer et vérifier un rapport d’assistance local",
@@ -1412,7 +1411,6 @@
       "save": "Enregistrer les modifications",
       "saved": "Enregistré"
     },
-    "prompts": "Prompts système",
     "providers": "Fournisseurs",
     "models": "Modèles",
     "notifications": "Notifications",
@@ -1961,45 +1959,6 @@
         }
       }
     }
-  },
-  "prompts": {
-    "editors": {
-      "promptArchitect": {
-        "label": "Consignes principales",
-        "description": "Prompt système de base des conversations Architect."
-      },
-      "promptImplement": {
-        "label": "Operate",
-        "description": "Prompt système de base des conversations Operate."
-      },
-      "promptChat": {
-        "label": "Consignes du chat",
-        "description": "Prompt système de base des conversations générales."
-      },
-      "promptPlanExplorer": {
-        "label": "Planification",
-        "description": "En complément du prompt principal d’Architect."
-      },
-      "promptTaskReviewer": {
-        "label": "Revue des tâches",
-        "description": "Consignes supplémentaires pour la revue d’une tâche Operate."
-      },
-      "promptRepoAuditor": {
-        "label": "Audit du dépôt",
-        "description": "Consignes supplémentaires pour les conflits Git, la finalisation et l’audit du dépôt."
-      },
-      "smartCommitPrompt": {
-        "label": "Messages de commit",
-        "description": "Guide les messages Conventional Commit générés par l’IA. Macro valide le message final et retire les scopes avant le commit."
-      }
-    },
-    "loadFailed": "Impossible de charger les prompts système. Réessayez avant d’enregistrer.",
-    "title": "Prompts système",
-    "description": "Personnalisez les consignes d’Architect et du chat.",
-    "restoreAll": "Restaurer tous les prompts",
-    "saveFailed": "Impossible d’enregistrer les prompts système.",
-    "unsaved": "Modifications non enregistrées",
-    "empty": "Aucune consigne"
   },
   "toast": {
     "languageChanged": "La langue a été modifiée en {{language}}",

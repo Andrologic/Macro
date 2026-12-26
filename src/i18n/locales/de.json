@@ -1108,7 +1108,6 @@
     "diagnostics": "Diagnose",
     "desc": {
       "skills": "Wiederverwendbare Agent-Skills und ihre Quellen verwalten",
-      "prompts": "Von Macro verwendete System-Prompts anpassen",
       "general": "Konfigurieren Sie Sprach-, Anwendungs- und Freigabeeinstellungen",
       "appearance": "Passen Sie das Erscheinungsbild der Anwendung an",
       "ai": "Verwalten Sie KI-Modelle, Anbieter und API-Schlüssel",
@@ -1412,7 +1411,6 @@
       "save": "Änderungen speichern",
       "saved": "Gespeichert"
     },
-    "prompts": "Aufforderungen",
     "providers": "KI-Anbieter",
     "models": "KI-Modelle",
     "notifications": "Benachrichtigungen",
@@ -1961,45 +1959,6 @@
         }
       }
     }
-  },
-  "prompts": {
-    "editors": {
-      "promptArchitect": {
-        "label": "Grundanweisungen",
-        "description": "Basis-Systemprompt für Architect-Unterhaltungen."
-      },
-      "promptImplement": {
-        "label": "Operate-Modus",
-        "description": "Basis-Systemprompt für Operate-Unterhaltungen."
-      },
-      "promptChat": {
-        "label": "Chat-Anweisungen",
-        "description": "Basis-Systemprompt für allgemeine Unterhaltungen."
-      },
-      "promptPlanExplorer": {
-        "label": "Planung",
-        "description": "Diese Anweisungen ergänzen die Grundanweisungen für Architect."
-      },
-      "promptTaskReviewer": {
-        "label": "Aufgabenprüfer-Profil",
-        "description": "Zusätzliche Anweisungen für die Prüfung einer Operate-Aufgabe."
-      },
-      "promptRepoAuditor": {
-        "label": "Repository-Auditor-Profil",
-        "description": "Zusätzliche Anweisungen für Git-Konflikte, Abschluss und Repository-Audits."
-      },
-      "smartCommitPrompt": {
-        "label": "Prompt zur Commit-Generierung",
-        "description": "Steuert KI-generierte Conventional-Commit-Nachrichten. Macro validiert die endgültige Nachricht und entfernt Scopes vor dem Commit."
-      }
-    },
-    "loadFailed": "Systemprompts konnten nicht geladen werden. Vor dem Speichern erneut versuchen.",
-    "title": "System-Prompts",
-    "description": "Passe die Anweisungen für Architect und Chat an.",
-    "restoreAll": "Alle Prompts wiederherstellen",
-    "saveFailed": "System-Prompts konnten nicht gespeichert werden.",
-    "unsaved": "Ungespeicherte Änderungen",
-    "empty": "Keine Anweisungen"
   },
   "toast": {
     "languageChanged": "Sprache geändert zu {{language}}",

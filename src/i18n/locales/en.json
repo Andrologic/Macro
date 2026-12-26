@@ -1114,7 +1114,6 @@
       "ai": "Manage AI models, providers and API keys",
       "tools": "Manage local and remote MCP servers",
       "skills": "Manage reusable agent skills and their sources",
-      "prompts": "Customize system prompts used by Macro",
       "architect": "Configure Architect target and branch naming patterns",
       "shortcuts": "Configure keyboard shortcuts and key bindings",
       "diagnostics": "Generate and review a local support report",
@@ -1505,7 +1504,6 @@
       "save": "Save changes",
       "saved": "Saved"
     },
-    "prompts": "Prompts",
     "providers": "AI Providers",
     "models": "AI Models",
     "openSubprojectsWith": "Open projects with",
@@ -1961,45 +1959,6 @@
         }
       }
     }
-  },
-  "prompts": {
-    "editors": {
-      "promptArchitect": {
-        "label": "Main instructions",
-        "description": "Base system prompt for Architect conversations."
-      },
-      "promptImplement": {
-        "label": "Operate Mode",
-        "description": "Base system prompt for Operate conversations."
-      },
-      "promptChat": {
-        "label": "Chat instructions",
-        "description": "Base system prompt for general chat conversations."
-      },
-      "promptPlanExplorer": {
-        "label": "Planning",
-        "description": "These instructions supplement the main Architect instructions."
-      },
-      "promptTaskReviewer": {
-        "label": "Task Reviewer Profile",
-        "description": "Extra guidance injected while reviewing an Operate task in review."
-      },
-      "promptRepoAuditor": {
-        "label": "Repo Auditor Profile",
-        "description": "Extra guidance injected for Git conflict, finalization, and repository audit flows."
-      },
-      "smartCommitPrompt": {
-        "label": "Commit generation prompt",
-        "description": "Guides AI-generated Conventional Commit messages. Macro still validates the final message and removes scopes before committing."
-      }
-    },
-    "loadFailed": "Unable to load system prompts. Retry before saving.",
-    "title": "System Prompts",
-    "description": "Customize instructions for Architect and Chat.",
-    "restoreAll": "Restore all prompts",
-    "saveFailed": "Unable to save system prompts.",
-    "unsaved": "Unsaved changes",
-    "empty": "No instructions"
   },
   "toast": {
     "languageChanged": "Language changed to {{language}}",

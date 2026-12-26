@@ -64,7 +64,7 @@ settingsRegistry.register({
   load: () => import('../../components/settings/views/ai/SpeechSettings').then((module) => ({ default: module.SpeechSettings })),
 });
 settingsRegistry.register({
-  id: 'pilot', owner: 'shell.settings', group: 'system', order: 10, icon: 'cloud',
+  id: 'pilot', owner: 'shell.settings', group: 'system', order: 9, icon: 'cloud',
   labelKey: 'settings.pilot.label', label: 'Macro Connect',
   descriptionKey: 'settings.pilot.description',
   load: () => import('../../components/settings/views/PilotView').then((module) => ({ default: module.PilotView })),
@@ -82,19 +82,13 @@ settingsRegistry.register({
   load: () => import('../../components/settings/views/SkillsView').then((module) => ({ default: module.SkillsView })),
 });
 settingsRegistry.register({
-  id: 'prompts', owner: 'shell.settings', group: 'ai', order: 9, icon: 'message-square',
-  labelKey: 'settings.prompts', label: 'System Prompts',
-  descriptionKey: 'settings.desc.prompts',
-  load: () => import('../../components/settings/views/PromptsView').then((module) => ({ default: module.PromptsView })),
-});
-settingsRegistry.register({
   id: 'shortcuts', owner: 'shell.settings', group: 'preferences', order: 3, icon: 'zap',
   labelKey: 'settings.shortcuts', label: 'Shortcuts',
   descriptionKey: 'settings.desc.shortcuts',
   load: () => import('../../components/settings/views/ShortcutsView').then((module) => ({ default: module.ShortcutsView })),
 });
 settingsRegistry.register({
-  id: 'diagnostics', owner: 'shell.settings', group: 'system', order: 11, icon: 'file-text',
+  id: 'diagnostics', owner: 'shell.settings', group: 'system', order: 10, icon: 'file-text',
   labelKey: 'settings.diagnostics', label: 'Diagnostics',
   descriptionKey: 'settings.desc.diagnostics',
   load: () => import('../../components/settings/views/DiagnosticsView').then((module) => ({ default: module.DiagnosticsView })),

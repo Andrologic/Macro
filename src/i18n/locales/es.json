@@ -1108,7 +1108,6 @@
     "diagnostics": "Diagnóstico",
     "desc": {
       "skills": "Gestiona los skills reutilizables y sus fuentes",
-      "prompts": "Personaliza los prompts del sistema utilizados por Macro",
       "general": "Configurar las preferencias de idioma, aplicación y aprobación",
       "appearance": "Personaliza la apariencia de la aplicación.",
       "ai": "Gestione modelos de IA, proveedores y claves API",
@@ -1412,7 +1411,6 @@
       "save": "Guardar cambios",
       "saved": "Guardado"
     },
-    "prompts": "Indicaciones",
     "providers": "Proveedores de IA",
     "models": "Modelos de IA",
     "notifications": "Notificaciones",
@@ -1961,45 +1959,6 @@
         }
       }
     }
-  },
-  "prompts": {
-    "editors": {
-      "promptArchitect": {
-        "label": "Instrucciones principales",
-        "description": "Prompt de sistema base para conversaciones de Architect."
-      },
-      "promptImplement": {
-        "label": "Modo Operate",
-        "description": "Prompt de sistema base para conversaciones de Operate."
-      },
-      "promptChat": {
-        "label": "Instrucciones del chat",
-        "description": "Prompt de sistema base para conversaciones generales."
-      },
-      "promptPlanExplorer": {
-        "label": "Planificación",
-        "description": "Estas instrucciones se suman a las instrucciones principales de Architect."
-      },
-      "promptTaskReviewer": {
-        "label": "Perfil de revisión de tareas",
-        "description": "Instrucciones adicionales para revisar una tarea de Operate."
-      },
-      "promptRepoAuditor": {
-        "label": "Perfil de auditoría del repositorio",
-        "description": "Instrucciones adicionales para conflictos Git, finalización y auditorías del repositorio."
-      },
-      "smartCommitPrompt": {
-        "label": "Prompt de generación de commits",
-        "description": "Guía los mensajes Conventional Commit generados por IA. Macro valida el mensaje final y elimina los ámbitos antes del commit."
-      }
-    },
-    "loadFailed": "No se pudieron cargar las instrucciones del sistema. Reinténtalo antes de guardar.",
-    "title": "Prompts del sistema",
-    "description": "Personaliza las instrucciones de Architect y del chat.",
-    "restoreAll": "Restaurar todos los prompts",
-    "saveFailed": "No se pudieron guardar los prompts del sistema.",
-    "unsaved": "Cambios sin guardar",
-    "empty": "Sin instrucciones"
   },
   "toast": {
     "languageChanged": "Idioma cambiado a {{language}}",

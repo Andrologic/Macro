@@ -1108,7 +1108,6 @@
     "diagnostics": "診断",
     "desc": {
       "skills": "再利用可能なエージェントスキルとそのソースを管理します",
-      "prompts": "Macro が使用するシステムプロンプトをカスタマイズします",
       "general": "言語、アプリケーション、承認の設定を構成する",
       "appearance": "アプリケーションの外観と操作性をカスタマイズする",
       "ai": "AI モデル、プロバイダー、API キーを管理する",
@@ -1412,7 +1411,6 @@
       "save": "変更を保存する",
       "saved": "保存されました"
     },
-    "prompts": "プロンプト",
     "providers": "AIプロバイダー",
     "models": "AIモデル",
     "notifications": "通知",
@@ -1961,45 +1959,6 @@
     },
     "logoutFailed": "ログアウトに失敗しました",
     "saveFailed": "プロバイダーの保存に失敗しました"
-  },
-  "prompts": {
-    "editors": {
-      "promptArchitect": {
-        "label": "基本の指示",
-        "description": "Architect の会話で使う基本システムプロンプト。"
-      },
-      "promptImplement": {
-        "label": "Operate モード",
-        "description": "Operate の会話で使う基本システムプロンプト。"
-      },
-      "promptChat": {
-        "label": "チャットの指示",
-        "description": "一般的な会話で使う基本システムプロンプト。"
-      },
-      "promptPlanExplorer": {
-        "label": "計画",
-        "description": "ここでの指示は Architect の基本の指示に追加されます。"
-      },
-      "promptTaskReviewer": {
-        "label": "タスクレビュープロファイル",
-        "description": "Operate タスクのレビュー時に追加する指示。"
-      },
-      "promptRepoAuditor": {
-        "label": "リポジトリ監査プロファイル",
-        "description": "Git の競合、完了処理、リポジトリ監査に追加する指示。"
-      },
-      "smartCommitPrompt": {
-        "label": "コミット生成プロンプト",
-        "description": "AI による Conventional Commit メッセージの生成を指示します。Macro は最終メッセージを検証し、コミット前にスコープを削除します。"
-      }
-    },
-    "loadFailed": "システムプロンプトを読み込めませんでした。保存する前に再試行してください。",
-    "title": "システムプロンプト",
-    "description": "Architect とチャットの指示をカスタマイズします。",
-    "restoreAll": "すべてのプロンプトを元に戻す",
-    "saveFailed": "システムプロンプトを保存できませんでした。",
-    "unsaved": "未保存の変更",
-    "empty": "指示なし"
   },
   "toast": {
     "languageChanged": "言語が次のように変更されました{{language}}",
