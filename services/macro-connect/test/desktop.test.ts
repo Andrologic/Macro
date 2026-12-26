@@ -78,7 +78,17 @@ test('Desktop distinguishes a withdrawn device from a signed-out account and rea
     await space.publishAccess(['server.read']);
     await app.association()!.refresh();
     expect(app.phase()).toBe('online');
-    expect(app.session.current()?.live.permissions).toEqual(['server.read']);
+    const live = app.session.current()!.live;
+    expect(live.permissions).toEqual(['server.read']);
+    const before = space.requests.length;
+    await expect(live.sealed({
+      contract: 'macro-server-1', type: 'request', request_id: crypto.randomUUID(),
+      account_id: live.scope.account_id, instance_id: live.binding.instance_id, rights_generation: live.generation,
+      operation: 'run.stop', body: { operation_id: crypto.randomUUID(), run_id: 'run-missing' },
+    })).rejects.toMatchObject({ code: 'forbidden', status: 403 });
+    expect(space.requests.length).toBe(before);
+    expect(app.association()!.missingPermission).toBe('runs.stop');
+    expect(app.phase()).toBe('online');
   } finally {
     app.stop();
   }

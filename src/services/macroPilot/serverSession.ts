@@ -178,6 +178,7 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
       if (grant && ['offline', 'stale', 'unsupported'].includes(association.snapshot().phase)) throw new PilotClientError('offline');
       const current = () => transport.isCurrent(identity) && owner === active && (!grant || grant.isCurrent());
       let response: Wire | undefined;
+      let failure: PilotClientError | undefined;
       try {
         response = await io.sealed(request, confirmed.binding);
         if (!current()) throw new PilotClientError('context_changed');
@@ -185,6 +186,9 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
           || !contract.validateExchange(request, response).valid) return response;
       } catch (error) {
         if (!current() || (error instanceof PilotClientError && ['invalid_configuration', 'extension_unavailable'].includes(error.code))) throw error;
+        // The extra read only updates the UI. Keep the delivery's own status
+        // and request ID, even if the rights endpoint returns another error.
+        if (error instanceof PilotClientError) failure = error;
       }
       if (!response && grant && request.operation !== 'operation.read' && request.body?.operation_id) uncertain?.();
       const published = await io.publishedRights(confirmed.binding.instance_id).catch(() => null);
@@ -206,7 +210,7 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
         }
       } else if (grant && !response) association.report('offline');
       if (response) return response;
-      throw new PilotClientError('unavailable');
+      throw failure ?? new PilotClientError('unavailable');
     }
 
     async function exchange(request: Wire): Promise<Wire> {

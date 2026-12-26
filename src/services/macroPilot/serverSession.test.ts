@@ -2,6 +2,7 @@ import { expect, it } from 'bun:test';
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import revoke from '../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-rights-revoke.json';
 import { database } from '../operateServerInbox.testSupport';
+import { PilotClientError } from './clientError';
 import { desktopServerContract as contract } from './macroServerContract';
 import type { ServerAssociation } from './serverAssociation';
 import { keyCheck, readDeviceCode, writeServerCode } from './serverAccessCodes';
@@ -340,6 +341,24 @@ it('withdraws protected views only on a verified publication and never reuses a 
   expect(old.isCurrent()).toBe(false);
   stop();
 });
+
+it.each([['unauthorized', 401], ['forbidden', 403]] as const)(
+  'preserves an HTTP %s when a subsequent rights lookup cannot explain it',
+  async (code, status) => {
+    const { remote, shown, stop } = await withPublication();
+    const live = shown.server!;
+    const failure = new PilotClientError(code, status, false, 'original-delivery');
+    remote.test.intercept = request => {
+      if (request.type === 'sealed') throw failure;
+      throw new PilotClientError('not_found', 404);
+    };
+    try {
+      await expect(live.sealed({ ...revoke, account_id: live.scope.account_id, instance_id: live.binding.instance_id,
+        rights_generation: live.generation })).rejects.toBe(failure);
+      expect(remote.sent.filter(item => item.route === 'deliveries')).toHaveLength(1);
+    } finally { stop(); }
+  },
+);
 
 it('keeps the previous read offline if Connect cannot verify rights and blocks new instance commands', async () => {
   const { remote, shown, phase, stop } = await withPublication();
