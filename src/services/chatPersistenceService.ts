@@ -88,6 +88,7 @@ export interface ChatBootstrapLoadResult {
   conversations: Conversation[];
   messages: ChatMessage[];
   loadedConversationIds: Set<string>;
+  replayRecoveryIds?: Set<string>;
   bootstrapError?: unknown;
 }
 
@@ -150,6 +151,7 @@ export const loadChatBootstrapSnapshot = async (
     return {
       conversations,
       messages,
+      replayRecoveryIds: snapshot.replay_recovery_ids && new Set(snapshot.replay_recovery_ids),
       loadedConversationIds: new Set(
         messages.map((message) => message.conversation_id),
       ),

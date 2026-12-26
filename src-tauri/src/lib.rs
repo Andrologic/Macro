@@ -1063,6 +1063,7 @@ pub fn run() {
             commands::architect_library::architect_list_uses,
             commands::architect_library::architect_import_blueprint,
             commands::pilot_files::pilot_files_inspect_attachments,
+            commands::pilot_files::db_pilot_image_message_ids,
             commands::pilot_files::db_pilot_message_images,
             commands::pilot_secrets::connect_transfer_send,
             commands::pilot_secrets::connect_transfer_receive,

@@ -34,6 +34,9 @@ export const pilotFilesRead = (input: PilotFileReadInput): Promise<PilotFileRead
 
 export const pilotFilesInspectAttachments = (input: PilotInspectAttachmentsInput): Promise<PilotAttachmentMetadata[]> => native("pilot_files_inspect_attachments", input);
 
+export const dbPilotImageMessageIds = (conversationId: string): Promise<string[]> =>
+  native("db_pilot_image_message_ids", conversationId);
+
 export function dbPilotMessageImages(messageId: string): Promise<PilotFileImage[]> {
   if (typeof window === 'undefined' || isBrowserRuntimeBridgeEnabled() ||
       typeof (window as Window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke !== 'function') {

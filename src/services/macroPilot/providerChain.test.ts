@@ -83,6 +83,7 @@ const invoke = mock(async (command: string, args?: Record<string, unknown>): Pro
     case 'state_get_snapshot': return { schemaVersion: 1, values: {} };
     case 'state_patch': return { schemaVersion: 1, values: {} };
     case 'db_list_messages': return messages;
+    case 'db_pilot_image_message_ids':
     case 'db_pilot_message_images': return [];
     case 'db_create_message': {
       const p = args!.params as Record<string, unknown>;

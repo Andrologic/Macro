@@ -125,6 +125,9 @@ pub struct ConversationSourceSnapshot {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct ChatBootstrapSnapshot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub replay_recovery_ids: Option<Vec<String>>,
     pub conversations: Vec<Conversation>,
     pub messages_by_conversation_id: HashMap<String, Vec<Message>>,
 }

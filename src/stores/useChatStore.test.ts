@@ -624,13 +624,20 @@ const getChatSnapshotMock = mock(async () => ({
 }));
 const getChatBootstrapSnapshotMock = mock(async (params?: {
   preloadConversationIds?: string[];
-}) => {
+}): Promise<{
+  conversations: typeof chatSnapshotConversations;
+  replay_recovery_ids?: string[];
+  messages_by_conversation_id: Record<string, typeof chatSnapshotMessages>;
+}> => {
   const preloadConversationIds = new Set(params?.preloadConversationIds ?? []);
   const preloadedMessages = chatSnapshotMessages.filter((message) =>
     preloadConversationIds.has(message.conversation_id)
   );
   return {
     conversations: chatSnapshotConversations,
+    replay_recovery_ids: chatSnapshotConversations
+      .filter(c => appSettingValues.has(`conversationReplayRecovery:${c.id}`))
+      .map(c => c.id),
     messages_by_conversation_id: preloadedMessages.reduce(
       (grouped, message) => {
         grouped[message.conversation_id] = [
@@ -686,6 +693,7 @@ const dbCompareAndSwapAppSettingMock = mock(async ({ key, expectedValueJson, val
 const dbDeleteAppSettingMock = mock(async (key: string) =>
   appSettingValues.delete(key)
 );
+const dbPilotImageMessageIdsMock = mock(async (_conversationId: string): Promise<string[]> => []);
 const dbPilotMessageImagesMock = mock(async (_messageId: string): Promise<Array<{
   attachmentId: string; fileName: string; mimeType: string; readyDataURL: string;
 }>> => []);
@@ -1401,6 +1409,7 @@ const registerUseChatStoreMocks = async () => {
     getChatSnapshot: getChatSnapshotMock,
     importMessages: importMessagesMock,
     listMessages: listMessagesMock,
+    dbPilotImageMessageIds: dbPilotImageMessageIdsMock,
     dbPilotMessageImages: dbPilotMessageImagesMock,
     getConversation: getConversationMock,
     getConversationSourceSnapshot: getConversationSourceSnapshotMock,
@@ -2125,6 +2134,8 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     getChatSnapshotMock.mockClear();
     getChatBootstrapSnapshotMock.mockClear();
     listMessagesMock.mockClear();
+    dbPilotImageMessageIdsMock.mockReset();
+    dbPilotImageMessageIdsMock.mockImplementation(async () => []);
     dbPilotMessageImagesMock.mockReset();
     dbPilotMessageImagesMock.mockImplementation(async () => []);
     getConversationSourceSnapshotMock.mockClear();
@@ -3509,6 +3520,47 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
       }
     });
   }
+
+  it('skips absent replay markers and reads only discovered images on cold open and return', async () => {
+    tauriAvailable = true;
+    const { useChatStore: store } = await loadChatStore();
+    chatSnapshotConversations = Array.from({ length: 20 }, (_, i) =>
+      createChatSnapshotConversation(`cold-${i}`, { message_count: i ? 0 : 100, scope_mode: 'Chat' }));
+    chatSnapshotMessages = Array.from({ length: 100 }, (_, i) => ({
+      id: `row-${i}`, conversation_id: 'cold-0', role: 'user' as const,
+      content: 'Synthetic', created_at: '2026-10-12T00:00:00Z',
+    }));
+    dbPilotImageMessageIdsMock.mockResolvedValueOnce(['row-12']);
+    dbPilotMessageImagesMock.mockResolvedValueOnce([{
+      attachmentId: 'image', fileName: 'fixture.png', mimeType: 'image/png', readyDataURL: 'data:image/png;base64,AQID',
+    }]);
+    await store.getState().initializeCritical();
+    expect(dbGetAppSettingMock.mock.calls.filter(([key]) => key.startsWith('conversationReplayRecovery:'))).toEqual([]);
+    await store.getState().ensureMessagesLoaded('cold-0');
+    await store.getState().ensureMessagesLoaded('cold-0');
+    expect(store.getState().getConversationMessages('cold-0')).toHaveLength(100);
+    expect(dbPilotImageMessageIdsMock.mock.calls).toEqual([['cold-0']]);
+    expect(dbPilotMessageImagesMock.mock.calls).toEqual([['row-12']]);
+    expect(store.getState().getMessageImages('row-12')).toHaveLength(1);
+  });
+
+  it('uses individual reads for an older snapshot and a failed image lookup', async () => {
+    tauriAvailable = true;
+    const { useChatStore: store } = await loadChatStore();
+    chatSnapshotConversations = [createChatSnapshotConversation('legacy', { message_count: 2, scope_mode: 'Chat' })];
+    chatSnapshotMessages = ['first', 'second'].map(id => ({
+      id, conversation_id: 'legacy', role: 'user' as const,
+      content: 'Synthetic', created_at: '2026-10-12T00:00:00Z',
+    }));
+    getChatBootstrapSnapshotMock.mockResolvedValueOnce({
+      conversations: chatSnapshotConversations, messages_by_conversation_id: {},
+    });
+    dbPilotImageMessageIdsMock.mockRejectedValueOnce(new Error('Unavailable'));
+    await store.getState().initializeCritical();
+    expect(dbGetAppSettingMock).toHaveBeenCalledWith('conversationReplayRecovery:legacy');
+    await store.getState().ensureMessagesLoaded('legacy');
+    expect(dbPilotMessageImagesMock.mock.calls).toEqual([['second'], ['first']]);
+  });
 
   for (const bootstrap of [false, true]) {
     it(`native image hydration restores a DB transcript without a local image cache, bootstrap=${bootstrap}`, async () => {

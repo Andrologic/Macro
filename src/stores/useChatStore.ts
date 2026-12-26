@@ -1918,6 +1918,25 @@ export const useChatStore = create<ChatStore>((set, get) => {
     if (!chatPersistenceAdapters.isTauriAvailable()) return;
     const generation = nativeImageLoadGeneration;
     const visibleIds = new Set<string>();
+    const unchecked = messages.filter(message =>
+      message.role === 'user' && !message.portable_history && !message.has_restored_images &&
+      !hydratedImageMessageIds.has(message.id) && !nativeImageLoadPromises.has(message.id));
+    if (unchecked.length > 1) {
+      const conversationId = unchecked[0].conversation_id;
+      // A failed discovery must leave the individual reads available for retry.
+      const candidates = await tauriIpc.dbPilotImageMessageIds(conversationId).catch(() => null);
+      lifecycle?.assertActive();
+      if (generation !== nativeImageLoadGeneration || deletedConversationIds.has(conversationId)) return;
+      if (candidates) {
+        const imageIds = new Set(candidates);
+        for (const message of unchecked) {
+          if (message.conversation_id === conversationId && !imageIds.has(message.id) &&
+              findChatMessageInState(get(), message.id)?.conversation_id === conversationId) {
+            hydratedImageMessageIds.add(message.id);
+          }
+        }
+      }
+    }
     for (const message of [...messages].reverse()) {
       lifecycle?.assertActive();
       if (generation !== nativeImageLoadGeneration || deletedConversationIds.has(message.conversation_id)) return;
@@ -1940,7 +1959,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             try {
               lifecycle?.assertActive(); owner.assertActive();
               if (generation !== nativeImageLoadGeneration || deletedConversationIds.has(message.conversation_id) ||
-                  !get().messages.some(current => current.id === message.id && current.conversation_id === message.conversation_id)) {
+                  findChatMessageInState(get(), message.id)?.conversation_id !== message.conversation_id) {
                 releaseArchiveImages(images); return;
               }
               if (!images.length) hydratedImageMessageIds.add(message.id);
@@ -1963,7 +1982,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
                 mimeType: image.mimeType, dataUrl: image.readyDataURL, createdAt: message.timestamp }));
             lifecycle?.assertActive();
             if (generation !== nativeImageLoadGeneration || deletedConversationIds.has(message.conversation_id) ||
-                !get().messages.some(current => current.id === message.id && current.conversation_id === message.conversation_id)) return;
+                findChatMessageInState(get(), message.id)?.conversation_id !== message.conversation_id) return;
             // Release this read's reservation when exchanging it for actual cache usage.
             nativeImageReservedBytes -= readBytes;
             nativeImageReservedCount -= readCount;
@@ -7165,6 +7184,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       conversations,
       messages,
       loadedConversationIds,
+      replayRecoveryIds,
       bootstrapError,
     } = await loadChatBootstrapSnapshot(chatPersistenceAdapters);
     lifecycle?.assertActive();
@@ -7176,7 +7196,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
         lifecycle?.assertActive();
         // Former Operate conversations are kept as they are, recovery markers included.
         if (getConversationScopeMode(conversation) === "Implement") continue;
-        lifecycle?.assertActive();
+        // Older snapshots and the conversation-only fallback lack the index.
+        if (replayRecoveryIds && !replayRecoveryIds.has(conversation.id)) continue;
         const marker = await tauriIpc.dbGetAppSetting(
           `conversationReplayRecovery:${conversation.id}`,
         );
@@ -7341,7 +7362,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
     if (tauriIpc.isTauriAvailable()) {
       const sharedMetadata = await tauriIpc.conversationMetadata();
       lifecycle?.assertActive();
-      conversations = conversations.map(c => ({ ...c, is_unread: sharedMetadata.some(m => m.conversation_id === c.id && m.response_revision > m.read_revision) }));
+      const unreadIds = new Set(sharedMetadata
+        .filter(m => m.response_revision > m.read_revision)
+        .map(m => m.conversation_id));
+      conversations = conversations.map(c => ({ ...c, is_unread: unreadIds.has(c.id) }));
     }
     const sharedConversationById = new Map(conversations.map(c => [c.id,c]));
     const hydratedVisibleConversations = visibleConversations.map(
