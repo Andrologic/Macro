@@ -995,13 +995,13 @@ cas de ligne de commande, dont le diagnostic d’une installation incomplète.
 
 #### Vérification du paquet en machine virtuelle
 
-Sur ARM64, les neuf scénarios KVM ont réussi en 27 min 02 s. Le paquet
-est resté identique entre le début et la fin. Les tests de transfert utilisent
-le banc de `d2cf50528`. Après les deux appels au modèle, le banc attend que
-la cible enregistre la fin de l’unique exécution avant de poursuivre. Une
-exécution absente ou en double fait échouer le contrôle immédiatement.
+Chacun des deux paquets a passé les neuf scénarios sous Ubuntu 24.04.5 LTS
+avec le noyau 6.8.0-155 et systemd 255.4. La colonne de droite donne le nombre
+de contrôles réussis **pour chaque architecture**. Les mêmes libellés de
+contrôle ont été vérifiés dans les journaux des deux séries. Certaines valeurs,
+comme les identifiants de machine et les dates, changent d’une série à l’autre.
 
-| Scénario | Contrôles réussis sur ARM64 |
+| Scénario | Contrôles réussis par architecture |
 | --- | ---: |
 | Installation, isolation, redémarrage, coupures, mise à jour et suppression | 215 |
 | Sauvegarde et reprise sur une autre machine | 60 |
@@ -1014,15 +1014,49 @@ exécution absente ou en double fait échouer le contrôle immédiatement.
 | Association, perte de liaison et retrait du compte avec Connect local | 90 |
 | **Total** | **855** |
 
-Sur ARM64, après la coupure simulée, la liste des unités en échec ne contient
-que l’espace dont l’association est incomplète. Il refuse le démarrage avec
-le code 78 et ne redémarre pas. Les deux unités de l’hôte sont actives et
-activées. C’est cette unité d’espace qui explique l’état `degraded` de la VM.
+Sur ARM64, l’ensemble a pris 27 min 02 s sous KVM. Le paquet est resté
+identique entre le début et la fin de la série. Sur ce même hôte ARM64,
+QEMU TCG a émulé des machines x86-64 à trois processeurs virtuels chacune.
+
+Les essais de mise à jour réutilisent le même programme sous un numéro de
+paquet supérieur. Ils vérifient la reprise et la conservation des données.
+Une migration entre deux versions différentes du programme demande un autre
+essai.
+
+Les [transferts](../../dev/macro-server/system-test/transfer.md) emploient
+le banc de `d2cf50528`. Après les deux appels au modèle, le banc attend que
+la cible enregistre la fin de l’unique exécution avant de poursuivre. Une
+exécution absente ou en double fait échouer le contrôle immédiatement.
+
+Les adaptations suivantes concernent uniquement le banc sous émulation.
+
+- Le banc synchronise les horloges après ouverture de la session SSH et
+  avant de programmer les départs. Pour une [réinstallation](../../dev/macro-server/system-test/restore.md),
+  les échéances sont à 90 et 470 secondes. Entre deux machines, elles sont
+  à 240 et 500 secondes. L’hôte contrôle les appels au modèle douze secondes
+  après chaque échéance. Le banc vérifie à nouveau les compteurs dès que
+  les horloges de toutes les VM ont atteint le même instant. Seule la source
+  effectue les deux premiers appels, puis seule la cible effectue les deux
+  suivants. Le redémarrage n’en ajoute aucun.
+- Le scénario d’interruption emploie `DUE_SECONDS=600` pour laisser aux
+  mises à jour le temps de finir avant le départ prévu.
+- Le noyau d’une VM a signalé une instruction invalide dans Bun au second
+  redémarrage de Connect. Le banc de service et les processus de Connect
+  dans les VM utilisent donc Bun en mode interprété. L’attente initiale
+  du canal de contrôle du banc peut durer 120 secondes. Les vérifications
+  portent sur le même paquet et le même code de Connect.
+
+Sur les deux architectures, après la coupure simulée, seule l’unité de
+l’espace dont l’association est incomplète est en échec. Elle refuse le
+démarrage avec le code 78 et ne redémarre pas. Cela explique l’état
+`degraded` de la VM. Les deux unités de l’hôte sont actives et activées.
 
 #### Vérification de la commande d’installation signée
 
-Sur une VM vierge, le compte ordinaire `ubuntu` exécute la commande générée
-à partir du même répertoire signé. Cet essai comprend 94 contrôles.
+Le compte ordinaire `ubuntu` a exécuté la commande générée à partir du
+même répertoire signé sur deux VM vierges. Les 94 contrôles ont réussi en
+3 min 45 s sur ARM64 et en 17 min 36 s sur x86-64 émulé. Ces durées incluent
+le démarrage des VM et ne mesurent pas la vitesse du serveur.
 Les 90 contrôles de Connect local figurent déjà dans le tableau. La commande
 en ajoute quatre pour vérifier l’installateur avant `sudo`, le paquet prévu,
 les consignes de Macro Connect et la concordance entre l’empreinte affichée

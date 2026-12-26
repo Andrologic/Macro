@@ -58,10 +58,12 @@ le service installé et les modèles locaux sont décrites séparément ci-desso
   qui reproduisait l’incident a réussi 20 fois de suite. Les trois essais
   locaux avec un serveur MCP de référence et une autorité OAuth indépendante
   ont aussi réussi. Le [retrait d’une connexion](mcp.md) reste prioritaire.
-- **Linux.** Les [essais en VM Ubuntu 24.04](installation.md#distribution-de-recette-du-26-décembre-2026)
-  distinguent les contrôles du paquet de l’essai de téléchargement et
-  d’association. Les essais du client et du serveur ne nécessitent aucune
-  installation sur la machine hôte.
+- **Linux.** Sur [Ubuntu 24.04](installation.md#distribution-de-recette-du-26-décembre-2026),
+  les paquets ARM64 sous KVM et x86-64 sous émulation ont chacun passé
+  855 contrôles. Les 94 contrôles de la commande d’installation signée ont
+  aussi réussi sur chaque architecture. Ils reprennent les 90 contrôles de
+  Connect et en ajoutent quatre. La compilation et l’exécution natives sur
+  x86-64 restent à confirmer pour cette révision.
 
 Les 647 tests exécutés par défaut pour `macro-engine` et `macro-server`
 ont réussi sur ARM64. Les trois tests de `space_service` ont un répertoire

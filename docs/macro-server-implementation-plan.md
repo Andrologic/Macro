@@ -16,7 +16,11 @@ d’inférence locaux. Le [cahier des charges de Connect](macro-server/cahier-de
 précise les décisions et les essais sur comptes réels encore nécessaires.
 La [distribution de recette](macro-server/installation.md#distribution-de-recette-du-26-décembre-2026)
 réunit deux paquets de Macro `156f1dac6` sous un manifeste signé avec une clé
-jetable. Elle n’est pas publiée.
+jetable. Sur chaque architecture, le paquet a passé 855 contrôles et la
+commande signée en a passé 94, dont 90 communs aux deux essais. Le paquet
+ARM64 a été testé sous KVM. Le paquet x86-64, issu d’une compilation
+croisée, a été testé sous QEMU TCG sur le même hôte ARM64.
+La validation native x86-64 de cette révision et la publication restent à faire.
 
 ### État des preuves au 25 décembre 2026
 
