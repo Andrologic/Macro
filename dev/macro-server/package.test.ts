@@ -291,6 +291,22 @@ distributionTests('distribution', () => {
     expect(data.command).toBe(installationCommand({ ...addresses, from: data.from, directory, fingerprint }));
     expect(data.command).toContain(`--manifest-sha256 '${digest}'`);
 
+    // These DNS names are never resolved. Exercise the other profile with the
+    // temporary fixture's key, without reclassifying the rehearsal record.
+    const host = `qa-${fingerprint.toLowerCase()}.org`;
+    const candidate = {
+      record: join(work, 'offline-candidate.json'), 'test-fingerprint': undefined, 'official-fingerprint': fingerprint,
+      channel: `https://trust.${host}`, downloads: `https://downloads.${host}`, relay: `https://relay.${host}`,
+    };
+    expect(run('prepare', candidate)).toContain('Official candidate');
+    expect(run('check', candidate)).toContain('Nothing published');
+    expect(JSON.parse(readFileSync(candidate.record, 'utf8'))).toMatchObject({
+      purpose: 'official-candidate', published: false, fingerprint, from: candidate.downloads + '/1.2.3',
+    });
+    expect(() => run('check', { ...candidate, record })).toThrow('record differs');
+    expect(() => run('check', { record: candidate.record })).toThrow('record differs');
+    expect(readFileSync(record, 'utf8')).toBe(original);
+
     const refused = (changes: Record<string, string | undefined>) => expect(() => run('check', changes));
     refused({ 'test-fingerprint': undefined }).toThrow('exactly one');
     refused({ 'official-fingerprint': fingerprint }).toThrow('exactly one');
