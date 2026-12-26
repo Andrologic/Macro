@@ -336,6 +336,10 @@ reboot)
 power-cut)
     refused() { [ "$(prop "$a" ActiveState)" = failed ]; }
     wait_for 20 refused
+    # This boot should be degraded by the deliberately incomplete association.
+    # Record the failed units before the next negative test starts a second space.
+    echo "-- failed units after the power cut"
+    systemctl list-units --state=failed --plain --no-legend --no-pager | awk '{print $1}'
     is "real server at startup" "78 0" "$(prop "$a" ExecMainStatus) $(prop "$a" NRestarts)"
     # Once by itself, and perhaps once more by the host.
     is "incomplete binding rejected" yes "$([ "$(journalctl -b -u "macro-server@$a.service" -o cat | grep -c 'the space is held until it is associated again')" -ge 1 ] && echo yes)"
