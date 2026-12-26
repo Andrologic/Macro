@@ -5,7 +5,7 @@ import type { SkillManifest, SkillSettings } from '../../../types';
 
 const loadSettingsMock = mock(async () => undefined);
 const refreshSkillsMock = mock(async () => undefined);
-const installSkillFromLocalPathMock = mock(async (_path: string) => undefined);
+const installSkillFromLocalPathMock = mock(async (_path: string): Promise<SkillManifest | null> => skills[0] ?? null);
 let createdSkillTemplate: SkillManifest | null = null;
 const createSkillTemplateMock = mock(async (_data: unknown) => createdSkillTemplate);
 const openSkillLocationMock = mock(async (_skillId: string, _target: 'skillFile' | 'folder') => true);
@@ -13,6 +13,7 @@ const setSkillEnabledMock = mock((_skillId: string, _enabled: boolean) => undefi
 const setSkillScriptsEnabledMock = mock((_skillId: string, _enabled: boolean) => undefined);
 const openDialogMock = mock(async () => '/tmp/imported-skill');
 const notifySuccessMock = mock((_message: string) => undefined);
+const notifyActionMock = mock((_message: string, _options: { actions: Array<{ onClick: () => void }> }) => undefined);
 const notifyErrorMock = mock((_message: string, _options?: unknown) => undefined);
 
 let importCounter = 0;
@@ -24,6 +25,7 @@ let runtimeSkillsSupported = true;
 let runtimeSkillCreationSupported = true;
 let toolRiskLevel: 'strict' | 'automatic' | 'yolo' = 'automatic';
 let settingsSearchQuery = '';
+let defaultGlobalDestination: string | null = 'global-default';
 
 const defaultSettings: SkillSettings = {
   enabled: false,
@@ -56,6 +58,7 @@ const buildSkill = (
   scripts: [{ path: 'scripts/check.sh', kind: 'script', sizeBytes: 20 }],
   validationErrors: [],
   isValid: true,
+  contentHash: 'first-version',
   ...overrides,
 });
 
@@ -131,7 +134,7 @@ const loadSkillsView = async () => {
       'global-default': { scope: 'user', path: '${home}/.agents/skills' },
       'project-default': { scope: 'project', path: '.agents/skills' },
     },
-    defaultGlobalDestination: 'global-default',
+    defaultGlobalDestination,
     defaultProjectDestination: 'project-default',
   };
   const configStoreState = {
@@ -229,7 +232,7 @@ const loadSkillsView = async () => {
       error: notifyErrorMock,
       warning: mock(() => undefined),
       info: mock(() => undefined),
-      actionRequired: mock(() => undefined),
+      actionRequired: notifyActionMock,
       dismiss: mock(() => undefined),
     },
   }));
@@ -247,6 +250,11 @@ describe('SkillsView', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
 
+  const dialog = () => document.querySelector<HTMLElement>('[role=dialog]')!;
+  const closeDetails = async () => {
+    await act(async () => dialog().querySelector<HTMLButtonElement>('[aria-label=Close]')!.click());
+  };
+
   beforeEach(() => {
     loadSettingsMock.mockClear();
     refreshSkillsMock.mockClear();
@@ -257,6 +265,7 @@ describe('SkillsView', () => {
     setSkillScriptsEnabledMock.mockClear();
     openDialogMock.mockClear();
     notifySuccessMock.mockClear();
+    notifyActionMock.mockClear();
     notifyErrorMock.mockClear();
     skills = [];
     settingsBySkillId = {};
@@ -267,6 +276,7 @@ describe('SkillsView', () => {
     runtimeSkillCreationSupported = true;
     toolRiskLevel = 'automatic';
     settingsSearchQuery = '';
+    defaultGlobalDestination = 'global-default';
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -326,23 +336,27 @@ describe('SkillsView', () => {
       await Promise.resolve();
     });
 
-    expect(container?.textContent).toContain('2 resources');
-    expect(container?.textContent).toContain('1 scripts');
-    expect(container?.textContent).toContain('/skills/project-project-1-docs/SKILL.md');
+    expect(dialog().textContent).toContain('2 resources');
+    expect(dialog().textContent).toContain('1 scripts');
+    expect(dialog().textContent).toContain('/skills/project-project-1-docs/SKILL.md');
+    expect(dialog().querySelectorAll('[aria-label="Scripts"]')).toHaveLength(1);
+    await closeDetails();
 
     await act(async () => {
       detailButtons[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
 
-    expect(container?.textContent).toContain('Missing required name.');
-    expect(container?.textContent).toContain('Global');
-    expect(container?.textContent).not.toContain('0 scripts');
-    expect(container?.textContent).not.toContain('0 resources');
-    expect(container?.querySelectorAll('[aria-label="Scripts"]')).toHaveLength(1);
+    expect(dialog().textContent).toContain('Missing required name.');
+    expect(dialog().textContent).toContain('Global');
+    expect(dialog().textContent).not.toContain('0 scripts');
+    expect(dialog().textContent).not.toContain('0 resources');
+    expect(dialog().querySelector('[aria-label="Scripts"]')).toBeNull();
+    await closeDetails();
+    expect(container!.querySelector('li:last-child input')?.hasAttribute('disabled')).toBe(true);
   });
 
-  it('shows why skills are unavailable', async () => {
+  it('explains model and script restrictions without labelling the entire skill unavailable', async () => {
     nativeToolsSupported = false;
     toolRiskLevel = 'strict';
     const disabledSkill = buildSkill('global:test-skill', { name: 'test-skill' });
@@ -367,26 +381,21 @@ describe('SkillsView', () => {
       await Promise.resolve();
     });
 
-    expect(container?.textContent).toContain(
-      'The selected provider or model does not support native tool calling.'
-    );
-    expect(container?.textContent).toContain('Unavailable');
-    expect(container?.textContent).not.toContain('Disabled.');
-
-    const detailButtons = Array.from(
-      container?.querySelectorAll('button[title="Details"]') ?? []
-    );
-
-    await act(async () => {
-      detailButtons.forEach((button) =>
-        button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      );
-      await Promise.resolve();
-    });
-
-    expect(container?.textContent).not.toContain('Disabled.');
-    expect(container?.textContent).toContain('Invalid skill.');
-    expect(container?.textContent).toContain('Strict risk mode blocks skill scripts.');
+    expect(container!.textContent).toContain('Select skills manually with this model.');
+    expect(container!.textContent).not.toContain('Unavailable');
+    expect(container!.textContent).toContain('Review scripts');
+    await act(async () => container!.querySelectorAll<HTMLButtonElement>('button[title="Details"]')[1].click());
+    expect(dialog().textContent).toContain('Strict mode blocks scripts.');
+    expect(dialog().textContent).toContain('Review the changed skill');
+    expect(setSkillScriptsEnabledMock).not.toHaveBeenCalled();
+    const approve = Array.from(dialog().querySelectorAll('button'))
+      .find(button => button.textContent === 'Approve this version');
+    await act(async () => approve!.click());
+    expect(setSkillScriptsEnabledMock).toHaveBeenCalledWith(enabledRunner.id, true);
+    expect(setSkillEnabledMock).not.toHaveBeenCalled();
+    await closeDetails();
+    await act(async () => container!.querySelectorAll<HTMLButtonElement>('button[title="Details"]')[2].click());
+    expect(dialog().textContent).toContain('Missing required description.');
   });
 
   it('shows remote mode as unsupported for skills', async () => {
@@ -399,6 +408,8 @@ describe('SkillsView', () => {
     });
 
     expect(container?.textContent).toContain('Skills are not supported in remote mode yet.');
+    expect(loadSettingsMock).not.toHaveBeenCalled();
+    expect(container?.querySelector('button[aria-label="Import"]')).toBeNull();
   });
 
   it('filters skills by search query', async () => {
@@ -415,6 +426,25 @@ describe('SkillsView', () => {
 
     expect(container?.textContent).toContain('Linting conventions');
     expect(container?.textContent).not.toContain('docs');
+  });
+
+  it('filters by activation without changing permissions and shows custom sources', async () => {
+    const shared = buildSkill('global:alpha', {
+      source: { kind: 'global', rootPath: '/shared', namespace: 'shared' },
+    });
+    skills = [shared, buildSkill('global:beta')];
+    settingsBySkillId = { [shared.id]: { enabled: true, scriptsEnabled: false } };
+    const { SkillsView } = await loadSkillsView();
+    await act(async () => root?.render(<SkillsView />));
+    const filter = container!.querySelector<HTMLButtonElement>('button[aria-pressed=false]')!;
+    await act(async () => filter.click());
+    expect(container!.querySelectorAll('li')).toHaveLength(1);
+    expect(container!.textContent).toContain('shared');
+    expect(container!.textContent).not.toContain('beta');
+    await act(async () => filter.click());
+    expect(container!.textContent).toContain('beta');
+    expect(setSkillEnabledMock).not.toHaveBeenCalled();
+    expect(setSkillScriptsEnabledMock).not.toHaveBeenCalled();
   });
 
   it('updates toggles and imports a local skill folder', async () => {
@@ -449,7 +479,7 @@ describe('SkillsView', () => {
       await Promise.resolve();
     });
 
-    const scriptsSwitch = container?.querySelector(
+    const scriptsSwitch = dialog().querySelector(
       'input[type="checkbox"][aria-label="Scripts"]',
     ) as HTMLInputElement | null;
     expect(scriptsSwitch).toBeTruthy();
@@ -461,6 +491,7 @@ describe('SkillsView', () => {
 
     expect(setSkillScriptsEnabledMock).toHaveBeenCalledWith(skill.id, true);
 
+    await closeDetails();
     const importButton = container?.querySelector<HTMLButtonElement>('button[aria-label="Import"]');
     expect(importButton).toBeTruthy();
     await act(async () => {
@@ -475,6 +506,29 @@ describe('SkillsView', () => {
     });
     expect(installSkillFromLocalPathMock).toHaveBeenCalledWith('/tmp/imported-skill');
     expect(notifySuccessMock).toHaveBeenCalledWith('Skill imported');
+  });
+
+  it('guides users to folders before opening the picker if no import destination is selected', async () => {
+    defaultGlobalDestination = null;
+    const { SkillsView } = await loadSkillsView();
+    await act(async () => root?.render(<SkillsView />));
+    const importButton = container!.querySelector<HTMLButtonElement>('button[aria-label="Import"]')!;
+    expect(importButton.disabled).toBe(true);
+    const folders = Array.from(container!.querySelectorAll('button'))
+      .find(button => button.textContent === 'Folders' && button.getAttribute('role') !== 'tab');
+    await act(async () => folders!.click());
+    expect(container!.textContent).toContain('Source folders');
+    expect(openDialogMock).not.toHaveBeenCalled();
+  });
+
+  it('links to source folders when the import cannot be found in the library', async () => {
+    const { SkillsView } = await loadSkillsView();
+    await act(async () => root?.render(<SkillsView />));
+    await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label="Import"]')!.click());
+    expect(notifySuccessMock).not.toHaveBeenCalled();
+    expect(notifyActionMock).toHaveBeenCalledTimes(1);
+    await act(async () => notifyActionMock.mock.calls[0][1].actions[0].onClick());
+    expect(container!.textContent).toContain('Source folders');
   });
 
   it('offers details actions and creates a local skill template', async () => {
@@ -502,7 +556,9 @@ describe('SkillsView', () => {
       await Promise.resolve();
     });
 
-    const buttons = Array.from(container?.querySelectorAll('button') ?? []);
+    const buttons = Array.from(dialog().querySelectorAll('button'));
+    await act(async () => buttons.find(button => button.textContent === 'Open SKILL.md')!.click());
+    expect(openSkillLocationMock).toHaveBeenCalledWith(skill.id, 'skillFile');
     await act(async () => {
       buttons.find((button) => button.textContent?.includes('Open folder'))
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -511,14 +567,16 @@ describe('SkillsView', () => {
     expect(openSkillLocationMock).toHaveBeenCalledWith(skill.id, 'folder');
 
     await act(async () => {
-      buttons.find((button) => button.textContent?.includes('Copy path'))
+      buttons.find((button) => button.getAttribute('aria-label') === 'Copy path')
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
     expect(writeTextMock).toHaveBeenCalledWith(skill.skillFilePath);
+    await closeDetails();
+    const actions = Array.from(container!.querySelectorAll('button'));
 
     await act(async () => {
-      buttons.find((button) =>
+      actions.find((button) =>
         button.getAttribute('aria-label') === 'Refresh'
       )?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
@@ -526,7 +584,7 @@ describe('SkillsView', () => {
     expect(refreshSkillsMock).toHaveBeenCalled();
 
     await act(async () => {
-      buttons.find((button) => button.getAttribute('aria-label') === 'New skill')
+      actions.find((button) => button.getAttribute('aria-label') === 'New skill')
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
@@ -553,11 +611,11 @@ describe('SkillsView', () => {
       );
       descriptionInput!.dispatchEvent(new Event('input', { bubbles: true }));
       // Only the user's own folders are offered.
-      expect([...locationSelect!.options].map(option => option.value)).toEqual(['global']);
+      expect([...locationSelect!.options].map(option => option.value)).toEqual(['global-default']);
       await Promise.resolve();
     });
 
-    const dialogButtons = Array.from(document.body.querySelectorAll('button'));
+    const dialogButtons = Array.from(dialog().querySelectorAll('button'));
     await act(async () => {
       dialogButtons.find((button) => button.textContent?.includes('Create'))
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -586,12 +644,6 @@ describe('SkillsView', () => {
       await Promise.resolve();
     });
 
-    const detailButton = container?.querySelector('button[title="Details"]');
-    await act(async () => {
-      detailButton!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await Promise.resolve();
-    });
-
     const globalSwitch = container?.querySelector(
       'input[type="checkbox"][aria-label="Enable"]'
     ) as HTMLInputElement | null;
@@ -616,7 +668,8 @@ describe('SkillsView', () => {
     const globalSwitchWhileDisabled = container?.querySelector(
       'input[type="checkbox"][aria-label="Enable"]',
     ) as HTMLInputElement | null;
-    const scriptsSwitchWhileDisabled = container?.querySelector(
+    await act(async () => container!.querySelector<HTMLButtonElement>('button[title="Details"]')!.click());
+    const scriptsSwitchWhileDisabled = dialog().querySelector(
       'input[type="checkbox"][aria-label="Scripts"]',
     ) as HTMLInputElement | null;
     expect(globalSwitchWhileDisabled).toBeTruthy();
@@ -628,6 +681,7 @@ describe('SkillsView', () => {
     });
 
     expect(setSkillScriptsEnabledMock).toHaveBeenCalledWith(skill.id, false);
+    await closeDetails();
 
     await act(async () => {
       globalSwitchWhileDisabled?.dispatchEvent(new MouseEvent('click', { bubbles: true }));

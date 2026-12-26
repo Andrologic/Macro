@@ -1,64 +1,44 @@
-import React, { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Folder, Pencil, Plus, Sparkles } from 'lucide-react';
+import { providerLogo } from '../../../config/providerLogos';
 import { useConfigStore } from '../../../stores/useConfigStore';
 import { patchConfigTopLevel } from '../../../services/configDocuments';
-import type { ConfigScope } from '../../../types/generated/config';
-import { Icon } from '../../ui/Icon';
-import { Input } from '../../ui/Input';
+import { Switch } from '../../ui/Switch';
+import { Button } from '../../ui/Button';
 import { notify } from '../../ui/toastService';
+import { SettingsSectionHeader } from '../SettingsSectionHeader';
+import { ConnectionIdentity } from './ai/ConnectionRow';
+import { SkillFolderDialog } from './SkillFolderDialog';
+import {
+  displaySkillFolder, isBuiltInDestination, type SkillDestination, type SkillFolder, type SkillRoot, type SkillsConfig,
+} from './skillFolders';
 
-type SkillRoot = {
-  sourceType?: 'local';
-  path: string;
-  enabled?: boolean;
-  priority?: number;
-};
-
-type SkillDestination = {
-  scope: 'user' | 'project';
-  path: string;
-};
-
-type SkillsConfig = {
-  conventionalRoots?: Record<'agents' | 'codex' | 'opencode' | 'claude', boolean>;
-  roots?: Record<string, SkillRoot>;
-  installDestinations?: Record<string, SkillDestination>;
-  defaultGlobalDestination?: string | null;
-  defaultProjectDestination?: string | null;
-};
-
-const CONVENTIONAL_ROOTS = ['agents', 'codex', 'opencode', 'claude'] as const;
-
-const USER_SCOPE: ConfigScope = { type: 'user' };
+const sources = [
+  { id: 'agents', name: 'Agents', logo: undefined },
+  { id: 'codex', name: 'Codex', logo: providerLogo('openai') },
+  { id: 'opencode', name: 'OpenCode', logo: providerLogo('opencode-go') },
+  { id: 'claude', name: 'Claude', logo: providerLogo('anthropic') },
+] as const;
 
 const asRecord = <T,>(value: unknown): Record<string, T> =>
-  value && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, T>
-    : {};
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, T> : {};
 
-export const SkillSourcesPanel: React.FC<{
-  onChanged: () => Promise<void>;
-}> = ({ onChanged }) => {
+export function SkillSourcesPanel({ onChanged }: { onChanged: () => Promise<void> }) {
   const { t } = useTranslation();
-  const snapshot = useConfigStore((state) => state.snapshot);
-  const [newRootId, setNewRootId] = useState('');
-  const [newRootPath, setNewRootPath] = useState('');
-  const [newDestinationId, setNewDestinationId] = useState('');
-  const [newDestinationPath, setNewDestinationPath] = useState('');
+  const snapshot = useConfigStore(state => state.snapshot);
+  const config = (snapshot?.effective.skills ?? {}) as SkillsConfig;
+  const [editing, setEditing] = useState<SkillFolder | null>(null);
   const [busy, setBusy] = useState(false);
+  const roots = config.roots ?? {};
+  const destinations = config.installDestinations ?? {};
+  const disabled = busy || !snapshot;
 
-  const config = useMemo<SkillsConfig>(() => {
-    const value = snapshot?.effective.skills;
-    return (value && typeof value === 'object' ? value : {}) as SkillsConfig;
-  }, [snapshot]);
-
-  const updateTopLevel = async (
-    key: keyof SkillsConfig,
-    update: unknown | ((currentValue: unknown) => unknown),
-  ) => {
+  const updateTopLevel = async (key: keyof SkillsConfig, update: unknown) => {
     setBusy(true);
     try {
-      await patchConfigTopLevel('skills', USER_SCOPE, key, update);
+      await patchConfigTopLevel('skills', { type: 'user' }, key, update);
+      setEditing(null);
       await onChanged();
     } catch (error) {
       notify.error(t('skills.sources.saveFailed', 'Could not update skill sources'), {
@@ -69,214 +49,121 @@ export const SkillSourcesPanel: React.FC<{
     }
   };
 
-  const roots = config.roots ?? {};
-  const destinations = config.installDestinations ?? {};
+  const saveFolder = async (folder: SkillFolder, remove: boolean) => {
+    const { id, kind, path } = folder;
+    await updateTopLevel(kind, (value: unknown) => {
+      const current: Record<string, SkillRoot | SkillDestination> = {
+        ...config[kind], ...asRecord<SkillRoot | SkillDestination>(value),
+      };
+      if (remove) {
+        delete current[id];
+        return current;
+      }
+      if (!editing?.id && Object.hasOwn(current, id)) {
+        throw new Error(t('skills.sources.duplicate', 'This name is already in use.'));
+      }
+      const entry = kind === 'roots'
+        ? { enabled: true, ...current[id], sourceType: 'local', path, priority: folder.priority }
+        : { ...current[id], path, scope: folder.scope };
+      return { ...current, [id]: entry };
+    });
+  };
+
+  const addButton = (folder: SkillFolder, title: string) => (
+    <Button size="sm" variant="ghost" title={title} aria-label={title} disabled={disabled}
+      onClick={() => setEditing(folder)} className="h-7 px-2 text-xs">
+      <Plus size={14} aria-hidden="true" />{t('common.add', 'Add')}
+    </Button>
+  );
+  const editButton = (folder: SkillFolder) => (
+    <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setEditing(folder)}
+      className="h-8 w-8 p-0" title={t('common.edit', 'Edit')} aria-label={t('common.edit', 'Edit')}>
+      <Pencil size={15} aria-hidden="true" />
+    </Button>
+  );
+  const defaultSelect = (scope: SkillDestination['scope']) => {
+    const key = scope === 'user' ? 'defaultGlobalDestination' : 'defaultProjectDestination';
+    const options = Object.entries(destinations).filter(([, value]) => value.scope === scope);
+    if (!options.length && !config[key]) return null;
+    return (
+      <label className="min-w-0 space-y-1.5">
+        <span className="text-xs text-muted-foreground">{scope === 'user'
+          ? t('skills.sources.defaultGlobal', 'User default')
+          : t('skills.sources.defaultProject', 'Project default')}</span>
+        <select value={config[key] ?? ''} disabled={disabled}
+          onChange={event => void updateTopLevel(key, event.target.value || null)}
+          className="block h-9 w-full rounded-lg border border-border bg-background px-2 text-sm text-foreground">
+          <option value="">—</option>
+          {options.map(([id, value]) => <option key={id} value={id}>{displaySkillFolder(value.path)}</option>)}
+        </select>
+      </label>
+    );
+  };
 
   return (
-    <div className="mb-3 space-y-4 rounded-lg border border-border bg-card p-4">
-      <section>
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {t('skills.sources.conventional', 'Conventional roots')}
-        </h4>
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {CONVENTIONAL_ROOTS.map((root) => (
-            <label key={root} className="flex items-center gap-2 rounded-md border border-border px-2 py-2 text-xs text-foreground">
-              <input
-                type="checkbox"
-                className="accent-primary"
-                checked={config.conventionalRoots?.[root] !== false}
-                disabled={busy}
-                onChange={(event) => void updateTopLevel('conventionalRoots', (currentValue: unknown) => {
-                  const current = {
-                    ...(config.conventionalRoots ?? {}),
-                    ...asRecord<boolean>(currentValue),
-                  };
-                  return {
-                    agents: current.agents !== false,
-                    codex: current.codex !== false,
-                    opencode: current.opencode !== false,
-                    claude: current.claude !== false,
-                    [root]: event.target.checked,
-                  };
-                })}
-              />
-              {t(`skills.source.${root}`, root)}
-            </label>
+    <div className="space-y-5">
+      <section className="space-y-2">
+        <SettingsSectionHeader title={t('skills.sources.conventional', 'Source folders')}
+          className="items-center"
+          action={addButton({ kind: 'roots', id: '', path: '', priority: 0 }, t('skills.sources.addRoot', 'Add a source folder'))} />
+        <div className="settings-group">
+          {sources.map(({ id, name, logo }) => {
+            const label = t(`skills.source.${id}`, name);
+            return (
+              <div key={id} className="settings-row min-h-12">
+                <ConnectionIdentity name={label} logo={logo} icon={Sparkles} />
+                <Switch checked={config.conventionalRoots?.[id] !== false} disabled={disabled}
+                  aria-label={label} className="aria-[checked=false]:bg-foreground/30"
+                  onCheckedChange={enabled => void updateTopLevel('conventionalRoots', (value: unknown) => ({
+                    ...config.conventionalRoots, ...asRecord<boolean>(value), [id]: enabled,
+                  }))} />
+              </div>
+            );
+          })}
+          {Object.entries(roots).map(([id, root]) => (
+            <div key={id} role="group" aria-label={id} className="settings-row min-h-14">
+              <ConnectionIdentity icon={Folder} name={id}>
+                <p className="truncate text-xs text-muted-foreground" title={root.path}>{displaySkillFolder(root.path)}</p>
+              </ConnectionIdentity>
+              {editButton({ kind: 'roots', id, path: root.path, priority: root.priority ?? 0 })}
+              <Switch checked={root.enabled !== false} disabled={disabled} aria-label={id}
+                className="aria-[checked=false]:bg-foreground/30"
+                onCheckedChange={enabled => void updateTopLevel('roots', (value: unknown) => {
+                  const current = { ...roots, ...asRecord<SkillRoot>(value) };
+                  return { ...current, [id]: { ...current[id], enabled } };
+                })} />
+            </div>
           ))}
         </div>
       </section>
-
-      <details>
-        <summary className="cursor-pointer text-sm font-medium text-foreground">
-          {t('skills.sources.customRoots', 'Custom local roots')}
-        </summary>
-        <div className="mt-2 space-y-2">
-          {Object.entries(roots).map(([id, root]) => (
-            <div key={id} className="grid gap-2 rounded-md border border-border p-2 sm:grid-cols-[minmax(0,1fr)_96px_auto]">
-              <Input
-                defaultValue={root.path}
-                aria-label={`${id} path`}
-                onBlur={(event) => {
-                  if (event.target.value !== root.path) void updateTopLevel('roots', (currentValue: unknown) => {
-                    const current = { ...roots, ...asRecord<SkillRoot>(currentValue) };
-                    return {
-                      ...current,
-                      [id]: { ...(current[id] ?? root), path: event.target.value },
-                    };
-                  });
-                }}
-              />
-              <Input
-                type="number"
-                defaultValue={root.priority ?? 0}
-                aria-label={`${id} priority`}
-                onBlur={(event) => void updateTopLevel('roots', (currentValue: unknown) => {
-                  const current = { ...roots, ...asRecord<SkillRoot>(currentValue) };
-                  return {
-                    ...current,
-                    [id]: { ...(current[id] ?? root), priority: Number(event.target.value) || 0 },
-                  };
-                })}
-              />
-              <button type="button" title={t('common.delete', 'Delete')} onClick={() => {
-                const next = (currentValue: unknown) => {
-                  const current = { ...roots, ...asRecord<SkillRoot>(currentValue) };
-                  const nextRoots = { ...current };
-                  delete nextRoots[id];
-                  return nextRoots;
-                };
-                void updateTopLevel('roots', next);
-              }} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
-                <Icon name="trash" size={14} />
-              </button>
-              <div className="text-[11px] text-muted-foreground sm:col-span-3">{id}</div>
-            </div>
-          ))}
-          <div className="grid gap-2 sm:grid-cols-[160px_minmax(0,1fr)_auto]">
-            <Input value={newRootId} onChange={(event) => setNewRootId(event.target.value)} placeholder="team-skills" />
-            <Input value={newRootPath} onChange={(event) => setNewRootPath(event.target.value)} placeholder="${home}/.team/skills" />
-            <button type="button" disabled={busy || !newRootId.trim() || !newRootPath.trim()} onClick={() => {
-              void updateTopLevel('roots', (currentValue: unknown) => ({
-                ...roots,
-                ...asRecord<SkillRoot>(currentValue),
-                [newRootId.trim()]: {
-                  sourceType: 'local',
-                  path: newRootPath.trim(),
-                  enabled: true,
-                  priority: 0,
-                },
-              })).then(() => {
-                setNewRootId('');
-                setNewRootPath('');
-              });
-            }} className="inline-flex h-9 items-center gap-1 rounded-md border border-border px-3 text-xs text-muted-foreground hover:bg-accent disabled:opacity-50">
-              <Icon name="plus" size={13} /> {t('common.add', 'Add')}
-            </button>
-          </div>
-        </div>
-        <p className="mt-2 text-[11px] text-muted-foreground">${'{home}'} · ${'{projectRoot}'} · ${'{configDir}'}</p>
-      </details>
-
-      <details>
-        <summary className="cursor-pointer text-sm font-medium text-foreground">
-          {t('skills.sources.destinations', 'Installation destinations')}
-        </summary>
-        <div className="mt-2 space-y-2">
+      <section className="space-y-2">
+        <SettingsSectionHeader title={t('skills.sources.destinations', 'Installation folders')} className="items-center"
+          action={addButton({ kind: 'installDestinations', id: '', path: '', scope: 'user' },
+            t('skills.sources.addDestination', 'Add an installation folder'))} />
+        <div className="settings-group">
           {Object.entries(destinations).map(([id, destination]) => (
-            <div key={id} className="grid gap-2 rounded-md border border-border p-2 sm:grid-cols-[110px_minmax(0,1fr)_auto]">
-              <select
-                value={destination.scope}
-                onChange={(event) => void updateTopLevel('installDestinations', (currentValue: unknown) => {
-                  const current = {
-                    ...destinations,
-                    ...asRecord<SkillDestination>(currentValue),
-                  };
-                  return {
-                    ...current,
-                    [id]: {
-                      ...(current[id] ?? destination),
-                      scope: event.target.value as 'user' | 'project',
-                    },
-                  };
-                })}
-                className="h-9 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-              >
-                <option value="user">{t('skills.sources.userScope', 'User')}</option>
-                <option value="project">{t('skills.projectSource', 'Project')}</option>
-              </select>
-              <Input
-                defaultValue={destination.path}
-                aria-label={`${id} destination path`}
-                onBlur={(event) => {
-                  if (event.target.value !== destination.path) void updateTopLevel('installDestinations', (currentValue: unknown) => {
-                    const current = {
-                      ...destinations,
-                      ...asRecord<SkillDestination>(currentValue),
-                    };
-                    return {
-                      ...current,
-                      [id]: { ...(current[id] ?? destination), path: event.target.value },
-                    };
-                  });
-                }}
-              />
-              <button type="button" title={t('common.delete', 'Delete')} onClick={() => {
-                const next = (currentValue: unknown) => {
-                  const current = {
-                    ...destinations,
-                    ...asRecord<SkillDestination>(currentValue),
-                  };
-                  const nextDestinations = { ...current };
-                  delete nextDestinations[id];
-                  return nextDestinations;
-                };
-                void updateTopLevel('installDestinations', next);
-              }} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
-                <Icon name="trash" size={14} />
-              </button>
-              <div className="text-[11px] text-muted-foreground sm:col-span-3">{id}</div>
+            <div key={id} role="group" aria-label={id} className="settings-row min-h-14">
+              <ConnectionIdentity name={displaySkillFolder(destination.path)} icon={Folder}>
+                <p className="truncate text-xs text-muted-foreground">
+                  {destination.scope === 'user' ? t('skills.sources.userScope', 'User') : t('skills.projectSource', 'Project')}
+                  {!isBuiltInDestination(id) && <> · {id}</>}
+                </p>
+              </ConnectionIdentity>
+              {editButton({ kind: 'installDestinations', id, path: destination.path, scope: destination.scope })}
             </div>
           ))}
-          <div className="grid gap-2 sm:grid-cols-[160px_minmax(0,1fr)_auto]">
-            <Input value={newDestinationId} onChange={(event) => setNewDestinationId(event.target.value)} placeholder="team-default" />
-            <Input value={newDestinationPath} onChange={(event) => setNewDestinationPath(event.target.value)} placeholder="${home}/.agents/skills" />
-            <button type="button" disabled={busy || !newDestinationId.trim() || !newDestinationPath.trim()} onClick={() => {
-              void updateTopLevel('installDestinations', (currentValue: unknown) => ({
-                ...destinations,
-                ...asRecord<SkillDestination>(currentValue),
-                [newDestinationId.trim()]: {
-                  scope: 'user',
-                  path: newDestinationPath.trim(),
-                },
-              })).then(() => {
-                setNewDestinationId('');
-                setNewDestinationPath('');
-              });
-            }} className="inline-flex h-9 items-center gap-1 rounded-md border border-border px-3 text-xs text-muted-foreground hover:bg-accent disabled:opacity-50">
-              <Icon name="plus" size={13} /> {t('common.add', 'Add')}
-            </button>
-          </div>
+          {Object.keys(destinations).length ? (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3 py-3">
+              {defaultSelect('user')}
+              {defaultSelect('project')}
+            </div>
+          ) : <p className="py-3 text-sm text-muted-foreground">{t('skills.sources.noFolders', 'No installation folder configured.')}</p>}
         </div>
-
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {(config.defaultGlobalDestination || Object.values(destinations).some(item => item.scope === 'user')) && (
-            <label className="text-xs text-muted-foreground">
-              {t('skills.sources.defaultGlobal', 'Default global destination')}
-              <select value={config.defaultGlobalDestination ?? ''} onChange={(event) => void updateTopLevel('defaultGlobalDestination', event.target.value || null)} className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground">
-                <option value="">—</option>
-                {Object.entries(destinations).filter(([, value]) => value.scope === 'user').map(([id]) => <option key={id} value={id}>{id}</option>)}
-              </select>
-            </label>
-          )}
-          {(config.defaultProjectDestination || Object.values(destinations).some(item => item.scope === 'project')) && <label className="text-xs text-muted-foreground">
-            {t('skills.sources.defaultProject', 'Default project destination')}
-            <select value={config.defaultProjectDestination ?? ''} onChange={(event) => void updateTopLevel('defaultProjectDestination', event.target.value || null)} className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground">
-              <option value="">—</option>
-              {Object.entries(destinations).filter(([, value]) => value.scope === 'project').map(([id]) => <option key={id} value={id}>{id}</option>)}
-            </select>
-          </label>}
-        </div>
-      </details>
+      </section>
+      {editing && <SkillFolderDialog initial={editing} existingIds={Object.keys(config[editing.kind] ?? {})}
+        isDefault={editing.kind === 'installDestinations' && Boolean(editing.id)
+          && (editing.id === config.defaultGlobalDestination || editing.id === config.defaultProjectDestination)}
+        busy={busy} onClose={() => setEditing(null)} onSave={saveFolder} />}
     </div>
   );
-};
+}

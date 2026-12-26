@@ -775,12 +775,11 @@ Macro découvre les sources projet et utilisateur suivantes :
 - les variantes compatibles Codex dans `.codex/skills` et `~/.codex/skills`
 - les variantes compatibles OpenCode dans `.opencode/skills`, `.opencode/skill`, `~/.config/opencode/skills`, `~/.config/opencode/skill`, `~/.opencode/skills` et `~/.opencode/skill`
 - les variantes compatibles Claude dans `.claude/skills` et `~/.claude/skills`
-- l'import local par copie vers `~/.agents/skills/<skill-name>`
+- les dossiers sources ajoutés par l’utilisateur
 
-Elle ne supporte pas encore :
+Dans Paramètres > Skills, l’onglet « Dossiers » distingue les sources parcourues des dossiers d’installation. L’import copie la skill dans le dossier utilisateur choisi par défaut (initialement `~/.agents/skills`). La création permet de choisir le dossier utilisateur. Retirer un dossier de la configuration conserve ses fichiers.
 
-- l'installation directe depuis GitHub
-- une marketplace
+Macro ne propose pas encore de catalogue en ligne ni d’installation directe depuis GitHub.
 
 La validation est lenient pour l'usage mais explicite dans l'UI :
 
@@ -793,9 +792,9 @@ La validation est lenient pour l'usage mais explicite dans l'UI :
 
 ### 18.3 Activation et contexte
 
-Les skills découvertes sont désactivées par défaut.
+Les skills découvertes sont désactivées par défaut. Après un import ou une création, Macro active la skill retrouvée au même emplacement et au contenu identique, en laissant les scripts désactivés. Si Macro ne peut pas identifier cette skill dans les sources actives, les autorisations restent inchangées et une notification propose de vérifier les dossiers.
 
-L'utilisateur peut les activer dans les réglages Skills. Il peut aussi référencer une skill dans le composeur via sélection explicite ou mention `$skill-name`.
+Dans Paramètres > Skills, l’onglet « Bibliothèque » permet de rechercher une skill, de l’activer et de filtrer la liste des skills activées. Sa fiche donne accès à `SKILL.md`, au dossier local, aux diagnostics et aux autorisations de scripts. Dans le composeur, l’utilisateur peut sélectionner une skill ou la mentionner avec `$skill-name`.
 
 Macro doit charger les skills progressivement :
 
@@ -809,9 +808,7 @@ Les manifests sont transport-neutres. Les chemins locaux (`rootPath`, `skillFile
 
 ### 18.4 Sécurité
 
-Une skill peut être activée sans être trusted.
-
-Les scripts restent indisponibles tant que la skill n'est pas trusted et que l'option scripts n'est pas activée pour cette skill.
+L’activation d’une skill et l’autorisation de ses scripts sont indépendantes. Les scripts ne peuvent s’exécuter que si la skill est activée et si l’utilisateur a autorisé sa version actuelle. Lorsque son contenu change, l’utilisateur doit vérifier la nouvelle version et l’autoriser à nouveau.
 
 `allowed-tools` est une information déclarative de la skill. Elle ne contourne jamais les modes Macro, la politique d'approbation, le niveau de risque ou les réglages utilisateur.
 

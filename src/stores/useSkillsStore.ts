@@ -107,7 +107,7 @@ interface SkillsStore {
   lastError: string | null;
   loadSettings: (lifecycle?: LifecycleContext) => Promise<void>;
   refreshSkills: (lifecycle?: LifecycleContext) => Promise<void>;
-  installSkillFromLocalPath: (sourcePath: string) => Promise<void>;
+  installSkillFromLocalPath: (sourcePath: string) => Promise<SkillManifest | null>;
   createSkillTemplate: (
     data: Omit<SkillTemplateCreateRequest, 'projectRoots'>,
   ) => Promise<SkillManifest | null>;
@@ -152,6 +152,62 @@ interface SkillsStore {
     chatAdmission?: import('../services/ipc/chatAdmission').ChatToolAdmission,
   ) => Promise<SkillScriptRunResult | string>;
 }
+
+type SetSkillsState = (patch: Partial<SkillsStore>) => void;
+
+const savePermission = async (
+  set: SetSkillsState,
+  settingsBySkillId: SkillsStore['settingsBySkillId'],
+  skills?: SkillManifest[],
+): Promise<boolean> => {
+  const version = ++settingsMutationVersion;
+  set({ ...(skills && { skills }), settingsBySkillId, lastError: null });
+  try {
+    await writeStoredSkillSettings(settingsBySkillId);
+    return true;
+  } catch (error) {
+    // Queued writes include all permissions. Only the latest can roll back the UI.
+    if (version === settingsMutationVersion) {
+      set({ settingsBySkillId: readStoredSkillSettings(), lastError: toServiceError(error).message });
+    }
+    return false;
+  }
+};
+
+const installSkill = async (
+  install: () => Promise<SkillManifest>,
+  set: SetSkillsState,
+  get: () => SkillsStore,
+): Promise<SkillManifest | null> => {
+  set({ saving: true, lastError: null });
+  try {
+    const installed = await install();
+    const { skills } = await services.listSkills();
+    // Installation IDs come from destinations. Discovery IDs come from the
+    // enabled sources, even when both refer to the same folder.
+    const location = getSkillLocationUri(installed);
+    const matches = skills.filter(skill =>
+      skill.isValid && skill.source.kind === installed.source.kind &&
+      skill.source.projectId === installed.source.projectId &&
+      getSkillLocationUri(skill) === location && skill.contentHash === installed.contentHash
+    );
+    const discovered = matches.find(skill => !skill.shadowedBySkillId) ?? matches[0];
+    if (!discovered || skills.some(skill => skill !== discovered && skill.id === discovered.id)) {
+      set({ skills });
+      return null;
+    }
+    const saved = await savePermission(set, {
+      ...get().settingsBySkillId,
+      [discovered.id]: { enabled: true, scriptsEnabled: false },
+    }, skills);
+    return saved ? discovered : null;
+  } catch (error) {
+    set({ lastError: toServiceError(error).message });
+    return null;
+  } finally {
+    set({ saving: false });
+  }
+};
 
 export const useSkillsStore = create<SkillsStore>((set, get) => ({
   skills: [],
@@ -200,60 +256,11 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
     }
   },
 
-  installSkillFromLocalPath: async (sourcePath) => {
-    settingsMutationVersion += 1;
-    set({ saving: true, lastError: null });
-    try {
-      const installed = await services.installSkillFromLocalPath({ sourcePath });
-      const nextSettings = {
-        ...get().settingsBySkillId,
-        [installed.id]: { enabled: true, scriptsEnabled: false },
-      };
-      await writeStoredSkillSettings(nextSettings);
-      const response = await services.listSkills();
-      set({
-        skills: response.skills,
-        settingsBySkillId: nextSettings,
-        saving: false,
-      });
-    } catch (error) {
-      set({ saving: false, lastError: toServiceError(error).message });
-    }
-  },
+  installSkillFromLocalPath: sourcePath =>
+    installSkill(() => services.installSkillFromLocalPath({ sourcePath }), set, get),
 
-  createSkillTemplate: async (data) => {
-    settingsMutationVersion += 1;
-    set({ saving: true, lastError: null });
-    try {
-      const created = await services.createSkillTemplate(data);
-      const createdSettings = {
-        ...get().settingsBySkillId,
-        [created.skill.id]: { enabled: true, scriptsEnabled: false },
-      };
-      await writeStoredSkillSettings(createdSettings);
-      set({
-        skills: Array.from(
-          new Map([...get().skills, created.skill].map((skill) => [skill.id, skill])).values(),
-        ),
-        settingsBySkillId: createdSettings,
-      });
-      const response = await services.listSkills();
-      const nextSettings = {
-        ...migrateLegacySkillSettings(createdSettings, response.skills),
-        [created.skill.id]: { enabled: true, scriptsEnabled: false },
-      };
-      await writeStoredSkillSettings(nextSettings);
-      set({
-        skills: response.skills,
-        settingsBySkillId: nextSettings,
-        saving: false,
-      });
-      return created.skill;
-    } catch (error) {
-      set({ saving: false, lastError: toServiceError(error).message });
-      return null;
-    }
-  },
+  createSkillTemplate: data =>
+    installSkill(async () => (await services.createSkillTemplate(data)).skill, set, get),
 
   openSkillLocation: async (skillId, target) => {
     set({ lastError: null });
@@ -270,7 +277,6 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
   },
 
   setSkillEnabled: async (skillId, enabled) => {
-    settingsMutationVersion += 1;
     const state = get();
     const current = state.settingsBySkillId[skillId] ?? DEFAULT_SKILL_SETTINGS;
     const settingsBySkillId = {
@@ -280,16 +286,10 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
         enabled,
       }),
     };
-    set({ settingsBySkillId, lastError: null });
-    try {
-      await writeStoredSkillSettings(settingsBySkillId);
-    } catch (error) {
-      set({ lastError: toServiceError(error).message });
-    }
+    await savePermission(set, settingsBySkillId);
   },
 
   setSkillScriptsEnabled: async (skillId, scriptsEnabled) => {
-    settingsMutationVersion += 1;
     const state = get();
     const current = state.settingsBySkillId[skillId] ?? DEFAULT_SKILL_SETTINGS;
     const skill = state.skills.find((candidate) => candidate.id === skillId);
@@ -313,12 +313,7 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
           : {}),
       }),
     };
-    set({ settingsBySkillId, lastError: null });
-    try {
-      await writeStoredSkillSettings(settingsBySkillId);
-    } catch (error) {
-      set({ lastError: toServiceError(error).message });
-    }
+    await savePermission(set, settingsBySkillId);
   },
 
   getSkillSettings: (skillId) => get().settingsBySkillId[skillId] ?? DEFAULT_SKILL_SETTINGS,

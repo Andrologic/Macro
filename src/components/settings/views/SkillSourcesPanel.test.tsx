@@ -1,17 +1,18 @@
-import { afterEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
-let persistedConventionalRoots: Record<string, boolean> | null = null;
+let persisted: unknown;
+const onChanged = mock(async () => undefined);
 const patchConfigTopLevelMock = mock(async (
   _kind: string,
   _scope: unknown,
   key: string,
   update: unknown,
 ) => {
-  if (key === 'conventionalRoots' && typeof update === 'function') {
-    persistedConventionalRoots = update({ agents: true }) as Record<string, boolean>;
-  }
+  persisted = typeof update === 'function'
+    ? update(key === 'conventionalRoots' ? { agents: true } : {})
+    : update;
   return {};
 });
 
@@ -20,6 +21,13 @@ mock.module('../../../stores/useConfigStore', () => ({
     snapshot: {
       effective: {
         skills: {
+          roots: { team: { path: '${home}/team', enabled: false, priority: 12 } },
+          installDestinations: {
+            'global-default': { scope: 'user', path: '${home}/.agents/skills' },
+            'project-default': { scope: 'project', path: '.agents/skills' },
+          },
+          defaultGlobalDestination: 'global-default',
+          defaultProjectDestination: 'project-default',
           conventionalRoots: {
             agents: true,
             codex: false,
@@ -49,6 +57,13 @@ mock.module('../../ui/toastService', () => ({
 
 let importCounter = 0;
 
+const enterText = async (input: HTMLInputElement, text: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
 describe('SkillSourcesPanel', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
@@ -59,8 +74,9 @@ describe('SkillSourcesPanel', () => {
     mock.restore();
   });
 
-  it('preserves inherited source choices when writing the first sparse override', async () => {
-    persistedConventionalRoots = null;
+  beforeEach(async () => {
+    persisted = undefined;
+    onChanged.mockClear();
     patchConfigTopLevelMock.mockClear();
     importCounter += 1;
     const { SkillSourcesPanel } = await import(
@@ -70,20 +86,73 @@ describe('SkillSourcesPanel', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     await act(async () => {
-      root?.render(<SkillSourcesPanel projects={[]} onChanged={async () => undefined} />);
+      root?.render(<SkillSourcesPanel onChanged={onChanged} />);
     });
-    const checkboxes = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  });
+
+  it('preserves inherited source choices when writing the first sparse override', async () => {
+    const source = container!.querySelector<HTMLButtonElement>('[role=switch][aria-label=OpenCode]')!;
 
     await act(async () => {
-      checkboxes[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      source.click();
       await Promise.resolve();
     });
 
-    expect(persistedConventionalRoots as Record<string, boolean> | null).toEqual({
+    expect(persisted).toEqual({
       agents: true,
       codex: false,
       opencode: false,
       claude: true,
     });
+  });
+
+  it('saves an edited path only on submit, preserving priority and activation', async () => {
+    const edit = container!.querySelector<HTMLButtonElement>('[role=group][aria-label=team] button[title=Edit]')!;
+    await act(async () => edit.click());
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
+    const path = dialog.querySelector<HTMLInputElement>('#skill-folder-path')!;
+    expect(path.value).toBe('~/team');
+    await enterText(path, '~/new');
+    await act(async () => { path.dispatchEvent(new Event('focusout', { bubbles: true })); });
+    expect(patchConfigTopLevelMock).not.toHaveBeenCalled();
+    await act(async () => dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+    expect(persisted).toMatchObject({ team: { path: '${home}/new', enabled: false, priority: 12 } });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+  });
+
+  it('allows correcting a duplicate name without changing the existing destination', async () => {
+    const add = container!.querySelector<HTMLButtonElement>('[aria-label="Add an installation folder"]')!;
+    await act(async () => add.click());
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
+    const name = dialog.querySelector<HTMLInputElement>('input')!;
+    await enterText(name, 'global-default');
+    await enterText(dialog.querySelector<HTMLInputElement>('#skill-folder-path')!, '~/new');
+    const submit = dialog.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    expect(dialog.querySelector('[role=alert]')?.textContent).toContain('already in use');
+    expect(submit.disabled).toBe(true);
+    await enterText(name, 'personal');
+    expect(submit.disabled).toBe(false);
+    await act(async () => submit.click());
+    expect(persisted).toMatchObject({
+      'global-default': { path: '${home}/.agents/skills' },
+      personal: { path: '${home}/new', scope: 'user' },
+    });
+  });
+
+  it('restricts each default to its scope and protects the selected folder', async () => {
+    const [user, project] = container!.querySelectorAll('select');
+    expect([...user.options].map(option => option.value)).toEqual(['', 'global-default']);
+    expect([...project.options].map(option => option.value)).toEqual(['', 'project-default']);
+    const edit = container!.querySelector<HTMLButtonElement>('[aria-label="project-default"] button[title=Edit]')!;
+    await act(async () => edit.click());
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(dialog.querySelector('select')?.disabled).toBe(true);
+    expect(dialog.textContent).not.toContain('Remove folder');
+    for (const invalid of ['/outside', '../outside', '~/outside']) {
+      await enterText(dialog.querySelector<HTMLInputElement>('#skill-folder-path')!, invalid);
+      expect(dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
+    }
+    expect(patchConfigTopLevelMock).not.toHaveBeenCalled();
   });
 });
