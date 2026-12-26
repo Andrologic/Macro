@@ -58,9 +58,13 @@ de départ à l’arrêt et supprime le disque différentiel.
 1. Le [client de recette](../../../services/macro-connect/test/account-lifecycle.ts)
    ouvre une session, lit le lien à usage unique et confirme l’association avec
    le client TypeScript de Desktop. Une déconnexion laisse l’espace actif.
-2. Après la fermeture du client, sans mandat, avancer de 31 minutes l’horloge
-   de la VM. Vérifier la réponse du service de statut, la nouvelle date de
-   validation dans l’espace et la continuité du processus.
+2. Après la fermeture du client, sans mandat, attendre que le service ait
+   validé les droits à une date postérieure à celle du reçu d’association.
+   Cette première attente couvre le [délai de nouvelle tentative de cinq
+   minutes](../../../src-tauri/crates/macro-server/src/connect/producer/resident.rs)
+   et deux périodes de synchronisation. Avancer ensuite l’horloge de la VM
+   de 31 minutes. Vérifier la réponse du service de statut, la nouvelle
+   date de validation dans l’espace et la continuité du processus.
 3. Couper la source de statut et avancer au-delà de 24 heures. Vérifier
    que la date ne change pas, y compris au redémarrage de l’espace. Rétablir
    la source, franchir le délai de nouvelle tentative et constater le
@@ -83,8 +87,14 @@ ni le [pilote sur deux réseaux](../../../docs/macro-server/cahier-des-charges-c
 
 ## Résultat ARM64 du 26 décembre 2026
 
-Les douze contrôles ont réussi sur Ubuntu 24.04.5 avec KVM, le paquet signé
-de test `156f1dac6`, le service de comptes `ca85c8d33` et le relais de
+Les quatorze contrôles ont réussi avec le paquet de test et le relais de
+Macro `abb53ccb4` associés aux comptes `f0e248c02`. Le banc vérifie aussi les unités
+générées, la passerelle HTTPS, son rechargement et la première validation
+autonome après association. Lors d’un essai, la première validation a dû
+attendre la nouvelle tentative à cinq minutes. Le service est resté actif.
+
+Lors de la campagne précédente, douze contrôles ont réussi sur Ubuntu 24.04.5
+avec KVM, le paquet signé de test `156f1dac6`, les comptes `ca85c8d33` et le relais de
 `9a828744a`. Après une panne de la source de statut et un saut de 25 heures
 sur l’horloge de la VM, les droits ont été renouvelés sans Desktop. La
 suppression confirmée a déclenché le retrait, puis la purge a été constatée

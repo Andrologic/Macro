@@ -69,7 +69,18 @@ runcmd:
     /bin/bash /mnt/rehearsal/account-guest.sh
 GUEST
 echo 'instance-id: macro-accounts-qa' >"$seed/meta-data"
-printf 'version: 2\nethernets: {}\n' >"$seed/network-config"
+# The guest has no NIC. Do not spend the networkd boot timeout waiting for
+# a required default interface from the cloud image.
+cat >"$seed/network-config" <<'GUEST'
+version: 2
+ethernets:
+  offline:
+    match:
+      name: "en*"
+    dhcp4: false
+    dhcp6: false
+    optional: true
+GUEST
 xorriso -as mkisofs -quiet -V CIDATA -J -r -o "$work/seed.iso" "$seed"
 qemu-img create -q -f qcow2 -F qcow2 -b "$image" "$work/guest.qcow2" 8G
 case $(uname -m) in

@@ -141,11 +141,13 @@ state, deadline, origin, account, instance = host.execute("""
     SELECT state, purge_after_ms, relay_origin, account_id, instance_id
     FROM host_spaces WHERE kind='owner' AND space_id=?""", (sys.argv[2],)).fetchone()
 owner = open("/root/owner.id").read()
-(identity, revoked, ack), = relay.execute("SELECT instance_id, revoked_at, acknowledged_at FROM instances")
+(identity, associated, revoked, ack), = relay.execute("SELECT instance_id, associated_at, revoked_at, acknowledged_at FROM instances")
 deletion = relay.execute("SELECT confirmed_at FROM account_deletions WHERE account_id=?", (owner,)).fetchone()
-if sys.argv[3] == "active":
+if sys.argv[3] in ("active", "associated_at"):
     assert (state, deadline, account, instance) == ("active", None, owner, identity)
     assert not (deletion or revoked or ack)
+    if sys.argv[3] == "associated_at":
+        print(associated)
 elif sys.argv[3] == "retired":
     assert (state, account, instance) == ("retired", owner, identity)
     assert deletion and ack >= revoked > 0 and deadline > 0
@@ -197,6 +199,12 @@ renew_in() {
     wait_for 100 renewed "$((target * 1000))"
     [[ $(rights) -gt $previous && $(count_status 2) -gt $requests && $(pid) == "$process" && $process -gt 0 ]]
 }
+# The association receipt already sets rights_validated_at_ms. Let the running
+# service finish its first independent validation before moving the wall clock.
+# Allow one five-minute retry and two synchronization periods at startup.
+associated=$(inspect associated_at)
+wait_for 365 renewed "$((associated + 1))"
+report 'ok initial validation by the running service superseded the association receipt'
 renew_in 31
 report 'ok running space renewed rights without Desktop or mandate after 31 minutes on the guest clock'
 
