@@ -188,9 +188,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # Match Argentic's Linux CI until its shell reader drains enlarged
+          # pipes after exit. Ubuntu 26.04's cat can leave unread diagnostics.
+          - os: ubuntu-24.04
             partition: ''
     env:
+      ARGENTIC_REQUIRE_BWRAP: '1'
       CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
       CARGO_PROFILE_TEST_DEBUG: 'line-tables-only'
     steps: &argentic-steps
@@ -198,6 +201,14 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+
+      - name: Ensure Bubblewrap is available for shell tests
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y bubblewrap
+          fi
 
       - name: Set up Node.js
         if: runner.os == 'Linux'

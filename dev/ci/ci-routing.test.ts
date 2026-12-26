@@ -94,8 +94,9 @@ describe('GitHub CI routing', () => {
 
 test('Linux and macOS exercise standalone Argentic independently of Tauri', () => {
   expect(workflow.jobs.argentic.strategy.matrix.include).toEqual([
-    { os: 'ubuntu-latest', partition: '' },
+    { os: 'ubuntu-24.04', partition: '' },
   ]);
+  expect(workflow.jobs.argentic.env.ARGENTIC_REQUIRE_BWRAP).toBe('1');
   const mac = workflow.jobs['argentic-macos'];
   expect(mac.steps).toEqual(workflow.jobs.argentic.steps);
   expect(mac.strategy.matrix.include).toEqual([
