@@ -1,14 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
-import { BUILT_IN_TOOLS } from '../../../services/tools/builtInTools';
 import type { MCPServer } from '../../../types';
 import { createRoot, type Root } from 'react-dom/client';
 
 const loadPreferenceMock = mock(async (_key?: string): Promise<unknown> => 'automatic');
 const loadSettingsMock = mock(async () => undefined);
 const refreshMcpRuntimeSnapshotMock = mock(async () => undefined);
-const restoreChatToolDefault = mock(async (_id: string) => undefined);
-const toggleToolMock = mock(async () => undefined);
 const toggleMcpServerMock = mock(() => undefined);
 const upsertMcpServerMock = mock(async () => undefined);
 const removeMcpServerMock = mock(async () => undefined);
@@ -25,7 +22,7 @@ let providerState = {
   selectedSupportsNativeToolCalling: () => true,
 };
 
-const internalTools = Object.fromEntries(BUILT_IN_TOOLS.map(tool => [tool.id, tool]));
+let settingsError: string | null = null;
 const mcpServers: Array<Omit<MCPServer, 'icon' | 'category'>> = [];
 
 const loadToolsView = async () => {
@@ -52,13 +49,11 @@ const loadToolsView = async () => {
 
   mock.module('../../../stores/useToolsStore', () => ({
     useToolsStore: () => ({
-      internalTools,
-      legacyChatDisabledIds: ['web_fetch'],
-      restoreChatToolDefault,
+      internalTools: settingsError ? {} : { web_fetch: { id: 'web_fetch', name: 'Web Fetch' } },
+      lastError: settingsError,
       mcpServers,
       loadSettings: loadSettingsMock,
       refreshMCPRuntimeSnapshot: refreshMcpRuntimeSnapshotMock,
-      toggleTool: toggleToolMock,
       toggleMCPServer: toggleMcpServerMock,
       upsertMCPServer: upsertMcpServerMock,
       removeMCPServer: removeMcpServerMock,
@@ -67,7 +62,6 @@ const loadToolsView = async () => {
       logoutMCPServer: logoutMcpServerMock,
       storeMCPOAuthClientSecret: storeMcpOAuthClientSecretMock,
       deleteMCPOAuthClientSecret: deleteMcpOAuthClientSecretMock,
-      isToolEnabled: () => true,
     }),
   }));
 
@@ -110,10 +104,6 @@ describe('ToolsView', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
 
-  const openServers = async () => {
-    await act(async () => container!.querySelectorAll<HTMLButtonElement>('[role=tab]')[1].click());
-  };
-
   const search = async (value: string) => {
     const input = container!.querySelector<HTMLInputElement>('input[type=text]')!;
     await act(async () => {
@@ -123,12 +113,11 @@ describe('ToolsView', () => {
   };
 
   beforeEach(() => {
+    settingsError = null;
     loadPreferenceMock.mockClear();
     loadPreferenceMock.mockImplementation(async () => 'automatic');
-    restoreChatToolDefault.mockClear();
     loadSettingsMock.mockClear();
     refreshMcpRuntimeSnapshotMock.mockClear();
-    toggleToolMock.mockClear();
     toggleMcpServerMock.mockClear();
     upsertMcpServerMock.mockClear();
     removeMcpServerMock.mockClear();
@@ -158,41 +147,28 @@ describe('ToolsView', () => {
     mock.restore();
   });
 
-  it('renders tool configuration without duplicating the approval selector', async () => {
-    loadPreferenceMock.mockImplementation(async () => 'strict');
-    const { ToolsView } = await loadToolsView();
-
-    await act(async () => {
-      root?.render(<ToolsView />);
-      await Promise.resolve();
-    });
-
-    expect(container?.textContent).toContain('Web Fetch');
-    expect(container?.querySelector('#web_fetch-hint')?.textContent).toBe('Blocked in Strict mode');
-    expect(container?.querySelector('#terminal_run-hint')?.textContent).toBe('Each command requires your approval.');
-    expect(container?.textContent).toContain('Built-in Tools');
-    expect(container?.textContent).not.toContain('Max agent turns');
-    expect(container?.textContent).not.toContain('Security & approvals');
-    expect(container?.textContent).not.toContain('Architect Tool Autonomy');
-    expect(loadSettingsMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('groups built-in tools by mode, keeps global toggles independent and searches by tool ID', async () => {
+  it('opens MCP servers directly without tabs or global tool switches', async () => {
     const { ToolsView } = await loadToolsView();
     await act(async () => root?.render(<ToolsView />));
-    const section = (id: string) => container!.querySelector('#' + id)?.closest('section')?.getAttribute('aria-label');
-    expect(section('read_file')).toBe('Chat and Architect');
-    expect(section('agsdl_update')).toBe('Architect');
-    expect(section('terminal_read')).toBe('Chat');
-    expect(container!.querySelector('#config_get')).toBeNull();
-    await search('terminal_read');
-    expect(container!.querySelectorAll('[role=switch]')).toHaveLength(1);
-    await act(async () => container!.querySelector<HTMLButtonElement>('#terminal_read')!.click());
-    expect(toggleToolMock).toHaveBeenCalledWith('terminal_read');
-    expect(toggleToolMock).toHaveBeenCalledTimes(1);
-    await openServers();
+
+    expect(container!.querySelector('[role=tablist], [role=tab], [role=switch]')).toBeNull();
+    expect(container!.textContent).not.toContain('Web Fetch');
     expect(container!.textContent).toContain('No MCP servers configured');
-    expect(refreshMcpRuntimeSnapshotMock).toHaveBeenCalledTimes(1);
+    expect(container!.textContent).toContain('Add MCP server');
+    expect(loadSettingsMock).toHaveBeenCalledTimes(1);
+    expect(refreshMcpRuntimeSnapshotMock).not.toHaveBeenCalled();
+  });
+
+  it('offers a retry instead of an empty catalog when settings fail to load', async () => {
+    settingsError = 'Could not load configuration';
+    const { ToolsView } = await loadToolsView();
+    await act(async () => root?.render(<ToolsView />));
+
+    const alert = container!.querySelector('[role=alert]')!;
+    expect(alert.textContent).toContain(settingsError);
+    expect(container!.textContent).not.toContain('Add MCP server');
+    await act(async () => alert.querySelector('button')!.click());
+    expect(loadSettingsMock).toHaveBeenCalledTimes(2);
   });
 
   it('finds a server by tool name and shows its catalog without exposing URL parameters', async () => {
@@ -204,7 +180,6 @@ describe('ToolsView', () => {
     });
     const { ToolsView } = await loadToolsView();
     await act(async () => root?.render(<ToolsView />));
-    await openServers();
     await search('absent');
     expect(container!.textContent).toContain('No matching server or tool');
     await search('find_entry');
@@ -224,7 +199,6 @@ describe('ToolsView', () => {
     });
     const { ToolsView } = await loadToolsView();
     await act(async () => root?.render(<ToolsView />));
-    await openServers();
     const buttons = (label: string, scope: ParentNode = container!) =>
       Array.from(scope.querySelectorAll('button')).filter(button => button.textContent === label);
     expect(buttons('Connect')).toHaveLength(1);
@@ -242,22 +216,12 @@ describe('ToolsView', () => {
     expect(logoutMcpServerMock).toHaveBeenCalledWith('tasks');
   });
 
-  it('offers an explicit Chat reset without toggling the global tool', async () => {
-    const { ToolsView } = await loadToolsView();
-    await act(async () => root?.render(<ToolsView />));
-    const reset = Array.from(container!.querySelectorAll('button')).find(button => button.textContent === 'Enable by default in Chat');
-    await act(async () => reset?.click());
-    expect(restoreChatToolDefault).toHaveBeenCalledWith('web_fetch');
-    expect(toggleToolMock).not.toHaveBeenCalled();
-  });
-
   it('shows MCP validation next to the first invalid field', async () => {
     const { ToolsView } = await loadToolsView();
     await act(async () => {
       root?.render(<ToolsView />);
       await Promise.resolve();
     });
-    await openServers();
 
     expect(container?.querySelector('#mcp-name')).toBeNull();
     await act(async () => {
@@ -278,16 +242,20 @@ describe('ToolsView', () => {
     );
   });
 
-  it('keeps built-in tools configurable when the selected model lacks native tool calling', async () => {
+  it('keeps server configuration available when MCP calls are blocked', async () => {
     providerState = { selectedSupportsNativeToolCalling: () => false };
-    const { ToolsView } = await loadToolsView();
-    await act(async () => {
-      root?.render(<ToolsView />);
-      await Promise.resolve();
+    loadPreferenceMock.mockImplementation(async () => 'strict');
+    mcpServers.push({
+      id: 'notes', name: 'Notes', description: 'Notes', status: 'online',
+      transport: { type: 'stdio', command: 'notes' }, config: { enabled: true },
     });
+    const { ToolsView } = await loadToolsView();
+    await act(async () => root?.render(<ToolsView />));
 
-    const webFetchSwitch = container?.querySelector<HTMLButtonElement>('#web_fetch');
-    expect(webFetchSwitch?.disabled).toBe(false);
+    expect(container!.textContent).toContain('Select a compatible model to use MCP tools.');
+    expect(container!.textContent).toContain('Strict mode blocks MCP tool calls.');
+    expect(container!.querySelector<HTMLButtonElement>('[role=switch]')?.disabled).toBe(false);
+    expect(refreshMcpRuntimeSnapshotMock).not.toHaveBeenCalled();
   });
 
   it('saves stdio MCP server configuration from the settings form', async () => {
@@ -297,7 +265,6 @@ describe('ToolsView', () => {
       root?.render(<ToolsView />);
       await Promise.resolve();
     });
-    await openServers();
 
     expect(container?.querySelector('#mcp-name')).toBeNull();
     await act(async () => {
@@ -375,7 +342,6 @@ describe('ToolsView', () => {
       root?.render(<ToolsView />);
       await Promise.resolve();
     });
-    await openServers();
 
     const editButton = Array.from(container?.querySelectorAll('button[title="Edit"]') ?? [])[0];
     expect(editButton).toBeTruthy();
@@ -412,7 +378,6 @@ describe('ToolsView', () => {
       root?.render(<ToolsView />);
       await Promise.resolve();
     });
-    await openServers();
 
     expect(container?.querySelector('#mcp-name')).toBeNull();
     await act(async () => {
@@ -533,7 +498,6 @@ describe('ToolsView', () => {
       root?.render(<ToolsView />);
       await Promise.resolve();
     });
-    await openServers();
 
     const editButton = container!.querySelector('button[title="Edit"]')!;
     await act(async () => {

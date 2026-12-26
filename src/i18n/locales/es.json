@@ -736,7 +736,7 @@
       "openSource": "Código abierto",
       "secretRequestDesktopOnly": "Disponible solo en la aplicación de escritorio.",
       "secretRequestStrict": "No disponible en el nivel de riesgo estricto.",
-      "secretRequestNoServer": "Agregue un servidor MCP en Configuración > Herramientas para recibir los valores."
+      "secretRequestNoServer": "Agregue un servidor en Configuración > Servidores MCP para recibir los valores."
     },
     "conversationActions": "Acciones de conversación",
     "conversationArchived": "Conversación archivada",
@@ -1082,7 +1082,7 @@
     "appearance": "Apariencia",
     "ai": "IA y modelos",
     "speech": "Dictado",
-    "tools": "Herramientas y MCP",
+    "tools": "Servidores MCP",
     "skills": "Habilidades",
     "architect": "Workflow Git",
     "shortcuts": "Atajos",
@@ -1093,7 +1093,7 @@
       "general": "Configurar las preferencias de idioma, aplicación y aprobación",
       "appearance": "Personaliza la apariencia de la aplicación.",
       "ai": "Gestione modelos de IA, proveedores y claves API",
-      "tools": "Configurar herramientas externas y servidores MCP",
+      "tools": "Gestionar servidores MCP locales y remotos",
       "architect": "Configurar patrones de nomenclatura de ramas y objetivos de Architect",
       "shortcuts": "Configurar atajos de teclado y combinaciones de teclas",
       "diagnostics": "Generar y revisar un informe de soporte local",
@@ -1671,17 +1671,12 @@
     }
   },
   "tools": {
-    "builtInToolsDescription": "Controla qué herramientas pueden usar los modelos",
     "mcpServersDescription": "Gestiona las conexiones de herramientas externas",
-    "restoreChatDefault": "Activar por defecto en el chat",
-    "searchBuiltInTools": "Buscar una herramienta…",
     "searchMcpServers": "Buscar un servidor o una herramienta…",
     "title": "Configuración de herramientas",
     "subtitle": "Administrar capacidades disponibles y servidores MCP",
     "addServer": "Agregar servidor",
     "mcpServers": "Servidores MCP",
-    "internalTools": "Herramientas internas",
-    "builtInTools": "Herramientas integradas",
     "enabled": "Habilitado",
     "disabled": "Desactivado",
     "searchPlaceholder": "Herramientas de búsqueda y servidores...",
@@ -1691,7 +1686,7 @@
     "resetDefaults": "Restablecer valores predeterminados",
     "changesAutoSave": "Cambios guardados automáticamente",
     "modeHintDebug": "Modo Debug: todas las tools habilitadas globalmente están disponibles para pruebas (sin restricción del modo chat).",
-    "nativeToolSupportWarning": "El provider o modelo seleccionado no soporta tool calling nativo. Las tools siguen configurables aquí, pero no se inyectarán hasta elegir un modelo compatible.",
+    "nativeToolSupportWarning": "Seleccione un modelo compatible para usar las herramientas MCP.",
     "agentLoop": {
       "maxTurnsLabel": "Turnos máximos del agente",
       "maxTurnsDescription": "Número máximo de ciclos IA/herramientas antes de que Macro detenga el bucle del agente y muestre un aviso en el chat."
@@ -1733,10 +1728,6 @@
     },
     "needNativeToolSupportTooltip": "Selecciona un modelo compatible con tool calling nativo para usar esta tool.",
     "noCustomMcpServers": "No hay servidores MCP",
-    "tabs": {
-      "builtInTools": "Herramientas integradas",
-      "mcpServers": "Servidores MCP"
-    },
     "mcp": {
       "editServer": "Editar servidor MCP",
       "addServer": "Agregar servidor MCP",
@@ -1811,7 +1802,8 @@
       "environment": "Variables de entorno",
       "headers": "Cabeceras HTTP",
       "deleteTitle": "Eliminar servidor MCP",
-      "deleteConfirm": "¿Eliminar {{name}} y su configuración de Macro?"
+      "deleteConfirm": "¿Eliminar {{name}} y su configuración de Macro?",
+      "searchTools": "Buscar una herramienta…"
     },
     "labels": {
       "web_fetch": "Leer una página web",
@@ -1847,11 +1839,7 @@
       "agsdl_download": "Ofrecer la descarga del blueprint",
       "agsdl_update": "Actualizar el blueprint"
     },
-    "sharedModes": "Chat y Architect",
-    "webHint": "Lee una URL concreta sin hacer una búsqueda web.",
-    "secretHint": "El modelo no ve el valor que introduzcas.",
-    "commandHint": "Cada comando requiere tu aprobación.",
-    "blockedStrict": "Bloqueado en modo estricto"
+    "blockedStrict": "El modo Estricto bloquea las llamadas a las herramientas MCP."
   },
   "account": {
     "title": "cuenta",

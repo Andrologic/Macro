@@ -736,7 +736,7 @@
       "openSource": "Open Source",
       "secretRequestDesktopOnly": "Nur in der Desktop-App verfügbar.",
       "secretRequestStrict": "Auf der strengen Risikostufe nicht verfügbar.",
-      "secretRequestNoServer": "Fügen Sie unter Einstellungen > Extras einen MCP-Server hinzu, der die Werte empfängt."
+      "secretRequestNoServer": "Fügen Sie unter Einstellungen > MCP-Server einen Server hinzu, der die Werte empfängt."
     },
     "conversationActions": "Unterhaltungsaktionen",
     "conversationArchived": "Unterhaltung archiviert",
@@ -1082,7 +1082,7 @@
     "appearance": "Aussehen",
     "ai": "KI & Modelle",
     "speech": "Diktat",
-    "tools": "Werkzeuge und MCP",
+    "tools": "MCP-Server",
     "skills": "Skills",
     "architect": "Git-Workflow",
     "shortcuts": "Verknüpfungen",
@@ -1093,7 +1093,7 @@
       "general": "Konfigurieren Sie Sprach-, Anwendungs- und Freigabeeinstellungen",
       "appearance": "Passen Sie das Erscheinungsbild der Anwendung an",
       "ai": "Verwalten Sie KI-Modelle, Anbieter und API-Schlüssel",
-      "tools": "Konfigurieren Sie externe Tools und MCP-Server",
+      "tools": "Lokale und entfernte MCP-Server verwalten",
       "architect": "Konfigurieren Sie Architect-Ziel- und Branch-Benennungsmuster",
       "shortcuts": "Konfigurieren Sie Tastaturkürzel und Tastenkombinationen",
       "diagnostics": "Lokalen Supportbericht erstellen und prüfen",
@@ -1671,17 +1671,12 @@
     }
   },
   "tools": {
-    "builtInToolsDescription": "Steuern, welche Tools Modelle verwenden können",
     "mcpServersDescription": "Externe Tool-Verbindungen verwalten",
-    "restoreChatDefault": "Im Chat standardmäßig aktivieren",
-    "searchBuiltInTools": "Werkzeug suchen…",
     "searchMcpServers": "Server oder Werkzeug suchen…",
     "title": "Tools-Konfiguration",
     "subtitle": "Verwalten Sie verfügbare Funktionen und MCP-Server",
     "addServer": "Server hinzufügen",
     "mcpServers": "MCP-Server",
-    "internalTools": "Interne Tools",
-    "builtInTools": "Integrierte Tools",
     "enabled": "Aktiviert",
     "disabled": "Deaktiviert",
     "searchPlaceholder": "Suchtools und Server...",
@@ -1691,7 +1686,7 @@
     "resetDefaults": "Standardeinstellungen zurücksetzen",
     "changesAutoSave": "Änderungen werden automatisch gespeichert",
     "modeHintDebug": "Debug-Modus: Alle global aktivierten Tools stehen zum Testen zur Verfügung (ohne Einschränkung durch den Chat-Modus).",
-    "nativeToolSupportWarning": "Der ausgewählte Provider oder das Modell unterstützt kein natives Tool-Calling. Die Tools bleiben hier konfigurierbar, werden aber erst nach Auswahl eines kompatiblen Modells injiziert.",
+    "nativeToolSupportWarning": "Wählen Sie ein kompatibles Modell aus, um MCP-Tools zu verwenden.",
     "agentLoop": {
       "maxTurnsLabel": "Maximale Agent-Turns",
       "maxTurnsDescription": "Maximale Anzahl von KI/Tool-Zyklen, bevor Macro die Agent-Schleife stoppt und einen Hinweis im Chat anzeigt."
@@ -1733,10 +1728,6 @@
     },
     "needNativeToolSupportTooltip": "Wähle ein Modell mit nativem Tool-Calling, um dieses Tool zu verwenden.",
     "noCustomMcpServers": "Keine MCP-Server eingerichtet",
-    "tabs": {
-      "builtInTools": "Integrierte Tools",
-      "mcpServers": "MCP-Server"
-    },
     "mcp": {
       "editServer": "MCP-Server bearbeiten",
       "addServer": "MCP-Server hinzufügen",
@@ -1811,7 +1802,8 @@
       "environment": "Umgebungsvariablen",
       "headers": "HTTP-Header",
       "deleteTitle": "MCP-Server entfernen",
-      "deleteConfirm": "{{name}} und die zugehörigen Einstellungen aus Macro entfernen?"
+      "deleteConfirm": "{{name}} und die zugehörigen Einstellungen aus Macro entfernen?",
+      "searchTools": "Werkzeug suchen…"
     },
     "labels": {
       "web_fetch": "Webseite lesen",
@@ -1847,11 +1839,7 @@
       "agsdl_download": "Blueprint zum Download anbieten",
       "agsdl_update": "Blueprint aktualisieren"
     },
-    "sharedModes": "Chat und Architect",
-    "webHint": "Liest eine bestimmte URL ohne Websuche.",
-    "secretHint": "Das Modell sieht den eingegebenen Wert nicht.",
-    "commandHint": "Jeder Befehl erfordert deine Zustimmung.",
-    "blockedStrict": "Im strikten Modus gesperrt"
+    "blockedStrict": "Der Modus „Streng“ blockiert Aufrufe von MCP-Tools."
   },
   "account": {
     "title": "Konto",

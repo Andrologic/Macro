@@ -70,8 +70,8 @@ settingsRegistry.register({
   load: () => import('../../components/settings/views/PilotView').then((module) => ({ default: module.PilotView })),
 });
 settingsRegistry.register({
-  id: 'tools', owner: 'shell.settings', group: 'ai', order: 7, icon: 'tool',
-  labelKey: 'settings.tools', label: 'Tools & MCP',
+  id: 'tools', owner: 'shell.settings', group: 'ai', order: 7, icon: 'network',
+  labelKey: 'settings.tools', label: 'MCP Servers',
   descriptionKey: 'settings.desc.tools',
   load: () => import('../../components/settings/views/ToolsView').then((module) => ({ default: module.ToolsView })),
 });

@@ -736,7 +736,7 @@
       "openSource": "Open source",
       "secretRequestDesktopOnly": "Available only in the desktop app.",
       "secretRequestStrict": "Unavailable at the strict risk level.",
-      "secretRequestNoServer": "Add an MCP server in Settings > Tools to receive the values."
+      "secretRequestNoServer": "Add a server in Settings > MCP Servers to receive the values."
     },
     "conversationActions": "Conversation actions",
     "conversationArchived": "Conversation archived",
@@ -1083,7 +1083,7 @@
     "appearance": "Appearance",
     "ai": "AI & Models",
     "speech": "Dictation",
-    "tools": "Tools & MCP",
+    "tools": "MCP Servers",
     "skills": "Skills",
     "architect": "Git workflow",
     "shortcuts": "Shortcuts",
@@ -1093,7 +1093,7 @@
       "notifications": "Configure notification channels for key workflow events",
       "appearance": "Customize the look and feel of the application",
       "ai": "Manage AI models, providers and API keys",
-      "tools": "Configure external tools and MCP servers",
+      "tools": "Manage local and remote MCP servers",
       "skills": "Manage reusable agent skills and their sources",
       "prompts": "Customize system prompts used by Macro",
       "architect": "Configure Architect target and branch naming patterns",
@@ -1675,12 +1675,7 @@
     "subtitle": "Manage available capabilities and MCP servers",
     "addServer": "Add Server",
     "mcpServers": "MCP Servers",
-    "internalTools": "Internal Tools",
-    "builtInTools": "Built-in Tools",
-    "builtInToolsDescription": "Control which tools models can use",
     "mcpServersDescription": "Manage external tool connections",
-    "restoreChatDefault": "Enable by default in Chat",
-    "searchBuiltInTools": "Search tools…",
     "searchMcpServers": "Search servers or tools…",
     "enabled": "Enabled",
     "disabled": "Disabled",
@@ -1691,7 +1686,7 @@
     "resetDefaults": "Reset defaults",
     "changesAutoSave": "Changes auto-save",
     "modeHintDebug": "Debug mode: all globally enabled tools are available for testing (no chat-mode restriction).",
-    "nativeToolSupportWarning": "The currently selected provider or model does not support native tool calling. Tools remain configurable here, but they will not be injected until a compatible model is selected.",
+    "nativeToolSupportWarning": "Select a compatible model to use MCP tools.",
     "agentLoop": {
       "maxTurnsLabel": "Max agent turns",
       "maxTurnsDescription": "Maximum AI/tool cycles before Macro stops the agent loop and shows a chat notice."
@@ -1733,10 +1728,6 @@
     },
     "needNativeToolSupportTooltip": "Select a model with native tool calling support to use this tool.",
     "noCustomMcpServers": "No MCP servers configured",
-    "tabs": {
-      "builtInTools": "Built-in Tools",
-      "mcpServers": "MCP Servers"
-    },
     "mcp": {
       "editServer": "Edit MCP server",
       "addServer": "Add MCP server",
@@ -1811,7 +1802,8 @@
       "environment": "Environment variables",
       "headers": "HTTP headers",
       "deleteTitle": "Remove MCP server",
-      "deleteConfirm": "Remove {{name}} and its settings from Macro?"
+      "deleteConfirm": "Remove {{name}} and its settings from Macro?",
+      "searchTools": "Search tools…"
     },
     "labels": {
       "web_fetch": "Read a web page",
@@ -1847,11 +1839,7 @@
       "agsdl_download": "Offer the blueprint for download",
       "agsdl_update": "Update the blueprint"
     },
-    "sharedModes": "Chat and Architect",
-    "webHint": "Reads a specific URL without a web search.",
-    "secretHint": "The model cannot see the value you enter.",
-    "commandHint": "Each command requires your approval.",
-    "blockedStrict": "Blocked in Strict mode"
+    "blockedStrict": "Strict mode blocks MCP tool calls."
   },
   "account": {
     "title": "Account",

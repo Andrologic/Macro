@@ -736,7 +736,7 @@
       "openSource": "オープンソース",
       "secretRequestDesktopOnly": "デスクトップアプリでのみ利用できます。",
       "secretRequestStrict": "厳格なリスクレベルでは利用できません。",
-      "secretRequestNoServer": "[設定] > [ツール] で値を受け取る MCP サーバーを追加します。"
+      "secretRequestNoServer": "[設定] > [MCPサーバー] で値を受け取るサーバーを追加してください。"
     },
     "conversationActions": "会話の操作",
     "conversationArchived": "会話をアーカイブしました",
@@ -1082,7 +1082,7 @@
     "appearance": "外観",
     "ai": "AI とモデル",
     "speech": "音声入力",
-    "tools": "ツールとMCP",
+    "tools": "MCPサーバー",
     "skills": "スキル",
     "architect": "Git ワークフロー",
     "shortcuts": "ショートカット",
@@ -1093,7 +1093,7 @@
       "general": "言語、アプリケーション、承認の設定を構成する",
       "appearance": "アプリケーションの外観と操作性をカスタマイズする",
       "ai": "AI モデル、プロバイダー、API キーを管理する",
-      "tools": "外部ツールと MCP サーバーを構成する",
+      "tools": "ローカルおよびリモートの MCP サーバーを管理",
       "architect": "Architect のターゲットとブランチの命名パターンを構成する",
       "shortcuts": "キーボード ショートカットとキー バインドを構成する",
       "diagnostics": "ローカルサポートレポートを生成して確認する",
@@ -1671,17 +1671,12 @@
     }
   },
   "tools": {
-    "builtInToolsDescription": "モデルが使用できるツールを管理します",
     "mcpServersDescription": "外部ツールへの接続を管理します",
-    "restoreChatDefault": "チャットで既定で有効にする",
-    "searchBuiltInTools": "ツールを検索…",
     "searchMcpServers": "サーバーまたはツールを検索…",
     "title": "ツールの構成",
     "subtitle": "利用可能な機能と MCP サーバーを管理する",
     "addServer": "サーバーの追加",
     "mcpServers": "MCPサーバー",
-    "internalTools": "内部ツール",
-    "builtInTools": "内蔵ツール",
     "enabled": "有効",
     "disabled": "無効",
     "searchPlaceholder": "検索ツールとサーバー...",
@@ -1691,7 +1686,7 @@
     "resetDefaults": "デフォルトにリセットする",
     "changesAutoSave": "変更の自動保存",
     "modeHintDebug": "Debug モード: グローバルで有効な tools はすべてテストに使えます（chat モード制限なし）。",
-    "nativeToolSupportWarning": "現在選択されているプロバイダーまたはモデルはネイティブのツール呼び出しをサポートしていません。ここで tools を設定することはできますが、互換性のあるモデルを選ぶまで inject されません。",
+    "nativeToolSupportWarning": "MCP ツールを使用するには、対応するモデルを選択してください。",
     "agentLoop": {
       "maxTurnsLabel": "エージェント最大ターン数",
       "maxTurnsDescription": "Macro がエージェントループを停止し、チャットに通知を表示するまでの AI/ツール サイクルの最大数。"
@@ -1733,10 +1728,6 @@
     },
     "needNativeToolSupportTooltip": "この tool を使うには、ネイティブのツール呼び出しをサポートするモデルを選択してください。",
     "noCustomMcpServers": "MCP サーバーがありません",
-    "tabs": {
-      "builtInTools": "内蔵ツール",
-      "mcpServers": "MCPサーバー"
-    },
     "mcp": {
       "editServer": "MCP サーバーを編集",
       "addServer": "MCP サーバーを追加",
@@ -1811,7 +1802,8 @@
       "environment": "環境変数",
       "headers": "HTTP ヘッダー",
       "deleteTitle": "MCP サーバーを削除",
-      "deleteConfirm": "Macro から {{name}} とその設定を削除しますか？"
+      "deleteConfirm": "Macro から {{name}} とその設定を削除しますか？",
+      "searchTools": "ツールを検索…"
     },
     "labels": {
       "web_fetch": "ウェブページを読む",
@@ -1847,11 +1839,7 @@
       "agsdl_download": "ブループリントのダウンロードを提案",
       "agsdl_update": "ブループリントを更新"
     },
-    "sharedModes": "Chat と Architect",
-    "webHint": "ウェブ検索を行わず、指定した URL を読み取ります。",
-    "secretHint": "入力した値はモデルには表示されません。",
-    "commandHint": "コマンドごとに承認が必要です。",
-    "blockedStrict": "厳格モードでは使用不可"
+    "blockedStrict": "厳格モードでは MCP ツールの呼び出しがブロックされます。"
   },
   "account": {
     "title": "アカウント",

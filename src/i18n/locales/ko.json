@@ -736,7 +736,7 @@
       "openSource": "오픈 소스",
       "secretRequestDesktopOnly": "데스크톱 앱에서만 사용할 수 있습니다.",
       "secretRequestStrict": "엄격한 위험 수준에서는 사용할 수 없습니다.",
-      "secretRequestNoServer": "값을 받을 MCP 서버를 설정 > 도구에서 추가하세요."
+      "secretRequestNoServer": "값을 받을 서버를 설정 > MCP 서버에서 추가하세요."
     },
     "conversationActions": "대화 작업",
     "conversationArchived": "대화 보관됨",
@@ -1082,7 +1082,7 @@
     "appearance": "모습",
     "ai": "AI 및 모델",
     "speech": "받아쓰기",
-    "tools": "도구 및 MCP",
+    "tools": "MCP 서버",
     "skills": "스킬",
     "architect": "Git 작업 흐름",
     "shortcuts": "단축키",
@@ -1093,7 +1093,7 @@
       "general": "언어, 애플리케이션 및 승인 기본 설정 구성",
       "appearance": "애플리케이션의 모양과 느낌을 사용자 정의",
       "ai": "AI 모델, 공급자 및 API 키 관리",
-      "tools": "외부 도구 및 MCP 서버 구성",
+      "tools": "로컬 및 원격 MCP 서버 관리",
       "architect": "Architect 대상 및 분기 이름 지정 패턴 구성",
       "shortcuts": "키보드 단축키 및 키 바인딩 구성",
       "diagnostics": "로컬 지원 보고서 생성 및 검토",
@@ -1671,17 +1671,12 @@
     }
   },
   "tools": {
-    "builtInToolsDescription": "모델이 사용할 수 있는 도구를 관리합니다",
     "mcpServersDescription": "외부 도구 연결을 관리합니다",
-    "restoreChatDefault": "채팅에서 기본으로 사용",
-    "searchBuiltInTools": "도구 검색…",
     "searchMcpServers": "서버 또는 도구 검색…",
     "title": "도구 구성",
     "subtitle": "사용 가능한 기능 및 MCP 서버 관리",
     "addServer": "서버 추가",
     "mcpServers": "MCP 서버",
-    "internalTools": "내부 도구",
-    "builtInTools": "내장 도구",
     "enabled": "활성화됨",
     "disabled": "사용 안 함",
     "searchPlaceholder": "검색 도구 및 서버...",
@@ -1691,7 +1686,7 @@
     "resetDefaults": "기본값 재설정",
     "changesAutoSave": "자동 저장 변경사항",
     "modeHintDebug": "Debug 모드: 전역으로 활성화된 tools 는 모두 테스트에 사용할 수 있습니다(채팅 모드 제한 없음).",
-    "nativeToolSupportWarning": "현재 선택된 프로바이더 또는 모델은 네이티브 도구 호출을 지원하지 않습니다. 여기서 tools 를 설정할 수는 있지만, 호환되는 모델을 선택하기 전까지는 inject 되지 않습니다.",
+    "nativeToolSupportWarning": "MCP 도구를 사용하려면 호환되는 모델을 선택하세요.",
     "agentLoop": {
       "maxTurnsLabel": "최대 에이전트 턴",
       "maxTurnsDescription": "Macro가 에이전트 루프를 중지하고 채팅에 안내를 표시하기 전까지 허용할 최대 AI/도구 사이클 수."
@@ -1733,10 +1728,6 @@
     },
     "needNativeToolSupportTooltip": "이 tool 을 사용하려면 네이티브 도구 호출을 지원하는 모델을 선택하세요.",
     "noCustomMcpServers": "설정된 MCP 서버 없음",
-    "tabs": {
-      "builtInTools": "내장 도구",
-      "mcpServers": "MCP 서버"
-    },
     "mcp": {
       "editServer": "MCP 서버 편집",
       "addServer": "MCP 서버 추가",
@@ -1811,7 +1802,8 @@
       "environment": "환경 변수",
       "headers": "HTTP 헤더",
       "deleteTitle": "MCP 서버 삭제",
-      "deleteConfirm": "Macro에서 {{name}} 및 해당 설정을 삭제할까요?"
+      "deleteConfirm": "Macro에서 {{name}} 및 해당 설정을 삭제할까요?",
+      "searchTools": "도구 검색…"
     },
     "labels": {
       "web_fetch": "웹 페이지 읽기",
@@ -1847,11 +1839,7 @@
       "agsdl_download": "블루프린트 다운로드 제공",
       "agsdl_update": "블루프린트 업데이트"
     },
-    "sharedModes": "Chat 및 Architect",
-    "webHint": "웹 검색 없이 지정된 URL을 읽습니다.",
-    "secretHint": "입력한 값은 모델에 표시되지 않습니다.",
-    "commandHint": "명령마다 승인이 필요합니다.",
-    "blockedStrict": "엄격 모드에서 차단됨"
+    "blockedStrict": "엄격 모드에서는 MCP 도구 호출이 차단됩니다."
   },
   "account": {
     "title": "계정",

@@ -736,7 +736,7 @@
       "openSource": "Source ouverte",
       "secretRequestDesktopOnly": "Disponible uniquement dans l’application de bureau.",
       "secretRequestStrict": "Indisponible au niveau de risque strict.",
-      "secretRequestNoServer": "Ajoutez un serveur MCP dans Paramètres > Outils pour recevoir les valeurs."
+      "secretRequestNoServer": "Ajoutez un serveur dans Paramètres > Serveurs MCP pour recevoir les valeurs."
     },
     "conversationActions": "Actions de conversation",
     "conversationArchived": "Conversation archivée",
@@ -1082,7 +1082,7 @@
     "appearance": "Apparence",
     "ai": "IA et modèles",
     "speech": "Dictée",
-    "tools": "Outils et MCP",
+    "tools": "Serveurs MCP",
     "skills": "Skills",
     "architect": "Workflow Git",
     "shortcuts": "Raccourcis",
@@ -1091,7 +1091,7 @@
       "general": "Configurer les préférences de langue, d'application et d'approbation",
       "appearance": "Personnaliser l'apparence et la convivialité de l'application",
       "ai": "Gérer les modèles d'IA, les fournisseurs et les clés API",
-      "tools": "Configurer les outils externes et les serveurs MCP",
+      "tools": "Gérer les serveurs MCP locaux et distants",
       "skills": "Gérer les skills réutilisables et leurs sources",
       "prompts": "Personnaliser les prompts système utilisés par Macro",
       "architect": "Configurer les modèles de nommage des cibles et des branches d’Architect",
@@ -1675,12 +1675,7 @@
     "subtitle": "Gérer les fonctionnalités disponibles et les serveurs MCP",
     "addServer": "Ajouter un serveur",
     "mcpServers": "Serveurs MCP",
-    "internalTools": "Outils internes",
-    "builtInTools": "Outils intégrés",
-    "builtInToolsDescription": "Contrôlez les outils que les modèles peuvent utiliser",
     "mcpServersDescription": "Gérez les connexions aux outils externes",
-    "restoreChatDefault": "Activer par défaut dans le Chat",
-    "searchBuiltInTools": "Rechercher un outil…",
     "searchMcpServers": "Rechercher un serveur ou un outil…",
     "enabled": "Activé",
     "disabled": "Désactivé",
@@ -1691,7 +1686,7 @@
     "resetDefaults": "Réinitialiser les valeurs par défaut",
     "changesAutoSave": "Sauvegarde automatique des modifications",
     "modeHintDebug": "Mode Debug : tous les tools activés globalement sont disponibles pour les tests (pas de restriction liée au mode chat).",
-    "nativeToolSupportWarning": "Sélectionnez un modèle compatible pour utiliser ces outils.",
+    "nativeToolSupportWarning": "Sélectionnez un modèle compatible pour utiliser les outils MCP.",
     "agentLoop": {
       "maxTurnsLabel": "Tours agent maximum",
       "maxTurnsDescription": "Nombre maximal de cycles IA/outils avant que Macro arrête la boucle agent et affiche une notice dans le chat."
@@ -1733,10 +1728,6 @@
     },
     "needNativeToolSupportTooltip": "Sélectionnez un modèle compatible avec le tool calling natif pour utiliser cet outil.",
     "noCustomMcpServers": "Aucun serveur MCP",
-    "tabs": {
-      "builtInTools": "Outils intégrés",
-      "mcpServers": "Serveurs MCP"
-    },
     "mcp": {
       "editServer": "Modifier le serveur",
       "addServer": "Ajouter un serveur",
@@ -1811,7 +1802,8 @@
       "environment": "Variables d’environnement",
       "headers": "En-têtes HTTP",
       "deleteTitle": "Supprimer le serveur MCP",
-      "deleteConfirm": "Supprimer {{name}} et sa configuration de Macro ?"
+      "deleteConfirm": "Supprimer {{name}} et sa configuration de Macro ?",
+      "searchTools": "Rechercher un outil…"
     },
     "labels": {
       "web_fetch": "Lire une page web",
@@ -1847,11 +1839,7 @@
       "agsdl_download": "Proposer le téléchargement du blueprint",
       "agsdl_update": "Modifier le blueprint"
     },
-    "sharedModes": "Chat et Architect",
-    "webHint": "Lit une adresse précise sans lancer de recherche web.",
-    "secretHint": "Le modèle ne voit pas la valeur saisie.",
-    "commandHint": "Chaque commande nécessite votre accord.",
-    "blockedStrict": "Bloqué en mode Strict"
+    "blockedStrict": "Le mode Strict bloque les appels aux outils MCP."
   },
   "account": {
     "title": "Compte",

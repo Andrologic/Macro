@@ -76,7 +76,7 @@ function MCPToolCatalog({ server, onClose }: { server: MCPServer; onClose: () =>
       </div>
       {(server.tools?.length ?? 0) > 8 && (
         <SearchBar className="h-9 shrink-0 bg-background" value={query} onChange={setQuery}
-          placeholder={t('tools.searchBuiltInTools', 'Search tools...')} />
+          placeholder={t('tools.mcp.searchTools', 'Search tools…')} />
       )}
       <ul className="settings-group min-h-0 overflow-y-auto">
         {items.map(tool => (

@@ -620,21 +620,21 @@ Le mode Chat doit conserver un historique local des conversations.
 
 Une future synchronisation de cet historique peut exister plus tard, mais ne fait pas partie du comportement local minimal.
 
-### 17.5 Accès outils
+### 17.5 Accès aux outils
 
-Les interrupteurs de l’onglet Outils s’appliquent à la conversation ouverte.
+Dans les paramètres, la rubrique « Serveurs MCP » permet de gérer les
+serveurs et de consulter leurs outils. Les interrupteurs des outils intégrés
+dans la boîte à outils du Chat s’appliquent à la conversation ouverte.
 Chaque nouvelle conversation hérite des outils autorisés pour le Chat. Les
 désactivations sont mémorisées localement par conversation et ne modifient
-pas les paramètres globaux. Un outil interdit globalement reste indisponible.
-Dans les paramètres des outils, « Activer par défaut dans le Chat » permet de
-lever une désactivation héritée de l’ancienne boîte à outils sans modifier les
-choix propres à chaque conversation.
+pas les paramètres globaux. Les restrictions enregistrées dans la configuration
+globale ou héritées de l’ancienne boîte à outils du Chat restent en vigueur.
 Changer de conversation pendant une réponse ne change pas les réglages du
 fil qui exécute les outils.
 
 Macro n’intègre pas de recherche web. L’outil `web_fetch` (« Lire une page web »)
-lit une adresse précise. Si la lecture est désactivée dans les paramètres
-globaux des outils, la boîte à outils ajoute uniquement le lien, sans contacter
+lit une adresse précise. Si la lecture est désactivée dans la configuration
+globale, la boîte à outils ajoute uniquement le lien, sans contacter
 le site. L’interrupteur du Chat limite les appels du modèle. Le désactiver seul
 laisse l’utilisateur demander la lecture en ajoutant une URL.
 Les profils ayant désactivé `webSearch.fetchEnabled` gardent la lecture

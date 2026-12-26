@@ -147,7 +147,7 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     : permission.level === 'strict'
       ? t('chat.contextToolbox.secretRequestStrict', 'Unavailable at the strict risk level.')
       : !Object.values(mcpServers).some(isPrivateCallServer) && storableRefs.length === 0
-        ? t('chat.contextToolbox.secretRequestNoServer', 'Add an MCP server in Settings > Tools to receive the values.')
+        ? t('chat.contextToolbox.secretRequestNoServer', 'Add a server in Settings > MCP Servers to receive the values.')
         : null;
   const effectiveConversationId = selectedConversationId;
   const targetConversation = conversations.find((conversation) => conversation.id === effectiveConversationId);
