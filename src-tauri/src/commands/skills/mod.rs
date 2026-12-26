@@ -687,6 +687,10 @@ fn build_manifest_uncached(root: &Path, source: SkillSourceDto) -> CommandResult
             .iter()
             .all(|diagnostic| diagnostic.severity != "error");
 
+    // Keep display paths and IDs relative to the configured source. For local
+    // identity, creation and discovery must resolve aliases in the same way.
+    let location = fs::canonicalize(root)
+        .map_err(|error| command_error(format!("Cannot resolve {}: {error}", root.display())))?;
     Ok(SkillManifestDto {
         id,
         name: parsed.name,
@@ -699,7 +703,7 @@ fn build_manifest_uncached(root: &Path, source: SkillSourceDto) -> CommandResult
         skill_file_path: skill_file.to_string_lossy().to_string(),
         location: SkillLocationDto {
             kind: "local".to_string(),
-            uri: root.to_string_lossy().to_string(),
+            uri: location.to_string_lossy().into_owned(),
         },
         source,
         resources: references,
@@ -833,6 +837,7 @@ fn discover_skill_roots(base: &Path) -> Vec<PathBuf> {
     try_discover_skill_roots(base).expect("discover skill roots")
 }
 
+#[derive(Clone)]
 struct SkillSearchRoot {
     id: String,
     namespace: String,
@@ -965,6 +970,7 @@ fn configured_roots_for_document(
     document: &SkillsDocument,
     config_dir: &Path,
     project: Option<&SkillProjectRootDto>,
+    source_errors: &mut BTreeMap<String, String>,
 ) -> Vec<(SkillSearchRoot, SkillSourceDto)> {
     let mut result = Vec::new();
     let project_path = project.map(|value| PathBuf::from(&value.path));
@@ -975,7 +981,8 @@ fn configured_roots_for_document(
     } else {
         Vec::new()
     };
-    for root in conventional {
+    let is_reserved = |id: &str| conventional.iter().any(|r| r.id == id || r.namespace == id);
+    for root in &conventional {
         if !conventional_root_enabled(document, &root.namespace) {
             continue;
         }
@@ -996,7 +1003,7 @@ fn configured_roots_for_document(
                 .unwrap_or_else(|| root.path.to_string_lossy().to_string()),
             skill_root_path: root.path.to_string_lossy().to_string(),
         };
-        result.push((root, source));
+        result.push((root.clone(), source));
     }
 
     for (root_id, definition) in document.roots.as_ref().into_iter().flatten() {
@@ -1010,11 +1017,32 @@ fn configured_roots_for_document(
         if project.is_some() != is_project_path {
             continue;
         }
-        let Ok(path) =
-            expand_configured_skill_path(&definition.path, config_dir, project_path.as_deref())
-        else {
+        // Legacy project configuration may explicitly supply a conventional root.
+        if project.is_none() && is_reserved(root_id) {
+            source_errors.insert(
+                root_id.clone(),
+                format!("Reserved skill source name: {root_id}"),
+            );
             continue;
+        }
+        let path = match expand_configured_skill_path(
+            &definition.path,
+            config_dir,
+            project_path.as_deref(),
+        ) {
+            Ok(path) => path,
+            Err(error) => {
+                source_errors.insert(root_id.clone(), error.message);
+                continue;
+            }
         };
+        if project.is_none() && !path.is_dir() {
+            source_errors.insert(
+                root_id.clone(),
+                format!("Skill folder not found: {}", path.display()),
+            );
+            continue;
+        }
         let root = SkillSearchRoot {
             id: root_id.clone(),
             namespace: root_id.clone(),
@@ -1046,7 +1074,7 @@ fn configured_roots_for_document(
 async fn discover_configured_skills(
     manager: &ConfigManager,
     project_roots: &[SkillProjectRootDto],
-) -> CommandResult<Vec<SkillManifestDto>> {
+) -> CommandResult<SkillListResponse> {
     let project_ids = project_roots
         .iter()
         .map(|project| project.project_id.clone())
@@ -1064,7 +1092,9 @@ async fn discover_configured_skills(
         serde_json::from_value::<SkillsDocument>(global_value).map_err(|error| {
             command_error(format!("Invalid effective skills configuration: {error}"))
         })?;
-    let mut roots = configured_roots_for_document(&global_document, manager.root(), None);
+    let mut source_errors = BTreeMap::new();
+    let mut roots =
+        configured_roots_for_document(&global_document, manager.root(), None, &mut source_errors);
     for project in project_roots {
         let project_value = snapshot
             .project_effective
@@ -1082,6 +1112,7 @@ async fn discover_configured_skills(
             &project_document,
             manager.root(),
             Some(project),
+            &mut source_errors,
         ));
     }
 
@@ -1100,10 +1131,31 @@ async fn discover_configured_skills(
             && left.path == right.path
     });
 
+    Ok(scan_skill_sources(roots, source_errors))
+}
+
+fn scan_skill_sources(
+    roots: Vec<(SkillSearchRoot, SkillSourceDto)>,
+    mut source_errors: BTreeMap<String, String>,
+) -> SkillListResponse {
     let mut skills = Vec::new();
     for (root, source) in roots {
-        for skill_root in try_discover_skill_roots(&root.path)? {
-            skills.push(build_manifest_cached(&skill_root, source.clone())?);
+        let folders = match try_discover_skill_roots(&root.path) {
+            Ok(folders) => folders,
+            Err(error) => {
+                source_errors.entry(root.namespace).or_insert(error.message);
+                continue;
+            }
+        };
+        for skill_root in folders {
+            match build_manifest_cached(&skill_root, source.clone()) {
+                Ok(skill) => skills.push(skill),
+                Err(error) => {
+                    source_errors
+                        .entry(root.namespace.clone())
+                        .or_insert(error.message);
+                }
+            }
         }
     }
     resolve_skill_collisions(&mut skills);
@@ -1113,7 +1165,10 @@ async fn discover_configured_skills(
             .then_with(|| left.name.cmp(&right.name))
             .then_with(|| left.id.cmp(&right.id))
     });
-    Ok(skills)
+    SkillListResponse {
+        skills,
+        source_errors,
+    }
 }
 
 async fn resolve_configured_skill(
@@ -1123,6 +1178,7 @@ async fn resolve_configured_skill(
 ) -> CommandResult<SkillManifestDto> {
     discover_configured_skills(manager, project_roots)
         .await?
+        .skills
         .into_iter()
         .find(|skill| skill.id == skill_id)
         .ok_or_else(|| command_error(format!("Skill not found: {skill_id}")))
@@ -1694,6 +1750,8 @@ fn install_skill_from_local_source(
         ));
     }
 
+    // Fail on unreadable or oversized contents before the destination exists.
+    hash_skill_tree(&staged_skill)?;
     atomic_publish_skill_directory(&staged_skill, &destination).map_err(|error| {
         if error.kind() == std::io::ErrorKind::AlreadyExists || destination.exists() {
             command_error(format!(
@@ -1742,9 +1800,7 @@ pub async fn skills_list(
     manager: tauri::State<'_, ConfigManager>,
     project_roots: Vec<SkillProjectRootDto>,
 ) -> CommandResult<SkillListResponse> {
-    Ok(SkillListResponse {
-        skills: discover_configured_skills(manager.inner(), &project_roots).await?,
-    })
+    discover_configured_skills(manager.inner(), &project_roots).await
 }
 
 #[tauri::command]
@@ -2429,6 +2485,7 @@ mod tests {
     ) -> CommandResult<SkillListResponse> {
         Ok(SkillListResponse {
             skills: discover_skills(&project_roots),
+            source_errors: BTreeMap::new(),
         })
     }
 
@@ -2601,6 +2658,94 @@ mod tests {
             root_path: destination_base.to_string_lossy().to_string(),
             skill_root_path: destination_base.to_string_lossy().to_string(),
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn creation_and_discovery_share_identity_through_a_symlinked_parent() {
+        let home = tempdir().unwrap();
+        let real = home.path().join("dot/agents");
+        fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, home.path().join(".agents")).unwrap();
+        let base = home.path().join(AGENTS_SKILLS_DIR);
+        let mut destination = local_install_source(&base);
+        destination.root_id = "global-default".into();
+        let created = create_skill_template_at(
+            &SkillTemplateCreateRequest {
+                name: "demo".into(),
+                description: "Test alias".into(),
+                destination_kind: "global".into(),
+                project_id: None,
+                project_roots: vec![],
+            },
+            base.clone(),
+            destination,
+        )
+        .unwrap()
+        .skill;
+        let discovered =
+            build_manifest(&discover_skill_roots(&base)[0], local_install_source(&base));
+        assert_ne!(created.root_path, discovered.root_path);
+        assert_ne!(created.id, discovered.id);
+        assert_eq!(created.location.uri, discovered.location.uri);
+        assert_eq!(created.content_hash, discovered.content_hash);
+    }
+
+    #[test]
+    fn an_oversized_source_and_a_broken_manifest_do_not_hide_other_skills() {
+        let temp = tempdir().unwrap();
+        let working = temp.path().join("working");
+        write_skill(&working.join("healthy"), "healthy");
+        write_skill(&working.join("oversized"), "oversized");
+        fs::File::create(working.join("oversized/payload"))
+            .unwrap()
+            .set_len(MAX_SKILL_HASH_BYTES + 1)
+            .unwrap();
+        let blocked = temp.path().join("too-many-folders");
+        fs::create_dir(&blocked).unwrap();
+        for index in 0..MAX_DISCOVERY_DIRS {
+            fs::create_dir(blocked.join(index.to_string())).unwrap();
+        }
+        let roots = [("team", working), ("broken", blocked)]
+            .into_iter()
+            .map(|(id, path)| {
+                let mut source = local_install_source(&path);
+                source.root_id = id.into();
+                source.namespace = id.into();
+                (
+                    SkillSearchRoot {
+                        id: id.into(),
+                        namespace: id.into(),
+                        path,
+                        priority: 1,
+                    },
+                    source,
+                )
+            })
+            .collect();
+        let response = scan_skill_sources(roots, BTreeMap::new());
+        assert_eq!(response.skills.len(), 1);
+        assert_eq!(response.skills[0].name, "healthy");
+        assert!(response.source_errors["team"].contains("budget"));
+        assert!(response.source_errors["broken"].contains("directory budget"));
+    }
+
+    #[test]
+    fn configured_user_sources_cannot_reuse_conventional_ids() {
+        let temp = tempdir().unwrap();
+        let document = serde_json::from_value(serde_json::json!({
+            "roots": {
+                "agents": {"path": temp.path()},
+                "opencode-config-skills": {"path": temp.path()},
+                "team": {"path": temp.path()}
+            }
+        }))
+        .unwrap();
+        let mut errors = BTreeMap::new();
+        let roots = configured_roots_for_document(&document, temp.path(), None, &mut errors);
+        assert!(errors.contains_key("agents"));
+        assert!(errors.contains_key("opencode-config-skills"));
+        assert!(roots.iter().any(|(root, _)| root.id == "team"));
     }
 
     #[test]
