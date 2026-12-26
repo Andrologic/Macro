@@ -36,10 +36,21 @@ if [[ ${1:-} == --connect ]]; then
 fi
 home=$(mktemp -d)
 cleanup() {
+  # The WebKit document portal tears down its FUSE mount after D-Bus exits.
+  # Do not walk a disconnected mount or any files served by the portal.
+  local attempts=50
+  while findmnt -rn --nocanonicalize --mountpoint "$home/doc" >/dev/null; do
+    if (( attempts == 0 )); then
+      echo "Desktop document portal is still mounted, keeping the temporary directory." >&2
+      return 1
+    fi
+    attempts=$((attempts - 1))
+    sleep 0.1
+  done
   # Published snapshots leave read-only directories in the temporary space.
   # The disposable keyring can disappear while D-Bus shuts down.
-  find "$home" -ignore_readdir_race -type d ! -writable -exec chmod u+w {} +
-  rm -rf -- "$home"
+  find "$home" -xdev -ignore_readdir_race -type d ! -writable -exec chmod u+w {} +
+  rm -rf --one-file-system -- "$home"
 }
 trap cleanup EXIT
 unset DISPLAY WAYLAND_DISPLAY GNOME_KEYRING_CONTROL DBUS_SESSION_BUS_ADDRESS

@@ -86,8 +86,8 @@ const commands: Record<string, (args: Wire) => unknown> = {
 
 /** Requests of the device, by outcome for the network. */
 type Loss = 'reply' | 'request';
-function desktop({ lose = () => undefined }: { lose?: (operation: string) => Loss | undefined } = {}) {
-  const network = { up: true, lose };
+async function desktop({ up = true, lose = () => undefined }: { up?: boolean; lose?: (operation: string) => Loss | undefined } = {}) {
+  const network = { up, lose };
   const name = (scope: { kind: string; resource_id: string }) => `${scope.kind}:${scope.resource_id}`;
   const request = (async (input, init) => {
     const url = String(input);
@@ -144,9 +144,11 @@ function desktop({ lose = () => undefined }: { lose?: (operation: string) => Los
     </>;
   }
   root.render(<Application />);
-  void client.initialize();
   const app = { client, network, host, quit() { root.unmount(); closeServerItem(); stop(); host.remove(); running = undefined; } };
   running = app;
+  // A fresh WebKit process must answer the first IPC before the UI assertions
+  // start their timers. A failed initialization should fail the test directly.
+  await client.initialize();
   return app;
 }
 let running: { quit(): void } | undefined;
@@ -182,7 +184,9 @@ async function pair() {
 }
 const online = () => shows(i18n.t('settings.server.online'));
 
-setDefaultTimeout(30_000);
+// A native scenario starts two independent desktop processes. Each UI action
+// still has the same eight-second deadline, including after a restart.
+setDefaultTimeout(binary ? 90_000 : 30_000);
 beforeAll(async () => { i18n.addResourceBundle('en', 'translation', await loadTranslation('en'), true, true); });
 async function restartNative() {
   if (!binary) return;
@@ -237,7 +241,7 @@ afterEach(async () => {
 });
 
 test('finds a confirmed server again when only the reply of its confirmation was lost', async () => {
-  const first = desktop({ lose: operation => operation === 'association.confirm' ? 'reply' : undefined });
+  const first = await desktop({ lose: operation => operation === 'association.confirm' ? 'reply' : undefined });
   await pair();
   await shows(i18n.t('settings.server.recover'));
   const originalKey = await devicePublicKey();
@@ -246,10 +250,8 @@ test('finds a confirmed server again when only the reply of its confirmation was
   await restartNative();
 
   // Desktop starts without a network, which returns later.
-  const second = desktop({ lose: () => undefined });
-  second.network.up = false;
-  await until(() => second.client.getState().status === 'offline', 'offline start');
-  await new Promise(resolve => setTimeout(resolve, 100));
+  const second = await desktop({ up: false });
+  expect(second.client.getState().status).toBe('offline');
   second.network.up = true;
   await second.client.initialize();
   await online();
@@ -261,7 +263,7 @@ test('finds a confirmed server again when only the reply of its confirmation was
 });
 
 test('answers a text question, corrects a refused text and recovers its receipt after a restart', async () => {
-  const first = desktop();
+  const first = await desktop();
   await pair();
   await online();
   await openCard('request');
@@ -292,7 +294,7 @@ test('answers a text question, corrects a refused text and recovers its receipt 
   expect(document.body.textContent).toBe('');
   expect(stored()).not.toContain('Lundi');
 
-  desktop();
+  await desktop();
   await shows(server('control.answered'));
   await openCard('run');
   await shows('Synthèse du jour disponible');
@@ -302,7 +304,7 @@ test('answers a text question, corrects a refused text and recovers its receipt 
 });
 
 test('reads a whole thread, then the whole report after a restart, until the run is deleted', async () => {
-  const first = desktop();
+  const first = await desktop();
   await pair();
   await online();
   await openCard('request');
@@ -313,7 +315,7 @@ test('reads a whole thread, then the whole report after a restart, until the run
   first.quit();
   await restartNative();
 
-  const second = desktop();
+  const second = await desktop();
   await openCard('run');
   await press(server('detail.more'));
   await shows('Fin du rapport 😀');
@@ -336,7 +338,7 @@ test('reads a whole thread, then the whole report after a restart, until the run
 });
 
 test('offers to answer again when the answer never left', async () => {
-  const first = desktop({ lose: operation => ['question.answer', 'operation.read'].includes(operation) ? 'request' : undefined });
+  const first = await desktop({ lose: operation => ['question.answer', 'operation.read'].includes(operation) ? 'request' : undefined });
   await pair();
   await online();
   await openCard('request');
@@ -346,7 +348,7 @@ test('offers to answer again when the answer never left', async () => {
   first.quit();
   await restartNative();
 
-  desktop();
+  await desktop();
   await shows(server('control.missing'));
   await openCard('request');
   expect(count('question.answer')).toBe(0);
@@ -357,7 +359,7 @@ test('offers to answer again when the answer never left', async () => {
 });
 
 test('publishes from Architect and recovers the lost confirmation after a restart', async () => {
-  const first = desktop();
+  const first = await desktop();
   await pair();
   await online();
   const publish = async () => {
@@ -374,7 +376,7 @@ test('publishes from Architect and recovers the lost confirmation after a restar
   await restartNative();
   useArchitectLaunchStore.setState({ window: null });
 
-  desktop();
+  await desktop();
   await publish();
   await press(deploy('check'));
   await shows(deploy('applied'));
@@ -396,7 +398,7 @@ test('publishes from Architect and recovers the lost confirmation after a restar
 });
 
 test('configures two providers, rotates a key and reads the default after a restart', async () => {
-  const first = desktop();
+  const first = await desktop();
   await pair();
   await online();
   for (const alias of ['first', 'second']) {
@@ -419,7 +421,7 @@ test('configures two providers, rotates a key and reads the default after a rest
   expect([...space.providers.vault.values()]).toEqual(['synthetic-key-renewed', 'synthetic-key-second']);
   first.quit();
   await restartNative();
-  desktop();
+  await desktop();
   await online();
   await shows('second/model-a');
   const settings = useMacroServerStore.getState().providers!.snapshot().settings!;
