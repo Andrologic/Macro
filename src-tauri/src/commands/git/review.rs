@@ -702,7 +702,7 @@ fn build_workdir_review_stats(
         .recurse_untracked_dirs(true)
         .include_typechange(true)
         .max_size(MAX_REVIEW_INLINE_BYTES as i64);
-    let diff = repo.diff_tree_to_workdir(head_tree.as_ref(), Some(&mut options))?;
+    let diff = repo.diff_tree_to_workdir_with_index(head_tree.as_ref(), Some(&mut options))?;
     build_review_diff_stats(&diff, should_cancel)
 }
 
@@ -1583,6 +1583,32 @@ mod tests {
                 "staged = {staged}"
             );
         }
+    }
+
+    #[test]
+    fn git_review_snapshot_counts_force_added_ignored_files_and_subsequent_edits() {
+        let (temp, repo) = init_review_repo();
+        fs::write(temp.path().join(".gitignore"), "*.log\n").expect("ignore log files");
+        let path = Path::new("a.log");
+        fs::write(temp.path().join(path), "first\nsecond\n").expect("write ignored file");
+
+        let mut index = repo.index().expect("index");
+        assert!(repo.status_should_ignore(path).unwrap());
+        index.add_path(path).expect("force add ignored file");
+        index.write().expect("write index");
+
+        let counts = || {
+            let snapshot = build_git_review_snapshot(&repo, temp.path()).unwrap();
+            let change = snapshot
+                .changes
+                .iter()
+                .find(|row| row.path == "a.log")
+                .unwrap();
+            (change.additions, change.deletions)
+        };
+        assert_eq!(counts(), (2, 0));
+        fs::write(temp.path().join(path), "first\nsecond\nthird\n").expect("modify ignored file");
+        assert_eq!(counts(), (3, 0));
     }
 
     #[test]
