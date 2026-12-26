@@ -32,13 +32,14 @@ function bearer(request: Request): string {
 
 /** A null answer is an empty 204. */
 async function route(service: ConnectService, path: string, request: Request): Promise<Wire | null> {
-  if (path === '/device/messages' || path === '/device/deliveries') {
+  if (path === '/device/messages' || path === '/device/deliveries' || path === '/device/rights') {
     const token = bearer(request);
     const message = await body(request);
     // Asked after the body arrived, so that a slow upload cannot outlive its session.
     const caller = await service.caller(token);
     const correlation = request.headers.get('x-request-id');
     ensure(correlation === null || correlation === message.request_id, 'validation_failed');
+    if (path === '/device/rights') return service.deviceRights(caller, message);
     if (path === '/device/messages') return service.deviceMessage(caller, message);
     return { contract: CONTRACT, ...await service.submit(caller, message, request.signal) };
   }

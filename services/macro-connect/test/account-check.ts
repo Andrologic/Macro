@@ -6,6 +6,8 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DEVICE_RIGHTS_EXTENSION, validateDeviceRights } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { macroServerContract } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import { HttpsAccountStatus, STATUS_PATH } from '../src/accounts';
 import { serveDeletions } from '../src/deletion-socket';
 import { newToken } from '../src/protocol';
@@ -142,8 +144,9 @@ try {
   if (gateway) {
     await gateway.start();
     const discovery = (await gateway.send('')).body;
-    step('the public origin announces the contract and both renewal extensions', discovery.contracts.includes(contract) &&
-      discovery.extensions.includes('macro-server-space-rights-1') && discovery.extensions.includes('macro-server-space-renewal-1'));
+    step('the public origin announces device rights and both renewal extensions', discovery.contracts.includes(contract) &&
+      discovery.extensions.includes(DEVICE_RIGHTS_EXTENSION) && discovery.extensions.includes('macro-server-space-rights-1') &&
+      discovery.extensions.includes('macro-server-space-renewal-1'));
     const internal = await fetch(`${statusOrigin}/pilot/v1/me`, { tls: { ca: statusCa } } as RequestInit);
     step('the private listener does not route user sessions', internal.status === 404);
   }
@@ -160,6 +163,12 @@ try {
 
   const [mine, theirs] = [await connect.associate(desktop), await connect.associate(neighbour)];
   const [session, theirSession] = [await connect.open(mine), await connect.open(theirs)];
+  const ask = { contract, extension: DEVICE_RIGHTS_EXTENSION, request_id: id('request'), instance_id: mine.binding.instance_id };
+  const published = await connect.send('/device/rights', ask, desktop.token);
+  step('the published rights belong to the associated session only', published.status === 200 &&
+    validateDeviceRights(macroServerContract, ask, published.body, desktop.device).valid &&
+    (await connect.send('/device/rights', { ...ask, request_id: id('request') }, other.token)).status === 404 &&
+    (await connect.send('/device/rights', { ...ask, request_id: id('request') }, neighbour.token)).status === 404);
   step('rights are renewed from the real status', await renew(mine, session) === 'renewed');
 
   if (gateway) {

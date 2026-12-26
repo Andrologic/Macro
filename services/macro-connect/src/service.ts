@@ -3,7 +3,7 @@
 // Challenges and exchanges in progress are not: losing them is safe.
 import { attest, predecessor } from './replacement';
 import { randomBytes, randomUUID, type KeyObject } from 'node:crypto';
-import { CONTRACT, LIMITS, OPERATIONS, SPACE_RIGHTS_EXTENSION, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { CONTRACT, DEVICE_RIGHTS_EXTENSION, LIMITS, OPERATIONS, SPACE_RIGHTS_EXTENSION, validateDeviceRights, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { macroServerContract as rules } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import type { AccountSessions, AccountStatusSource } from './accounts';
 import {
@@ -106,7 +106,10 @@ export class ConnectService {
   get closed() { return this.closing; }
 
   /** Only renewal requires a live account status source. */
-  get extensions(): string[] { return ['macro-server-account-deletion-1', ...(this.accountStatus ? [SPACE_RIGHTS_EXTENSION, SPACE_RENEWAL_EXTENSION] : [])]; }
+  get extensions(): string[] {
+    return ['macro-server-account-deletion-1', DEVICE_RIGHTS_EXTENSION,
+      ...(this.accountStatus ? [SPACE_RIGHTS_EXTENSION, SPACE_RENEWAL_EXTENSION] : [])];
+  }
 
   /** Give every waiting request an answer. Outcomes already in progress stay uncertain. */
   close() {
@@ -318,6 +321,19 @@ export class ConnectService {
     const device = await this.accounts.authenticate(token);
     ensure(device && !this.store.isWithdrawn(device.account_id), 'unauthorized');
     return { device, token };
+  }
+
+  /** A withdrawn device can still learn that fact, but only for its own authenticated session. */
+  deviceRights({ device }: Caller, request: Wire): Wire {
+    const { extension, request_id, instance_id } = closed(request, ['contract', 'extension', 'request_id', 'instance_id']);
+    ensure(extension === DEVICE_RIGHTS_EXTENSION, 'unsupported_version');
+    ensure(isId(request_id) && isId(instance_id), 'validation_failed');
+    ensure(this.active(instance_id)?.binding.account_id === device.account_id, 'not_found');
+    const rights = this.store.rights(instance_id, device);
+    ensure(rights, 'not_found');
+    const answer = { contract: CONTRACT, extension, request_id, instance_id, rights };
+    ensure(validateDeviceRights(rules, request, answer, device).valid, 'unavailable');
+    return answer;
   }
 
   /** Still the same session, asked again just before an effect. */

@@ -82,7 +82,7 @@ async function associated(options: ConstructorParameters<typeof Harness>[0] = { 
 
 test('without a source of account status, nothing is announced nor dated', async () => {
   const space = await associated({});
-  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1'] });
+  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1', 'macro-server-device-rights-1'] });
   expect((await space.validate()).body.code).toBe('forbidden');
   expect((await space.alone()).status).toBe(403);
   const alone = (await space.validate({ space_rights: undefined })).body;
@@ -93,7 +93,7 @@ test('without a source of account status, nothing is announced nor dated', async
 
 test('three weeks without Desktop, then exactly 24 hours without the source', async () => {
   const space = await associated();
-  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1', 'macro-server-space-rights-1', 'macro-server-space-renewal-1'] });
+  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1', 'macro-server-device-rights-1', 'macro-server-space-rights-1', 'macro-server-space-renewal-1'] });
   const start = connect.now();
   let renewals = 0;
   for (; connect.now() < start + 21 * DAY; connect.skew += 3 * HOUR) {

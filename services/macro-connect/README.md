@@ -181,7 +181,7 @@ Préfixe : `/pilot/v2/macro-server`. Tout est en `POST`, sauf la négociation.
 
 | Route | Accès |
 | --- | --- |
-| `GET` sur le préfixe | Libre. `{contracts: ["macro-server-1"]}`, avec `macro-server-account-deletion-1` dans `extensions`. Une source de statut ajoute les deux extensions de renouvellement. |
+| `GET` sur le préfixe | Libre. `{contracts: ["macro-server-1"]}`, avec `macro-server-account-deletion-1` et `macro-server-device-rights-1` dans `extensions`. Une source de statut ajoute les deux extensions de renouvellement. |
 | `/offers/challenges`, `/instances/{id}/sessions/challenges` | Libre |
 | `/offers` | Preuves Ed25519 de la machine et de l’espace |
 | `/offers/{id}/poll`, `/offers/{id}/decision` | Jeton de l’offre |
@@ -194,6 +194,7 @@ Préfixe : `/pilot/v2/macro-server`. Tout est en `POST`, sauf la négociation.
 | `/instances/{id}/space-rights` | Session de service. Droits de l’espace [sans mandat](#renouvellement). |
 | `/instances/{id}/messages`, `/deliveries/poll`, `/deliveries/{livraison}/authorize`, `/deliveries/{livraison}/result` | Session de service |
 | `/device/messages` | Session de l’appareil. `association.read`, `association.confirm`, `mandate.revoke` et lecture de son reçu. |
+| `/device/rights` | Session de l’appareil. [Derniers droits publiés pour ce poste](../../contracts/macro-pilot/v2/macro-server/contract.md#droits-du-poste-publiés-auprès-de-connect), même après retrait. |
 | `/device/deliveries` | Session de l’appareil. Enveloppe scellée. |
 
 Un refus HTTP contient `{contract, code}`. Un refus de règle sur une route `messages`

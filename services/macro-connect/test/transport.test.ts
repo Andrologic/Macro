@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { DEVICE_RIGHTS_EXTENSION, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { contract, Harness, id, iso, sealedAnswer, type Associated } from './support';
 
 const HOUR = 60 * 60_000;
@@ -8,6 +8,50 @@ beforeEach(() => { connect = new Harness(); });
 afterEach(async () => {
   expect(connect.failures).toEqual([]);
   await connect.stop();
+});
+
+test('a session can read its own published rights after losing access to sealed deliveries', async () => {
+  const target = await connect.associate();
+  const token = await connect.open(target);
+  const read = async (rights: Wire) => {
+    const request = { contract, extension: DEVICE_RIGHTS_EXTENSION, instance_id: target.binding.instance_id, request_id: id('request') };
+    const answer = await connect.send('/device/rights', request, target.token, { headers: { 'x-request-id': request.request_id } });
+    expect(answer).toEqual({ status: 200, body: { ...request, rights } });
+  };
+  await read(target.rights);
+  const reduced = { ...target.rights, permissions: ['server.read'], generation: 2 };
+  await connect.publish(target, token, reduced);
+  expect((await connect.deliver(target.login, connect.envelope(target))).status).toBe(403);
+  await read(reduced);
+  const revoked = { ...reduced, state: 'revoked', permissions: [], generation: 3 };
+  await connect.publish(target, token, revoked);
+  expect((await connect.deliver(target.login, connect.envelope(target, { operation: 'rights.read' }))).status).toBe(403);
+  await read(revoked);
+  await connect.restart();
+  await read(revoked);
+  connect.accounts.override = () => new Response(null, { status: 503 });
+  const ask = { contract, extension: DEVICE_RIGHTS_EXTENSION, instance_id: target.binding.instance_id, request_id: id('request') };
+  expect((await connect.send('/device/rights', ask, target.token)).status).toBe(503);
+  connect.accounts.override = null;
+  connect.accounts.sessions.delete(target.token);
+  expect((await connect.send('/device/rights', ask, target.token)).status).toBe(401);
+});
+
+test('the relay derives the device from the active session and conceals other bindings', async () => {
+  const target = await connect.associate();
+  const second = connect.accounts.open(target.device.account_id);
+  const other = connect.accounts.open();
+  const request = { contract, extension: DEVICE_RIGHTS_EXTENSION, instance_id: target.binding.instance_id, request_id: id('request') };
+  const read = (token: string, change: Wire = {}) => connect.send('/device/rights', { ...request, ...change }, token);
+  const missing = { status: 404, body: { contract, code: 'not_found' } };
+  expect(await read(other.token)).toEqual(missing);
+  expect(await read(second.token)).toEqual(missing);
+  expect(await read(target.token, { instance_id: id('instance') })).toEqual(missing);
+  expect((await read(second.token, target.device)).status).toBe(400);
+  expect((await read(target.token, { extension: 'unknown' })).status).toBe(400);
+  expect((await read(target.token, { request_id: '' })).status).toBe(400);
+  expect((await connect.send('/device/rights', request)).status).toBe(401);
+  expect((await connect.send('/device/rights', request, target.token, { headers: { 'x-request-id': id('request') } })).status).toBe(400);
 });
 
 /** Queue one envelope and let the instance take it. */
@@ -187,7 +231,7 @@ test('a mandate revocation is durable and applied only once the instance confirm
   // The proof of the space rights needs an authority that this service lacks.
   expect((await send('mandate.validate', { ...mandate(), deployment_revision: 1, plan_sha256: 'a'.repeat(64), applied_through_sequence: 3,
     space_rights: { space_id: target.binding.space_id, rights_generation: 1 } })).code).toBe('forbidden');
-  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1'] });
+  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1', 'macro-server-device-rights-1'] });
 });
 
 test('a sealed or administrative operation has no clear route', async () => {

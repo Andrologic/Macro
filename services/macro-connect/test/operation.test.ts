@@ -144,7 +144,7 @@ test('the program starts from its configuration alone and stops cleanly', async 
   const child = Bun.spawn(['bun', join(source, 'main.ts')], { env: { PATH: process.env.PATH, ...complete, MACRO_CONNECT_PORT: String(port) }, stdout: 'pipe', stderr: 'pipe' });
   const reader = child.stdout.getReader();
   expect(new TextDecoder().decode((await reader.read()).value)).toContain(`port ${port}`);
-  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1'] });
+  expect((await connect.send('')).body).toEqual({ contracts: [contract], extensions: ['macro-server-account-deletion-1', 'macro-server-device-rights-1'] });
   const login = connect.accounts.open();
   const read = { contract, type: 'request', request_id: id('request'), account_id: login.device.account_id, operation: 'association.read', body: { association_id: id('association') } };
   expect((await connect.message(login, read)).body.code).toBe('not_found');
@@ -157,7 +157,7 @@ test('the program starts from its configuration alone and stops cleanly', async 
   const started = new TextDecoder().decode((await output.read()).value);
   expect(started).toContain(`port ${port}`);
   expect(started).not.toContain(connect.status.credential);
-  expect((await connect.send('')).body.extensions).toEqual(['macro-server-account-deletion-1', 'macro-server-space-rights-1', 'macro-server-space-renewal-1']);
+  expect((await connect.send('')).body.extensions).toEqual(['macro-server-account-deletion-1', 'macro-server-device-rights-1', 'macro-server-space-rights-1', 'macro-server-space-renewal-1']);
   informed.kill('SIGTERM');
   expect(await informed.exited).toBe(0);
 }, 20_000); // Two starts of the program.
