@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { validUserSkillFolder } from './skillFolders';
 
 let persisted: unknown;
 const onChanged = mock(async () => undefined);
@@ -25,6 +26,8 @@ mock.module('../../../stores/useConfigStore', () => ({
           installDestinations: {
             'global-default': { scope: 'user', path: '${home}/.agents/skills' },
             'project-default': { scope: 'project', path: '.agents/skills' },
+            archive: { scope: 'user', path: '${home}/archive' },
+            shared: { scope: 'user', path: '${home}/team' },
           },
           defaultGlobalDestination: 'global-default',
           defaultProjectDestination: 'project-default',
@@ -136,23 +139,62 @@ describe('SkillSourcesPanel', () => {
     await act(async () => submit.click());
     expect(persisted).toMatchObject({
       'global-default': { path: '${home}/.agents/skills' },
+      'project-default': { scope: 'project', path: '.agents/skills' },
       personal: { path: '${home}/new', scope: 'user' },
     });
   });
 
-  it('restricts each default to its scope and protects the selected folder', async () => {
-    const [user, project] = container!.querySelectorAll('select');
-    expect([...user.options].map(option => option.value)).toEqual(['', 'global-default']);
-    expect([...project.options].map(option => option.value)).toEqual(['', 'project-default']);
-    const edit = container!.querySelector<HTMLButtonElement>('[aria-label="project-default"] button[title=Edit]')!;
+  it('hides project settings and protects the default installation folder', async () => {
+    const [user] = container!.querySelectorAll('select');
+    expect(container!.querySelectorAll('select')).toHaveLength(1);
+    expect([...user.options].map(option => option.value)).toEqual(['', 'global-default', 'archive', 'shared']);
+    expect(container!.querySelector('[aria-label="project-default"]')).toBeNull();
+    const edit = container!.querySelector<HTMLButtonElement>('[aria-label="global-default"] button[title=Edit]')!;
     await act(async () => edit.click());
     const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
-    expect(dialog.querySelector('select')?.disabled).toBe(true);
+    expect(dialog.querySelector('select')).toBeNull();
     expect(dialog.textContent).not.toContain('Remove folder');
-    for (const invalid of ['/outside', '../outside', '~/outside']) {
+    for (const invalid of ['skills', '~', '../outside', '${projectRoot}/skills', '${unknown}/skills']) {
       await enterText(dialog.querySelector<HTMLInputElement>('#skill-folder-path')!, invalid);
       expect(dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
     }
     expect(patchConfigTopLevelMock).not.toHaveBeenCalled();
+  });
+
+  it('offers to add an unlinked folder but requires a non-reserved source name', async () => {
+    const link = container!.querySelector<HTMLButtonElement>('[aria-label=archive] button')!;
+    expect(link.textContent).toContain('Add to sources');
+    await act(async () => link.click());
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(dialog.querySelector<HTMLInputElement>('#skill-folder-path')!.value).toBe('~/archive');
+    const name = dialog.querySelector<HTMLInputElement>('input')!;
+    expect(name.value).toBe('archive');
+    expect(name.disabled).toBe(false);
+    const submit = dialog.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    for (const reserved of ['agents', 'codex', 'claude', 'opencode', 'opencode-config-skill', 'opencode-skills']) {
+      await enterText(name, reserved);
+      expect(submit.disabled).toBe(true);
+    }
+    await enterText(name, 'archive');
+    expect(patchConfigTopLevelMock).not.toHaveBeenCalled();
+    await act(async () => submit.click());
+    expect(persisted).toMatchObject({ archive: { path: '${home}/archive', enabled: true } });
+  });
+
+  it('re-enables the existing source instead of duplicating its path', async () => {
+    const enable = container!.querySelector<HTMLButtonElement>('[aria-label=shared] button')!;
+    expect(enable.textContent).toContain('Enable source');
+    await act(async () => enable.click());
+    expect(persisted).toEqual({ team: { path: '${home}/team', enabled: true, priority: 12 } });
+  });
+
+  it('accepts only user paths that resolve on the selected platform', () => {
+    expect(validUserSkillFolder('~/skills', false)).toBe(true);
+    expect(validUserSkillFolder('${configDir}/skills', true)).toBe(true);
+    expect(validUserSkillFolder('/opt/skills', false)).toBe(true);
+    expect(validUserSkillFolder('C:\\skills', true)).toBe(true);
+    expect(validUserSkillFolder('C:relative', true)).toBe(false);
+    expect(validUserSkillFolder('C:\\skills', false)).toBe(false);
+    expect(validUserSkillFolder('\\\\server\\shared\\skills', true)).toBe(true);
   });
 });

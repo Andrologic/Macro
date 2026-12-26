@@ -34,8 +34,9 @@ export function SkillCard({
   const scriptTrustChanged = skill.scripts.length > 0 && settings.scriptsEnabled
     && !isSkillTrustCurrent(settings, skill.contentHash);
   const status = !skill.isValid ? t('skills.invalid', 'Invalid')
-    : skill.shadowedBySkillId ? t('skills.shadowed', 'Alternate version')
-    : scriptTrustChanged ? t('skills.reviewScripts', 'Review scripts') : null;
+    : scriptTrustChanged ? t('skills.reviewScripts', 'Review scripts')
+    : skill.shadowedBySkillId ? t('skills.shadowed', 'Alternate version') : null;
+  const activationDisabled = !skill.isValid && !settings.enabled;
   const local = !skill.location || skill.location.kind === 'local';
   const file = skill.skillFilePath || skill.location?.uri;
   const root = skill.source.skillRootPath || skill.rootPath;
@@ -54,7 +55,7 @@ export function SkillCard({
         </span>
         <span className="max-w-[35%] truncate text-xs text-muted-foreground" title={source}>{source}</span>
       </button>
-      <Switch checked={settings.enabled} disabled={!skill.isValid} className="aria-[checked=false]:bg-foreground/30"
+      <Switch checked={settings.enabled} disabled={activationDisabled} className="aria-[checked=false]:bg-foreground/30"
         aria-label={t('common.enable', 'Enable')} aria-describedby={nameId}
         title={settings.enabled ? skill.name : t('skills.modeHint', 'Review the instructions before enabling a skill.')}
         onCheckedChange={onEnabledChange} />
@@ -65,7 +66,7 @@ export function SkillCard({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
               <h3 className="break-words font-semibold">{skill.name}</h3>
-              <p className="break-words text-xs text-muted-foreground">{namespaceLabel} · {project ?? t('skills.globalSource', 'Global')}</p>
+              <p className="break-words text-xs text-muted-foreground">{namespaceLabel} · {project ?? t('skills.sources.userScope', 'User')}</p>
             </div>
             <Button size="sm" variant="ghost" className="h-8 w-8 shrink-0 p-0" aria-label={t('common.close', 'Close')} onClick={() => setOpen(false)}>
               <X size={16} aria-hidden="true" />
@@ -82,32 +83,42 @@ export function SkillCard({
                 {skill.validationErrors.map(error => <p key={error}>{error}</p>)}
               </div>
             )}
-            {skill.scripts.length > 0 && (
-              <div className="settings-group">
+            <div className="settings-group">
+              <div className="settings-row min-h-12">
+                <span className="font-medium">{t('skills.enableSkill', 'Enable skill')}</span>
+                <Switch checked={settings.enabled} disabled={activationDisabled} className="aria-[checked=false]:bg-foreground/30"
+                  aria-label={t('skills.enableSkill', 'Enable skill')} onCheckedChange={onEnabledChange} />
+              </div>
+              {skill.scripts.length > 0 && (
                 <div className="flex items-center justify-between gap-3 py-3">
                   <div className="min-w-0 space-y-1">
                     <p className="font-medium">{t('skills.scripts', 'Scripts')}</p>
-                    <p className="text-xs text-muted-foreground">
+                    {(strict || !scriptTrustChanged) && <p className="text-xs text-muted-foreground">
                       {strict ? t('skills.unavailable.strictScripts', 'Strict mode blocks scripts.')
                         : t('skills.scriptsHelp', 'Running scripts requires an enabled skill and your permission.')}
-                    </p>
+                    </p>}
                   </div>
-                  <Switch checked={settings.scriptsEnabled} className="aria-[checked=false]:bg-foreground/30"
-                    disabled={!settings.scriptsEnabled && (!skill.isValid || !skill.contentHash)}
+                  <Switch checked={settings.scriptsEnabled && !scriptTrustChanged} className="aria-[checked=false]:bg-foreground/30"
+                    disabled={scriptTrustChanged || (!settings.scriptsEnabled && (!skill.isValid || !skill.contentHash))}
                     aria-label={t('skills.scripts', 'Scripts')} onCheckedChange={onScriptsEnabledChange} />
                 </div>
-                {scriptTrustChanged && (
-                  <div className="space-y-2 py-3">
-                    <p className="text-xs">{t('skills.unavailable.trustChanged', 'Review the changed skill before allowing scripts again.')}</p>
+              )}
+              {scriptTrustChanged && (
+                <div className="space-y-2 py-3">
+                  <p className="text-xs">{t('skills.unavailable.trustChanged', 'Review the changed skill before allowing scripts again.')}</p>
+                  <div className="flex flex-wrap gap-2">
                     {skill.isValid && skill.contentHash && (
                       <Button size="sm" variant="secondary" onClick={() => onScriptsEnabledChange(true)}>
                         {t('skills.approveVersion', 'Approve this version')}
                       </Button>
                     )}
+                    <Button size="sm" variant="ghost" onClick={() => onScriptsEnabledChange(false)}>
+                      {t('skills.revokePermission', 'Revoke permission')}
+                    </Button>
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              )}
+            </div>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs [&>dt]:max-w-36 [&>dt]:text-muted-foreground [&>dd]:[overflow-wrap:anywhere]">
               {file && <>
                 <dt className="self-center">SKILL.md</dt>

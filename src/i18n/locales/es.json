@@ -969,22 +969,26 @@
     "sources": {
       "saveFailed": "No se pudieron actualizar las fuentes de habilidades",
       "title": "Carpetas",
-      "scope": "Ámbito",
       "userScope": "Usuario",
       "conventional": "Fuentes de skills",
       "destinations": "Carpetas de instalación",
-      "defaultGlobal": "Por defecto para el usuario",
-      "defaultProject": "Por defecto para proyectos",
+      "defaultGlobal": "Carpeta predeterminada",
       "addRoot": "Agregar carpeta de origen",
       "addDestination": "Agregar carpeta de instalación",
       "editFolder": "Editar carpeta",
       "priority": "Prioridad",
       "path": "Ruta de la carpeta",
       "duplicate": "Este nombre ya está en uso.",
-      "projectPath": "Indique una ruta relativa a la carpeta del proyecto.",
-      "defaultHint": "Para cambiar el ámbito, elija otra carpeta predeterminada.",
       "remove": "Quitar carpeta",
-      "noFolders": "No hay carpetas de instalación configuradas."
+      "noFolders": "No hay carpetas de instalación configuradas.",
+      "reserved": "Este nombre de fuente está reservado.",
+      "priorityHint": "Si hay nombres iguales, gana la prioridad más alta. Las fuentes integradas usan valores de 100 a 400.",
+      "invalidPath": "Indique una ruta absoluta o empiece por ~/, ${home}/ o ${configDir}/.",
+      "checkPath": "Revisar ruta",
+      "incomplete": "No se pudieron leer algunas fuentes.",
+      "unreadable": "No se pudo leer la fuente",
+      "enableSource": "Activar fuente",
+      "linkSource": "Añadir a fuentes"
     },
     "specWarning": "Aviso de spec",
     "shadowed": "Otra versión",
@@ -999,7 +1003,11 @@
     "approveVersion": "Autorizar esta versión",
     "openFile": "Abrir SKILL.md",
     "resourcesCount_one": "{{count}} recurso",
-    "scriptsCount_one": "{{count}} script"
+    "scriptsCount_one": "{{count}} script",
+    "enableSkill": "Activar habilidad",
+    "revokePermission": "Revocar permiso",
+    "refreshFailed": "Habilidad instalada. No se pudo actualizar la biblioteca.",
+    "activationFailed": "Habilidad instalada. No se pudo guardar la activación."
   },
   "settings": {
     "connectReader": {

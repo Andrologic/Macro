@@ -768,16 +768,17 @@ Une skill locale est un dossier contenant :
 - champs optionnels `license`, `compatibility`, `allowed-tools` et `metadata`
 - dossiers optionnels `references/`, `assets/` et `scripts/`
 
-Macro découvre les sources projet et utilisateur suivantes :
+La bibliothèque de l’application de bureau analyse les sources utilisateur activées.
 
-- les skills projet dans `.agents/skills`
-- les skills globales utilisateur dans `~/.agents/skills`
-- les variantes compatibles Codex dans `.codex/skills` et `~/.codex/skills`
-- les variantes compatibles OpenCode dans `.opencode/skills`, `.opencode/skill`, `~/.config/opencode/skills`, `~/.config/opencode/skill`, `~/.opencode/skills` et `~/.opencode/skill`
-- les variantes compatibles Claude dans `.claude/skills` et `~/.claude/skills`
-- les dossiers sources ajoutés par l’utilisateur
+- Agents utilise `~/.agents/skills`.
+- Codex utilise `~/.codex/skills`.
+- OpenCode utilise `~/.config/opencode/skills`, `~/.config/opencode/skill`, `~/.opencode/skills` et `~/.opencode/skill`.
+- Claude utilise `~/.claude/skills`.
+- Les dossiers personnalisés acceptent un chemin absolu ou un chemin commençant par `~/`, `${home}/` ou `${configDir}/`. Les identifiants des sources intégrées sont réservés.
 
-Dans Paramètres > Skills, l’onglet « Dossiers » distingue les sources parcourues des dossiers d’installation. L’import copie la skill dans le dossier utilisateur choisi par défaut (initialement `~/.agents/skills`). La création permet de choisir le dossier utilisateur. Retirer un dossier de la configuration conserve ses fichiers.
+Dans Paramètres > Skills, « Dossiers » distingue les sources parcourues des dossiers d’installation. L’import copie la skill dans le dossier utilisateur choisi par défaut (initialement `~/.agents/skills`). La création permet de choisir la destination. L’utilisateur peut ajouter une destination aux sources ou réactiver la source correspondante. Retirer un dossier de la configuration conserve ses fichiers.
+
+Les paramètres de projet enregistrés sont conservés. L’application ne transmet actuellement aucun projet à la découverte ou à l’installation et masque les destinations de projet. Quand une source ou une skill est illisible, la bibliothèque signale le problème et conserve les autres résultats disponibles.
 
 Macro ne propose pas encore de catalogue en ligne ni d’installation directe depuis GitHub.
 
@@ -792,9 +793,9 @@ La validation est lenient pour l'usage mais explicite dans l'UI :
 
 ### 18.3 Activation et contexte
 
-Les skills découvertes sont désactivées par défaut. Après un import ou une création, Macro active la skill retrouvée au même emplacement et au contenu identique, en laissant les scripts désactivés. Si Macro ne peut pas identifier cette skill dans les sources actives, les autorisations restent inchangées et une notification propose de vérifier les dossiers.
+Les skills découvertes sont désactivées par défaut. Après un import ou une création, Macro active la skill retrouvée au même emplacement réel et au contenu identique, en laissant les scripts désactivés. Si Macro ne peut pas identifier cette skill dans les sources actives, les autorisations restent inchangées et une notification propose de vérifier les dossiers. Si la copie réussit mais que l’actualisation ou l’activation échoue, Macro indique que la skill est installée.
 
-Dans Paramètres > Skills, l’onglet « Bibliothèque » permet de rechercher une skill, de l’activer et de filtrer la liste des skills activées. Sa fiche donne accès à `SKILL.md`, au dossier local, aux diagnostics et aux autorisations de scripts. Dans le composeur, l’utilisateur peut sélectionner une skill ou la mentionner avec `$skill-name`.
+Dans Paramètres > Skills, « Bibliothèque » permet de rechercher une skill et de filtrer la liste des skills valides et activées. La liste et la fiche permettent de désactiver une skill même si elle est devenue invalide. Sa fiche donne accès à `SKILL.md`, au dossier local, aux diagnostics et aux autorisations de scripts. Dans le composeur, l’utilisateur peut sélectionner une skill ou la mentionner avec `$skill-name`.
 
 Macro doit charger les skills progressivement :
 
@@ -802,7 +803,7 @@ Macro doit charger les skills progressivement :
 - contenu complet de `SKILL.md` seulement sur activation
 - ressources et scripts seulement via les outils dédiés
 
-En cas de collision de nom, Macro choisit une skill effective de façon déterministe : projet avant global, puis `.agents`, `.codex`, `.opencode`, `.claude`, puis chemin lexical stable. Le catalogue agent et `$skill-name` ne voient que cette skill effective. Les skills shadowed restent visibles dans les réglages et sélectionnables explicitement par id/source.
+Si plusieurs skills utilisateur portent le même nom, la version valide de priorité la plus élevée l’emporte. Les priorités intégrées vont de 100 à 400. En cas d’égalité, Macro départage les sources dans l’ordre Agents, Codex, OpenCode, Claude, puis les sources personnalisées, et enfin par chemin et identifiant. Le catalogue de l’agent et `$skill-name` utilisent la version prioritaire. Les autres versions restent visibles dans les réglages et peuvent être sélectionnées explicitement par source.
 
 Les manifests sont transport-neutres. Les chemins locaux (`rootPath`, `skillFilePath`) restent présents pour les skills locales mais sont optionnels; `location.kind`, `location.uri` et `contentHash` sont les identifiants préférés pour les skills remote ou bundled.
 

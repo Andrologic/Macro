@@ -2,7 +2,7 @@ import { SettingsNotice } from '../SettingsNotice';
 import React, { useEffect, useMemo, useState } from 'react';
 import { open } from '../../../services/tauriDialog';
 import { useTranslation } from 'react-i18next';
-import { useSkillsStore } from '../../../stores/useSkillsStore';
+import { useSkillsStore, type SkillInstallResult } from '../../../stores/useSkillsStore';
 import { useProviderStore } from '../../../stores/useProviderStore';
 import { useConfigStore } from '../../../stores/useConfigStore';
 import { getServiceRuntimeCapabilities } from '../../../services';
@@ -16,7 +16,7 @@ import { SettingsTabsList } from '../SettingsTabsList';
 import type { SkillManifest, ToolRiskLevel } from '../../../types';
 import { SkillCard } from './SkillCard';
 import { SkillSourcesPanel } from './SkillSourcesPanel';
-import { displaySkillFolder, type SkillsConfig } from './skillFolders';
+import { displaySkillFolder, userDestinations, validUserSkillFolder, type SkillsConfig } from './skillFolders';
 import { Input } from '../../ui/Input';
 import { Dialog } from '../../ui/Dialog';
 import { Textarea } from '../../ui/Textarea';
@@ -34,6 +34,7 @@ export const SkillsView: React.FC = () => {
   const { t } = useTranslation();
   const {
     skills,
+    sourceErrors = {},
     isLoading,
     saving,
     lastError,
@@ -61,8 +62,7 @@ export const SkillsView: React.FC = () => {
   const [createDescription, setCreateDescription] = useState('');
   const [createLocationId, setCreateLocationId] = useState<string | null>(null);
   const config = (configSnapshot?.effective.skills ?? {}) as SkillsConfig;
-  const createLocations = Object.entries(config.installDestinations ?? {})
-    .filter(([, destination]) => destination.scope === 'user');
+  const createLocations = userDestinations(config).filter(([, value]) => validUserSkillFolder(value.path));
   const selectedLocation = createLocations.find(([id]) => id === (createLocationId ?? config.defaultGlobalDestination))
     ?? (createLocations.length === 1 ? createLocations[0] : undefined);
   const canImport = createLocations.some(([id]) => id === config.defaultGlobalDestination);
@@ -120,7 +120,14 @@ export const SkillsView: React.FC = () => {
     }
   };
 
-  const showSourceWarning = () => {
+  const showInstallationWarning = (result: Extract<SkillInstallResult, { status: 'installed' }>) => {
+    if (result.reason !== 'source') {
+      notify.warning(result.reason === 'refresh'
+        ? t('skills.refreshFailed', 'Skill installed. Could not refresh the library.')
+        : t('skills.activationFailed', 'Skill installed. Could not save activation.'),
+      { description: result.error });
+      return;
+    }
     notify.actionRequired(t('skills.notDiscovered', 'Skill saved. Check its source folder before enabling it.'), {
       tone: 'warning',
       actions: [{ label: t('skills.sources.title', 'Folders'), onClick: () => setTab('folders') }],
@@ -139,12 +146,11 @@ export const SkillsView: React.FC = () => {
       return null;
     });
     if (typeof selectedPath !== 'string') return;
-    const skill = await installSkillFromLocalPath(selectedPath);
-    const error = useSkillsStore.getState().lastError;
-    if (error) {
-      notify.error(t('skills.importFailed', 'Could not import skill'), { description: error });
-    } else if (!skill) {
-      showSourceWarning();
+    const result = await installSkillFromLocalPath(selectedPath);
+    if (result.status === 'failed') {
+      notify.error(t('skills.importFailed', 'Could not import skill'), { description: result.error });
+    } else if (result.status === 'installed') {
+      showInstallationWarning(result);
     } else {
       setQuery('');
       notify.success(t('skills.imported', 'Skill imported'));
@@ -162,26 +168,26 @@ export const SkillsView: React.FC = () => {
       notify.error(t('skills.createLocationRequired', 'Choose where to create the skill.'));
       return;
     }
-    const skill = await createSkillTemplate({
+    const result = await createSkillTemplate({
       name: createName,
       description: createDescription,
       destinationKind: 'global',
       destinationId: selectedLocation[0],
       projectId: null,
     });
-    const error = useSkillsStore.getState().lastError;
-    if (error) {
+    if (result.status === 'failed') {
       notify.error(t('skills.createFailed', 'Could not create skill'), {
-        description: error ?? undefined,
+        description: result.error,
       });
       return;
     }
     setCreateDialogOpen(false);
     resetCreateDialog();
-    if (!skill) {
-      showSourceWarning();
+    if (result.status === 'installed') {
+      showInstallationWarning(result);
       return;
     }
+    const { skill } = result;
     setQuery('');
     notify.success(t('skills.created', 'Skill template created'));
     const opened = await openSkillLocation(skill.id, 'skillFile');
@@ -226,8 +232,10 @@ export const SkillsView: React.FC = () => {
     return <SettingsNotice>{t('skills.remoteUnsupportedWarning', 'Skills are not supported in remote mode yet.')}</SettingsNotice>;
   }
 
-  const enabledCount = skills.filter(skill => getSkillSettings(skill.id).enabled).length;
-  const visible = enabledOnly ? filteredSkills.filter(skill => getSkillSettings(skill.id).enabled) : filteredSkills;
+  const isActive = (skill: SkillManifest) => skill.isValid && getSkillSettings(skill.id).enabled;
+  const enabledCount = skills.filter(isActive).length;
+  const visible = enabledOnly ? filteredSkills.filter(isActive) : filteredSkills;
+  const hasSourceErrors = Object.keys(sourceErrors).length > 0;
   const closeCreate = () => {
     if (saving) return;
     setCreateDialogOpen(false);
@@ -251,6 +259,14 @@ export const SkillsView: React.FC = () => {
     </>
   );
 
+  const emptyActions = (
+    <div className="flex flex-wrap justify-center gap-2">
+      <Button size="sm" variant="ghost" className="h-9" disabled={saving} onClick={() => void refreshSkills()}>
+        <RefreshCw size={14} aria-hidden="true" />{t('common.refresh', 'Refresh')}
+      </Button>
+      {actions}
+    </div>
+  );
   return (
     <Tabs defaultValue="library" value={tab} onValueChange={setTab} className="[container-type:inline-size]">
       <SettingsTabsList label={t('settings.skills', 'Skills')} tabs={[
@@ -262,6 +278,10 @@ export const SkillsView: React.FC = () => {
           fallbackBody: t('skills.loadFailed', 'Macro could not load the skills configuration.'),
         })} />}
       <TabsContent value="library" className="space-y-4">
+        {hasSourceErrors && <SettingsNotice inline role="status">
+          <span>{t('skills.sources.incomplete', 'Some sources could not be read.')}</span>
+          <Button size="sm" variant="secondary" onClick={() => setTab('folders')}>{directories}</Button>
+        </SettingsNotice>}
         {!nativeToolsSupported && <SettingsNotice>
           {t('skills.nativeToolSupportWarning', 'Select skills manually with this model. Automatic loading, resources and scripts require a compatible model.')}
         </SettingsNotice>}
@@ -300,17 +320,13 @@ export const SkillsView: React.FC = () => {
         ) : isLoading ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">{t('skills.loading', 'Loading skills…')}</p>
           : skills.length > 0 ? <SettingsSearchEmpty message={enabledOnly && !query.trim()
             ? t('skills.noEnabledSkills', 'No skills enabled') : t('skills.noneFound', 'No skills found.')} />
+          : lastError || hasSourceErrors ? emptyActions
           : <SettingsEmptyState icon="sparkles" title={t('skills.empty', 'No skills discovered')}
             description={t('skills.emptyHint', 'Import a folder containing SKILL.md or create a skill.')}
-            action={<div className="flex flex-wrap justify-center gap-2">
-              <Button size="sm" variant="ghost" className="h-9" disabled={saving} onClick={() => void refreshSkills()}>
-                <RefreshCw size={14} aria-hidden="true" />{t('common.refresh', 'Refresh')}
-              </Button>
-              {actions}
-            </div>} />}
+            action={emptyActions} />}
       </TabsContent>
       <TabsContent value="folders">
-        <SkillSourcesPanel onChanged={refreshSkills} />
+        <SkillSourcesPanel onChanged={refreshSkills} sourceErrors={sourceErrors} />
       </TabsContent>
       {createDialogOpen && (
         <Dialog title={t('skills.createTitle', 'Create skill')} onClose={closeCreate}

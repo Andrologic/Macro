@@ -971,22 +971,26 @@
     "sources": {
       "saveFailed": "スキルのソースを更新できませんでした",
       "title": "フォルダー",
-      "scope": "適用範囲",
       "userScope": "ユーザー",
       "conventional": "スキルの読み込み元",
       "destinations": "インストール先",
-      "defaultGlobal": "ユーザーの既定値",
-      "defaultProject": "プロジェクトの既定値",
+      "defaultGlobal": "既定のフォルダー",
       "addRoot": "読み込み元を追加",
       "addDestination": "インストール先を追加",
       "editFolder": "フォルダーを編集",
       "priority": "優先度",
       "path": "フォルダーのパス",
       "duplicate": "この名前はすでに使用されています。",
-      "projectPath": "プロジェクトフォルダーからの相対パスを入力してください。",
-      "defaultHint": "適用範囲を変更するには、別の既定のフォルダーを選択してください。",
       "remove": "フォルダーを除外",
-      "noFolders": "インストール先が設定されていません。"
+      "noFolders": "インストール先が設定されていません。",
+      "reserved": "このソース名は予約されています。",
+      "priorityHint": "同名のスキルでは数値が大きい方が優先されます。組み込みソースの優先度は 100～400 です。",
+      "invalidPath": "絶対パス、または ~/、${home}/、${configDir}/ で始まるパスを指定してください。",
+      "checkPath": "パスを確認",
+      "incomplete": "一部のソースを読み取れませんでした。",
+      "unreadable": "読み取り不可",
+      "enableSource": "ソースを有効にする",
+      "linkSource": "ソースに追加"
     },
     "specWarning": "仕様警告",
     "shadowed": "別のバージョン",
@@ -999,7 +1003,11 @@
     "emptyHint": "SKILL.md を含むフォルダーをインポートするか、スキルを作成してください。",
     "reviewScripts": "スクリプトを確認",
     "approveVersion": "このバージョンを許可",
-    "openFile": "SKILL.md を開く"
+    "openFile": "SKILL.md を開く",
+    "enableSkill": "スキルを有効にする",
+    "revokePermission": "許可を取り消す",
+    "refreshFailed": "スキルをインストールしました。ライブラリを更新できませんでした。",
+    "activationFailed": "スキルをインストールしました。有効化の設定を保存できませんでした。"
   },
   "settings": {
     "connectReader": {

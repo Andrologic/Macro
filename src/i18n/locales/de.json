@@ -969,22 +969,26 @@
     "sources": {
       "saveFailed": "Skill-Quellen konnten nicht aktualisiert werden",
       "title": "Ordner",
-      "scope": "Geltungsbereich",
       "userScope": "Benutzer",
       "conventional": "Skill-Quellen",
       "destinations": "Installationsordner",
-      "defaultGlobal": "Standard für Benutzer",
-      "defaultProject": "Standard für Projekte",
+      "defaultGlobal": "Standardordner",
       "addRoot": "Quellordner hinzufügen",
       "addDestination": "Installationsordner hinzufügen",
       "editFolder": "Ordner bearbeiten",
       "priority": "Priorität",
       "path": "Ordnerpfad",
       "duplicate": "Dieser Name wird bereits verwendet.",
-      "projectPath": "Geben Sie einen Pfad relativ zum Projektordner ein.",
-      "defaultHint": "Wählen Sie einen anderen Standardordner, um den Geltungsbereich zu ändern.",
       "remove": "Ordner entfernen",
-      "noFolders": "Kein Installationsordner eingerichtet."
+      "noFolders": "Kein Installationsordner eingerichtet.",
+      "reserved": "Dieser Quellenname ist reserviert.",
+      "priorityHint": "Bei gleichem Namen gilt die höchste Priorität. Integrierte Quellen verwenden Werte von 100 bis 400.",
+      "invalidPath": "Verwenden Sie einen absoluten Pfad oder beginnen Sie mit ~/, ${home}/ oder ${configDir}/.",
+      "checkPath": "Pfad prüfen",
+      "incomplete": "Einige Quellen konnten nicht gelesen werden.",
+      "unreadable": "Quelle nicht lesbar",
+      "enableSource": "Quelle aktivieren",
+      "linkSource": "Als Quelle hinzufügen"
     },
     "specWarning": "Spec-Warnung",
     "shadowed": "Andere Version",
@@ -999,7 +1003,11 @@
     "approveVersion": "Diese Version zulassen",
     "openFile": "SKILL.md öffnen",
     "resourcesCount_one": "{{count}} Ressource",
-    "scriptsCount_one": "{{count}} Skript"
+    "scriptsCount_one": "{{count}} Skript",
+    "enableSkill": "Skill aktivieren",
+    "revokePermission": "Berechtigung entziehen",
+    "refreshFailed": "Skill installiert. Die Bibliothek konnte nicht aktualisiert werden.",
+    "activationFailed": "Skill installiert. Die Aktivierung konnte nicht gespeichert werden."
   },
   "settings": {
     "connectReader": {

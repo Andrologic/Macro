@@ -971,22 +971,26 @@
     "sources": {
       "saveFailed": "스킬 소스를 업데이트하지 못했습니다",
       "title": "폴더",
-      "scope": "범위",
       "userScope": "사용자",
       "conventional": "스킬 소스",
       "destinations": "설치 폴더",
-      "defaultGlobal": "사용자 기본값",
-      "defaultProject": "프로젝트 기본값",
+      "defaultGlobal": "기본 폴더",
       "addRoot": "소스 폴더 추가",
       "addDestination": "설치 폴더 추가",
       "editFolder": "폴더 편집",
       "priority": "우선순위",
       "path": "폴더 경로",
       "duplicate": "이미 사용 중인 이름입니다.",
-      "projectPath": "프로젝트 폴더 기준 상대 경로를 입력하세요.",
-      "defaultHint": "범위를 변경하려면 다른 기본 폴더를 선택하세요.",
       "remove": "폴더 제거",
-      "noFolders": "설치 폴더가 설정되지 않았습니다."
+      "noFolders": "설치 폴더가 설정되지 않았습니다.",
+      "reserved": "예약된 소스 이름입니다.",
+      "priorityHint": "이름이 같으면 우선순위 값이 큰 스킬을 사용합니다. 기본 소스의 값은 100~400입니다.",
+      "invalidPath": "절대 경로나 ~/, ${home}/ 또는 ${configDir}/로 시작하는 경로를 입력하세요.",
+      "checkPath": "경로 확인",
+      "incomplete": "일부 소스를 읽을 수 없습니다.",
+      "unreadable": "소스를 읽을 수 없음",
+      "enableSource": "소스 활성화",
+      "linkSource": "소스에 추가"
     },
     "specWarning": "스펙 경고",
     "shadowed": "다른 버전",
@@ -999,7 +1003,11 @@
     "emptyHint": "SKILL.md가 있는 폴더를 가져오거나 스킬을 만드세요.",
     "reviewScripts": "스크립트 검토",
     "approveVersion": "이 버전 허용",
-    "openFile": "SKILL.md 열기"
+    "openFile": "SKILL.md 열기",
+    "enableSkill": "스킬 활성화",
+    "revokePermission": "권한 철회",
+    "refreshFailed": "스킬이 설치되었으나 라이브러리를 새로 고칠 수 없습니다.",
+    "activationFailed": "스킬이 설치되었으나 활성화 설정을 저장할 수 없습니다."
   },
   "settings": {
     "connectReader": {

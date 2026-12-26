@@ -2,17 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { SkillManifest, SkillSettings } from '../../../types';
+import type { SkillInstallResult } from '../../../stores/useSkillsStore';
 
 const loadSettingsMock = mock(async () => undefined);
 const refreshSkillsMock = mock(async () => undefined);
-const installSkillFromLocalPathMock = mock(async (_path: string): Promise<SkillManifest | null> => skills[0] ?? null);
+const installSkillFromLocalPathMock = mock(async (_path: string): Promise<SkillInstallResult> => skills[0]
+  ? { status: 'activated', skill: skills[0] } : { status: 'installed', reason: 'source' });
 let createdSkillTemplate: SkillManifest | null = null;
-const createSkillTemplateMock = mock(async (_data: unknown) => createdSkillTemplate);
+const createSkillTemplateMock = mock(async (_data: unknown): Promise<SkillInstallResult> => createdSkillTemplate
+  ? { status: 'activated', skill: createdSkillTemplate } : { status: 'installed', reason: 'source' });
 const openSkillLocationMock = mock(async (_skillId: string, _target: 'skillFile' | 'folder') => true);
 const setSkillEnabledMock = mock((_skillId: string, _enabled: boolean) => undefined);
 const setSkillScriptsEnabledMock = mock((_skillId: string, _enabled: boolean) => undefined);
 const openDialogMock = mock(async () => '/tmp/imported-skill');
 const notifySuccessMock = mock((_message: string) => undefined);
+const notifyWarningMock = mock((_message: string, _options?: unknown) => undefined);
 const notifyActionMock = mock((_message: string, _options: { actions: Array<{ onClick: () => void }> }) => undefined);
 const notifyErrorMock = mock((_message: string, _options?: unknown) => undefined);
 
@@ -20,6 +24,7 @@ let importCounter = 0;
 let skills: SkillManifest[] = [];
 let settingsBySkillId: Record<string, SkillSettings> = {};
 let lastError: string | null = null;
+let sourceErrors: Record<string, string> = {};
 let nativeToolsSupported = true;
 let runtimeSkillsSupported = true;
 let runtimeSkillCreationSupported = true;
@@ -100,6 +105,7 @@ const loadSkillsView = async () => {
 
   const storeState = {
     skills,
+    sourceErrors,
     isLoading: false,
     saving: false,
     lastError,
@@ -230,7 +236,7 @@ const loadSkillsView = async () => {
     notify: {
       success: notifySuccessMock,
       error: notifyErrorMock,
-      warning: mock(() => undefined),
+      warning: notifyWarningMock,
       info: mock(() => undefined),
       actionRequired: notifyActionMock,
       dismiss: mock(() => undefined),
@@ -265,10 +271,12 @@ describe('SkillsView', () => {
     setSkillScriptsEnabledMock.mockClear();
     openDialogMock.mockClear();
     notifySuccessMock.mockClear();
+    notifyWarningMock.mockClear();
     notifyActionMock.mockClear();
     notifyErrorMock.mockClear();
     skills = [];
     settingsBySkillId = {};
+    sourceErrors = {};
     createdSkillTemplate = null;
     lastError = null;
     nativeToolsSupported = true;
@@ -348,7 +356,7 @@ describe('SkillsView', () => {
     });
 
     expect(dialog().textContent).toContain('Missing required name.');
-    expect(dialog().textContent).toContain('Global');
+    expect(dialog().textContent).toContain('User');
     expect(dialog().textContent).not.toContain('0 scripts');
     expect(dialog().textContent).not.toContain('0 resources');
     expect(dialog().querySelector('[aria-label="Scripts"]')).toBeNull();
@@ -387,6 +395,9 @@ describe('SkillsView', () => {
     await act(async () => container!.querySelectorAll<HTMLButtonElement>('button[title="Details"]')[1].click());
     expect(dialog().textContent).toContain('Strict mode blocks scripts.');
     expect(dialog().textContent).toContain('Review the changed skill');
+    const scripts = dialog().querySelector<HTMLInputElement>('[aria-label=Scripts]')!;
+    expect(scripts.checked).toBe(false);
+    expect(scripts.disabled).toBe(true);
     expect(setSkillScriptsEnabledMock).not.toHaveBeenCalled();
     const approve = Array.from(dialog().querySelectorAll('button'))
       .find(button => button.textContent === 'Approve this version');
@@ -396,6 +407,43 @@ describe('SkillsView', () => {
     await closeDetails();
     await act(async () => container!.querySelectorAll<HTMLButtonElement>('button[title="Details"]')[2].click());
     expect(dialog().textContent).toContain('Missing required description.');
+  });
+
+  it('lets a now invalid skill be turned off in its row or details without counting it as active', async () => {
+    const invalid = buildSkill('global:invalid', { isValid: false });
+    skills = [invalid];
+    settingsBySkillId = { [invalid.id]: { enabled: true, scriptsEnabled: false } };
+    const { SkillsView } = await loadSkillsView();
+    await act(async () => root?.render(<SkillsView />));
+    expect(container!.textContent).toContain('Enabled (0)');
+    await act(async () => container!.querySelector<HTMLInputElement>('li [aria-label=Enable]')!.click());
+    expect(setSkillEnabledMock).toHaveBeenCalledWith(invalid.id, false);
+    await act(async () => container!.querySelector<HTMLButtonElement>('button[title=Details]')!.click());
+    await act(async () => dialog().querySelector<HTMLInputElement>('[aria-label="Enable skill"]')!.click());
+    expect(setSkillEnabledMock).toHaveBeenCalledTimes(2);
+    expect(setSkillScriptsEnabledMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the failed source and keeps recovery actions without suggesting the library is empty', async () => {
+    sourceErrors = { codex: 'Read failed' };
+    const { SkillsView } = await loadSkillsView();
+    await act(async () => root?.render(<SkillsView />));
+    expect(container!.textContent).toContain('Some sources could not be read.');
+    expect(container!.textContent).not.toContain('No skills discovered');
+    expect(container!.querySelector('[aria-label="Import"]')).toBeTruthy();
+    await act(async () => container!.querySelector<HTMLButtonElement>('[role=tabpanel] button')!.click());
+    expect(container!.textContent).toContain('Could not read this source');
+  });
+
+  it('reports an activation problem after a copy without suggesting another import', async () => {
+    installSkillFromLocalPathMock.mockImplementationOnce(async () =>
+      ({ status: 'installed', reason: 'permission', error: 'Write failed' } as const));
+    const { SkillsView } = await loadSkillsView();
+    await act(async () => root?.render(<SkillsView />));
+    await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Import"]')!.click());
+    expect(notifyWarningMock).toHaveBeenCalledWith('Skill installed. Could not save activation.', { description: 'Write failed' });
+    expect(notifyErrorMock).not.toHaveBeenCalled();
+    expect(notifySuccessMock).not.toHaveBeenCalled();
   });
 
   it('shows remote mode as unsupported for skills', async () => {
@@ -634,9 +682,10 @@ describe('SkillsView', () => {
 
   it('keeps script permission independent from the global skill switch', async () => {
     const skill = buildSkill('project:project-1:runner', { name: 'runner' });
+    const trust = { contentHash: skill.contentHash!, grantedBy: 'user' as const, grantedAt: '2026-08-20T12:00:00Z' };
     skills = [skill];
     settingsBySkillId = {
-      [skill.id]: { enabled: true, scriptsEnabled: true },
+      [skill.id]: { enabled: true, scriptsEnabled: true, trust },
     };
     const { SkillsView } = await loadSkillsView();
     await act(async () => {
@@ -658,7 +707,7 @@ describe('SkillsView', () => {
     expect(setSkillScriptsEnabledMock).not.toHaveBeenCalled();
 
     settingsBySkillId = {
-      [skill.id]: { enabled: false, scriptsEnabled: true },
+      [skill.id]: { enabled: false, scriptsEnabled: true, trust },
     };
     await act(async () => {
       root?.render(<SkillsView />);
