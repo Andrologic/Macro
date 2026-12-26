@@ -167,19 +167,6 @@ const isNotificationChannelModes = (value: unknown): boolean =>
       isNotificationChannelMode(entry),
   );
 
-const isOnboardingState = (value: unknown): boolean => {
-  if (!isRecord(value) || value.version !== 1) return false;
-
-  return (
-    'completedAt' in value &&
-    (value.completedAt === null || isTimestamp(value.completedAt)) &&
-    'dismissedAt' in value &&
-    (value.dismissedAt === null || isTimestamp(value.dismissedAt)) &&
-    'lastStepId' in value &&
-    (value.lastStepId === null || isNonEmptyString(value.lastStepId))
-  );
-};
-
 const isPendingUpdateReleaseNote = (value: unknown): boolean => {
   if (value === null) return true;
   if (!isRecord(value)) return false;
@@ -373,9 +360,6 @@ export const isPreferenceValueValid = (
     case 'projectOpenTerminalApp':
     case 'projectOpenFilesApp':
       return isNullableString(value);
-
-    case 'onboardingState':
-      return isOnboardingState(value);
 
     case 'releaseNotesPendingUpdate':
       return isPendingUpdateReleaseNote(value);

@@ -725,7 +725,7 @@ Le mode Chat peut accéder :
 - aux skills activées par l'utilisateur
 - au terminal agentique généraliste
 
-Sur ordinateur, la mise en route et les réglages généraux définissent le niveau
+Sur ordinateur, les réglages généraux définissent le niveau
 de permission par défaut de l’assistant. Dans la zone de saisie de Chat et
 d’Architect, chaque conversation peut suivre ce défaut ou retenir son propre
 niveau Strict, Équilibré ou YOLO. Un choix plus permissif reste soumis aux

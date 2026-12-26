@@ -42,7 +42,7 @@ let toggleLeftFromShortcut: (() => void) | undefined;
 let appBootstrapSnapshot: AppBootstrapSnapshot;
 let importCounter = 0;
 let browserRuntimeEnabled = false;
-let setupState: { status: 'pending' | 'done' } | { status: 'open'; lastStepId: string | null } = { status: 'done' };
+
 const restartBootstrapMock = mock(async () => undefined);
 const retryArchitectLibraryMock = mock(async () => undefined);
 const actualRuntimeBridge = await import("./services/tauriRuntimeBridge");
@@ -136,19 +136,9 @@ const registerAppMocks = () => {
     },
   }));
 
-  mock.module('./components/onboarding/useFirstRunSetup', () => ({
-    useFirstRunSetup: () => ({ setup: setupState, finish: () => undefined }),
-  }));
-
-  mock.module('./components/onboarding/SetupPage', () => ({
-    SetupPage: ({ initialStepId }: { initialStepId?: string | null }) => <main data-testid="mock-setup">{initialStepId}</main>,
-  }));
-
   mock.module('./components/settings/SettingsModal', () => ({
     default: () => null,
   }));
-
-
 
   mock.module('./components/modals/CodeFileViewerModal', () => ({
     default: () => null,
@@ -176,7 +166,6 @@ describe('App layout containment', () => {
 
   beforeEach(() => {
     browserRuntimeEnabled = false;
-    setupState = { status: 'done' };
     restartBootstrapMock.mockClear();
     retryArchitectLibraryMock.mockClear();
     hydrateArchivedConversationIdsMock.mockClear();
@@ -269,28 +258,28 @@ describe('App layout containment', () => {
     expect(rightPanelWrapper?.className).toContain('overflow-hidden');
   });
 
-  it('shows the first-run setup in place of the workspace, and nothing before it is decided', async () => {
-    setupState = { status: 'pending' };
+  it('opens the workspace as soon as critical startup finishes', async () => {
+    appBootstrapSnapshot = {
+      ...appBootstrapSnapshot,
+      phase: 'resuming',
+      high: false,
+      normal: false,
+      low: false,
+      ready: false,
+    };
     const { default: App } = await loadApp();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    const render = () => act(async () => {
+
+    await act(async () => {
       root?.render(<App />);
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    await render();
-    expect(container.querySelector('.macro-app-shell')).toBeNull();
-    expect(container.querySelector('[data-testid="mock-setup"]')).toBeNull();
-
-    act(() => root?.unmount());
-    root = createRoot(container);
-    setupState = { status: 'open', lastStepId: 'ai' };
-    await render();
-    expect(container.querySelector('[data-testid="mock-setup"]')?.textContent).toBe('ai');
     expect(container.querySelector('[data-testid="mock-header"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid^="panel-"]')).toBeNull();
+    expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="mock-release-notes"]')).toBeNull();
   });
 
   it('hydrates archived conversations even when the left panel starts closed', async () => {

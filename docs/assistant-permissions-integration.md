@@ -1,9 +1,8 @@
 # Permissions de l’assistant par conversation
 
-Dans l’application de bureau, la carte de mise en route propose **Strict** et
-**Équilibré**. Dans **Paramètres → Général → Sécurité et approbations**, on peut
-aussi choisir **YOLO**. Ce réglage donne le niveau par défaut de Chat et
-d’Architect.
+Dans l’application de bureau, ouvrez **Paramètres → Général → Sécurité et
+approbations** pour choisir le niveau par défaut de Chat et d’Architect
+parmi **Strict**, **Équilibré** et **YOLO**.
 
 Dans la zone de saisie, le bouton de permissions indique le niveau courant.
 Ouvrez-le pour voir si la conversation suit **Par défaut** ou conserve un choix

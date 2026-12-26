@@ -92,28 +92,7 @@ describe('preferenceValidation', () => {
     ).toBe(false);
   });
 
-  it('validates persisted onboarding and notification values', () => {
-    const onboardingDefault = {
-      version: 1,
-      completedAt: null,
-      dismissedAt: null,
-      lastStepId: null,
-    };
-    expect(
-      isPreferenceValueValid(
-        'onboardingState',
-        { ...onboardingDefault, completedAt: 'not-a-date' },
-        onboardingDefault,
-      ),
-    ).toBe(false);
-    expect(
-      isPreferenceValueValid(
-        'onboardingState',
-        { ...onboardingDefault, lastStepId: 'welcome' },
-        onboardingDefault,
-      ),
-    ).toBe(true);
-
+  it('validates persisted notification values', () => {
     const channelsDefault = {
       task_attention_required: 'both',
       task_run_completed: 'desktop',

@@ -10,7 +10,6 @@ import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
 import { Toaster } from "./components/ui/Toaster";
-import { useFirstRunSetup } from "./components/onboarding/useFirstRunSetup";
 import { Button } from "./components/ui/Button";
 import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
@@ -53,11 +52,6 @@ const ReleaseNotesModal = lazy(
 );
 const AppUpdateController = lazy(
   () => import("./components/updates/AppUpdateController"),
-);
-const SetupPage = lazy(() =>
-  import("./components/onboarding/SetupPage").then((module) => ({
-    default: module.SetupPage,
-  })),
 );
 const WorkflowAttentionNotifications = lazy(() =>
   import("./components/notifications/WorkflowAttentionNotifications").then(
@@ -485,8 +479,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     void (application?.track(retry) ?? retry);
   };
 
-  const { setup, finish: finishSetup } = useFirstRunSetup(initStatus.critical);
-
   const architectImportWarning = initStatus.warnings[ARCHITECT_LIBRARY_IMPORT_STEP];
   const architectImportTitle = t("startup.architectImportIncomplete", "Architect library import is incomplete.");
   useEffect(() => {
@@ -557,7 +549,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
 
     return <StartupScreen />;
   }
-  if (setup.status === "pending") return <StartupScreen />;
 
   return (
     <div
@@ -568,19 +559,12 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       }}
     >
       <Header
-        setup={setup.status === "open"}
         isLeftOpen={isLeftOpen}
         isRightOpen={isRightOpen}
         onToggleLeft={handleToggleLeft}
         onToggleRight={handleToggleRight}
       />
 
-      {/* Main Content Area: the first-run setup takes the place of the workspace */}
-      {setup.status === "open" ? (
-        <Suspense fallback={null}>
-          <SetupPage initialStepId={setup.lastStepId} onFinish={finishSetup} />
-        </Suspense>
-      ) : (
       <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
         {/* Left Panel - Mode-specific content */}
         {hasLeftPanel && isLeftOpen && (
@@ -627,7 +611,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           </>
         )}
       </div>
-      )}
 
       {/* Keep the current workspace visible until the manual launch succeeds. */}
       {launch && <Suspense fallback={null}>

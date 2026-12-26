@@ -2,27 +2,28 @@
 
 Cet exercice crée un blueprint dans Architect. Il prend une courte note et en tire trois actions. Vous enregistrerez une première version, puis vous pourrez la consulter ou en tirer un autre blueprint.
 
-Au premier lancement, une page de mise en route permet déjà de choisir la langue et le thème, de connecter une IA en cliquant sur sa carte, puis de régler les notifications, la liberté des agents et le dossier des exécutions. Elle ne revient plus une fois terminée. Ces choix restent modifiables dans les **Paramètres**.
+Macro ouvre directement l’espace de travail dès le premier lancement. Dans les **Paramètres**, vous pouvez connecter une IA, choisir la langue et le thème, puis régler les notifications, les permissions des agents et le dossier des exécutions.
 
 ## 1. Vérifier la connexion à l'IA
 
-Ouvrez les **Paramètres** avec l'icône d'engrenage, puis **Fournisseurs d'IA**.
+Ouvrez les **Paramètres** avec l’icône d’engrenage, puis sélectionnez **Fournisseurs**.
 Si un fournisseur est déjà prêt et ses modèles sont disponibles, vous pouvez
 le conserver.
 
 Pour ajouter une connexion avec une clé API :
 
-1. Cliquez sur **Ajouter un provider**.
+1. Cliquez sur le bouton **+** à côté du champ de recherche.
 2. Choisissez le type correspondant à votre fournisseur.
 3. Renseignez son nom, l'URL demandée et sa clé API si elle est nécessaire.
-4. Cliquez sur **Enregistrer le provider**, puis **Tester la connexion**.
+4. Cliquez sur **Enregistrer le provider** pour revenir à la liste.
+5. Cliquez sur **Modifier** à côté du fournisseur, puis sur **Tester la connexion**.
 
 Certaines connexions proposées utilisent une authentification dans le navigateur.
 Dans ce cas, suivez le bouton de connexion de la fiche du fournisseur.
 
 Le résultat attendu est une connexion utilisable et au moins un modèle disponible.
 Une connexion réussie avec zéro modèle ne suffit pas pour échanger avec l’agent de conception.
-Consultez **Modèles d'IA** si le catalogue nécessite un réglage.
+Consultez **Modèles** si le catalogue nécessite un réglage.
 
 Saisissez les clés dans les réglages du fournisseur. Elles n'ont pas leur place
 dans un message à l'agent ni dans un fichier du projet.

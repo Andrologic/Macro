@@ -10,20 +10,17 @@ interface ThemeCardGridProps {
   isLoading?: boolean;
   activeThemeId: string;
   onSelect: (themeId: string) => void;
-  className?: string;
 }
 
-/** The theme picker shared by the settings and the first-run setup. */
 export const ThemeCardGrid: React.FC<ThemeCardGridProps> = ({
   themes,
   isLoading = false,
   activeThemeId,
   onSelect,
-  className = 'grid grid-cols-2 lg:grid-cols-3 gap-4',
 }) => {
   const { t } = useTranslation();
   return (
-    <div className={className}>
+    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
       {themes.map((theme) => (
         <button
           key={theme.id}
