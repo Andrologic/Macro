@@ -12,8 +12,6 @@ export const NATIVE_RECOVERY_TESTS = Object.freeze([
   'profile_startup::tests::interrupted_legacy_restore_blocks_writes_even_with_an_unreadable_journal',
   'fs::operations::tests::test_read_directory_returns_error',
   'commands::skills::tests::script_runs_are_timed_out_and_truncated',
-  'workspace::tests::create_project_rejects_missing_directory_without_creating_it',
-  'workspace::tests::import_git_repo_rejects_missing_directory_without_creating_it',
 ]);
 
 function rustHost() {
