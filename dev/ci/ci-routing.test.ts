@@ -97,6 +97,11 @@ test('Linux and macOS exercise standalone Argentic independently of Tauri', () =
     { os: 'ubuntu-24.04', partition: '' },
   ]);
   expect(workflow.jobs.argentic.env.ARGENTIC_REQUIRE_BWRAP).toBe('1');
+  const sandbox = stepByName('argentic', 'Verify Bubblewrap can start Linux sandbox processes');
+  expect(sandbox.if).toBe("runner.os == 'Linux'");
+  expect(sandbox.run).toContain('bwrap --unshare-user');
+  expect(sandbox.run).toContain('bwrap-userns-restrict');
+  expect(sandbox.run).not.toContain('sysctl');
   const mac = workflow.jobs['argentic-macos'];
   expect(mac.steps).toEqual(workflow.jobs.argentic.steps);
   expect(mac.strategy.matrix.include).toEqual([

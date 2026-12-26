@@ -202,12 +202,24 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Ensure Bubblewrap is available for shell tests
+      - name: Verify Bubblewrap can start Linux sandbox processes
         if: runner.os == 'Linux'
         run: |
-          if ! command -v bwrap >/dev/null; then
+          profile=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+          if ! command -v bwrap >/dev/null || [[ ! -f "$profile" ]]; then
             sudo apt-get update
-            sudo apt-get install -y bubblewrap
+            sudo apt-get install -y --no-install-recommends bubblewrap apparmor-profiles
+          fi
+          probe_bubblewrap() {
+            bwrap --unshare-user --unshare-net --unshare-ipc --unshare-uts \
+              --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 \
+              --dev /dev --proc /proc /usr/bin/true
+          }
+          if ! probe_bubblewrap; then
+            # Use Ubuntu's restricted profile for bwrap only. Keep the runner's
+            # user namespace policy in place and verify the actual launch.
+            sudo apparmor_parser --add "$profile"
+            probe_bubblewrap
           fi
 
       - name: Set up Node.js
