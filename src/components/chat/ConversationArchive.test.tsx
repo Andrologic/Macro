@@ -1,3 +1,5 @@
+import { createConnectConsumerFixture } from '../../../dev/fixtures/connectConsumer';
+import { ChatCenter, RemoteChatProvider } from '../connect/ConnectedWorkspace';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act, useState } from 'react';
 import { SettingsModal } from '../settings/SettingsModal';
@@ -631,6 +633,63 @@ describe('ConversationArchive', () => {
     expect(useChatStore.getState().selectedConversationId).toBe(other.id);
     expect(useViewFilterStore.getState().chat.showArchived).toBe(true);
     expect(Array.from(useConversationArchiveStore.getState().archivedConversationIds)).toEqual([other.id]);
+  });
+
+  it('mixes local and remote chats, searches by host and never selects a remote ID locally', async () => {
+    const fixture = createConnectConsumerFixture();
+    // Keep both machines in the virtual viewport regardless of response order.
+    fixture.read(async (id, dispatch) => {
+      const result = fixture.terminal(id, dispatch);
+      if (result.operation === 'conversations.catalog') {
+        result.result.items.length = 1;
+        Object.assign(result.result.page, { total: 1, next_cursor: null });
+      }
+      return result;
+    });
+    const local = { ...useChatStore.getState().conversations[0], id: 'conversation:same', updated_at: new Date(Date.now() + 60000).toISOString() };
+    const selectConversation = mock(async (_id: string) => true);
+    useChatStore.setState({ conversations: [local], selectedConversationId: local.id, selectConversation });
+    await act(async () => {
+      root?.render(<RemoteChatProvider ports={fixture.ports}>
+        <ConversationArchive />
+        <ChatCenter>Local composer</ChatCenter>
+      </RemoteChatProvider>);
+      await flushRender();
+    });
+    const button = (label: string) => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+      .find(b => b.textContent?.includes(label))!;
+    expect(container?.textContent).toContain('Conversation active');
+    await act(async () => { button('Alpha Chat 1').click(); await flushRender(); });
+    expect(container?.textContent).toContain('instance:alpha message');
+    expect(container?.textContent).not.toContain('Local composer');
+    expect(selectConversation).not.toHaveBeenCalled();
+    expect(useChatStore.getState().conversations).toEqual([local]);
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('[data-tour-id="chat-search-toggle"]')!.click();
+      await flushRender();
+    });
+    const input = container!.querySelector<HTMLInputElement>('[data-tour-id="chat-conversation-search"] input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'beta pc');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await flushRender();
+    });
+    const results = container!.querySelector('[data-tour-id="chat-message-search-results"]')!;
+    expect(results.textContent).toContain('Beta Chat 1');
+    expect(results.textContent).not.toContain('Alpha Chat 1');
+    await act(async () => { button('Beta Chat 1').click(); await flushRender(); });
+    expect(container?.textContent).toContain('instance:beta message');
+    expect(selectConversation).not.toHaveBeenCalled();
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('[data-tour-id="chat-search-toggle"]')!.click();
+      await flushRender();
+    });
+    await act(async () => {
+      container!.querySelector<HTMLElement>('[role="button"]')!.click();
+      await flushRender();
+    });
+    expect(container?.textContent).toContain('Local composer');
+    expect(selectConversation).toHaveBeenCalledWith(local.id);
   });
 
   it('opens and closes search inside the existing compact header', async () => {

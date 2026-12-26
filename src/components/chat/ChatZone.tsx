@@ -6,12 +6,6 @@ import { hasMultipleAgsdlContexts, rebindAgsdlContextRefs, sameComposerSnapshot,
 import type { ContextRefKind } from "../../types";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { AgsdlSentSelection } from "../agsdl/AgsdlChatSelection";
-import { macroPilotNativeClient } from '../../services/macroPilot/nativeClient';
-import { macroConnectReaderPorts } from '../../composition/macroConnectReader';
-import { macroPilotRuntime } from '../../composition/macroPilotDesktop';
-import { usePilotStore } from '../../stores/usePilotStore';
-import type { ConsumerReaderPorts } from '../../services/macroPilot/consumerReader';
-import { ArrowRightLeft } from 'lucide-react';
 import { observeConversationMessage } from '../../services/conversationReadObservation';
 import { HistoricalMessageContent } from './HistoricalMessageContent';
 import { retainArchiveImages } from '../../services/archiveImages';
@@ -151,9 +145,6 @@ const ArchiveReaderDialog = React.lazy(() =>
 );
 const SystemConversationCards = React.lazy(() =>
   import('./SystemConversationCards').then(module => ({ default: module.SystemConversationCards })),
-);
-const TransferConversationDialog = React.lazy(() =>
-  import('../connect/TransferConversationDialog').then((module) => ({ default: module.TransferConversationDialog })),
 );
 
 interface ChatZoneProps {
@@ -1215,11 +1206,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const [previewImage, setPreviewImage] = useState<{ image: MessageImageAttachment; release(): void } | null>(null);
   const previewOwners = useRef(new Set<() => void>());
   const [archiveReaderOpen, setArchiveReaderOpen] = useState(false);
-  const [transferPorts, setTransferPorts] = useState<ConsumerReaderPorts | null>(null);
-  const connectReady = usePilotStore(state => state.status === 'connected' && state.allowRemoteAccess !== false);
-  useEffect(() => {
-    if (!connectReady) setTransferPorts(null);
-  }, [connectReady]);
   useLayoutEffect(() => {
     for (const release of previewOwners.current) {
       if (release !== previewImage?.release) { release(); previewOwners.current.delete(release); }
@@ -3026,7 +3012,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           </div>
 
           <div className="flex items-center gap-2">
-            {connectReady && selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.transfer.title')} aria-label={t('chat.transfer.title')} onClick={() => { try { setTransferPorts(macroConnectReaderPorts(macroPilotNativeClient)); } catch { notify.error(t('chat.transfer.errors.unavailable')); } }}><ArrowRightLeft aria-hidden="true" size={14} /></button>}
             {selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && (
               <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.archive.title')} aria-label={t('chat.archive.title')} onClick={() => setArchiveReaderOpen(true)}><Icon name="archive" size={14} /></button>
             )}
@@ -3566,11 +3551,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             image={previewImage.image}
             onClose={() => setPreviewImage(null)}
           />
-        </Suspense>
-      )}
-      {connectReady && transferPorts && selectedConversationId && currentConversation && (
-        <Suspense fallback={null}>
-          <TransferConversationDialog key={selectedConversationId} ports={transferPorts} source={{ id: selectedConversationId, title: currentConversation.title, providerId: currentConversation.provider_id ?? null, modelId: currentConversation.model_id ?? null }} send={(target, selection) => macroPilotRuntime.sendConversation(selectedConversationId, target, selection)} onClose={() => setTransferPorts(null)} onTransferred={() => { setTransferPorts(null); notify.success(t('chat.transfer.done')); }} />
         </Suspense>
       )}
       {archiveReaderOpen && selectedConversationId && (

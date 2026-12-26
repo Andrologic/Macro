@@ -17,7 +17,7 @@ async function setup(two = false) {
   } catch (error) { reader.dispose(); throw error; }
   return { h, reader };
 }
-describe('dialog-owned Connect reader', () => {
+describe('workspace Connect reader', () => {
   it('opens only chosen PCs, filters Chat before pagination and qualifies equal IDs', async () => {
     const { h, reader } = await setup(true);
     try {

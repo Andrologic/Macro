@@ -77,19 +77,20 @@ export function TransferConversationDialog({ ports, source, send, onClose, onTra
     finally { if (alive.current) setBusy(false); }
   };
   const close = () => { if (!busy) onClose(); };
-  const retained = models.some(m => m.provider_id === source.providerId && m.model_id === source.modelId);
+  const retained = models.some(m => modelKey(m) === selection && m.provider_id === source.providerId && m.model_id === source.modelId);
   return <Dialog title={t('chat.transfer.title')} onClose={close} panelClassName="w-full max-w-md overflow-hidden rounded-xl border border-border bg-card shadow-xl">
     <div className="space-y-4 p-4">
       <div><h2 className="text-sm font-semibold">{t('chat.transfer.title')}</h2><p className="mt-1 truncate text-xs text-muted-foreground">{source.title}</p></div>
       <Select label={t('chat.transfer.computer')} value={target} disabled={busy || !choices.length} onChange={event => void choose(event.target.value)}>
         <option value="">{t('chat.transfer.chooseComputer')}</option>{choices.map(pc => <option key={pc.id} value={pc.id}>{pc.label}</option>)}
       </Select>
-      {target && !loading && models.length > 0 && <div className="space-y-2">
-        {!retained && <p className="text-xs text-muted-foreground">{t('chat.transfer.chooseAlternative')}</p>}
+      {target && !loading && !retained && models.length > 0 && <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">{t('chat.transfer.chooseAlternative')}</p>
         <Select label={t('chat.transfer.model')} value={selection} disabled={busy} onChange={event => setSelection(event.target.value)}>
           <option value="">{t('chat.transfer.chooseModel')}</option>{models.map(model => <option key={modelKey(model)} value={modelKey(model)}>{model.model_name} · {model.provider_name}</option>)}
         </Select>
       </div>}
+      {selection && !loading && !busy && <p className="text-xs text-muted-foreground">{t('chat.transfer.localCopy')}</p>}
       {loading && <p role="status" className="text-xs text-muted-foreground">{t('common.loading')}</p>}
       {!loading && choices.length === 0 && !error && <p role="status" className="text-xs text-muted-foreground">{t('chat.transfer.noComputers')}</p>}
       {error && <p role="alert" className="text-xs text-destructive">{t(`chat.transfer.errors.${error}`, { defaultValue: t('chat.transfer.errors.unavailable') })}</p>}

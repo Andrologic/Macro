@@ -1,3 +1,4 @@
+import { LocalTools } from '../connect/ConnectedWorkspace';
 import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
@@ -364,7 +365,7 @@ export function Header({
                 />
               </button>
             )}
-            {hasRightPanel && <button
+            {hasRightPanel && <LocalTools><button
               onClick={onToggleRight}
               className="macro-titlebar-action hidden rounded-md p-1.5 transition-colors hover:bg-accent sm:block"
               title={t('header.toggleRightPanel')}
@@ -376,7 +377,7 @@ export function Header({
                 size={16}
                 className="text-muted-foreground"
               />
-            </button>}
+            </button></LocalTools>}
 
             <div className="hidden sm:block w-px h-5 bg-border mx-1" />
 

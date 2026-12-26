@@ -1,3 +1,5 @@
+import { ConnectedWorkspace } from './components/connect/WorkspaceConnection';
+import { ChatCenter, LocalTools } from './components/connect/ConnectedWorkspace';
 import { isTauri as isNativeWebView } from '@tauri-apps/api/core';
 import { createLifecycleScope, type LifecycleScope } from './services/lifecycleScope';
 import React, { useEffect, useRef, Suspense, lazy, useState } from "react";
@@ -567,67 +569,69 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         gridTemplateRows: `${titleBarLayout.titleBarHeightPx}px minmax(0, 1fr)`,
       }}
     >
-      <Header
-        setup={setup.status === "open"}
-        isLeftOpen={isLeftOpen}
-        isRightOpen={isRightOpen}
-        onToggleLeft={handleToggleLeft}
-        onToggleRight={handleToggleRight}
-      />
+      <ConnectedWorkspace enabled={setup.status !== "open"}>
+        <Header
+          setup={setup.status === "open"}
+          isLeftOpen={isLeftOpen}
+          isRightOpen={isRightOpen}
+          onToggleLeft={handleToggleLeft}
+          onToggleRight={handleToggleRight}
+        />
 
-      {/* Main Content Area: the first-run setup takes the place of the workspace */}
-      {setup.status === "open" ? (
-        <Suspense fallback={null}>
-          <SetupPage initialStepId={setup.lastStepId} onFinish={finishSetup} />
-        </Suspense>
-      ) : (
-      <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
-        {/* Left Panel - Mode-specific content */}
-        {hasLeftPanel && isLeftOpen && (
-          <>
-            <div
-              className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
-              data-tour-id="left-panel"
-              style={{ width: activeLeftPanelWidth }}
-            >
-              <ModeRouter panel="left" />
+        {/* Main Content Area: the first-run setup takes the place of the workspace */}
+        {setup.status === "open" ? (
+          <Suspense fallback={null}>
+            <SetupPage initialStepId={setup.lastStepId} onFinish={finishSetup} />
+          </Suspense>
+        ) : (
+          <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
+            {/* Left Panel - Mode-specific content */}
+            {hasLeftPanel && isLeftOpen && (
+              <>
+                <div
+                  className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
+                  data-tour-id="left-panel"
+                  style={{ width: activeLeftPanelWidth }}
+                >
+                  <ModeRouter panel="left" />
+                </div>
+                <PanelResizer
+                  onResize={(delta) => resizeActiveLeftPanel(activeLeftPanelWidth + delta)}
+                  className="hidden sm:flex"
+                  ariaLabel="Resize left panel"
+                />
+              </>
+            )}
+
+            {/* Center - Chat Zone (all modes use chat in center) */}
+            <div className={`flex-1 h-full min-h-0 min-w-0 overflow-hidden ${showCompactVersion ? "max-sm:hidden" : ""}`} data-tour-id="center-panel">
+              <ChatCenter><ModeRouter panel="center" /></ChatCenter>
             </div>
-            <PanelResizer
-              onResize={(delta) => resizeActiveLeftPanel(activeLeftPanelWidth + delta)}
-              className="hidden sm:flex"
-              ariaLabel="Resize left panel"
-            />
-          </>
-        )}
 
-        {/* Center - Chat Zone (all modes use chat in center) */}
-        <div className={`flex-1 h-full min-h-0 min-w-0 overflow-hidden ${showCompactVersion ? "max-sm:hidden" : ""}`} data-tour-id="center-panel">
-          <ModeRouter panel="center" />
-        </div>
-
-        {/* Right Panel - Mode-specific content */}
-        {hasRightPanel && (isRightOpen || showCompactVersion) && (
-          <>
-            {isRightOpen && <PanelResizer
-              onResize={(delta) => setRightPanelWidth(rightPanelWidth - delta)}
-              className="hidden sm:flex"
-              ariaLabel="Resize right panel"
-            />}
-            <div
-              className={`h-full min-h-0 shrink-0 overflow-hidden ${
-                showCompactVersion
-                  ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
-                  : "hidden min-w-0 sm:flex sm:flex-col"
-              }`}
-              data-tour-id="right-panel"
-              style={{ width: rightPanelWidth }}
-            >
-              <ModeRouter panel="right" />
-            </div>
-          </>
+            {/* Right Panel - Mode-specific content */}
+            {hasRightPanel && (isRightOpen || showCompactVersion) && (
+              <LocalTools>
+                {isRightOpen && <PanelResizer
+                  onResize={(delta) => setRightPanelWidth(rightPanelWidth - delta)}
+                  className="hidden sm:flex"
+                  ariaLabel="Resize right panel"
+                />}
+                <div
+                  className={`h-full min-h-0 shrink-0 overflow-hidden ${
+                    showCompactVersion
+                      ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
+                      : "hidden min-w-0 sm:flex sm:flex-col"
+                  }`}
+                  data-tour-id="right-panel"
+                  style={{ width: rightPanelWidth }}
+                >
+                  <ModeRouter panel="right" />
+                </div>
+              </LocalTools>
+            )}
+          </div>
         )}
-      </div>
-      )}
+      </ConnectedWorkspace>
 
       {/* Keep the current workspace visible until the manual launch succeeds. */}
       {launch && <Suspense fallback={null}>

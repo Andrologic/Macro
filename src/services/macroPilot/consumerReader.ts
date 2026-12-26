@@ -22,10 +22,12 @@ export interface ReaderRow { page: Page | null; busy: boolean; error: PilotClien
 export interface ReaderPanel {
   key: string; instanceId: string; label: string; phase: string; error: PilotClientErrorCode | null;
   passive?: boolean;
+  /** Keep local actions hidden while a remote selection is temporarily redacted. */
+  viewing: boolean;
   archived: boolean; history: boolean; retryable: boolean; selected: { ref: ContentConversationRef; title: string } | null;
   catalog: ReaderRow; detail: ReaderRow; freshAnchor: boolean;
 }
-export interface ReaderChoice { id: string; label: string; available: boolean; local: boolean }
+export interface ReaderChoice { id: string; label: string; available: boolean; local: boolean; respond: boolean }
 export interface ReaderSnapshot {
   phase: 'loading' | 'ready' | 'locked' | 'error' | 'ended'; error: PilotClientErrorCode | null;
   choices: readonly ReaderChoice[]; panels: readonly ReaderPanel[];
@@ -43,7 +45,7 @@ interface Panel {
 const channel = (): Channel => ({ page: null, busy: false, error: null, ids: new Set(), pages: 0, seq: 0 });
 const code = (e: unknown): PilotClientErrorCode => e instanceof PilotClientError ? e.code : 'unavailable';
 
-/** Dialog-owned protected pages. Authority stays with the shared connection owner. */
+/** Workspace-owned protected pages. Authority stays with the shared connection owner. */
 export class ConsumerReader {
   private owner?: ConsumerConnections;
   private identity?: ConsumerIdentity;
@@ -84,6 +86,7 @@ export class ConsumerReader {
       return { key: p.key, instanceId: p.id, label: passive || locked ? '' : p.label,
         phase: !p.visible ? 'revalidating' : locked ? 'authority_expired' : p.phase, error: p.error, archived: p.archived,
         history: p.history, passive, retryable: Boolean(p.catalog.lease) && this.online && phase === 'ready',
+        viewing: Boolean(p.selected),
         selected: p.selected && (detail.page || catalog.page) ? { ...p.selected, title: catalog.page ? p.selected.title : '' } : null,
         catalog, detail, freshAnchor: p.freshAnchor };
     }) };
@@ -153,14 +156,14 @@ export class ConsumerReader {
       if (this.current(this.owner, generation)) { for (const p of this.panels.values()) { p.phase = 'error'; p.error = code(error); } this.publish('error', code(error)); }
     } finally { if (generation === this.generation) { this.proofTimer?.(); this.proofTimer = undefined; } }
   }
-  open(id: string, visible = true): void {
+  open(id: string, visible = true, archived = false): void {
     if (this.snapshot.phase !== 'ready' || !this.owner) return;
     if ([...this.panels.values()].some(p => p.id === id)) return;
     if (this.panels.size >= 2) throw new PilotClientError('resource_limit');
     const choice = this.snapshot.choices.find(item => item.id === id);
     if (!choice?.available || choice.local) throw new PilotClientError('forbidden');
     const key = stableJson([this.identity, id]);
-    const p: Panel = { visible, key, id, label: choice.label, archived: false, phase: 'connecting', error: null, selected: null, history: false, catalog: channel(), detail: channel(), freshAnchor: false };
+    const p: Panel = { visible, key, id, label: choice.label, archived, phase: 'connecting', error: null, selected: null, history: false, catalog: channel(), detail: channel(), freshAnchor: false };
     this.panels.set(key, p); if (visible) this.attach(p); this.publish();
   }
   setPanelVisible(key: string, visible: boolean): void {
@@ -177,6 +180,7 @@ export class ConsumerReader {
     this.snapshot = { ...this.snapshot, choices: directory?.instances.map(instance => {
       const access = directory.accesses.find(item => item.ref.instance_id === instance.ref.instance_id);
       return { id: instance.ref.instance_id, label: instance.label, local: instance.ref.instance_id === this.ports.localInstanceId,
+        respond: access?.permissions.includes('respond') ?? false,
         available: instance.connection_state === 'reachable' && access?.state === 'granted' && access.permissions.includes('supervise') };
     }) ?? [] };
   }

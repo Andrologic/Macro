@@ -2,11 +2,14 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ConsumerReader, type ConsumerReaderPorts, type ReaderSnapshot } from '../services/macroPilot/consumerReader';
 const initial: ReaderSnapshot = { phase: 'loading', error: null, choices: [], panels: [] };
 const emptySubscribe = () => () => {};
-export function useConsumerReader(ports: ConsumerReaderPorts) {
-  const [reader, setReader] = useState<ConsumerReader | null>(null);
+export function useConsumerReader(ports: ConsumerReaderPorts | null) {
+  const [session, setSession] = useState<{ ports: ConsumerReaderPorts; reader: ConsumerReader } | null>(null);
+  const reader = session?.ports === ports ? session.reader : null;
   const state = useSyncExternalStore(reader?.subscribe ?? emptySubscribe, reader?.getSnapshot ?? (() => initial));
   useEffect(() => {
-    const current = new ConsumerReader(ports); setReader(current);
+    if (!ports) { setSession(null); return; }
+    const current = new ConsumerReader(ports);
+    setSession({ ports, reader: current });
     const available = () => !document.hidden;
     current.setTransportOnline(navigator.onLine !== false); current.start(available());
     const changed = () => { current.setAvailable(available()); current.setTransportOnline(navigator.onLine !== false); };

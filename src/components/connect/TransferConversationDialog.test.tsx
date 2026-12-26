@@ -33,8 +33,9 @@ async function mount() {
 async function select(index: number, value: string) { await act(async () => { const input = document.querySelectorAll('select')[index]; input.value = value; input.dispatchEvent(new Event('change', { bubbles: true })); }); }
 function transfer() { return [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Transfer')!; }
 it('retains the source model, rechecks before freeze and submits one selected target', async () => {
-  const h = await mount(); await select(0, 'instance:alpha'); await until(() => document.querySelectorAll('select').length === 2);
-  expect(document.querySelectorAll('select')[1].value).toBe(JSON.stringify(['macro-ai', 'original']));
+  const h = await mount(); await select(0, 'instance:alpha'); await until(() => !transfer().disabled);
+  expect(document.querySelectorAll('select')).toHaveLength(1);
+  expect(document.body.textContent).toContain(en.chat.transfer.localCopy);
   expect(h.send).not.toHaveBeenCalled(); await act(async () => transfer().click()); await until(() => h.complete.mock.calls.length === 1);
   expect(h.reads).toEqual(['instance:alpha', 'instance:alpha']); expect(h.send).toHaveBeenCalledTimes(1);
   expect(h.send).toHaveBeenCalledWith('instance:alpha', { providerId: 'macro-ai', modelId: 'original' });
@@ -47,13 +48,13 @@ it('requires an explicit alternative and blocks a removed model before native se
   expect(h.send).not.toHaveBeenCalled(); expect(transfer().disabled).toBe(true);
 });
 it('retires target choices on an account change without calling native transfer', async () => {
-  const h = await mount(); await select(0, 'instance:alpha'); await until(() => document.querySelectorAll('select').length === 2);
+  const h = await mount(); await select(0, 'instance:alpha'); await until(() => !transfer().disabled);
   await act(async () => h.fixture.changeAccount()); await until(() => Boolean(document.querySelector('[role="alert"]')));
   expect(transfer().disabled).toBe(true); expect(h.send).not.toHaveBeenCalled();
 });
 it('states a cancelled transfer instead of a generic failure', async () => {
   const h = await mount(); h.send.mockImplementation(async () => { throw new TransferOutcomeError('aborted'); });
-  await select(0, 'instance:alpha'); await until(() => document.querySelectorAll('select').length === 2);
+  await select(0, 'instance:alpha'); await until(() => !transfer().disabled);
   await act(async () => transfer().click()); await until(() => Boolean(document.querySelector('[role="alert"]')));
   expect(document.querySelector('[role="alert"]')?.textContent).toBe(en.chat.transfer.errors.aborted);
   expect(h.complete).not.toHaveBeenCalled();

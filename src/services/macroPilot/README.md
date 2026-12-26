@@ -353,8 +353,11 @@ read authority. Sequenced outbox events and acknowledgement retries are unchange
 
 ### Desktop reader composition
 
-The Connect settings launcher opens a dialog-owned reader for at most two chosen
-computers. It uses only `conversations.catalog` with the server-side Chat mode
+Chat owns a session-bound reader for up to two eligible remote computers at a time.
+It merges qualified remote rows with local rows only for presentation. Selection
+replaces the local composer and tools with a read-only transcript. Search matches
+labels and metadata on loaded pages. A separate local menu action transfers
+ownership after explicit confirmation. The reader uses only `conversations.catalog` with the server-side Chat mode
 filter and `conversation.window`. It never marks responses read or enables
 conversation mutations. The local producer, service ports and conversation
 stores remain local. Missing negotiated capabilities remain unavailable.
@@ -368,7 +371,7 @@ has a separate 30000 ms UI deadline that retires the whole already-locked owner.
 These are admission choices and serialized sizes, not a process heap budget.
 
 Each panel retains only its current catalog and transcript window, with no
-prefetch. The dialog has at most four rendered page envelopes. Pagination holds
+prefetch. The workspace retains at most one detail and two catalog pages. Pagination holds
 the previous page only while D1 validates its continuation; defensive transport
 copies and React's previous render are transient additional owners. A traversal
 stops at ten pages or 500 IDs and says the catalog is not exhaustive. A backward
@@ -376,15 +379,15 @@ window can explicitly start a new capture at its previous anchor, with overlap
 explained rather than joining different snapshots. Output is passive escaped
 text: no rich Markdown, media requests or local context links.
 
-Hidden/offline state retires the owner and all protected pages. Returning to the
-foreground requires a complete fresh proof. The proposed thirty-second offline
-authority extension is not implemented here, and no local timer grants authority.
+Hiding the window retires the owner and all protected pages. Returning to the
+foreground requires a complete fresh proof. Offline content can only remain
+passive while a negotiated read authority and the capture are both valid.
 Changed scopes, stamps, tombstones, captures or native contexts retire their
 copies; callbacks and pending results cannot reopen a closed selection.
 
 The frontend-only QA entry is `/dev/connect-consumer-qa.html`, served by Vite on
-loopback. It refuses non-DEV and non-loopback execution, mounts the real dialog
-and D2a with in-memory synthetic ports, and imports no App/native singleton or
+loopback. It refuses non-DEV and non-loopback execution, mounts the workspace reader
+and transfer preview with in-memory synthetic ports, and imports no App/native singleton or
 provider. Browser validation must be authorized separately; this entry alone is
 not visual validation, a native installation test or completion of Connect's
 multi-PC action parity.
