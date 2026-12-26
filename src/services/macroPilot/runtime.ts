@@ -86,6 +86,7 @@ export class PilotRuntime {
           if (reopened.length && !signal.aborted) await this.ports.chat().refreshConversationMetadata();
         }
       }
+      if (signal.aborted || this.sending) return;
       return this.transfers.receive({ connection });
     };
     const pending = listen().then(async () => {
@@ -108,6 +109,7 @@ export class PilotRuntime {
     try {
       await this.transfers.interruptIdle();
       await this.receiving;
+      if (signal.aborted || generation !== this.generation) throw new PilotError('unavailable');
       const connection = this.client.transferConnection(this.producerCapabilities);
       const inspection = await this.ports.chat().reconcileConversationAdmission(conversationId);
       const input: ConnectTransferSendInput = { connection, targetInstanceId, conversationId, ...selection,
@@ -148,7 +150,7 @@ export class PilotRuntime {
   private async synchronize() {
     const state=this.client.getState();
     const instanceId=state.instance?.ref.instance_id;
-    const next=['connected','offline'].includes(state.status) && state.configurationId && instanceId && state.deviceSession?.state==='active'
+    const next=state.allowRemoteAccess !== false && ['connected','offline'].includes(state.status) && state.configurationId && instanceId && state.deviceSession?.state==='active'
       ? stableJson([state.configurationId,state.relayOrigin,state.account?.account_id,instanceId,state.deviceSession.ref.session_id]) : null;
     if (next===this.identity || !this.started) return;
     this.generation++; const generation=this.generation;
@@ -156,6 +158,12 @@ export class PilotRuntime {
     this.controller?.abort(); this.kernel?.close(); this.kernel=null;
     const disposing = this.content?.dispose(); this.content=null;
     void disposing?.catch(() => undefined);
+    if (state.allowRemoteAccess === false && this.identity && instanceId) {
+      // A quick re-enable must wait for the old listener and presence update.
+      this.activeLoop = Promise.allSettled([
+        this.activeLoop, this.receiving, disposing, this.disconnect(instanceId),
+      ]).then(() => undefined);
+    }
     this.identity=next;
     if (!next || !instanceId || !state.configurationId) { this.publish('inactive'); return; }
     // A previous loop must stop before this instance starts another producer poll.
@@ -425,6 +433,12 @@ export class PilotRuntime {
       ]);
     } finally { clearTimeout(timer); }
   }
+  private async disconnect(instanceId: string) {
+    try {
+      await this.client.request('POST', `/instances/${encodeURIComponent(instanceId)}/disconnect`,
+        { transport_version: '1.0' }, { authenticated: true, producer: true, signal: AbortSignal.timeout(3000) });
+    } catch { /* Presence expires after the last producer poll. */ }
+  }
   stop(): Promise<void> {
     if (this.stopping) return this.stopping;
     this.started=false;this.generation++;this.controller?.abort();this.kernel?.close();
@@ -441,10 +455,7 @@ export class PilotRuntime {
       const producerStopped = await this.waitForProducer();
       if (!producerStopped) return;
       // All old producers have stopped before presence is disconnected.
-      if(instance && identity) {
-        const timeout=AbortSignal.timeout(3000);
-        try {await this.client.request('POST',`/instances/${encodeURIComponent(instance.ref.instance_id)}/disconnect`,{transport_version:'1.0'},{authenticated:true,producer:true,signal:timeout});} catch { /* Presence expires after the last producer poll. */ }
-      }
+      if (instance && identity) await this.disconnect(instance.ref.instance_id);
     })().finally(() => { this.stopping=null; });
     return this.stopping;
   }

@@ -124,6 +124,8 @@ export interface PilotAuthAttempt {
 }
 
 export interface PilotPublicState {
+  /** Local to this desktop. Independent of account and reader access. */
+  allowRemoteAccess?: boolean;
   /** Native access state, separate from relay connectivity; never contains credentials. */
   vaultStatus?: PilotVaultStatus;
   /** Fresh /me check, independent of unrelated read errors and store activity. */
@@ -143,6 +145,7 @@ export interface PilotPublicState {
 }
 
 interface PersistedPilotState {
+  allowRemoteAccess: boolean;
   configurationId: string;
   relayOrigin: string | null;
   account: PilotAccount | null;
@@ -341,6 +344,7 @@ const emptyPublicState = (): PilotPublicState => ({
 
 const emptyPersistedState = (configurationId: string): PersistedPilotState => ({
   configurationId,
+  allowRemoteAccess: true,
   relayOrigin: null,
   account: null,
   deviceSession: null,
@@ -413,7 +417,7 @@ export class MacroPilotNativeClient {
   /** Intent only. The native command independently verifies /me and preflight. */
   transferConnection(capabilities: readonly string[]): ConnectTransferConnection {
     const state = this.persisted, lease = this.vaultLease;
-    if (this.publicState.status !== 'connected' || this.sessionVerification || lease?.status !== 'ready' ||
+    if (!state?.allowRemoteAccess || this.publicState.status !== 'connected' || this.sessionVerification || lease?.status !== 'ready' ||
         !state?.relayOrigin || !state.account || !state.deviceSession || !state.instance || !state.instanceCreationId) throw new PilotClientError('unavailable');
     return { context: { configuration_id: state.configurationId, relay_origin: state.relayOrigin, owner_id: state.deviceSession.ref.session_id },
       generation: lease.generation, instanceCreationId: state.instanceCreationId, accountId: state.account.account_id,
@@ -672,9 +676,11 @@ export class MacroPilotNativeClient {
     const epoch = this.epoch;
     await this.persistenceTail;
     if (epoch !== this.epoch) throw new PilotClientError('context_changed');
+    const beforeRead = this.persisted;
     const snapshot = await this.dependencies.getStateSnapshot();
     if (epoch !== this.epoch) throw new PilotClientError('context_changed');
-    const raw = snapshot.values[STATE_KEY];
+    // A settings change can finish while a refresh reads an older snapshot.
+    const raw = this.persisted === beforeRead ? snapshot.values[STATE_KEY] : this.persisted;
     const configurationId = isRecord(raw) && typeof raw.configurationId === 'string'
       ? raw.configurationId
       : createOpaqueId('config', this.dependencies);
@@ -693,6 +699,7 @@ export class MacroPilotNativeClient {
     const configured = Boolean(this.persisted.relayOrigin);
     this.publish({
       configurationId,
+      allowRemoteAccess: this.persisted.allowRemoteAccess === true,
       relayOrigin: this.persisted.relayOrigin,
       account: this.persisted.account,
       deviceSession: this.persisted.deviceSession,
@@ -728,7 +735,7 @@ export class MacroPilotNativeClient {
       if (!verificationIsCurrent()) return this.publicState;
       this.sessionVerification = null;
       this.publish({ account: response.data!.account, deviceSession: response.data!.device_session, status: 'connected' });
-      if (this.dependencies.deviceName) await this.ensureDesktopInstance();
+      if (this.persisted?.allowRemoteAccess && this.dependencies.deviceName) await this.ensureDesktopInstance();
     } catch (error) {
       if (epoch !== this.epoch) throw new PilotClientError('context_changed');
       if (error instanceof PilotClientError && error.code === 'context_changed') throw error;
@@ -935,7 +942,10 @@ export class MacroPilotNativeClient {
     const signals = [this.scopeController.signal];
     if (options.signal) signals.push(options.signal);
     let signal = AbortSignal.any(signals);
+    // Stopping presence is the only producer request allowed after opt-out.
+    const sharing = (options.producer && !path.endsWith('/disconnect')) || (method === 'POST' && path === '/instances');
     const check = () => {
+      if (sharing && !this.persisted?.allowRemoteAccess) throw new PilotClientError('unavailable');
       this.checkContext(context);
       if (options.producer && this.sessionVerification) throw new PilotClientError('vault_suspended');
       if (options.signal?.aborted) throw new PilotClientError('context_changed');
@@ -945,7 +955,7 @@ export class MacroPilotNativeClient {
         throw new PilotClientError('offline');
       }
     };
-    if (options.producer && this.sessionVerification) throw new PilotClientError('vault_suspended');
+    check();
     const url = `${normalizeOrigin(this.persisted.relayOrigin)}${v2 ? '' : '/pilot/v1'}${safePath(path)}`;
     const headers = new Headers({ Accept: 'application/json', 'X-Request-Id': requestId });
     if (body !== undefined) headers.set('Content-Type', 'application/json; charset=utf-8');
@@ -1255,7 +1265,7 @@ export class MacroPilotNativeClient {
       status: 'connected',
       lastError: null,
     });
-    if (this.dependencies.deviceName) await this.ensureDesktopInstance();
+    if (this.persisted?.allowRemoteAccess && this.dependencies.deviceName) await this.ensureDesktopInstance();
     return data.device_session;
   }
 
@@ -1266,9 +1276,23 @@ export class MacroPilotNativeClient {
     return name?.trim().slice(0, 120) || 'Macro desktop';
   }
 
+  async setRemoteAccess(enabled: boolean): Promise<void> {
+    try {
+      await this.persist({ allowRemoteAccess: enabled });
+    } catch (error) {
+      if (error instanceof PilotClientError) throw error;
+      throw new PilotClientError('access_not_saved');
+    }
+    this.publish({ allowRemoteAccess: enabled });
+    if (enabled && this.publicState.status === 'connected' && this.dependencies.deviceName) {
+      await this.ensureDesktopInstance();
+    }
+  }
+
   /** One idempotent creation per local profile. Existing or revoked grants are never upgraded here. */
   ensureDesktopInstance(): Promise<PilotInstance> {
-    if (this.persisted?.instance) return Promise.resolve(this.persisted.instance);
+    if (!this.persisted?.allowRemoteAccess) return Promise.reject(new PilotClientError('unavailable'));
+    if (this.persisted.instance) return Promise.resolve(this.persisted.instance);
     const context = this.contextKey();
     if (this.provisioning?.context === context) return this.provisioning.promise;
     const work = (async () => {
@@ -1284,6 +1308,7 @@ export class MacroPilotNativeClient {
   async createOrAttachInstance(input: { label?: string; instanceId?: string } = {}): Promise<PilotInstance> {
     const context = this.contextKey();
     if (!this.persisted?.deviceSession) throw new PilotClientError('unauthorized');
+    if (!this.persisted.allowRemoteAccess) throw new PilotClientError('unavailable');
     const existingId = input.instanceId || this.persisted.instance?.ref.instance_id;
     if (existingId && this.persisted.instanceCreationId) {
       const response = await this.request<{ instance: PilotInstance; instance_access: PilotInstanceAccess }>(

@@ -1216,7 +1216,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const previewOwners = useRef(new Set<() => void>());
   const [archiveReaderOpen, setArchiveReaderOpen] = useState(false);
   const [transferPorts, setTransferPorts] = useState<ConsumerReaderPorts | null>(null);
-  const connectReady = usePilotStore(state => state.status === 'connected');
+  const connectReady = usePilotStore(state => state.status === 'connected' && state.allowRemoteAccess !== false);
+  useEffect(() => {
+    if (!connectReady) setTransferPorts(null);
+  }, [connectReady]);
   useLayoutEffect(() => {
     for (const release of previewOwners.current) {
       if (release !== previewImage?.release) { release(); previewOwners.current.delete(release); }
@@ -3565,7 +3568,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           />
         </Suspense>
       )}
-      {transferPorts && selectedConversationId && currentConversation && (
+      {connectReady && transferPorts && selectedConversationId && currentConversation && (
         <Suspense fallback={null}>
           <TransferConversationDialog key={selectedConversationId} ports={transferPorts} source={{ id: selectedConversationId, title: currentConversation.title, providerId: currentConversation.provider_id ?? null, modelId: currentConversation.model_id ?? null }} send={(target, selection) => macroPilotRuntime.sendConversation(selectedConversationId, target, selection)} onClose={() => setTransferPorts(null)} onTransferred={() => { setTransferPorts(null); notify.success(t('chat.transfer.done')); }} />
         </Suspense>

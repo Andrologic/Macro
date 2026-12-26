@@ -132,7 +132,7 @@ function harness(readAuthoritySupport?: ReadAuthoritySupport, transfers?: Constr
   const deliveredRequests = new Map<string, ContentDelivery>();
   const results: ContentDeliveryResult[] = [];
   const events: ContentEvent[] = [];
-  const requests: Array<{ path: string; body: Record<string, unknown>; headers: Headers }> = [];
+  const requests: Array<{ path: string; body: Record<string, unknown>; headers: Headers; signal?: AbortSignal | null }> = [];
   let wake: (() => void) | undefined;
   let rejectReadAuthority: 'canonical' | 'malformed' | 'header' | '401' | '403' | undefined;
   let rejectReliability = false;
@@ -162,7 +162,7 @@ function harness(readAuthoritySupport?: ReadAuthoritySupport, transfers?: Constr
       const path = new URL(String(input)).pathname;
       const headers = new Headers(init?.headers);
       const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
-      requests.push({ path, body, headers });
+      requests.push({ path, body, headers, signal: init?.signal });
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'x-request-id': (data as { request_id?: string }).request_id ?? headers.get('x-request-id')! } });
       if (path.endsWith('/me')) return json({ account, device_session: session });
       if (path.endsWith('/disconnect')) {
@@ -244,6 +244,35 @@ beforeEach(() => {
   conversations = [structuredClone(conversation)];
   messages = [{ id: 'message:user', conversation_id: conversation.id, role: 'user', content: 'Hello from persistence', created_at: conversation.created_at, token_count: null, tool_traces_json: null, hidden_context: '/private/hidden', provider_input_items_json: null, provider_turn_state_json: null }];
 });
+it('stops both producer transports without losing reader access and fences rapid reactivation', async () => {
+  const h = harness();
+  const polls = () => h.requests.filter(request => request.path.endsWith('/poll'));
+  const resets = () => h.requests.filter(request => request.path.endsWith('/disconnect'));
+  let release!: () => void;
+  const disconnect = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await h.runtime.start();
+    await until(() => polls().length === 2);
+    const reader = h.client.consumerTransport().context();
+    h.waitDisconnect(disconnect);
+    await h.client.setRemoteAccess(false);
+    expect(polls().every(request => request.signal?.aborted)).toBe(true);
+    expect(h.runtime.getStatus()).toBe('inactive');
+    expect(h.client.consumerTransport().context()).toEqual(reader);
+    await until(() => resets().length === 2);
+    await h.runtime.retry();
+    await h.client.initialize();
+    expect(h.client.getState().allowRemoteAccess).toBe(false);
+    expect(polls()).toHaveLength(2);
+    await h.client.setRemoteAccess(true);
+    await sleep(0);
+    expect(resets()).toHaveLength(2);
+    release();
+    await until(() => polls().length === 4);
+    expect(resets()).toHaveLength(3);
+  } finally { release(); await h.runtime.stop(); }
+});
+
 it('runs all content operations through the real runtime/client/IPC, retries verbatim and answers after a restart', async () => {
   const h = harness(); const chatState = useChatStore.getState();
   try {

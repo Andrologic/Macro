@@ -32,7 +32,7 @@ describe('Connect reader DOM', () => {
     const fixture = createConnectConsumerFixture(), createPorts = mock(() => fixture.ports);
     container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
     await act(async () => root.render(<StrictMode><ConnectConsumerLauncher enabled createPorts={createPorts} /></StrictMode>));
-    const opener = button('Open reader'); opener.focus(); expect(createPorts).not.toHaveBeenCalled(); expect(fixture.owner()).toBeUndefined();
+    const opener = button('Other computers'); opener.focus(); expect(createPorts).not.toHaveBeenCalled(); expect(fixture.owner()).toBeUndefined();
     await act(async () => opener.click()); await settle(() => document.querySelectorAll('option').length === 4); await add('instance:alpha');
     expect(createPorts).toHaveBeenCalledTimes(1); expect(fixture.owner()!.diagnostics().targets).toBe(1);
     await act(async () => button('Close').click()); await settle(() => document.querySelector('[role="dialog"]') === null);

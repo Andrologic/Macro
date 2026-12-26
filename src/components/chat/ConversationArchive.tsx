@@ -1,3 +1,4 @@
+import { OtherComputers } from '../connect/ConnectConsumerLauncher';
 import { persistConversationArchives } from '../../services/conversationManagementService';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { splitSearchHighlights } from './searchHighlights';
@@ -1253,6 +1254,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
           </button>
         </div>}
 
+        <OtherComputers />
       </aside>
 
       {showOldConversations && <React.Suspense fallback={null}>
