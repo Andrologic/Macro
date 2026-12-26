@@ -15,12 +15,12 @@ du rapport dans Operate. L’essai utilise le relais local et deux services
 d’inférence locaux. Le [cahier des charges de Connect](macro-server/cahier-des-charges-connect.md)
 précise les décisions et les essais sur comptes réels encore nécessaires.
 La [distribution de recette](macro-server/installation.md#distribution-de-recette-du-26-décembre-2026)
-réunit deux paquets de Macro `156f1dac6` sous un manifeste signé avec une clé
-jetable. Sur chaque architecture, le paquet a passé 855 contrôles et la
-commande signée en a passé 94, dont 90 communs aux deux essais. Le paquet
-ARM64 a été testé sous KVM. Le paquet x86-64, issu d’une compilation
-croisée, a été testé sous QEMU TCG sur le même hôte ARM64.
-La validation native x86-64 de cette révision et la publication restent à faire.
+réunit les paquets natifs ARM64 et x86-64 de Macro `156f1dac6` sous un
+manifeste signé avec une clé jetable. Sur chaque architecture, les
+**855 contrôles** des neuf scénarios ont réussi dans des VM Ubuntu 24.04 sous KVM.
+Les 94 contrôles de la commande signée ont également réussi, dont 90 communs
+avec le scénario Connect. Les [six parcours de Desktop avec IPC](macro-server/desktop-session.md#recette-linux-avec-ipc-natif)
+restent à vérifier sur x86-64. La distribution officielle reste à préparer.
 
 ### État des preuves au 25 décembre 2026
 

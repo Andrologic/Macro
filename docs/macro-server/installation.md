@@ -956,17 +956,18 @@ hôtes sont actives. Le journal ne permet pas de recenser les unités en échec.
 ### Distribution de recette du 26 décembre 2026
 
 La [recette du parcours personnel](recette-parcours-personnel.md) utilise
-Macro `156f1dac6`, Argentic `25cba5eb` et Rust 1.95.0. Le paquet ARM64 a été
-compilé sur Ubuntu 24.04 ARM64. Pour préparer le même manifeste sur cette
-machine, le binaire x86-64 a été compilé pour `x86_64-unknown-linux-gnu`
-avec les bibliothèques d’Ubuntu 24.04, puis empaqueté avec `--binary`.
+Macro `156f1dac6`, Argentic `25cba5eb` et Rust 1.95.0. Sur ARM64, la compilation
+native a eu lieu sous Ubuntu 24.04.5. Sur x86-64, elle a eu lieu dans un
+conteneur Ubuntu 24.04.5 sur un hôte Ubuntu 26.04.1. Le nouveau manifeste
+associe le paquet x86-64 natif au paquet ARM64 et à l’installateur de la
+première recette.
 
 | Fichier de recette | Empreinte SHA-256 |
 | --- | --- |
 | `macro-server_0.1.8_arm64.deb` | `d01eaf8f15934d2363d63eab71c6ded9e81333d1c1ec19ebbc2bb11ff752d019` |
-| `macro-server_0.1.8_amd64.deb` | `c1118e73b63cfcfca8200a0618a7f86790d5424cdb86cb171f8dfe2b5a3ade1b` |
+| `macro-server_0.1.8_amd64.deb` | `3343b750d9e4cc23ef24f60fd457fb7df6316e319108e97760d6571fc7728c5d` |
 | `install.sh` | `39742affaad6d1922ab430782c9d7002a2fd8337bc69743a093ac99a9866e6cc` |
-| `SHA256SUMS` | `9bb739405a4f8b924672ea7a52945011835c3929db182bbdfb4c6c05afbdb409` |
+| `SHA256SUMS` | `b7c8f2d228609ba7b6192bf6e009b6db7b94864b80ab1e2b2eeae320080be92d` |
 
 Les contrôles ont vérifié l’architecture des exécutables, les dépendances
 et les trois fichiers de licence. Les mentions couvrent 285 dépendances
@@ -974,32 +975,26 @@ externes sur ARM64 et 286 sur x86-64. Les sept chemins C de Tree-sitter
 commencent désormais par `/cargo`. Les anciens exécutables contenant un
 chemin de compilation local ont été refusés avant la signature.
 
-Une clé de test jetable a signé les deux paquets et leur manifeste.
-La commande générée fixe les empreintes de l’installateur et du manifeste.
-Cette clé et ces adresses de recette ne constituent pas une distribution
-officielle. Les empreintes ci-dessus identifient les fichiers testés.
+L’empreinte du paquet x86-64 a été vérifiée avant et après le transfert.
+Une clé de test jetable a signé les deux paquets et leur manifeste. Les trois
+signatures ont été vérifiées. La commande générée fixe les empreintes de
+l’installateur et du manifeste. La clé de test expire le 27 décembre 2026
+à 12 h 53 min 45 s UTC. Ces fichiers sont réservés à la recette.
 
-La première compilation croisée ne contenait pas l’utilitaire Argentic.
-Le test de commande directe a relevé l’omission malgré une installation et
-une association réussies. Le nouveau contrôle refuse cette première distribution,
-y compris avec sa signature valide. Le tableau identifie la reconstruction.
-Les octets de l’utilitaire compilé pour chaque cible ont été retrouvés dans
-les deux programmes extraits des paquets.
-
-Les 67 tests du paquet passent. Deux utilisent le vrai binaire ARM64 sous
-Bubblewrap pour ouvrir l’espace et démarrer le service de l’hôte.
-Sous émulation x86-64 en espace utilisateur, les 62 tests des connexions et
-les 39 tests unitaires du moteur ont réussi. Les exécutables extraits des deux
-paquets ont donné les mêmes codes de retour et les mêmes messages dans huit
-cas de ligne de commande, dont le diagnostic d’une installation incomplète.
+Le [contrôle du paquet](../../dev/macro-server/build-package.mjs) de
+`0ad50e451` vérifie que chaque binaire embarque l’utilitaire de confinement
+d’Argentic pour la bonne architecture. Une première compilation croisée
+sans cet utilitaire avait réussi l’installation et l’association avant
+d’échouer au test de commande directe. Le contrôle refuse désormais ce
+paquet même si sa signature est valide.
 
 #### Vérification du paquet en machine virtuelle
 
-Chacun des deux paquets a passé les neuf scénarios sous Ubuntu 24.04.5 LTS
-avec le noyau 6.8.0-155 et systemd 255.4. La colonne de droite donne le nombre
-de contrôles réussis **pour chaque architecture**. Les mêmes libellés de
-contrôle ont été vérifiés dans les journaux des deux séries. Certaines valeurs,
-comme les identifiants de machine et les dates, changent d’une série à l’autre.
+Les neuf scénarios ont réussi sur les deux architectures dans des VM jetables
+Ubuntu 24.04.5 LTS sous KVM. Chaque VM utilisait la même architecture que
+son hôte. Les libellés des contrôles et leur nombre d’occurrences concordent
+pour chaque scénario. Les identifiants de machine et les dates varient selon
+la série.
 
 | Scénario | Contrôles réussis par architecture |
 | --- | ---: |
@@ -1014,9 +1009,10 @@ comme les identifiants de machine et les dates, changent d’une série à l’a
 | Association, perte de liaison et retrait du compte avec Connect local | 90 |
 | **Total** | **855** |
 
-Sur ARM64, l’ensemble a pris 27 min 02 s sous KVM. Le paquet est resté
-identique entre le début et la fin de la série. Sur ce même hôte ARM64,
-QEMU TCG a émulé des machines x86-64 à trois processeurs virtuels chacune.
+Les durées cumulées des bancs s’élèvent à 25 min 29 s sur ARM64 et à
+42 min 37 s sur x86-64. Ces durées incluent les démarrages des VM. Elles
+dépendent de la machine et du regroupement des scénarios. Elles ne
+mesurent pas la vitesse du serveur.
 
 Les essais de mise à jour réutilisent le même programme sous un numéro de
 paquet supérieur. Ils vérifient la reprise et la conservation des données.
@@ -1024,9 +1020,64 @@ Une migration entre deux versions différentes du programme demande un autre
 essai.
 
 Les [transferts](../../dev/macro-server/system-test/transfer.md) emploient
-le banc de `d2cf50528`. Après les deux appels au modèle, le banc attend que
-la cible enregistre la fin de l’unique exécution avant de poursuivre. Une
-exécution absente ou en double fait échouer le contrôle immédiatement.
+le banc de `156f1dac6` sur x86-64. Sur ARM64, le banc de `d2cf50528` attend
+que la cible enregistre la fin de l’unique exécution si les deux appels au
+modèle viennent de se terminer. Une exécution absente ou en double fait
+échouer le contrôle immédiatement. Les deux bancs exigent exactement une
+exécution terminée.
+
+Sur les deux architectures, après la coupure simulée, seule l’unité de
+l’espace dont l’association est incomplète est en échec. Elle refuse le
+démarrage avec le code 78 et ne redémarre pas. Cela explique l’état
+`degraded` de la VM. Dans celle-ci, `macro-server-host.socket` et
+`macro-server-host.service` restent actifs et activés au démarrage.
+
+#### Vérification de la commande d’installation signée
+
+Sur chaque architecture, le compte ordinaire `ubuntu` a exécuté dans une
+VM vierge la commande générée à partir du même manifeste signé. Les
+**94 contrôles** ont réussi en 3 min 42 s sur ARM64 et en 4 min 59 s sur
+x86-64, démarrage de la VM compris.
+
+Les 90 contrôles de Connect local figurent déjà dans le tableau. La commande
+en ajoute quatre pour vérifier l’installateur avant `sudo`, le paquet prévu,
+les consignes de Macro Connect et la concordance entre l’empreinte affichée
+et celle du lien d’association.
+
+Les refus d’un certificat inconnu, d’une redirection vers HTTP et d’une autre
+clé ont tous précédé l’installation. Le serveur HTTPS, Connect, le compte
+et le fournisseur de test restent dans la VM. L’infrastructure publique
+et les [appels IPC de Desktop](desktop-session.md#recette-linux-avec-ipc-natif)
+font l’objet d’essais distincts.
+
+#### Première recette avec émulation x86-64
+
+Lors de cette première série, Rust 1.95.0 sur Ubuntu 24.04 ARM64 a produit
+le binaire ARM64 et le binaire pour `x86_64-unknown-linux-gnu` avec les
+bibliothèques d’Ubuntu 24.04. Ce dernier a été empaqueté avec `--binary`
+après intégration de l’utilitaire manquant. Les octets de l’utilitaire de
+chaque cible ont été retrouvés dans les deux programmes extraits.
+
+| Fichier de la première recette | Empreinte SHA-256 |
+| --- | --- |
+| `macro-server_0.1.8_amd64.deb` issu de la compilation croisée | `c1118e73b63cfcfca8200a0618a7f86790d5424cdb86cb171f8dfe2b5a3ade1b` |
+| `SHA256SUMS` de la première recette | `9bb739405a4f8b924672ea7a52945011835c3929db182bbdfb4c6c05afbdb409` |
+
+Les 67 tests du paquet ont réussi. Deux ont utilisé le vrai binaire ARM64
+sous Bubblewrap pour ouvrir l’espace et démarrer le service de l’hôte.
+Sous émulation x86-64 en espace utilisateur, les 62 tests des connexions et
+les 39 tests unitaires du moteur ont réussi. Les exécutables extraits des deux
+paquets ont donné les mêmes codes de retour et les mêmes messages dans huit
+cas de ligne de commande, dont le diagnostic d’une installation incomplète.
+
+Les deux paquets de cette première série ont passé les mêmes 855 contrôles
+sous Ubuntu 24.04.5, avec le noyau 6.8.0-155 et systemd 255.4.
+La commande signée avec le manifeste de cette série a passé les 94 contrôles
+en 3 min 45 s sur ARM64 et en 17 min 36 s sur x86-64 émulé.
+
+Sur ARM64, les neuf scénarios ont pris 27 min 02 s sous KVM. Sur ce même
+hôte ARM64, QEMU TCG a émulé des machines x86-64 à trois processeurs
+virtuels chacune.
 
 Les adaptations suivantes concernent uniquement le banc sous émulation.
 
@@ -1045,27 +1096,6 @@ Les adaptations suivantes concernent uniquement le banc sous émulation.
   dans les VM utilisent donc Bun en mode interprété. L’attente initiale
   du canal de contrôle du banc peut durer 120 secondes. Les vérifications
   portent sur le même paquet et le même code de Connect.
-
-Sur les deux architectures, après la coupure simulée, seule l’unité de
-l’espace dont l’association est incomplète est en échec. Elle refuse le
-démarrage avec le code 78 et ne redémarre pas. Cela explique l’état
-`degraded` de la VM. Les deux unités de l’hôte sont actives et activées.
-
-#### Vérification de la commande d’installation signée
-
-Le compte ordinaire `ubuntu` a exécuté la commande générée à partir du
-même répertoire signé sur deux VM vierges. Les 94 contrôles ont réussi en
-3 min 45 s sur ARM64 et en 17 min 36 s sur x86-64 émulé. Ces durées incluent
-le démarrage des VM et ne mesurent pas la vitesse du serveur.
-Les 90 contrôles de Connect local figurent déjà dans le tableau. La commande
-en ajoute quatre pour vérifier l’installateur avant `sudo`, le paquet prévu,
-les consignes de Macro Connect et la concordance entre l’empreinte affichée
-et celle du lien d’association.
-
-Les refus d’un certificat inconnu, d’une redirection vers HTTP et d’une autre
-clé ont tous précédé l’installation. Le serveur HTTPS, Connect, le compte
-et le fournisseur de test restent dans la VM. Cet essai ne valide ni une
-infrastructure publique ni la compilation native x86-64 de cette révision.
 
 ### Vérifications restantes
 

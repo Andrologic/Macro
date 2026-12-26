@@ -54,16 +54,21 @@ le service installé et les modèles locaux sont décrites séparément ci-desso
   La source de statut et le fournisseur sont simulés.
 - **Connexions MCP.** Si un renouvellement survenait entre la lecture du numéro
   de génération et l’accès au coffre, le serveur pouvait demander à tort de se
-  reconnecter. La lecture se fait désormais en une seule opération. Le test
-  qui reproduisait l’incident a réussi 20 fois de suite. Les trois essais
-  locaux avec un serveur MCP de référence et une autorité OAuth indépendante
-  ont aussi réussi. Le [retrait d’une connexion](mcp.md) reste prioritaire.
+  reconnecter. La lecture se fait désormais en une seule opération. Sur ARM64,
+  les 21 tests locaux du coffre et des comptes MCP ont réussi. Deux tests ont
+  été rejoués 20 fois chacun. [Deux tâches simultanées](../../src-tauri/crates/macro-server/src/connections/mcp/account/tests.rs)
+  ont partagé un seul renouvellement à chaque essai. La [lecture du coffre](../../src-tauri/crates/macro-server/src/connections/tests.rs)
+  a renvoyé la nouvelle génération, puis refusé l’accès après révocation.
+  Les trois essais locaux avec un serveur MCP de référence et une autorité
+  OAuth indépendante ont aussi réussi. Le [retrait d’une connexion](mcp.md)
+  reste prioritaire.
 - **Linux.** Sur [Ubuntu 24.04](installation.md#distribution-de-recette-du-26-décembre-2026),
-  les paquets ARM64 sous KVM et x86-64 sous émulation ont chacun passé
-  855 contrôles. Les 94 contrôles de la commande d’installation signée ont
-  aussi réussi sur chaque architecture. Ils reprennent les 90 contrôles de
-  Connect et en ajoutent quatre. La compilation et l’exécution natives sur
-  x86-64 restent à confirmer pour cette révision.
+  les paquets natifs ARM64 et x86-64 ont chacun passé les 855 contrôles des
+  neuf scénarios sous KVM. Sur chaque architecture, une VM vierge a ensuite
+  exécuté la commande d’installation issue du même manifeste signé. Ses
+  94 contrôles ont réussi. Ils reprennent les 90 contrôles de Connect et en
+  ajoutent quatre. La [recette de Desktop avec IPC](desktop-session.md#recette-linux-avec-ipc-natif)
+  reste à effectuer sur x86-64.
 
 Les 647 tests exécutés par défaut pour `macro-engine` et `macro-server`
 ont réussi sur ARM64. Les trois tests de `space_service` ont un répertoire

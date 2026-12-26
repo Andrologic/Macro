@@ -263,8 +263,10 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- connect::seale
 
 Sur Linux ARM64, les deux tests Rust et les six parcours avec IPC ont réussi.
 Après le redémarrage du processus, la clé publique reste identique. La lecture
-de la clé privée par IPC échoue avant comme après le redémarrage. La vérification
-native x86-64 reste à effectuer.
+de la clé privée par IPC échoue avant comme après le redémarrage. Ces six
+parcours restent à vérifier avec Desktop sur Linux x86-64. La
+[recette des paquets du serveur](installation.md#distribution-de-recette-du-26-décembre-2026)
+ne lance pas l’application Desktop.
 
 Sur ARM64 ou x86-64, installer les [prérequis Desktop](../../DEVELOPMENT.md),
 Python 3, `dbus-run-session`, `gnome-keyring-daemon` et `findmnt` (util-linux).
