@@ -18,7 +18,7 @@ export interface DeviceKey {
 }
 
 /** What survives a restart of Desktop. */
-export function newComputer(origin: string, accounts: SyntheticAccounts, { token, device }: Login) {
+export function newComputer(origin: string, accounts: Pick<SyntheticAccounts, 'sessions'>, { token, device }: Login) {
   const { account, device_session } = accounts.sessions.get(token)!;
   const settings = new Map<string, string>();
   const storage: RevocationStorage = {

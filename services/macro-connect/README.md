@@ -100,6 +100,9 @@ extérieur au groupe n’a pas pu transmettre la commande.
 Dans une [VM avec systemd](ops/README.md#reprise-après-une-panne), le
 programme de comptes a retransmis une suppression restée en attente pendant
 une panne du relais. Le second compte a conservé ses droits après redémarrage.
+La [recette avec le paquet signé](../../dev/macro-server/system-test/account-lifecycle.md)
+vérifie aussi le renouvellement sans mandat, l’arrêt de l’espace et sa purge
+après le délai de conservation.
 
 Les comptes synthétiques n’existent que dans [`test/`](test/accounts.ts), derrière un
 vrai serveur HTTPS séparé.

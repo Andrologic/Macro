@@ -380,6 +380,17 @@ valeur de `retentionDays` ne la déplacent pas. Une étape en échec est reprise
 démarrage de l’hôte ou au passage suivant. Si l’hôte ne répond pas, l’espace réessaie.
 S’il est arrêté avant l’enregistrement, son prochain démarrage interroge de nouveau Connect.
 
+**Recette du 26 décembre 2026.** Dans une [VM Ubuntu 24.04.5 ARM64 hors
+ligne](../../dev/macro-server/system-test/account-lifecycle.md), le paquet
+signé de test `156f1dac6` a conservé l’espace après déconnexion puis pendant
+une panne du relais. Après confirmation de la suppression, la clé et la
+politique ont disparu, l’unité a été désactivée et les données ont été
+réservées à `root`. Avec une conservation d’un jour et l’horloge de la VM
+avancée, un redémarrage du service hôte une minute avant l’échéance a
+préservé les données et le délai. Après l’échéance, le répertoire, le compte
+Linux et l’identité locale du propriétaire ont disparu. Le compte témoin
+est resté actif.
+
 **Limites.**
 
 - L’hôte n’a pas de réseau et ne vérifie pas lui-même l’attestation. Il se fie à

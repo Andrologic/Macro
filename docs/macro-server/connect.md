@@ -449,6 +449,13 @@ Sans aucun mandat actif, le producteur demande cette preuve seule, au même ryth
 si le relais annonce `macro-server-space-renewal-1`. L’espace reste ainsi configurable
 après plus de 24 heures d’inactivité.
 
+Dans la [recette en VM avec le service de comptes](../../dev/macro-server/system-test/account-lifecycle.md),
+le processus installé a renouvelé les droits après fermeture de Desktop.
+La mise hors ligne de la source de statut a laissé la dernière date de
+validation intacte, même au redémarrage de l’espace. Après 25 heures sur
+l’horloge simulée, le retour de la source a permis un nouveau renouvellement
+sans mandat ni intervention du propriétaire.
+
 ### Retrait confirmé par Connect
 
 Un refus de session (`unauthorized` ou `session_revoked`) ne prouve rien. Le service

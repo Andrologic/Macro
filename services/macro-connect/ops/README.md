@@ -94,6 +94,11 @@ les bases des deux services et les clés des instances pendant les étapes suiva
 Ces contrôles ont réussi en boucle locale. Ils ne mesurent ni la disponibilité
 depuis Internet ni le fonctionnement du fournisseur d’identité externe.
 
+Pour suivre une suppression jusqu’à l’effacement des données par le serveur
+installé, lancer la [recette hors ligne du cycle de vie du compte](../../../dev/macro-server/system-test/account-lifecycle.md).
+Elle distingue la perte de la session, une panne de la source de statut et
+une suppression validée par le relais. Seule la dernière déclenche le retrait.
+
 ## Vérifier avant une ouverture
 
 Exécuter le [parcours local avec Nginx](../README.md#identité). Il démarre
