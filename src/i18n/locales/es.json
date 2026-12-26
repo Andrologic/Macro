@@ -1672,7 +1672,7 @@
   },
   "tools": {
     "mcpServersDescription": "Gestiona las conexiones de herramientas externas",
-    "searchMcpServers": "Buscar un servidor o una herramienta…",
+    "searchMcpServers": "Servidor o herramienta…",
     "title": "Configuración de herramientas",
     "subtitle": "Administrar capacidades disponibles y servidores MCP",
     "addServer": "Agregar servidor",
@@ -1735,10 +1735,9 @@
       "nameRequired": "El nombre del servidor es obligatorio.",
       "commandRequired": "El comando es obligatorio para un servidor local.",
       "urlRequired": "La URL es obligatoria para un servidor remoto.",
-      "envPlaceholder": "ENV_NAME=valor",
       "enableServer": "Activar servidor",
       "discoveredAt": "Última actualización el {{time}}",
-      "refreshTools": "Actualizar herramientas",
+      "refreshTools": "Comprobar la conexión y actualizar las herramientas",
       "errorActionRetry": "Intentar de nuevo",
       "validationFailed": "El nombre y el comando son obligatorios.",
       "serverUpdated": "Servidor MCP actualizado.",
@@ -1755,7 +1754,6 @@
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://ejemplo.com/mcp",
-      "headersPlaceholder": "Authorization=Bearer token\nX-API-Key=valor",
       "protocol": {
         "auto": "Detección automática",
         "legacy": "Sesión heredada",
@@ -1763,12 +1761,8 @@
       },
       "oauth": {
         "enable": "Usar OAuth",
-        "clientSecretStored": "Déjalo vacío para conservarlo",
-        "registrationHint": "Indica el ID de cliente o la URL de metadatos. Para el registro dinámico, deja ambos campos vacíos.",
         "authorize": "Conectar",
         "logout": "Eliminar la autorización OAuth",
-        "clientIdentityConflict": "Usa un ID de cliente OAuth o una URL de metadatos del cliente, pero no ambos.",
-        "clientSecretNeedsId": "Un secreto de cliente OAuth requiere un ID de cliente preregistrado.",
         "clientSecretSaveFailed": "No se pudo guardar el secreto OAuth.",
         "clientSecretCleanupFailed": "No se pudo eliminar el secreto de cliente OAuth obsoleto.",
         "authorized": "Servidor MCP autorizado y conectado.",
@@ -1778,7 +1772,11 @@
         "permissions": "Permisos solicitados",
         "idLabel": "ID de cliente",
         "secretLabel": "Secreto de cliente",
-        "metadataLabel": "URL de metadatos del cliente"
+        "metadataLabel": "URL de metadatos del cliente",
+        "registration": "Registro del cliente",
+        "automatic": "Automático",
+        "idRequired": "Indique un ID de cliente.",
+        "metadataRequired": "Indique la URL de metadatos del cliente."
       },
       "status": {
         "online": "En línea",
@@ -1803,7 +1801,22 @@
       "headers": "Cabeceras HTTP",
       "deleteTitle": "Eliminar servidor MCP",
       "deleteConfirm": "¿Eliminar {{name}} y su configuración de Macro?",
-      "searchTools": "Buscar una herramienta…"
+      "searchTools": "Buscar una herramienta…",
+      "attention": "Por revisar",
+      "check": "Comprobar",
+      "checking": "Comprobando…",
+      "connecting": "Conectando…",
+      "checked": "Todos los servidores habilitados están en línea.",
+      "headerName": "Nombre del encabezado",
+      "variableName": "Nombre de la variable",
+      "value": "Valor",
+      "addHeader": "Agregar encabezado",
+      "addVariable": "Agregar variable",
+      "removeHeader": "Quitar encabezado",
+      "removeVariable": "Quitar variable",
+      "stored": "Guardado ••••",
+      "duplicateKey": "Este nombre ya está en uso.",
+      "invalidKey": "Indique un nombre válido."
     },
     "labels": {
       "web_fetch": "Leer una página web",

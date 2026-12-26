@@ -623,8 +623,19 @@ Une future synchronisation de cet historique peut exister plus tard, mais ne fai
 ### 17.5 Accès aux outils
 
 Dans les paramètres, la rubrique « Serveurs MCP » permet de gérer les
-serveurs et de consulter leurs outils. Les interrupteurs des outils intégrés
-dans la boîte à outils du Chat s’appliquent à la conversation ouverte.
+serveurs et de consulter leurs outils. Le filtre « À vérifier » affiche les
+serveurs activés hors ligne ou en erreur. « Vérifier » teste la connexion et
+actualise le catalogue. Une demande d’authentification propose « Connecter ».
+La liste affiche uniquement le nom de la commande locale ou l’hôte HTTP.
+
+Le formulaire accepte les variables d’environnement et les en-têtes HTTP
+ligne par ligne ou par collage dans un champ de nom vide. Les valeurs
+masquées sont conservées si le champ reste vide. Pour OAuth, Macro propose
+l’enregistrement automatique du client, la saisie d’un identifiant existant
+ou la saisie d’une URL de métadonnées.
+
+Les interrupteurs des outils intégrés dans la boîte à outils du Chat
+s’appliquent à la conversation ouverte.
 Chaque nouvelle conversation hérite des outils autorisés pour le Chat. Les
 désactivations sont mémorisées localement par conversation et ne modifient
 pas les paramètres globaux. Les restrictions enregistrées dans la configuration

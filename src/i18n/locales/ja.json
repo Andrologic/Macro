@@ -1672,7 +1672,7 @@
   },
   "tools": {
     "mcpServersDescription": "外部ツールへの接続を管理します",
-    "searchMcpServers": "サーバーまたはツールを検索…",
+    "searchMcpServers": "サーバーまたはツール…",
     "title": "ツールの構成",
     "subtitle": "利用可能な機能と MCP サーバーを管理する",
     "addServer": "サーバーの追加",
@@ -1735,10 +1735,9 @@
       "nameRequired": "サーバー名は必須です。",
       "commandRequired": "ローカルサーバーにはコマンドが必要です。",
       "urlRequired": "リモートサーバーにはURLが必要です。",
-      "envPlaceholder": "ENV_NAME=値",
       "enableServer": "サーバーを有効化",
       "discoveredAt": "最終更新 {{time}}",
-      "refreshTools": "ツールを更新",
+      "refreshTools": "接続を確認してツールを更新",
       "errorActionRetry": "再試行",
       "validationFailed": "名前とコマンドは必須です。",
       "serverUpdated": "MCP サーバーを更新しました。",
@@ -1755,7 +1754,6 @@
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://example.com/mcp",
-      "headersPlaceholder": "Authorization=Bearer token\nX-API-Key=value",
       "protocol": {
         "auto": "自動検出",
         "legacy": "従来型セッション",
@@ -1763,12 +1761,8 @@
       },
       "oauth": {
         "enable": "OAuth を使用",
-        "clientSecretStored": "空欄で現在の値を保持",
-        "registrationHint": "クライアント ID またはメタデータの URL を入力します。動的登録の場合は両方とも空欄にします。",
         "authorize": "接続",
         "logout": "OAuth 認証を削除",
-        "clientIdentityConflict": "OAuth クライアント ID またはクライアントメタデータ URL のいずれか一方を使用してください。",
-        "clientSecretNeedsId": "OAuth クライアントシークレットには事前登録済みクライアント ID が必要です。",
         "clientSecretSaveFailed": "OAuth シークレットを保存できませんでした。",
         "clientSecretCleanupFailed": "古い OAuth クライアントシークレットを削除できませんでした。",
         "authorized": "MCP サーバーを認証して接続しました。",
@@ -1778,7 +1772,11 @@
         "permissions": "要求する権限",
         "idLabel": "クライアント ID",
         "secretLabel": "クライアントシークレット",
-        "metadataLabel": "クライアントメタデータの URL"
+        "metadataLabel": "クライアントメタデータの URL",
+        "registration": "クライアント登録",
+        "automatic": "自動",
+        "idRequired": "クライアント ID を入力してください。",
+        "metadataRequired": "クライアントメタデータの URL を入力してください。"
       },
       "status": {
         "online": "オンライン",
@@ -1803,7 +1801,22 @@
       "headers": "HTTP ヘッダー",
       "deleteTitle": "MCP サーバーを削除",
       "deleteConfirm": "Macro から {{name}} とその設定を削除しますか？",
-      "searchTools": "ツールを検索…"
+      "searchTools": "ツールを検索…",
+      "attention": "要確認",
+      "check": "確認",
+      "checking": "確認中…",
+      "connecting": "接続中…",
+      "checked": "有効なサーバーはすべてオンラインです。",
+      "headerName": "ヘッダー名",
+      "variableName": "変数名",
+      "value": "値",
+      "addHeader": "ヘッダーを追加",
+      "addVariable": "変数を追加",
+      "removeHeader": "ヘッダーを削除",
+      "removeVariable": "変数を削除",
+      "stored": "保存済み ••••",
+      "duplicateKey": "この名前はすでに使用されています。",
+      "invalidKey": "有効な名前を入力してください。"
     },
     "labels": {
       "web_fetch": "ウェブページを読む",

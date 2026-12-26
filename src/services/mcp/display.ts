@@ -14,8 +14,14 @@ export const getMCPStatusLabel = (status: MCPServerStatus): string => {
 };
 
 /** The server list and search should not expose command arguments or URL parameters. */
-export const getMCPServerHost = (server: MCPServer): string => {
-  if (!server.transport || server.transport.type === 'stdio') return '';
+export const getMCPServerLocation = (server: MCPServer): string => {
+  if (!server.transport) return '';
+  if (server.transport.type === 'stdio') {
+    const command = server.transport.command.trim();
+    if (/\s/.test(command)) return '';
+    const executable = command.split(/[\\/]/).pop() ?? '';
+    return /^[\w.+-]+$/.test(executable) ? executable : '';
+  }
   try {
     return new URL(server.transport.url).host;
   } catch {

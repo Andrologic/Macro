@@ -1676,7 +1676,7 @@
     "addServer": "Add Server",
     "mcpServers": "MCP Servers",
     "mcpServersDescription": "Manage external tool connections",
-    "searchMcpServers": "Search servers or tools…",
+    "searchMcpServers": "Server or tool…",
     "enabled": "Enabled",
     "disabled": "Disabled",
     "searchPlaceholder": "Search tools & servers...",
@@ -1735,10 +1735,9 @@
       "nameRequired": "Server name is required.",
       "commandRequired": "Command is required for a local server.",
       "urlRequired": "URL is required for a remote server.",
-      "envPlaceholder": "ENV_NAME=value",
       "enableServer": "Enable server",
       "discoveredAt": "Last refreshed {{time}}",
-      "refreshTools": "Refresh tools",
+      "refreshTools": "Check the connection and refresh tools",
       "errorActionRetry": "Try again",
       "validationFailed": "Name and command are required.",
       "serverUpdated": "MCP server updated.",
@@ -1755,7 +1754,6 @@
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://example.com/mcp",
-      "headersPlaceholder": "Authorization=Bearer token\nX-API-Key=value",
       "protocol": {
         "auto": "Automatic detection",
         "legacy": "Legacy session",
@@ -1763,12 +1761,8 @@
       },
       "oauth": {
         "enable": "Use OAuth",
-        "clientSecretStored": "Leave blank to keep it",
-        "registrationHint": "Enter a client ID or a metadata URL. Leave both blank for dynamic registration.",
         "authorize": "Connect",
         "logout": "Remove OAuth authorization",
-        "clientIdentityConflict": "Use either an OAuth client ID or a client metadata URL, not both.",
-        "clientSecretNeedsId": "An OAuth client secret requires a pre-registered client ID.",
         "clientSecretSaveFailed": "Failed to store OAuth secret.",
         "clientSecretCleanupFailed": "The obsolete OAuth client secret could not be removed.",
         "authorized": "MCP server authorized and connected.",
@@ -1778,7 +1772,11 @@
         "permissions": "Requested permissions",
         "idLabel": "Client ID",
         "secretLabel": "Client secret",
-        "metadataLabel": "Client metadata URL"
+        "metadataLabel": "Client metadata URL",
+        "registration": "Client registration",
+        "automatic": "Automatic",
+        "idRequired": "Enter a client ID.",
+        "metadataRequired": "Enter the client metadata URL."
       },
       "status": {
         "online": "Online",
@@ -1803,7 +1801,22 @@
       "headers": "HTTP headers",
       "deleteTitle": "Remove MCP server",
       "deleteConfirm": "Remove {{name}} and its settings from Macro?",
-      "searchTools": "Search tools…"
+      "searchTools": "Search tools…",
+      "attention": "Needs attention",
+      "check": "Check",
+      "checking": "Checking…",
+      "connecting": "Connecting…",
+      "checked": "All enabled servers are online.",
+      "headerName": "Header name",
+      "variableName": "Variable name",
+      "value": "Value",
+      "addHeader": "Add header",
+      "addVariable": "Add variable",
+      "removeHeader": "Remove header",
+      "removeVariable": "Remove variable",
+      "stored": "Saved ••••",
+      "duplicateKey": "This name is already in use.",
+      "invalidKey": "Enter a valid name."
     },
     "labels": {
       "web_fetch": "Read a web page",

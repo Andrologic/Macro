@@ -1676,7 +1676,7 @@
     "addServer": "Ajouter un serveur",
     "mcpServers": "Serveurs MCP",
     "mcpServersDescription": "Gérez les connexions aux outils externes",
-    "searchMcpServers": "Rechercher un serveur ou un outil…",
+    "searchMcpServers": "Serveur ou outil…",
     "enabled": "Activé",
     "disabled": "Désactivé",
     "searchPlaceholder": "Outils et serveurs de recherche...",
@@ -1735,10 +1735,9 @@
       "nameRequired": "Indiquez un nom.",
       "commandRequired": "Indiquez la commande à lancer.",
       "urlRequired": "Indiquez l’adresse du serveur.",
-      "envPlaceholder": "NOM_ENV=valeur",
       "enableServer": "Activer le serveur",
       "discoveredAt": "Actualisé le {{time}}",
-      "refreshTools": "Actualiser les outils",
+      "refreshTools": "Vérifier la connexion et actualiser les outils",
       "errorActionRetry": "Réessayer",
       "validationFailed": "Le nom et la commande sont requis.",
       "serverUpdated": "Serveur MCP mis à jour.",
@@ -1755,7 +1754,6 @@
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://exemple.com/mcp",
-      "headersPlaceholder": "Authorization=Bearer jeton\nX-API-Key=valeur",
       "protocol": {
         "auto": "Détection automatique",
         "legacy": "Avec session",
@@ -1763,12 +1761,8 @@
       },
       "oauth": {
         "enable": "Utiliser OAuth",
-        "clientSecretStored": "Laisser vide pour conserver le secret",
-        "registrationHint": "Indiquez un identifiant ou une URL. Si le serveur gère l’inscription automatique, laissez les deux champs vides.",
         "authorize": "Connecter",
         "logout": "Révoquer l’accès",
-        "clientIdentityConflict": "Utilisez un identifiant client OAuth ou une URL de métadonnées du client, mais pas les deux.",
-        "clientSecretNeedsId": "Un secret client OAuth nécessite un identifiant client préenregistré.",
         "clientSecretSaveFailed": "Impossible d’enregistrer le secret OAuth.",
         "clientSecretCleanupFailed": "Impossible de supprimer l’ancien secret client OAuth.",
         "authorized": "Serveur MCP autorisé et connecté.",
@@ -1778,7 +1772,11 @@
         "permissions": "Autorisations demandées",
         "idLabel": "Identifiant client",
         "secretLabel": "Secret client",
-        "metadataLabel": "URL des métadonnées du client"
+        "metadataLabel": "URL des métadonnées du client",
+        "registration": "Enregistrement du client",
+        "automatic": "Automatique",
+        "idRequired": "Indiquez un identifiant client.",
+        "metadataRequired": "Indiquez l’URL des métadonnées du client."
       },
       "status": {
         "online": "En ligne",
@@ -1803,7 +1801,22 @@
       "headers": "En-têtes HTTP",
       "deleteTitle": "Supprimer le serveur MCP",
       "deleteConfirm": "Supprimer {{name}} et sa configuration de Macro ?",
-      "searchTools": "Rechercher un outil…"
+      "searchTools": "Rechercher un outil…",
+      "attention": "À vérifier",
+      "check": "Vérifier",
+      "checking": "Vérification…",
+      "connecting": "Connexion…",
+      "checked": "Tous les serveurs activés sont en ligne.",
+      "headerName": "Nom de l’en-tête",
+      "variableName": "Nom de la variable",
+      "value": "Valeur",
+      "addHeader": "Ajouter un en-tête",
+      "addVariable": "Ajouter une variable",
+      "removeHeader": "Retirer l’en-tête",
+      "removeVariable": "Retirer la variable",
+      "stored": "Enregistré ••••",
+      "duplicateKey": "Ce nom est déjà utilisé.",
+      "invalidKey": "Indiquez un nom valide."
     },
     "labels": {
       "web_fetch": "Lire une page web",

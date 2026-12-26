@@ -1672,7 +1672,7 @@
   },
   "tools": {
     "mcpServersDescription": "외부 도구 연결을 관리합니다",
-    "searchMcpServers": "서버 또는 도구 검색…",
+    "searchMcpServers": "서버 또는 도구…",
     "title": "도구 구성",
     "subtitle": "사용 가능한 기능 및 MCP 서버 관리",
     "addServer": "서버 추가",
@@ -1735,10 +1735,9 @@
       "nameRequired": "서버 이름은 필수입니다.",
       "commandRequired": "로컬 서버에는 명령이 필요합니다.",
       "urlRequired": "원격 서버에는 URL이 필요합니다.",
-      "envPlaceholder": "ENV_NAME=값",
       "enableServer": "서버 활성화",
       "discoveredAt": "마지막 업데이트 {{time}}",
-      "refreshTools": "도구 새로 고침",
+      "refreshTools": "연결 확인 및 도구 새로 고침",
       "errorActionRetry": "다시 시도",
       "validationFailed": "이름과 명령은 필수입니다.",
       "serverUpdated": "MCP 서버가 업데이트되었습니다.",
@@ -1755,7 +1754,6 @@
         "streamableHttp": "Streamable HTTP"
       },
       "urlPlaceholder": "https://example.com/mcp",
-      "headersPlaceholder": "Authorization=Bearer token\nX-API-Key=value",
       "protocol": {
         "auto": "자동 감지",
         "legacy": "레거시 세션",
@@ -1763,12 +1761,8 @@
       },
       "oauth": {
         "enable": "OAuth 사용",
-        "clientSecretStored": "유지하려면 비워 두세요",
-        "registrationHint": "클라이언트 ID 또는 메타데이터 URL을 입력하세요. 동적 등록을 사용하려면 두 필드를 모두 비워 두세요.",
         "authorize": "연결",
         "logout": "OAuth 인증 제거",
-        "clientIdentityConflict": "OAuth 클라이언트 ID 또는 클라이언트 메타데이터 URL 중 하나만 사용하세요.",
-        "clientSecretNeedsId": "OAuth 클라이언트 시크릿에는 사전 등록된 클라이언트 ID가 필요합니다.",
         "clientSecretSaveFailed": "OAuth 시크릿을 저장하지 못했습니다.",
         "clientSecretCleanupFailed": "더 이상 사용하지 않는 OAuth 클라이언트 시크릿을 제거하지 못했습니다.",
         "authorized": "MCP 서버를 인증하고 연결했습니다.",
@@ -1778,7 +1772,11 @@
         "permissions": "요청한 권한",
         "idLabel": "클라이언트 ID",
         "secretLabel": "클라이언트 시크릿",
-        "metadataLabel": "클라이언트 메타데이터 URL"
+        "metadataLabel": "클라이언트 메타데이터 URL",
+        "registration": "클라이언트 등록",
+        "automatic": "자동",
+        "idRequired": "클라이언트 ID를 입력하세요.",
+        "metadataRequired": "클라이언트 메타데이터 URL을 입력하세요."
       },
       "status": {
         "online": "온라인",
@@ -1803,7 +1801,22 @@
       "headers": "HTTP 헤더",
       "deleteTitle": "MCP 서버 삭제",
       "deleteConfirm": "Macro에서 {{name}} 및 해당 설정을 삭제할까요?",
-      "searchTools": "도구 검색…"
+      "searchTools": "도구 검색…",
+      "attention": "확인 필요",
+      "check": "확인",
+      "checking": "확인 중…",
+      "connecting": "연결 중…",
+      "checked": "활성화된 모든 서버가 온라인 상태입니다.",
+      "headerName": "헤더 이름",
+      "variableName": "변수 이름",
+      "value": "값",
+      "addHeader": "헤더 추가",
+      "addVariable": "변수 추가",
+      "removeHeader": "헤더 삭제",
+      "removeVariable": "변수 삭제",
+      "stored": "저장됨 ••••",
+      "duplicateKey": "이미 사용 중인 이름입니다.",
+      "invalidKey": "올바른 이름을 입력하세요."
     },
     "labels": {
       "web_fetch": "웹 페이지 읽기",

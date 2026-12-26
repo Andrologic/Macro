@@ -3,11 +3,12 @@ import type { MCPServer } from '../../types';
 import {
   buildMCPToolId,
   collectMCPEnvSecretRefs,
-  formatMCPEnvForEdit,
   formatMCPArgsForEdit,
+  mcpEntriesForEdit,
   normalizeMCPServer,
   parseMCPArgs,
-  parseMCPEnv,
+  parsePastedMCPEntries,
+  resolveMCPEntries,
   selectInjectableMCPToolIds,
   toMCPFunctionToolShape,
 } from './index';
@@ -69,11 +70,28 @@ describe('MCP domain helpers', () => {
       API_TOKEN: 'macro-secret://mcp-env/github/API_TOKEN',
       DEBUG: '1',
     };
-    expect(formatMCPEnvForEdit(previousEnv)).toBe('API_TOKEN=********\nDEBUG=1');
-    expect(parseMCPEnv('API_TOKEN=********\nDEBUG=0', previousEnv)).toEqual({
-      API_TOKEN: 'macro-secret://mcp-env/github/API_TOKEN',
-      DEBUG: '0',
+    const entries = mcpEntriesForEdit(previousEnv);
+    expect(entries).toEqual([
+      { key: 'API_TOKEN', value: '', stored: true },
+      { key: 'DEBUG', value: '1' },
+    ]);
+    entries[1].value = '0';
+    expect(resolveMCPEntries(entries, false, previousEnv)).toEqual({
+      values: { ...previousEnv, DEBUG: '0' },
     });
+    entries[0].value = 'replacement';
+    expect(resolveMCPEntries(entries, false, previousEnv)).toEqual({
+      values: { API_TOKEN: 'replacement', DEBUG: '0' },
+    });
+  });
+
+  it('supports bulk paste and catches duplicate headers before any value is overwritten', () => {
+    const entries = parsePastedMCPEntries('X-Project: docs=a\r\n\nx-project=docs-b', true)!;
+    expect(entries).toEqual([{ key: 'X-Project', value: 'docs=a' }, { key: 'x-project', value: 'docs-b' }]);
+    expect(resolveMCPEntries(entries, true)).toEqual({ index: 1, issue: 'duplicate' });
+    expect(resolveMCPEntries([{ key: 'X Header', value: 'test' }], true)).toEqual({ index: 0, issue: 'invalid' });
+    const env = parsePastedMCPEntries('MODE=dev\nmode=debug\nEMPTY=', false)!;
+    expect(resolveMCPEntries(env, false)).toEqual({ values: { MODE: 'dev', mode: 'debug', EMPTY: '' } });
   });
 
   it('collects secret refs and converts MCP tools to function tools', () => {
