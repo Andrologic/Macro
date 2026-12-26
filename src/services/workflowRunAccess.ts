@@ -75,7 +75,7 @@ export function getWorkflowRunAccess030(scope: WorkflowRunScope030): WorkflowRun
 export function refreshArchiveRunAccess(options?: { poll?: boolean }): Promise<void> {
   const pending = archiveRefreshInFlight;
   if (!pending) {
-    archiveRefreshInFlight = readArchiveRunAccess(registryGeneration).finally(() => { archiveRefreshInFlight = undefined; });
+    archiveRefreshInFlight = readArchiveRunAccess(registryGeneration, !!options?.poll).finally(() => { archiveRefreshInFlight = undefined; });
     return archiveRefreshInFlight;
   }
   if (options?.poll) return pending;
@@ -97,10 +97,10 @@ export async function refreshProjectRunAccess030(): Promise<void> {
   await projectScopes030;
   await Promise.allSettled(runAccesses030
     .filter(({ scope, location }) => scope.owner.projectId !== ARCHIVE_RUN_PROJECT && location?.kind !== 'remote')
-    .map(({ access }) => access.refreshCatalog?.() ?? access.refreshHistory()));
+    .map(({ access }) => access.refreshCatalog?.({ passive: true }) ?? access.refreshHistory()));
 }
 
-async function readArchiveRunAccess(generation: number): Promise<void> {
+async function readArchiveRunAccess(generation: number, passive: boolean): Promise<void> {
   const records = await architectLaunch.runRecords();
   if (generation !== registryGeneration) return;
   const groups = new Map<string, ArchiveRunRecord[]>();
@@ -121,7 +121,7 @@ async function readArchiveRunAccess(generation: number): Promise<void> {
   runAccesses030 = runAccesses030.filter(entry =>
     entry.scope.owner.projectId !== ARCHIVE_RUN_PROJECT || groups.has(entry.scope.owner.planId));
   runAccessListeners030.forEach(listener => listener());
-  await Promise.allSettled(bundles.map(({ access }) => access.refreshCatalog?.() ?? access.refreshHistory()));
+  await Promise.allSettled(bundles.map(({ access }) => access.refreshCatalog?.({ passive }) ?? access.refreshHistory()));
 }
 export {
   openWorkflowRun030, subscribeWorkflowRunTarget030, workflowRunTargetSnapshot030,

@@ -128,8 +128,12 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     snapshot = freeze(structuredClone(next));
     listeners.forEach(listener => listener());
   };
+  type ProjectionRequest = { ids: Set<string>; all: boolean; selectInitial: boolean; sealed: boolean };
+  let shared: { request: ProjectionRequest; pending: Promise<void> } | undefined;
   let queue = Promise.resolve();
   const enqueue = (operation: () => Promise<void>) => {
+    // A newer explicit read is a freshness barrier for subsequent observers.
+    shared = undefined;
     const pending = queue.then(operation);
     queue = pending.catch(() => undefined);
     return pending;
@@ -304,7 +308,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       })) }, instances: sections.instances, groups: sections.groups, paths: sections.paths,
       diagnostics: unavailable('diagnostics'), chronology: unavailable('chronology') } };
   }
-  const refreshHistory = (targets?: Set<string> | 'all', selectInitial = false) => enqueue(async () => {
+  const refreshHistory = (request?: ProjectionRequest) => enqueue(async () => {
     const previous = snapshot.history;
     const previousEntries = retainedRunValue030(previous);
     const previousById = new Map(previousEntries?.map(item => [item.scope.systemStartId, item]));
@@ -312,7 +316,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     // During a poll keep the last complete snapshot until publication so
     // focused controls stay enabled unless discovery disproves freshness.
     // Initial reads, explicit history requests and failures still expose their state.
-    if (!targets || previous.kind !== 'ready') {
+    if (!request || previous.kind !== 'ready') {
       publish({ ...snapshot, history: { kind: 'loading', retained: previousEntries } });
     }
     try {
@@ -340,7 +344,8 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
           const entry = await historyEntry(run, capture);
           history.push(entry);
           completedSummaries.set(run.systemStartId, run);
-          if (targets === 'all' || targets?.has(run.systemStartId)) await project(run, entry);
+          if (request?.all || request?.ids.has(run.systemStartId)) await project(run, entry);
+          else if (request) request.sealed = true;
         } catch (error) {
           invalidateInspection(run.systemStartId, error);
           runFailures[run.systemStartId] = readFailure(error, run.revision);
@@ -350,13 +355,14 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         run => [run.systemStartId, run.snapshotId, run.revision]));
       const readyHistory = { kind: 'ready' as const, revision, value: history };
       const historyOrder = runs.filter(run => !Object.hasOwn(excludedRuns, run.systemStartId)).map(run => run.systemStartId);
-      if (targets && targets !== 'all') {
-        for (const id of targets) {
+      if (request) {
+        request.sealed = true;
+        for (const id of request.ids) {
           if (!results.has(id)) runFailures[id] = readFailure(new MacroServiceError('NOT_FOUND', 'Run not found'), null);
         }
-        if (selectInitial) {
+        if (request.selectInitial && !request.all) {
           const initial = initialRunSelection030({ history: readyHistory, historyOrder, retainedAdmission, runFailures, runs: snapshot.runs });
-          if (initial && !targets.has(initial)) {
+          if (initial && !request.ids.has(initial)) {
             const run = completedSummaries.get(initial)!;
             const entry = history.find(item => item.scope.systemStartId === initial)!;
             try { await project(run, entry); }
@@ -378,8 +384,8 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         runs: { ...retainedRuns, ...inspections }, excludedRuns, runFailures });
     } catch (error) {
       const runs = { ...snapshot.runs };
-      if (targets && targets !== 'all') {
-        for (const id of targets) if (Object.hasOwn(runs, id)) runs[id] = failed(runs[id], error);
+      if (request) {
+        for (const id of request.ids) if (Object.hasOwn(runs, id)) runs[id] = failed(runs[id], error);
       }
       publish({ ...snapshot, runs, history: failed(previous, error), retainedAdmission: unavailable('qualification') });
       throw new RunInspectionReadError030(error);
@@ -388,13 +394,34 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     // intent read failed. Notify callers without rolling that history back.
     if (admissionError) throw admissionError;
   });
+  // Chat, details and the inbox share one access. They can widen
+  // an observation until it skips a projection. Afterwards only join
+  // reads that already cover the requested runs.
+  function refreshProjections(ids: readonly string[], all: boolean, selectInitial: boolean, passive: boolean) {
+    if (passive && shared) {
+      const { request, pending } = shared;
+      if (!request.sealed || request.all ||
+        (!all && (!selectInitial || request.selectInitial) && ids.every(id => request.ids.has(id)))) {
+        request.all ||= all;
+        request.selectInitial ||= selectInitial;
+        for (const id of ids) request.ids.add(id);
+        return pending;
+      }
+    }
+    const request = { ids: new Set(ids), all, selectInitial, sealed: false };
+    const pending = refreshHistory(request).finally(() => {
+      if (shared?.request === request) shared = undefined;
+    });
+    shared = { request, pending };
+    return pending;
+  }
   return {
     scopeKey,
     getSnapshot: () => snapshot,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     refreshHistory: () => refreshHistory(),
-    refreshHistoryAndRuns: (ids, options) => refreshHistory(new Set(ids), options?.selectInitial),
-    refreshCatalog: () => refreshHistory('all'),
+    refreshHistoryAndRuns: (ids, options) => refreshProjections(ids, false, !!options?.selectInitial, !!options?.passive),
+    refreshCatalog: options => refreshProjections([], true, false, !!options?.passive),
     refreshRun: systemStartId => enqueue(async () => {
       const previous = Object.hasOwn(snapshot.runs, systemStartId) ? snapshot.runs[systemStartId] : { kind: 'loading' as const, retained: null };
       let admissionError: RunInspectionReadError030 | undefined;

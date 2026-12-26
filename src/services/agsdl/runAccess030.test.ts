@@ -853,3 +853,37 @@ for (const reason of ['conflict', 'missing'] as const) {
     expect(access.getSnapshot().runFailures.a.code).toBe(reason === 'missing' ? 'NOT_FOUND' : 'REVISION_CONFLICT');
   });
 }
+
+it('shares passive observations across surfaces and keeps a fresh read after an explicit request', async () => {
+  const { scope, transport, calls } = transportFor(await fixture('a'), await fixture('b'));
+  const access = createRunInspectionAccess030(scope, transport);
+  const poll = () => access.refreshHistoryAndRuns(['a'], { passive: true });
+  const first = poll();
+  await Promise.resolve();
+  expect(poll()).toBe(first);
+  expect(access.refreshCatalog!({ passive: true })).toBe(first);
+  const explicit = access.refreshHistoryAndRuns(['a']);
+  expect(explicit).not.toBe(first);
+  expect(poll()).toBe(explicit);
+  await Promise.all([first, explicit]);
+  expect(calls.filter(call => call === 'list')).toHaveLength(2);
+  expect(calls.filter(call => call === 'runtime')).toHaveLength(3);
+  expect(access.getSnapshot().runs.b.kind).toBe('ready');
+});
+
+it('does not join an observation that already skipped the requested projection', async () => {
+  const { scope, transport, calls } = transportFor(await fixture('a'), await fixture('b'));
+  const access = createRunInspectionAccess030(scope, transport);
+  const runtime = transport.readExecutionRuntimeProjection030;
+  let entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  transport.readExecutionRuntimeProjection030 = (...args) => { entered(); return runtime(...args); };
+  const first = access.refreshHistoryAndRuns(['b'], { passive: true });
+  await started;
+  expect(access.refreshHistoryAndRuns(['b'], { passive: true })).toBe(first);
+  const next = access.refreshHistoryAndRuns(['a'], { passive: true });
+  expect(next).not.toBe(first);
+  await Promise.all([first, next]);
+  expect(calls.filter(call => call === 'list')).toHaveLength(2);
+  expect(access.getSnapshot().runs.a.kind).toBe('ready');
+});

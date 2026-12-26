@@ -87,8 +87,8 @@ export interface RunInspectionAccess030 {
   /** Read history and project only these runs. With no current selection the
    * monitor can also request the initial run qualified by this same history.
    * Individual failures appear in runFailures, independent of history errors. */
-  refreshHistoryAndRuns?(ids: readonly string[], options?: { selectInitial?: boolean }): Promise<void>;
-  refreshCatalog?(): Promise<void>;
+  refreshHistoryAndRuns?(ids: readonly string[], options?: { selectInitial?: boolean; passive?: boolean }): Promise<void>;
+  refreshCatalog?(options?: { passive?: boolean }): Promise<void>;
   refreshRun(systemStartId: string): Promise<void>;
 }
 
