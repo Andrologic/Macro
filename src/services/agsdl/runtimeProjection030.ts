@@ -1,5 +1,5 @@
 import type { OperateRunFacts } from '../../types/generated/ipc/OperateRunFacts';
-import type { NativeFact030, RunCapture030, RunRead030, RunStateUi030 } from '../../types/agsdlRunUi030';
+import type { NativeFact030, RunCapture030, RunRead030, RunRefusal030, RunStateUi030 } from '../../types/agsdlRunUi030';
 import type { RuntimeProjectionScope030 } from '../../types/generated/ipc/RuntimeProjectionScope030';
 import type { RuntimeProjectionQuery030 } from '../../types/generated/ipc/RuntimeProjectionQuery030';
 import type { RuntimeProjectionContinuation030 } from '../../types/generated/ipc/RuntimeProjectionContinuation030';
@@ -84,6 +84,10 @@ export interface RunInspectionAccess030 {
   getSnapshot(): RunMonitorSnapshot030;
   subscribe(listener: () => void): () => void;
   refreshHistory(): Promise<void>;
+  /** Read history and project only these runs. With no current selection the
+   * monitor can also request the initial run qualified by this same history.
+   * Individual failures appear in runFailures, independent of history errors. */
+  refreshHistoryAndRuns?(ids: readonly string[], options?: { selectInitial?: boolean }): Promise<void>;
   refreshCatalog?(): Promise<void>;
   refreshRun(systemStartId: string): Promise<void>;
 }
@@ -116,6 +120,8 @@ export interface RunMonitorSnapshot030 {
   /** Only an admission with a valid native start030 run receipt supplies an id. */
   readonly retainedAdmission: NativeFact030<string | null>;
   readonly runs: Readonly<Record<string, RunRead030<RunInspection030>>>;
+  /** A refused exact target is absent from both history and failures. */
+  readonly excludedRuns?: Readonly<Record<string, RunRefusal030<'consult'>>>;
   /** Every failed run stays visible independently of successful history rows. */
   readonly runFailures: Readonly<Record<string, RunReadFailure030>>;
 }

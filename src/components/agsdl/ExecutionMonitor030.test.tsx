@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import { ExecutionMonitor030 } from './ExecutionMonitor030';
 import { CapturedRunGraph030 } from './CapturedRunGraph030';
 import { MAX_AGSDL_BYTES } from '../../services/agsdl/document';
@@ -346,4 +347,32 @@ it('opens the requested instance in its run when two runs use the same agent nam
   const chosen = [...host.querySelectorAll('button[aria-pressed=true]')].find(item => item.textContent?.includes('second inbox'));
   expect(chosen?.closest('details')?.open).toBe(true);
   expect(host.querySelector('[data-run-id="first"]')).toBeNull();
+});
+
+it('refreshes legacy access after a message sent during a slow read, even if history failed', async () => {
+  const run = inspectionFixture030();
+  const access = monitorFixture030({ ...run, capture: { ...run.capture,
+    authoredSource: '{"contract":"agsdl-0.3.0","id":"messages","agents":{"worker":{"harness":"example","permissions":"read-only"}}}' },
+    state: { ...run.state, stopping: false } });
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  access.onHistory = async () => { throw new Error('offline'); };
+  access.onRun = () => blocked;
+  const commands: string[] = [];
+  installTauriRuntimeMock(async command => { commands.push(command); });
+  try {
+    await mount(access);
+    const field = host.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Continue');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => field.parentElement!.querySelector('button')!.click());
+    expect(commands).toEqual(['execution_deliver030']);
+    expect(access.reads).toEqual(['history', 'run-current']);
+    access.onHistory = undefined;
+    await act(async () => release());
+    expect(access.reads).toEqual(['history', 'run-current', 'history', 'run-current']);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  } finally { removeTauriRuntimeMock(); }
 });

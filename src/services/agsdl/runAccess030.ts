@@ -7,7 +7,7 @@ import { MacroServiceError, toServiceError } from '../contracts/errors';
 import { sourceDigest } from '../agsdlExecution/sourceDigest';
 import { MAX_AGSDL_PROJECTION_BYTES, readDocument } from './document';
 import { readHumanFacts030, sameHumanScope030 } from './humanReadAccess030';
-import { loadRuntimeProjection030, retainedRunValue030, runtimeSections030 } from './runtimeProjection030';
+import { initialRunSelection030, loadRuntimeProjection030, retainedRunValue030, runtimeSections030 } from './runtimeProjection030';
 import { ARCHIVE_RUN_PROJECT } from '../ipc/architectLaunch';
 import type { RunHistoryEntry030, RunInspection030, RunInspectionAccess030, RunMonitorSnapshot030, RunReadFailure030 } from './runtimeProjection030';
 export type { RunReadFailure030 } from './runtimeProjection030';
@@ -57,6 +57,7 @@ type CorrelationRead030 =
   | { readonly kind: 'failed'; readonly error: RunInspectionReadError030 };
 export interface RunAccess030 extends RunInspectionAccess030 {
   getSnapshot(): RunAccessSnapshot030;
+  refreshHistoryAndRuns: NonNullable<RunInspectionAccess030['refreshHistoryAndRuns']>;
 }
 function requireFact(condition: unknown, code = 'CORRELATION', message = 'Native run facts differ'): asserts condition {
   if (!condition) throw new MacroServiceError(code, message);
@@ -284,15 +285,15 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       })) }, instances: sections.instances, groups: sections.groups, paths: sections.paths,
       diagnostics: unavailable('diagnostics'), chronology: unavailable('chronology') } };
   }
-  const refreshHistory = (includeRuns: boolean) => enqueue(async () => {
+  const refreshHistory = (targets?: Set<string> | 'all', selectInitial = false) => enqueue(async () => {
     const previous = snapshot.history;
     const previousEntries = retainedRunValue030(previous);
     const previousById = new Map(previousEntries?.map(item => [item.scope.systemStartId, item]));
     let admissionError: RunInspectionReadError030 | undefined;
-    // A background catalog refresh publishes all runs together. Keep the last
-    // complete snapshot until then so a poll does not disable focused controls.
+    // During a poll keep the last complete snapshot until publication so
+    // focused controls stay enabled unless discovery disproves freshness.
     // Initial reads, explicit history requests and failures still expose their state.
-    if (!includeRuns || previous.kind !== 'ready') {
+    if (!targets || previous.kind !== 'ready') {
       publish({ ...snapshot, history: { kind: 'loading', retained: previousEntries } });
     }
     try {
@@ -306,6 +307,10 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       const runFailures: Record<string, RunReadFailure030> = Object.create(null);
       const inspections: Record<string, RunRead030<RunInspection030>> = Object.create(null);
       const completedSummaries = new Map<string, PublicRunSummary030>();
+      const project = async (run: PublicRunSummary030, entry: RunHistoryEntry030) => {
+        const value = await inspect(run, entry.capture, entry);
+        inspections[run.systemStartId] = { kind: 'ready', revision: value.state.revision, value };
+      };
       for (const run of runs) {
         const result = results.get(run.systemStartId)!;
         if (result.kind === 'excluded') { excludedRuns[run.systemStartId] = result.refusal; continue; }
@@ -316,26 +321,42 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
           const entry = await historyEntry(run, capture);
           history.push(entry);
           completedSummaries.set(run.systemStartId, run);
-          if (includeRuns) {
-            const value = await inspect(run, capture, entry);
-            inspections[run.systemStartId] = { kind: 'ready', revision: value.state.revision, value };
-          }
+          if (targets === 'all' || targets?.has(run.systemStartId)) await project(run, entry);
         } catch (error) { runFailures[run.systemStartId] = readFailure(error, run.revision); }
       }
+      const revision = JSON.stringify(Array.from(completedSummaries.values(),
+        run => [run.systemStartId, run.snapshotId, run.revision]));
+      const readyHistory = { kind: 'ready' as const, revision, value: history };
+      const historyOrder = runs.filter(run => !Object.hasOwn(excludedRuns, run.systemStartId)).map(run => run.systemStartId);
+      if (targets && targets !== 'all') {
+        for (const id of targets) {
+          if (!results.has(id)) runFailures[id] = readFailure(new MacroServiceError('NOT_FOUND', 'Run not found'), null);
+        }
+        if (selectInitial) {
+          const initial = initialRunSelection030({ history: readyHistory, historyOrder, retainedAdmission, runFailures, runs: snapshot.runs });
+          if (initial && !targets.has(initial)) {
+            const run = completedSummaries.get(initial)!;
+            const entry = history.find(item => item.scope.systemStartId === initial)!;
+            try { await project(run, entry); }
+            catch (error) { runFailures[initial] = readFailure(error, run.revision); }
+          }
+        }
+      }
       const retainedRuns = Object.fromEntries(Object.entries(snapshot.runs).filter(([id]) =>
-        completedSummaries.has(id) || Object.hasOwn(runFailures, id)));
+        completedSummaries.has(id) || (results.has(id) && Object.hasOwn(runFailures, id))));
       for (const [id, error] of Object.entries(runFailures)) {
         const retained = retainedRuns[id] && retainedRunValue030(retainedRuns[id]);
         if (retained) retainedRuns[id] = { kind: 'stale', revision: retained.state.revision, retained, refusal: refusal(error) };
       }
       for (const [id, run] of completedSummaries) retainedSummaries.set(id, structuredClone(run));
-      const revision = JSON.stringify(Array.from(completedSummaries.values(),
-        run => [run.systemStartId, run.snapshotId, run.revision]));
-      publish({ history: { kind: 'ready', revision, value: history },
-        historyOrder: runs.filter(run => !Object.hasOwn(excludedRuns, run.systemStartId)).map(run => run.systemStartId),
-      retainedAdmission, runs: { ...retainedRuns, ...inspections }, excludedRuns, runFailures });
+      publish({ history: readyHistory, historyOrder, retainedAdmission,
+        runs: { ...retainedRuns, ...inspections }, excludedRuns, runFailures });
     } catch (error) {
-      publish({ ...snapshot, history: failed(previous, error), retainedAdmission: unavailable('qualification') });
+      const runs = { ...snapshot.runs };
+      if (targets && targets !== 'all') {
+        for (const id of targets) if (Object.hasOwn(runs, id)) runs[id] = failed(runs[id], error);
+      }
+      publish({ ...snapshot, runs, history: failed(previous, error), retainedAdmission: unavailable('qualification') });
       throw new RunInspectionReadError030(error);
     }
     // The history is complete and remains ready even if the independent
@@ -346,8 +367,9 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     scopeKey,
     getSnapshot: () => snapshot,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    refreshHistory: () => refreshHistory(false),
-    refreshCatalog: () => refreshHistory(true),
+    refreshHistory: () => refreshHistory(),
+    refreshHistoryAndRuns: (ids, options) => refreshHistory(new Set(ids), options?.selectInitial),
+    refreshCatalog: () => refreshHistory('all'),
     refreshRun: systemStartId => enqueue(async () => {
       const previous = Object.hasOwn(snapshot.runs, systemStartId) ? snapshot.runs[systemStartId] : { kind: 'loading' as const, retained: null };
       let admissionError: RunInspectionReadError030 | undefined;

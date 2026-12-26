@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, spyOn } from 'bun:test';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 import { createRunInspectionAccess030 } from '../../services/agsdl/runAccess030';
@@ -134,4 +134,28 @@ it('renders a failed first native read as an error instead of an indefinite load
   expect(host.querySelector('[role="alert"]')).not.toBeNull();
   expect(host.textContent).toContain(i18n.t('agsdl.run030.readFailed',{ns:'agsdl'}));
   expect(host.textContent).not.toContain(i18n.t('agsdl.run030.loading',{ns:'agsdl'}));
+});
+
+it('opens an exact target once across the containing view and monitor, without projecting siblings', async () => {
+  const target = await nativeAgentRunFixture030('target', 'running');
+  const sibling = await nativeAgentRunFixture030('sibling', 'running');
+  const { transport, scope, calls } = nativeTransportFor030(target, sibling);
+  const access = createRunInspectionAccess030(scope, transport);
+  const client = createReadOnlyHumanRequestClient030(target.scope, memoryDraftStorage030(), transport);
+  const ready = new Promise<void>(resolve => {
+    const unsubscribe = access.subscribe(() => {
+      if (access.getSnapshot().history.kind === 'ready') { unsubscribe(); resolve(); }
+    });
+  });
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root!.render(<StrictMode>
+    <WorkflowRunView030 bundle={{ access, humanClient: client }} target={{ scope: target.scope }} />
+  </StrictMode>));
+  await act(async () => ready);
+  expect(calls.filter(item => item === 'list')).toHaveLength(1);
+  expect(calls.filter(item => item === 'snapshot')).toHaveLength(2);
+  expect(calls.filter(item => item === 'humans')).toHaveLength(2);
+  expect(calls.filter(item => item === 'runtime')).toHaveLength(1);
+  expect(Object.keys(access.getSnapshot().runs)).toEqual(['target']);
+  expect(host.querySelector('[data-run-id="target"] button')?.getAttribute('aria-pressed')).toBe('true');
 });

@@ -746,3 +746,77 @@ it('retains the native call result while visit details remain unavailable', asyn
   expect(commandResult030(occurrence)).toEqual({ exitCode: '7', output: 'native output' });
   expect(normalRunOutcome030(occurrence)).toBe('failed');
 });
+
+it('shares discovery, captures and human facts with just the selected and compared projections', async () => {
+  const fixtures = await Promise.all(['a', 'b', 'c'].map(id => fixture(id)));
+  const { transport, scope, calls } = transportFor(...fixtures);
+  const snapshots = transport.readExecutionSnapshot030;
+  const humans = transport.readExecutionHumans030;
+  const runtime = transport.readExecutionRuntimeProjection030;
+  const captures: string[] = [], requests: string[] = [], projections: string[] = [];
+  transport.readExecutionSnapshot030 = id => { captures.push(id); return snapshots(id); };
+  transport.readExecutionHumans030 = (query, page) => { requests.push(query.systemStartId); return humans(query, page); };
+  transport.readExecutionRuntimeProjection030 = (query, page) => { projections.push(query.systemStartId); return runtime(query, page); };
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistoryAndRuns(['b', 'c', 'b']);
+  expect(calls.filter(call => call === 'list' || call === 'intents')).toEqual(['list', 'intents']);
+  expect(captures).toEqual(['a', 'b', 'c']);
+  expect(requests).toEqual(captures);
+  expect(projections).toEqual(['b', 'c']);
+  const snapshot = access.getSnapshot();
+  expect(Object.keys(snapshot.runs)).toEqual(['b', 'c']);
+  for (const entry of retainedRunValue030(snapshot.history)!.slice(1)) {
+    const run = retainedRunValue030(snapshot.runs[entry.scope.systemStartId])!;
+    expect(run.observation).toEqual(entry.observation);
+    expect(run.state.humans).toBe(entry.humans);
+    expect(run.capture).toBe(entry.capture);
+  }
+});
+
+it('isolates failed projections, missing targets and scope refusals and recovers on the next targeted read', async () => {
+  const [a, b, foreign] = await Promise.all(['a', 'b', 'foreign'].map(id => fixture(id)));
+  const { transport, scope, retainedIntents, calls } = transportFor(a, b, foreign);
+  retainedIntents.delete('foreign');
+  const access = createRunInspectionAccess030(scope, transport);
+  const ids = ['a', 'b', 'foreign'];
+  await access.refreshHistoryAndRuns(ids);
+  calls.length = 0;
+  a.runtime.revision = '1';
+  await access.refreshHistoryAndRuns([...ids, 'missing']);
+  const snapshot = access.getSnapshot();
+  expect(snapshot.historyOrder).toEqual(['a', 'b']);
+  expect(retainedRunValue030(snapshot.history)?.map(row => row.scope.systemStartId)).toEqual(['a', 'b']);
+  expect(snapshot.excludedRuns.foreign.code).toBe('SCOPE_INVALID');
+  expect(Object.keys(snapshot.runFailures).sort()).toEqual(['a', 'missing']);
+  expect(snapshot.runFailures.missing).toMatchObject({ kind: 'notFound', revision: null });
+  expect(snapshot.runFailures.a).toMatchObject({ kind: 'conflict', revision: a.summary.revision });
+  expect(snapshot.runs.a).toMatchObject({ kind: 'stale', refusal: { code: 'REVISION_CONFLICT' } });
+  expect(snapshot.runs.b.kind).toBe('ready');
+  expect(calls.filter(call => call === 'snapshot')).toHaveLength(2);
+  expect(calls.filter(call => call === 'runtime')).toHaveLength(2);
+  a.runtime.revision = a.summary.revision;
+  await access.refreshHistoryAndRuns(ids);
+  expect(access.getSnapshot().runs.a.kind).toBe('ready');
+  expect(access.getSnapshot().runFailures).toEqual({});
+});
+
+it('retains stale history on failed discovery and publishes fresh targeted runs even when intent readback fails', async () => {
+  const { transport, scope } = transportFor(await fixture());
+  const access = createRunInspectionAccess030(scope, transport);
+  const refresh = () => access.refreshHistoryAndRuns(['run']);
+  await refresh();
+  const list = transport.listExecutionRuns030, intents = transport.readExecutionIntentsVersioned;
+  transport.listExecutionRuns030 = async () => { throw { code: 'STORAGE_UNCERTAIN' }; };
+  await expect(refresh()).rejects.toMatchObject({ kind: 'uncertain' });
+  expect(access.getSnapshot().history.kind).toBe('stale');
+  expect(access.getSnapshot().runs.run.kind).toBe('stale');
+  transport.listExecutionRuns030 = list;
+  transport.readExecutionIntentsVersioned = async () => { throw { code: 'SCOPE_UNAVAILABLE' }; };
+  await expect(refresh()).rejects.toMatchObject({ kind: 'scope' });
+  expect(access.getSnapshot().history.kind).toBe('ready');
+  expect(access.getSnapshot().runs.run.kind).toBe('ready');
+  expect(access.getSnapshot().retainedAdmission.kind).toBe('unavailable');
+  transport.readExecutionIntentsVersioned = intents;
+  await refresh();
+  expect(access.getSnapshot().retainedAdmission).toEqual({ kind: 'available', value: 'run' });
+});
