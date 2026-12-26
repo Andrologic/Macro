@@ -117,7 +117,15 @@ it('projects the automatic selection once, then includes the comparison on focus
     return { scope: query, cursor: '0', requests: [], total: '0', nextPage: null };
   };
   const access = createRunInspectionAccess030(scope, transport);
-  const readyHistory = () => nextPublication(access, () => access.getSnapshot().history.kind === 'ready');
+  // Invalidation can publish before the new history is complete.
+  const readyHistory = () => {
+    const lastEntryOrder = () => {
+      const history = access.getSnapshot().history;
+      return history.kind === 'ready' ? history.value.at(-1)?.observation?.order : undefined;
+    };
+    const previous = lastEntryOrder();
+    return nextPublication(access, () => lastEntryOrder() !== undefined && lastEntryOrder() !== previous);
+  };
   const opened = readyHistory();
   const checkCycle = (projections: number) => {
     expect(calls.filter(item => item === 'list')).toHaveLength(1);
@@ -204,4 +212,36 @@ it('bounds slow observations and preserves an explicit follow-up after the in-fl
   expect(calls.filter(item => item === 'runtime')).toHaveLength(1);
   expect(access.getSnapshot().runs.run.kind).toBe('ready');
   expect(host!.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('projects only the latest selection and comparison after a blocked observation', async () => {
+  const fixtures = await Promise.all(['a', 'b', 'c', 'd', 'e'].map(id => fixture(id)));
+  const { transport, scope, calls } = transportFor(...fixtures);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistory();
+  calls.length = 0;
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const list = transport.listExecutionRuns030;
+  transport.listExecutionRuns030 = async query => { await blocked; return list(query); };
+  await render(<ExecutionMonitor030 access={access} initialRunId="a" refreshIntervalMs={0} />);
+  const compare = async (id: string) => {
+    const select = host!.querySelector('select')!;
+    await act(async () => { select.value = id; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  };
+  for (const id of ['b', 'c', 'd', 'e']) {
+    await act(async () => host!.querySelector<HTMLButtonElement>(`[data-run-id="${id}"] button`)!.click());
+  }
+  await compare('b');
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await compare('d');
+  const ready = nextPublication(access, () => access.getSnapshot().runs.d?.kind === 'ready');
+  await act(async () => { release(); await ready; });
+  expect(calls.filter(item => item === 'list')).toHaveLength(2);
+  expect(calls.filter(item => item === 'runtime')).toHaveLength(3);
+  expect(Object.keys(access.getSnapshot().runs).sort()).toEqual(['a', 'd', 'e']);
+  expect(host!.querySelector('[data-run-id="e"] button')?.getAttribute('aria-pressed')).toBe('true');
+  expect(host!.querySelector('select')!.value).toBe('d');
+  await compare('');
+  expect(calls.filter(item => item === 'list')).toHaveLength(2);
 });

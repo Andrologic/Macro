@@ -1,78 +1,126 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { retainedRunValue030, type RunInspectionAccess030, type RunMonitorSnapshot030 } from '../../services/agsdl/runtimeProjection030';
 
 interface RefreshOptions {
   passive?: boolean;
   selectInitial?: boolean;
+  runsOnly?: boolean;
+  pendingOnly?: boolean;
 }
 
-/** Mount, focus and timer reads can join a slow refresh. A manual or post-write request must observe
- * facts read after that request, so keep one follow-up for those callers. */
-export function useRunRefresh030(access: RunInspectionAccess030) {
-  const [errors, setErrors] = useState<ReadonlySet<string | null>>(new Set());
-  const current = useRef(access);
-  useEffect(() => {
-    if (current.current !== access) {
-      current.current = access;
-      setErrors(new Set());
-    }
-  }, [access]);
+interface Request {
+  ids: Set<string>;
+  selectInitial: boolean;
+  history: boolean;
+}
 
+// Native publications clone retained inspections, so their observation order,
+// not object identity, distinguishes a recovery from an unrelated publication.
+function observation(snapshot: RunMonitorSnapshot030, key: string | null) {
+  if (key === null) return retainedRunValue030(snapshot.history)?.[0]?.observation?.order ?? snapshot.history;
+  const read = snapshot.runs[key];
+  return read && (retainedRunValue030(read)?.observation?.order ?? read);
+}
+
+type Errors = ReadonlyMap<string | null, ReturnType<typeof observation>>;
+
+export function useRunRefresh030(access: RunInspectionAccess030, snapshot: RunMonitorSnapshot030) {
+  const [errors, setErrors] = useState<Errors>(new Map());
   const actions = useMemo(() => {
-    const pendingRuns = new Set<string>();
-    let refreshing: Set<string> | undefined;
-    let followup: { ids: Set<string>; selectInitial: boolean } | undefined;
+    let mounted = true;
+    let active: Request | undefined;
+    let pending: Request | undefined;
+    let required: Request | undefined;
 
-    // null identifies a history error. A combined read also supersedes any
-    // earlier direct read errors, with per-run failures now in the snapshot.
-    async function read(key: string | null, operation: () => Promise<void>, superseded: readonly string[] = []) {
+    function cancelPassive() { pending = undefined; }
+    function attach() {
+      mounted = true;
+      return () => { mounted = false; cancelPassive(); };
+    }
+
+    async function read(keys: (string | null)[], operation: () => Promise<void>) {
       try {
         await operation();
-        if (current.current !== access) return;
+        if (!mounted) return;
         setErrors(previous => {
-          if (!previous.has(key) && !superseded.some(id => previous.has(id))) return previous;
-          const next = new Set(previous);
-          next.delete(key);
-          superseded.forEach(id => next.delete(id));
+          if (!keys.some(key => previous.has(key))) return previous;
+          const next = new Map(previous);
+          keys.forEach(key => next.delete(key));
           return next;
         });
       } catch {
-        if (current.current === access) setErrors(previous => new Set(previous).add(key));
+        if (!mounted) return;
+        const snapshot = access.getSnapshot();
+        setErrors(previous => {
+          const next = new Map(previous);
+          keys.forEach(key => next.set(key, observation(snapshot, key)));
+          return next;
+        });
       }
     }
 
-    async function readRun(id: string) {
-      if (pendingRuns.has(id)) return;
-      pendingRuns.add(id);
-      await read(id, () => access.refreshRun(id));
-      pendingRuns.delete(id);
-    }
-
-    async function refresh(ids: readonly string[], { passive = false, selectInitial = false }: RefreshOptions = {}) {
-      const active = refreshing;
-      if (active) {
-        if (passive && ids.every(id => active.has(id))) return;
-        followup ??= { ids: new Set(), selectInitial: false };
-        for (const id of ids) followup.ids.add(id);
-        followup.selectInitial ||= selectInitial;
-        return;
-      }
-      refreshing = new Set(ids);
-      const targets = [...refreshing];
+    async function run(request: Request, passive: boolean) {
+      active = request;
+      const targets = [...request.ids];
+      const { selectInitial } = request;
       if (access.refreshHistoryAndRuns) {
-        await read(null, () => access.refreshHistoryAndRuns!(targets, { selectInitial }), targets);
+        await read(targets.length ? targets : [null],
+          () => access.refreshHistoryAndRuns!(targets, { passive, selectInitial }));
       } else {
-        await Promise.all([read(null, () => access.refreshHistory()),
-          ...targets.map(id => read(id, () => access.refreshRun(id)))]);
+        await Promise.all([request.history && read([null], () => access.refreshHistory()),
+          ...targets.map(id => read([id], () => access.refreshRun(id)))]);
       }
-      refreshing = undefined;
-      if (followup) {
-        const next = followup;
-        followup = undefined;
-        void refresh([...next.ids], { selectInitial: next.selectInitial });
+      active = undefined;
+      // Only a manual or post-write read must survive navigation and unmount.
+      // Merge the still-visible selection at dispatch time, never before.
+      const next = required ?? pending;
+      if (!next) return;
+      if (required && pending) {
+        for (const id of pending.ids) required.ids.add(id);
+        required.selectInitial ||= pending.selectInitial;
+      }
+      const nextPassive = !required;
+      required = pending = undefined;
+      void run(next, nextPassive);
+    }
+
+    function refresh(ids: readonly string[], options: RefreshOptions = {}) {
+      const { passive = false, selectInitial = false, runsOnly = false, pendingOnly = false } = options;
+      if ((passive && !mounted) || (pendingOnly && !pending)) return;
+      const request = { ids: new Set(ids), selectInitial, history: !runsOnly || !!access.refreshHistoryAndRuns };
+      const current = active;
+      if (!current) return run(request, passive);
+      if (passive) {
+        const covered = (!request.history || current.history) && (!selectInitial || current.selectInitial) &&
+          ids.every(id => current.ids.has(id));
+        pending = covered ? undefined : request;
+      } else {
+        if (!required) required = request;
+        else {
+          for (const id of ids) required.ids.add(id);
+          required.selectInitial ||= selectInitial;
+        }
       }
     }
-    return { refresh, readRun };
+    return { refresh, attach, cancelPassive };
   }, [access]);
-  return { ...actions, errors };
+
+  useLayoutEffect(() => {
+    setErrors(previous => previous.size ? new Map() : previous);
+    return actions.attach();
+  }, [actions]);
+
+  // Other surfaces can restore this observation without invoking our callbacks.
+  useEffect(() => {
+    if (!errors.size || snapshot.retainedAdmission.kind !== 'available') return;
+    setErrors(previous => {
+      const next = new Map(previous);
+      for (const [key, failed] of previous) {
+        const read = key === null ? snapshot.history : snapshot.runs[key];
+        if (read?.kind === 'ready' && observation(snapshot, key) !== failed) next.delete(key);
+      }
+      return next.size === previous.size ? previous : next;
+    });
+  }, [errors, snapshot]);
+  return { refresh: actions.refresh, cancelPassive: actions.cancelPassive, errors };
 }

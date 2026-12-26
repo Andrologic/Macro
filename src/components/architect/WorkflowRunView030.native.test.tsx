@@ -159,3 +159,110 @@ it('opens an exact target once across the containing view and monitor, without p
   expect(Object.keys(access.getSnapshot().runs)).toEqual(['target']);
   expect(host.querySelector('[data-run-id="target"] button')?.getAttribute('aria-pressed')).toBe('true');
 });
+
+it('replaces pending exact targets, drops obsolete reads and retains manual readback on unmount', async () => {
+  const fixtures = await Promise.all(['a', 'b', 'c', 'd', 'e'].map(id => nativeAgentRunFixture030(id, 'running')));
+  const { transport, scope } = nativeTransportFor030(...fixtures);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshCatalog!();
+  const client = createReadOnlyHumanRequestClient030(fixtures[0].scope, memoryDraftStorage030(), transport);
+  const show = (index: number) => mount(access, client, { scope: fixtures[index].scope });
+  const reads: { ids: readonly string[]; passive?: boolean }[] = [];
+  let release!: () => void;
+  const block = () => new Promise<void>(resolve => { release = resolve; });
+  let blocked = block();
+  access.refreshHistoryAndRuns = async (ids, options) => {
+    reads.push({ ids, passive: options?.passive });
+    await blocked;
+  };
+  for (const index of [0, 1, 2, 3, 4]) await show(index);
+  await act(async () => release());
+  expect(reads).toEqual([{ ids: ['a'], passive: true }, { ids: ['e'], passive: true }]);
+
+  blocked = block();
+  for (const index of [0, 1, 0]) await show(index);
+  await act(async () => release());
+  expect(reads.slice(2)).toEqual([{ ids: ['a'], passive: true }]);
+
+  blocked = block();
+  await show(1);
+  await show(2);
+  const refresh = [...host.querySelectorAll('button')].find(item => item.textContent === 'Refresh observations')!;
+  await act(async () => refresh.click());
+  await show(3);
+  await act(async () => root!.render(null));
+  await act(async () => release());
+  expect(reads.slice(3)).toEqual([{ ids: ['b'], passive: true }, { ids: ['c'], passive: false }]);
+});
+
+it('shares a non-archive chat read with details focus and catalogue polling', async () => {
+  const a = await nativeAgentRunFixture030('a', 'running');
+  const b = await nativeAgentRunFixture030('b', 'running');
+  const { transport, scope, calls } = nativeTransportFor030(a, b);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshCatalog!();
+  calls.length = 0;
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const list = transport.listExecutionRuns030;
+  transport.listExecutionRuns030 = async query => { await blocked; return list(query); };
+  const observations = spyOn(access, 'refreshHistoryAndRuns');
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root!.render(<>
+    <WorkflowRunView030 bundle={{ access }} target={{ scope: a.scope }} surface="chat" />
+    <WorkflowRunView030 bundle={{ access }} target={{ scope: a.scope }} surface="details" />
+  </>));
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+    const catalog = access.refreshCatalog!({ passive: true });
+    release();
+    await catalog;
+  });
+  expect(observations.mock.calls.map(([ids, options]) => [ids, options?.passive])).toEqual([[['a'], true], [['a'], true]]);
+  expect(calls.filter(item => item === 'list')).toHaveLength(1);
+  expect(calls.filter(item => item === 'runtime')).toHaveLength(2);
+});
+
+it('reconciles a failed details focus with the inspected run and later catalogue observations', async () => {
+  const a = await nativeAgentRunFixture030('a', 'running');
+  const b = await nativeAgentRunFixture030('b', 'running');
+  const { transport, scope } = nativeTransportFor030(a, b);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshCatalog!();
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  const show = (target: typeof a) => act(async () => root!.render(
+    <WorkflowRunView030 bundle={{ access }} target={{ scope: target.scope }} surface="details" />));
+  await show(a);
+  const intents = transport.readExecutionIntentsVersioned;
+  transport.readExecutionIntentsVersioned = async () => { throw new Error('offline'); };
+  const observe = spyOn(access, 'refreshHistoryAndRuns');
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+    await expect(observe.mock.results[0].value).rejects.toBeDefined();
+  });
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  expect(access.getSnapshot().runs.a.kind).toBe('ready');
+  await show(b);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  await show(a);
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  transport.readExecutionIntentsVersioned = intents;
+  await act(async () => access.refreshRun('b'));
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  await act(async () => access.refreshCatalog!({ passive: true }));
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+
+  const list = transport.listExecutionRuns030;
+  transport.listExecutionRuns030 = async () => { throw new Error('offline'); };
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+    await expect(observe.mock.results[1].value).rejects.toBeDefined();
+  });
+  expect(access.getSnapshot().runs.a.kind).toBe('stale');
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  transport.listExecutionRuns030 = list;
+  await act(async () => access.refreshCatalog!({ passive: true }));
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  await show(b);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+});

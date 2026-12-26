@@ -65,8 +65,8 @@ function ScopedMonitor030({ sidePanel, canvas, controls, capturedControls, proje
   useEffect(() => { if (initialRunId) { setExplicit(initialRunId); setDesign(false); } }, [initialRunId]);
   const [comparison, setComparison] = useState<string>();
   const [selections, setSelections] = useState<Record<string, { step?: string; occurrence?: string; runtime?: RuntimeSelection030 }>>({});
-  const localRefresh = useRunRefresh030(access);
-  const { refresh: refreshSelection, readRun, errors } = parentRefresh ?? localRefresh;
+  const localRefresh = useRunRefresh030(access, snapshot);
+  const { refresh: refreshSelection, cancelPassive, errors } = parentRefresh ?? localRefresh;
   const initialReadByParent = !!parentRefresh;
   const readFailed = errors.has(null) || (selected !== undefined &&
     (errors.has(selected) || Object.hasOwn(snapshot.runFailures, selected) || Object.hasOwn(snapshot.excludedRuns ?? {}, selected)));
@@ -76,14 +76,17 @@ function ScopedMonitor030({ sidePanel, canvas, controls, capturedControls, proje
   }, [refreshSelection, selected, comparison]);
   const previous = useRef<{ access: RunInspectionAccess030; selected?: string; comparison?: string; explicit?: string }>(undefined);
   const followsChat = !!sidePanel;
+  useEffect(() => cancelPassive, [cancelPassive]);
   useEffect(() => {
     const last = previous.current;
     previous.current = { access, selected, comparison, explicit };
     if (selected && !followsChat) setAutomatic(selected);
     if (last?.access !== access) {
-      if (!followsChat && !initialReadByParent) refresh();
+      if (!followsChat && !initialReadByParent) refresh(true);
       return;
     }
+    if (comparison === last.comparison && selected === last.selected) return;
+    let needsRead = !!comparison && comparison !== last.comparison;
     if (selected && selected !== last.selected && !followsChat) {
       // A cold monitor can qualify and inspect its automatic selection in
       // the same publication. Explicit switches still request fresh facts.
@@ -91,10 +94,12 @@ function ScopedMonitor030({ sidePanel, canvas, controls, capturedControls, proje
       const entry = retainedRunValue030(current.history)?.find(item => item.scope.systemStartId === selected);
       const run = current.runs[selected];
       const observed = entry?.observation && run?.kind === 'ready' && run.value.observation?.order === entry.observation.order;
-      if (explicit !== last.explicit || (!observed && !Object.hasOwn(current.runFailures, selected))) void readRun(selected);
+      needsRead ||= explicit !== last.explicit || (!observed && !Object.hasOwn(current.runFailures, selected));
     }
-    if (comparison && comparison !== last.comparison && comparison !== selected) void readRun(comparison);
-  }, [access, selected, comparison, explicit, readRun, refresh, followsChat, initialReadByParent]);
+    // Clearing a comparison can narrow a queued read without starting a new one.
+    const ids = [selected, comparison].filter(id => id !== undefined);
+    void refreshSelection(ids, { passive: true, selectInitial: !selected, runsOnly: true, pendingOnly: !needsRead });
+  }, [access, selected, comparison, explicit, refreshSelection, refresh, followsChat, initialReadByParent]);
   useEffect(() => {
     const poll = () => refresh(true);
     const interval = refreshIntervalMs > 0 ? window.setInterval(poll, refreshIntervalMs) : undefined;

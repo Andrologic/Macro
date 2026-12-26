@@ -40,12 +40,13 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     setVisibleRunId(viewingRun && !active ? id : undefined);
     onSelection?.(id, active, viewingRun);
   }, [onSelection]);
-  const runRefresh = useRunRefresh030(access);
-  const { refresh: refreshSelection } = runRefresh;
+  const runRefresh = useRunRefresh030(access, snapshot);
+  const { refresh: refreshSelection, cancelPassive } = runRefresh;
   const refresh = useCallback((passive = false) => {
     if (targetRunId) void refreshSelection([targetRunId], { passive });
   }, [refreshSelection, targetRunId]);
   const inCatalog = chat && !!targetRunId && !!bundle.archiveRuns?.has(targetRunId);
+  useEffect(() => cancelPassive, [cancelPassive, targetRunId, details, chat, inCatalog]);
   useEffect(() => {
     if (details || !targetRunId) return;
     const current = access.getSnapshot();
