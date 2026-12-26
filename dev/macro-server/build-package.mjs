@@ -12,6 +12,10 @@ import { serverNotices } from './licenses.mjs';
 
 const sources = join(dirname(fileURLToPath(import.meta.url)), 'package');
 const repository = resolve(sources, '../../..');
+const buildRoots = [
+  [resolve(process.env.CARGO_HOME || join(homedir(), '.cargo')), '/cargo'],
+  [repository, '/macro'],
+];
 
 const HOST_ARCHITECTURES = { arm64: 'arm64', x64: 'amd64' };
 const ELF_MACHINES = { 62: 'amd64', 183: 'arm64' };
@@ -48,6 +52,11 @@ export function inspectBinary(path) {
   const architecture = isElf64 && ELF_MACHINES[bytes.readUInt16LE(18)];
   if (!architecture) throw new Error('The program must be a 64-bit Linux binary for ARM64 or x86-64.');
   if (bytes.includes(REFERENCE_MARKER)) throw new Error('The program contains the reference simulation.');
+  // An externally built package may come from a different user's Cargo cache.
+  if (bytes.includes('/.cargo/registry/src/') || bytes.includes('/.cargo/git/checkouts/') ||
+      buildRoots.some(([source, destination]) => source !== destination && bytes.includes(`${source}/`))) {
+    throw new Error('The program contains a local build path. Rebuild with the package script.');
+  }
 
   const details = run('readelf', ['--wide', '--dynamic', '--version-info', path], {
     env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 64 * 1024 * 1024,
@@ -65,17 +74,20 @@ export function inspectBinary(path) {
 }
 
 function compile() {
-  // Do not publish the paths of the build machine in panic messages.
-  const flags = [
-    `--remap-path-prefix=${process.env.CARGO_HOME || join(homedir(), '.cargo')}=/cargo`,
-    `--remap-path-prefix=${repository}=/macro`,
-  ];
+  // Rust's path remapping does not reach __FILE__ in native dependencies.
+  const maps = buildRoots.map(([source, destination]) => `${source}=${destination}`);
+  const flags = maps.map((map) => `--remap-path-prefix=${map}`);
+  // cc-rs parses shell quoting so a checkout path can contain whitespace.
+  const native = maps.map((map) => `'-ffile-prefix-map=${map.replaceAll("'", "'\\''")}'`).join(' ');
   const target = resolve(process.env.CARGO_TARGET_DIR || join(repository, 'src-tauri/target'), 'macro-server-package');
   run('cargo', ['build', '--locked', '--release', '--manifest-path', join(repository, 'src-tauri/Cargo.toml'), '-p', 'macro-server'], {
     stdio: ['ignore', 'inherit', 'inherit'],
     env: {
       ...process.env,
       CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f'),
+      CC_SHELL_ESCAPED_FLAGS: '1',
+      CFLAGS: [process.env.CFLAGS, native].filter(Boolean).join(' '),
+      CXXFLAGS: [process.env.CXXFLAGS, native].filter(Boolean).join(' '),
       CARGO_PROFILE_RELEASE_STRIP: 'symbols',
       CARGO_TARGET_DIR: target,
     },

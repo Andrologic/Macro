@@ -197,6 +197,21 @@ supported('distribution', () => {
     expect(() => prepareDistribution({ packages: packages(), output: prepared().directory })).toThrow('is not empty');
   });
 
+  test('a package from another builder must contain a portable binary for the declared architecture', () => {
+    const [arm, x86] = packages();
+    const root = mkdtempSync(join(work, 'received-'));
+    command('dpkg-deb', ['--raw-extract', arm, root]);
+    const output = join(root, 'distribution');
+    const replace = (binary: string) => {
+      copyFileSync(binary, join(root, 'usr/lib/macro-server/macro-server'));
+      command('dpkg-deb', ['--root-owner-group', '--build', root, arm]);
+      return () => prepareDistribution({ packages: [arm, x86], output });
+    };
+    expect(replace(program('arm64', '/build/.cargo/registry/src/example/parser.c'))).toThrow('local build path');
+    expect(replace(program('amd64'))).toThrow('binary architecture');
+    expect(() => readdirSync(output)).toThrow();
+  });
+
   test('the copyable command verifies the installer before sudo and passes the announced settings unchanged', () => {
     const { directory, toSign } = prepared();
     const { fingerprint } = trustedKey();
@@ -287,6 +302,8 @@ supported('package', () => {
 
   test('a program that must not be distributed is refused', () => {
     expect(() => inspectBinary(program('arm64', 'foreign read accepted'))).toThrow('reference simulation');
+    expect(() => inspectBinary(program('arm64', '/build/.cargo/git/checkouts/example/lib.rs'))).toThrow('local build path');
+    expect(inspectBinary(program('arm64', '/cargo/registry/src/example/parser.c')).architecture).toBe('arm64');
     const script = join(work, 'script');
     writeFileSync(script, '#!/bin/sh\n'.padEnd(100));
     expect(() => inspectBinary(script)).toThrow('64-bit Linux binary');

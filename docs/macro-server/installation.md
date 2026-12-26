@@ -359,6 +359,13 @@ architecture. Le script déduit l’architecture et les dépendances du programm
 refuse la simulation `reference`, une bibliothèque imprévue ou une glibc plus récente
 que celle d’Ubuntu 24.04. À binaire et date identiques, le paquet est identique.
 
+La compilation remplace les chemins du dépôt et du cache Cargo par `/macro`
+et `/cargo` pour Rust et pour les dépendances C ou C++. Cela couvre notamment
+les noms de fichiers des assertions de Tree-sitter. Le contrôle refuse un
+binaire qui contient encore le chemin local du dépôt ou du cache configuré,
+ou les chemins usuels des sources et dépôts sous `.cargo`. En cas de refus,
+recompiler avec le script avant de signer.
+
 Le script ne signe rien.
 
 ### Mentions de licence
@@ -391,7 +398,9 @@ bun dev/macro-server/distribution.mjs prepare --output dist/macro-server-release
 
 [`distribution.mjs`](../../dev/macro-server/distribution.mjs) exige les deux
 architectures, la même version, le même commit et les mentions de licence. Il
-ajoute `install.sh` et `SHA256SUMS`. Il ne crée aucune clé, ne signe rien et n’envoie rien.
+contrôle aussi chaque exécutable extrait avec `readelf` (paquet `binutils`),
+y compris la correspondance avec l’architecture annoncée. Il ajoute `install.sh`
+et `SHA256SUMS`. Il ne crée aucune clé, ne signe rien et n’envoie rien.
 
 Le responsable de la publication signe ensuite dans ce dossier, puis exporte la clé
 publique, sans armure ASCII :

@@ -108,7 +108,7 @@ export function serverCrates(repository, architecture) {
   // The metadata merge the features of the whole workspace, unlike this tree.
   const tree = cargo(repository, ['tree', '-p', 'macro-server', '-e', 'normal', '--prefix', 'none', '--no-dedupe', '-f', '{p}', '--target', TARGETS[architecture]]);
   const used = new Set(tree.split('\n').filter(Boolean).map((line) => line.replace(/^(\S+) v(\S+).*$/, '$1 $2')));
-  const { packages } = JSON.parse(cargo(repository, ['metadata', '--format-version', '1']));
+  const { packages } = JSON.parse(cargo(repository, ['metadata', '--format-version', '1', '--filter-platform', TARGETS[architecture]]));
   const crates = [];
   for (const label of used) {
     const matches = packages.filter(({ name, version }) => `${name} ${version}` === label);

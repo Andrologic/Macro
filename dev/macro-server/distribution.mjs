@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { inspectBinary } from './build-package.mjs';
 
 const INSTALLER = 'install.sh';
 const CHECKSUMS = 'SHA256SUMS';
@@ -41,7 +42,9 @@ function inspectPackage(path) {
     });
     const revision = copyright.match(/^Revision: (.+)$/m)?.[1] || '';
     if (!/^[0-9a-f]{40}$/.test(revision)) throw new Error(`${path} was not built from a commit: ${revision || 'no revision'}`);
-    return { path, architecture: field('Architecture'), version: field('Version'), revision };
+    const { architecture } = inspectBinary(join(root, 'usr/lib/macro-server/macro-server'));
+    if (architecture !== field('Architecture')) throw new Error(`${path} does not match the binary architecture.`);
+    return { path, architecture, version: field('Version'), revision };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
