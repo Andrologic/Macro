@@ -2,17 +2,22 @@
 
 Cet exercice crée un blueprint dans Architect. Il prend une courte note et en tire trois actions. Vous enregistrerez une première version, puis vous pourrez la consulter ou en tirer un autre blueprint.
 
-Macro ouvre directement l’espace de travail dès le premier lancement. Dans les **Paramètres**, vous pouvez connecter une IA, choisir la langue et le thème, puis régler les notifications, les permissions des agents et le dossier des exécutions.
+Au premier lancement, Macro ouvre directement **Operate**. Vous pouvez passer à **Architect** ou à **Chat** depuis la barre du haut. Dans les **Paramètres**, vous pouvez connecter une IA, choisir la langue et le thème, puis régler les notifications, les autorisations des agents et le dossier des exécutions.
 
-## 1. Vérifier la connexion à l'IA
+![Premier lancement de Macro dans Operate, avec le bouton Lancer un blueprint et les trois espaces de travail](images/premier-lancement.png)
+
+## 1. Vérifier la connexion à l’IA
 
 Ouvrez les **Paramètres** avec l’icône d’engrenage, puis sélectionnez **Connexions IA**.
 Si un fournisseur est déjà prêt et ses modèles sont disponibles, vous pouvez
 le conserver.
 
-Dans **Fournisseurs de modèles**, si votre fournisseur est déjà dans la liste,
-cliquez sur **Ajouter une clé API**, renseignez la clé puis cliquez sur **Enregistrer**.
-Pour créer une autre connexion avec une clé API, procédez ainsi.
+![Dans Connexions IA, la liste des fournisseurs de modèles et le bouton + à droite de la recherche](images/connexions-ia.png)
+
+Dans **Fournisseurs de modèles**, si votre fournisseur propose **Ajouter une clé API**,
+cliquez sur ce bouton, renseignez la clé puis cliquez sur **Enregistrer**.
+
+Pour ajouter un fournisseur absent de la liste, suivez ces étapes.
 
 1. Cliquez sur le bouton **+** à côté du champ de recherche.
 2. Choisissez le type correspondant à votre fournisseur.
