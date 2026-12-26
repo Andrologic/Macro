@@ -168,7 +168,6 @@ Aucune notification hors application ou mobile dans cette livraison.
 | Question | Recommandation |
 | --- | --- |
 | Comment transmettre la suppression entre deux services exploités séparément ? | Pour le premier essai, garder les services sur le même hôte. Le [socket Unix vérifié entre comptes système](../../services/macro-connect/ops/README.md#reprise-après-une-panne) n’accepte que la confirmation de suppression. Une séparation des machines nécessiterait un autre transport. |
-| Quelle preuve permet de différencier une révocation d’une panne ? | Faire confirmer par Connect l’état publié du poste sur la session authentifiée. Réserver à l’instance la décision sur l’opération et son reçu. |
 | Comment notifier sans exposer les demandes à Connect ? | Commencer par une relecture chiffrée depuis Desktop ouvert, y compris en arrière-plan, avec un objectif d’une minute en ligne. Mesurer la charge avant d’ajouter un signal de changement sans contenu. |
 
 ## Recette de mise à disposition

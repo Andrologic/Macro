@@ -9,6 +9,24 @@ en cours.
 
 ## État des preuves au 26 décembre 2026
 
+La [préproduction locale de Macro `abb53ccb4`](macro-server/recette-parcours-personnel.md#préproduction-locale-de-macro-abb53ccb4)
+intègre les changements d’Argentic et du service de comptes sur des branches
+locales. Connect publie les droits du poste pour sa session. Desktop distingue
+un retrait confirmé, un droit insuffisant et une panne. Sur ARM64, le paquet
+signé pour la recette a passé les neuf scénarios et l’essai de la commande
+d’installation. Une VM x86-64 émulée a vérifié les signatures et installé le
+nouveau paquet issu d’une compilation croisée. Les 27 tests du service lancés
+dans cette VM ont réussi. Les résultats natifs x86-64 ci-dessous concernent
+la campagne précédente.
+
+L’ouverture du service exige encore un [hôte de préproduction dédié](../services/macro-connect/ops/preproduction.md),
+une origine HTTPS et une application GitHub de recette avec Device Flow.
+La [distribution officielle](macro-server/distribution.md) exige également
+des révisions de Macro et d’Argentic intégrées à leurs branches publiques
+et vérifiables sans identifiants. Les essais locaux utilisent une clé jetable.
+
+### Campagne native de Macro `156f1dac6`
+
 La [recette du parcours personnel](macro-server/recette-parcours-personnel.md)
 vérifie l’ouverture du déploiement exact, l’accord avant un départ et la lecture
 du rapport dans Operate. L’essai utilise le relais local et deux services
@@ -32,8 +50,8 @@ services locaux d’inférence. Dans une [VM avec systemd](../services/macro-con
 une suppression en attente a été transmise au redémarrage sans affecter l’autre
 compte. Sur ARM64, la [recette avec le paquet signé](../dev/macro-server/system-test/account-lifecycle.md)
 a vérifié les droits sans mandat et la purge après confirmation, en avançant
-l’horloge de la VM. L’ouverture du service attend l’intégration du programme
-de comptes, un déploiement et une recette avec des comptes réels sur deux réseaux.
+l’horloge de la VM. La recette avec des comptes réels sur deux réseaux reste
+à effectuer.
 
 ### État des preuves au 25 décembre 2026
 

@@ -1,5 +1,10 @@
 # Préproduction sur un hôte dédié
 
+La [recette locale](../../../docs/macro-server/recette-parcours-personnel.md)
+associe Macro `abb53ccb4` au service de comptes `f0e248c02`, qui intègre
+`ca85c8d33`. Elle utilise deux noms de test et simule GitHub. Vérifier
+l’application OAuth et les certificats du déploiement avant d’inviter un testeur.
+
 ## Préparer hors ligne
 
 Depuis ce dossier, définir `accounts` sur la livraison de comptes intégrant

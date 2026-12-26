@@ -422,8 +422,11 @@ clés fictives du banc. Les arrêter après vérification des deux générations
 dev/macro-server/relay/desktop-native.sh --xvfb --accounts "$accounts" "$(command -v nginx)" 37651 lfm-q4 37652 lfm-q8
 ```
 
-Le 26 décembre 2026 sur ARM64, les 32 contrôles ont réussi avec les réponses
-simulées puis avec deux quantifications de LFM3-Omni-2B (Q4_K_M et Q8_0).
+Le 26 décembre 2026 sur ARM64, avec Macro `abb53ccb4` et les comptes
+`f0e248c02`, les 33 contrôles ont réussi avec les réponses simulées puis
+avec deux quantifications de LFM3-Omni-2B (Q4_K_M et Q8_0). Une autre
+session du même compte et le compte témoin n’ont pas pu lire les droits
+publiés pour le poste associé.
 Chaque processus d’inférence a terminé une génération. Operate a retrouvé
 un seul lancement par publication et le rapport complet `3 orders` dans les
 deux cas. Cet essai vérifie le routage entre deux services du même modèle.

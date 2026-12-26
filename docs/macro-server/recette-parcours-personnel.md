@@ -1,12 +1,40 @@
 # Serveur personnel · recette du parcours
 
-**26 décembre 2026 · Desktop `d4219eb90` · serveur `156f1dac6` · essai local accompagné.**
+**26 décembre 2026 · essai local accompagné.**
 Le propriétaire peut désormais passer du brouillon à la bonne fiche dans
 Operate, vérifier les effets d’un lancement et retrouver le rapport au centre.
 Pour ouvrir le libre-service, il reste à distribuer les paquets par un canal
 officiel et à valider [Macro Connect avec des comptes réels](cahier-des-charges-connect.md#recette-de-mise-à-disposition).
 
+## Préproduction locale de Macro `abb53ccb4`
+
+Cette révision réunit Desktop, Connect et le serveur personnel avec Argentic
+`fbe972910`. Le service de comptes `f0e248c02` répond derrière Nginx en HTTPS.
+Les comptes et l’autorisation GitHub restent fictifs.
+
+- **Accès au serveur.** Après un refus de livraison, Desktop vérifie les
+  [droits publiés du poste](cahier-des-charges-connect.md#3-p0--expliquer-un-refus-sans-masquer-une-panne)
+  si Connect le permet. Un retrait confirmé ferme les vues protégées.
+  Un droit insuffisant laisse les lectures autorisées disponibles. Si la
+  vérification échoue, elle ne remplace ni le code ni l’identifiant du refus
+  initial. Une réponse perdue impose toujours de relire le reçu.
+- **Desktop sur ARM64.** Les six parcours avec IPC Tauri et les deux tests
+  Rust de référence passent. Avec le service de comptes et deux modèles
+  locaux, Desktop retrouve les deux rapports après réouverture. Chaque
+  lancement produit une seule exécution.
+- **Distribution de test.** Sur Ubuntu 24.04 ARM64, les neuf scénarios sous
+  KVM passent leurs 855 contrôles. La commande signée passe les 90 contrôles
+  de Connect et quatre contrôles propres à l’installation. La clé est jetable.
+- **Paquet x86-64 compilé depuis ARM64.** Une VM Ubuntu 24.04 entièrement
+  émulée avec un noyau x86-64 a vérifié les trois signatures puis installé
+  le paquet avec `dpkg`. Les 27 tests exécutés du service personnel ont
+  réussi, dont celui de l’accord pour une commande exacte. Deux tests sont
+  ignorés par défaut. La recette native des neuf scénarios et de la commande
+  signée reste à rejouer sur x86-64 pour cette révision.
+
 ## Les dix étapes après la revue
+
+La revue initiale portait sur Desktop `d4219eb90` et le serveur `156f1dac6`.
 
 Reprendre le cas « Contrôle du catalogue » de la [revue du 25 décembre](revue-parcours-personnel.md).
 Les essais d’interface emploient des données fictives. Les preuves obtenues avec
@@ -68,7 +96,7 @@ le service installé et les modèles locaux sont décrites séparément ci-desso
   exécuté la commande d’installation issue du même manifeste signé. Ses
   94 contrôles ont réussi. Ils reprennent les 90 contrôles de Connect et en
   ajoutent quatre. La [recette de Desktop avec IPC](desktop-session.md#recette-linux-avec-ipc-natif)
-  reste à effectuer sur x86-64.
+  a également été réalisée sur les deux architectures lors de cette campagne.
 
 Les 647 tests exécutés par défaut pour `macro-engine` et `macro-server`
 ont réussi sur ARM64. Les trois tests de `space_service` ont un répertoire
@@ -81,12 +109,13 @@ sont comptés séparément. Aucun fournisseur public n’a été sollicité.
 
 1. **P0.** Fixer la clé et sa rotation, le canal de publication, l’adresse
    HTTPS par version, le relais et la durée de conservation. Relire les licences.
-2. **P0.** Raccorder le service de comptes à Connect et qualifier le renouvellement
-   des droits au-delà de 24 heures avec Desktop fermé. Distinguer une panne
-   d’une révocation et vérifier la suppression d’un compte.
+2. **P0.** Déployer la [préproduction dédiée](../../services/macro-connect/ops/preproduction.md)
+   et qualifier le renouvellement des droits au-delà de 24 heures réelles
+   avec Desktop fermé. Distinguer une panne d’une révocation et vérifier la
+   suppression d’un compte de recette.
 3. **P0.** Rejouer [l’essai sans assistance](revue-parcours-personnel.md#essai-décisif-avant-le-libre-service)
    avec un compte réel sur deux réseaux. Vérifier la commande, le passage par
    Operate et l’unicité des départs après coupure.
 4. **P1.** Valider le changement de poste, la récupération du dernier accès et les
    demandes en attente. Le [cadrage Connect](cahier-des-charges-connect.md#arbitrages-à-rendre)
-   détaille les choix de transport, de confirmation du retrait et de notification.
+   détaille les choix de transport et de notification.
