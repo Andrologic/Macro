@@ -1797,8 +1797,11 @@ export const useChatStore = create<ChatStore>((set, get) => {
           selectedModelId: null,
           selectedReasoningEffort: null,
         });
-        restoreMessage =
-          "No available provider or model could be restored for this conversation.";
+        // A first launch with only automatic discovery has no prior choice to restore.
+        if (resolutionPlan.some((step) => step.kind !== "global_fallback")) {
+          restoreMessage =
+            "No available provider or model could be restored for this conversation.";
+        }
       });
       lifecycle?.assertActive();
 
