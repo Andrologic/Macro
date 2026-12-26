@@ -21,7 +21,7 @@ fonctionnement avec un compte réel ni le passage entre deux réseaux.
 | Déjà vérifié ou implémenté | Limite actuelle |
 | --- | --- |
 | [Macro Connect local](../../services/macro-connect/README.md#avec-le-vrai-macro-server) avec le serveur installé, en HTTPS, et [Desktop avec IPC natif](desktop-session.md#essai-distinct-avec-macro-connect-local). Association, canal chiffré et reprise sur reçu. | Comptes synthétiques. Le [relais de recette](../../dev/macro-server/relay/README.md) utilisé par d’autres essais est un programme distinct. |
-| [Essai entre services](../../services/macro-connect/README.md#identité) avec le programme de comptes, le relais et Nginx sur une seule origine locale. Renouvellement sans Desktop, transmission d’une suppression et reprise après redémarrage vérifiés. | GitHub simulé. Raccordement du service de comptes à intégrer et à déployer. Sans source de statut, les départs cessent 24 heures après l’association, même en ligne. |
+| [Essai entre services](../../services/macro-connect/README.md#identité) avec le programme de comptes, le relais et Nginx sur une seule origine locale. Renouvellement sans Desktop, transmission d’une suppression et reprise après redémarrage vérifiés. [Parcours Desktop sur ARM64](desktop-session.md#essai-avec-le-service-de-comptes-et-nginx) avec connexion, trousseau, deux services locaux d’inférence et rapports d’Operate. | GitHub simulé. Raccordement du service de comptes à intégrer et à déployer. Sans source de statut, les départs cessent 24 heures après l’association, même en ligne. |
 | [Accès depuis un autre appareil](desktop-session.md#autoriser-un-autre-appareil) par échange de deux codes et récupération sur la machine. | La liste de Desktop ne connaît que les droits accordés depuis ce poste. Les sessions du compte ne renseignent pas les droits sur le serveur. |
 | [Contrat actuel](../../contracts/macro-pilot/v2/macro-server/contract.md) pour les droits, les reçus et la lecture des demandes dans Operate. | Il manque la découverte, la liste complète des accès et une réponse fiable quand le relais bloque un appareil. La notification entre postes reste à démontrer. |
 
@@ -165,7 +165,7 @@ Aucune notification hors application ou mobile dans cette livraison.
 
 | Question | Recommandation |
 | --- | --- |
-| Comment transmettre la suppression entre deux services exploités séparément ? | Garder les services sur un même hôte pour le premier essai et autoriser uniquement la commande de confirmation de suppression. Valider le transport entre comptes système avant de séparer les machines. |
+| Comment transmettre la suppression entre deux services exploités séparément ? | Pour le premier essai, garder les services sur le même hôte. Le [socket Unix vérifié entre comptes système](../../services/macro-connect/ops/README.md#reprise-après-une-panne) n’accepte que la confirmation de suppression. Une séparation des machines nécessiterait un autre transport. |
 | Quelle preuve permet de différencier une révocation d’une panne ? | Faire confirmer par Connect l’état publié du poste sur la session authentifiée. Réserver à l’instance la décision sur l’opération et son reçu. |
 | Comment notifier sans exposer les demandes à Connect ? | Commencer par une relecture chiffrée depuis Desktop ouvert, y compris en arrière-plan, avec un objectif d’une minute en ligne. Mesurer la charge avant d’ajouter un signal de changement sans contenu. |
 

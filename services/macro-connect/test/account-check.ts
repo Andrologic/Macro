@@ -15,10 +15,15 @@ import type { Login } from './accounts';
 import { Gateway } from './gateway';
 import { certificate, contract, Harness, id, type Associated } from './support';
 
-const [checkout = '', flag, nginx, ...extra] = process.argv.slice(2);
+const [checkout = '', flag, nginx, desktopFlag, ...providerArgs] = process.argv.slice(2);
 if (!checkout || !existsSync(join(checkout, 'ops/pilot-server.mjs')) || !existsSync(join(checkout, '.next')) ||
-  (flag !== undefined && (flag !== '--nginx' || !nginx || extra.length))) {
+  (flag !== undefined && (flag !== '--nginx' || !nginx || !existsSync(join(checkout, 'ops/nginx/pilot.conf.example')))) ||
+  (desktopFlag !== undefined && desktopFlag !== '--desktop') || ![0, 4].includes(providerArgs.length)) {
   throw new Error('Usage: account-check.ts <directory of the account service, installed and built> [--nginx /path/to/nginx]');
+}
+if (desktopFlag && (!process.env.MACRO_DESKTOP_TEST_BIN || !process.env.MACRO_SPACE_TEST_BIN ||
+  !process.env.DBUS_SESSION_BUS_ADDRESS || process.env.HOME !== tmpdir())) {
+  throw new Error('For native Desktop use desktop-native.sh --accounts CHECKOUT NGINX');
 }
 const directory = mkdtempSync(join(tmpdir(), 'macro-account-check-'));
 const file = (name: string) => join(directory, name);
@@ -170,6 +175,7 @@ async function attestation({ path, binding, key }: Associated, applied = false) 
 const active = async (accountId: string) => (await status.observe(accountId)).active;
 const refused = (answer: Promise<unknown>) => answer.then(() => false, error => error.code === 'unavailable');
 
+let logValid = false;
 try {
   await start();
   if (gateway) {
@@ -221,8 +227,10 @@ try {
     const again = await signIn();
     step('signing in again keeps the account', again.device.account_id === account_id);
     writeFileSync(file('expected'), account_id);
-    await account(again, 'account.delete', { confirmation: 'delete_cloud_account' });
-    step('the deletion ends the status and the renewal at once', !await active(account_id) && await renew(mine, session) === 'forbidden');
+    const deletion = await account(again, 'account.delete', { confirmation: 'delete_cloud_account' });
+    // Deletion ends the caller's own session. The 401 alone proves nothing.
+    step('the deletion ends the session, status and renewal at once', deletion.status === 401 &&
+      !await active(account_id) && await renew(mine, session) === 'forbidden');
     await until('first attempt', () => calls() > 0 && output.includes('"status":"retry"'));
     step('a failed transmission withdraws nothing', !reader.isWithdrawn(account_id) && (await attestation(mine)).account_deleted_at === null);
 
@@ -260,15 +268,21 @@ try {
     const next = await connect.associate(fresh);
     step('which can associate a server', await renew(next, await connect.open(next)) === 'renewed');
     step('the other account kept its rights', await renew(theirs, theirSession) === 'renewed' && !reader.isWithdrawn(neighbour.device.account_id));
+    if (desktopFlag) {
+      const { nativeJourney } = await import('../../../dev/macro-server/system-test/connect-native');
+      const root = mkdtempSync(file('desktop-'));
+      const providers = await nativeJourney(root, publicOrigin, { accountId: fresh.device.account_id }, { ca: certificate.cert }, providerArgs);
+      step(`Desktop signed in, recovered the association and read both reports from two ${providers} providers through nginx`,
+        providers === (providerArgs.length ? 'local' : 'simulated'));
+    }
   } finally { await listener?.stop(true); reader.close(); }
-  if (gateway) {
-    await gateway.stop();
-    step('the proxy logged only service names, dates, status codes and timings', gateway.validLog());
-  }
-  step('Connect reported no unexpected failure', connect.failures.length === 0);
 } finally {
   await stop('SIGTERM');
   await connect.stop();
   await Promise.all([publicFront?.stop(true), statusFront?.stop(true)]);
-  rmSync(directory, { recursive: true, force: true });
+  try {
+    if (gateway && existsSync(file('logs/macro-services.log'))) logValid = gateway.validLog();
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 }
+if (gateway) step('the proxy used aggregate fields and allowed normal traffic', logValid);
+step('Connect reported no unexpected failure', connect.failures.length === 0);

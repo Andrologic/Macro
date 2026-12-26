@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
-# Linux only. Compile before isolating HOME so Cargo can use the local cache.
+# Linux only. Compile before isolating HOME, or check a trusted test build.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-[[ $(uname -s) == Linux && $(rustc -vV | awk '/^host:/ {print $2}') == "$(uname -m)"-unknown-linux-* ]]
+[[ $(uname -s) == Linux ]]
+prebuilt=
+if [[ ${1:-} == --prebuilt ]]; then
+  prebuilt=$(realpath -e -- "${2:?expected the test build directory}")
+  shift 2
+else
+  [[ $(rustc -vV | awk '/^host:/ {print $2}') == "$(uname -m)"-unknown-linux-* ]]
+fi
 unset MACRO_TEST_XVFB
 display=()
 if [[ ${1:-} == --xvfb ]]; then
@@ -10,10 +17,16 @@ if [[ ${1:-} == --xvfb ]]; then
   export MACRO_TEST_XVFB=1
   display=(xvfb-run -a)
 fi
-if (( $# != 0 )) && { [[ $1 != --connect ]] || (( $# != 1 && $# != 5 )); }; then
-  echo "usage: $0 [--xvfb] [--connect [PORT1 MODEL1 PORT2 MODEL2]]" >&2
+usage() {
+  echo "usage: $0 [--prebuilt DIR] [--xvfb] [(--connect | --accounts CHECKOUT NGINX) [PORT1 MODEL1 PORT2 MODEL2]]" >&2
   exit 64
-fi
+}
+case ${1:-} in
+  '') (( $# == 0 )) || usage ;;
+  --connect) (( $# == 1 || $# == 5 )) || usage ;;
+  --accounts) (( $# == 3 || $# == 7 )) || usage ;;
+  *) usage ;;
+esac
 echo "Macro Desktop IPC on $(uname -m)"
 unset CARGO_BUILD_TARGET
 export TAURI_CONFIG='{"bundle":{"externalBin":[]}}'
@@ -21,6 +34,20 @@ export CARGO_PROFILE_TEST_DEBUG=${CARGO_PROFILE_TEST_DEBUG:-0}
 test_binary() {
   local name=$1
   shift
+  if [[ -n $prebuilt ]]; then
+    local digest machine
+    cd -- "$prebuilt" || return 1
+    [[ -f $name && -x $name ]] || { echo "Missing test executable: $name" >&2; return 1; }
+    digest=$(sha256sum -- "$name") || return 1
+    grep -Fxq -- "$digest" SHA256SUMS || { echo "Unverified test executable: $name" >&2; return 1; }
+    machine=$(LC_ALL=C readelf -h "$name" | awk -F': *' '/Machine:/ {print $2}') || return 1
+    case "$(uname -m):$machine" in
+      aarch64:AArch64|x86_64:*X86-64) ;;
+      *) echo "Test executable is not native: $name ($machine)" >&2; return 1 ;;
+    esac
+    printf '%s/%s\n' "$prebuilt" "$name"
+    return
+  fi
   cargo test --manifest-path src-tauri/Cargo.toml --offline --locked --lib --no-run --message-format=json-render-diagnostics "$@" |
     python3 -c 'import json, sys
 bins = [item["executable"] for item in map(json.loads, sys.stdin)
@@ -30,9 +57,20 @@ print(binary)' "$name"
 }
 export MACRO_DESKTOP_TEST_BIN
 MACRO_DESKTOP_TEST_BIN=$(test_binary macro_lib)
-if [[ ${1:-} == --connect ]]; then
+require_test() {
+  "$1" --list | grep -Fx -- "$2: test" >/dev/null || {
+    echo "Missing native test: $2" >&2
+    exit 1
+  }
+}
+require_test "$MACRO_DESKTOP_TEST_BIN" commands::pilot_secrets::tests::desktop_relay::native_transport
+if [[ ${1:-} == --connect || ${1:-} == --accounts ]]; then
   export MACRO_SPACE_TEST_BIN
   MACRO_SPACE_TEST_BIN=$(test_binary macro_server -p macro-server)
+  require_test "$MACRO_SPACE_TEST_BIN" connect::https::tests::desktop::personal_space
+else
+  require_test "$MACRO_DESKTOP_TEST_BIN" architect_launch::tests::macro_server_reference
+  require_test "$MACRO_DESKTOP_TEST_BIN" architect_library::storage_tests::publication_reads_only_the_exact_archived_pair_and_releases_the_lease
 fi
 home=$(mktemp -d)
 cleanup() {
@@ -60,6 +98,9 @@ export HOME="$home" TMPDIR="$home" XDG_RUNTIME_DIR="$home" XDG_DATA_HOME="$home/
   if [[ ${1:-} == --connect ]]; then
     shift
     exec timeout 240 bun --no-env-file dev/macro-server/system-test/connect-bench.ts "$HOME" --native "$@"
+  fi
+  if [[ ${1:-} == --accounts ]]; then
+    exec timeout 420 bun --no-env-file services/macro-connect/test/account-check.ts "$2" --nginx "$3" --desktop "${@:4}"
   fi
   "$MACRO_DESKTOP_TEST_BIN" --exact architect_launch::tests::macro_server_reference \
     architect_library::storage_tests::publication_reads_only_the_exact_archived_pair_and_releases_the_lease

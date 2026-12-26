@@ -261,10 +261,9 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- connect::seale
 
 ### Recette Linux avec IPC natif
 
-Sur Linux ARM64, les deux tests Rust et les six parcours avec IPC ont réussi.
+Sur Linux ARM64 et x86-64, les deux tests Rust et les six parcours avec IPC ont réussi.
 Après le redémarrage du processus, la clé publique reste identique. La lecture
-de la clé privée par IPC échoue avant comme après le redémarrage. Ces six
-parcours restent à vérifier avec Desktop sur Linux x86-64. La
+de la clé privée par IPC échoue avant comme après le redémarrage. La
 [recette des paquets du serveur](installation.md#distribution-de-recette-du-26-décembre-2026)
 ne lance pas l’application Desktop.
 
@@ -277,6 +276,9 @@ avec un compte ordinaire.
 bun install --frozen-lockfile
 CARGO_BUILD_JOBS=1 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 dev/macro-server/relay/desktop-native.sh
 ```
+
+Pour passer aussi par WebKitGTK, installer Xvfb et `xauth`, puis ajouter
+`--xvfb`. Le bureau personnel reste indépendant de cet écran virtuel.
 
 Le [script](../../dev/macro-server/relay/desktop-native.sh) compile le binaire
 de tests de Desktop avec le verrou Cargo, sans embarquer le programme annexe
@@ -291,6 +293,25 @@ ne valide aucun scénario. Conserver l’architecture affichée et le bilan des 
 Avant les vues React, le binaire exécute séparément la [référence Desktop](reference.md)
 avec un agent scripté et la vérification de la paire archive-réglages dans la
 bibliothèque. Attendre deux tests Rust réussis, puis six tests Bun réussis.
+
+**Compilation sur une autre machine.** Les tests Rust peuvent être préparés
+à part, avec les mêmes sources, le même verrou Cargo et la même révision
+d’Argentic. Utiliser les exécutables de test des bibliothèques `macro_lib` et
+`macro_server`, issus de `cargo test --lib --no-run`, et les placer sous ces
+deux noms dans un dossier privé. Sur la machine de compilation, y exécuter
+`sha256sum macro_lib macro_server > SHA256SUMS`. Vérifier l’origine et les
+empreintes du transfert par un canal indépendant. Le fichier voisin vérifie
+la copie, son contenu ne prouve pas l’identité de l’émetteur.
+
+Sur la machine de recette, conserver les sources TypeScript correspondantes,
+les dépendances Bun, les bibliothèques d’exécution, `readelf` et les programmes
+du banc Linux. L’option `--prebuilt` remplace la compilation et contrôle
+l’empreinte, l’architecture et la présence de chaque test requis.
+
+```bash
+dev/macro-server/relay/desktop-native.sh --prebuilt "$bin" --xvfb
+dev/macro-server/relay/desktop-native.sh --prebuilt "$bin" --xvfb --connect
+```
 
 Le banc attend l’initialisation du client avant de chronométrer les actions.
 Sur ARM64, les reprises d’une publication et d’une réponse après interruption
@@ -327,9 +348,10 @@ les deux modes les six scénarios suivants.
 Le [pont de test](../../dev/macro-server/relay/desktopIpc.ts) transporte les
 appels des adaptateurs TypeScript par les flux standard. Le [processus Rust](../../src-tauri/src/commands/pilot_secrets/tests/desktop_relay.rs)
 les distribue avec `tauri::test::get_ipc_response` aux commandes de production
-sous `MockRuntime`. Cette recette ne lance ni fenêtre Wry ni WebView graphique.
-Elle ne couvre pas les événements du coffre, le transport HTTP natif, le service
-Macro Connect ou un appel de modèle réel.
+sous `MockRuntime` par défaut. Avec `--xvfb`, une fenêtre Wry de test exécute
+les invocations par WebKitGTK. Dans les deux cas, les vues React sont testées
+dans Bun. Ces six scénarios ne couvrent pas les événements du coffre, le
+transport HTTP natif, le service Macro Connect ou un appel de modèle réel.
 
 ### Essai distinct avec Macro Connect local
 
@@ -341,22 +363,55 @@ le pont IPC natif et un espace personnel Rust.
 dev/macro-server/relay/desktop-native.sh --xvfb --connect
 ```
 
-Sur ARM64, Desktop a retrouvé l’association après la perte de la réponse
+Sur ARM64 et x86-64, Desktop a retrouvé l’association après la perte de la réponse
 et le redémarrage du processus IPC. Avant chaque lancement, le lecteur
 d’Operate a vérifié la cible disponible, le modèle et la permission réseau.
 Après chaque demande rejouée, il a retrouvé une seule exécution liée, sa
 version, son heure de début et son rapport intégral.
 
-Le 26 décembre, la recette a réussi avec des réponses simulées, puis avec
+Le 26 décembre, la recette a réussi avec des réponses simulées sur les deux
+architectures. Sur ARM64, elle a également réussi avec
 [deux services locaux d’inférence](../../dev/macro-server/providers-live/README.md#rejouer-avec-deux-modèles-locaux).
 Le modèle par défaut et celui du second fournisseur ont chacun rendu le
 résumé attendu. Les deux processus utilisaient des quantifications différentes
 de LFM3-Omni-2B. Cet essai ne qualifie pas deux familles de modèles.
 
-Le code de Macro Connect fonctionne en local avec un compte fictif. Avec
-`--xvfb`, une fenêtre de test WebKitGTK exécute les invocations Tauri.
-Le client TypeScript fonctionne dans Bun. La manipulation de l’application
-React complète avec un compte réel entre deux réseaux reste à vérifier.
+### Essai avec le service de comptes et Nginx
+
+Préparer la [copie locale du service de comptes](../../services/macro-connect/README.md#identité).
+Définir `accounts` à son chemin absolu et vérifier que Node 24.14 ou ultérieur
+et Nginx sont disponibles. L’option `--prebuilt "$bin"` peut précéder `--xvfb`.
+
+```bash
+dev/macro-server/relay/desktop-native.sh --xvfb --accounts "$accounts" "$(command -v nginx)"
+```
+
+Desktop démarre sans configuration. Son client demande un code, vérifie le
+compte de test et confirme la connexion auprès du service de comptes. Seul
+le fournisseur d’identité GitHub est simulé dans cet échange. Desktop écrit
+l’accès dans le trousseau temporaire. Après la perte volontaire du reçu
+d’association, le banc redémarre le processus IPC et vérifie que le compte,
+la session et l’appareil sont inchangés. Il retrouve ensuite l’espace et lit
+les deux rapports dans Operate.
+
+Par défaut, deux fournisseurs simulés répondent aux demandes du serveur.
+Pour exercer aussi l’inférence, démarrer [deux services locaux de test](../../dev/macro-server/providers-live/README.md#rejouer-avec-deux-modèles-locaux)
+sur la boucle locale, puis ajouter les ports et modèles correspondants.
+Utiliser exclusivement des services gratuits réservés à cet essai, avec les
+clés fictives du banc. Les arrêter après vérification des deux générations.
+
+```bash
+dev/macro-server/relay/desktop-native.sh --xvfb --accounts "$accounts" "$(command -v nginx)" 37651 lfm-q4 37652 lfm-q8
+```
+
+Le 26 décembre 2026 sur ARM64, les 32 contrôles ont réussi avec les réponses
+simulées puis avec deux quantifications de LFM3-Omni-2B (Q4_K_M et Q8_0).
+Chaque processus d’inférence a terminé une génération. Operate a retrouvé
+un seul lancement par publication et le rapport complet `3 orders` dans les
+deux cas. Cet essai vérifie le routage entre deux services du même modèle.
+
+La manipulation de l’application React complète avec un compte réel entre
+deux réseaux reste à vérifier.
 
 Les autres tests TypeScript simulent aussi le relais. La [recette en VM](connect.md#recette-du-service-sous-systemd)
 utilise le lecteur du lien, la confirmation, le canal TypeScript, le validateur et le

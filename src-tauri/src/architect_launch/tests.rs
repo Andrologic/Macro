@@ -2531,13 +2531,19 @@ async fn recovery_reauthorizes_archive_source_and_current_policy() {
 
 #[tokio::test]
 async fn macro_server_reference() {
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/macro-server/project");
+    // The test executable can run on a different machine from the compiler.
+    let project = tempfile::tempdir().unwrap();
+    fs::write(
+        project.path().join("agsdl.json"),
+        include_bytes!("../../tests/fixtures/macro-server/project/agsdl.json"),
+    )
+    .unwrap();
     let scenario: Value = serde_json::from_str(include_str!(
         "../../tests/fixtures/macro-server/scenario.json"
     ))
     .unwrap();
     let data = tempfile::tempdir().unwrap();
-    let (pool, version) = import_archive_fixture(data.path(), &project).await;
+    let (pool, version) = import_archive_fixture(data.path(), project.path()).await;
     let manager = manager_for_test(data.path()).await;
     observe_fixture(&manager);
     let prepared = preview(&manager, &pool, data.path(), version.clone(), None).await;

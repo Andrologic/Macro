@@ -45,7 +45,26 @@ function operateReader(live: LiveServer) {
   };
 }
 
-export async function nativeJourney(directory: string, origin: string, accounts: SyntheticAccounts, tls: { ca: string }, args: string[]) {
+// The synthetic service only implements /me. With the accounts service Desktop
+// obtains its own session through the device flow, never a preloaded token.
+type Identity = { accounts: SyntheticAccounts } | { accountId: string };
+
+async function signIn(client: MacroPilotNativeClient, origin: string, accountId: string) {
+  const attempt = await client.connect(origin, 'Disposable Desktop');
+  assert.ok(attempt.userCode === 'TEST-CODE', 'GitHub must be simulated');
+  for (let turn = 0; turn < 5; turn++) {
+    await Bun.sleep(client.getState().attempt!.interval * 1_000);
+    const account = await client.pollAuth();
+    if (!account) continue;
+    assert.equal(account.account_id, accountId);
+    const confirmed = await client.confirmAccount(accountId);
+    assert.equal(confirmed.ref.account_id, accountId);
+    return;
+  }
+  throw new Error('Desktop sign-in did not finish');
+}
+
+export async function nativeJourney(directory: string, origin: string, identity: Identity, tls: { ca: string }, args: string[]) {
   assert.ok(args.length === 0 || args.length === 4, 'expected PORT1 MODEL1 PORT2 MODEL2');
   const endpoints = args.length ? [0, 2].map(index => {
     const port = args[index];
@@ -56,9 +75,6 @@ export async function nativeJourney(directory: string, origin: string, accounts:
     return { destination: `http://127.0.0.1:${port}/v1`, model };
   }) : undefined;
   if (endpoints) assert.notEqual(endpoints[0].destination, endpoints[1].destination);
-  const login = accounts.open();
-  const { device, token } = login;
-  const { values } = newComputer(origin, accounts, login);
   const binary = process.env.MACRO_DESKTOP_TEST_BIN!;
   let ipc = startDesktopIpc(binary, directory);
   Object.assign(globalThis, { window: { __TAURI_INTERNALS__: {
@@ -77,7 +93,7 @@ export async function nativeJourney(directory: string, origin: string, accounts:
 
   let association: ServerAssociation | null;
   let lose = true;
-  async function start() {
+  async function start(accountId?: string) {
     const client = new MacroPilotNativeClient({
       ...nativeDependencies,
       fetch: (async (input, init) => {
@@ -101,20 +117,39 @@ export async function nativeJourney(directory: string, origin: string, accounts:
       publish: value => { association = value; },
     });
     const stop = session.start();
-    await client.initialize();
-    await until(() => client.getState().status === 'connected', 'account');
-    return { session, stop };
+    try {
+      await client.initialize();
+      if (accountId !== undefined) {
+        assert.equal(client.getState().status, 'unconfigured');
+        await signIn(client, origin, accountId);
+      }
+      await until(() => client.getState().status === 'connected', 'account');
+      const current = client.getState().deviceSession;
+      assert.ok(current);
+      const device = { account_id: current.ref.account_id, session_id: current.ref.session_id, device_id: current.device_id };
+      return { session, stop, device };
+    } catch (error) {
+      stop();
+      throw error;
+    }
   }
 
   let app: Awaited<ReturnType<typeof start>> | undefined;
   let completed = false;
+  const models = new AbortController();
+  let operate: ReturnType<typeof operateReader> | undefined;
   try {
-    const state = values.macro_pilot_native_v1 as Wire;
-    await nativeDependencies.setStateValue('macro_pilot_native_v1', state);
-    const scope = { configuration_id: state.configurationId, relay_origin: origin };
-    const { generation } = await nativeDependencies.vaultActivate({ ...scope, owner_id: device.session_id });
-    await nativeDependencies.secretWrite({ ...scope, kind: 'session_token', resource_id: device.session_id }, token, generation);
-    app = await start();
+    if ('accounts' in identity) {
+      const login = identity.accounts.open();
+      const { values } = newComputer(origin, identity.accounts, login);
+      const state = values.macro_pilot_native_v1 as Wire;
+      await nativeDependencies.setStateValue('macro_pilot_native_v1', state);
+      const scope = { configuration_id: state.configurationId, relay_origin: origin };
+      const { generation } = await nativeDependencies.vaultActivate({ ...scope, owner_id: login.device.session_id });
+      await nativeDependencies.secretWrite({ ...scope, kind: 'session_token', resource_id: login.device.session_id }, login.token, generation);
+    }
+    app = await start('accountId' in identity ? identity.accountId : undefined);
+    const { device } = app;
     const offer = await pendingOffer;
     assert.ok(offer, 'space did not register its offer');
     assert.equal(await app.session.openLink(origin + '/#' + offer.fragment), 'opened');
@@ -126,6 +161,7 @@ export async function nativeJourney(directory: string, origin: string, accounts:
     await ipc.stop();
     ipc = startDesktopIpc(binary, directory);
     app = await start();
+    assert.deepEqual(app.device, device, 'Desktop recovered the same account, session and device');
     await until(() => association?.snapshot().phase === 'online', 'recovery after IPC restart', 45_000);
     console.log('Association recovered after lost confirmation and Desktop IPC restart');
     const live = () => app!.session.current()!.live;
@@ -135,7 +171,7 @@ export async function nativeJourney(directory: string, origin: string, accounts:
       return answer;
     }
     const commands = reportCommands({
-      endpoints, relayOrigin: origin, device, settingsPort: async () => live(), exchange,
+      signal: models.signal, endpoints, relayOrigin: origin, device, settingsPort: async () => live(), exchange,
       async archive(model) { return Buffer.from(offer[model.name ? 'explicit' : 'default'], 'base64'); },
       ask(operation, body) {
         const { binding, generation } = live();
@@ -144,7 +180,7 @@ export async function nativeJourney(directory: string, origin: string, accounts:
       },
     });
     assert.deepEqual(await commands.models({}), [`first/${endpoints?.[0].model ?? 'synthetic-model'}`, 'active', 'active']);
-    const operate = operateReader(live());
+    operate = operateReader(live());
     const published = new Set<string>();
     for (const [report, model] of [['default', 'first'], ['explicit', 'second']]) {
       assert.deepEqual(await commands.propose({ report }), [['provider-' + model], [['local_network', 'agents/analyst', model]]]);
@@ -189,10 +225,13 @@ export async function nativeJourney(directory: string, origin: string, accounts:
       console.log(report, result[1], result[3]);
     }
     operate.close();
+    operate = undefined;
     assert.deepEqual(await commands.departures({}), endpoints ? [2, 2] : [2, 2, 2, 2]);
     completed = true;
     return endpoints ? 'local' : 'simulated';
   } finally {
+    operate?.close();
+    models.abort();
     app?.stop();
     space.stdin.end();
     if (!completed) space.kill();

@@ -91,7 +91,17 @@ Les deux scénarios ARM64 passent aussi sur la branche locale qui utilise
 Argentic `30bdfa2`. La comparaison porte toujours sur le même rapport
 synthétique. Elle ne sollicite aucun fournisseur externe.
 
-## Résultat serveur sur Ubuntu 24.04.5 LTS x86-64
+## Résultats sur Ubuntu 24.04.5 LTS x86-64
+
+Le 26 décembre 2026, la référence Desktop et le contrôle de la paire
+archive-réglages ont réussi avec Macro `d10115573` et Argentic `25cba5eb8`.
+Les exécutables ont été compilés pour x86-64 sur ARM64 puis exécutés sur
+un processeur x86-64. La copie du projet de référence a dû être accessible
+au chemin de compilation. Le test embarque désormais son manifeste AGSDL,
+comme le scénario. Les [six parcours avec IPC](desktop-session.md#recette-linux-avec-ipc-natif)
+ont aussi réussi avec WebKitGTK 2.52.6, Xvfb et un trousseau jetable.
+
+### Essais antérieurs
 
 Avec Macro `9bc2fad53` et Argentic `eda18da2`, la référence serveur passe en
 2,65 secondes. Le scénario vérifie un départ unique, les événements `Enter`
@@ -99,12 +109,10 @@ puis `WorkResult`, le verdict `succeeded`, le rapport `Orders today: 3.` et le
 refus `NOT_FOUND` depuis le second espace. L’arbre des dépendances du serveur
 ne contient ni Tauri ni WebView. Les sept tests de déploiement MCP passent aussi.
 
-Le test de référence Desktop n’a pas démarré. Avec Rust 1.95.0, un seul
+Sur cette révision, le test de référence Desktop n’a pas démarré. Avec Rust 1.95.0, un seul
 processus de compilation et les informations de débogage désactivées, la
 compilation a saturé les 2 200 Mio de RAM et 1 450 Mio de mémoire d’échange
 du conteneur. Elle a été interrompue manuellement.
-
-### Essais antérieurs
 
 Sur la révision `75cffe97a` avec Argentic `30bdfa2` chargé depuis son archive
 Git locale, la référence serveur passe en 3,00 secondes. Elle retrouve le

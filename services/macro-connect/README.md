@@ -97,8 +97,17 @@ et obtenu le même reçu après redémarrage. Le compte émetteur ne pouvait ni
 remplacer le socket ni accéder au dossier privé du relais. Un utilisateur
 extérieur au groupe n’a pas pu transmettre la commande.
 
+Dans une [VM avec systemd](ops/README.md#reprise-après-une-panne), le
+programme de comptes a retransmis une suppression restée en attente pendant
+une panne du relais. Le second compte a conservé ses droits après redémarrage.
+
 Les comptes synthétiques n’existent que dans [`test/`](test/accounts.ts), derrière un
 vrai serveur HTTPS séparé.
+
+Le [parcours avec Desktop](../../docs/macro-server/desktop-session.md#essai-avec-le-service-de-comptes-et-nginx)
+ajoute au contrôle Nginx la connexion d’un poste sans session préalable,
+l’association d’un espace Rust, la reprise après interruption de l’IPC et la
+lecture de deux rapports dans Operate.
 
 ## Statut du compte sans Desktop
 

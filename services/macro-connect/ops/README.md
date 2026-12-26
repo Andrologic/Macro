@@ -20,9 +20,11 @@ locale. Seule l’écoute HTTPS publique doit être joignable depuis les clients
 | Origine interne, `POST /internal/v1/account-status` | Comptes via une écoute TLS réservée à la boucle locale |
 | Confirmation de suppression | Socket Unix privé entre les deux services |
 
-La protection de débit fournie est un point de départ pour le pilote.
-Ajuster le seuil selon les appels internes à `/me` et au statut et les postes
-derrière une adresse commune. Surveiller les codes 429 et 5xx par service.
+Les seuils proposés pour le pilote sont de 60 requêtes par seconde et de
+120 requêtes en rafale, par adresse et par service. Les validations de session
+via `/me` disposent ainsi d’un quota distinct de celui des livraisons.
+Ajuster les seuils selon la charge interne et le nombre de postes derrière
+une même adresse. Surveiller les codes 429 et 5xx par service.
 Le journal `logs/macro-services.log`, sous le préfixe de Nginx, contient
 uniquement date, service, code et durée. Prévoir un répertoire protégé et une
 rotation. Vérifier les journaux hérités et ceux de tout autre intermédiaire.
@@ -65,6 +67,32 @@ Conserver ce fichier sous le contrôle de l’exploitant. Une variable de
 `EnvironmentFile` remplace celle de l’unité. Garder les chemins privés et
 `MACRO_CONNECT_MODE=production` dans l’unité. Si l’autorité publique ne figure
 pas parmi celles de Bun, indiquer aussi `MACRO_CONNECT_ACCOUNT_CA`.
+
+## Reprise après une panne
+
+Le 26 décembre 2026, une VM Ubuntu 24.04.5 ARM64 sans carte réseau a
+exécuté Nginx, le programme de comptes `ca85c8d33` et le relais sous trois
+utilisateurs Unix distincts. L’unité du relais a été utilisée telle quelle,
+avec `LoadCredential`. Deux comptes locaux ont ouvert des sessions et
+renouvelé les droits de deux instances de test. GitHub était simulé.
+
+Pour reproduire cette vérification dans un environnement jetable, conserver
+les bases des deux services et les clés des instances pendant les étapes suivantes.
+
+1. Vérifier les droits des dossiers, du socket et de la base. Confirmer que
+   l’origine publique ne dessert pas le statut interne.
+2. Arrêter le relais, supprimer le premier compte de test et constater la
+   mise en attente de la transmission côté comptes. Redémarrer la VM.
+3. Vérifier le changement d’identifiant de démarrage et la confirmation de
+   l’envoi. Le relais doit avoir révoqué la première instance sans avoir
+   encore reçu son accusé. Son ancienne session doit échouer. La seconde
+   instance doit conserver sa session et renouveler ses droits.
+4. Faire signer l’accusé par la première instance, puis redémarrer le relais.
+   Relire les trois dates de suppression, de révocation et d’accusé. Elles
+   doivent être inchangées. Renouveler à nouveau les droits de la seconde instance.
+
+Ces contrôles ont réussi en boucle locale. Ils ne mesurent ni la disponibilité
+depuis Internet ni le fonctionnement du fournisseur d’identité externe.
 
 ## Vérifier avant une ouverture
 

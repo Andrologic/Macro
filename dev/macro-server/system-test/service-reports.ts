@@ -24,7 +24,7 @@ const REPORTS: Record<string, { explicit: boolean; system: string; number: numbe
 
 /** Lists the folder of the run, then submits the report. Counts every request,
  * even one that it refuses: any contact is a departure. */
-function localModel(name: string, key: string) {
+function localModel(name: string, key: string, signal?: AbortSignal) {
   let calls = 0;
   let waiting = 0;
   let gate: Promise<void> | undefined;
@@ -60,6 +60,10 @@ function localModel(name: string, key: string) {
         { headers: { 'content-type': 'text/event-stream' } });
     },
   });
+  signal?.addEventListener('abort', () => {
+    open?.();
+    void server.stop(true);
+  }, { once: true });
   return {
     name, key, model: MODEL, destination: `http://127.0.0.1:${server.port}/v1`, calls: () => calls, waiting: () => waiting,
     hold(held: boolean) {
@@ -70,6 +74,7 @@ function localModel(name: string, key: string) {
 }
 
 interface Desktop {
+  signal?: AbortSignal;
   endpoints?: { destination: string; model: string }[];
   relayOrigin: string;
   device: { account_id: string; session_id: string; device_id: string };
@@ -115,7 +120,7 @@ export function reportCommands(desktop: Desktop): Record<string, (input: Wire) =
       models = ['first', 'second'].map((name, index) => {
         const key = `synthetic-key-local-${name}-000${index + 5}`;
         if (desktop.endpoints) return { name, key, ...desktop.endpoints[index] };
-        const server = localModel(name, key);
+        const server = localModel(name, key, desktop.signal);
         simulated.push(server);
         return server;
       });
