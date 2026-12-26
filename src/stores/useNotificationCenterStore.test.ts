@@ -178,6 +178,21 @@ describe('useNotificationCenterStore', () => {
     expect(items.at(-1)?.title).toBe('Notification 5');
   });
 
+  it('restores a run target without persisting session callbacks or tool parameters', async () => {
+    const navigation = { kind: 'run', runKey: 'run-key', requestId: 'request' };
+    notificationStore.useNotificationCenterStore.getState().upsertItem(createNotificationItem(1, {
+      variant: 'actionable', category: 'task_attention_required',
+      workflowNavigation: { ...navigation, parameters: { synthetic: true } },
+      sessionActions: [{ label: 'Open', variant: 'primary', onClick: () => undefined }],
+    }));
+    const restarted = await loadNotificationCenterStore();
+    const [item] = restarted.useNotificationCenterStore.getState().items;
+    expect(item.workflowNavigation).toEqual(navigation);
+    expect(item.sessionActions).toBeUndefined();
+    expect(restarted.isWorkflowAttentionActionSource(item)).toBe(true);
+    expect(isPreferenceValueValid('notificationCenterItems', [item], [])).toBe(true);
+  });
+
   it('keeps active workflow requests beyond the history limit across restart', async () => {
     const store = notificationStore.useNotificationCenterStore.getState();
     const activeRequestCount = notificationStore.NOTIFICATION_CENTER_MAX_HISTORY_ITEMS + 17;

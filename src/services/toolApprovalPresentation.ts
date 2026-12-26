@@ -94,9 +94,9 @@ export const getToolRiskLevelPresentation = (
 
   return {
     riskIcon: "shield",
-    riskIconLabel: t("tools.security.balancedIconLabel", "Balanced security"),
-    riskIconContainerClassName: "bg-amber-500/10 ring-1 ring-amber-500/20",
-    riskIconClassName: "text-amber-600 dark:text-amber-300",
+    riskIconLabel: t("tools.security.automatic", "Automatic"),
+    riskIconContainerClassName: "bg-primary/10 ring-1 ring-primary/20",
+    riskIconClassName: "text-primary",
   };
 };
 

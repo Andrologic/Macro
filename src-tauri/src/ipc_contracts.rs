@@ -97,6 +97,7 @@ pub mod copilot {
 }
 
 pub mod provider {
+    pub use crate::ai::external_harness::{ExternalHarness, ExternalHarnessStatus};
     pub use crate::ai::macro_ai::MacroAiProvisioningStatus;
 }
 

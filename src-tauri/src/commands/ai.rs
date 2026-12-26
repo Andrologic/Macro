@@ -1,4 +1,5 @@
 use super::{command_error, get_pool, CommandError, CommandResult, DbPool};
+use crate::ai::external_harness::{self, ExternalHarness, ExternalHarnessStatus};
 use crate::ai::AiState;
 use crate::ai::{chatgpt, copilot, macro_ai, openai_compatible, types::AiChatRequest};
 use crate::db::repository;
@@ -17,6 +18,11 @@ async fn get_provider_type(
         .map_err(CommandError::from)?
         .map(|provider| provider.provider_type)
         .ok_or_else(|| command_error(format!("Provider {} not found", provider_id)))
+}
+
+#[tauri::command]
+pub async fn ai_external_harness_status(harness: ExternalHarness) -> ExternalHarnessStatus {
+    external_harness::probe(harness).await
 }
 
 #[tauri::command]

@@ -2,6 +2,7 @@ pub(crate) mod admitted_http;
 pub(crate) mod argentic_chat;
 pub mod chatgpt;
 pub mod copilot;
+pub(crate) mod external_harness;
 pub mod macro_ai;
 pub mod openai_compatible;
 pub mod provider_capabilities;

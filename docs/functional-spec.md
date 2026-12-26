@@ -614,21 +614,21 @@ Le mode Chat doit conserver un historique local des conversations.
 
 Une future synchronisation de cet historique peut exister plus tard, mais ne fait pas partie du comportement local minimal.
 
-### 17.5 Accès outils
+### 17.5 Accès aux outils
 
-Les interrupteurs de l’onglet Outils s’appliquent à la conversation ouverte.
+Dans les paramètres, la rubrique « Serveurs MCP » permet de gérer les
+serveurs et de consulter leurs outils. Les interrupteurs des outils intégrés
+dans la boîte à outils du Chat s’appliquent à la conversation ouverte.
 Chaque nouvelle conversation hérite des outils autorisés pour le Chat. Les
 désactivations sont mémorisées localement par conversation et ne modifient
-pas les paramètres globaux. Un outil interdit globalement reste indisponible.
-Dans les paramètres des outils, « Activer par défaut dans le Chat » permet de
-lever une désactivation héritée de l’ancienne boîte à outils sans modifier les
-choix propres à chaque conversation.
+pas les paramètres globaux. Les restrictions enregistrées dans la configuration
+globale ou héritées de l’ancienne boîte à outils du Chat restent en vigueur.
 Changer de conversation pendant une réponse ne change pas les réglages du
 fil qui exécute les outils.
 
 Macro n’intègre pas de recherche web. L’outil `web_fetch` (« Lire une page web »)
-lit une adresse précise. Si la lecture est désactivée dans les paramètres
-globaux des outils, la boîte à outils ajoute uniquement le lien, sans contacter
+lit une adresse précise. Si la lecture est désactivée dans la configuration
+globale, la boîte à outils ajoute uniquement le lien, sans contacter
 le site. L’interrupteur du Chat limite les appels du modèle. Le désactiver seul
 laisse l’utilisateur demander la lecture en ajoutant une URL.
 Les profils ayant désactivé `webSearch.fetchEnabled` gardent la lecture
@@ -722,7 +722,8 @@ Le mode Chat peut accéder :
 Sur ordinateur, les réglages généraux définissent le niveau
 de permission par défaut de l’assistant. Dans la zone de saisie de Chat et
 d’Architect, chaque conversation peut suivre ce défaut ou retenir son propre
-niveau Strict, Équilibré ou YOLO. Un choix plus permissif reste soumis aux
+niveau Strict, Automatique ou YOLO. Automatique est le réglage initial.
+Un choix plus permissif reste soumis aux
 restrictions de projet. Le passage à YOLO exige une confirmation. Les
 [permissions de la conversation](assistant-permissions-integration.md)
 ne modifient pas les droits des agents définis par le blueprint AgSDL.
@@ -860,7 +861,11 @@ Les notifications doivent au minimum couvrir :
 - exécution bloquée
 - exécution terminée
 
-Si le runtime ne supporte pas les notifications bureau, les modes bureau ne doivent pas être proposés et une configuration bureau déjà persistée doit retomber sur une notification in-app plutôt que perdre l'événement.
+Les questions et approbations, les réussites et les erreurs ou interruptions ont chacune deux canaux indépendants, dans Macro et sur le bureau. Les autres notifications restent locales. Les anciens profils conservent leur réglage de fin d’exécution pour les erreurs tant qu’aucun choix distinct n’a été enregistré.
+
+Quand le bureau est indisponible, Macro masque les choix incompatibles. Si le bureau est le seul canal choisi et que Macro est au premier plan, que la permission est refusée ou que l’envoi échoue, l’alerte apparaît dans Macro. Un doublon ou une demande déjà résolue ne doit pas déclencher ce repli. Le test de bureau indique si la demande a été transmise au système, sans garantir son affichage.
+
+Les demandes simultanées d’une exécution restent indépendantes de la priorité d’affichage dans Operate. Ouvrir une demande ferme sa bannière. Le centre la conserve jusqu’à confirmation de sa résolution par l’exécution chargée, y compris après un redémarrage ou une déconnexion temporaire.
 
 La catégorie « besoin d'attention » couvre l'apparition d'un questionnaire sans réponse et celle d'une demande d'approbation d'outil dans une conversation, ainsi que les décisions attendues par une exécution. La clé de la notification combine le type de demande avec l'identifiant du message ou de l'appel d'outil, pour éviter les doublons.
 
@@ -900,6 +905,22 @@ Une future ligne remote pourra viser les scénarios suivants :
 
 ## 21. Réglages et contrôle utilisateur
 
+Dans « Connexions IA », l’onglet « Fournisseurs de modèles » regroupe les
+connexions d’Argentic et les fournisseurs disponibles. Macro recherche Codex,
+Claude Code et OpenCode sur l’ordinateur à l’ouverture de l’onglet
+« Assistants externes » ou au clic sur « Actualiser ».
+Il affiche le statut et, lorsqu’elle est disponible, l’adresse du compte.
+OpenCode peut signaler plusieurs intégrations. Macro les liste sans supposer
+laquelle est active. Cette consultation ne modifie ni les connexions ni le
+harnais utilisé pour l’exécution.
+
+Dans « Modèles », la liste montre par défaut les fournisseurs configurés.
+Le filtre permet d’isoler un fournisseur, y compris avant sa connexion pour
+ajouter un modèle manuellement. « Tout activer » et « Tout désactiver »
+s’appliquent aux modèles du fournisseur qui correspondent à la recherche
+et au filtre de gratuité. Le modèle dédié aux titres, résumés et messages de
+commit se choisit parmi les modèles activés des fournisseurs configurés.
+
 Dans le formulaire d'ajout manuel d'un modèle, le champ ID propose les modèles du catalogue du fournisseur courant. La recherche porte sur leur ID et leur nom. La sélection au clavier ou à la souris renseigne l'ID et propose le nom sans remplacer un nom personnalisé. La saisie libre reste possible. Seule la confirmation du formulaire enregistre le modèle ; la recherche ne déclenche aucun appel réseau.
 
 Macro doit exposer un contrôle utilisateur sur au moins les dimensions suivantes :
@@ -924,14 +945,18 @@ sur le texte jusqu'à son remplacement par la version corrigée. L'envoi demand�
 attend cette correction ou son fallback vers la transcription brute. Durant ce
 nettoyage, le texte reste non modifiable, mais le composer demeure défilable.
 
-Les réglages de dictée doivent permettre de choisir la langue, la durée maximale
-d'enregistrement et un fournisseur activé. Les fournisseurs de reconnaissance
-vocale sont distincts des fournisseurs de chat. Macro prend en charge les
-protocoles OpenAI-compatible et Deepgram, y compris les endpoints locaux
-configurables. L'interface doit indiquer clairement si l'audio reste local ou est
-envoyé à un service distant. Un fournisseur déclaré local ou sans clé peut utiliser
-HTTP pour joindre un service de confiance sur l'interface loopback de la machine ; tout
-fournisseur distant authentifié doit utiliser HTTPS.
+Les réglages de dictée permettent de désactiver la dictée ou de choisir un
+service de transcription, la langue parlée et la durée maximale d'enregistrement.
+Les services de transcription sont distincts des fournisseurs de chat. Macro
+accepte Deepgram et les services compatibles avec OpenAI. L'interface indique
+où va l'audio selon l'adresse du service. Un service sans clé API peut être
+distant. HTTP est réservé aux adresses de bouclage de cet ordinateur quand
+l'accès sans clé est autorisé. Les services distants doivent utiliser HTTPS.
+
+Le test de dictée enregistre jusqu'à 15 secondes à la demande de l'utilisateur.
+Le service et la langue restent fixes pendant le test. Annuler pendant la
+capture évite l'envoi de l'audio. La transcription du test s'affiche dans les
+réglages et ne modifie aucun brouillon de conversation.
 
 Un nettoyage intelligent facultatif peut faire relire le texte transcrit par le
 modèle actif de la conversation. Il corrige les erreurs probables de

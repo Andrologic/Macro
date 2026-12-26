@@ -153,13 +153,6 @@ const loadModelsSettings = async () => {
     ConfirmPromptModal: () => null,
   }));
 
-  mock.module('../../../ui/Accordion', () => ({
-    Accordion: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    AccordionItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    AccordionTrigger: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
-    AccordionContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  }));
-
   mock.module('../../../ui/toastService', () => ({
     notify: {
       success: notifySuccess,
@@ -379,7 +372,7 @@ describe('ModelsSettings metadata model config', () => {
       await flush();
     });
 
-    const selects = Array.from(container!.querySelectorAll('select'));
+    const selects = Array.from(container!.querySelectorAll<HTMLSelectElement>('#metadata-generation-model-settings select'));
     const providerSelect = selects.find((select) =>
       Array.from(select.options).some((option) => option.value === 'provider-a')
     );
@@ -391,7 +384,7 @@ describe('ModelsSettings metadata model config', () => {
     expect(modelSelect?.value).toBe('model-a');
     expect(container!.querySelector('#metadata-generation-model-settings')).toBeDefined();
     expect(container!.querySelector('[data-settings-section="metadata-generation"]')).toBeDefined();
-    expect(container!.textContent).toContain('Metadata generation');
+    expect(container!.textContent).toContain('Titles, summaries and commits');
     expect(Array.from(modelSelect?.options ?? []).map((option) => option.value)).toContain('model-a');
     expect(Array.from(modelSelect?.options ?? []).map((option) => option.value)).not.toContain('model-b');
     expect(window.localStorage.getItem('macro_metadataModelConfig')).toContain('provider-a');
@@ -418,7 +411,7 @@ describe('ModelsSettings metadata model config', () => {
       await flush();
     });
 
-    expect(container!.textContent).toContain('Use conversation model');
+    expect(container!.querySelector('[aria-pressed="true"]')?.textContent).toBe('Chat model');
     const persisted = JSON.parse(window.localStorage.getItem('macro_metadataModelConfig') ?? 'null');
     expect(persisted).toEqual({ mode: 'conversation' });
   });
@@ -431,14 +424,14 @@ describe('ModelsSettings metadata model config', () => {
       root.render(<ModelsSettings />);
       await flush();
     });
-    const button = Array.from(container!.querySelectorAll('button')).find(item => item.textContent === 'Use dedicated model')!;
+    const button = container!.querySelectorAll<HTMLButtonElement>('#metadata-generation-model-settings button')[1];
     expect(button.disabled).toBe(false);
     await act(async () => { button.click(); await flush(); });
     expect(JSON.parse(window.localStorage.getItem('macro_metadataModelConfig') ?? 'null')).toEqual({
       mode: 'dedicated', providerId: 'provider-b', modelId: 'model-b', reasoningEffort: null,
     });
-    expect(container!.querySelector('option[value="provider-a"]')).toBeNull();
-    expect(container!.querySelector('option[value="provider-b"]')).not.toBeNull();
+    expect(container!.querySelector('#metadata-generation-model-settings option[value="provider-a"]')).toBeNull();
+    expect(container!.querySelector('#metadata-generation-model-settings option[value="provider-b"]')).not.toBeNull();
   });
 
   it('enables reasoning selection for dedicated metadata models with loaded efforts', async () => {
@@ -830,8 +823,45 @@ describe('ModelsSettings metadata model config', () => {
 
     expect(container!.textContent).toContain('Provider B');
     expect(container!.textContent).toContain('Beta Model');
-    expect(container!.textContent).not.toContain('Provider A');
-    expect(container!.textContent).toContain('Metadata generation');
+    expect(container!.querySelector('section[aria-label="Provider A"]')).toBeNull();
+    expect(container!.querySelector('section[aria-label="Provider B"]')).not.toBeNull();
+    expect(container!.textContent).toContain('Titles, summaries and commits');
+  });
+
+  it('keeps the free-only control accessible when it hides the only matching model', async () => {
+    settingsSearchQuery = 'paid-only';
+    providerConfigs = [provider('openrouter', { name: 'OpenRouter', providerType: 'openrouter' })];
+    modelsByProvider = { openrouter: [model('openrouter', 'paid-only', { isFree: false })] };
+    providerSettings = { openrouter: { filterFreeModels: true } };
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ModelsSettings />);
+    });
+    expect(container!.querySelector<HTMLInputElement>('[aria-label="Free only"]')?.checked).toBe(true);
+    expect(container!.textContent).toContain('No models match the current filter.');
+    expect(container!.textContent).not.toContain('No models synced');
+  });
+
+  it('keeps disconnected providers accessible without mixing them into connected models', async () => {
+    providerConfigs[1].hasStoredApiKey = false;
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ModelsSettings />);
+    });
+    expect(container!.textContent).toContain('Model A');
+    expect(container!.textContent).not.toContain('Model B');
+    const filter = container!.querySelector<HTMLSelectElement>('select[aria-label="Filter by provider"]')!;
+    await act(async () => {
+      filter.value = 'provider-b';
+      filter.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const group = container!.querySelector('section[aria-label="Provider B"]');
+    expect(group?.textContent).toContain('Model B');
+    expect(group?.textContent).toContain('Add Model');
+    expect(group?.textContent).not.toContain('Sync');
+    expect(container!.textContent).not.toContain('Model A');
   });
 
   it('shows the shared empty state when nothing matches', async () => {
@@ -845,7 +875,7 @@ describe('ModelsSettings metadata model config', () => {
     });
 
     expect(container!.textContent).toContain('No models match the current filter.');
-    expect(container!.textContent).toContain('Metadata generation');
+    expect(container!.textContent).toContain('Titles, summaries and commits');
   });
 
   it('distinguishes a missing catalog sync and refreshes it from settings', async () => {
@@ -857,9 +887,7 @@ describe('ModelsSettings metadata model config', () => {
       await flush();
     });
 
-    expect(container!.textContent).toContain(
-      'Catalog metadata has not been synchronized. Bundled snapshot in use.'
-    );
+    expect(container!.textContent).toContain('Using the built-in catalog');
     const refreshButton = Array.from(container!.querySelectorAll('button')).find(
       (button) => button.textContent?.includes('Refresh catalog')
     );
@@ -893,7 +921,7 @@ describe('ModelsSettings metadata model config', () => {
     });
 
     expect(container!.textContent).toContain('Catalog synchronized');
-    expect(container!.textContent).not.toContain('Bundled snapshot in use');
+    expect(container!.textContent).not.toContain('Using the built-in catalog');
   });
 
   it('keeps a forced synchronization error visible without refreshing the cached catalog', async () => {

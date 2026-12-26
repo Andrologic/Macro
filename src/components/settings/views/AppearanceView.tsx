@@ -2,9 +2,8 @@ import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../../stores/useAppStore';
 import { useThemeCatalog } from '../../theme/useThemeCatalog';
-import { cn } from '../../../utils/cn';
+import { Icon } from '../../ui/Icon';
 import { ThemeCardGrid } from './ThemeCardGrid';
-import { SettingsSectionHeader } from '../SettingsSectionHeader';
 
 export const AppearanceView: React.FC = () => {
   const { t } = useTranslation();
@@ -23,53 +22,15 @@ export const AppearanceView: React.FC = () => {
   const zoomPercent = Math.round(uiZoomLevel * 100);
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-      <section className="space-y-4">
-        <SettingsSectionHeader title={t('settings.zoom') || 'Zoom'} />
-
-        <div className="space-y-4 bg-card/40 p-4 rounded-xl border border-border/50">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setUiZoomMode('auto')}
-              aria-pressed={uiZoomMode === 'auto'}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                uiZoomMode === 'auto'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : 'bg-muted/50 text-muted-foreground border border-border/60 hover:text-foreground'
-              )}
-            >
-              {t('settings.zoom_auto') || 'Auto'}
-            </button>
-            <button
-              onClick={() => setUiZoomMode('override')}
-              aria-pressed={uiZoomMode === 'override'}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                uiZoomMode === 'override'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : 'bg-muted/50 text-muted-foreground border border-border/60 hover:text-foreground'
-              )}
-            >
-              {t('settings.zoom_override') || 'Manual'}
-            </button>
-          </div>
-
+    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div className="settings-group">
+        <section className="settings-row">
+          <h4 className="text-sm font-medium">{t('settings.zoom')}</h4>
           {uiZoomMode === 'override' && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <label htmlFor={zoomInputId} className="flex-1 text-sm text-foreground">
-                  {t('settings.zoom_level') || 'Interface zoom'}
-                </label>
-                <output htmlFor={zoomInputId} className="text-xs tabular-nums text-muted-foreground">{zoomPercent}%</output>
-                <button
-                  onClick={() => setUiZoomLevel(1)}
-                  disabled={zoomPercent === 100}
-                  className="rounded-md border border-border/60 px-2 py-1 text-xs text-muted-foreground enabled:hover:bg-muted/50 disabled:opacity-50"
-                >
-                  {t('settings.zoom_reset') || 'Reset'}
-                </button>
-              </div>
+            <div className="ml-auto flex max-w-full items-center gap-2">
+              <label htmlFor={zoomInputId} className="sr-only">
+                {t('settings.zoom_level') || 'Interface zoom'}
+              </label>
               <input
                 id={zoomInputId}
                 type="range"
@@ -79,50 +40,62 @@ export const AppearanceView: React.FC = () => {
                 value={zoomPercent}
                 aria-valuetext={zoomPercent + '%'}
                 onChange={(event) => setUiZoomLevel(Number(event.target.value) / 100)}
-                className="w-full accent-primary"
+                className="settings-zoom min-w-0 w-44"
+                style={{ '--zoom-fill': `${((zoomPercent - 75) / 125) * 100}%` } as React.CSSProperties}
               />
+              <output htmlFor={zoomInputId} className="w-11 shrink-0 text-center text-xs font-medium tabular-nums">{zoomPercent}%</output>
+              <button
+                type="button"
+                disabled={zoomPercent === 100}
+                title={t('settings.zoom_reset')}
+                aria-label={t('settings.zoom_reset')}
+                onClick={() => setUiZoomLevel(1)}
+                className="rounded-md p-1.5 text-muted-foreground enabled:hover:bg-muted enabled:hover:text-foreground disabled:opacity-40"
+              >
+                <Icon name="rotate-ccw" size={14} />
+              </button>
             </div>
           )}
-        </div>
-      </section>
+          <div className={uiZoomMode === 'override' ? 'settings-segments !ml-0' : 'settings-segments'}>
+            <button
+              onClick={() => setUiZoomMode('auto')}
+              aria-pressed={uiZoomMode === 'auto'}
+            >
+              {t('settings.zoom_auto') || 'Auto'}
+            </button>
+            <button
+              onClick={() => setUiZoomMode('override')}
+              aria-pressed={uiZoomMode === 'override'}
+            >
+              {t('settings.zoom_override') || 'Manual'}
+            </button>
+          </div>
 
-      <section className="space-y-4">
-        <SettingsSectionHeader title={t('settings.codeOverflow') || 'Long lines of code'} />
+        </section>
 
-        <div className="space-y-4 rounded-xl border border-border/50 bg-card/40 p-4">
-          <div className="flex flex-wrap items-center gap-2">
+        <section className="settings-row">
+          <h4 className="text-sm font-medium">{t('settings.codeOverflow')}</h4>
+          <div className="settings-segments">
             <button
               onClick={() => setCodeOverflowMode('wrap')}
               aria-pressed={codeOverflowMode === 'wrap'}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                codeOverflowMode === 'wrap'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : 'bg-muted/50 text-muted-foreground border border-border/60 hover:text-foreground'
-              )}
             >
               {t('settings.codeOverflowWrap') || 'Wrap lines'}
             </button>
             <button
               onClick={() => setCodeOverflowMode('horizontal_scroll')}
               aria-pressed={codeOverflowMode === 'horizontal_scroll'}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                codeOverflowMode === 'horizontal_scroll'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : 'bg-muted/50 text-muted-foreground border border-border/60 hover:text-foreground'
-              )}
             >
               {t('settings.codeOverflowScroll') || 'Horizontal scroll'}
             </button>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      <section className="space-y-4">
-        <SettingsSectionHeader title={t('settings.theme') || 'Theme'} />
+      <section className="space-y-2">
+        <h4 className="text-sm font-medium">{t('settings.theme')}</h4>
 
-        <ThemeCardGrid themes={themes} isLoading={isLoading} activeThemeId={activeThemeId} onSelect={setTheme} />
+        <ThemeCardGrid compact themes={themes} isLoading={isLoading} activeThemeId={activeThemeId} onSelect={setTheme} />
       </section>
     </div>
   );

@@ -42,7 +42,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "copilot-bridge/src/connect-transfer-protocol.ts",
-    "sha256": "2c92703d75c789b72e6fe7a7c40892184414a208cf883fbd2ebc32fb7ff51bea"
+    "sha256": "c0e8604bf80e9e461d81bd6d16d19648565a76701ac1c455b9dbf9d8a3d7c9f5"
   },
   {
     "path": "copilot-bridge/src/connect-transfer-values.ts",
@@ -242,11 +242,11 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/mcp/display.ts",
-    "sha256": "4541c1f4ce78f6fa06df99b8a6af2389f1a6a14ee65c96916401b13813869fd9"
+    "sha256": "63fbcf1a946ad5fa59b8faaac211c39c54a09b267cab56c0506f8467a7990ab9"
   },
   {
     "path": "src/services/mcp/envSecrets.ts",
-    "sha256": "c8d83b9857f93fa781dc800599b5920ccd4d8f226e95f8aff2fa5bf182ac0ac7"
+    "sha256": "b699f92f7bec89c739f47eb8981b98875bd3b93527cba9993c731642091500e3"
   },
   {
     "path": "src/services/mcp/identifiers.ts",
@@ -286,7 +286,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/providerEndpoint.ts",
-    "sha256": "f4e341387569e30aef5dfef74bb7c26465a7bee3e208fc4b1f91a717d4915dda"
+    "sha256": "0e09907972fab7600af753d3f7a47c36ce2fefb917ff45e6acf4d16d505daace"
   },
   {
     "path": "src/services/providerProtocolProfiles.ts",
@@ -306,11 +306,11 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/toolSecurityPolicy.ts",
-    "sha256": "7059bd8a89036726e4fcd8a89ebf47b25feb1960d306fc2d6319f8792af61124"
+    "sha256": "fb4a2419efd60cc51ea55c583b323fba9d41219be02591067565c1d8b6070e95"
   },
   {
     "path": "src/services/toolTraceState.ts",
-    "sha256": "f74a51d48c8ff2654c2e80ba02156eb4ae8aac3b98b23972cabeb58ca9243552"
+    "sha256": "6401e7c42005d1c18c29398be3f6457850217cf2942b9149f8927720eada8e84"
   },
   {
     "path": "src/services/workspacePathIdentity.ts",
@@ -460,5 +460,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "9c542e80dbbafa44178bb777177724405602f39a1926589e17b65beab484074a"
+  "preparation_set_sha256": "a274c505284c77873e4d8b7dcb0d119d86e798c2407c8de84acbec88c889b3ae"
 } as const;

@@ -2404,18 +2404,18 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     const grant = { toolId: 'web_fetch', rememberKey: 'domain:example.invalid', createdAt: '2026-01-01T00:00:00Z' };
     const grants = () => useChatStore.getState().conversationApprovalGrantsByConversationId;
     try {
-      changeDefault('balanced');
+      changeDefault('automatic');
       useChatStore.setState(createIdleChatStoreState({
         conversationApprovalGrantsByConversationId: {
           inherited: [{ ...grant, permissionSource: 'default' }],
           pinned: [{ ...grant, permissionSource: 'explicit' }],
         },
       }));
-      changeDefault('balanced');
+      changeDefault('automatic');
       expect(grants().inherited).toHaveLength(1);
       changeDefault('strict');
       expect(grants().inherited).toBeUndefined();
-      changeDefault('balanced');
+      changeDefault('automatic');
       expect(grants().inherited).toBeUndefined();
       expect(grants().pinned).toHaveLength(1);
     } finally {
@@ -3292,7 +3292,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
   const createScopedMcpTurnConfiguration = (): ScopedTurnConfiguration => ({
     projectIds: ['project-1'],
     focusProjectId: 'project-1',
-    riskLevel: 'balanced',
+    riskLevel: 'automatic',
     maxTurns: 6,
     models: {},
     builtInTools: {},

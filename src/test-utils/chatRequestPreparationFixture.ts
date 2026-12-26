@@ -70,7 +70,7 @@ export const chatRequestPreparationFixture = () => {
     { id: "mcp__server__write", serverId: "server", name: "write" },
   ];
   const scoped: ScopedTurnConfiguration = {
-    projectIds: ["project"], focusProjectId: "project", riskLevel: "balanced", maxTurns: 7,
+    projectIds: ["project"], focusProjectId: "project", riskLevel: "automatic", maxTurns: 7,
     models: {}, builtInTools: {}, modeTools: {}, allowedMcpServerIds: ["server"], mcpServers: { server: {} },
   };
   const ports: ChatRequestPreparationPorts = {

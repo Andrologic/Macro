@@ -31,7 +31,7 @@ export function ConnectAttentionNotifications() {
             },
           }],
         });
-      }, () => notify.dismiss(CONNECT_ATTENTION_KEY));
+      }, () => notify.resolve(CONNECT_ATTENTION_KEY));
     };
     const unsubscribe = usePilotStore.subscribe(update);
     update();

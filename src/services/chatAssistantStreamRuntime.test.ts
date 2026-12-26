@@ -55,7 +55,7 @@ function launch(conversationId: string, sessionId = `${conversationId}-session`)
       defaultWorkspacePath: workspacePath, projectId, projectName: projectId,
       taskId: `${conversationId}-task`, branchName: "develop", workspacePath,
     },
-    fileToolContext: [], allowedToolIds: ["read"], riskLevel: "balanced",
+    fileToolContext: [], allowedToolIds: ["read"], riskLevel: "automatic",
     scopedTurnConfiguration: null, showToolTraces: true,
     enableWebFetch: false, mcpTools: [], mcpServers: [],
     skillToolIds: [], runnableSkillToolIds: [], maxTurns: 10,
@@ -614,7 +614,7 @@ describe("chatAssistantStreamRuntime with real lifecycle and orchestrator", () =
     let selected = launch("a");
     const sent = selected;
     sent.scopedTurnConfiguration = {
-      projectIds: ["a-project"], focusProjectId: "a-project", riskLevel: "balanced",
+      projectIds: ["a-project"], focusProjectId: "a-project", riskLevel: "automatic",
       maxTurns: 10, models: {}, builtInTools: { read: true }, modeTools: {},
       allowedMcpServerIds: [], mcpServers: {},
     };
@@ -748,7 +748,7 @@ for (const changeGeneration of [false, true]) {
     prep.ports.tools.allowedForMode = mock(async () => ["write"]);
     prep.ports.tools.resolveScopedMcp = mock((definitions, servers, options) =>
       resolveScopedMcpRuntime(definitions, servers, { ...options, deps: mcp.deps }));
-    prep.ports.configuration.loadRiskLevel = async () => "balanced";
+    prep.ports.configuration.loadRiskLevel = async () => "automatic";
     prep.ports.configuration.loadMaxTurns = async () => 1;
     prep.ports.skills.toolIdsForRequest = () => ({ skillToolIds: ["new-skill"], runnableSkillToolIds: [] });
     h.prepare.mockImplementation(request => prepareAssistantStreamLaunch(request, prep.ports));

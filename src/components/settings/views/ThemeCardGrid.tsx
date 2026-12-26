@@ -10,6 +10,7 @@ interface ThemeCardGridProps {
   isLoading?: boolean;
   activeThemeId: string;
   onSelect: (themeId: string) => void;
+  compact?: boolean;
 }
 
 export const ThemeCardGrid: React.FC<ThemeCardGridProps> = ({
@@ -17,10 +18,11 @@ export const ThemeCardGrid: React.FC<ThemeCardGridProps> = ({
   isLoading = false,
   activeThemeId,
   onSelect,
+  compact = false,
 }) => {
   const { t } = useTranslation();
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className={compact ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,165px),1fr))] gap-3' : 'grid grid-cols-2 lg:grid-cols-3 gap-4'}>
       {themes.map((theme) => (
         <button
           key={theme.id}
@@ -29,6 +31,7 @@ export const ThemeCardGrid: React.FC<ThemeCardGridProps> = ({
           onClick={() => onSelect(theme.id)}
           className={cn(
             "group relative flex flex-col gap-2 p-3 rounded-xl border-2 transition-all duration-200 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            compact && "min-w-0 p-2",
             activeThemeId === theme.id
               ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-sm"
               : "border-border/50 hover:border-border hover:bg-muted/50"
@@ -41,17 +44,18 @@ export const ThemeCardGrid: React.FC<ThemeCardGridProps> = ({
           )}
 
           {theme.colors ? (
-            <ThemePreview colors={theme.colors} isActive={activeThemeId === theme.id} />
+            <ThemePreview compact={compact} colors={theme.colors} isActive={!compact && activeThemeId === theme.id} />
           ) : (
             // Fallback for failed load
             <div className={cn(
               "w-full aspect-[4/3] rounded-lg mb-2 border border-border/10 shadow-inner flex overflow-hidden",
-              theme.type === 'dark' ? "bg-slate-900" : "bg-slate-100"
+              compact && "aspect-[16/9] mb-0",
+              "bg-muted"
             )} />
           )}
 
-          <div>
-            <span className="text-sm font-semibold text-foreground block truncate">{theme.name}</span>
+          <div className={compact ? "w-full" : undefined}>
+            <span title={compact ? theme.name : undefined} className="text-sm font-semibold text-foreground block truncate">{theme.name}</span>
             <span className="text-xs text-muted-foreground capitalize flex items-center gap-1">
               {theme.type === 'dark' ? <Icon name="moon" size={10} /> : <Icon name="sun" size={10} />}
               {theme.type === 'dark' ? t('settings.themeDark') : t('settings.themeLight')}

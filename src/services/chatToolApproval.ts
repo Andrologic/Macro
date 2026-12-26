@@ -4,12 +4,13 @@ import { admitToolApprovalRecovery, persistToolApprovalRecovery } from "./toolAp
 
 /** Keep the recovery action until both the closed trace and its marker are durable. */
 export async function requestChatToolApproval({
-  ports, pendingApproval, approvalEpoch, isCurrentOperation, revalidate, cancelSignal,
+  ports, pendingApproval, approvalEpoch, isCurrentOperation, revalidate, cancelSignal, review,
 }: {
   ports: Pick<ChatToolExecutionPorts, "runtime" | "approvals">;
   pendingApproval: PendingToolApproval;
   approvalEpoch: number;
   cancelSignal?: AbortSignal;
+  review?: import("./automaticToolReview").ToolReviewer;
   isCurrentOperation(): boolean;
   revalidate(result: PendingToolApprovalResolution): Promise<PendingToolApprovalResolution>;
 }): Promise<PendingToolApprovalResolution> {
@@ -23,6 +24,20 @@ export async function requestChatToolApproval({
       }
       if (ports.approvals.pending(conversationId)?.recoveryState === "interrupted") {
         return { kind: "deny", reason: "Resolve the interrupted tool request before continuing." } as PendingToolApprovalResolution;
+      }
+      if (review) {
+        const original = JSON.stringify(pendingApproval.args);
+        const verdict = await review(structuredClone(pendingApproval));
+        if (!isCurrentOperation() || approvalEpoch !== ports.approvals.epoch) return { kind: "expired" } as const;
+        if (verdict === "APPROVE") {
+          const result = await revalidate({ kind: "allow_once" });
+          if (!isCurrentOperation() || approvalEpoch !== ports.approvals.epoch) return { kind: "expired" } as const;
+          if (JSON.stringify(pendingApproval.args) !== original) return { kind: "deny", reason: "Action changed during review." } as const;
+          return result;
+        }
+        if (verdict !== "ESCALATE") {
+          return { kind: "deny", reason: verdict === "DENY" ? "Automatic review denied this action." : "Automatic review failed. Action blocked." } as const;
+        }
       }
       // The durable blocker precedes both the trace and the aggregate recovery copy.
       await admitToolApprovalRecovery(conversationId, pendingApproval);

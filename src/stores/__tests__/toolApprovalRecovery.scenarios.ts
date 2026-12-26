@@ -131,7 +131,7 @@ export const registerToolApprovalRecoveryScenarios = (context: UseChatStoreScena
 
     it.each(['missing', 'exception'])('retains a recovery action when current project policy is %s', async (failure) => {
       context.scopedTurnConfigurationForTest = {
-        projectIds: ['project-1'], focusProjectId: 'project-1', riskLevel: 'balanced', maxTurns: null,
+        projectIds: ['project-1'], focusProjectId: 'project-1', riskLevel: 'automatic', maxTurns: null,
         models: {}, builtInTools: {}, modeTools: {}, allowedMcpServerIds: [], mcpServers: {},
       };
       const { useChatStore, onToolCall } = await context.startImplementToolConversation();
@@ -341,7 +341,7 @@ export const registerToolApprovalRecoveryScenarios = (context: UseChatStoreScena
 
     it.each(['riskLevel', 'builtInTools', 'modeTools'])('revalidates scoped project %s after approval', async (field) => {
       context.scopedTurnConfigurationForTest = {
-        projectIds: ['project-1'], focusProjectId: 'project-1', riskLevel: 'balanced', maxTurns: null,
+        projectIds: ['project-1'], focusProjectId: 'project-1', riskLevel: 'automatic', maxTurns: null,
         models: {}, builtInTools: {}, modeTools: {}, allowedMcpServerIds: [], mcpServers: {},
       };
       const { useChatStore, onToolCall } = await context.startImplementToolConversation();
@@ -354,30 +354,33 @@ export const registerToolApprovalRecoveryScenarios = (context: UseChatStoreScena
       expect(context.terminalRunCommandFromChatMock).not.toHaveBeenCalled();
     });
 
-    it.each(['current', 'disabled', 'renamed'])('uses current scoped MCP availability and identity after approval: %s', async (scenario) => {
+    it.each(['current', 'disabled', 'renamed', 'replaced'])('uses current scoped MCP availability and identity after approval: %s', async (scenario) => {
       const { services } = await import('../../services');
       const originalConnect = services.mcpRuntimeConnect;
       const originalCatalog = services.mcpRuntimeRefreshCatalog;
       const originalCall = services.mcpRuntimeCallTool;
       let generation = 1;
+      let renamed = false;
       const call = mock(async () => ({ content: 'current MCP result', isError: false }));
       services.mcpRuntimeConnect = mock(async (selector) => ({
         key: { serverId: selector.serverId, projectId: null, projectIds: selector.projectIds, configGeneration: generation },
         status: 'ready' as const, updatedAt: '2026-09-04T00:00:00Z',
       }));
-      services.mcpRuntimeRefreshCatalog = mock(async (key) => ({ key, tools: [{ id: 'mcp__project_docs__search', serverId: 'project_docs', name: scenario === 'renamed' && generation > 1 ? 'SEARCH' : 'search', enabled: true }] }));
+      services.mcpRuntimeRefreshCatalog = mock(async (key) => ({ key, tools: [{ id: 'mcp__project_docs__search', serverId: 'project_docs', name: renamed ? 'SEARCH' : 'search', enabled: true }] }));
       services.mcpRuntimeCallTool = call;
       context.scopedTurnConfigurationForTest = {
-        projectIds: ['project-1'], focusProjectId: 'project-1', riskLevel: 'balanced', maxTurns: null,
+        projectIds: ['project-1'], focusProjectId: 'project-1', riskLevel: 'automatic', maxTurns: null,
         models: {}, builtInTools: {}, modeTools: {}, allowedMcpServerIds: ['project_docs'],
         mcpServers: { project_docs: { enabled: true, name: 'Project docs', transport: { type: 'stdio', command: 'project-docs' } } },
       };
       try {
         const { useChatStore, onToolCall } = await context.startImplementToolConversation();
+        context.queueSendChatNonStreamingImplementation(async () => 'ESCALATE');
         const pending = onToolCall('mcp__project_docs__search', { query: 'current workspace' }, 'mcp-approval');
         await context.flushAsyncWork();
         expect(useChatStore.getState().getPendingToolApproval('implement-conv')?.toolCallId).toBe('mcp-approval');
-        generation = 2;
+        if (scenario === 'replaced') generation = 2;
+        renamed = scenario === 'renamed';
         if (scenario === 'disabled') context.scopedTurnConfigurationForTest = { ...context.scopedTurnConfigurationForTest!, allowedMcpServerIds: [], mcpServers: {} };
         useChatStore.getState().approvePendingToolApprovalOnce('implement-conv');
         if (scenario !== 'current') {
@@ -386,7 +389,7 @@ export const registerToolApprovalRecoveryScenarios = (context: UseChatStoreScena
         } else {
           expect(String(await pending)).toBe('current MCP result');
           expect(call).toHaveBeenCalledTimes(1);
-          expect(call.mock.calls[0]).toMatchObject([{ key: { configGeneration: 2 } }]);
+          expect(call.mock.calls[0]).toMatchObject([{ key: { configGeneration: 1 } }]);
         }
       } finally {
         services.mcpRuntimeConnect = originalConnect;

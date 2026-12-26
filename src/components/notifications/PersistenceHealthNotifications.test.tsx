@@ -26,6 +26,7 @@ installReactI18nextMock(translation);
 const openSettingsMock = mock(() => undefined);
 const appState = { inAppNotificationsEnabled: false, openSettings: openSettingsMock };
 // Simulate the notification service dropping in-app notifications when the preference is off.
+const resolveMock = mock(() => undefined);
 const notifyActionRequiredMock = mock(() => undefined);
 
 type ChatTestState = {
@@ -51,7 +52,7 @@ mock.module('../../stores/useAppStore', () => ({
   useAppStore: { getState: () => appState },
 }));
 mock.module('../ui/toastService', () => ({
-  notify: { actionRequired: notifyActionRequiredMock },
+  notify: { resolve: resolveMock, actionRequired: notifyActionRequiredMock },
 }));
 
 const { Dialog } = await import('../ui/Dialog');
@@ -217,6 +218,8 @@ describe('PersistenceHealthNotifications', () => {
     expect(panel?.getAttribute('aria-label')).toBe('Recovery required. Original data preserved.');
     expect(panel?.querySelector('[role="alert"]')?.textContent).toContain('The queued message could not be saved.');
     expect(panel?.querySelector('button')).toBeNull();
+    await act(async () => { usePersistenceHealth.setState({ issues: {} }); });
+    expect(resolveMock).toHaveBeenCalledWith('persistence:chat-queue');
   });
 
   it('offers edit and removal actions for a recovered instruction', async () => {

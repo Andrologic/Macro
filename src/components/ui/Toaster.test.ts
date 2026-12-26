@@ -71,13 +71,14 @@ const sonnerToastMock = Object.assign(
 
 const SonnerToasterMock = mock((_props?: unknown) => undefined);
 
-const maybeSendDesktopNotificationMock = mock(async (_input?: unknown) => true);
+const maybeSendDesktopNotificationMock = mock(async (_input?: unknown, _signal?: AbortSignal): Promise<'sent' | 'duplicate' | 'unavailable'> => 'sent');
 let desktopNotificationRuntimeSupported = true;
 let desktopNotificationStatus: 'granted' | 'denied' = 'granted';
 
 const defaultNotificationChannelModes: NotificationChannelModes = {
   task_attention_required: 'both',
   task_run_completed: 'desktop',
+  task_run_error: 'both',
   task_completed: 'both',
   git_sync_completed: 'desktop',
   git_sync_attention_required: 'both',
@@ -97,6 +98,8 @@ const registerToasterMocks = () => {
 
   mock.module('../../services/desktopNotifications', () => ({
     maybeSendDesktopNotification: maybeSendDesktopNotificationMock,
+    deliverDesktopNotification: maybeSendDesktopNotificationMock,
+    cancelDesktopNotification: () => undefined,
     isDesktopNotificationRuntimeSupported: () => desktopNotificationRuntimeSupported,
     sendDesktopNotificationPreview: maybeSendDesktopNotificationMock,
     getDesktopNotificationStatus: () => desktopNotificationStatus,
@@ -228,7 +231,7 @@ describe('toast wrapper', () => {
     SonnerToasterMock.mockReset();
     SonnerToasterMock.mockImplementation((_props?: unknown) => undefined);
     maybeSendDesktopNotificationMock.mockReset();
-    maybeSendDesktopNotificationMock.mockImplementation(async (_input?: unknown) => true);
+    maybeSendDesktopNotificationMock.mockImplementation(async (_input?: unknown) => 'sent');
 
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -640,7 +643,7 @@ describe('toast wrapper', () => {
       title: 'Base branch missing',
       body: 'Choose what to do next.',
       notificationKey: expect.any(String),
-    });
+    }, expect.any(AbortSignal));
   });
 
   it('can hide the custom dismiss button when closeButton is false', () => {
@@ -718,7 +721,7 @@ describe('toast wrapper', () => {
       title: 'Desktop title',
       body: 'Desktop body',
       notificationKey: 'macro:failed:1',
-    });
+    }, expect.any(AbortSignal));
   });
 
   it('routes categorized notifications to the desktop channel only', () => {
@@ -740,7 +743,48 @@ describe('toast wrapper', () => {
       title: 'Commands completed',
       body: '3 repositories executed successfully.',
       notificationKey: 'task:run:1',
-    });
+    }, expect.any(AbortSignal));
+  });
+
+  it('falls back after a failed desktop delivery and tracks the event', async () => {
+    maybeSendDesktopNotificationMock.mockImplementation(async () => 'unavailable');
+    useAppStore.setState({ notificationChannelModes: { ...defaultNotificationChannelModes, git_sync_attention_required: 'desktop' } });
+    notify.error('Sync failed', { category: 'git_sync_attention_required', notificationKey: 'sync:failure' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sonnerToastMock.custom).toHaveBeenCalledTimes(1);
+    expect(useNotificationCenterStore.getState().items).toEqual([expect.objectContaining({ id: 'sync:failure', title: 'Sync failed' })]);
+  });
+
+  it('does not fall back for a deduplicated desktop delivery', async () => {
+    maybeSendDesktopNotificationMock.mockImplementation(async () => 'duplicate');
+    notify.info('Already delivered', { category: 'task_run_completed', notificationKey: 'run:duplicate' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sonnerToastMock.custom).not.toHaveBeenCalled();
+    expect(useNotificationCenterStore.getState().items).toEqual([]);
+  });
+
+  it('keeps actionable desktop-only events in the center and resolves pending delivery', async () => {
+    let complete!: (result: 'unavailable') => void;
+    maybeSendDesktopNotificationMock.mockImplementation(() => new Promise((resolve) => { complete = resolve; }));
+    useAppStore.setState({ notificationChannelModes: { ...defaultNotificationChannelModes, task_attention_required: 'desktop' } });
+    notify.actionRequired('Attention', { category: 'task_attention_required', notificationKey: 'run:attention', actions: [{ label: 'Open', onClick: () => undefined }] });
+    expect(useNotificationCenterStore.getState().items).toEqual([expect.objectContaining({ id: 'run:attention', variant: 'actionable' })]);
+    notify.resolve('run:attention');
+    complete('unavailable');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(useNotificationCenterStore.getState().items).toEqual([]);
+    expect(sonnerToastMock.custom).not.toHaveBeenCalled();
+    expect(sonnerToastMock.dismiss).toHaveBeenCalledWith('run:attention');
+  });
+
+  it('resolves a queued in-app delivery while dismiss preserves history', () => {
+    releaseRenderer?.();
+    releaseRenderer = undefined;
+    notify.info('Queued', { notificationKey: 'queued' });
+    notify.dismiss('queued');
+    expect(useNotificationCenterStore.getState().items).toHaveLength(1);
+    notify.resolve('queued');
+    expect(useNotificationCenterStore.getState().items).toEqual([]);
   });
 
   it('falls back to an in-app toast when desktop notifications are unavailable', () => {
@@ -805,7 +849,7 @@ describe('toast wrapper', () => {
       title: 'Metadata sync failed',
       body: 'Resolve the conflict before retrying.',
       notificationKey: 'macro:failed:1',
-    });
+    }, expect.any(AbortSignal));
   });
 
   it('dismisses all visible toasts when the notification center opens', async () => {
@@ -867,7 +911,7 @@ describe('toast wrapper', () => {
     expect(maybeSendDesktopNotificationMock).not.toHaveBeenCalled();
   });
 
-  it('repairs actionable categories that somehow end up with desktop-only mode', () => {
+  it('respects desktop-only mode for attention notifications', () => {
     useAppStore.setState({
       notificationChannelModes: {
         ...defaultNotificationChannelModes,
@@ -882,12 +926,12 @@ describe('toast wrapper', () => {
       },
     });
 
-    expect(sonnerToastMock.warning).toHaveBeenCalledTimes(1);
+    expect(sonnerToastMock.warning).not.toHaveBeenCalled();
     expect(maybeSendDesktopNotificationMock).toHaveBeenCalledWith({
       title: 'Missing base branch',
       body: 'Choose what to do next.',
       notificationKey: expect.any(String),
-    });
+    }, expect.any(AbortSignal));
   });
 
   it('blocks visible toasts and history when in-app notifications are disabled', () => {
@@ -1034,6 +1078,22 @@ describe('toast wrapper', () => {
     expect(navigate).toHaveBeenCalledWith({ kind: 'conversation', requestKind: 'questionnaire', conversationId: 'conversation-current' });
     expect(mutation).not.toHaveBeenCalled();
     expect(useNotificationCenterStore.getState().items).toEqual([]);
+  });
+
+  it('retains a pending run request after navigation until explicitly resolved', async () => {
+    const navigate = mock(async (_navigation: unknown) => undefined);
+    const releaseNavigation = installNotificationNavigation(navigate);
+    const navigation = { kind: 'run' as const, runKey: 'run-1', requestId: 'request-1' };
+    notify.actionRequired('Approval required', {
+      category: 'task_attention_required', notificationKey: 'run-request',
+      actions: [{ label: 'Open', onClick: () => undefined }], workflowNavigation: navigation,
+    });
+    await expect(__testables.executeRegisteredNotificationAction('run-request', 0)).resolves.toBe(true);
+    expect(navigate).toHaveBeenCalledWith(navigation);
+    expect(useNotificationCenterStore.getState().items).toEqual([expect.objectContaining({ id: 'run-request' })]);
+    notify.resolve('run-request');
+    expect(useNotificationCenterStore.getState().items).toEqual([]);
+    releaseNavigation();
   });
 
   it('keeps the toast open when dismissOnSuccess is false', async () => {

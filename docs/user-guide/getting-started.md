@@ -10,12 +10,14 @@ Ouvrez les **Paramètres** avec l’icône d’engrenage, puis sélectionnez **F
 Si un fournisseur est déjà prêt et ses modèles sont disponibles, vous pouvez
 le conserver.
 
-Pour ajouter une connexion avec une clé API :
+Dans **Fournisseurs de modèles**, si votre fournisseur est déjà dans la liste,
+cliquez sur **Ajouter une clé API**, renseignez la clé puis cliquez sur **Enregistrer**.
+Pour créer une autre connexion avec une clé API, procédez ainsi.
 
 1. Cliquez sur le bouton **+** à côté du champ de recherche.
 2. Choisissez le type correspondant à votre fournisseur.
-3. Renseignez son nom, l'URL demandée et sa clé API si elle est nécessaire.
-4. Cliquez sur **Enregistrer le provider** pour revenir à la liste.
+3. Renseignez son nom, l’URL demandée et sa clé API si elle est nécessaire.
+4. Cliquez sur **Enregistrer** pour revenir à la liste.
 5. Cliquez sur **Modifier** à côté du fournisseur, puis sur **Tester la connexion**.
 
 Certaines connexions proposées utilisent une authentification dans le navigateur.

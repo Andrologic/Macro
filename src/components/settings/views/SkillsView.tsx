@@ -1,3 +1,4 @@
+import { SettingsNotice } from '../SettingsNotice';
 import React, { useEffect, useMemo, useState } from 'react';
 import { open } from '../../../services/tauriDialog';
 import { useTranslation } from 'react-i18next';
@@ -273,34 +274,32 @@ export const SkillsView: React.FC = () => {
   return (
     <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
       {!runtimeCapabilities.skills && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-          <Icon name="triangle-alert" size={14} className="mt-0.5 shrink-0" />
+        <SettingsNotice className="mb-4">
           <span>
             {t(
               'skills.remoteUnsupportedWarning',
               'Skills are not supported in remote mode yet.'
             )}
           </span>
-        </div>
+        </SettingsNotice>
       )}
 
       {runtimeCapabilities.skills && !nativeToolsSupported && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-          <Icon name="triangle-alert" size={14} className="mt-0.5 shrink-0" />
+        <SettingsNotice className="mb-4">
           <span>
             {t(
               'skills.nativeToolSupportWarning',
               'The selected provider or model does not support native tool calling. Explicitly selected skills still load as instructions; implicit skill loading, resources and scripts require a compatible model.'
             )}
           </span>
-        </div>
+        </SettingsNotice>
       )}
 
       <SettingsCollectionHeader
         searchPlaceholder={skills.length > 0
           ? t('skills.searchPlaceholder', 'Search skills...')
           : undefined}
-        className="mb-4"
+        className="mb-1"
         action={(
           <div className="flex items-center gap-1">
             <button
@@ -409,8 +408,6 @@ export const SkillsView: React.FC = () => {
             setCreateDialogOpen(false);
             resetCreateDialog();
           }}
-          backdropClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          panelClassName="flex w-full justify-center"
         >
           <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-card p-4 shadow-2xl">
             <div className="mb-4 flex items-center justify-between gap-3">

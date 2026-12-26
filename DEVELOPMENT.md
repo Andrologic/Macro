@@ -223,6 +223,21 @@ replacement, database migration, and interrupted profile restoration. Linux stil
 runs the complete native validation profile. These smoke jobs compile and test
 native code, but they do not build or publish installers.
 
+## Settings and themes
+
+Use `SettingsSectionHeader`, `Button` and the shared `settings-group`,
+`settings-row` and `settings-segments` styles for settings screens. Pair each
+surface with its theme foreground, for example `bg-secondary text-secondary-foreground`.
+Use `readable-controls` for dense labels and captions. Keep meaning visible
+through text or an icon when a theme changes the color of a status.
+
+Check the same screen in Macro Dark, Macro Light and a tinted theme such as
+Dracula. Include a selected control and an error state. Run
+`bun run test src/utils/themeUtils.test.ts` to check contrast across the full
+theme catalog. ESLint checks literal Tailwind palette classes in settings components, their
+local helpers and MCP status styles. Check dynamic styles and imported UI
+components visually as well.
+
 ## Validation
 
 Run the smallest check that proves the change during development. The focused

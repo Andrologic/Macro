@@ -60,13 +60,13 @@ describe("chat request preparation", () => {
     const result = await f.run();
     expect(result.allowedToolIds).toEqual(["read_file", "mcp__server__read"]);
     expect(result.mcpTools.map(t => t.id)).toEqual(["mcp__server__read"]);
-    expect(result.riskLevel).toBe("balanced");
+    expect(result.riskLevel).toBe("automatic");
     expect(result.maxTurns).toBe(7);
     expect(scoped).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "conversation" }));
     expect(fallbackRisk).not.toHaveBeenCalled();
     expect(fallbackTurns).not.toHaveBeenCalled();
     expect(prepare).toHaveBeenCalledWith("conversation", result.allowedToolIds, null, "Chat",
-      "user", f.snapshot, f.prepared.executionContext, "balanced");
+      "user", f.snapshot, f.prepared.executionContext, "automatic");
     expect(feedback).toHaveBeenCalledWith("user", f.prepared.skillTurnFeedback);
     expect(skills).toHaveBeenCalledWith(result.allowedToolIds, f.snapshot);
     expect(metadata).toHaveBeenCalledWith("provider", "model", "pre_send");

@@ -1,10 +1,11 @@
+import { createToolReviewer, type ReviewVerdict } from "./automaticToolReview";
 import type { PreparedAssistantStreamLaunch } from "./chatRequestPreparation";
 import type { ChatAdmissionContext, ProviderAdmission } from './ipc/chatAdmission';
 import { safeProviderFailure } from './chatErrorPresentation';
 import { snapshotScopedMcpServers } from "./mcp/runtimeSnapshot";
 import { createChatToolDispatch, type ChatToolDispatchPorts } from "./chatToolDispatch";
 import type { ConversationCompactionStatus } from "./contextCompactionSession";
-import type { ChatMessage, ToolTrace } from "../types";
+import type { ChatMessage, PendingToolApproval, ToolTrace } from "../types";
 import type { AssistantStreamLaunch, FrozenToolCallContext, PrepareAssistantStreamParams, StreamContextDiagnosticsBaseline } from "./chatStreamContracts";
 import { getMessageTurnId } from "../domains/chat/runtimeState";
 import type { ChatTurnRuntime, ChatTurnIdentity } from "./chatTurnRuntime";
@@ -124,7 +125,22 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
     const drainEffects = async () => {
       while (pendingEffects.size) await Promise.allSettled([...pendingEffects]);
     };
+    let redirected = false;
+    const trackDirections = (messages: StreamMessage[]) => {
+      if (messages.length) redirected = true;
+      return messages;
+    };
+    const reviews = new Map<string, ReviewVerdict>();
+    const reviewer = params.riskLevel === "automatic" ? createToolReviewer(params, abortController.signal) : undefined;
     const operation: FrozenToolCallContext = Object.freeze({
+          reviewTool: reviewer && (async (action: PendingToolApproval) => {
+            // A later direction can supersede the request captured at launch.
+            const changed = () => redirected || ports.owner.hasPendingSteers(identity);
+            const result = changed() ? "ESCALATE" : await reviewer(action);
+            const verdict = result === "APPROVE" && changed() ? "ESCALATE" : result;
+            reviews.set(action.toolCallId, verdict);
+            return verdict;
+          }),
           providerAdmission: params.providerAdmission,
           conversationId: params.conversationId,
           sessionId: params.sessionId,
@@ -576,7 +592,10 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
           finalizeReplayRecoveryAfterProgress();
         }
         ports.messages.fields(params.assistantMessage.id, {
-          tool_traces: toolTraces,
+          tool_traces: reviews.size ? toolTraces.map(trace => {
+            const verdict = reviews.get(trace.tool_call_id);
+            return verdict ? { ...trace, automatic_review: verdict } : trace;
+          }) : toolTraces,
         });
       },
       onGenerationAttemptsUpdate: async (generationAttempts) => {
@@ -608,10 +627,10 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
         if (!shouldAcceptStreamUpdate()) return request.messages;
         return compactedMessages;
       },
-      consumePendingSteers: () => shouldAcceptStreamUpdate() ? ports.owner.consumeSteers(identity) : [],
+      consumePendingSteers: () => shouldAcceptStreamUpdate() ? trackDirections(ports.owner.consumeSteers(identity)) : [],
       hasPendingSteers: () => shouldAcceptStreamUpdate() && ports.owner.hasPendingSteers(identity),
       previewPendingSteers: () => ports.owner.previewSteers(identity),
-      preparePendingSteers: (requestId, preview) => ports.owner.deliverSteers(identity, requestId, shouldAcceptStreamUpdate, preview),
+      preparePendingSteers: (requestId, preview) => ports.owner.deliverSteers(identity, requestId, shouldAcceptStreamUpdate, preview).then(trackDirections),
       onSteerRequestEnded: async requestId => { if (shouldAcceptStreamUpdate()) await ports.owner.steerRequestEnded(identity, requestId); },
       isRequestCurrent: shouldAcceptStreamUpdate,
       providerSteerReceipts: () => ports.owner.providerSteerReceipts(identity),

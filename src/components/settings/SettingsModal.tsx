@@ -33,11 +33,11 @@ export const SettingsModal: React.FC = () => {
       closeOnEscape={closeSettingsBinding === 'Escape'}
       title={t('settings.title') || 'Settings'}
       onClose={closeSettings}
-      backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/60 animate-fade-in p-3 md:p-6"
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-sm animate-fade-in p-3 md:p-6"
     >
       <PromptDraftProvider>
         {/* Modal Container */}
-        <div className="flex h-[min(90vh,calc(100vh-1.5rem))] w-full max-w-[1200px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl ring-1 ring-white/5 md:h-[min(85vh,calc(100vh-3rem))] md:flex-row">
+        <div className="flex h-[min(90vh,calc(100vh-1.5rem))] w-full max-w-[1200px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl ring-1 ring-foreground/5 md:h-[min(85vh,calc(100vh-3rem))] md:flex-row">
 
           {/* Sidebar */}
           <div className="flex max-h-56 w-full shrink-0 flex-col border-b border-border bg-card/50 md:max-h-none md:w-64 md:border-b-0 md:border-r">

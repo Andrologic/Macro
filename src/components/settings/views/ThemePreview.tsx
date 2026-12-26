@@ -5,13 +5,15 @@ import { cn } from '../../../utils/cn';
 interface ThemePreviewProps {
   colors: ThemeColors;
   isActive?: boolean;
+  compact?: boolean;
 }
 
-export const ThemePreview: React.FC<ThemePreviewProps> = ({ colors, isActive }) => {
+export const ThemePreview: React.FC<ThemePreviewProps> = ({ colors, isActive, compact }) => {
   return (
     <div
       className={cn(
         "w-full aspect-[4/3] rounded-lg mb-2 overflow-hidden shadow-sm transition-opacity border border-border/10",
+        compact && "aspect-[16/9] mb-0",
         isActive ? "ring-2 ring-primary ring-offset-1 ring-offset-background" : ""
       )}
       style={{

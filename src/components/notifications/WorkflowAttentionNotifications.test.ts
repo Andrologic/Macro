@@ -117,7 +117,7 @@ const makeApproval = (conversation: Conversation): PendingToolApproval => ({
   toolCallId: 'tool-call-1',
   toolId: 'apply_patch',
   actionGroup: 'change',
-  riskLevel: 'balanced',
+  riskLevel: 'automatic',
   summary: 'Modify the workspace',
   rememberKey: 'change:workspace',
 });
@@ -198,12 +198,22 @@ describe('workflow attention notification subscriptions', () => {
     chatState.conversations = [conversation];
     appState.openBlueprintConversation.mockResolvedValue(false);
 
-    await openWorkflowNotificationContext({ kind: 'conversation', requestKind: 'approval', conversationId: conversation.id });
+    await expect(openWorkflowNotificationContext({ kind: 'conversation', requestKind: 'approval', conversationId: conversation.id })).rejects.toThrow();
 
     expect(appState.openBlueprintConversation).toHaveBeenCalledWith(conversation.id);
     expect(chatState.ensureConversationForCurrentMode).not.toHaveBeenCalled();
     expect(chatState.selectConversation).not.toHaveBeenCalled();
     expect(appState.setMode).not.toHaveBeenCalled();
+  });
+
+  it('keeps an action retryable when Chat refuses a navigation', async () => {
+    const conversation = makeConversation({ scope_mode: 'Chat', task_id: null });
+    chatState.conversations = [conversation];
+    chatState.selectConversation.mockResolvedValue(false);
+    await expect(openWorkflowNotificationContext({
+      kind: 'conversation', requestKind: 'questionnaire', conversationId: conversation.id,
+    })).rejects.toThrow();
+    expect(chatState.ensureConversationForCurrentMode).toHaveBeenCalledTimes(1);
   });
 
   it('keeps conversation navigation retryable while chat is hydrating', async () => {

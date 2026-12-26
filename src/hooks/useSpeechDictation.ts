@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isMacroAiSpeechProvider } from '../config/macroAi';
+import { classifyMicrophoneError } from '../services/speech/microphoneError';
+import { speechProviderNeedsKey } from '../services/speech/providerSelection';
 import { toServiceError } from '../services/contracts/errors';
 import { prepareAudioForSpeechProvider } from '../services/speech/andrologicAudio';
 import { MicrophoneRecorder } from '../services/speech/microphoneRecorder';
@@ -46,23 +47,6 @@ interface UseSpeechDictationOptions {
 }
 
 const normalizeTranscript = (text: string): string => text.trim();
-
-const classifyMicrophoneError = (error: unknown): SpeechDictationError => {
-  if (error instanceof DOMException) {
-    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
-      return { code: 'permission-denied' };
-    }
-    if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
-      return { code: 'microphone-missing' };
-    }
-    if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
-      return { code: 'microphone-unavailable' };
-    }
-  }
-  const detail = error instanceof Error ? error.message : undefined;
-  if (detail?.includes('not supported')) return { code: 'recording-unsupported' };
-  return { code: 'microphone-unavailable', detail };
-};
 
 export const useSpeechDictation = ({
   contextKey,
@@ -274,11 +258,7 @@ export const useSpeechDictation = ({
       onError({ code: 'provider-disabled' });
       return;
     }
-    if (
-      !provider.isLocal &&
-      !provider.hasStoredApiKey &&
-      !isMacroAiSpeechProvider(provider.id)
-    ) {
+    if (speechProviderNeedsKey(provider)) {
       operationContextRef.current = null;
       setPhase('idle');
       onError({ code: 'api-key-missing' });

@@ -9,6 +9,7 @@ import { createChatTurnRuntime } from "./chatTurnRuntime";
 import { createChatToolDispatch } from "./chatToolDispatch";
 import { allowChatToolInvocationJournal } from "../test-utils/chatToolInvocationJournal";
 import type { ConversationRuntimeState } from "../types";
+import { bindMcpRuntimeKey } from "./mcp/runtimeSnapshot";
 import { buildMCPToolId } from "./mcp/identifiers";
 
 // Mock only IO services. The runtime imports no store or UI, even without these mocks.
@@ -260,17 +261,18 @@ describe("durable tool approvals", () => {
     expect(f.ports.terminal.runCommand).not.toHaveBeenCalled();
   });
 
-  test("revalidates MCP identity and remembers only an unchanged approved tool", async () => {
+  test("revalidates MCP identity on escalation and never remembers approval", async () => {
     const tool = buildMCPToolId("server", "inspect");
-    const f = setup(tool, "balanced");
+    const f = setup(tool, "automatic");
     const mcpTool = { id: tool, name: "inspect", serverId: "server", enabled: true, description: "Inspect", inputSchema: {} };
-    f.operation.mcpServers = [{ id: "server", name: "Server", category: "other", status: "online", description: "Test server", icon: "terminal", tools: [mcpTool] }];
+    f.operation.reviewTool = async () => "ESCALATE";
+    f.operation.mcpServers = [bindMcpRuntimeKey({ id: "server", name: "Server", category: "other", status: "online", description: "Test server", icon: "terminal", tools: [mcpTool] }, { serverId: "server", configGeneration: 1 })];
     const running = f.run();
     await checkpoint();
     expect(f.pending.get("conversation")?.mcpIdentity).toEqual({ serverId: "server", toolName: "inspect" });
     f.resolve({ kind: "allow_conversation" });
     expect(await running).toBe("mcp result");
-    expect(f.grants.get("conversation")).toMatchObject([{ permissionSource: "default" }]);
+    expect(f.grants.size).toBe(0);
     expect(f.ports.handlers.mcp).toHaveBeenCalledWith(tool, {}, f.operation.mcpServers, { projectIds: ["project"], signal: f.abort.signal });
     f.grants.clear();
     const changed = f.run();
@@ -301,9 +303,10 @@ describe("durable tool approvals", () => {
 
   test('revalidates the MCP schema after approval', async () => {
     const tool = buildMCPToolId('server', 'inspect');
-    const f = setup(tool, 'balanced');
+    const f = setup(tool, 'automatic');
     const current = { id: tool, name: 'inspect', serverId: 'server', enabled: true, inputSchema: { type: 'object', properties: { query: { type: 'string' } } } };
-    f.operation.mcpServers = [{ id: 'server', name: 'Server', category: 'other', status: 'online', description: '', icon: 'terminal', tools: [current] }];
+    f.operation.reviewTool = async () => "ESCALATE";
+    f.operation.mcpServers = [bindMcpRuntimeKey({ id: 'server', name: 'Server', category: 'other', status: 'online', description: '', icon: 'terminal', tools: [current] }, { serverId: "server", configGeneration: 1 })];
     const pending = f.run({ query: 'docs' });
     await checkpoint();
     f.ports.policy.mcpRuntime = () => ({ servers: [], tools: [{ ...current, inputSchema: { type: 'object', properties: { path: { type: 'string' } } } }] });
@@ -314,7 +317,7 @@ describe("durable tool approvals", () => {
 
   test('searches a large MCP catalog and routes a found tool through approval', async () => {
     const target = buildMCPToolId('server', 'archive');
-    const f = setup(target, 'balanced');
+    const f = setup(target, 'automatic');
     const tools = Array.from({ length: 14 }, (_, index) => ({
       id: index === 13 ? target : buildMCPToolId('server', `tool_${index}`),
       name: index === 13 ? 'archive' : `tool_${index}`, serverId: 'server', enabled: true,
@@ -322,7 +325,8 @@ describe("durable tool approvals", () => {
       inputSchema: { type: 'object', properties: {} },
     }));
     f.operation.allowedToolIds = tools.slice(1).map(tool => tool.id);
-    f.operation.mcpServers = [{ id: 'server', name: 'Server', category: 'other', status: 'online', description: '', icon: 'terminal', tools }];
+    f.operation.reviewTool = async () => "ESCALATE";
+    f.operation.mcpServers = [bindMcpRuntimeKey({ id: 'server', name: 'Server', category: 'other', status: 'online', description: '', icon: 'terminal', tools }, { serverId: "server", configGeneration: 1 })];
     const dispatch = createChatToolDispatch(f.operation, {
       journal: allowChatToolInvocationJournal,
       execute: f.execute,
@@ -449,4 +453,65 @@ test("deferred tool code preserves approval ports and original execution context
   expect(await pending).toBe("file");
   expect(f.ports.sources.readFile).toHaveBeenCalledTimes(1);
   expect(f.ports.policy.isSourceToolEnabled).toHaveBeenCalled();
+});
+
+describe("automatic review", () => {
+  test.each(["APPROVE", "DENY", "ERROR", "ESCALATE"] as const)("handles %s without caching the decision", async verdict => {
+    const f = setup("skill_run_script", "automatic");
+    f.operation.mode = "Chat";
+    f.operation.reviewTool = mock(async () => verdict);
+    const args = { skill_id: "runner", script_path: "scripts/check.sh" };
+    const running = f.run(args);
+    await checkpoint();
+    expect(f.operation.reviewTool).toHaveBeenCalledWith(expect.objectContaining({ args, toolId: "skill_run_script" }));
+    if (verdict === "ESCALATE") {
+      expect(f.pending.get("conversation")?.canApproveForConversation).toBe(false);
+      expect(f.ports.handlers.skill).not.toHaveBeenCalled();
+      f.resolve({ kind: "allow_once" });
+    }
+    const result = await running;
+    if (verdict === "DENY" || verdict === "ERROR") {
+      expect(result).toMatchObject({ errorKind: "permission" });
+      expect(f.ports.handlers.skill).not.toHaveBeenCalled();
+    } else {
+      expect(f.ports.handlers.skill).toHaveBeenCalledTimes(1);
+    }
+    expect(f.grants.size).toBe(0);
+  });
+
+  test("a server replacement invalidates a reviewed MCP call even with the same schema", async () => {
+    const tool = buildMCPToolId("server", "inspect");
+    const f = setup(tool, "automatic");
+    const catalog = [{ id: tool, name: "inspect", serverId: "server", enabled: true, description: "Inspect", inputSchema: {} }];
+    const server = (configGeneration: number) => bindMcpRuntimeKey({
+      id: "server", name: "Server", category: "other", status: "online", description: "Test", icon: "terminal", tools: catalog,
+    }, { serverId: "server", configGeneration });
+    f.operation.mcpServers = [server(1)];
+    f.operation.reviewTool = async () => "APPROVE";
+    expect(await f.run()).toBe("mcp result");
+    f.ports.policy.mcpRuntime = () => ({ servers: [server(2)], tools: catalog });
+    expect(await f.run()).toMatchObject({ errorKind: "permission" });
+    expect(f.ports.handlers.mcp).toHaveBeenCalledTimes(1);
+  });
+
+  test("a change of policy during review cancels the approval", async () => {
+    const f = setup("skill_run_script", "automatic");
+    f.operation.reviewTool = async () => {
+      f.ports.policy.loadRiskLevel = async () => "strict";
+      return "APPROVE";
+    };
+    expect(await f.run()).toMatchObject({ errorKind: "permission" });
+    expect(f.ports.handlers.skill).not.toHaveBeenCalled();
+  });
+
+  test("terminal commands still require the user", async () => {
+    const f = setup("terminal_run", "automatic");
+    f.operation.reviewTool = mock(async () => "APPROVE" as const);
+    const running = f.run({ session_id: "terminal", command: "pwd" });
+    await checkpoint();
+    expect(f.operation.reviewTool).not.toHaveBeenCalled();
+    f.resolve({ kind: "deny" });
+    await running;
+    expect(f.ports.terminal.runCommand).not.toHaveBeenCalled();
+  });
 });

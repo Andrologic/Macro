@@ -166,7 +166,7 @@ describe('scoped turn configuration', () => {
     expect(projectA.tools).toEqual(['read']);
     expect(projectB.config.projectIds).toEqual(['project-b']);
     expect(projectB.config.focusProjectId).toBe('project-b');
-    expect(projectB.config.riskLevel).toBe('balanced');
+    expect(projectB.config.riskLevel).toBe('automatic');
     expect(projectB.tools).toEqual(['write']);
   });
 

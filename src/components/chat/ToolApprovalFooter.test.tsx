@@ -109,7 +109,7 @@ describe('ToolApprovalFooter', () => {
     await act(async () => {
       root?.render(<ToolApprovalFooter pendingApproval={{
         conversationId: 'c', assistantMessageId: 'm', toolCallId: 't',
-        toolId: 'mcp__docs__search', actionGroup: 'external', riskLevel: 'balanced',
+        toolId: 'mcp__docs__search', actionGroup: 'external', riskLevel: 'automatic',
         summary: 'Search documents', rememberKey: 'mcp',
         mcpIdentity: { serverId: 'docs', toolName: 'documents/search' },
         args: { query: 'test query', target: { collection: 'synthetic' }, tags: ['one', 'two'],
@@ -139,7 +139,7 @@ describe('ToolApprovalFooter', () => {
             toolCallId: 'tool-1',
             toolId: 'terminal_run',
             actionGroup: 'escape',
-            riskLevel: 'balanced',
+            riskLevel: 'automatic',
             isDestructive: true,
             summary: 'Run a terminal command',
             detail: 'npm test',
@@ -189,7 +189,7 @@ describe('ToolApprovalFooter', () => {
     const { ToolApprovalFooter } = await loadToolApprovalFooter();
     const approval = {
       conversationId: 'conv-1', assistantMessageId: 'msg-1', toolCallId: 'tool-1',
-      toolId: 'git_commit', actionGroup: 'escape' as const, riskLevel: 'balanced' as const,
+      toolId: 'git_commit', actionGroup: 'escape' as const, riskLevel: 'automatic' as const,
       summary: 'Create a Git commit. Staging may run filters; committing may run hooks.',
       detail: '/repo: stage all changes and commit; fix: example',
       rememberKey: 'path:/repo', canApproveForConversation: false,
@@ -211,7 +211,7 @@ describe('ToolApprovalFooter', () => {
     const onDeny = mock(() => undefined);
     let approval = {
       conversationId: 'conv-1', assistantMessageId: 'msg-1', toolCallId: 'tool-1',
-      toolId: 'terminal_run', actionGroup: 'escape' as const, riskLevel: 'balanced' as const,
+      toolId: 'terminal_run', actionGroup: 'escape' as const, riskLevel: 'automatic' as const,
       summary: 'Run command', rememberKey: 'terminal', canApproveForConversation: false,
     };
     const render = async () => {
@@ -307,7 +307,7 @@ describe('ToolApprovalFooter', () => {
             toolCallId: 'tool-1',
             toolId: 'skill_run_script',
             actionGroup: 'escape',
-            riskLevel: 'balanced',
+            riskLevel: 'automatic',
             isDestructive: true,
             summary: 'Run a skill script',
             detail: 'scripts/check.sh',

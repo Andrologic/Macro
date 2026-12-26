@@ -399,7 +399,7 @@ const notifySuccessMock = mock(() => undefined);
 const notifyWarningMock = mock(() => undefined);
 const notifyErrorMock = mock(() => undefined);
 const notifyActionRequiredMock = mock((..._args: Parameters<typeof import('../ui/toastService').notify.actionRequired>) => undefined);
-const notifyDismissMock = mock((_key: string) => undefined);
+const notifyResolveMock = mock((_key: string) => undefined);
 const composerNotificationKey = (id: string) => `chat-composer-error:conversation:${id}`;
 const composerNotifications = (id = 'conv-1') =>
   notifyActionRequiredMock.mock.calls.filter(([, options]) => options.notificationKey === composerNotificationKey(id));
@@ -425,7 +425,7 @@ const resetNotifyMocks = () => {
   notifyWarningMock.mockClear();
   notifyErrorMock.mockClear();
   notifyActionRequiredMock.mockClear();
-  notifyDismissMock.mockClear();
+  notifyResolveMock.mockClear();
 };
 
 const loadChatZoneModule = async (
@@ -513,7 +513,7 @@ const loadChatZoneModule = async (
       warning: notifyWarningMock,
       error: notifyErrorMock,
       actionRequired: notifyActionRequiredMock,
-      dismiss: notifyDismissMock,
+      resolve: notifyResolveMock,
     },
   }));
 
@@ -1439,7 +1439,7 @@ describe('ChatZone', () => {
 
     const approval: PendingToolApproval = {
       conversationId: 'conv-1', assistantMessageId: traceMessage.id, toolCallId: 'selected-call',
-      toolId: 'terminal_run', actionGroup: 'escape', riskLevel: 'balanced',
+      toolId: 'terminal_run', actionGroup: 'escape', riskLevel: 'automatic',
       summary: 'Run selected command', detail: 'echo selected-request', rememberKey: '',
       canApproveForConversation: false,
     };
@@ -2301,7 +2301,7 @@ describe('ChatZone', () => {
     await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
     expect(getComposerEditor().value).toBe('A draft');
     expect(composerNotifications()).toHaveLength(1);
-    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-2'));
+    expect(notifyResolveMock).toHaveBeenCalledWith(composerNotificationKey('conv-2'));
   });
 
   it.each(['remove_image', 'send', 'type'])('preserves A refusal after a user action in B: %s', async (action) => {
@@ -2316,7 +2316,7 @@ describe('ChatZone', () => {
     await act(async () => {
       useChatStore.setState({ selectedConversationId: 'conv-2', conversations: [buildConversation(), { ...buildConversation(), id: 'conv-2' }] });
     });
-    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
+    expect(notifyResolveMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).not.toBeNull();
     if (action === 'remove_image') {
       const remove = requireContainer().querySelector('button[title="Remove image"]');
@@ -2333,9 +2333,9 @@ describe('ChatZone', () => {
     expect(getComposerEditor().value).toBe('A draft');
     expect(composerNotifications()).toHaveLength(2);
     // Editing A dismisses A's refusal; it must not remove B's refusal either.
-    notifyDismissMock.mockClear();
+    notifyResolveMock.mockClear();
     await setComposerText('A edited draft');
-    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
+    expect(notifyResolveMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
     if (action === 'send') {
       await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-2' }); });
       expect(getComposerEditor().value).toBe('B draft');
@@ -2438,7 +2438,7 @@ describe('ChatZone', () => {
     expect(composerNotifications()).toHaveLength(notificationCount);
     if (retry === 'navigate') {
       await act(async () => { useChatStore.setState({ selectedConversationId: source.id }); });
-      expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
+      expect(notifyResolveMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
       await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
       expect(composerNotifications()).toHaveLength(notificationCount + 1);
       editable = requireContainer().querySelector('[contenteditable="true"]') as typeof editable;
@@ -2450,7 +2450,7 @@ describe('ChatZone', () => {
         await Promise.resolve();
       });
       expect(clear).toHaveBeenCalledTimes(1);
-      expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
+      expect(notifyResolveMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
     }
     await act(async () => { useChatStore.setState({ composerContextRefs: [] }); });
     if (retry === 'send') {
@@ -2465,7 +2465,7 @@ describe('ChatZone', () => {
     expect(chatState.sendMessage).toHaveBeenCalledTimes(2);
     expect(chatState.sendMessage.mock.calls[1]?.[0]).toMatchObject({ conversationId: 'conv-1', images: [image] });
     expect(providerRequest).toHaveBeenCalledTimes(1);
-    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
+    expect(notifyResolveMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
     expect(editable.textContent).toBe('');
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
   });
@@ -3088,7 +3088,7 @@ describe('ChatZone', () => {
 
     const cancel = requireContainer().querySelector<HTMLButtonElement>('[data-tour-id="chat-edit-cancel-button"]');
     await act(async () => { cancel?.click(); });
-    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
+    expect(notifyResolveMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
   });
 
   it('persists the original draft and references while editing a message', async () => {
@@ -3125,7 +3125,7 @@ describe('ChatZone', () => {
     await act(async () => {
       useChatStore.setState({ pendingToolApprovalByConversationId: { 'conv-1': {
         conversationId: 'conv-1', assistantMessageId: 'msg-assistant-1', toolCallId: 'skill-call', toolId: 'skill_run_script', actionGroup: 'escape',
-        riskLevel: 'balanced', isDestructive: false, summary: 'Run a skill script', rememberKey: 'skill:sample',
+        riskLevel: 'automatic', isDestructive: false, summary: 'Run a skill script', rememberKey: 'skill:sample',
       } } });
     });
     expect(editor()).toBeNull();
@@ -3350,7 +3350,7 @@ describe('ChatZone', () => {
     await act(async () => { await notification?.[1].actions[0]?.onClick(); });
     expect(requireContainer().querySelector('[data-testid="model-dropdown"]')?.getAttribute('data-open')).toBe('true');
     await act(async () => { useProviderStore.setState(previousProvider); });
-    expect(notifyDismissMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
+    expect(notifyResolveMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
   });
 
   it('shows the context indicator in Chat mode when a conversation is selected', async () => {
@@ -3916,7 +3916,7 @@ describe('ChatZone', () => {
         useChatStore.setState({ pendingToolApprovalByConversationId: { 'conv-1': {
           conversationId: 'conv-1', assistantMessageId: 'msg-assistant-1',
           toolCallId: 'skill-call', toolId: 'skill_run_script', actionGroup: 'escape',
-          riskLevel: 'balanced', isDestructive: false, summary: 'Run a skill script',
+          riskLevel: 'automatic', isDestructive: false, summary: 'Run a skill script',
           rememberKey: 'skill:sample',
         } } });
       });

@@ -80,6 +80,7 @@ const isNotificationActionButtonVariant = (
 const isNotificationCategory = (value: unknown): value is NotificationCategory =>
   value === 'task_attention_required' ||
   value === 'task_run_completed' ||
+  value === 'task_run_error' ||
   value === 'task_completed' ||
   value === 'git_sync_completed' ||
   value === 'git_sync_attention_required';
@@ -197,7 +198,7 @@ const toNotificationCenterItem = (
     title: item.title.trim(),
     ...(description ? { description } : {}),
     createdAt: item.createdAt,
-    ...(variant === 'actionable' && category === 'task_attention_required'
+    ...(variant === 'actionable' && (category === 'task_attention_required' || category === 'task_run_error' || category === 'task_run_completed')
       ? { workflowNavigation: sanitizeWorkflowNotificationNavigation(item.workflowNavigation) }
       : {}),
     readAt,
@@ -293,8 +294,9 @@ export const isWorkflowAttentionActionSource = (
   item: NotificationCenterItem,
 ): boolean =>
   item.variant === 'actionable' &&
-  item.category === 'task_attention_required' &&
-  item.workflowNavigation !== undefined;
+  (item.workflowNavigation?.kind === 'run'
+    ? Boolean(item.workflowNavigation.requestId || item.workflowNavigation.instanceId)
+    : item.category === 'task_attention_required' && item.workflowNavigation !== undefined);
 
 const retainNotificationCenterItems = (
   items: NotificationCenterItem[],

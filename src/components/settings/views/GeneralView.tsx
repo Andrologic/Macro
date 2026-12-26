@@ -15,7 +15,6 @@ import { Select } from '../../ui/Select';
 import { Input } from '../../ui/Input';
 import { Switch } from '../../ui/Switch';
 import { ToolSecuritySettingsSection } from './ToolSecuritySettingsSection';
-import { SettingsSectionHeader } from '../SettingsSectionHeader';
 import { notify } from '../../ui/toastService';
 import { UpdateChannelSettings } from './UpdateChannelSettings';
 import { LaunchFolderSettings } from './LaunchFolderSettings';
@@ -148,11 +147,9 @@ export const GeneralView: React.FC = () => {
     };
 
     return (
-        <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <section className="space-y-4">
-                <SettingsSectionHeader title={t('settings.application', 'Application')} />
-
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/50 bg-card/40 p-4">
+        <div className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <section aria-label={t('settings.application', 'Application')} className="settings-group">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-2">
                     <label htmlFor="settings-language" className="text-sm font-medium text-foreground">{t('settings.language', 'Language')}</label>
                     <div className="w-[220px] max-w-full">
                         <Select
@@ -172,39 +169,20 @@ export const GeneralView: React.FC = () => {
                 </div>
 
                 <ToolSecuritySettingsSection />
-            </section>
-            <LaunchFolderSettings />
-            <section className="space-y-4">
-                <SettingsSectionHeader title={t('settings.updates', 'Updates')} />
-                <div className="rounded-xl border border-border/50 bg-card/40 p-4">
+                <LaunchFolderSettings />
+                <section aria-label={t('settings.updates', 'Updates')} className="py-2">
                     <UpdateChannelSettings />
-                </div>
+                </section>
             </section>
 
-            <details className="space-y-3 rounded-lg border border-border bg-card/40 p-4">
-                <summary className="cursor-pointer text-sm font-semibold">{t('settings.advanced', 'Advanced settings')}</summary>
-                <div className="flex flex-col gap-3">
-                    <div className="space-y-1">
-                        <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
-                            {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
-                        </label>
-                        <p className="text-xs text-muted-foreground">
-                            {t(
-                                'settings.agentLoop.limitEnabledDescription',
-                                'Stop long tool loops by forcing a final answer after a configured number of cycles.'
-                            )}
-                        </p>
-                    </div>
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3">
-                            <Switch
-                                id="chat-max-turns-enabled"
-                                checked={isChatMaxTurnsEnabled}
-                                onCheckedChange={updateChatMaxTurnsEnabled}
-                            />
-                        </div>
+            <div className="settings-group">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
+                        {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
+                    </label>
+                    <div className="ml-auto flex items-center gap-3">
                         <div className={isChatMaxTurnsEnabled ? "flex items-center gap-3" : "hidden"}>
-                            <label htmlFor="chat-max-turns" className="text-sm font-medium text-foreground">
+                            <label htmlFor="chat-max-turns" className="sr-only">
                                 {t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
                             </label>
                             <Input
@@ -221,13 +199,18 @@ export const GeneralView: React.FC = () => {
                                 }}
                                 onBlur={commitChatMaxTurnsDraft}
                                 onKeyDown={handleChatMaxTurnsKeyDown}
-                                className="w-28"
+                                className="w-20"
                                 aria-label={t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
                             />
                         </div>
+                        <Switch
+                            id="chat-max-turns-enabled"
+                            checked={isChatMaxTurnsEnabled}
+                            onCheckedChange={updateChatMaxTurnsEnabled}
+                        />
                     </div>
                 </div>
-            </details>
+            </div>
         </div>
     );
 };

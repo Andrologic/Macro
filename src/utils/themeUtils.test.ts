@@ -96,6 +96,7 @@ describe('bundled themes', () => {
       };
       for (const surface of ['background', 'card', 'secondary', 'accent'] as const) check('foreground', surface, 4.5);
       check('accentForeground', 'accent', 4.5);
+      check('secondaryForeground', 'secondary', 4.5);
       check('destructiveForeground', 'destructive', 3.5);
       for (const surface of ['background', 'card'] as const) check('mutedForeground', surface, 4.5);
       for (const surface of ['muted', 'accent'] as const) check('mutedForeground', surface, 4);
@@ -107,7 +108,7 @@ describe('bundled themes', () => {
 describe('deriveControlTheme', () => {
   it('preserves readable palette colors and adjusts only the low-contrast action fill', () => {
     expect(deriveControlTheme(lightTheme)).toEqual({
-      label: lightTheme.colors.foreground, caption: lightTheme.colors.mutedForeground, action: lightTheme.colors.primary,
+      heading: lightTheme.colors.primary, label: lightTheme.colors.foreground, caption: lightTheme.colors.mutedForeground, action: lightTheme.colors.primary,
     });
     const dark = deriveControlTheme(darkTheme);
     expect(dark.label).toBe(darkTheme.colors.foreground);
@@ -115,14 +116,15 @@ describe('deriveControlTheme', () => {
     expect(dark.action).not.toBe(darkTheme.colors.primary);
   });
 
-  it('keeps captions and the confirmation label legible in all bundled themes', async () => {
+  it('keeps headings, captions and the confirmation label legible in all bundled themes', async () => {
     const { themes } = await Bun.file('public/themes/manifest.json').json();
     for (const { path } of themes) {
       const theme: Theme = await Bun.file('public' + path).json();
-      const { action, caption, label } = deriveControlTheme(theme);
+      const { action, caption, label, heading } = deriveControlTheme(theme);
       expect(contrast(action, theme.colors.primaryForeground)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(theme.colors.destructive, theme.colors.destructiveForeground)).toBeGreaterThanOrEqual(4.5);
       for (const surface of [theme.colors.card, theme.colors.background]) {
+        expect(contrast(heading, surface)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(caption, surface)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(label, surface)).toBeGreaterThanOrEqual(4.5);
       }

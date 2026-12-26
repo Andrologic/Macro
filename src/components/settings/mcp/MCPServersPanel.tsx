@@ -1,19 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CircleCheck, CircleDashed, List, Pencil, ServerOff, TriangleAlert } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MCPServer, MCPTool } from '../../../types';
+import type { MCPServer } from '../../../types';
 import {
   formatMCPEnvForEdit,
   formatMCPArgsForEdit,
+  getMCPServerHost,
   getMCPStatusLabel,
-  MCP_STATUS_STYLES,
   normalizeMCPIdentifier,
   parseMCPArgs,
   parseMCPEnv,
-  summarizeMCPServerCommand,
 } from '../../../services/mcp';
-import { cn } from '../../../utils/cn';
 import { Icon } from '../../ui/Icon';
-import { Input } from '../../ui/Input';
 import { Switch } from '../../ui/Switch';
 import { notify } from '../../ui/toastService';
 import {
@@ -21,6 +19,13 @@ import {
   SettingsCollectionHeader,
   SettingsSearchEmpty,
 } from '../search/SettingsSearch';
+
+import { SettingsEmptyState } from '../../shared/SettingsEmptyState';
+import { Dialog } from '../../ui/Dialog';
+import { SearchBar } from '../../ui/SearchBar';
+import { Button } from '../../ui/Button';
+import { ConnectionIdentity, ConnectionStatus } from '../views/ai/ConnectionRow';
+import { emptyDraft, MCPServerForm, type MCPFormErrors, type MCPServerDraft } from './MCPServerForm';
 
 interface MCPServersPanelProps {
   servers: MCPServer[];
@@ -34,60 +39,6 @@ interface MCPServersPanelProps {
   onStoreOAuthClientSecret: (serverId: string, value: string) => Promise<string>;
   onDeleteOAuthClientSecret: (serverId: string) => Promise<void>;
 }
-
-interface MCPServerDraft {
-  name: string;
-  transportType: 'stdio' | 'streamable_http';
-  command: string;
-  args: string;
-  env: string;
-  url: string;
-  headers: string;
-  protocolMode: 'auto' | 'legacy' | 'modern';
-  oauth: boolean;
-  scopes: string;
-  oauthClientId: string;
-  oauthClientMetadataUrl: string;
-  oauthClientSecret: string;
-  oauthClientSecretConfigured: boolean;
-  enabled: boolean;
-}
-
-const emptyDraft = (): MCPServerDraft => ({
-  name: '',
-  transportType: 'stdio',
-  command: '',
-  args: '',
-  env: '',
-  url: '',
-  headers: '',
-  protocolMode: 'auto',
-  oauth: false,
-  scopes: '',
-  oauthClientId: '',
-  oauthClientMetadataUrl: '',
-  oauthClientSecret: '',
-  oauthClientSecretConfigured: false,
-  enabled: true,
-});
-
-const MCPDiscoveredTools: React.FC<{ tools?: MCPTool[] }> = ({ tools }) => {
-  if (!tools?.length) return null;
-
-  return (
-    <div className="flex flex-wrap gap-1.5 pl-11">
-      {tools.map((tool) => (
-        <span
-          key={tool.id}
-          className="max-w-full truncate rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-          title={tool.description || tool.name}
-        >
-          {tool.name}
-        </span>
-      ))}
-    </div>
-  );
-};
 
 type MCPErrorAction = 'authorize' | 'edit' | 'retry';
 
@@ -109,413 +60,121 @@ export const getMCPErrorAction = (
   return 'retry';
 };
 
-const MCPServerForm: React.FC<{
-  draft: MCPServerDraft;
-  editing: boolean;
-  onCancel: () => void;
-  onChange: (draft: MCPServerDraft) => void;
-  onSave: () => void;
-  errors: Partial<Record<'name' | 'endpoint' | 'form', string>>;
-}> = ({ draft, editing, onCancel, onChange, onSave, errors }) => {
+function MCPToolCatalog({ server, onClose }: { server: MCPServer; onClose: () => void }) {
   const { t } = useTranslation();
-  const nameInputRef = useRef<HTMLInputElement | null>(null);
-  const endpointInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (errors.name) nameInputRef.current?.focus();
-    else if (errors.endpoint) endpointInputRef.current?.focus();
-  }, [errors]);
-
+  const [query, setQuery] = useState('');
+  const items = server.tools?.filter(tool => matchesSettingsSearch(query, tool.name, tool.description)) ?? [];
+  const title = t('tools.mcp.catalog', 'Tools from {{name}}', { name: server.name });
   return (
-    <div className="rounded-lg border border-border bg-card p-3">
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h4 className="text-sm font-medium text-foreground">
-            {editing
-              ? t('tools.mcp.editServer', 'Edit MCP server')
-              : t('tools.mcp.addServer', 'Add MCP server')}
-          </h4>
-        </div>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-md p-2 text-muted-foreground hover:bg-accent"
-          title={t('common.cancel', 'Cancel')}
-        >
+    <Dialog title={title} onClose={onClose} closeOnBackdropClick
+      panelClassName="flex max-h-[80vh] w-full max-w-lg flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-xl">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="min-w-0 break-words text-sm font-medium">{title}</h3>
+        <Button size="sm" variant="ghost" className="h-8 w-8 shrink-0 p-0" onClick={onClose} aria-label={t('common.close', 'Close')}>
           <Icon name="x" size={16} />
-        </button>
+        </Button>
       </div>
-
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)]">
-        <div className="space-y-1">
-          <Input
-            ref={nameInputRef}
-            autoFocus
-            placeholder={t('tools.mcp.namePlaceholder', 'Server name')}
-            value={draft.name}
-            aria-invalid={Boolean(errors.name)}
-            aria-describedby={errors.name ? 'mcp-name-error' : undefined}
-            onChange={(event) => onChange({ ...draft, name: event.target.value })}
-          />
-          {errors.name && <p id="mcp-name-error" className="text-xs text-destructive">{errors.name}</p>}
-        </div>
-        <select
-          value={draft.transportType}
-          onChange={(event) =>
-            onChange({
-              ...draft,
-              transportType: event.target.value as MCPServerDraft['transportType'],
-            })
-          }
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30"
-        >
-          <option value="stdio">{t('tools.mcp.transport.stdio', 'Local stdio')}</option>
-          <option value="streamable_http">
-            {t('tools.mcp.transport.streamableHttp', 'Streamable HTTP')}
-          </option>
-        </select>
-        {draft.transportType === 'stdio' ? (
-          <>
-            <Input
-              ref={endpointInputRef}
-              placeholder={t('tools.mcp.commandPlaceholder', 'Command, e.g. npx')}
-              value={draft.command}
-              aria-invalid={Boolean(errors.endpoint)}
-              aria-describedby={errors.endpoint ? 'mcp-endpoint-error' : undefined}
-              onChange={(event) => onChange({ ...draft, command: event.target.value })}
-              className="font-mono md:col-span-2"
-            />
-            {errors.endpoint && <p id="mcp-endpoint-error" className="text-xs text-destructive md:col-span-2">{errors.endpoint}</p>}
-            <Input
-              placeholder={t('tools.mcp.argsPlaceholder', 'Args, e.g. -y @modelcontextprotocol/server-filesystem .')}
-              value={draft.args}
-              onChange={(event) => onChange({ ...draft, args: event.target.value })}
-              className="font-mono md:col-span-2"
-            />
-            <details className="space-y-2 md:col-span-2" open={Boolean(editing && draft.env) || undefined}>
-              <summary className="cursor-pointer text-xs text-muted-foreground">{t('settings.advanced', 'Advanced settings')}</summary>
-              <textarea
-                placeholder={t('tools.mcp.envPlaceholder', 'ENV_NAME=value')}
-                value={draft.env}
-                onChange={(event) => onChange({ ...draft, env: event.target.value })}
-                className="w-full min-h-20 rounded-md border border-border bg-background px-3 py-2 font-mono text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30 md:col-span-2"
-              />
-            </details>
-          </>
-        ) : (
-          <>
-            <Input
-              ref={endpointInputRef}
-              type="url"
-              placeholder={t('tools.mcp.urlPlaceholder', 'https://example.com/mcp')}
-              value={draft.url}
-              aria-invalid={Boolean(errors.endpoint)}
-              aria-describedby={errors.endpoint ? 'mcp-endpoint-error' : undefined}
-              onChange={(event) => onChange({ ...draft, url: event.target.value })}
-              className="font-mono md:col-span-2"
-            />
-            {errors.endpoint && <p id="mcp-endpoint-error" className="text-xs text-destructive md:col-span-2">{errors.endpoint}</p>}
-            <textarea
-              placeholder={t(
-                'tools.mcp.headersPlaceholder',
-                'Authorization=Bearer token\nX-API-Key=value'
-              )}
-              value={draft.headers}
-              onChange={(event) => onChange({ ...draft, headers: event.target.value })}
-              className="min-h-20 rounded-md border border-border bg-background px-3 py-2 font-mono text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30 md:col-span-2"
-            />
-            <select
-              value={draft.protocolMode}
-              onChange={(event) =>
-                onChange({
-                  ...draft,
-                  protocolMode: event.target.value as MCPServerDraft['protocolMode'],
-                })
-              }
-              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30"
-            >
-              <option value="auto">{t('tools.mcp.protocol.auto', 'Automatic detection')}</option>
-              <option value="legacy">{t('tools.mcp.protocol.legacy', 'Legacy session')}</option>
-              <option value="modern">{t('tools.mcp.protocol.modern', 'Modern stateless')}</option>
-            </select>
-            <label className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
-              <Switch
-                checked={draft.oauth}
-                aria-label={t('tools.mcp.oauth.enable', 'Use OAuth')}
-                onCheckedChange={(oauth) => onChange({ ...draft, oauth })}
-              />
-              {t('tools.mcp.oauth.enable', 'Use OAuth')}
-            </label>
-            {draft.oauth && (
-              <>
-                <Input
-                  placeholder={t('tools.mcp.oauth.scopes', 'Scopes, separated by spaces')}
-                  value={draft.scopes}
-                  onChange={(event) => onChange({ ...draft, scopes: event.target.value })}
-                  className="font-mono md:col-span-2"
-                />
-                <Input
-                  placeholder={t('tools.mcp.oauth.clientId', 'Optional pre-registered client ID')}
-                  value={draft.oauthClientId}
-                  onChange={(event) =>
-                    onChange({
-                      ...draft,
-                      oauthClientId: event.target.value,
-                      oauthClientSecret: '',
-                      oauthClientSecretConfigured: false,
-                    })
-                  }
-                  className="font-mono"
-                />
-                <Input
-                  type="password"
-                  placeholder={
-                    draft.oauthClientSecretConfigured
-                      ? t(
-                          'tools.mcp.oauth.clientSecretStored',
-                          'Client secret stored — leave blank to keep it'
-                        )
-                      : t('tools.mcp.oauth.clientSecret', 'Optional client secret')
-                  }
-                  value={draft.oauthClientSecret}
-                  disabled={!draft.oauthClientId.trim()}
-                  onChange={(event) =>
-                    onChange({ ...draft, oauthClientSecret: event.target.value })
-                  }
-                  className="font-mono"
-                />
-                <Input
-                  type="url"
-                  placeholder={t(
-                    'tools.mcp.oauth.clientMetadataUrl',
-                    'Optional HTTPS client metadata URL'
-                  )}
-                  value={draft.oauthClientMetadataUrl}
-                  onChange={(event) =>
-                    onChange({ ...draft, oauthClientMetadataUrl: event.target.value })
-                  }
-                  className="font-mono md:col-span-2"
-                />
-                <p className="text-xs text-muted-foreground md:col-span-2">
-                  {t(
-                    'tools.mcp.oauth.registrationHint',
-                    'Use either a client ID or a client metadata URL. Leave both empty only for servers that support dynamic client registration.'
-                  )}
-                </p>
-              </>
-            )}
-          </>
-        )}
-      </div>
-
-      {errors.form && (
-        <div role="alert" className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-          {errors.form}
-        </div>
+      {(server.tools?.length ?? 0) > 8 && (
+        <SearchBar className="h-9 shrink-0 bg-background" value={query} onChange={setQuery}
+          placeholder={t('tools.mcp.searchTools', 'Search tools…')} />
       )}
-
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Switch
-            checked={draft.enabled}
-            aria-label={t('tools.mcp.enableServer', 'Enable server')}
-            onCheckedChange={(enabled) => onChange({ ...draft, enabled })}
-          />
-          {t('tools.mcp.enableServer', 'Enable server')}
-        </label>
-        <button
-          type="button"
-          onClick={onSave}
-          className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-        >
-          <Icon name="save" size={15} />
-          {editing ? t('common.save', 'Save') : t('common.add', 'Add')}
-        </button>
-      </div>
-    </div>
+      <ul className="settings-group min-h-0 overflow-y-auto">
+        {items.map(tool => (
+          <li key={tool.id} className="break-words py-2">
+            <span className="text-sm font-medium">{tool.name}</span>
+            {tool.description && <p className="text-xs text-muted-foreground">{tool.description}</p>}
+          </li>
+        ))}
+        {!items.length && <li className="py-3 text-center text-sm text-muted-foreground">{t('tools.noToolsFound', 'No tools found')}</li>}
+      </ul>
+      {server.discoveredAt && (
+        <p className="text-xs text-muted-foreground">
+          {t('tools.mcp.discoveredAt', 'Last refreshed {{time}}', { time: new Date(server.discoveredAt).toLocaleString() })}
+        </p>
+      )}
+    </Dialog>
   );
-};
+}
 
-const MCPServerRow: React.FC<{
+interface RowProps {
   server: MCPServer;
   onEdit: (server: MCPServer) => void;
-  onDelete: (serverId: string) => void;
-  onRefresh: (serverId: string) => void;
-  onToggle: (serverId: string) => void;
-  onAuthorize: (serverId: string) => void;
-  onLogout: (serverId: string) => void;
-}> = ({ server, onEdit, onDelete, onRefresh, onToggle, onAuthorize, onLogout }) => {
+  onRefresh: (serverId: string) => Promise<void>;
+  onToggle: (serverId: string) => Promise<void>;
+  onAuthorize: (serverId: string) => Promise<void>;
+}
+
+function MCPServerRow({ server, onEdit, onRefresh, onToggle, onAuthorize }: RowProps) {
   const { t } = useTranslation();
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   const enabled = server.config?.enabled === true;
-  const toolCount = server.tools?.length ?? 0;
-  const errorAction = getMCPErrorAction(server);
-
-  return (
-    <div className="rounded-lg border border-border bg-card p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 gap-3">
-          <div className="mt-0.5 h-fit rounded-md bg-primary/10 p-2 text-primary">
-            <Icon name="server" size={17} />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <h4 className="truncate text-sm font-medium text-foreground">{server.name}</h4>
-              <span
-                className={cn(
-                  'shrink-0 rounded-full border px-2 py-0.5 text-[11px]',
-                  MCP_STATUS_STYLES[server.status]
-                )}
-              >
-                {t(`tools.mcp.status.${server.status}`, getMCPStatusLabel(server.status))}
-              </span>
-            </div>
-            <p className="truncate text-xs text-muted-foreground" title={summarizeMCPServerCommand(server)}>
-              {summarizeMCPServerCommand(server)}
-            </p>
-            {(toolCount > 0 || server.discoveredAt) && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span>{t('tools.mcp.toolCount', '{{count}} tools', { count: toolCount })}</span>
-              {server.discoveredAt && (
-                <span>
-                  {t('tools.mcp.discoveredAt', 'Discovered {{time}}', {
-                    time: new Date(server.discoveredAt).toLocaleTimeString(),
-                  })}
-                </span>
-              )}
-            </div>}
-            {server.lastError && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-red-500">
-                <p className="max-w-2xl truncate" title={server.lastError}>
-                  {server.lastError}
-                </p>
-                {server.lastErrorCode && (
-                  <code className="rounded bg-destructive/10 px-1.5 py-0.5">
-                    {server.lastErrorCode}
-                  </code>
-                )}
-                <button
-                  type="button"
-                  className="rounded border border-destructive/30 px-2 py-1 font-medium hover:bg-destructive/10"
-                  onClick={() => {
-                    if (errorAction === 'authorize') onAuthorize(server.id);
-                    else if (errorAction === 'edit') onEdit(server);
-                    else onRefresh(server.id);
-                  }}
-                >
-                  {errorAction === 'authorize'
-                    ? t('tools.mcp.errorActionAuthorize', 'Connect account')
-                    : errorAction === 'edit'
-                      ? t('tools.mcp.errorActionEdit', 'Review settings')
-                      : t('tools.mcp.errorActionRetry', 'Try again')}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <Switch
-            checked={enabled}
-            aria-label={t('tools.mcp.enableServer', 'Enable server')}
-            onCheckedChange={() => onToggle(server.id)}
-          />
-          {server.authorization?.type === 'oauth' && (
-            <>
-              <button
-                type="button"
-                onClick={() => onAuthorize(server.id)}
-                className="rounded-md px-2 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
-                title={t('tools.mcp.oauth.authorizeHint', 'Authorize this MCP server')}
-              >
-                {t('tools.mcp.oauth.authorize', 'Connect')}
-              </button>
-              <button
-                type="button"
-                onClick={() => onLogout(server.id)}
-                className="rounded-md p-2 text-muted-foreground hover:bg-accent"
-                title={t('tools.mcp.oauth.logout', 'Remove OAuth authorization')}
-              >
-                <Icon name="unlock" size={15} />
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => onRefresh(server.id)}
-            className="rounded-md p-2 text-muted-foreground hover:bg-accent"
-            title={t('tools.mcp.refreshTools', 'Refresh tools')}
-          >
-            <Icon name="refresh-cw" size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onEdit(server)}
-            className="rounded-md p-2 text-muted-foreground hover:bg-accent"
-            title={t('common.edit', 'Edit')}
-          >
-            <Icon name="edit" size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDelete(server.id)}
-            className="rounded-md p-2 text-muted-foreground hover:bg-accent"
-            title={t('common.delete', 'Delete')}
-          >
-            <Icon name="trash" size={15} />
-          </button>
-        </div>
-      </div>
-
-      <MCPDiscoveredTools tools={server.tools} />
-    </div>
-  );
-};
-
-const MCPServerList: React.FC<{
-  servers: MCPServer[];
-  searching: boolean;
-  onEdit: (server: MCPServer) => void;
-  onDelete: (serverId: string) => void;
-  onRefresh: (serverId: string) => void;
-  onToggle: (serverId: string) => void;
-  onAuthorize: (serverId: string) => void;
-  onLogout: (serverId: string) => void;
-}> = ({ servers, searching, onEdit, onDelete, onRefresh, onToggle, onAuthorize, onLogout }) => {
-  const { t } = useTranslation();
-
-  if (servers.length === 0) {
-    if (searching) {
-      return (
-        <SettingsSearchEmpty
-          message={t('tools.noCustomMcpServers', 'No custom MCP servers configured.')}
-        />
-      );
+  const count = server.tools?.length ?? 0;
+  const error = server.lastError || server.lastErrorCode;
+  const recovery = error ? getMCPErrorAction(server) : null;
+  const connect = server.authorization?.type === 'oauth' && (recovery === 'authorize' || (!error && server.status === 'offline'));
+  const status = !enabled ? t('common.disabled', 'Disabled')
+    : recovery === 'authorize' ? t('tools.mcp.signIn', 'Sign-in required')
+    : t(`tools.mcp.status.${server.status}`, getMCPStatusLabel(server.status));
+  const symbol = !enabled ? ServerOff : error || server.status === 'degraded' || server.status === 'unconfigured'
+    ? TriangleAlert : server.status === 'online' ? CircleCheck : CircleDashed;
+  const location = server.transport?.type === 'stdio' ? t('tools.mcp.local', 'This computer') : getMCPServerHost(server);
+  const run = async (action: (serverId: string) => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await action(server.id);
+    } finally {
+      setBusy(false);
     }
-    return (
-      <div className="py-8 text-center">
-        <p className="text-muted-foreground">
-          {t('tools.noCustomMcpServers', 'No custom MCP servers configured.')}
-        </p>
-      </div>
-    );
-  }
+  };
 
   return (
-    <div className="space-y-2">
-      {servers.map((server) => (
-        <MCPServerRow
-          key={server.id}
-          server={server}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          onRefresh={onRefresh}
-          onToggle={onToggle}
-          onAuthorize={onAuthorize}
-          onLogout={onLogout}
-        />
-      ))}
-    </div>
+    <li className="py-1" aria-label={server.name}>
+      <div className="settings-row min-h-14">
+        <ConnectionIdentity name={server.name} status={<ConnectionStatus Icon={symbol} label={status} />}>
+          {location && <span className="max-w-full truncate text-xs text-muted-foreground" title={location}>{location}</span>}
+        </ConnectionIdentity>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+          {count > 0 && (
+            <Button size="sm" variant="ghost" className="px-1.5 text-xs" aria-haspopup="dialog"
+              title={t('tools.mcp.catalog', 'Tools from {{name}}', { name: server.name })} onClick={() => setCatalogOpen(true)}>
+              <List aria-hidden="true" size={14} />
+              {t('tools.mcp.toolCount', '{{count}} tools', { count })}
+            </Button>
+          )}
+          {enabled && connect && (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(onAuthorize)}>
+              {t('tools.mcp.oauth.authorize', 'Connect')}
+            </Button>
+          )}
+          {enabled && recovery !== 'edit' && recovery !== 'authorize' && (
+            <Button size="sm" variant="ghost" className="h-8 min-w-8 px-2" disabled={busy}
+              aria-label={recovery === 'retry' ? t('tools.mcp.errorActionRetry', 'Try again') : t('tools.mcp.refreshTools', 'Refresh tools')}
+              title={t('tools.mcp.refreshTools', 'Refresh tools')} onClick={() => void run(onRefresh)}>
+              <Icon name="refresh-cw" size={15} />
+              {recovery === 'retry' && t('tools.mcp.errorActionRetry', 'Try again')}
+            </Button>
+          )}
+          <Button size="sm" className="px-2" variant={recovery === 'edit' && enabled ? 'secondary' : 'ghost'}
+            title={t('common.edit', 'Edit')} disabled={busy} onClick={() => onEdit(server)}>
+            <Pencil aria-hidden="true" size={15} className="hidden [@container(max-width:29rem)]:block" />
+            <span className="[@container(max-width:29rem)]:sr-only">{t('common.edit', 'Edit')}</span>
+          </Button>
+          <Switch checked={enabled} disabled={busy} className="ml-1 aria-[checked=false]:bg-foreground/30"
+            aria-label={t('tools.mcp.enableNamed', 'Enable {{name}}', { name: server.name })}
+            onCheckedChange={() => void run(onToggle)} />
+        </div>
+      </div>
+      {enabled && error && !connect && (
+        <p className="break-words pb-2 pl-11 text-xs text-destructive" title={server.lastErrorCode ?? undefined}>
+          {error}
+        </p>
+      )}
+      {catalogOpen && <MCPToolCatalog server={server} onClose={() => setCatalogOpen(false)} />}
+    </li>
   );
-};
+}
 
 export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
   servers,
@@ -533,7 +192,7 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
   const [adding, setAdding] = useState(false);
   const [editingServerId, setEditingServerId] = useState<string | null>(null);
   const [draft, setDraft] = useState<MCPServerDraft>(emptyDraft);
-  const [validationErrors, setValidationErrors] = useState<Partial<Record<'name' | 'endpoint' | 'form', string>>>({});
+  const [validationErrors, setValidationErrors] = useState<MCPFormErrors>({});
 
   const filteredServers = useMemo(() => {
     return servers.filter((server) =>
@@ -543,7 +202,9 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
         server.description,
         server.website,
         server.category,
-        server.transport?.type
+        server.transport?.type,
+        getMCPServerHost(server),
+        ...(server.tools ?? []).map(tool => tool.name),
       )
     );
   }, [servers, searchQuery]);
@@ -600,7 +261,8 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
     const url = draft.url.trim();
     const oauthClientId = draft.oauthClientId.trim();
     const oauthClientMetadataUrl = draft.oauthClientMetadataUrl.trim();
-    const nextErrors: Partial<Record<'name' | 'endpoint' | 'form', string>> = {};
+    const useOAuth = draft.transportType === 'streamable_http' && draft.oauth;
+    const nextErrors: MCPFormErrors = {};
     if (!name) nextErrors.name = t('tools.mcp.nameRequired', 'Server name is required.');
     if (draft.transportType === 'stdio' ? !command : !url) {
       nextErrors.endpoint = draft.transportType === 'stdio'
@@ -611,14 +273,14 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
       setValidationErrors(nextErrors);
       return;
     }
-    if (draft.oauth && oauthClientId && oauthClientMetadataUrl) {
+    if (useOAuth && oauthClientId && oauthClientMetadataUrl) {
       setValidationErrors({ form: t(
           'tools.mcp.oauth.clientIdentityConflict',
           'Use either an OAuth client ID or a client metadata URL, not both.'
         ) });
       return;
     }
-    if (draft.oauthClientSecret && !oauthClientId) {
+    if (useOAuth && draft.oauthClientSecret && !oauthClientId) {
       setValidationErrors({ form: t(
           'tools.mcp.oauth.clientSecretNeedsId',
           'An OAuth client secret requires a pre-registered client ID.'
@@ -649,13 +311,13 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
         ? existing.authorization.clientSecretRef
         : undefined;
     let oauthClientSecretRef =
-      draft.oauth &&
+      useOAuth &&
       oauthClientId &&
       existing?.authorization?.type === 'oauth' &&
       existing.authorization.clientId === oauthClientId
         ? existingOAuthSecretRef
         : undefined;
-    if (draft.oauth && oauthClientId && draft.oauthClientSecret) {
+    if (useOAuth && oauthClientId && draft.oauthClientSecret) {
       try {
         oauthClientSecretRef = await onStoreOAuthClientSecret(id, draft.oauthClientSecret);
       } catch (error) {
@@ -697,7 +359,7 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
           ? { ...(existing?.protocol ?? {}), mode: draft.protocolMode }
           : undefined,
       authorization:
-        draft.transportType === 'streamable_http' && draft.oauth
+        useOAuth
           ? {
               type: 'oauth',
               scopes: Array.from(
@@ -715,6 +377,7 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
           : undefined,
       status: existing?.status === 'online' ? 'offline' : existing?.status ?? 'offline',
       lastError: null,
+      lastErrorCode: null,
       config: {
         ...(existing?.config ?? {}),
         enabled: draft.enabled,
@@ -819,42 +482,53 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
     return (
       <MCPServerForm
         draft={draft}
-        editing={Boolean(editingServerId)}
+        server={servers.find(server => server.id === editingServerId)}
         onCancel={resetDraft}
         onChange={(nextDraft) => {
           setDraft(nextDraft);
           setValidationErrors({});
         }}
-        onSave={() => void saveDraft()}
+        onSave={saveDraft}
+        onDelete={deleteServer}
+        onLogout={logoutServer}
         errors={validationErrors}
       />
     );
   }
 
+  const addButton = (
+    <Button size="sm" className="h-9" title={t('tools.mcp.addServer', 'Add MCP server')} onClick={() => setAdding(true)}>
+      <Icon name="plus" size={14} />
+      <span className={servers.length ? '[@container(max-width:29rem)]:sr-only' : undefined}>
+        {t('tools.mcp.addServer', 'Add MCP server')}
+      </span>
+    </Button>
+  );
+
+  if (!servers.length) return (
+    <SettingsEmptyState
+      icon="server"
+      title={t('tools.noCustomMcpServers', 'No MCP servers configured')}
+      description={t('tools.mcp.emptyHint', 'Connect Macro to tools on this computer or a remote server.')}
+      action={addButton}
+    />
+  );
+
   return (
-    <div className="space-y-3">
-      <SettingsCollectionHeader
-        searchPlaceholder={servers.length ? t('tools.searchMcpServers', 'Search MCP servers...') : undefined}
-        action={(
-          <button type="button" onClick={() => setAdding(true)}
-            className="flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-            <Icon name="plus" size={14} />
-            {t('tools.mcp.addServer', 'Add MCP server')}
-          </button>
-        )}
-      />
-      {servers.length > 0 && (
-        <MCPServerList
-          servers={filteredServers}
-          searching={Boolean(searchQuery.trim())}
-          onEdit={beginEditServer}
-          onDelete={(serverId) => void deleteServer(serverId)}
-          onRefresh={(serverId) => void refreshServer(serverId)}
-          onToggle={(serverId) => void toggleServer(serverId)}
-          onAuthorize={(serverId) => void authorizeServer(serverId)}
-          onLogout={(serverId) => void logoutServer(serverId)}
-        />
-      )}
+    <div className="space-y-4 [container-type:inline-size]">
+      <SettingsCollectionHeader searchPlaceholder={t('tools.searchMcpServers', 'Search servers or tools…')} action={addButton} />
+      {filteredServers.length > 0 ? (
+        <ul className="settings-group">
+          {filteredServers.map(server => (
+            <MCPServerRow key={server.id} server={server}
+              onEdit={beginEditServer}
+              onRefresh={refreshServer}
+              onToggle={toggleServer}
+              onAuthorize={authorizeServer}
+            />
+          ))}
+        </ul>
+      ) : <SettingsSearchEmpty message={t('tools.mcp.noMatches', 'No matching server or tool')} />}
     </div>
   );
 };

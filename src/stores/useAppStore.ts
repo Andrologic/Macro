@@ -19,6 +19,7 @@ import {
   PREF_KEYS,
 } from "../services/preferences";
 import {
+  DEFAULT_NOTIFICATION_CHANNEL_MODES,
   sanitizeNotificationChannelMode,
   sanitizeNotificationChannelModes,
   type NotificationCategory,
@@ -33,14 +34,6 @@ const normalizeCodeOverflowMode = (
   value: CodeOverflowMode | string | null | undefined,
 ): CodeOverflowMode =>
   value === "horizontal_scroll" ? "horizontal_scroll" : "wrap";
-
-const INITIAL_NOTIFICATION_CHANNEL_MODES: NotificationChannelModes = {
-  task_attention_required: "both",
-  task_run_completed: "desktop",
-  task_completed: "both",
-  git_sync_completed: "desktop",
-  git_sync_attention_required: "both",
-};
 
 interface AppStore {
   mode: AppMode;
@@ -102,7 +95,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   uiZoomLevel: 1,
   codeOverflowMode: "wrap",
   inAppNotificationsEnabled: true,
-  notificationChannelModes: INITIAL_NOTIFICATION_CHANNEL_MODES,
+  notificationChannelModes: DEFAULT_NOTIFICATION_CHANNEL_MODES,
 
   setMode: (mode) => {
     set({ mode });

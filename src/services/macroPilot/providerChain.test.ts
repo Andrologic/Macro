@@ -17,8 +17,8 @@ const messages: Record<string, unknown>[] = [];
 const settings = new Map<string, string>();
 const recordedToolCalls = new Set<string>();
 const config = () => ({
-  effective: { agents: {}, tools: { riskLevel: 'balanced', builtIn: Object.fromEntries(allowedTools.map((id) => [id, true])), modes: {}, mcpServers: {} }, providers: {} },
-  projectEffective: { 'project-target': { agents: { models: {} }, tools: { riskLevel: 'balanced', builtIn: Object.fromEntries(allowedTools.map((id) => [id, true])), modes: {}, mcpServers: {} } } },
+  effective: { agents: {}, tools: { riskLevel: 'automatic', builtIn: Object.fromEntries(allowedTools.map((id) => [id, true])), modes: {}, mcpServers: {} }, providers: {} },
+  projectEffective: { 'project-target': { agents: { models: {} }, tools: { riskLevel: 'automatic', builtIn: Object.fromEntries(allowedTools.map((id) => [id, true])), modes: {}, mcpServers: {} } } },
 });
 const invoke = mock(async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
   commands.push(command);

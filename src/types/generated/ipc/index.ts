@@ -138,6 +138,8 @@ export type { ExecutionPreflightRequest } from './ExecutionPreflightRequest';
 export type { ExecutionReadIntentsRequest } from './ExecutionReadIntentsRequest';
 export type { ExecutionRunCorrelation030 } from './ExecutionRunCorrelation030';
 export type { ExecutionStageIntentRequest } from './ExecutionStageIntentRequest';
+export type { ExternalHarness } from './ExternalHarness';
+export type { ExternalHarnessStatus } from './ExternalHarnessStatus';
 export type { FileContentDto } from './FileContentDto';
 export type { FileStatsDto } from './FileStatsDto';
 export type { FsEventDto } from './FsEventDto';

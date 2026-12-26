@@ -23,6 +23,7 @@ export async function readConversationPermission(id: string): Promise<ToolRiskLe
   } catch {
     throw new InvalidConversationPermissionError('Invalid conversation permission');
   }
+  if (value === 'balanced') return 'automatic';
   const level = TOOL_RISK_LEVELS.find(item => item === value);
   if (!level) throw new InvalidConversationPermissionError('Invalid conversation permission');
   return level;

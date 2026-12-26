@@ -354,7 +354,7 @@ impl CodecLauncher {
             fields.insert(name.to_owned(), field);
         }
         let target = json!({"kind":"target","provider_type":provider.provider_type,"fields":fields,
-            "max_turns":agents["maxTurns"].as_u64().ok_or("configuration_unavailable")?.to_string(),"risk":"balanced",
+            "max_turns":agents["maxTurns"].as_u64().ok_or("configuration_unavailable")?.to_string(),"risk":"automatic",
             "footprint":{"modelContextWindowTokens":context,"inputLimitTokens":model.input_limit_tokens,"outputLimitTokens":model.output_limit_tokens,
                 "contextLimitSource":limit_source,"contextLimitConfidence":confidence,"isContextLimitAuthoritative":true},
             "budget_policy":{"auto":agents["compaction"]["automatic"],"prune":agents["compaction"]["prune"],

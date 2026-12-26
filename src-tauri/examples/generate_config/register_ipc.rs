@@ -177,6 +177,8 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::copilot::BridgeSendEvent>("copilot")?;
     registry.add::<ipc_contracts::copilot::BridgeToolResultMessage>("copilot")?;
     registry.add::<ipc_contracts::provider::MacroAiProvisioningStatus>("provider")?;
+    registry.add::<ipc_contracts::provider::ExternalHarness>("provider")?;
+    registry.add::<ipc_contracts::provider::ExternalHarnessStatus>("provider")?;
     registry.add::<ipc_contracts::skills::SkillProjectRootDto>("skills")?;
     registry.add::<ipc_contracts::skills::SkillScriptWorkspaceDto>("skills")?;
     registry.add::<ipc_contracts::skills::SkillTemplateCreateRequest>("skills")?;

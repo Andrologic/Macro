@@ -2,15 +2,18 @@ import { cancelStreamReader, combineStreamErrors, withStreamCleanup } from './ai
 
 const MAX_PROVIDER_ERROR_BYTES = 16 * 1024;
 
+export const isLoopbackProviderUrl = (url: URL): boolean => {
+  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  return host === 'localhost' || host === '::1' || /^127(?:\.\d{1,3}){3}$/.test(host);
+};
+
 export const assertSecureProviderEndpoint = (input: string): void => {
   const url = new URL(input);
   if (url.username || url.password) {
     throw new Error('Provider URLs must not contain credentials.');
   }
   if (url.protocol === 'https:') return;
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  const loopback = host === 'localhost' || host === '::1' || /^127(?:\.\d{1,3}){3}$/.test(host);
-  if (url.protocol !== 'http:' || !loopback) {
+  if (url.protocol !== 'http:' || !isLoopbackProviderUrl(url)) {
     throw new Error('Provider HTTP URLs must use a loopback host.');
   }
 };

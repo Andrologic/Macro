@@ -21,7 +21,10 @@ export interface DesktopNotificationInput {
 interface DesktopNotificationDispatchOptions {
   ignoreForeground?: boolean;
   ignoreDeduplication?: boolean;
+  signal?: AbortSignal;
 }
+
+export type DesktopNotificationDeliveryResult = 'sent' | 'duplicate' | 'unavailable';
 
 type DesktopNotificationListener = () => void;
 
@@ -34,7 +37,7 @@ let hasRequestedPermission = false;
 let windowFocused = true;
 let documentVisible = true;
 const emittedKeysWhileBackgrounded = new Set<string>();
-const inFlightNotificationKeys = new Map<string, number>();
+const inFlightNotificationKeys = new Map<string, { generation: number }>();
 let backgroundGeneration = 0;
 const listeners = new Set<DesktopNotificationListener>();
 let cleanupCallbacks: Array<() => void> = [];
@@ -178,39 +181,45 @@ const ensurePermissionGranted = async (): Promise<boolean> => {
 const dispatchDesktopNotification = async (
   input: DesktopNotificationInput,
   options: DesktopNotificationDispatchOptions = {}
-): Promise<boolean> => {
+): Promise<DesktopNotificationDeliveryResult> => {
+  if (options.signal?.aborted) return 'duplicate';
   if (!isSupportedRuntime()) {
     setStatus('unsupported');
-    return false;
+    return 'unavailable';
   }
 
   if (!options.ignoreForeground && isAppForeground()) {
-    return false;
+    return 'unavailable';
   }
 
   const generation = backgroundGeneration;
   const notificationKey = options.ignoreDeduplication ? null : normalizeDesktopNotificationKey(input.notificationKey);
+  const attempt = { generation };
   if (notificationKey) {
-    if (emittedKeysWhileBackgrounded.has(notificationKey) || inFlightNotificationKeys.get(notificationKey) === generation) return false;
-    inFlightNotificationKeys.set(notificationKey, generation);
+    if (emittedKeysWhileBackgrounded.has(notificationKey) || inFlightNotificationKeys.get(notificationKey)?.generation === generation) return 'duplicate';
+    inFlightNotificationKeys.set(notificationKey, attempt);
   }
 
   try {
-    if (!await ensurePermissionGranted()) return false;
-    if (!options.ignoreForeground && (generation !== backgroundGeneration || isAppForeground())) return false;
+    if (!await ensurePermissionGranted()) return 'unavailable';
+    if (options.signal?.aborted) return 'duplicate';
+    if (notificationKey && inFlightNotificationKeys.get(notificationKey) !== attempt) return 'duplicate';
+    if (!options.ignoreForeground && (generation !== backgroundGeneration || isAppForeground())) return 'unavailable';
     const payload =
       input.body && input.body.trim().length > 0
         ? { title: input.title, body: input.body.trim() }
         : { title: input.title };
     await Promise.resolve(sendNotification(payload));
 
-    if (notificationKey && generation === backgroundGeneration) emittedKeysWhileBackgrounded.add(notificationKey);
-    return true;
+    if (notificationKey && generation === backgroundGeneration && !options.signal?.aborted && inFlightNotificationKeys.get(notificationKey) === attempt) {
+      emittedKeysWhileBackgrounded.add(notificationKey);
+    }
+    return 'sent';
   } catch (error) {
     console.warn('Failed to send desktop notification:', error);
-    return false;
+    return 'unavailable';
   } finally {
-    if (notificationKey && inFlightNotificationKeys.get(notificationKey) === generation) {
+    if (notificationKey && inFlightNotificationKeys.get(notificationKey) === attempt) {
       inFlightNotificationKeys.delete(notificationKey);
     }
   }
@@ -293,21 +302,36 @@ export const requestDesktopNotificationPermission = async (): Promise<boolean> =
   return ensurePermissionGranted();
 };
 
+/** Cancel an outstanding keyed attempt and allow a later event with that key. */
+export const cancelDesktopNotification = (key: string): void => {
+  const normalized = normalizeDesktopNotificationKey(key);
+  if (!normalized) return;
+  inFlightNotificationKeys.delete(normalized);
+  emittedKeysWhileBackgrounded.delete(normalized);
+};
+
+export const deliverDesktopNotification = async (
+  input: DesktopNotificationInput,
+  signal?: AbortSignal,
+): Promise<DesktopNotificationDeliveryResult> => {
+  await initializeDesktopNotifications();
+  return dispatchDesktopNotification(input, { signal });
+};
+
 export const maybeSendDesktopNotification = async (
   input: DesktopNotificationInput
 ): Promise<boolean> => {
-  await initializeDesktopNotifications();
-  return dispatchDesktopNotification(input);
+  return (await deliverDesktopNotification(input)) === 'sent';
 };
 
 export const sendDesktopNotificationPreview = async (
   input: DesktopNotificationInput
 ): Promise<boolean> => {
   await initializeDesktopNotifications();
-  return dispatchDesktopNotification(input, {
+  return (await dispatchDesktopNotification(input, {
     ignoreForeground: true,
     ignoreDeduplication: true,
-  });
+  })) === 'sent';
 };
 
 export const __testables = {

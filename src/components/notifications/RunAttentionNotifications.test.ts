@@ -4,7 +4,11 @@ import { workflowRunTargetSnapshot030, openWorkflowRun030 } from '../../services
 import { inspectionFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import { useAppStore } from '../../stores/useAppStore';
 import { notify } from '../ui/toastService';
-import { emitRunAttentionNotification } from './RunAttentionNotifications';
+import { useNotificationCenterStore } from '../../stores/useNotificationCenterStore';
+import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
+import { operateRunKey, type OperateRunInput } from '../../services/operateInboxModel';
+import { openWorkflowNotificationContext } from '../../services/openWorkflowNotificationContext';
+import { emitRunAttentionNotification, isRunEventVisible, reconcileRunNotifications } from './RunAttentionNotifications';
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
 const appState = useAppStore.getState();
@@ -18,11 +22,41 @@ it('opens the waiting run in Operate from its notification', () => {
   emitRunAttentionNotification(event, t);
   const [title, options] = send.mock.calls[0];
   expect(title).toBe('Approval required');
-  expect(options).toMatchObject({ category: 'task_attention_required', description: 'Articles · Publish?', notificationKey: event.key });
+  expect(options).toMatchObject({ category: 'task_attention_required', workflowNavigation: { kind: 'run', requestId: 'r1' }, description: 'Articles · Publish?', notificationKey: event.key });
   void options.actions![0].onClick();
   expect(useAppStore.getState().mode).toBe('Implement');
   expect(workflowRunTargetSnapshot030()).toMatchObject({ scope, requestId: 'r1' });
+  expect(isRunEventVisible({ ...event, requestId: 'r2' })).toBe(false);
+  openWorkflowRun030(null);
+  expect(isRunEventVisible(event)).toBe(false);
 
   emitRunAttentionNotification({ ...event, key: 'operate-run:finished:k', kind: 'failed', title: null, requestId: undefined }, t);
-  expect(send.mock.calls[1]).toMatchObject(['Run failed', { category: 'task_run_completed', tone: 'error', description: 'Articles · October review' }]);
+  expect(send.mock.calls[1]).toMatchObject(['Run failed', { category: 'task_run_error', tone: 'error', description: 'Articles · October review' }]);
+});
+
+it('keeps restored actions during discovery and removes them only after a confirmed resolution', async () => {
+  const run: OperateRunInput = {
+    scope: inspectionFixture030().state.scope, location: { kind: 'local' },
+    systemLabel: 'Articles', status: 'active', threads: [], unlinkedRequests: [], stale: false,
+  };
+  const id = 'operate-run:request:pending';
+  const navigation = { kind: 'run' as const, runKey: operateRunKey(run), requestId: 'pending' };
+  const center = useNotificationCenterStore;
+  const previous = useOperateInboxStore.getState().runs;
+  try {
+    center.getState().upsertItem({ id, workflowNavigation: navigation, category: 'task_attention_required',
+      level: 'info', variant: 'actionable', title: 'Review', createdAt: new Date().toISOString(), readAt: null });
+    reconcileRunNotifications([], new Set());
+    reconcileRunNotifications([{ ...run, stale: true }], new Set());
+    reconcileRunNotifications([run], new Set([id]));
+    expect(center.getState().items.find(item => item.id === id)?.workflowNavigation).toEqual(navigation);
+    useOperateInboxStore.setState({ runs: [run] });
+    await openWorkflowNotificationContext(navigation);
+    expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: run.scope, requestId: 'pending' });
+    reconcileRunNotifications([run], new Set());
+    expect(center.getState().items.some(item => item.id === id)).toBe(false);
+  } finally {
+    useOperateInboxStore.setState({ runs: previous });
+    center.getState().removeItem(id);
+  }
 });

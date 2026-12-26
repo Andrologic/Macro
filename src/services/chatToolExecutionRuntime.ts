@@ -6,6 +6,7 @@ import type { ChatToolExecutionPorts, PendingToolApprovalResolution } from "./ch
 import { requestChatToolApproval } from "./chatToolApproval";
 import { executeChatAgentTerminal } from "./chatAgentTerminal";
 import { isRetiredArchitectToolId, normalizeArchitectToolId } from "./architectToolNames";
+import { readMcpRuntimeKey } from "./mcp/runtimeSnapshot";
 import { buildMCPToolId, isMCPToolId } from "./mcpToolNames";
 import { applyScopedToolRestrictions, loadScopedTurnConfiguration } from "./configurationClient";
 import { evaluateToolSecurity } from "./toolSecurityPolicy";
@@ -268,10 +269,12 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
         args,
         rememberKey: securityEvaluation.normalizedCall.rememberKey,
         canApproveForConversation:
-          securityEvaluation.normalizedCall.canApproveForConversation,
+          riskLevel !== "automatic" && securityEvaluation.normalizedCall.canApproveForConversation,
       };
 
+      const automatic = riskLevel === "automatic" && securityEvaluation.normalizedCall.canApproveForConversation;
       const resolution = await requestChatToolApproval({
+        review: automatic ? operation.reviewTool ?? (async () => "ERROR" as const) : undefined,
         ports, pendingApproval, approvalEpoch, isCurrentOperation,
         revalidate: async (result) => {
           if (result.kind === "allow_conversation" && pendingApproval.canApproveForConversation) {
@@ -296,6 +299,13 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
             currentToolEnabled = currentToolEnabled && currentMcpRuntime.tools.some((tool) =>
               tool.id === normalizedToolName && tool.name === mcpApprovalTool?.name && tool.serverId === mcpApprovalTool?.serverId &&
               JSON.stringify(tool.inputSchema ?? {}) === JSON.stringify(mcpApprovalTool?.inputSchema ?? {}));
+            if (automatic) {
+              const before = executionMcpServers.find(server => server.id === mcpApprovalTool?.serverId);
+              const after = currentMcpRuntime.servers.find(server => server.id === mcpApprovalTool?.serverId);
+              const generation = before && readMcpRuntimeKey(before)?.configGeneration;
+              currentToolEnabled = currentToolEnabled && generation !== undefined && !!after &&
+                readMcpRuntimeKey(after)?.configGeneration === generation;
+            }
             executionMcpServers = currentMcpRuntime.servers;
             executionMcpProjectIds = currentConfiguration?.projectIds ?? currentExecutionContext.projectIds;
           } else {
@@ -320,6 +330,7 @@ export function createChatToolExecution(ports: ChatToolExecutionPorts) {
             "denied",
           );
         }
+        if (automatic && resolution.reason) return toolFailure(resolution.reason, "permission");
         const denialPrefix = `Tool ${normalizedToolName} was denied by the user.`;
         return toolFailure(
           resolution.reason?.trim()

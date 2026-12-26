@@ -6,8 +6,8 @@ import {
 
 describe("toolSecurityPolicy", () => {
   it("classifies AgSDL reads and document edits through the shared policy", () => {
-    expect(evaluateToolSecurity('agsdl_get', {}, { mode: 'Architect', riskLevel: 'balanced' }).normalizedCall.actionGroup).toBe('observe');
-    const edit = evaluateToolSecurity('agsdl_update', {}, { mode: 'Architect', riskLevel: 'balanced' });
+    expect(evaluateToolSecurity('agsdl_get', {}, { mode: 'Architect', riskLevel: 'automatic' }).normalizedCall.actionGroup).toBe('observe');
+    const edit = evaluateToolSecurity('agsdl_update', {}, { mode: 'Architect', riskLevel: 'automatic' });
     expect(edit.normalizedCall.actionGroup).toBe('change');
     expect(edit.decision).toBe('allow');
     expect(evaluateToolSecurity('agsdl_update', {}, { mode: 'Architect', riskLevel: 'strict' }).decision).toBe('ask');
@@ -19,7 +19,7 @@ describe("toolSecurityPolicy", () => {
     ['//?/UNC/Server/Share/Repo', '//server/share/repo/src/a.ts'],
     ['//?/C:/Repo', 'c:/repo/src/a.ts'],
   ])('shares Windows path identity for %s', (workspacePath, path) => {
-    const options = { mode: 'Implement' as const, riskLevel: 'balanced' as const, workspacePath };
+    const options = { mode: 'Implement' as const, riskLevel: 'automatic' as const, workspacePath };
     expect(evaluateToolSecurity('skill_read_resource', { path }, options).decision).toBe('allow');
     expect(evaluateToolSecurity('skill_read_resource', { path: path.replace('/repo/', '/repo-neighbor/') }, options).decision).toBe('deny');
   });
@@ -27,25 +27,25 @@ describe("toolSecurityPolicy", () => {
   it("denies calls that target paths outside the workspace", () => {
     for (const path of ["../outside.ts", "/elsewhere/file.ts"]) {
       const result = evaluateToolSecurity("skill_read_resource", { skill_id: "docs", path }, {
-        mode: "Architect", riskLevel: "balanced", workspacePath: "/repo",
+        mode: "Architect", riskLevel: "automatic", workspacePath: "/repo",
       });
       expect(result.decision).toBe("deny");
       expect(result.denialReason).toContain("outside the current workspace");
     }
   });
 
-  it("requires approval for web fetches and scopes grants to the domain", () => {
+  it("reviews web fetches even with a legacy domain grant", () => {
     const initial = evaluateToolSecurity(
       "web_fetch",
       { url: "https://docs.example.com/guide" },
-      { mode: "Chat", riskLevel: "balanced" },
+      { mode: "Chat", riskLevel: "automatic" },
     );
     const granted = evaluateToolSecurity(
       "web_fetch",
       { url: "https://docs.example.com/reference" },
       {
         mode: "Chat",
-        riskLevel: "balanced",
+        riskLevel: "automatic",
         grants: [
           {
             toolId: "web_fetch",
@@ -60,7 +60,7 @@ describe("toolSecurityPolicy", () => {
       { url: "https://private.example.net/secret" },
       {
         mode: "Chat",
-        riskLevel: "balanced",
+        riskLevel: "automatic",
         grants: [
           {
             toolId: "web_fetch",
@@ -73,7 +73,7 @@ describe("toolSecurityPolicy", () => {
 
     expect(initial.decision).toBe("ask");
     expect(initial.normalizedCall.rememberKey).toBe("domain:docs.example.com");
-    expect(granted.decision).toBe("allow");
+    expect(granted.decision).toBe("ask");
     expect(otherDomain.decision).toBe("ask");
   });
 
@@ -83,7 +83,7 @@ describe("toolSecurityPolicy", () => {
       { skill_id: "project:docs" },
       {
         mode: "Chat",
-        riskLevel: "balanced",
+        riskLevel: "automatic",
         workspacePath: "/repo",
       },
     );
@@ -104,12 +104,12 @@ describe("toolSecurityPolicy", () => {
   });
 
   it("gates skill script execution as an escape action", () => {
-    const balanced = evaluateToolSecurity(
+    const automatic = evaluateToolSecurity(
       "skill_run_script",
       { skill_id: "global:formatter", script_path: "scripts/check.js" },
       {
         mode: "Chat",
-        riskLevel: "balanced",
+        riskLevel: "automatic",
         workspacePath: "/repo",
       },
     );
@@ -122,7 +122,7 @@ describe("toolSecurityPolicy", () => {
       { skill_id: "global:formatter", script_path: "scripts/check.js" },
       {
         mode: "Chat",
-        riskLevel: "balanced",
+        riskLevel: "automatic",
         workspacePath: "/repo",
         grants: [
           {
@@ -134,17 +134,17 @@ describe("toolSecurityPolicy", () => {
       },
     );
 
-    expect(balanced.decision).toBe("ask");
-    expect(balanced.normalizedCall.detail).toBe("scripts/check.js");
+    expect(automatic.decision).toBe("ask");
+    expect(automatic.normalizedCall.detail).toBe("scripts/check.js");
     expect(strictIds).toEqual(["skill_activate", "skill_read_resource"]);
-    expect(granted.decision).toBe("allow");
+    expect(granted.decision).toBe("ask");
   });
 
   it.each([
     ["plan_create", { label: "Onboarding refresh" }],
     ["strategy_generate", { nodes: [{ title: "New plan", type: "task" }] }],
   ] as const)("denies retired Architect tool %s", (toolId, args) => {
-    const result = evaluateToolSecurity(toolId, args, { mode: "Architect", riskLevel: "balanced" });
+    const result = evaluateToolSecurity(toolId, args, { mode: "Architect", riskLevel: "automatic" });
     expect(result.decision).toBe("deny");
   });
 
@@ -154,7 +154,7 @@ describe("toolSecurityPolicy", () => {
       { session_id: "session-1", command: "npm run lint" },
       {
         mode: "Implement",
-        riskLevel: "balanced",
+        riskLevel: "automatic",
         workspacePath: "/repo",
         grants: [
           {
@@ -172,7 +172,7 @@ describe("toolSecurityPolicy", () => {
 
   it("requires a fresh approval for every agent terminal command in every risk level", () => {
     for (const mode of ["Chat", "Implement"] as const) {
-      for (const riskLevel of ["strict", "balanced", "yolo"] as const) {
+      for (const riskLevel of ["strict", "automatic", "yolo"] as const) {
         const result = evaluateToolSecurity(
           "terminal_run",
           { session_id: "session-1", command: "npm test" },
@@ -255,12 +255,12 @@ describe("toolSecurityPolicy", () => {
   });
 
   it("treats MCP tools as external actions gated by risk level", () => {
-    const balanced = evaluateToolSecurity(
+    const automatic = evaluateToolSecurity(
       "mcp__github__list_issues",
       { state: "open" },
       {
         mode: "Chat",
-        riskLevel: "balanced",
+        riskLevel: "automatic",
       },
     );
     const strictIds = filterDeniedToolIdsForRiskLevel(
@@ -268,9 +268,9 @@ describe("toolSecurityPolicy", () => {
       "strict",
     );
 
-    expect(balanced.decision).toBe("ask");
-    expect(balanced.normalizedCall.actionGroup).toBe("escape");
-    expect(balanced.normalizedCall.summary).toBe(
+    expect(automatic.decision).toBe("ask");
+    expect(automatic.normalizedCall.actionGroup).toBe("escape");
+    expect(automatic.normalizedCall.summary).toBe(
       "Call MCP tool list_issues on github",
     );
     expect(strictIds).toEqual(["read_file"]);

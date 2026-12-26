@@ -96,6 +96,7 @@ export function deriveControlTheme({ colors }: Theme) {
   const surfaces = [colors.background, colors.card, mixHex(colors.background, colors.primary, 0.1),
     mixHex(colors.card, colors.primary, 0.1), mixHex(colors.background, colors.muted, 0.25)];
   return {
+    heading: readableTint(colors.primary, [colors.background, colors.card]),
     label: readableTint(colors.foreground, surfaces),
     caption: readableTint(colors.mutedForeground, surfaces),
     action: readableTint(colors.primary, [colors.primaryForeground]),
@@ -168,6 +169,7 @@ export function applyTheme(theme: Theme) {
   setRgbVar('input', theme.colors.input);
   setRgbVar('ring', theme.colors.ring);
   const controls = deriveControlTheme(theme);
+  setRgbVar('control-heading', controls.heading);
   setRgbVar('control-label', controls.label);
   setRgbVar('control-caption', controls.caption);
   setRgbVar('control-action', controls.action);

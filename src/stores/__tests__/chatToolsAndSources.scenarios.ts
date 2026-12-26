@@ -262,7 +262,7 @@ export const registerChatToolsAndSourcesScenarios = (
       context.scopedTurnConfigurationForTest = {
         projectIds: ['project-1'],
         focusProjectId: 'project-1',
-        riskLevel: 'balanced',
+        riskLevel: 'automatic',
         maxTurns: 6,
         builtInTools: {},
         modeTools: {},

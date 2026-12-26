@@ -191,7 +191,7 @@ describe('store destination', () => {
 
 describe('canOfferChatPrivateCall', () => {
   const config = (overrides: Partial<ScopedTurnConfiguration>): ScopedTurnConfiguration => ({
-    projectIds: [], focusProjectId: null, riskLevel: 'balanced', maxTurns: null, models: {}, builtInTools: {},
+    projectIds: [], focusProjectId: null, riskLevel: 'automatic', maxTurns: null, models: {}, builtInTools: {},
     modeTools: {}, allowedMcpServerIds: [], mcpServers: {}, declaredMcpServers: {}, ...overrides,
   });
   const desktop = <T,>(run: () => T): T => {

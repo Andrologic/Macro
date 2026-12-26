@@ -1008,7 +1008,7 @@ fn configured_mode_policy(mode: &str, tools: &Value) -> Result<ToolModePolicyRes
     let risk_level = tools
         .get("riskLevel")
         .and_then(Value::as_str)
-        .filter(|value| matches!(*value, "strict" | "balanced" | "yolo"))
+        .filter(|value| matches!(*value, "strict" | "balanced" | "automatic" | "yolo"))
         .ok_or_else(|| "The scoped tools.riskLevel policy is missing or invalid".to_string())?;
     let built_in = tools
         .get("builtIn")
