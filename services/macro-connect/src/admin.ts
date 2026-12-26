@@ -1,15 +1,11 @@
-// Local decisions of the operator, on the database file. No route does this.
+// Local decisions of the operator, on the database file. The accounts socket only confirms deletions.
 // A running service reads them at its next check.
 import { databasePath } from './config';
 import { isId, iso } from './protocol';
-import { Store, type Instance } from './store';
+import { Store } from './store';
+import { dates, receipt } from './withdrawal';
 
 const USAGE = 'Usage: admin.ts instances | revoke-instance <instance_id> | withdraw-account <account_id> | confirm-account-deletion <account_id>';
-
-const date = (time: number | null) => time === null ? null : iso(time);
-/** `acknowledged_at` is the signed confirmation of the server, never assumed. */
-const dates = ({ binding, revokedAt, acknowledgedAt }: Instance) =>
-  ({ instance_id: binding.instance_id, revoked_at: date(revokedAt), acknowledged_at: date(acknowledgedAt) });
 
 const [command, id, ...rest] = process.argv.slice(2);
 try {
@@ -26,9 +22,9 @@ try {
       if (revokedAt === null) throw new Error('Unknown instance');
       console.log(`${id} revoked at ${iso(revokedAt)}`);
     } else {
-      const { withdrawnAt, instances } = store.withdrawAccount(id, Date.now(),
+      const result = store.withdrawAccount(id, Date.now(),
         command === 'confirm-account-deletion' ? 'confirmed-deletion' : 'withdrawal');
-      console.log(JSON.stringify({ account_id: id, withdrawn_at: iso(withdrawnAt), instances: instances.map(dates) }));
+      console.log(JSON.stringify(receipt(id, result)));
     }
   } finally { store.close(); }
 } catch (error) {

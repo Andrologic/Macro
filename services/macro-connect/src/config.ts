@@ -5,6 +5,7 @@ import { isAbsolute } from 'node:path';
 import { isToken } from './protocol';
 
 export interface Config {
+  deletionSocket?: string;
   replacementKey?: KeyObject;
   origin: string; accountOrigin: string; accountCa?: string; database: string;
   /** Optional authority on the state of the accounts. */
@@ -48,6 +49,15 @@ function accountStatus(environment: Environment): Config['accountStatus'] {
 
 export function readConfig(environment: Environment): Config {
   const status = accountStatus(environment);
+  const mode = environment.MACRO_CONNECT_MODE ?? 'development';
+  if (mode !== 'development' && mode !== 'production') throw new Error('Invalid MACRO_CONNECT_MODE');
+  const deletionSocket = environment.MACRO_CONNECT_DELETION_SOCKET;
+  if (mode === 'production' && !status) throw new Error('Production requires account status');
+  if (mode === 'production' || deletionSocket !== undefined) {
+    if (!deletionSocket || !isAbsolute(deletionSocket) || deletionSocket.includes('\0') || Buffer.byteLength(deletionSocket) > 107) {
+      throw new Error('MACRO_CONNECT_DELETION_SOCKET must be an absolute Unix socket path');
+    }
+  }
   const { MACRO_CONNECT_TLS_CERT: cert, MACRO_CONNECT_TLS_KEY: key, MACRO_CONNECT_ACCOUNT_CA: ca } = environment;
   const path = environment.MACRO_CONNECT_REPLACEMENT_KEY;
   const replacementKey = path ? createPrivateKey(readFileSync(path)) : undefined;
@@ -59,7 +69,7 @@ export function readConfig(environment: Environment): Config {
   if (!cert && !LOOPBACK.includes(hostname)) throw new Error('Without TLS, MACRO_CONNECT_HOST must be a loopback address');
   return {
     origin: httpsOrigin(environment, 'MACRO_CONNECT_ORIGIN'), accountOrigin: httpsOrigin(environment, 'MACRO_CONNECT_ACCOUNT_ORIGIN'),
-    replacementKey, database: databasePath(environment), hostname, port,
+    deletionSocket, replacementKey, database: databasePath(environment), hostname, port,
     ...(ca && { accountCa: readFileSync(ca, 'utf8') }), ...(status && { accountStatus: status }),
     ...(cert && key && { tls: { cert: readFileSync(cert, 'utf8'), key: readFileSync(key, 'utf8') } }),
   };

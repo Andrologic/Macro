@@ -15,6 +15,7 @@ en HTTPS local et avec des comptes synthétiques.
 | [`http.ts`](src/http.ts) | Routes, lecture des corps et codes HTTP. |
 | [`config.ts`](src/config.ts), [`main.ts`](src/main.ts) | Configuration et démarrage. |
 | [`admin.ts`](src/admin.ts) | Décisions locales de l’opérateur. |
+| [`deletion-client.ts`](src/deletion-client.ts), [`deletion-socket.ts`](src/deletion-socket.ts) | Transmission locale des suppressions au relais. |
 
 Le [relais de recette](../../dev/macro-server/relay/README.md) reste un outil de
 test. Le service ne l’importe pas, ce qu’un test vérifie.
@@ -29,13 +30,15 @@ bun services/macro-connect/src/main.ts
 
 | Variable | Valeur |
 | --- | --- |
+| `MACRO_CONNECT_MODE` | `development` par défaut. En exploitation, indiquer `production` pour exiger la source de statut et le socket de suppression au démarrage. |
+| `MACRO_CONNECT_DELETION_SOCKET` | Chemin absolu du [socket Unix de suppression](#raccorder-la-suppression-dun-compte), obligatoire en production. Sans cette variable en développement, aucune écoute Unix. |
 | `MACRO_CONNECT_ORIGIN` | Obligatoire. Origine HTTPS publique, incluse dans chaque preuve signée. |
 | `MACRO_CONNECT_ACCOUNT_ORIGIN` | Obligatoire. Origine HTTPS du service qui répond à `GET /pilot/v1/me`. |
 | `MACRO_CONNECT_DATABASE` | Obligatoire. Chemin absolu de la base. Son dossier doit exister. |
 | `MACRO_CONNECT_REPLACEMENT_KEY` | Chemin de la clé privée Ed25519 dédiée au remplacement, au format PEM. Facultatif. Sans elle, les deux routes de remplacement sont indisponibles. |
 | `MACRO_CONNECT_TLS_CERT`, `MACRO_CONNECT_TLS_KEY` | Fichiers PEM, toujours ensemble. Sans eux, l’écoute se limite à la boucle locale, derrière un proxy TLS. |
 | `MACRO_CONNECT_ACCOUNT_CA` | Facultatif. Autorité PEM à la place de celles du système, pour le service de comptes. |
-| `MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN` | Facultatif. Origine HTTPS de la [source de statut](#statut-du-compte-sans-desktop). |
+| `MACRO_CONNECT_ACCOUNT_STATUS_ORIGIN` | Obligatoire en production. Origine HTTPS de la [source de statut](#statut-du-compte-sans-desktop). |
 | `MACRO_CONNECT_ACCOUNT_STATUS_TOKEN_FILE` | Obligatoire avec la précédente. Fichier du jeton de service, fermé aux autres utilisateurs. |
 | `MACRO_CONNECT_ACCOUNT_STATUS_CA` | Facultatif. Autorité PEM à la place de celles du système, pour cette source. |
 | `MACRO_CONNECT_HOST`, `MACRO_CONNECT_PORT` | `127.0.0.1` et `8787` par défaut. |
@@ -56,8 +59,8 @@ compte, la session et l’appareil, puis les compare au message.
 - La session est vérifiée de nouveau avant de créer l’instance, de remettre une
   livraison, d’autoriser un effet et de rendre une réponse.
 
-**Contrat vérifié.** Le 25 décembre 2026, [`account-check.ts`](test/account-check.ts) a passé
-23 contrôles avec le [raccordement local](#raccorder-la-suppression-dun-compte) au service de
+**Contrat vérifié.** Le 26 décembre 2026, [`account-check.ts`](test/account-check.ts) a passé
+24 contrôles avec le [raccordement local](#raccorder-la-suppression-dun-compte) au service de
 comptes. Son vrai programme tourne dans son propre processus, avec SQLite sur disque. GitHub et le
 proxy HTTPS sont simulés. Ce n’est pas une preuve sur la production.
 
@@ -67,7 +70,7 @@ proxy HTTPS sont simulés. Ce n’est pas une preuve sur la production.
 | Session fermée, compte supprimé ou jeton inconnu | Même 401. Un refus ne prouve donc jamais une suppression. |
 | Toutes les sessions révoquées | Le compte reste `active`, ses droits se renouvellent et rien n’est transmis. |
 | Suppression | Le statut devient `inactive` aussitôt. Connect n’est retiré qu’après la commande. |
-| Commande refusée, service de comptes tué, puis réponse perdue | La tâche reprend au démarrage et les premières dates sont conservées. |
+| Socket absent, service de comptes tué, puis réponse perdue | La tâche reprend au démarrage et les premières dates sont conservées. |
 | Nouvelle connexion après une suppression | Autre `account_id`, qui peut associer un serveur. |
 
 Pour le relancer, préparer une copie du service de comptes avec ce raccordement, y exécuter
@@ -166,7 +169,7 @@ Préfixe : `/pilot/v2/macro-server`. Tout est en `POST`, sauf la négociation.
 | `/device/deliveries` | Session de l’appareil. Enveloppe scellée. |
 
 Un refus HTTP contient `{contract, code}`. Un refus de règle sur une route `messages`
-est un message `error` avec le statut 200. Aucune route n’administre le service.
+est un message `error` avec le statut 200. Aucune route de ce préfixe n’administre le service.
 
 ## Règles appliquées
 
@@ -270,22 +273,46 @@ indique la première date de confirmation reçue par Connect. L’accusé de ret
 confirme l’arrêt des travaux, sans prouver que les données ont déjà été purgées.
 
 La révision `ca85c8d33` du service de comptes enregistre la tâche dans
-la transaction `account.delete`, puis exécute la commande ci-dessous jusqu’à sa confirmation, même
-après un redémarrage. Il a passé l’[essai entre les deux services](#identité), sur une seule machine et sous
-un seul compte Unix. Les suppressions antérieures à la mise en service du correctif ne laissent
-aucune tâche à retransmettre.
+la transaction `account.delete`. Elle exécute la commande jusqu’à confirmation et
+reprend les tâches en attente au démarrage. Les suppressions antérieures à la mise
+en service du raccordement ne laissent aucune tâche à retransmettre.
 
-Le service de comptes décide seul d’une suppression. Il la transmet en exécutant
-`confirm-account-deletion` sur la machine de Connect, sous le compte du service. Aucune
-route HTTP ne le permet.
+Sur un même hôte Linux, réserver un groupe aux deux services. **Tout membre qui
+peut joindre ce socket peut confirmer une suppression définitive.** Conserver la
+base et ses fichiers voisins dans un dossier privé du relais. Le service de comptes
+n’a besoin d’aucun accès à la base, aux clés du relais ou à `admin.ts`.
+
+- Préparer `/run/macro-connect` à chaque démarrage de l’hôte, propriétaire du relais,
+  groupe partagé, mode `0750`. Ses parents doivent être de confiance. Le relais
+  refuse un dossier accessible aux autres ou modifiable par le groupe.
+- Lancer `main.ts` avec `MACRO_CONNECT_MODE=production`,
+  `MACRO_CONNECT_DELETION_SOCKET=/run/macro-connect/deletion.sock` et les variables
+  d’origine, de base et de statut du tableau de démarrage. Le relais crée le socket
+  en `0660` avec le groupe du dossier. Après un arrêt brutal, il vérifie que l’ancien
+  socket ne répond plus avant de le remplacer. Il vérifie la configuration du statut
+  au démarrage et interroge la source à chaque renouvellement.
+- Côté comptes, faire pointer `MACRO_CONNECT_DELETION_COMMAND` sur un exécutable
+  dont seul le propriétaire peut modifier le contenu. Adapter les chemins absolus
+  du programme suivant. Ne journaliser ni ses arguments ni sa sortie.
+
+```sh
+#!/bin/sh
+exec /usr/local/bin/bun --no-env-file /opt/macro/services/macro-connect/src/deletion-client.ts /run/macro-connect/deletion.sock "$@"
+```
+
+Le client ne transmet que la confirmation au socket Unix. Cette écoute privée
+est distincte du serveur TCP et doit rester hors du proxy. Le protocole local
+accepte uniquement `POST /confirm-account-deletion` avec l’identifiant brut.
+Le relais répond après validation de la transaction SQLite.
 
 1. Enregistrer la suppression dans le service de comptes, avec la tâche de retrait.
 2. Exécuter `confirm-account-deletion <account_id>` avec l’identifiant exact renvoyé par
    `/me`. Un identifiant inconnu est accepté et donne une liste `instances` vide.
 3. Répéter la commande tant que son code n’est pas `0`. La répétition est sans effet
    et conserve les premières dates.
-4. Pour suivre la fin du retrait, la répéter jusqu’à ce que chaque
-   `acknowledged_at` soit renseigné.
+4. Le service de comptes termine sa tâche dès réception du reçu valide. Pour suivre
+   séparément l’arrêt, l’opérateur peut relire les instances avec `admin.ts instances`
+   jusqu’à ce que chaque `acknowledged_at` soit renseigné.
 
 La sortie est une ligne JSON :
 
@@ -306,11 +333,13 @@ n’en déduit lui-même aucun retrait.
 - **Service de comptes.** La [source de statut](#statut-du-compte-sans-desktop) et
   l’[appel au retrait](#raccorder-la-suppression-dun-compte) sont validés sur une branche locale. Sans source,
   les départs s’arrêtent 24 heures après l’association, même en ligne.
-- **Transport de la commande.** Entre deux comptes Unix ou deux machines, il reste à choisir et à essayer.
+- **Transport de la commande.** Les tests locaux utilisent le vrai socket sous un seul
+  compte Unix. La séparation effective entre deux comptes système reste à vérifier.
+  Le socket ne relie pas deux machines.
 - **Compte supprimé.** Avec une source, la suppression empêche le prochain
   renouvellement, demandé toutes les 30 minutes. Les départs déjà autorisés restent
   possibles jusqu’à 24 heures après la dernière validation si le serveur reste hors ligne.
-  Intégrer le [retrait explicite](#raccorder-la-suppression-dun-compte) pour fermer les instances dès leur reconnexion.
+  Le [retrait explicite](#raccorder-la-suppression-dun-compte) ferme les instances dès leur reconnexion après réception de la commande.
 - **Un seul service.** Les associations, clés et révocations vivent dans cette base. Une
   origine ne doit avoir qu’une implémentation de `/pilot/v2/macro-server`.
 - **Mandats.** Ils sont créés dans une publication scellée. `mandate.validate` accepte
@@ -336,6 +365,11 @@ n’en déduit lui-même aucun retrait.
 bun test ./services/macro-connect/test/
 bun node_modules/typescript/bin/tsc -p services/macro-connect/tsconfig.json --noEmit
 ```
+
+[`deletion.test.ts`](test/deletion.test.ts) vérifie les permissions du socket Linux,
+le refus des autres commandes, la perte du processus du relais après écriture
+et la répétition de la commande après redémarrage. L’[essai entre services](#identité)
+simule la perte du reçu et l’arrêt de l’instance, puis vérifie son accusé signé.
 
 Les tests lancent le service en HTTPS sur un vrai fichier SQLite. Le
 [parcours Desktop](test/desktop.test.ts) utilise le client de l’application et HPKE.

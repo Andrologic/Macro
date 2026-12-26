@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { ConnectAccountSessions, HttpsAccountStatus, STATUS_PATH } from '../src/accounts';
+import { serveDeletions } from '../src/deletion-socket';
 import { ensure, newToken } from '../src/protocol';
 import { Store } from '../src/store';
 import type { Login } from './accounts';
@@ -26,7 +27,7 @@ const step = (name: string, valid: unknown) => {
 async function until(name: string, condition: () => boolean) {
   const deadline = performance.now() + 20_000;
   while (!condition()) {
-    if (performance.now() > deadline) throw new Error(`Never reached: ${name}\n${output}`);
+    if (performance.now() > deadline) throw new Error(`Never reached: ${name}`);
     await Bun.sleep(20);
   }
 }
@@ -61,21 +62,27 @@ person(1);
 
 const connect = new Harness({ authority: { origin: publicOrigin, status: { origin: statusOrigin, credential } } });
 
-// The program of the operator, around the real admin.ts. `refuse` never reaches
-// it. `lost` loses its answer after it has worked.
-const mode = (value: 'refuse' | 'lost' | 'ok') => writeFileSync(file('mode'), value);
-mode('refuse');
+// Initially no listener. Then lose the first receipt after the transaction.
+const socket = file('deletion.sock');
+const mode = (value: 'lost' | 'ok') => writeFileSync(file('mode'), value);
+mode('lost');
 writeFileSync(file('calls'), '');
 writeFileSync(file('confirm'), `#!/bin/sh
-echo "$@" >> '${file('calls')}'
-export MACRO_CONNECT_DATABASE='${connect.database}'
-case "$(cat '${file('mode')}')" in
-  ok) exec '${process.execPath}' --no-env-file '${join(import.meta.dir, '../src/admin.ts')}' "$@" ;;
-  lost) '${process.execPath}' --no-env-file '${join(import.meta.dir, '../src/admin.ts')}' "$@" > /dev/null; exit 1 ;;
-  *) exit 1 ;;
-esac
+if [ "$#" != 2 ] || [ "$1" != confirm-account-deletion ] || [ "$2" != "$(cat '${file('expected')}')" ]; then
+  echo unexpected >> '${file('calls')}'
+  exit 1
+fi
+echo attempt >> '${file('calls')}'
+confirm() {
+  '${process.execPath}' --no-env-file '${join(import.meta.dir, '../src/deletion-client.ts')}' '${socket}' "$@"
+}
+if [ "$(cat '${file('mode')}')" = lost ]; then
+  confirm "$@" > /dev/null
+  exit 1
+fi
+confirm "$@"
 `, { mode: 0o700 });
-const calls = () => readFileSync(file('calls'), 'utf8').split('\n').filter(Boolean);
+const calls = () => readFileSync(file('calls'), 'utf8').split('\n').filter(Boolean).length;
 
 let server: ReturnType<typeof Bun.spawn> | undefined;
 let output = '';
@@ -92,7 +99,7 @@ async function start() {
   for (const stream of [child.stdout, child.stderr]) void (async () => { for await (const chunk of stream) output += new TextDecoder().decode(chunk); })();
   const port = () => /loopback port (\d+)/.exec(output)?.[1];
   await until('account server ready', () => !!port() || child.exitCode !== null);
-  if (!port()) throw new Error(output);
+  if (!port()) throw new Error('Account server did not start');
   accountPort = Number(port());
 }
 async function stop(signal: NodeJS.Signals) {
@@ -148,10 +155,10 @@ async function renew(target: Associated, token: string) {
   return status === 200 ? 'renewed' : body.code as string;
 }
 /** What the instance reads with its own signature, even once revoked. */
-async function attestation({ path, binding, key }: Associated) {
+async function attestation({ path, binding, key }: Associated, applied = false) {
   const challenge = (await connect.send(`${path}/revocation/challenges`, { contract })).body;
   const { account_id, instance_id, space_id } = binding;
-  const subject = { account_id, instance_id, space_id, applied: false };
+  const subject = { account_id, instance_id, space_id, applied };
   return (await connect.send(`${path}/revocation`, { contract, challenge_id: challenge.challenge_id, subject, include: ['account_deletion'],
     signature: connect.prove(key.privateKey, 'instance-revocation-proof', challenge, subject) })).body;
 }
@@ -181,40 +188,44 @@ try {
   step('every session of the account is now refused', await accounts.authenticate(desktop.token) === null);
   step('yet the account is active and its rights are renewed', await active(account_id) && await renew(mine, session) === 'renewed');
   const reader = new Store(connect.database);
+  let listener: Awaited<ReturnType<typeof serveDeletions>> | undefined;
   try {
-    step('no deletion was sent and nothing was withdrawn', calls().length === 0 && !reader.isWithdrawn(account_id) && (await attestation(mine)).state === 'active');
+    step('no deletion was sent and nothing was withdrawn', calls() === 0 && !reader.isWithdrawn(account_id) && (await attestation(mine)).state === 'active');
 
     const again = await signIn();
     step('signing in again keeps the account', again.device.account_id === account_id);
+    writeFileSync(file('expected'), account_id);
     await account(again, 'account.delete', { confirmation: 'delete_cloud_account' });
     step('the deletion ends the status and the renewal at once', !await active(account_id) && await renew(mine, session) === 'forbidden');
-    await until('first attempt', () => calls().length > 0 && output.includes('"status":"retry"'));
+    await until('first attempt', () => calls() > 0 && output.includes('"status":"retry"'));
     step('a failed transmission withdraws nothing', !reader.isWithdrawn(account_id) && (await attestation(mine)).account_deleted_at === null);
 
     await stop('SIGKILL');
     step('without the account service, no proof', await refused(status.observe(account_id)));
-    mode('lost');
+    listener = await serveDeletions(socket, reader);
     await start();
     await until('confirmation without its answer', () => reader.deletionConfirmedAt(account_id) !== null && output.includes('"status":"retry"'));
     const first = await attestation(mine);
     step('after a crash, the deletion reaches Connect and is attested', first.state === 'revoked' && first.account_deleted_at && first.revoked_at);
+    const acknowledgement = await attestation(mine, true);
+    step('the instance signs its withdrawal separately', first.acknowledged_at === null && acknowledgement.acknowledged_at);
     mode('ok');
     await until('confirmation', () => output.includes('"status":"confirmed"'));
     const { observed_at: _, challenge_id: __, ...last } = await attestation(mine);
-    step('the repetition keeps the first dates', last.account_deleted_at === first.account_deleted_at && last.revoked_at === first.revoked_at);
-    step('only this account was sent', new Set(calls()).size === 1 && calls()[0] === `confirm-account-deletion ${account_id}`);
+    step('the repetition keeps the first dates', last.account_deleted_at === first.account_deleted_at && last.revoked_at === first.revoked_at && last.acknowledged_at === acknowledgement.acknowledged_at);
+    step('only the deleted account was sent', !readFileSync(file('calls'), 'utf8').includes('unexpected') && reader.deletionConfirmedAt(neighbour.device.account_id) === null);
     step('the instance has lost its session', await renew(mine, session) === 'unauthorized');
 
-    const total = calls().length;
+    const total = calls();
     await stop('SIGTERM');
     await start();
     const fresh = await signIn();
-    step('nothing is sent again after a restart', calls().length === total);
+    step('nothing is sent again after a restart', calls() === total);
     step('the same person gets another account', fresh.device.account_id !== account_id && await active(fresh.device.account_id));
     const next = await connect.associate(fresh);
     step('which can associate a server', await renew(next, await connect.open(next)) === 'renewed');
     step('the other account kept its rights', await renew(theirs, theirSession) === 'renewed' && !reader.isWithdrawn(neighbour.device.account_id));
-  } finally { reader.close(); }
+  } finally { await listener?.stop(true); reader.close(); }
   step('Connect reported no unexpected failure', connect.failures.length === 0);
 } finally {
   await stop('SIGTERM');
