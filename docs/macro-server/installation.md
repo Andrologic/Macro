@@ -939,6 +939,80 @@ Sur ARM64, après la coupure simulée, systemd signale `degraded` dans la VM. L�
 incomplète est bien refusée avec le code 78 sans relance, et les deux unités
 hôtes sont actives. Le journal ne permet pas de recenser les unités en échec.
 
+### Distribution de recette du 26 décembre 2026
+
+La [recette du parcours personnel](recette-parcours-personnel.md) utilise
+Macro `156f1dac6`, Argentic `25cba5eb` et Rust 1.95.0. Le paquet ARM64 a été
+compilé sur Ubuntu 24.04 ARM64. Pour préparer le même manifeste sur cette
+machine, le binaire x86-64 a été compilé pour `x86_64-unknown-linux-gnu`
+avec les bibliothèques d’Ubuntu 24.04, puis empaqueté avec `--binary`.
+
+| Fichier de recette | Empreinte SHA-256 |
+| --- | --- |
+| `macro-server_0.1.8_arm64.deb` | `d01eaf8f15934d2363d63eab71c6ded9e81333d1c1ec19ebbc2bb11ff752d019` |
+| `macro-server_0.1.8_amd64.deb` | `f4338793edb070aae7a3ed228b496e5f5c083ebcdda5d4e8bb193dd80dd22f32` |
+| `install.sh` | `39742affaad6d1922ab430782c9d7002a2fd8337bc69743a093ac99a9866e6cc` |
+| `SHA256SUMS` | `ff5ad6fef88bdf8e898cf9bf8674889cdd6909460e59907f2c2f35a9c5daff49` |
+
+Les contrôles ont vérifié l’architecture des exécutables, les dépendances
+et les trois fichiers de licence. Les mentions couvrent 285 dépendances
+externes sur ARM64 et 286 sur x86-64. Les sept chemins C de Tree-sitter
+commencent désormais par `/cargo`. Les anciens exécutables contenant un
+chemin de compilation local ont été refusés avant la signature.
+
+Une clé de test jetable a signé les deux paquets et leur manifeste.
+La commande générée fixe les empreintes de l’installateur et du manifeste.
+Cette clé et ces adresses de recette ne constituent pas une distribution
+officielle. Les empreintes ci-dessus identifient les fichiers testés.
+
+Les 66 tests du paquet sous Bubblewrap utilisent le vrai binaire ARM64,
+notamment pour l’ouverture de l’espace et le démarrage du service de l’hôte.
+Sous émulation x86-64 en espace utilisateur, les 62 tests des connexions et
+les 39 tests unitaires du moteur ont réussi. Les exécutables extraits des deux
+paquets ont donné les mêmes codes de retour et les mêmes messages dans huit
+cas de ligne de commande, dont le diagnostic d’une installation incomplète.
+
+#### Vérification du paquet en machine virtuelle
+
+Sur ARM64, les neuf scénarios KVM ont réussi en 27 min 02 s. Le paquet
+est resté identique entre le début et la fin. Les tests de transfert utilisent
+le banc de `d2cf50528`. Après les deux appels au modèle, le banc attend que
+la cible enregistre la fin de l’unique exécution avant de poursuivre. Une
+exécution absente ou en double fait échouer le contrôle immédiatement.
+
+| Scénario | Contrôles réussis sur ARM64 |
+| --- | ---: |
+| Installation, isolation, redémarrage, coupures, mise à jour et suppression | 215 |
+| Sauvegarde et reprise sur une autre machine | 60 |
+| Réinstallation sur la même machine associée | 69 |
+| Transfert entre deux machines avec le relais de test | 68 |
+| Transfert entre deux machines avec Connect local | 68 |
+| Service, arrêt, réglages et redémarrage | 113 |
+| Rapports et programmation | 75 |
+| Interruptions et mise à jour pendant l’activité | 97 |
+| Association, perte de liaison et retrait du compte avec Connect local | 90 |
+| **Total** | **855** |
+
+Sur ARM64, après la coupure simulée, la liste des unités en échec ne contient
+que l’espace dont l’association est incomplète. Il refuse le démarrage avec
+le code 78 et ne redémarre pas. Les deux unités de l’hôte sont actives et
+activées. C’est cette unité d’espace qui explique l’état `degraded` de la VM.
+
+#### Vérification de la commande d’installation signée
+
+Sur une VM vierge, le compte ordinaire `ubuntu` a exécuté la commande générée
+à partir du même répertoire signé. Les 94 contrôles ont réussi en 3 min 43 s
+sur ARM64 avec KVM et en 15 min 18 s sur x86-64 émulé par QEMU TCG sur ARM64.
+Les 90 contrôles de Connect local figurent déjà dans le tableau. La commande
+en ajoute quatre pour vérifier l’installateur avant `sudo`, le paquet prévu,
+les consignes de Macro Connect et la concordance entre l’empreinte affichée
+et celle du lien d’association.
+
+Les refus d’un certificat inconnu, d’une redirection vers HTTP et d’une autre
+clé ont tous précédé l’installation. Le serveur HTTPS, Connect, le compte
+et le fournisseur de test restent dans la VM. Cet essai ne valide ni une
+infrastructure publique ni la compilation native x86-64 de cette révision.
+
 ### Vérifications restantes
 
 - Avant de publier, il faut fixer la clé officielle et sa rotation, l’adresse de

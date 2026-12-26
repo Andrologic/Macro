@@ -593,9 +593,10 @@ différentes ne sont pas détectées : le premier résultat est rendu.
 | Modèle par défaut sans connexion active, déclaration refusée | `validation_failed` |
 | Coffre ou base indisponible | `unavailable`. Répéter la demande, puis relire l’état si l’échec persiste. |
 
-La même enveloppe peut passer par le relais ou être remise au serveur par son
-[propriétaire](../../../../docs/macro-server/providers-setup.md#commande-locale). Dans
-ce second cas, elle expire après cinq minutes au plus.
+Le [parcours Desktop](../../../../docs/macro-server/providers-setup.md#dans-desktop)
+transmet l’enveloppe scellée par le relais. En cas de remise directe par le
+propriétaire, le contrat limite sa durée à cinq minutes. Le paquet actuel ne
+propose pas de commande de remise directe pour ces réglages.
 
 ## Mandats
 

@@ -1,0 +1,85 @@
+# Serveur personnel · recette du parcours
+
+**26 décembre 2026 · Desktop `d4219eb90` · serveur `156f1dac6` · essai local accompagné.**
+Le propriétaire peut désormais passer du brouillon à la bonne fiche dans
+Operate, vérifier les effets d’un lancement et retrouver le rapport au centre.
+Pour ouvrir le libre-service, il reste à distribuer les paquets par un canal
+officiel et à valider [Macro Connect avec des comptes réels](cahier-des-charges-connect.md#recette-de-mise-à-disposition).
+
+## Les dix étapes après la revue
+
+Reprendre le cas « Contrôle du catalogue » de la [revue du 25 décembre](revue-parcours-personnel.md).
+Les essais d’interface emploient des données fictives. Les preuves obtenues avec
+le service installé et les modèles locaux sont décrites séparément ci-dessous.
+
+| Étape | Comportement vérifié | Limite ou prochain contrôle |
+| --- | --- | --- |
+| 1 · Installer | La [commande de distribution](installation.md#préparer-une-distribution) vérifie l’installateur, le manifeste signé et le paquet de la bonne architecture. | La signature et l’adresse HTTPS de recette ne sont pas celles d’une distribution publique. |
+| 2 · Associer | Le terminal indique où coller le lien. Desktop invite à comparer le nom et l’empreinte de l’offre, puis affiche sa date d’expiration. | Vérifier le refus et la reprise avec un vrai compte et deux réseaux. |
+| 3 · Choisir un modèle | [Les réglages](providers-setup.md#dans-desktop) guident vers le modèle par défaut et signalent que l’enregistrement ne teste pas le fournisseur. Les outils MCP restent facultatifs. | Un appel peut être payant. Le libellé « Configuré » ne garantit pas la disponibilité du modèle. |
+| 4 · Déployer | **Enregistrer et déployer** ouvre la version effectivement enregistrée. La revue présente entrées, modèles, accès et modifications connues. Une commande garde son accord distinct. | Les anciennes valeurs absentes du plan restent indiquées comme indisponibles. |
+| 5 · Retrouver la tâche | **Voir dans Operate** ouvre le déploiement du reçu même si un filtre le masque. **Retour à ma liste** conserve la recherche. Aucun travail ne part. | Une perte des droits ou un changement de session invalide la sélection. Un homonyme ne remplace jamais la cible. |
+| 6 · Lancer et répondre | Avant chaque nouveau lancement manuel ou création d’horaire, Operate résume les effets, les frais possibles et la fréquence. Annuler n’envoie rien. La question et la réponse sont accessibles au centre. | L’accord quotidien couvre les passages suivants. Après une coupure, relire le reçu ne crée pas un deuxième départ. |
+| 7 · Lire le rapport | Le panneau distingue l’heure de début de la synchronisation, la version exécutée de la version actuelle et le rapport de ses fils. | Une ancienne instance peut omettre certains champs. La consommation indisponible ne vaut pas zéro. |
+| 8 · Programmer | Le dernier résultat, le dernier départ manqué et le prochain départ sont séparés. Une suspension conserve l’heure. Une échéance passée ou incertaine reste à vérifier. | Si l’incident ne désigne pas la connexion, la fiche renvoie aux réglages de Connect sans choisir de service à la place du propriétaire. |
+| 9 · Modifier ou retirer | La suspension, la suppression d’horaire et le retrait d’autorisation ont des effets distincts. Le retrait bloque les nouveaux départs dès réception. | Les travaux déjà admis se poursuivent. Le retrait conserve le déploiement et l’historique. |
+| 10 · Changer de poste | La déconnexion prévient de la perte de la clé locale et propose d’autoriser un autre poste avant de continuer. | La liste locale ne permet pas de recenser tous les postes. La [reprise sans autre appareil](desktop-session.md#reprendre-la-main-sans-autre-appareil) requiert les droits d’administration et interrompt les travaux. |
+
+## Ce que chaque essai établit
+
+- **Desktop.** Les 105 fichiers de tests ciblés passent, y compris le libellé
+  français signalé dans la revue. Les vérifications TypeScript, la compilation
+  de production et l’audit des six langues passent. Sous WebKitGTK, l’ouverture
+  depuis Architect conserve la recherche active. Le rapport et le déploiement
+  suspendu restent lisibles à 200 % de zoom sans débordement horizontal du panneau.
+- **Échanges natifs.** Les [six scénarios avec IPC Tauri](desktop-session.md#recette-linux-avec-ipc-natif)
+  passent sur ARM64. Après perte de la confirmation de publication, le banc
+  retrouve le bon déploiement malgré le filtre, sans nouvelle confirmation sur
+  l’instance ni lancement implicite. Une fenêtre de test reçoit les invocations
+  natives. Le parcours React est exercé séparément.
+- **Inférence locale.** Avec [Macro Connect local](desktop-session.md#essai-distinct-avec-macro-connect-local)
+  et le serveur Rust, le lecteur d’Operate retrouve le rapport complet du modèle
+  par défaut et celui du modèle explicitement choisi. Chaque lancement rejoué
+  correspond à une seule exécution. Les deux services utilisent LFM3-Omni-2B en
+  Q4_K_M et Q8_0. Le compte est fictif et aucun fournisseur payant n’est contacté.
+- **Autonomie.** Le [test de sept échéances](../../dev/macro-server/providers-live/README.md#résultat-attendu-et-portée)
+  avance l’horloge et simule le renouvellement des droits. Après réouverture,
+  les deux lancements manuels et les sept passages quotidiens donnent neuf
+  résultats distincts avec ces mêmes modèles locaux. Ce test n’atteste pas
+  sept jours de disponibilité du relais.
+- **Renouvellement des droits.** Dans un [essai distinct avec Connect local](../../src-tauri/crates/macro-server/src/connect/https/tests/renewal.rs),
+  trois semaines simulées produisent 20 rapports pour 20 échéances. Une panne
+  de la source de statut empêche le départ dès que les droits ont 24 heures.
+  Le retour du service ne réactive ni un compte inactif ni un mandat retiré.
+  La source de statut et le fournisseur sont simulés.
+- **Connexions MCP.** Si un renouvellement survenait entre la lecture du numéro
+  de génération et l’accès au coffre, le serveur pouvait demander à tort de se
+  reconnecter. La lecture se fait désormais en une seule opération. Le test
+  qui reproduisait l’incident a réussi 20 fois de suite. Les trois essais
+  locaux avec un serveur MCP de référence et une autorité OAuth indépendante
+  ont aussi réussi. Le [retrait d’une connexion](mcp.md) reste prioritaire.
+- **Linux.** Les [essais en VM Ubuntu 24.04](installation.md#distribution-de-recette-du-26-décembre-2026)
+  distinguent les contrôles du paquet de l’essai de téléchargement et
+  d’association. Les essais du client et du serveur ne nécessitent aucune
+  installation sur la machine hôte.
+
+Les 647 tests exécutés par défaut pour `macro-engine` et `macro-server`
+ont réussi sur ARM64. Les trois tests de `space_service` ont un répertoire
+`/run` isolé car ils exigent l’absence d’un service hôte. Les 20 tests
+ignorés par défaut comprennent des processus auxiliaires lancés par les bancs
+et des essais à activer explicitement. Les résultats des bancs ci-dessus
+sont comptés séparément. Aucun fournisseur public n’a été sollicité.
+
+## Avant une ouverture autonome
+
+1. **P0.** Fixer la clé et sa rotation, le canal de publication, l’adresse
+   HTTPS par version, le relais et la durée de conservation. Relire les licences.
+2. **P0.** Raccorder le service de comptes à Connect et qualifier le renouvellement
+   des droits au-delà de 24 heures avec Desktop fermé. Distinguer une panne
+   d’une révocation et vérifier la suppression d’un compte.
+3. **P0.** Rejouer [l’essai sans assistance](revue-parcours-personnel.md#essai-décisif-avant-le-libre-service)
+   avec un compte réel sur deux réseaux. Vérifier la commande, le passage par
+   Operate et l’unicité des départs après coupure.
+4. **P1.** Valider le changement de poste, la récupération du dernier accès et les
+   demandes en attente. Le [cadrage Connect](cahier-des-charges-connect.md#arbitrages-à-rendre)
+   détaille les choix de transport, de confirmation du retrait et de notification.

@@ -11,6 +11,9 @@ Le [service personnel](macro-server/connect.md) et le [client Desktop](macro-ser
 sont en recette avec un relais local. Le [plan de réalisation](macro-server-implementation-plan.md)
 distingue les parcours vérifiés des intégrations qui dépendent encore de
 Macro Connect et, pour les invités, de Macro AI.
+La [recette du parcours personnel](macro-server/recette-parcours-personnel.md)
+précise ce qu’un propriétaire peut déjà essayer et les contrôles à mener
+avant une ouverture en libre-service.
 
 [Accéder au serveur](#accéder-au-serveur) · [Capacités des agents](#capacités-des-agents) ·
 [Connecter un service](#connecter-un-service-depuis-macro-desktop) · [Limites de la bêta](#limites-et-coûts) ·
@@ -170,9 +173,11 @@ indique son déploiement, sa révision, son déclencheur et sa version.
 
 ### Déployer depuis Architect
 
-1. Sur une version enregistrée, choisir **Déployer**. Macro reprend le nom du
-   système et l’espace associé au compte. Il demande uniquement les entrées
-   obligatoires manquantes. La version garde ses instructions et ses modèles déclarés.
+1. Sur une version enregistrée, choisir **Déployer**. Sur un brouillon modifié,
+   **Enregistrer et déployer** ouvre la revue de la version qui vient d’être
+   enregistrée. Macro reprend le nom du système et l’espace associé au compte.
+   Il demande uniquement les entrées obligatoires manquantes. La version garde
+   ses instructions et ses modèles déclarés.
 2. Le serveur vérifie la version, les capacités et les accès. Il bloque le
    déploiement si un modèle ou un outil est incompatible, si une connexion
    manque ou reste ambiguë, ou si le système dépend du portable. Macro indique
@@ -182,6 +187,10 @@ indique son déploiement, sa révision, son déclencheur et sa version.
    les entrées, les connexions et les permissions, puis confirmer.
    Le déploiement est disponible **à la demande**.
    Cette confirmation ne lance aucun travail et ne crée aucun horaire.
+4. Choisir **Voir dans Operate** pour ouvrir le déploiement confirmé par le
+   serveur, même si les filtres de la liste le masquent. Le retour à la liste
+   conserve la recherche et la sélection précédentes. Seuls les appareils
+   autorisés à lire ce déploiement peuvent l’ouvrir.
 
 Le premier lancement manuel peut servir d’essai. Il exécute réellement le
 système. Operate signale les éventuels appels payants et les actions externes
@@ -197,20 +206,32 @@ dernier résultat et le prochain départ éventuel.
 > Serveur personnel · Dernier rapport disponible · Demain à 8 h (Europe/Paris)
 
 Les lancements manuels et quotidiens réutilisent les entrées confirmées
-dans Architect.
+dans Architect. Chaque nouveau lancement manuel et chaque création d’horaire
+demandent de confirmer la cible, la fréquence et les effets possibles.
+L’accord pour un horaire vaut pour les passages suivants. Vérifier un reçu
+après une coupure ne soumet pas un nouveau lancement.
 
 - **Lancer maintenant** crée une exécution sans déplacer l’échéance suivante.
-- **Programmer** permet de saisir une heure. Operate affiche le fuseau du
-  poste et le prochain départ. Enregistrer l’heure autorise les passages
-  quotidiens avec les permissions déjà approuvées. Effacer l’horaire ramène
+- **Planifier chaque jour** permet de saisir une heure. Operate affiche le
+  fuseau du poste et le prochain départ. Enregistrer l’heure autorise les passages
+  quotidiens avec les permissions déjà approuvées. **Effacer l’horaire** ramène
   le système au lancement à la demande.
 - **Suspendre le déploiement** bloque les nouveaux départs, même manuels.
-  **Réactiver** vérifie les accès et reprend au prochain horaire prévu.
-  Les travaux déjà admis suivent leur cours.
-- **Retirer** désactive les départs et révoque l’autorisation. Avant confirmation,
-  afficher les travaux encore actifs. La suppression de l’historique reste distincte.
+  **Réactiver le déploiement** vérifie les accès et reprend au prochain horaire
+  prévu, sans rattraper les départs manqués. Les travaux déjà admis suivent
+  leur cours.
+- **Retirer l’autorisation d’exécution** révoque le mandat. Le serveur bloque
+  les nouveaux départs dès réception. Avant la confirmation, Operate précise
+  que le travail en cours continuera et affiche son nom s’il est disponible.
+  Le déploiement et son historique restent consultables.
 
-Une question ou une approbation ouvre le fil concerné dans « À traiter ».
+La fiche distingue le dernier résultat et la dernière échéance manquée.
+Un horaire suspendu reste visible comme tel. Une échéance passée ou dont le
+départ reste à vérifier ne doit pas être annoncée comme un prochain départ.
+
+Une question ou une approbation ouvre le fil concerné au centre d’Operate.
+Le rapport y précise la version exécutée et l’heure de début quand elles
+sont disponibles. L’heure de dernière synchronisation est indiquée séparément.
 L’utilisateur peut répondre ou arrêter une exécution. Une machine injoignable
 garde son dernier état daté. Operate attend sa confirmation avant d’annoncer
 le succès d’une commande.

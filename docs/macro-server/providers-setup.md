@@ -22,6 +22,24 @@ s’applique aux espaces invités. Il reste inchangé.
 Après configuration, la publication suivante utilise le catalogue à jour.
 La commande d’installation ne coupe aucun travail pour changer de modèle.
 
+## Dans Desktop
+
+Après l’[association](desktop-session.md#raccord-des-trois-surfaces), ouvrir
+**Paramètres → Macro Connect → Modèle du serveur**.
+
+1. Ajouter un fournisseur. OpenAI Responses et Anthropic Messages proposent
+   un nom court et une adresse. Pour Chat Completions, indiquer l’adresse du
+   service compatible. Vérifier la destination avant de saisir la clé.
+2. Saisir un identifiant de modèle par ligne. Choisir le premier comme modèle
+   par défaut si nécessaire. Une adresse de boucle locale désigne la machine
+   qui exécute Macro Server.
+3. Enregistrer et vérifier le modèle par défaut. **Configuré** indique que le
+   serveur connaît le fournisseur. L’enregistrement ne teste pas le modèle.
+   Une exécution depuis Operate peut entraîner des frais chez le fournisseur.
+
+Les [outils MCP](desktop-mcp.md) sont facultatifs. Ne les configurer que
+si le système à déployer en a besoin.
+
 ## Interface
 
 `PersonalSetup::open(store, instance, clock)` relit la politique de l’hôte, puis

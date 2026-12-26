@@ -5,6 +5,8 @@ Un propriétaire installe Macro Server, déploie « Contrôle du catalogue »,
 répond à une question, relit le rapport et programme le prochain passage.
 Cette revue propose des priorités pour le [cahier des charges](../macro-server.md).
 Elle ne vaut ni validation de mise en production ni suivi des corrections.
+Les [résultats de la recette du 26 décembre](recette-parcours-personnel.md)
+reprennent les dix étapes après les corrections de Desktop.
 
 **Recommandation.** Garder la recette accompagnée et différer l’ouverture
 en libre-service. Sur le banc local, le serveur produit les rapports attendus.

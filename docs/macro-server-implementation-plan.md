@@ -7,7 +7,18 @@ organisent le travail en parallèle. Une tâche devient disponible dès que ses
 prérequis sont intégrés. Les autres tâches de sa vague peuvent encore être
 en cours.
 
-## État des preuves au 25 décembre 2026
+## État des preuves au 26 décembre 2026
+
+La [recette du parcours personnel](macro-server/recette-parcours-personnel.md)
+vérifie l’ouverture du déploiement exact, l’accord avant un départ et la lecture
+du rapport dans Operate. L’essai utilise le relais local et deux services
+d’inférence locaux. Le [cahier des charges de Connect](macro-server/cahier-des-charges-connect.md)
+précise les décisions et les essais sur comptes réels encore nécessaires.
+La [distribution de recette](macro-server/installation.md#distribution-de-recette-du-26-décembre-2026)
+réunit deux paquets de Macro `156f1dac6` sous un manifeste signé avec une clé
+jetable. Elle n’est pas publiée.
+
+### État des preuves au 25 décembre 2026
 
 La [revue du parcours personnel](macro-server/revue-parcours-personnel.md)
 suit dix étapes, de l’installation à la récupération d’un accès. Elle distingue

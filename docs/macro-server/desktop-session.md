@@ -31,7 +31,7 @@ Tant que le relais n’annonce pas
 | Champ | Consommateur |
 | --- | --- |
 | `association` | `ServerAssociationContext`, fourni autour des réglages par [`ServerSettingsModal`](../../src/composition/settings/ServerSettingsModal.tsx). |
-| `operate` | [`OperateServerNavigator`](../../src/components/operate/OperateServerNavigator.tsx) le transmet à `OperateNavigator`. |
+| `operate` | [`OperateServerNavigator`](../../src/components/operate/OperateServerNavigator.tsx) et [`OperateServerPanel`](../../src/components/operate/OperateServerPanel.tsx) partagent le même flux d’inventaire. |
 | `session` | `openLink(texte)`, `dismiss()` et `forget()`, pour l’écran de saisie du lien. |
 
 Architect reçoit son port par `useArchitectLaunchStore.bindPublication`.
@@ -46,6 +46,50 @@ déjà connu.
 Le lien est une adresse HTTPS à l’origine du relais de la session Connect. Son
 fragment contient exactement `association_id`, `offer_sha256` et `secret`. Le chemin
 est ignoré.
+
+Pour une première installation, choisir **Paramètres → Macro Connect → Associer
+un serveur**. Le lien doit être utilisé avant son expiration. Comparer le nom
+de la machine et l’empreinte de l’offre avec les deux valeurs affichées dans
+le terminal. En cas de refus, vérifier le compte et le relais. Une fois la
+machine associée, passer au [modèle du serveur](providers-setup.md#dans-desktop).
+Avant une déconnexion, Desktop rappelle comment conserver un accès depuis
+un autre appareil. Il ne peut pas savoir si ce poste est le dernier autorisé.
+
+## Du brouillon au résultat
+
+1. Dans Architect, choisir **Enregistrer et déployer** pour un brouillon modifié
+   ou **Déployer** pour une version enregistrée. La revue utilise le numéro
+   effectivement attribué à la sauvegarde. Vérifier les entrées, les modèles
+   et les accès. Une commande personnalisée garde son accord distinct.
+2. Après confirmation, **Voir dans Operate** ouvre le déploiement attesté par
+   le reçu. Cette action suppose les droits de lecture nécessaires. Ni la
+   publication ni l’ouverture de la fiche ne lancent d’exécution.
+3. Vérifier les effets et les appels potentiellement payants avant de confirmer
+   **Lancer maintenant** ou **Planifier chaque jour**. La confirmation porte
+   sur cette demande et, pour un horaire, sur les départs quotidiens à l’heure
+   et dans le fuseau annoncés. Annuler n’envoie rien. En cas de doute sur la
+   réponse, vérifier le reçu de la même opération.
+4. Ouvrir une question, le fil ou le rapport dans le panneau central. Les trois
+   exécutions liées les plus récentes apparaissent en premier. Les autres
+   restent accessibles dans la limite de l’inventaire reçu. **Retour à ma liste**
+   retrouve la sélection précédente sans effacer la recherche ni les filtres.
+
+La [sélection](../../src/services/operateServerSelection.ts) contient une adresse,
+sans texte de rapport. Le panneau recherche cette adresse dans l’inventaire
+autorisé indépendamment des filtres de la liste. Pour un déploiement,
+l’identifiant et la révision minimale viennent du reçu ou de la ligne choisie.
+Un nom identique ne suffit jamais. Un changement de compte, de session, d’appareil
+ou de génération des droits invalide la sélection. Si la bibliothèque locale
+connaît le lien avec le déploiement, son titre complète la recherche. À défaut,
+Desktop conserve le libellé de l’instance.
+
+Le [contexte de lecture](../../contracts/macro-pilot/v2/macro-server/contract.md#droits-par-section)
+permet de distinguer la version exécutée de la version actuelle et l’heure de
+début de l’heure de synchronisation. Une instance plus ancienne peut fournir
+moins de détails. Desktop signale les informations manquantes et ne déduit
+aucune consommation du résultat. Un horaire suspendu reste visible comme
+horaire conservé. La dernière échéance manquée, le dernier résultat et le
+prochain départ sont distincts.
 
 ## Routes de l’appareil
 
@@ -188,7 +232,8 @@ Aucune récupération n’est possible sans accès administrateur à la machine.
 - Un seul serveur par session Connect. Confirmer un autre lien remplace le précédent
   sur ce poste, sans retirer ses droits sur le serveur.
 - `forget()` oublie le serveur sur ce poste seulement.
-- Pendant chaque relecture, Operate présente brièvement les lignes comme hors ligne.
+- Pendant la relecture, les commandes qui nécessitent un inventaire à jour
+  restent indisponibles. L’indication hors ligne apparaît si la lecture échoue.
 - Desktop refuse une lecture datée après sa propre horloge. Si celle du serveur avance
   de plus que la durée d’un échange, la session reste périmée jusqu’à la correction
   de l’heure.
@@ -217,13 +262,14 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- connect::seale
 ### Recette Linux avec IPC natif
 
 Sur Linux ARM64, les deux tests Rust et les six parcours avec IPC ont réussi.
-La clé publique reste identique après
-relance du processus et la lecture de la clé privée par IPC échoue des deux
-côtés du redémarrage. La vérification native x86-64 reste à effectuer.
+Après le redémarrage du processus, la clé publique reste identique. La lecture
+de la clé privée par IPC échoue avant comme après le redémarrage. La vérification
+native x86-64 reste à effectuer.
 
 Sur ARM64 ou x86-64, installer les [prérequis Desktop](../../DEVELOPMENT.md),
-Python 3, `dbus-run-session` et `gnome-keyring-daemon`. Depuis la racine du dépôt,
-sur la machine de l’architecture visée, exécuter sous un compte ordinaire
+Python 3, `dbus-run-session`, `gnome-keyring-daemon` et `findmnt` (util-linux).
+Sur la machine à tester, lancer ces deux commandes depuis la racine du dépôt
+avec un compte ordinaire.
 
 ```bash
 bun install --frozen-lockfile
@@ -244,6 +290,13 @@ Avant les vues React, le binaire exécute séparément la [référence Desktop](
 avec un agent scripté et la vérification de la paire archive-réglages dans la
 bibliothèque. Attendre deux tests Rust réussis, puis six tests Bun réussis.
 
+Le banc attend l’initialisation du client avant de chronométrer les actions.
+Sur ARM64, les reprises d’une publication et d’une réponse après interruption
+ont aussi réussi avec neuf secondes de retard imposées au démarrage du nouveau
+processus. Le délai de chaque action reste de huit secondes. À la fermeture,
+le banc attend le démontage du portail de fichiers avant de retirer le
+répertoire temporaire.
+
 Le [parcours Desktop](../../dev/macro-server/relay/desktop.test.tsx) vérifie dans
 les deux modes les six scénarios suivants.
 
@@ -253,8 +306,9 @@ les deux modes les six scénarios suivants.
 3. Lire un fil en entier, rouvrir Desktop, relire le rapport complet puis
    vérifier que la suppression de l’exécution en retire le contenu.
 4. Perdre la demande avant l’envoi et répondre à nouveau après réouverture.
-5. Publier depuis Architect, perdre la confirmation et retrouver le déploiement
-   dans Operate avec une seule confirmation reçue par l’instance.
+5. Publier depuis Architect, perdre la confirmation et ouvrir le bon déploiement
+   dans Operate malgré un filtre de liste. Vérifier que l’instance a reçu une
+   seule confirmation et qu’aucun lancement n’a été demandé.
 6. Ajouter deux fournisseurs dans les réglages, renouveler la première clé,
    puis relire le modèle par défaut et les générations des deux connexions.
 
@@ -286,11 +340,21 @@ dev/macro-server/relay/desktop-native.sh --xvfb --connect
 ```
 
 Sur ARM64, Desktop a retrouvé l’association après la perte de la réponse
-et le redémarrage du processus IPC. Le modèle par défaut puis le modèle
-choisi explicitement ont produit chacun un rapport. Les deux fournisseurs
-et le compte sont simulés. L’essai utilise le code de Macro Connect en local.
-La fenêtre native, un compte réel et les échanges entre deux réseaux restent
-à vérifier.
+et le redémarrage du processus IPC. Avant chaque lancement, le lecteur
+d’Operate a vérifié la cible disponible, le modèle et la permission réseau.
+Après chaque demande rejouée, il a retrouvé une seule exécution liée, sa
+version, son heure de début et son rapport intégral.
+
+Le 26 décembre, la recette a réussi avec des réponses simulées, puis avec
+[deux services locaux d’inférence](../../dev/macro-server/providers-live/README.md#rejouer-avec-deux-modèles-locaux).
+Le modèle par défaut et celui du second fournisseur ont chacun rendu le
+résumé attendu. Les deux processus utilisaient des quantifications différentes
+de LFM3-Omni-2B. Cet essai ne qualifie pas deux familles de modèles.
+
+Le code de Macro Connect fonctionne en local avec un compte fictif. Avec
+`--xvfb`, une fenêtre de test WebKitGTK exécute les invocations Tauri.
+Le client TypeScript fonctionne dans Bun. La manipulation de l’application
+React complète avec un compte réel entre deux réseaux reste à vérifier.
 
 Les autres tests TypeScript simulent aussi le relais. La [recette en VM](connect.md#recette-du-service-sous-systemd)
 utilise le lecteur du lien, la confirmation, le canal TypeScript, le validateur et le
