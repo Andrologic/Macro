@@ -769,6 +769,18 @@ async fn linked_graphless_start_uses_real_compiler_job_and_durable_intent() {
         page.runs[0].summary.system_start_id,
         retained.receipt.identity.system_start_id
     );
+    // The run is found from its own record, then authenticated by its project.
+    let scopes = crate::commands::agsdl_execution::list_project_scopes030_scoped(&pool, &workspace)
+        .await
+        .unwrap();
+    assert_eq!(scopes, vec![intent.key.scope.clone()]);
+    let elsewhere = temp.path().join("elsewhere");
+    assert!(
+        crate::commands::agsdl_execution::list_project_scopes030_scoped(&pool, &elsewhere)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let mut foreign = list_request;
     foreign.owner.project_id = "unknown-project".into();
     assert!(
@@ -1071,6 +1083,12 @@ async fn linked_graphless_start_uses_real_compiler_job_and_durable_intent() {
     .await
     .unwrap();
     assert_eq!(correlation.receipt.system_start_id, *system);
+    assert_eq!(
+        crate::commands::agsdl_execution::list_project_scopes030_scoped(&pool, &workspace)
+            .await
+            .unwrap(),
+        vec![intent.key.scope.clone()]
+    );
     assert!(!metadata.exists());
     assert!(!project.join(".macro").exists());
     for (repo, tip) in [

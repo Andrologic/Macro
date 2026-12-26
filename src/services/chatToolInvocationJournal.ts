@@ -5,8 +5,7 @@ import { isTauriAvailable } from './ipc/runtime';
 
 /** Desktop SQLite journal; remote execution keeps its own transport contract. */
 export const chatToolInvocationJournal: ChatToolInvocationJournal = {
-  // Match workspaceToolExecutor's actual transport choice. A Tauri window can
-  // request remote services while still executing workspace tools via IPC.
+  // A Tauri window can request remote services while still running tools via IPC.
   isRemoteRuntime: () => isRemoteServiceRuntime() && !isTauriAvailable(),
   record: recordToolInvocation,
   complete: completeToolInvocation,

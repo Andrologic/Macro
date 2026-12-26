@@ -76,7 +76,9 @@ Operate liste et télécharge les fichiers ordinaires sous la racine de l'exécu
 
 ## Programmations
 
-F fournit le planificateur commun. Sur le serveur, il tourne dans le processus de service et stocke la programmation dans SQLite. Il conserve la règle, le fuseau IANA saisi par l'utilisateur, le message de départ, la configuration, les références au coffre et la version épinglée. Stocker également les échéances calculées en UTC. Chaque occurrence réserve un identifiant unique composé de la programmation et de son échéance UTC. L'admission de cette occurrence emprunte le chemin de lancement habituel avec une identité stable. Le redémarrage reprend une occurrence réservée en suivant son reçu.
+Cette partie est en suspens : les lancements programmés ont été retirés de Macro (section 3.9). Elle décrit ce qu'il faudrait reprendre s'ils reviennent.
+
+Le planificateur serait commun au desktop et au serveur. Sur le serveur, il tourne dans le processus de service et stocke la programmation dans SQLite. Il conserve la règle, le fuseau IANA saisi par l'utilisateur, le message de départ, la configuration, les références au coffre et la version épinglée. Stocker également les échéances calculées en UTC. Chaque occurrence réserve un identifiant unique composé de la programmation et de son échéance UTC. L'admission de cette occurrence emprunte le chemin de lancement habituel avec une identité stable. Le redémarrage reprend une occurrence réservée en suivant son reçu.
 
 Proposition pour les changements d'heure. Les règles quotidiennes, hebdomadaires et mensuelles suivent le calendrier du fuseau choisi. Une heure locale absente passe à la première heure valide suivante, une heure répétée utilise sa première occurrence, et un jour mensuel absent est sauté. Une règle « toutes les N heures » compte le temps écoulé depuis son ancre UTC.
 

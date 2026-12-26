@@ -287,6 +287,12 @@ export const subscribeDesktopNotificationStatus = (
 
 export const getDesktopNotificationStatus = (): DesktopNotificationPermissionStatus => status;
 
+/** Asks the system once. The answer is then read from its settings. */
+export const requestDesktopNotificationPermission = async (): Promise<boolean> => {
+  await initializeDesktopNotifications();
+  return ensurePermissionGranted();
+};
+
 export const maybeSendDesktopNotification = async (
   input: DesktopNotificationInput
 ): Promise<boolean> => {

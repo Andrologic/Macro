@@ -11,7 +11,7 @@
   "resources": [
     {
       "path": "bun.lock",
-      "sha256": "77be95e833e2047dcaaf8d948a077185a9d4aebc9154ba199265efc3436ba60e"
+      "sha256": "c7bac11cf39fc256ca7775f2c764cd4d0f567e896b28b64e1826fe427df4c3d7"
     },
     {
       "path": "contracts/macro-pilot/transport/schema.json",

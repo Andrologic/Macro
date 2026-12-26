@@ -10,7 +10,7 @@ import { useProviderStore } from "../../stores/useProviderStore";
 import { AgentDetails } from "./AgentDetails";
 import { ComponentDetailsDialog } from "./ComponentDetailsDialog";
 
-const target = { branchName: "feature/example", planId: "macro-config" };
+const target = { blueprintId: "macro-config" };
 const key = agsdlSessionKey(target);
 const originalSave = useAgsdlStore.getState().save;
 const originalCatalogue = useAgsdlModelCatalogue.getState();

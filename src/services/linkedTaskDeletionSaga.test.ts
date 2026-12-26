@@ -124,197 +124,14 @@ describe('linkedTaskDeletionSaga', () => {
     });
 
     await Promise.all([
-      sagaService.upsertLinkedConversationDeletionSaga(saga('first'), transport()),
-      sagaService.upsertLinkedConversationDeletionSaga(saga('second'), transport()),
+      sagaService.startLinkedConversationDeletionSaga(saga('first'), transport()),
+      sagaService.startLinkedConversationDeletionSaga(saga('second'), transport()),
     ]);
 
     expect(JSON.parse(persisted ?? '[]')).toEqual(expect.arrayContaining([
       expect.objectContaining({ ownerId: 'first' }),
       expect.objectContaining({ ownerId: 'second' }),
     ]));
-  });
-
-  it('rejects stale progress and completion for the same owner generation', async () => {
-    const values = new Map<string, string>();
-    const transport: LinkedTaskDeletionSagaTransport = {
-      isTauriAvailable: () => true,
-      dbGetAppSetting: async (key) => {
-        const valueJson = values.get(key);
-        return valueJson === undefined
-          ? null
-          : { key, value_json: valueJson, updated_at: '2026-08-30T00:00:00.000Z' };
-      },
-      dbCompareAndSwapAppSetting: async ({ key, expectedValueJson, valueJson }) => {
-        if ((values.get(key) ?? null) !== expectedValueJson) return { applied: false };
-        values.set(key, valueJson);
-        return { applied: true };
-      },
-    };
-    const prepared: LinkedConversationDeletionSaga = {
-      ownerType: 'task',
-      ownerId: 'shared',
-      conversationId: 'conversation-shared',
-      phase: 'prepared',
-      targetBranch: 'feature/shared',
-      createdAt: '2026-08-30T00:00:00.000Z',
-      updatedAt: '2026-08-30T00:00:00.000Z',
-    };
-    await sagaService.upsertLinkedConversationDeletionSaga(prepared, transport);
-    const completed: LinkedConversationDeletionSaga = {
-      ...prepared,
-      phase: 'task_deleted',
-      updatedAt: '2026-08-30T00:00:01.000Z',
-    };
-    await sagaService.upsertLinkedConversationDeletionSaga(completed, transport);
-    await expect(sagaService.upsertLinkedConversationDeletionSaga(prepared, transport))
-      .rejects.toBeInstanceOf(sagaService.StaleLinkedTaskDeletionSagaError);
-    await sagaService.removeLinkedConversationDeletionSaga(
-      'task',
-      'shared',
-      'feature/shared',
-      sagaService.getLinkedDeletionSagaGeneration(completed),
-      transport,
-    );
-    await expect(sagaService.upsertLinkedConversationDeletionSaga(completed, transport))
-      .rejects.toBeInstanceOf(sagaService.StaleLinkedTaskDeletionSagaError);
-    expect(JSON.parse(values.get('pendingLinkedTaskDeletions:v1') ?? '[]')).toEqual([]);
-  });
-
-  it('does not convert and resurrect a completed historical linked deletion', async () => {
-    const values = new Map<string, string>();
-    const transport: LinkedTaskDeletionSagaTransport = {
-      isTauriAvailable: () => true,
-      dbGetAppSetting: async (key) => {
-        const valueJson = values.get(key);
-        return valueJson === undefined
-          ? null
-          : { key, value_json: valueJson, updated_at: '2026-08-30T00:00:00.000Z' };
-      },
-      dbCompareAndSwapAppSetting: async ({ key, expectedValueJson, valueJson }) => {
-        if ((values.get(key) ?? null) !== expectedValueJson) return { applied: false };
-        values.set(key, valueJson);
-        return { applied: true };
-      },
-    };
-    const historical: LinkedConversationDeletionSaga = {
-      ownerType: 'task',
-      ownerId: 'historical-task',
-      conversationId: 'historical-conversation',
-      phase: 'task_deleted',
-      targetBranch: 'feature/historical-task',
-      createdAt: '2025-01-01T00:00:00.000Z',
-      updatedAt: '2025-01-01T00:00:01.000Z',
-    };
-    values.set('pendingLinkedTaskDeletions:v1', JSON.stringify([historical]));
-    await sagaService.removeLinkedConversationDeletionSaga(
-      historical.ownerType,
-      historical.ownerId,
-      historical.targetBranch,
-      sagaService.getLinkedDeletionSagaGeneration(historical),
-      transport,
-    );
-
-    await expect(sagaService.upsertLinkedConversationDeletionSaga(historical, transport))
-      .rejects.toBeInstanceOf(sagaService.StaleLinkedTaskDeletionSagaError);
-
-    expect(historical.generation).toBeUndefined();
-    expect(JSON.parse(values.get('pendingLinkedTaskDeletions:v1') ?? '[]')).toEqual([]);
-
-    const fresh: LinkedConversationDeletionSaga = {
-      ...historical,
-      conversationId: 'fresh-conversation',
-      createdAt: '2020-01-01T00:00:00.000Z',
-      updatedAt: '2020-01-01T00:00:00.000Z',
-    };
-    await sagaService.startLinkedConversationDeletionSaga(fresh, transport);
-    expect(fresh.generation).toBe(1);
-
-    const competing = {
-      ...fresh,
-      generation: undefined,
-      conversationId: 'competing-conversation',
-      createdAt: '2030-01-01T00:00:00.000Z',
-      updatedAt: '2030-01-01T00:00:00.000Z',
-    };
-    await expect(sagaService.startLinkedConversationDeletionSaga(competing, transport))
-      .rejects.toBeInstanceOf(sagaService.StaleLinkedTaskDeletionSagaError);
-    expect(JSON.parse(values.get('pendingLinkedTaskDeletions:v1') ?? '[]')).toEqual([fresh]);
-  });
-
-  it('retires a historical linked deletion completed during numeric conversion', async () => {
-    const historical: LinkedConversationDeletionSaga = {
-      ownerType: 'task',
-      ownerId: 'conversion-race-task',
-      conversationId: 'conversion-race-conversation',
-      phase: 'task_deleted',
-      targetBranch: 'feature/conversion-race-task',
-      createdAt: '2025-01-01T00:00:00.000Z',
-      updatedAt: '2025-01-01T00:00:01.000Z',
-    };
-    const values = new Map<string, string>([
-      ['pendingLinkedTaskDeletions:v1', JSON.stringify([historical])],
-    ]);
-    let releaseCompletion!: () => void;
-    const completionReleased = new Promise<void>((resolve) => {
-      releaseCompletion = resolve;
-    });
-    let reportCompletionBlocked!: () => void;
-    const completionBlocked = new Promise<void>((resolve) => {
-      reportCompletionBlocked = resolve;
-    });
-    let shouldBlockCompletion = true;
-    const transport: LinkedTaskDeletionSagaTransport = {
-      isTauriAvailable: () => true,
-      dbGetAppSetting: async (key) => {
-        const valueJson = values.get(key);
-        return valueJson === undefined
-          ? null
-          : { key, value_json: valueJson, updated_at: '2026-08-30T00:00:00.000Z' };
-      },
-      dbCompareAndSwapAppSetting: async ({ key, expectedValueJson, valueJson }) => {
-        if (key === 'completedLinkedTaskDeletions:v1' && shouldBlockCompletion) {
-          shouldBlockCompletion = false;
-          reportCompletionBlocked();
-          await completionReleased;
-        }
-        if ((values.get(key) ?? null) !== expectedValueJson) return { applied: false };
-        values.set(key, valueJson);
-        return { applied: true };
-      },
-    };
-
-    const removal = sagaService.removeLinkedConversationDeletionSaga(
-      historical.ownerType,
-      historical.ownerId,
-      historical.targetBranch,
-      sagaService.getLinkedDeletionSagaGeneration(historical),
-      transport,
-    );
-    await completionBlocked;
-    const converted = { ...historical };
-    await sagaService.upsertLinkedConversationDeletionSaga(converted, transport);
-    expect(converted).toEqual(expect.objectContaining({
-      generation: 1,
-      legacyCreatedAt: historical.createdAt,
-    }));
-    await sagaService.upsertLinkedConversationDeletionSaga({
-      ...converted,
-      legacyCreatedAt: undefined,
-      updatedAt: '2026-08-30T00:00:01.500Z',
-    }, transport);
-    expect(JSON.parse(values.get('pendingLinkedTaskDeletions:v1') ?? '[]')).toEqual([
-      expect.objectContaining({ legacyCreatedAt: historical.createdAt }),
-    ]);
-
-    releaseCompletion();
-    await removal;
-    expect(JSON.parse(values.get('pendingLinkedTaskDeletions:v1') ?? '[]')).toEqual([]);
-
-    await expect(sagaService.upsertLinkedConversationDeletionSaga({
-      ...converted,
-      updatedAt: '2026-08-30T00:00:02.000Z',
-    }, transport)).rejects.toBeInstanceOf(sagaService.StaleLinkedTaskDeletionSagaError);
-    expect(await sagaService.loadLinkedConversationDeletionSagas(transport)).toEqual([]);
   });
 
   it('keeps durable high-water marks after more than 512 completed owner identities', async () => {
@@ -345,7 +162,7 @@ describe('linkedTaskDeletionSaga', () => {
         updatedAt: '2026-08-30T00:00:01.000Z',
       };
       first ??= completed;
-      await sagaService.upsertLinkedConversationDeletionSaga(completed, transport);
+      await sagaService.startLinkedConversationDeletionSaga(completed, transport);
       await sagaService.removeLinkedConversationDeletionSaga(
         completed.ownerType,
         completed.ownerId,
@@ -355,7 +172,7 @@ describe('linkedTaskDeletionSaga', () => {
       );
     }
 
-    await expect(sagaService.upsertLinkedConversationDeletionSaga(first, transport))
+    await expect(sagaService.startLinkedConversationDeletionSaga(first, transport))
       .rejects.toBeInstanceOf(sagaService.StaleLinkedTaskDeletionSagaError);
     const registry = JSON.parse(values.get('completedLinkedTaskDeletions:v1') ?? '{}') as {
       highWatermarks?: Record<string, string>;
@@ -388,7 +205,7 @@ describe('linkedTaskDeletionSaga', () => {
       createdAt: '2030-01-01T00:00:00.000Z',
       updatedAt: '2030-01-01T00:00:00.000Z',
     };
-    await sagaService.upsertLinkedConversationDeletionSaga(first, transport);
+    await sagaService.startLinkedConversationDeletionSaga(first, transport);
     await sagaService.removeLinkedConversationDeletionSaga(
       first.ownerType,
       first.ownerId,
@@ -411,84 +228,6 @@ describe('linkedTaskDeletionSaga', () => {
     expect(JSON.parse(values.get('pendingLinkedTaskDeletions:v1') ?? '[]')).toEqual([second]);
   });
 
-  it('keeps target checkpoints monotonic within one deletion generation', async () => {
-    const values = new Map<string, string>();
-    const transport: LinkedTaskDeletionSagaTransport = {
-      isTauriAvailable: () => true,
-      dbGetAppSetting: async (key) => {
-        const valueJson = values.get(key);
-        return valueJson === undefined
-          ? null
-          : { key, value_json: valueJson, updated_at: '2026-08-30T00:00:00.000Z' };
-      },
-      dbCompareAndSwapAppSetting: async ({ key, expectedValueJson, valueJson }) => {
-        if ((values.get(key) ?? null) !== expectedValueJson) return { applied: false };
-        values.set(key, valueJson);
-        return { applied: true };
-      },
-    };
-    const pending: LinkedConversationDeletionSaga = {
-      ownerType: 'task',
-      ownerId: 'checkpoint-task',
-      conversationId: 'checkpoint-conversation',
-      phase: 'task_deleting',
-      targetBranch: 'feature/checkpoint-task',
-      executionTargets: [{
-        worktreeKey: 'project-1::feature/checkpoint-task',
-        repoPath: '/repos/web',
-        branchName: 'feature/checkpoint-task',
-        branchExisted: true,
-        worktreeRemoved: false,
-        branchRemoved: false,
-      }],
-      createdAt: '2026-08-30T00:00:00.000Z',
-      updatedAt: '2026-08-30T00:00:00.000Z',
-    };
-    const transferred: LinkedConversationDeletionSaga = {
-      ...pending,
-      archivedCleanupOperationId: 'archive-generation',
-      archivedCleanupCreatedAt: '2026-08-30T00:00:01.000Z',
-      executionTargets: [
-        ...(pending.executionTargets ?? []).map((target) => ({
-          ...target,
-          repoPath: '/repos/current-web',
-          worktreeRemoved: true,
-        })),
-        {
-          worktreeKey: 'project-2::feature/checkpoint-task',
-          repoPath: '/repos/api',
-          branchName: 'feature/checkpoint-task',
-          branchExisted: true,
-          worktreeRemoved: false,
-          branchRemoved: false,
-        },
-      ],
-      updatedAt: '2026-08-30T00:00:02.000Z',
-    };
-    await sagaService.upsertLinkedConversationDeletionSaga(transferred, transport);
-    await sagaService.upsertLinkedConversationDeletionSaga({
-      ...transferred,
-      executionTargets: pending.executionTargets,
-      archivedCleanupOperationId: undefined,
-      archivedCleanupCreatedAt: undefined,
-      updatedAt: '2026-08-30T00:00:01.000Z',
-    }, transport);
-
-    expect(JSON.parse(values.get('pendingLinkedTaskDeletions:v1') ?? '[]')).toEqual([
-      expect.objectContaining({
-        archivedCleanupOperationId: 'archive-generation',
-        archivedCleanupCreatedAt: '2026-08-30T00:00:01.000Z',
-        executionTargets: [
-          expect.objectContaining({
-            repoPath: '/repos/current-web',
-            worktreeRemoved: true,
-          }),
-          expect.objectContaining({ repoPath: '/repos/api' }),
-        ],
-      }),
-    ]);
-  });
-
   it('preserves foreign journal entries while Pilot upserts and removes its own saga', async () => {
     const legacy = { taskId: 'other-task', conversationId: 'other-conversation', phase: 'task_deleted',
       createdAt: '2026-08-12T00:00:00.000Z', updatedAt: '2026-08-12T00:00:00.000Z', legacyField: 'keep' };
@@ -509,7 +248,7 @@ describe('linkedTaskDeletionSaga', () => {
       createdAt: '2026-08-12T00:00:01.000Z', updatedAt: '2026-08-12T00:00:01.000Z',
       requiresPilotAuthorization: true,
     };
-    await sagaService.upsertLinkedConversationDeletionSaga(pilot, transport);
+    await sagaService.startLinkedConversationDeletionSaga(pilot, transport);
     expect(JSON.parse(values.get('pendingLinkedTaskDeletions:v1')!)).toEqual([
       legacy, foreign, expect.objectContaining({ ownerId: 'pilot-task', requiresPilotAuthorization: true }),
     ]);

@@ -4,7 +4,6 @@ import { openWorkflowNotificationContext } from '../../services/openWorkflowNoti
 import { installNotificationNavigation } from '../../services/notificationNavigation';
 import type { TFunction } from 'i18next';
 import type { ChatMessage, Conversation, PendingToolApproval } from '../../types';
-import type { CatalogedImplementTask } from '../../services/implementTaskCatalog';
 
 type StoreListener<T> = (nextState: T, previousState: T) => void;
 
@@ -12,13 +11,11 @@ interface TestAppState {
   mode: 'Architect' | 'Implement' | 'Chat';
   selectedGroupId: string | null;
   selectedProjectId: string | null;
-  selectedTaskId: string | null;
   standaloneProjects: Array<{ id: string }>;
   projectGroups: Array<{ id: string; projects: Array<{ id: string }> }>;
   setMode: ReturnType<typeof mock>;
-  setSelectedTask: ReturnType<typeof mock>;
   switchProjectContext: ReturnType<typeof mock>;
-  openArchitectPlanNotification: ReturnType<typeof mock>;
+  openBlueprintConversation: ReturnType<typeof mock>;
 }
 
 interface TestChatState {
@@ -34,19 +31,6 @@ interface TestChatState {
   ensureConversationForCurrentMode: ReturnType<typeof mock>;
 }
 
-interface TestTaskState {
-  isLoading: boolean;
-  lastError: string | null;
-  lastSuccessfulCatalogLoad?: {
-    loadId: string;
-    revision: number;
-    selectedGroupId: string | null;
-    selectedProjectId: string | null;
-    taskIds: string[];
-  } | null;
-  tasks: CatalogedImplementTask[];
-}
-
 interface CapturedNotificationOptions {
   category: string;
   notificationKey: string;
@@ -55,10 +39,8 @@ interface CapturedNotificationOptions {
 
 let appState: TestAppState;
 let chatState: TestChatState;
-let taskState: TestTaskState;
 let navigationCalls: string[];
 const chatListeners = new Set<StoreListener<TestChatState>>();
-const taskListeners = new Set<StoreListener<TestTaskState>>();
 const notifyActionRequired = mock(
   (_title: string, _options: CapturedNotificationOptions) => undefined,
 );
@@ -72,17 +54,10 @@ const useChatStore = Object.assign(() => chatState, {
     return () => chatListeners.delete(listener);
   },
 });
-const useTaskStore = Object.assign(() => taskState, {
-  getState: () => taskState,
-  subscribe: (listener: StoreListener<TestTaskState>) => {
-    taskListeners.add(listener);
-    return () => taskListeners.delete(listener);
-  },
-});
 
 mock.module('../../stores/useAppStore', () => ({ useAppStore }));
 mock.module('../../stores/useChatStore', () => ({ useChatStore }));
-mock.module('../../stores/useTaskStore', () => ({ useTaskStore }));
+mock.module('../../stores/useTaskStore', () => ({ }));
 const actualToastService = await import('../ui/toastService');
 mock.module('../ui/toastService', () => ({
   ...actualToastService,
@@ -147,39 +122,20 @@ const makeApproval = (conversation: Conversation): PendingToolApproval => ({
   rememberKey: 'change:workspace',
 });
 
-const makeTask = (status: CatalogedImplementTask['status']): CatalogedImplementTask =>
-  ({
-    id: 'task-1',
-    title: 'Notification task',
-    status,
-    conversation_id: 'conversation-1',
-  }) as CatalogedImplementTask;
-
 const updateChatState = (patch: Partial<TestChatState>) => {
   const previousState = chatState;
   chatState = { ...chatState, ...patch };
   chatListeners.forEach((listener) => listener(chatState, previousState));
 };
 
-const updateTaskState = (
-  tasks: CatalogedImplementTask[],
-  patch: Partial<TestTaskState> = {},
-) => {
-  const previousState = taskState;
-  taskState = { ...taskState, ...patch, tasks };
-  taskListeners.forEach((listener) => listener(taskState, previousState));
-};
-
 beforeEach(() => {
   useNotificationCenterStore.setState({ items: [] });
   chatListeners.clear();
-  taskListeners.clear();
   notifyActionRequired.mockClear();
   navigationCalls = [];
   appState = {
     mode: 'Chat',
     selectedGroupId: 'group-current',
-    selectedTaskId: null,
     selectedProjectId: 'project-current',
     standaloneProjects: [{ id: 'project-other' }, { id: 'project-current' }],
     projectGroups: [{ id: 'group-other', projects: [{ id: 'project-current' }] }],
@@ -187,17 +143,13 @@ beforeEach(() => {
       navigationCalls.push('setMode');
       appState.mode = mode;
     }),
-    setSelectedTask: mock((taskId: string | null) => {
-      navigationCalls.push('setSelectedTask');
-      appState.selectedTaskId = taskId;
-    }),
     switchProjectContext: mock(async (projectId: string) => {
       navigationCalls.push('switchProjectContext');
       appState.selectedGroupId = null;
       appState.selectedProjectId = projectId;
     }),
-    openArchitectPlanNotification: mock(async () => {
-      navigationCalls.push('openArchitectPlanNotification');
+    openBlueprintConversation: mock(async () => {
+      navigationCalls.push('openBlueprintConversation');
       return true;
     }),
   };
@@ -217,24 +169,19 @@ beforeEach(() => {
       return 'conversation-fallback';
     }),
   };
-  taskState = { isLoading: false, lastError: null, tasks: [makeTask('InProgress')] };
 });
 
 describe('workflow attention notification subscriptions', () => {
-  it.each(['approval', 'questionnaire', 'review'] as const)(
+  it.each(['approval', 'questionnaire'] as const)(
     'ignores a persisted Implement %s action without navigating',
     async (kind) => {
       const conversation = makeConversation({ task_id: kind === 'questionnaire' ? null : 'task-1' });
       chatState.hydrationStatus = 'ready';
       chatState.conversations = [conversation];
-      taskState.tasks = [makeTask('InReview')];
-      appState.selectedTaskId = 'current-task';
       useNotificationCenterStore.setState({ items: [{
         id: 'legacy-item', level: 'info', variant: 'actionable', category: 'task_attention_required',
         title: 'Legacy request', createdAt: '2026-09-04T10:00:00.000Z', readAt: null,
-        workflowNavigation: kind === 'review'
-          ? { kind, taskId: 'task-1' }
-          : { kind: 'conversation', requestKind: kind, conversationId: conversation.id },
+        workflowNavigation: { kind: 'conversation', requestKind: kind, conversationId: conversation.id },
       }] });
       const releaseNavigation = installNotificationNavigation(openWorkflowNotificationContext);
       try {
@@ -243,24 +190,21 @@ describe('workflow attention notification subscriptions', () => {
       } finally { releaseNavigation(); }
       expect(navigationCalls).toEqual([]);
       expect(appState.mode).toBe('Chat');
-      expect(appState.selectedTaskId).toBe('current-task');
       expect(chatState.selectedConversationId).toBe('conversation-visible');
     },
   );
   it('lets the Architect store refuse a stale notification without opening a fallback', async () => {
     const conversation = makeConversation({ scope_mode: 'Architect', task_id: null });
     chatState.conversations = [conversation];
-    appState.openArchitectPlanNotification.mockResolvedValue(false);
+    appState.openBlueprintConversation.mockResolvedValue(false);
 
     await openWorkflowNotificationContext({ kind: 'conversation', requestKind: 'approval', conversationId: conversation.id });
 
-    expect(appState.openArchitectPlanNotification).toHaveBeenCalledWith(conversation.id);
+    expect(appState.openBlueprintConversation).toHaveBeenCalledWith(conversation.id);
     expect(chatState.ensureConversationForCurrentMode).not.toHaveBeenCalled();
     expect(chatState.selectConversation).not.toHaveBeenCalled();
     expect(appState.setMode).not.toHaveBeenCalled();
   });
-
-
 
   it('keeps conversation navigation retryable while chat is hydrating', async () => {
     chatState.hydrationStatus = 'hydrating';
@@ -272,7 +216,6 @@ describe('workflow attention notification subscriptions', () => {
 
   it('does not change selection when a conversation or task has been deleted', async () => {
     await openWorkflowNotificationContext({ kind: 'conversation', requestKind: 'questionnaire', conversationId: 'deleted' });
-    await openWorkflowNotificationContext({ kind: 'review', taskId: 'deleted' });
     chatState.conversations = [makeConversation({ task_id: 'deleted' })];
     await openWorkflowNotificationContext({ kind: 'conversation', requestKind: 'questionnaire', conversationId: 'conversation-1' });
     expect(navigationCalls).toEqual([]);
@@ -345,284 +288,6 @@ describe('workflow attention notification subscriptions', () => {
     expect(useNotificationCenterStore.getState().items).toEqual([]);
   });
 
-  it('removes an orphaned review only after the task catalog finishes loading', () => {
-    const item = {
-      id: 'workflow-attention:review:task-1',
-      level: 'info' as const,
-      variant: 'actionable' as const,
-      category: 'task_attention_required' as const,
-      title: 'Review ready',
-      createdAt: '2026-09-04T10:00:00.000Z',
-      readAt: null,
-      workflowNavigation: {
-        kind: 'review' as const,
-        taskId: 'task-1',
-        catalogLoadId: 'load-before-review',
-        catalogScope: {
-          selectedGroupId: 'group-current',
-          selectedProjectId: 'project-current',
-        },
-      },
-    };
-    useNotificationCenterStore.setState({ items: [item] });
-    taskState = { isLoading: true, lastError: null, tasks: [] };
-
-    reconcileWorkflowAttentionNotifications();
-    expect(useNotificationCenterStore.getState().items).toHaveLength(1);
-
-    taskState = {
-      isLoading: false,
-      lastError: null,
-      tasks: [],
-      lastSuccessfulCatalogLoad: {
-        loadId: 'load-after-review',
-        revision: 1,
-        selectedGroupId: 'group-current',
-        selectedProjectId: 'project-current',
-        taskIds: [],
-      },
-    };
-    reconcileWorkflowAttentionNotifications();
-    expect(useNotificationCenterStore.getState().items).toEqual([]);
-  });
-
-  it('reconciles orphaned reviews when task loading completes without task changes', () => {
-    const item = {
-      id: 'workflow-attention:review:deleted-task',
-      level: 'info' as const,
-      variant: 'actionable' as const,
-      category: 'task_attention_required' as const,
-      title: 'Review ready',
-      createdAt: '2026-09-04T10:00:00.000Z',
-      readAt: null,
-      workflowNavigation: {
-        kind: 'review' as const,
-        taskId: 'deleted-task',
-        catalogLoadId: 'load-before-review',
-        catalogScope: {
-          selectedGroupId: 'group-current',
-          selectedProjectId: 'project-current',
-        },
-      },
-    };
-    useNotificationCenterStore.setState({ items: [item] });
-    taskState = { isLoading: true, lastError: null, tasks: [] };
-    const unsubscribe = subscribeToWorkflowAttentionNotifications(t);
-
-    updateTaskState([], {
-      isLoading: false,
-      lastSuccessfulCatalogLoad: {
-        loadId: 'load-after-review',
-        revision: 1,
-        selectedGroupId: 'group-current',
-        selectedProjectId: 'project-current',
-        taskIds: [],
-      },
-    });
-
-    expect(useNotificationCenterStore.getState().items).toEqual([]);
-    unsubscribe();
-  });
-
-  it('keeps an orphaned review after a failed catalog load and removes it after a recovered snapshot', () => {
-    const item = {
-      id: 'workflow-attention:review:temporarily-missing',
-      level: 'info' as const,
-      variant: 'actionable' as const,
-      category: 'task_attention_required' as const,
-      title: 'Review ready',
-      createdAt: '2026-09-04T10:00:00.000Z',
-      readAt: null,
-      workflowNavigation: {
-        kind: 'review' as const,
-        taskId: 'temporarily-missing',
-        catalogLoadId: 'load-before-review',
-        catalogScope: {
-          selectedGroupId: 'group-current',
-          selectedProjectId: 'project-current',
-        },
-      },
-    };
-    useNotificationCenterStore.setState({ items: [item] });
-    taskState = { isLoading: false, lastError: 'Catalog unavailable', tasks: [] };
-    const unsubscribe = subscribeToWorkflowAttentionNotifications(t);
-
-    expect(useNotificationCenterStore.getState().items).toHaveLength(1);
-
-    updateTaskState([], {
-      lastError: null,
-      lastSuccessfulCatalogLoad: {
-        loadId: 'load-after-review',
-        revision: 1,
-        selectedGroupId: 'group-current',
-        selectedProjectId: 'project-current',
-        taskIds: [],
-      },
-    });
-
-    expect(useNotificationCenterStore.getState().items).toEqual([]);
-    unsubscribe();
-  });
-
-  it('does not treat clearing a generic task error as a successful catalog recovery', () => {
-    const item = {
-      id: 'workflow-attention:review:temporarily-missing',
-      level: 'info' as const,
-      variant: 'actionable' as const,
-      category: 'task_attention_required' as const,
-      title: 'Review ready',
-      createdAt: '2026-09-04T10:00:00.000Z',
-      readAt: null,
-      workflowNavigation: {
-        kind: 'review' as const,
-        taskId: 'temporarily-missing',
-        catalogLoadId: 'load-before-review',
-        catalogScope: {
-          selectedGroupId: 'group-current',
-          selectedProjectId: 'project-current',
-        },
-      },
-    };
-    useNotificationCenterStore.setState({ items: [item] });
-    taskState = { isLoading: false, lastError: 'Catalog unavailable', tasks: [] };
-    const failedCatalogTasks = taskState.tasks;
-    const unsubscribe = subscribeToWorkflowAttentionNotifications(t);
-
-    updateTaskState(failedCatalogTasks, { lastError: null });
-
-    expect(useNotificationCenterStore.getState().items).toHaveLength(1);
-    unsubscribe();
-  });
-
-  it('keeps a review that belongs to a different loaded catalog scope', () => {
-    const item = {
-      id: 'workflow-attention:review:other-scope',
-      level: 'info' as const,
-      variant: 'actionable' as const,
-      category: 'task_attention_required' as const,
-      title: 'Review ready',
-      createdAt: '2026-09-04T10:00:00.000Z',
-      readAt: null,
-      workflowNavigation: {
-        kind: 'review' as const,
-        taskId: 'other-scope',
-        catalogLoadId: 'load-before-review',
-        catalogScope: {
-          selectedGroupId: 'group-other',
-          selectedProjectId: 'project-other',
-        },
-      },
-    };
-    useNotificationCenterStore.setState({ items: [item] });
-    taskState = {
-      isLoading: false,
-      lastError: null,
-      tasks: [],
-      lastSuccessfulCatalogLoad: {
-        loadId: 'load-after-review',
-        revision: 1,
-        selectedGroupId: 'group-current',
-        selectedProjectId: 'project-current',
-        taskIds: [],
-      },
-    };
-
-    reconcileWorkflowAttentionNotifications();
-
-    expect(useNotificationCenterStore.getState().items).toHaveLength(1);
-  });
-
-  it('does not confirm review deletion from a local task snapshot mutation', () => {
-    const item = {
-      id: 'workflow-attention:review:task-1',
-      level: 'info' as const,
-      variant: 'actionable' as const,
-      category: 'task_attention_required' as const,
-      title: 'Review ready',
-      createdAt: '2026-09-04T10:00:00.000Z',
-      readAt: null,
-      workflowNavigation: {
-        kind: 'review' as const,
-        taskId: 'task-1',
-        catalogLoadId: 'load-with-review',
-        catalogScope: {
-          selectedGroupId: 'group-current',
-          selectedProjectId: 'project-current',
-        },
-      },
-    };
-    const loadedReview = makeTask('InReview');
-    useNotificationCenterStore.setState({ items: [item] });
-    taskState = {
-      isLoading: false,
-      lastError: null,
-      tasks: [loadedReview],
-      lastSuccessfulCatalogLoad: {
-        loadId: 'load-with-review',
-        revision: 1,
-        selectedGroupId: 'group-current',
-        selectedProjectId: 'project-current',
-        taskIds: [loadedReview.id],
-      },
-    };
-    const unsubscribe = subscribeToWorkflowAttentionNotifications(t);
-
-    updateTaskState([]);
-    expect(useNotificationCenterStore.getState().items).toHaveLength(1);
-
-    updateTaskState([], {
-      lastSuccessfulCatalogLoad: {
-        loadId: 'load-without-review',
-        revision: 2,
-        selectedGroupId: 'group-current',
-        selectedProjectId: 'project-current',
-        taskIds: [],
-      },
-    });
-    expect(useNotificationCenterStore.getState().items).toEqual([]);
-    unsubscribe();
-  });
-
-  it('does not use a catalog snapshot that predates a locally created review', () => {
-    const item = {
-      id: 'workflow-attention:review:task-1',
-      level: 'info' as const,
-      variant: 'actionable' as const,
-      category: 'task_attention_required' as const,
-      title: 'Review ready',
-      createdAt: '2026-09-04T10:00:00.000Z',
-      readAt: null,
-      workflowNavigation: {
-        kind: 'review' as const,
-        taskId: 'task-1',
-        catalogLoadId: 'load-before-review',
-        catalogScope: {
-          selectedGroupId: 'group-current',
-          selectedProjectId: 'project-current',
-        },
-      },
-    };
-    useNotificationCenterStore.setState({ items: [item] });
-    taskState = {
-      isLoading: false,
-      lastError: null,
-      tasks: [makeTask('InReview')],
-      lastSuccessfulCatalogLoad: {
-        loadId: 'load-before-review',
-        revision: 1,
-        selectedGroupId: 'group-current',
-        selectedProjectId: 'project-current',
-        taskIds: [],
-      },
-    };
-    const unsubscribe = subscribeToWorkflowAttentionNotifications(t);
-
-    updateTaskState([]);
-
-    expect(useNotificationCenterStore.getState().items).toHaveLength(1);
-    unsubscribe();
-  });
-
   it('dispatches one Architect questionnaire notification through its exact-plan action', async () => {
     const conversation = makeConversation({
       scope_mode: 'Architect',
@@ -647,12 +312,12 @@ describe('workflow attention notification subscriptions', () => {
     }));
     await options.actions[0]!.onClick();
 
-    expect(appState.openArchitectPlanNotification).toHaveBeenCalledWith(conversation.id);
-    expect(navigationCalls).toEqual(['openArchitectPlanNotification']);
+    expect(appState.openBlueprintConversation).toHaveBeenCalledWith(conversation.id);
+    expect(navigationCalls).toEqual(['openBlueprintConversation']);
     unsubscribe();
   });
 
-  it('does not issue new desktop actions for retired Implement requests or reviews', () => {
+  it('does not issue new desktop actions for former Operate tasks', () => {
     const conversation = makeConversation();
     chatState.conversations = [conversation];
     const unsubscribe = subscribeToWorkflowAttentionNotifications(t);
@@ -662,37 +327,22 @@ describe('workflow attention notification subscriptions', () => {
       messagesByConversationId: { [conversation.id]: [message] },
       pendingToolApprovalByConversationId: { [conversation.id]: makeApproval(conversation) },
     });
-    updateTaskState([makeTask('InReview')]);
     expect(notifyActionRequired).not.toHaveBeenCalled();
     unsubscribe();
   });
 
-  it('routes a Chat questionnaire while the task catalog is loading', async () => {
+  it('opens Chat and the conversation that asked a question', async () => {
     appState.mode = 'Implement';
-    taskState.isLoading = true;
-    const conversation = makeConversation({
-      scope_mode: 'Chat',
-      task_id: null,
-      group_id: null,
-      project_id: null,
-    });
+    const conversation = makeConversation({ scope_mode: 'Chat', task_id: null, group_id: null, project_id: null });
     chatState = { ...chatState, conversations: [conversation] };
     const unsubscribe = subscribeToWorkflowAttentionNotifications(t);
     const message = makeQuestionnaire(conversation);
-
     updateChatState({
       messages: [message],
       messagesByConversationId: { [conversation.id]: [message] },
     });
-
-    const [, options] = notifyActionRequired.mock.calls[0]!;
-    await options.actions[0]!.onClick();
-
-    expect(appState.setMode).toHaveBeenCalledWith('Chat', {
-      ensureAutoPlan: true,
-    });
-    expect(appState.setSelectedTask).not.toHaveBeenCalled();
-    expect(appState.switchProjectContext).not.toHaveBeenCalled();
+    await notifyActionRequired.mock.calls[0]![1].actions[0]!.onClick();
+    expect(appState.setMode).toHaveBeenCalledWith('Chat');
     expect(chatState.selectConversation).toHaveBeenCalledWith(conversation.id);
     unsubscribe();
   });
@@ -713,7 +363,7 @@ describe('workflow attention notification subscriptions', () => {
     });
     const [, options] = notifyActionRequired.mock.calls[0]!;
     await options.actions[0]!.onClick();
-    expect(appState.openArchitectPlanNotification).toHaveBeenCalledWith(conversation.id);
+    expect(appState.openBlueprintConversation).toHaveBeenCalledWith(conversation.id);
     unsubscribe();
   });
 
@@ -803,27 +453,6 @@ describe('workflow attention notification subscriptions', () => {
 
     expect(chatRecalculations).toBe(1);
     expect(notifyActionRequired).toHaveBeenCalledTimes(1);
-    unsubscribe();
-  });
-
-  it('skips review recalculation when task updates do not change attention', () => {
-    taskState = { isLoading: false, lastError: null, tasks: [makeTask('InProgress')] };
-    let taskRecalculations = 0;
-    const unsubscribe = subscribeToWorkflowAttentionNotifications(t, {
-      onTaskRecalculation: () => {
-        taskRecalculations += 1;
-      },
-    });
-
-    updateTaskState([{
-      ...taskState.tasks[0]!,
-      description: 'A progress-only update',
-    }]);
-    expect(taskRecalculations).toBe(0);
-
-    updateTaskState([makeTask('InReview')]);
-    expect(taskRecalculations).toBe(1);
-    expect(notifyActionRequired).not.toHaveBeenCalled();
     unsubscribe();
   });
 });

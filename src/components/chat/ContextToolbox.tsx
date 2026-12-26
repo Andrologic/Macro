@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useConversationPermission } from '../../hooks/useConversationPermission';
 import { useChatStore } from '../../stores/useChatStore';
 import { isConversationRuntimeActive } from '../../domains/chat/runtimeState';
 import { useCitationsStore } from '../../stores/useCitationsStore';
@@ -127,23 +128,23 @@ export const ContextToolbox: React.FC<ContextToolboxProps> = ({ className }) => 
     closeAdd();
   }, [closeAdd, selectedConversationId]);
   const locale = i18n.resolvedLanguage || i18n.language;
+  const permission = useConversationPermission(selectedConversationId);
   const configSnapshot = useConfigStore(state => state.snapshot);
   const toolsConfig = selectEffectiveConfigDocument<{
-    riskLevel?: string; mcpServers?: Record<string, Record<string, unknown>>;
+    mcpServers?: Record<string, Record<string, unknown>>;
   }>(configSnapshot, 'tools');
   const mcpServers = toolsConfig?.mcpServers ?? {};
   // On the desktop, Rust says which saved places a write would accept.
   const [nativeStorableRefs, setNativeStorableRefs] = useState<string[] | null>(null);
   useEffect(() => {
     let current = true;
-    void loadStorableSecretRefs().then(refs => { if (current) setNativeStorableRefs(refs); });
+    void loadStorableSecretRefs(selectedConversationId ?? undefined).then(refs => { if (current) setNativeStorableRefs(refs); });
     return () => { current = false; };
-  }, [configSnapshot]);
+  }, [configSnapshot, selectedConversationId, permission.level]);
   const storableRefs = nativeStorableRefs ?? storableSecretRefs({ declaredMcpServers: mcpServers });
-  // Chat has no project, so the global tools document decides what a secret request can reach.
   const secretRequestUnavailable = !canAnswerSecretRequests()
     ? t('chat.contextToolbox.secretRequestDesktopOnly', 'Available only in the desktop app.')
-    : toolsConfig?.riskLevel === 'strict'
+    : permission.level === 'strict'
       ? t('chat.contextToolbox.secretRequestStrict', 'Unavailable at the strict risk level.')
       : !Object.values(mcpServers).some(isPrivateCallServer) && storableRefs.length === 0
         ? t('chat.contextToolbox.secretRequestNoServer', 'Add an MCP server in Settings > Tools to receive the values.')

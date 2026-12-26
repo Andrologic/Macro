@@ -165,7 +165,6 @@ mod macos_traffic_lights;
 #[cfg(target_os = "macos")]
 mod macos_window_menu;
 mod operate_browser;
-pub use operate_browser::chrome::host::run_operate_chrome_host;
 mod secrets;
 mod speech;
 mod state_manager;
@@ -175,9 +174,7 @@ pub mod fs;
 pub mod git;
 
 mod ai;
-mod project_icon;
 pub mod project_path;
-mod tool_host;
 pub mod workspace;
 
 use ai::AiState;
@@ -713,24 +710,14 @@ fn initialize_desktop_profile(app: &tauri::App) -> Result<(), local_backup::Prof
     let workspace_metadata_root =
         WorkspaceMetadataRoot(Arc::new(RwLock::new(workspace_path.clone())));
     let workspace_runtime_root: WorkspaceRoot = Arc::new(RwLock::new(workspace_path));
-    let tool_host_config = ProfileRecovery::startup_step(
-        "Failed to start Macro tool host",
-        tool_host::start(
-            workspace_metadata_root.clone(),
-            app.state::<GitState>().inner().clone(),
-        ),
-    )?;
     app.manage(state_manager);
     app.manage(config_manager);
     app.manage(config_watcher);
     app.manage(workspace_metadata_root);
     app.manage(workspace_runtime_root);
-    app.manage(tool_host_config);
 
     // No frontend consumer subscribes to fs:change. Keep the watcher
     // dormant until a consumer and workspace-root retargeting exist.
-
-    architect_launch::schedule::start_worker(app_handle.clone());
 
     // Initialize database asynchronously
     tauri::async_runtime::spawn(async move {
@@ -812,7 +799,6 @@ pub fn run() {
             operate_browser::on_page_load(webview, payload.event());
         })
         .manage(AppQuitState::default())
-        .manage(operate_browser::chrome::ChromeLink::default())
         .manage(operate_browser::preview::Previews::default())
         .manage(operate_browser::preview::recording::Review::default())
         .manage(operate_browser::profiles::Profiles::default())
@@ -829,7 +815,6 @@ pub fn run() {
         .manage(commands::mcp::McpRuntimeManager::production())
         .manage(commands::mcp::private_call::PrivateCalls::default())
         .manage(architect_launch::private_access::OperatePrivateAccess::default())
-        .manage(commands::workspace::ProjectOperationStore::default())
         .manage(commands::terminal::TerminalSessionStore::default())
         .setup(move |app| {
             commands::pilot_secrets::setup(app.handle());
@@ -907,6 +892,7 @@ pub fn run() {
         .invoke_handler(profile_handler![
             host_telemetry::host_telemetry_read,
             commands::pilot_device::pilot_device_name,
+            commands::pilot_policy::pilot_content_policy,
             commands::pilot_secrets::pilot_vault_activate,
             commands::pilot_secrets::pilot_vault_invalidate,
             commands::pilot_secrets::pilot_vault_resume,
@@ -991,7 +977,6 @@ pub fn run() {
             commands::db_create_conversation,
             commands::db_rename_conversation,
             commands::db_update_conversation_details,
-            commands::db_update_conversation_scope,
             commands::db_update_conversation_ai_selection,
             commands::db_delete_conversation_by_id,
             commands::db_delete_conversations_by_ids,
@@ -1010,6 +995,7 @@ pub fn run() {
             commands::agsdl_execution::execution_stage_intent,
             commands::agsdl_execution::execution_read_intents,
             commands::agsdl_execution::execution_read_run_correlation030,
+            commands::agsdl_execution::execution_list_project_scopes030,
             commands::agsdl_execution::execution_read_intent,
             commands::agsdl_execution::execution_submit_intent,
             commands::agsdl_execution::execution_close_intent,
@@ -1023,18 +1009,6 @@ pub fn run() {
             commands::tool_invocations::db_complete_tool_invocation,
             commands::tool_invocations::db_mark_tool_invocation_unknown,
             commands::tool_invocations::db_list_unresolved_tool_invocations,
-            commands::goal_audit::db_record_goal_audit_transition,
-            commands::goal_audit::db_link_goal_audit_child_conversation,
-            commands::goal_audit::db_reserve_goal_audit_child_conversation,
-            commands::goal_auditor_read::tool_execute_goal_auditor_read,
-            commands::goal_audit::db_get_current_conversation_goal,
-            commands::goal_audit::db_activate_conversation_goal,
-            commands::goal_audit::db_update_conversation_goal,
-            commands::goal_audit::db_deactivate_conversation_goal,
-            commands::goal_audit::db_get_conversation_goal_audit,
-            commands::goal_audit::db_list_conversation_goal_audits,
-            commands::goal_audit::db_list_recoverable_conversation_goal_audits,
-            commands::goal_audit::db_apply_conversation_goal_verdict,
             commands::db_toggle_pin_conversation,
             commands::db_list_messages,
             operate_browser::operate_browser_sync,
@@ -1043,31 +1017,22 @@ pub fn run() {
             operate_browser::navigation::operate_browser_navigate,
             operate_browser::navigation::operate_browser_find,
             operate_browser::navigation::operate_browser_open_chrome,
-            operate_browser::chrome::install::operate_chrome_setup,
-            operate_browser::chrome::operate_chrome_pair,
-            operate_browser::chrome::operate_chrome_control,
             operate_browser::preview::operate_browser_capture,
             operate_browser::preview::diagnostics::operate_browser_diagnostics,
             operate_browser::preview::recording::operate_browser_record,
             operate_browser::preview::recording::operate_browser_finish_recording,
             operate_browser::preview::recording::operate_browser_save_recording,
             operate_browser::profiles::operate_browser_profiles,
-            operate_browser::preview::access::operate_browser_grant,
-            operate_browser::preview::access::operate_browser_revoke,
-            operate_browser::preview::access::operate_browser_agent_check,
-            operate_browser::preview::access::operate_browser_observe,
-            operate_browser::preview::access::operate_browser_act,
             commands::agsdl_execution::architect_launch_prepare,
             commands::agsdl_execution::architect_launch_install_argentic_config,
             commands::agsdl_execution::architect_launch_get_automatic_folder,
             commands::agsdl_execution::architect_launch_set_automatic_folder,
             commands::agsdl_execution::architect_launch_start,
-            commands::agsdl_execution::architect_schedule_list,
-            commands::agsdl_execution::architect_schedule_save,
-            commands::agsdl_execution::architect_schedule_action,
             commands::agsdl_execution::architect_launch_set_secret,
             commands::agsdl_execution::architect_launch_run_systems,
             commands::agsdl_execution::architect_launch_open_folder,
+            commands::agsdl_execution::architect_launch_list_files,
+            commands::agsdl_execution::architect_launch_read_file,
             commands::architect_library::architect_migrate_legacy,
             commands::architect_library::architect_export_original_envelope,
             commands::architect_library::architect_list_projects,
@@ -1127,7 +1092,6 @@ pub fn run() {
             commands::db_update_message,
             commands::db_delete_messages_after,
             commands::db_delete_conversation_turn,
-            commands::db_trim_conversation_replay,
             commands::db_prepare_conversation_replay,
             commands::db_restore_conversation_replay,
             commands::db_complete_conversation_replay,
@@ -1141,10 +1105,6 @@ pub fn run() {
             commands::db_get_conversation_toolbox_state,
             commands::db_upsert_conversation_toolbox_state,
             commands::db_delete_conversation_toolbox_state,
-            commands::db_get_architect_plan_conversation_sync,
-            commands::db_get_architect_plan_conversation_sync_for_plan,
-            commands::db_upsert_architect_plan_conversation_sync,
-            commands::db_delete_architect_plan_conversation_sync,
             commands::db_list_provider_configs,
             commands::db_get_provider_config,
             commands::db_reveal_provider_api_key,
@@ -1201,71 +1161,9 @@ pub fn run() {
             commands::http_resources::http_release_webview_resource,
             commands::ai::ai_submit_tool_result,
             // Git metadata commands
-            commands::db_upsert_git_repository,
-            commands::db_upsert_git_worktree,
-            commands::db_list_git_worktrees,
             // Workspace commands
-            commands::workspace::workspace_get_bootstrap,
-            commands::workspace::workspace_resolve_project_icons,
-            commands::workspace::workspace_list_projects,
-            commands::workspace::workspace_list_tasks,
-            commands::workspace::workspace_get_metadata,
-            commands::workspace::workspace_get_project_registry_diagnostics,
-            commands::workspace::workspace_recover_missing_metadata,
-            commands::workspace::workspace_discover_recoverable_projects,
-            commands::workspace::workspace_reconcile_project_registry_from_hints,
-            commands::workspace::workspace_get_active_root,
-            commands::workspace::workspace_architect_list_plans,
-            commands::workspace::workspace_architect_activate_plan_head,
-            commands::workspace::workspace_architect_activate_plan_chat,
-            commands::workspace::workspace_architect_invalidate,
-            commands::workspace::workspace_preview_project_git_setup,
-            commands::workspace::workspace_cancel_project_operation,
-            commands::workspace::workspace_set_active_root,
-            commands::workspace::workspace_create_project,
-            commands::workspace::workspace_create_project_with_git_setup,
-            commands::workspace::workspace_create_new_project_repo,
-            commands::workspace::workspace_import_git_repo,
-            commands::workspace::workspace_rename_project_group,
-            commands::workspace::workspace_create_project_group,
-            commands::workspace::workspace_move_project_to_group,
-            commands::workspace::workspace_rename_project,
-            commands::workspace::workspace_update_project_git_flow,
-            commands::workspace::workspace_update_project_git_flow_with_setup,
-            commands::workspace::workspace_preview_project_access_change,
-            commands::workspace::workspace_update_project_access,
-            commands::workspace::workspace_archive_project_group,
-            commands::workspace::workspace_archive_project,
-            commands::workspace::workspace_restore_project_group,
-            commands::workspace::workspace_restore_project,
-            commands::workspace::workspace_remove_project_group,
-            commands::workspace::workspace_remove_project,
-            commands::workspace::workspace_close_project,
-            commands::workspace::workspace_debug_reset_project,
-            commands::workspace::workspace_acquire_plan_lifecycle_lock,
-            commands::workspace::workspace_renew_plan_lifecycle_lock,
-            commands::workspace::workspace_release_plan_lifecycle_lock,
-            commands::workspace::workspace_acquire_task_lifecycle_lock,
-            commands::workspace::workspace_renew_task_lifecycle_lock,
-            commands::workspace::workspace_release_task_lifecycle_lock,
-            commands::workspace::workspace_quarantine_legacy_state_lock,
-            commands::workspace::workspace_create_manual_feature_draft,
-            commands::workspace::workspace_finalize_manual_feature,
-            commands::workspace::workspace_pilot_mutate_manual_task,
-            commands::workspace::workspace_bind_manual_feature_direct_checkpoint,
-            commands::workspace::workspace_revert_manual_feature_to_draft,
-            commands::workspace::workspace_delete_manual_feature_draft,
-            commands::workspace::workspace_rename_manual_feature,
-            commands::workspace::workspace_archive_manual_feature,
-            commands::workspace::workspace_restore_manual_feature,
-            commands::workspace::workspace_delete_manual_feature,
-            commands::workspace::workspace_update_standalone_task_status,
-            commands::workspace::workspace_update_manual_feature_merge_workflow,
             // Tool policy validation command
             commands::tool_get_mode_policy,
-            commands::tool_validate_execution,
-            commands::tool_execute_workspace,
-            commands::tool_cancel_workspace,
             commands::mcp::mcp_store_env_secret,
             commands::mcp::mcp_delete_env_secret,
             commands::mcp::mcp_store_oauth_client_secret,
@@ -1298,18 +1196,11 @@ pub fn run() {
             commands::skills::skills_read_resource,
             commands::skills::skills_run_script,
             commands::repository_instructions::repository_instructions_load,
-            commands::list_external_apps,
-            commands::open_external_target,
             commands::terminal::terminal_list_tabs,
-            commands::terminal::terminal_create_tab,
-            commands::terminal::terminal_start_command_tab,
+            commands::terminal::terminal_create_run_tab,
             commands::terminal::terminal_reconnect_tab,
-            commands::terminal::terminal_read_tab,
-            commands::terminal::terminal_update_tab_metadata,
             commands::terminal::terminal_write_input,
             commands::terminal::terminal_resize,
-            commands::terminal::terminal_execute_command,
-            commands::terminal::terminal_interrupt,
             commands::terminal::terminal_clear_tab,
             commands::terminal::terminal_close_tab,
             commands::terminal::terminal_create_session,
@@ -1318,80 +1209,7 @@ pub fn run() {
             commands::terminal::terminal_kill,
             // File System commands
             commands::fs::fs_read_file,
-            commands::fs::fs_write_file,
-            commands::fs::fs_list_dir,
-            commands::fs::fs_search_files,
-            commands::fs::fs_stat,
-            commands::fs::fs_exists,
-            commands::fs::fs_delete,
             // Git commands
-            commands::git::git_status,
-            commands::git::git_fetch,
-            commands::git::git_log,
-            commands::git::git_log_page,
-            commands::git::git_branch_list,
-            commands::git::git_branch_create,
-            commands::git::git_branch_delete,
-            commands::git::git_branch_delete_remote,
-            commands::git::git_checkout,
-            commands::git::git_merge_check,
-            commands::git::git_merge,
-            commands::git::git_guarded_merge_state,
-            commands::git::git_start_merge_resolution,
-            commands::git::git_fast_forward,
-            commands::git::git_rebase_check,
-            commands::git::git_rebase_branch,
-            commands::git::git_commit,
-            commands::git::git_add,
-            commands::git::git_restore_paths,
-            commands::git::git_reset,
-            commands::git::git_abort_merge,
-            commands::git::git_stash,
-            commands::git::git_diff,
-            commands::git::git_read_file_pair,
-            commands::git::git_review_snapshot,
-            commands::git::pilot_review_commit,
-            commands::git::pilot_content_policy,
-            commands::git::pilot_review_capture,
-            commands::git::pilot_review_files,
-            commands::git::pilot_review_read,
-            commands::git::pilot_review_fresh,
-            commands::git::pilot_review_release,
-            commands::git::git_review_file,
-            commands::git::git_cancel_review,
-            commands::git::direct_checkpoint_ensure,
-            commands::git::direct_checkpoint_resolve_id,
-            commands::git::direct_checkpoint_remove,
-            commands::git::direct_review_snapshot,
-            commands::git::direct_review_file,
-            commands::git::direct_stage_paths,
-            commands::git::direct_unstage_paths,
-            commands::git::direct_restore_worktree_paths,
-            commands::git::direct_accept_changes,
-            commands::git::git_read_conflict_file,
-            commands::git::git_write_conflict_resolution,
-            commands::git::git_accept_conflict_side,
-            commands::git::git_complete_merge,
-            commands::git::workflow::git_workflow,
-            commands::git::workflow::cleanup::git_workflow_cleanup,
-            commands::git::git_get_tree,
-            commands::git::git_branch_worktree_inspect,
-            commands::git::git_branch_worktree_create,
-            commands::git::git_branch_worktree_remove,
-            commands::git::git_worktree_inspect,
-            commands::git::git_task_start_points,
-            commands::git::git_worktree_create,
-            commands::git::git_worktree_remove,
-            commands::git::git_push,
-            commands::git::git_remote_add_origin,
-            commands::git::git_prepare_guarded_branch_sync,
-            commands::git::git_guarded_branch_sync,
-            commands::git::git_pull,
-            commands::git::macro_branch_ensure,
-            commands::git::macro_branch_status,
-            commands::git::macro_branch_commit_if_dirty,
-            commands::git::macro_branch_push,
-            commands::git::macro_branch_pull,
             commands::db_list_provider_models,
             commands::db_upsert_provider_models,
             commands::db_get_conversation_compaction_state,
@@ -1411,12 +1229,6 @@ pub fn run() {
             commands::db_set_app_setting,
             commands::db_delete_app_setting,
             commands::db_compare_and_swap_app_setting,
-            commands::db_get_project_context_state,
-            commands::db_upsert_project_context_state,
-            commands::db_delete_project_context_state,
-            commands::db_get_session_context_state,
-            commands::db_upsert_session_context_state,
-            commands::db_reconcile_project_registry,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -1469,7 +1281,6 @@ pub fn run() {
             commands::pilot_secrets::suspend("exit_requested");
             let app_quit_state = app_handle.state::<AppQuitState>();
             app_quit_state.mark_quitting("exit-requested");
-            app_shutdown::run_phase("git_reviews", commands::git::cancel_all_git_reviews);
             app_shutdown::run_phase("mcp_runtime", || shutdown_mcp_runtime(app_handle));
             if !app_shutdown::run_phase("connect_runtime", || {
                 tauri::async_runtime::block_on(
@@ -1495,7 +1306,6 @@ pub fn run() {
             commands::pilot_secrets::suspend("process_exit");
             let app_quit_state = app_handle.state::<AppQuitState>();
             app_quit_state.mark_quitting("exit");
-            app_shutdown::run_phase("git_reviews", commands::git::cancel_all_git_reviews);
             app_shutdown::run_phase("mcp_runtime", || shutdown_mcp_runtime(app_handle));
             if !app_shutdown::run_phase("connect_runtime", || {
                 tauri::async_runtime::block_on(
@@ -1574,18 +1384,6 @@ mod frontend_log_tests {
             sanitize_frontend_log_message("streaming_chat", "raw secret"),
             "event=invalid_diagnostic",
         );
-    }
-
-    #[test]
-    fn project_registry_sibling_reconcile_command_is_not_registered() {
-        let source = include_str!("lib.rs");
-        let removed_command = concat!(
-            "workspace_",
-            "reconcile_project_registry_from_",
-            "known_parent_dirs"
-        );
-
-        assert!(!source.contains(removed_command));
     }
 }
 

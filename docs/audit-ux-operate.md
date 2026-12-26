@@ -306,7 +306,7 @@ visitée plusieurs fois permet de choisir le passage voulu.
    [ChatZone](../src/components/chat/ChatZone.tsx) dans Architect, Chat et
    Operate. Brancher chaque source de données par un adaptateur. Conserver les
    conversations classiques existantes et isoler les brouillons par cible.
-3. **Respecter le moteur.** Les [projections d’agents](../src/services/workflowAgentTasks.ts)
+3. **Respecter le moteur.** Les [projections d’agents](../src/services/workflowRunAccess.ts)
    portent `conversation_id: null`. Pour les archives, le `conversationId`
    d’accès peut désigner le système entier. Les [règles de propriété](../src/services/workflowTaskOwnership.ts)
    séparent ces agents du chat ordinaire. Supprimer le filtre de la file ou

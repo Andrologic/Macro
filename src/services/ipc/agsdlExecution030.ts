@@ -8,7 +8,7 @@ import type { ExecutionIntentScope, ExecutionRunCorrelation030 } from '../../typ
 
 /** This transport does not qualify Start 030. Native admission remains authoritative. */
 export type StartRequest030 = Omit<StartRequest, 'profile'> & { readonly profile: ExecutionProfile030 };
-export type PublicSnapshot030 = Omit<PublicSnapshot, 'versions'> & { readonly versions: EngineVersions030 };
+type PublicSnapshot030 = Omit<PublicSnapshot, 'versions'> & { readonly versions: EngineVersions030 };
 export type PublicStartReceipt030 = Omit<PublicStartReceipt, 'snapshot'> & { readonly snapshot: PublicSnapshot030 };
 
 function snapshot030(snapshot: PublicSnapshot): PublicSnapshot030 {
@@ -66,6 +66,10 @@ export function readExecutionRunCorrelation030(
   systemStartId: string,
 ): Promise<ExecutionRunCorrelation030> {
   return invoke('execution_read_run_correlation030', { scope, systemStartId });
+}
+
+export function listExecutionProjectScopes030(): Promise<ExecutionIntentScope[]> {
+  return invoke('execution_list_project_scopes030');
 }
 
 /** Native receipt identifies durable arbitration, independently of UI lifetime. */

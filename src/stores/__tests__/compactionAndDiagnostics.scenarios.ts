@@ -8,7 +8,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
   const {
     COMPACTED_STATE_MARKER,
     DEFAULT_PROVIDER_CONFIGS,
-    activateArchitectPlanForTest,
     appState,
     buildManualCompactionLoad,
     createConversation,
@@ -35,8 +34,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('does not compact on model switch when only image estimates exceed the smaller window', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       providerState.modelsByProvider = {
         'provider-1': [
           {
@@ -119,8 +116,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('propagates image dimensions without blocking when image estimates alone exceed the context', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       setSelectedProviderModelContext();
 
       const { useChatStore } = await loadChatStore();
@@ -171,8 +166,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('persists manual compaction pass and summary schema metadata', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       setSelectedProviderModelContext();
       queueSendChatNonStreamingImplementation(async () =>
         JSON.stringify({
@@ -284,8 +277,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('skips manual compaction for low-context chat without creating a checkpoint', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
 
       const { useChatStore } = await loadChatStore();
       const messages = [
@@ -367,8 +358,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('preserves an existing checkpoint status when manual compaction is skipped', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
 
       const { useChatStore } = await loadChatStore();
       const messages = [
@@ -461,8 +450,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('compacts Copilot chat through a system checkpoint instead of provider input replay', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       providerState.providerConfigs = [
         {
           ...DEFAULT_PROVIDER_CONFIGS[0],
@@ -613,8 +600,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('marks manual compaction as running while preserving the previous boundary', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       setSelectedProviderModelContext();
       const summaryDeferred = createDeferred<string>();
       queueSendChatNonStreamingImplementation(async () => summaryDeferred.promise);
@@ -804,8 +789,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('keeps manual compaction running when a persisted checkpoint is loaded during the compaction', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       setSelectedProviderModelContext();
       const summaryDeferred = createDeferred<string>();
       queueSendChatNonStreamingImplementation(async () => summaryDeferred.promise);
@@ -920,8 +903,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('keeps manual compaction running when the persisted checkpoint is already cached', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       setSelectedProviderModelContext();
       const summaryDeferred = createDeferred<string>();
       queueSendChatNonStreamingImplementation(async () => summaryDeferred.promise);
@@ -1044,8 +1025,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('hydrates persisted compaction metadata when a conversation is reselected', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       (dbGetConversationCompactionStateMock as unknown as {
         mockImplementationOnce: (
           implementation: () => Promise<unknown>,
@@ -1120,8 +1099,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('normalizes invalid persisted compaction metadata instead of trusting DB strings', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       (dbGetConversationCompactionStateMock as unknown as {
         mockImplementationOnce: (
           implementation: () => Promise<unknown>,
@@ -1176,8 +1153,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('rejects concurrent manual compaction for the same conversation', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       const summaryDeferred = createDeferred<string>();
       queueSendChatNonStreamingImplementation(async () => summaryDeferred.promise);
 
@@ -1250,8 +1225,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     it('runs safety prestream compaction before streaming when the projected payload is full', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       providerState.modelsByProvider = {
         'provider-1': [
           {
@@ -1429,8 +1402,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
     for (const previousStatus of [null, { phase: 'safety_compacting' as const }, { phase: 'compacted' as const, summaryText: 'Previous summary' }]) {
       it(`clears safety compaction on Stop after previous phase ${previousStatus?.phase ?? 'idle'}`, async () => {
         appState.mode = 'Chat';
-        appState.selectedGroupId = null;
-        appState.selectedProjectId = null;
         localStorage.setItem('macro_compaction.auto', JSON.stringify(false));
         localStorage.setItem('macro_compaction.prune', JSON.stringify(false));
         localStorage.setItem('macro_compaction.reservedTokens', JSON.stringify(0));
@@ -1510,8 +1481,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
 
     it('ignores legacy compaction preferences and still runs safety prestream compaction', async () => {
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       localStorage.setItem('macro_compaction.auto', JSON.stringify(false));
       localStorage.setItem('macro_compaction.prune', JSON.stringify(false));
       localStorage.setItem('macro_compaction.reservedTokens', JSON.stringify(0));
@@ -1595,8 +1564,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
 
     it('blocks clearly when the latest user request is too large to compact away', async () => {
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       providerState.modelsByProvider = {
         'provider-1': [
           {
@@ -1643,8 +1610,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
 
     it('recovers a provider context overflow by compacting and retrying once', async () => {
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       queueSendChatNonStreamingImplementation(async () =>
         JSON.stringify({
           currentObjective: 'Retry after provider context overflow.',
@@ -1740,8 +1705,6 @@ export const registerCompactionAndDiagnosticsScenarios = (
 
     it('does not retry provider context overflow after useful assistant progress', async () => {
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       streamChatMock.mockImplementationOnce((async (...args: unknown[]) => {
         const options = (args[0] ?? {}) as {
           onToolTracesUpdate?: (toolTraces: unknown[]) => void;
@@ -1790,9 +1753,8 @@ export const registerCompactionAndDiagnosticsScenarios = (
       expect(runtime.lastErrorDisplayTarget).toBe('transcript');
     });
 
-    it('passes Architect mode and the post-tool recap instruction into streaming requests', async () => {
-      appState.mode = 'Architect';
-      appState.selectedTaskId = null;
+    it('passes the mode and the turn limit into streaming requests', async () => {
+      appState.mode = 'Chat';
       await savePreferenceForTest('chatMaxTurns', 7);
 
       const { streamChat } = await import('../../services/streamingChat');
@@ -1819,12 +1781,11 @@ export const registerCompactionAndDiagnosticsScenarios = (
       });
 
       const { useChatStore } = await loadChatStore();
-      activateArchitectPlanForTest({ conversationId: 'conv-1' });
       useChatStore.setState({
         conversations: [createConversation('conv-1')],
         messages: [],
         selectedConversationId: 'conv-1',
-        selectedConversationIdsByMode: { Architect: 'conv-1' },
+        selectedConversationIdsByMode: { Chat: 'conv-1' },
         isLoading: false,
         isStreaming: false,
         lastError: null,
@@ -1850,12 +1811,9 @@ export const registerCompactionAndDiagnosticsScenarios = (
         }
       ).mock.calls[0]?.[0];
 
-      expect(firstCall?.mode).toBe('Architect');
+      expect(firstCall?.mode).toBe('Chat');
       expect(firstCall?.maxTurns).toBe(7);
       expect(firstCall?.messages[0]?.role).toBe('system');
-      expect(firstCall?.messages[0]?.content).toContain(
-        'Summarize changes and report any open design questions.'
-      );
       expect(
         useChatStore
           .getState()
@@ -1868,8 +1826,7 @@ export const registerCompactionAndDiagnosticsScenarios = (
     });
 
     it('keeps the tool-turn-limit notice out of the next model request', async () => {
-      appState.mode = 'Architect';
-      appState.selectedTaskId = null;
+      appState.mode = 'Chat';
 
       const { streamChat } = await import('../../services/streamingChat');
       const streamChatMockForTest = streamChat as unknown as {
@@ -1906,12 +1863,11 @@ export const registerCompactionAndDiagnosticsScenarios = (
       });
 
       const { useChatStore } = await loadChatStore();
-      activateArchitectPlanForTest({ conversationId: 'conv-1' });
       useChatStore.setState({
         conversations: [createConversation('conv-1')],
         messages: [],
         selectedConversationId: 'conv-1',
-        selectedConversationIdsByMode: { Architect: 'conv-1' },
+        selectedConversationIdsByMode: { Chat: 'conv-1' },
         isLoading: false,
         isStreaming: false,
         lastError: null,

@@ -72,7 +72,6 @@ mock.module('@tauri-apps/api/core', () => ({ ...core, invoke: async (command: st
   if (command === 'db_conversation_catalog_version') return { version: 1, generation: 'd'.repeat(32), incarnation: 'e'.repeat(32), revision: '1' };
   if (command === 'db_conversation_catalog_page') return { token: { version: 1, generation: 'd'.repeat(32), incarnation: 'e'.repeat(32), revision: '1' }, total_raw: '0', items: [], next_after: null, admission_estimate_bytes: 8192 };
   if (command === 'host_telemetry_read') return { sampleId: 'sample:synthetic', observedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 5000).toISOString(), availability: 'available', reason: null, cpuPercent: 25, memoryUsedBytes: 1024, memoryTotalBytes: 4096 };
-  if (command === 'workspace_list_tasks') return { tasks: [] };
   // Settings are read from the database; writes stay in memory.
   if (command === 'db_get_app_setting') return settings.has(String(args.key))
     ? { key: args.key, value_json: settings.get(String(args.key)) } : native(command, args);

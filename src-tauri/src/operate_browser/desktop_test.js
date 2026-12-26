@@ -30,17 +30,6 @@
     const scale = await invoke('window_scale_factor');
     assert(scale > 0, 'Main command failed with a child present');
 
-    const task = 'synthetic-task';
-    const grant = await call('grant', { url, task, mode: 'interact' });
-    const scope = { label, task, id: grant };
-    const { elements } = await call('observe', { scope });
-    const reference = elements.find(node => node.tag === 'button')?.reference;
-    assert(reference, 'Missing button reference');
-    await call('act', { scope, action: { kind: 'click', reference } });
-    await call('revoke', { scope });
-    await refused(() => call('observe', { scope }), 'Expired observation accepted');
-    await checkPage('Updated');
-
     const id = crypto.randomUUID();
     await call('record', { url, id, action: 'start' });
     await call('record', { url, id, action: 'sample' });
@@ -60,7 +49,7 @@
     await call('focus');
     await refused(capture, 'Detached page could be captured');
     await sync();
-    await checkPage('Updated');
+    await checkPage('Change');
     await sync({ bounds: null });
     await refused(capture, 'Hidden page could be captured');
     await call('close');

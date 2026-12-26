@@ -1,7 +1,6 @@
 import type {
   ConversationRuntimeState,
   Conversation,
-  Task,
 } from "../types";
 import {
   isTransientCompactionStatus,
@@ -9,7 +8,7 @@ import {
 } from "./contextCompactionSession";
 import { isConversationRuntimeActive } from "../stores/chat/chatRuntimeState";
 
-export type RestartSafetyActivityKind = "agent" | "implement" | "execution";
+export type RestartSafetyActivityKind = "agent" | "execution";
 
 export interface RestartSafetyActivity {
   id: string;
@@ -20,10 +19,8 @@ export interface RestartSafetyActivity {
 
 export interface RestartSafetySnapshot {
   activeAgents: RestartSafetyActivity[];
-  activeImplementations: RestartSafetyActivity[];
   activeExecutions?: RestartSafetyActivity[];
   activeAgentCount: number;
-  activeImplementationCount: number;
   activeWorkCount: number;
   hasActiveWork: boolean;
 }
@@ -37,18 +34,12 @@ export const hasUnapprovedRestartSafetyActivity = (
 ): boolean => {
   const approvedKeys = new Set([
     ...approved.activeAgents.map(restartSafetyActivityKey),
-    ...approved.activeImplementations.map(restartSafetyActivityKey),
     ...(approved.activeExecutions ?? []).map(restartSafetyActivityKey),
   ]);
-  return [...current.activeAgents, ...current.activeImplementations, ...(current.activeExecutions ?? [])].some(
+  return [...current.activeAgents, ...(current.activeExecutions ?? [])].some(
     (activity) => !approvedKeys.has(restartSafetyActivityKey(activity)),
   );
 };
-
-export interface RestartSafetyTaskCommandRun {
-  taskId: string;
-  status: "running" | "cancelling";
-}
 
 export interface RestartSafetySelectorInput {
   conversations: ReadonlyArray<Pick<Conversation, "id" | "title">>;
@@ -57,10 +48,6 @@ export interface RestartSafetySelectorInput {
   >;
   conversationCompactionStatusById?: Readonly<
     Record<string, Pick<ConversationCompactionStatus, "phase"> | undefined>
-  >;
-  tasks?: ReadonlyArray<Pick<Task, "id" | "title">>;
-  taskCommandRuns?: Readonly<
-    Record<string, RestartSafetyTaskCommandRun | undefined>
   >;
   /** Complete process-owned run ids read through the native shutdown port. */
   executionIds?: ReadonlyArray<string>;
@@ -82,14 +69,6 @@ const getConversationTitle = (
     (candidate) => candidate.id === conversationId,
   );
   return normalizeTitle(conversation?.title, conversationId);
-};
-
-const getTaskTitle = (
-  tasks: NonNullable<RestartSafetySelectorInput["tasks"]>,
-  taskId: string,
-): string | null => {
-  const task = tasks.find((candidate) => candidate.id === taskId);
-  return normalizeTitle(task?.title, taskId);
 };
 
 const collectActiveAgentActivities = (
@@ -136,53 +115,23 @@ const collectActiveAgentActivities = (
   return Array.from(activitiesByConversationId.values());
 };
 
-const collectActiveImplementations = (
-  input: RestartSafetySelectorInput,
-): RestartSafetyActivity[] => {
-  const activitiesByTaskId = new Map<string, RestartSafetyActivity>();
-
-  for (const [recordId, run] of Object.entries(input.taskCommandRuns ?? {})) {
-    const taskId = hasUsableId(run?.taskId)
-      ? run.taskId
-      : hasUsableId(recordId)
-        ? recordId
-        : null;
-    if (!taskId || !run || (run.status !== "running" && run.status !== "cancelling")) {
-      continue;
-    }
-
-    activitiesByTaskId.set(taskId, {
-      id: taskId,
-      kind: "implement",
-      phase: run.status,
-      title: getTaskTitle(input.tasks ?? [], taskId),
-    });
-  }
-
-  return Array.from(activitiesByTaskId.values());
-};
-
 /**
  * Returns the serializable work snapshot used to guard an application restart.
- * Transient Chat/Implement work and supplied native executions block shutdown.
- * Durable task statuses alone do not attest active native work.
+ * Transient Chat work and supplied native executions block shutdown.
  */
 export const selectRestartSafetySnapshot = (
   input: RestartSafetySelectorInput,
 ): RestartSafetySnapshot => {
   const activeAgents = collectActiveAgentActivities(input);
-  const activeImplementations = collectActiveImplementations(input);
   const activeExecutions = [...new Set(input.executionIds ?? [])].map(id => ({
     id, kind: "execution" as const, phase: "active", title: null,
   }));
-  const activeWorkCount = activeAgents.length + activeImplementations.length + activeExecutions.length;
+  const activeWorkCount = activeAgents.length + activeExecutions.length;
 
   return {
     activeAgents,
-    activeImplementations,
     ...(input.executionIds === undefined ? {} : { activeExecutions }),
     activeAgentCount: activeAgents.length,
-    activeImplementationCount: activeImplementations.length,
     activeWorkCount,
     hasActiveWork: activeWorkCount > 0,
   };

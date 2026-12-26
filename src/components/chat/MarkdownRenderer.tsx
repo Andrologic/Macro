@@ -29,8 +29,18 @@ const PlainMarkdownFallback: React.FC<{ content: string }> = ({ content }) => (
   </div>
 );
 
-const TOOL_TRACE_ICON_BY_NAME = new Map<string, IconName>(
-  BUILT_IN_TOOLS.flatMap((tool) => {
+// Tools of the former code projects. No agent can call them; saved conversations still show them.
+const RETIRED_TOOL_ICONS: Array<[string, IconName]> = [
+  ['list', 'folder'], ['read', 'file-text'], ['write', 'save'], ['edit', 'edit'], ['delete', 'trash'],
+  ['glob', 'search'], ['grep', 'search'], ['git_status', 'git-branch'], ['git_log', 'history'],
+  ['git_branch_list', 'git-branch'], ['git_diff', 'split'], ['git_get_tree', 'folder-tree'], ['git_add', 'plus'],
+  ['git_commit', 'check'], ['git_checkout', 'git-branch'], ['git_merge', 'git-merge'], ['git_reset', 'undo-2'],
+  ['git_stash', 'archive'],
+];
+
+const TOOL_TRACE_ICON_BY_NAME = new Map<string, IconName>([
+  ...RETIRED_TOOL_ICONS,
+  ...BUILT_IN_TOOLS.flatMap((tool): Array<[string, IconName]> => {
     const normalizedId = normalizeArchitectToolId(tool.id);
     return normalizedId === tool.id
       ? [[tool.id, tool.icon]]
@@ -38,8 +48,8 @@ const TOOL_TRACE_ICON_BY_NAME = new Map<string, IconName>(
           [tool.id, tool.icon],
           [normalizedId, tool.icon],
         ];
-  })
-);
+  }),
+]);
 
 const getToolTraceIconName = (toolName: string): IconName => {
   const normalizedToolName = normalizeArchitectToolId(toolName);

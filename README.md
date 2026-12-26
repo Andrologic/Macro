@@ -42,8 +42,7 @@ The [changelog](CHANGELOG.md) separates merged changes from releases.
    project and describe a system in the conversation. Inspect its Flow and
    resources, then save a numbered version.
 2. Open the launcher from **Architect** or **Operate**. Select the version,
-   check its inputs and working directory, then launch it. Operate also
-   supports local schedules.
+   check its inputs and working directory, then launch it.
 3. In **Operate**, follow the run and answer requests from agents. To try
    a different design, edit the draft and save another version. Adapting a
    saved version creates a separate system with a link to its origin.

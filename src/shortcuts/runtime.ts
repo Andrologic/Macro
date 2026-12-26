@@ -63,7 +63,6 @@ export interface ShortcutHandlerContext {
   window: Window;
   availability?: ShortcutAvailabilityContext;
   onToggleLeftPanel?: () => void;
-  onStreamStopped?: (conversationId: string) => void;
 }
 
 export type ShortcutUnavailableReason =
@@ -193,7 +192,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     contextHints: [],
     handler: ({ appState }) => {
       const selection = operateSelectionSnapshot();
-      if (isOperateWorkspace(appState.mode) && selection.kind === 'agents') {
+      if (isOperateWorkspace(appState.mode)) {
         if (!selection.target) return false;
         setOperateGraphOpen(!selection.graphOpen);
       } else {
@@ -221,14 +220,12 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
   'chat.stopStreaming': createRuntimeDefinition('chat.stopStreaming', {
     constraints: { isStoppable: true },
     contextHints: ['streaming'],
-    handler: ({ chatState, onStreamStopped }) => {
+    handler: ({ chatState }) => {
       if (!chatState.selectedConversationId) return false;
       if (!isStoppableChatPhase(chatState.getConversationRuntime(chatState.selectedConversationId).phase)) {
         return false;
       }
-      const conversationId = chatState.selectedConversationId;
       chatState.stopStreaming();
-      onStreamStopped?.(conversationId);
       return true;
     },
   }),

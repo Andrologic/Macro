@@ -32,7 +32,7 @@ export type LinkedConversationDeletionPhase =
   | 'plan_conversation_created'
   | 'plan_deleting';
 
-export interface LinkedTaskDeletionTarget {
+interface LinkedTaskDeletionTarget {
   worktreeKey: string;
   repoPath: string;
   branchName: string;
@@ -49,27 +49,6 @@ export interface LinkedTaskDeletionTarget {
 export interface LinkedConversationDeletionSaga {
   ownerType: LinkedConversationDeletionOwner;
   ownerId: string;
-  conversationId: string;
-  phase: LinkedConversationDeletionPhase;
-  generation?: number;
-  legacyCreatedAt?: string;
-  draft?: boolean;
-  interruptedCreation?: boolean;
-  creationCommitted?: boolean;
-  executionTargets?: LinkedTaskDeletionTarget[];
-  archivedCleanupOperationId?: string;
-  archivedCleanupCreatedAt?: string;
-  targetBranch?: string;
-  revertTitle?: string | null;
-  revertDescription?: string | null;
-  createdAt: string;
-  updatedAt: string;
-  lastError?: string;
-  requiresPilotAuthorization?: boolean;
-}
-
-export interface LinkedTaskDeletionSaga {
-  taskId: string;
   conversationId: string;
   phase: LinkedConversationDeletionPhase;
   generation?: number;
@@ -136,9 +115,6 @@ export const getLinkedDeletionSagaGeneration = (
 ): string => `${getLinkedDeletionSagaKey(saga)}:${isDurableGeneration(saga.generation)
   ? `g${saga.generation}`
   : saga.createdAt}`;
-
-export const findPersistedTaskConversationId = async (taskId: string): Promise<string | null> =>
-  (await tauriIpc.listConversations()).find((conversation) => conversation.task_id === taskId)?.id ?? null;
 
 const parseSagas = (value: string | null | undefined): LinkedConversationDeletionSaga[] => {
   if (!value) return [];
@@ -539,11 +515,6 @@ export const startLinkedConversationDeletionSaga = async (
   transport: LinkedTaskDeletionSagaTransport = defaultTransport,
 ): Promise<void> => persistLinkedConversationDeletionSaga(saga, transport, true);
 
-export const upsertLinkedConversationDeletionSaga = async (
-  saga: LinkedConversationDeletionSaga,
-  transport: LinkedTaskDeletionSagaTransport = defaultTransport,
-): Promise<void> => persistLinkedConversationDeletionSaga(saga, transport, false);
-
 export const removeLinkedConversationDeletionSaga = async (
   ownerType: LinkedConversationDeletionOwner,
   ownerId: string,
@@ -608,72 +579,3 @@ export const removeLinkedConversationDeletionSaga = async (
     );
   }, transport);
 };
-
-export const loadLinkedTaskDeletionSagas = async (
-  transport: LinkedTaskDeletionSagaTransport = defaultTransport,
-): Promise<LinkedTaskDeletionSaga[]> =>
-  (await loadLinkedConversationDeletionSagas(transport)).flatMap((saga) =>
-    saga.ownerType === 'task'
-      ? [{
-          taskId: saga.ownerId,
-          conversationId: saga.conversationId,
-          phase: saga.phase,
-          generation: saga.generation,
-          legacyCreatedAt: saga.legacyCreatedAt,
-          draft: saga.draft,
-          interruptedCreation: saga.interruptedCreation,
-          creationCommitted: saga.creationCommitted,
-          executionTargets: saga.executionTargets,
-          archivedCleanupOperationId: saga.archivedCleanupOperationId,
-          archivedCleanupCreatedAt: saga.archivedCleanupCreatedAt,
-          targetBranch: saga.targetBranch,
-          revertTitle: saga.revertTitle,
-          revertDescription: saga.revertDescription,
-          createdAt: saga.createdAt,
-          updatedAt: saga.updatedAt,
-          lastError: saga.lastError,
-          requiresPilotAuthorization: saga.requiresPilotAuthorization,
-        }]
-      : [],
-  );
-
-export const upsertLinkedTaskDeletionSaga = async (
-  saga: LinkedTaskDeletionSaga,
-  transport: LinkedTaskDeletionSagaTransport = defaultTransport,
-): Promise<void> => {
-  const conversationSaga: LinkedConversationDeletionSaga = {
-    ...saga,
-    ownerType: 'task',
-    ownerId: saga.taskId,
-  };
-  await upsertLinkedConversationDeletionSaga(conversationSaga, transport);
-  saga.generation = conversationSaga.generation;
-  saga.legacyCreatedAt = conversationSaga.legacyCreatedAt;
-};
-
-export const startLinkedTaskDeletionSaga = async (
-  saga: LinkedTaskDeletionSaga,
-  transport: LinkedTaskDeletionSagaTransport = defaultTransport,
-): Promise<void> => {
-  const conversationSaga: LinkedConversationDeletionSaga = {
-    ...saga,
-    ownerType: 'task',
-    ownerId: saga.taskId,
-  };
-  await startLinkedConversationDeletionSaga(conversationSaga, transport);
-  saga.generation = conversationSaga.generation;
-  saga.legacyCreatedAt = conversationSaga.legacyCreatedAt;
-};
-
-export const removeLinkedTaskDeletionSaga = async (
-  taskId: string,
-  targetBranch?: string,
-  generation?: string | boolean,
-  transport: LinkedTaskDeletionSagaTransport = defaultTransport,
-): Promise<void> => removeLinkedConversationDeletionSaga(
-  'task',
-  taskId,
-  targetBranch,
-  generation,
-  transport,
-);

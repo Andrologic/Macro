@@ -53,7 +53,7 @@ it('routes individual desktop calls and preserves live instructions across nativ
   });
   const options: StreamingChatOptions = {
     providerAdmission: { kind: 'utility' }, providerId: 'fixture', providerType: 'openai',
-    modelId: 'org/model', baseUrl: 'https://example.invalid', allowedToolIds: ['read'],
+    modelId: 'org/model', baseUrl: 'https://example.invalid', allowedToolIds: ['read', 'read_file'],
     messages: [{ role: 'user', content: 'Read both' }], onToolCall: dispatch,
     onToken() {}, onComplete() {}, onError() {},
     previewPendingSteers: () => [{ role: 'user', content: 'Keep this instruction' }],

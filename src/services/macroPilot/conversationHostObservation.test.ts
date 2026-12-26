@@ -1,7 +1,6 @@
 import { expect, it } from 'bun:test';
 import { ConversationCaptures, type CaptureDependencies } from './conversationCaptures';
 import { ContentHost } from './contentHost';
-import { createReviewCaptureService } from './reviewCapture';
 import type { ContentEvent } from './contentProtocol';
 import type { DbConversation } from '../tauriIpc';
 
@@ -28,8 +27,7 @@ function fixture() {
     } };
   const captures = new ConversationCaptures(deps);
   const host = new ContentHost({ accountId: 'account', instanceId: 'instance', signal: new AbortController().signal,
-    conversations: captures, reviews: createReviewCaptureService(), storage: memory(), policy: async () => deps.policy(),
-    commitReview: async () => false, reviewRefs: async () => [], resolveReview: async () => { throw Error('not_found'); } });
+    conversations: captures, storage: memory(), policy: async () => deps.policy() });
   return { reads, projects, conversations, storage, deps, captures, host };
 }
 it('uses two project source reads in real host preparation and stable observation', async () => {

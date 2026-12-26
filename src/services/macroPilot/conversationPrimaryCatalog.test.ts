@@ -2,7 +2,6 @@ import { expect, test, spyOn } from 'bun:test';
 import { Buffer } from 'node:buffer';
 import { ConversationCaptures, type CaptureDependencies, type ConversationActivity } from './conversationCaptures';
 import { ContentHost, CONTENT_BUDGET } from './contentHost';
-import { createReviewCaptureService } from './reviewCapture';
 import { desktopConversationCaptureSource, desktopConversationManagementSource } from './conversationCaptureSource';
 import type { DesktopStorePorts } from './desktopStorePorts';
 import type { Conversation, ConversationCatalogToken, ConversationCatalogPage, ConversationCatalogPageInput } from '../../types/generated/ipc';
@@ -59,8 +58,7 @@ function fixture(native = true, count = 5, quotaBytes: number = CONTENT_BUDGET.c
     policy: () => ({ revision: 'visible-1', secrets: [] }), quotaBytes, now: () => clock };
   const captures = new ConversationCaptures(deps);
   const host = new ContentHost({ accountId: 'account', instanceId: 'instance', signal: new AbortController().signal,
-    conversations: captures, reviews: createReviewCaptureService(), storage: memory(), policy: async () => deps.policy(),
-    reviewRefs: async () => [], resolveReview: async () => { throw Error('not_found'); }, commitReview: async () => false, now: () => clock });
+    conversations: captures, storage: memory(), policy: async () => deps.policy(), now: () => clock });
   return { rows, projects, tasks, activity, reads, token, ports, source, deps, captures, host, storage,
     bump: () => revision++, restore: () => { generation = 'd'.repeat(32); }, advance: (n: number) => { clock += n; },
     reset: () => { for (const key of Object.keys(reads) as Array<keyof typeof reads>) reads[key] = 0; },
@@ -282,8 +280,7 @@ test('ContentHost → desktop source → actual invoke counts ports, rows and pa
   const source = desktopConversationCaptureSource(stores);
   const primary = new ConversationCaptures({ ...f.deps, source, storage: memory() });
   const host = new ContentHost({ accountId: 'account', instanceId: 'instance', signal: new AbortController().signal,
-    conversations: primary, reviews: createReviewCaptureService(), storage: memory(), policy: async () => f.deps.policy(), now: f.deps.now,
-    reviewRefs: async () => [], resolveReview: async () => { throw Error('not_found'); }, commitReview: async () => false });
+    conversations: primary, storage: memory(), policy: async () => f.deps.policy(), now: f.deps.now });
   const owner = primary as unknown as ReturnType<typeof owned>; const originalReserve = owner.reserve.bind(primary);
   const ownerHash = spyOn(owner, 'fingerprint');
   const allocation = spyOn(owner, 'reserve').mockImplementation(bytes => {

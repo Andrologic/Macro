@@ -117,15 +117,7 @@ describe('useNotificationCenterStore', () => {
           selectedProjectId: null,
         },
       },
-    })])[0]?.workflowNavigation).toEqual({
-      kind: 'review',
-      taskId: 'task-3',
-      catalogLoadId: 'catalog-load-3',
-      catalogScope: {
-        selectedGroupId: 'group-1',
-        selectedProjectId: null,
-      },
-    });
+    })])[0]?.workflowNavigation).toBeUndefined();
   });
 
   it('upserts info, warning, and error items with newest first', () => {

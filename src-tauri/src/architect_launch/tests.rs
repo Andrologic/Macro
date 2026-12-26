@@ -270,7 +270,7 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
             start::LaunchRequest {
                 version: version.clone(),
                 configuration: LaunchConfiguration {
-                    project_id: Some("customer-portal".into()),
+                    former_project_id: Some("customer-portal".into()),
                     ..Default::default()
                 },
                 start_message: Some("Start".into()),
@@ -408,7 +408,24 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
     let records = run_systems(&pool).await.unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].run_name.as_deref(), Some("Morning run"));
-    assert_eq!(records[0].project_id.as_deref(), Some("customer-portal"));
+    let (project, stored): (String, String) = sqlx::query_as(
+        "SELECT blueprint.project_id, launch.configuration_json
+         FROM architect_launch_runs launch JOIN architect_blueprints blueprint ON blueprint.id=launch.blueprint_id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // The run is in its blueprint's project, whatever an earlier launch chose.
+    assert_eq!(records[0].project_id, project);
+    assert!(!records[0].project_name.is_empty());
+    assert!(!stored.contains("customer-portal"));
+    assert_eq!(
+        serde_json::from_str::<LaunchConfiguration>(r#"{"workingFolder":null,"projectId":"old"}"#)
+            .unwrap()
+            .former_project_id
+            .as_deref(),
+        Some("old")
+    );
     let scope = ExecutionIntentScope {
         owner: owner(&version.blueprint_id),
         conversation_id: version.blueprint_id.clone(),
@@ -1075,10 +1092,9 @@ async fn manual_launch_creates_distinct_folders_and_does_not_remember_an_overrid
     for selected in [None, Some(custom.clone()), None] {
         let mut launch = request(version.clone(), prepared.consent_token.clone());
         launch.configuration.working_folder = selected;
-        let result = start::launch_occurrence(
+        let result = start::launch_in(
             runtime(&host, &manager, &pool, &data),
             launch,
-            None,
             Some(automatic),
         )
         .await
@@ -2450,4 +2466,55 @@ async fn recovery_reauthorizes_archive_source_and_current_policy() {
     assert!(recovery::authorize(&pool, &manager, data.path(), &row)
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn restart_releases_the_folder_only_after_physical_work_ends() {
+    let data = tempfile::tempdir().unwrap();
+    let (pool, key) = archive_fixture(data.path(), manifest()).await;
+    let scope = start::scope_for(data.path(), &owner(&key.blueprint_id)).unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    // A run paused before shutdown, with no terminal verdict.
+    sqlx::raw_sql(
+        r#"INSERT INTO engine_flow030_runs VALUES ('run','flow','snapshot','epoch','{}',
+            '{"versions":{"contract":"agsdl-0.5.0"}}',
+            '{"paused":true,"stopping":false,"activations":[{"physical":false}]}');
+           INSERT INTO engine_flow030_owners VALUES ('run','flow','snapshot','epoch','owner','generation','live',hex(zeroblob(32)));
+           INSERT INTO engine_start030_requests VALUES ('request','{}','run','flow','snapshot','epoch','{}','{}');"#,
+    )
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO architect_launch_runs VALUES ('run',?,1,hex(zeroblob(32)),NULL,?,0,'{}')",
+    )
+    .bind(&key.blueprint_id)
+    .bind(data.path().to_str().unwrap())
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    assert!(folder_in_use(&mut db, &scope).await.unwrap());
+    let physical = "UPDATE engine_flow030_runs SET state_json=json_set(state_json,'$.activations[0].physical',?) WHERE system_id='run'";
+    sqlx::query(physical)
+        .bind(true)
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    drop(db);
+    argentic_runtime::api::interrupt_previous_runs(&pool)
+        .await
+        .unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    assert!(folder_in_use(&mut db, &scope).await.unwrap());
+    sqlx::query(physical)
+        .bind(false)
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    assert!(!folder_in_use(&mut db, &scope).await.unwrap());
+    sqlx::query("INSERT INTO engine_stop_quarantine VALUES ('run','flow')")
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    assert!(folder_in_use(&mut db, &scope).await.unwrap());
 }

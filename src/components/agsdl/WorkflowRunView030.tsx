@@ -8,7 +8,7 @@ import { HumanRequests030, type HumanRequests030Props } from "./HumanRequests030
 import { markOperateRunOpened, useOperateInboxStore } from "../../stores/useOperateInboxStore";
 import { useAgsdlTranslation } from "./useAgsdlTranslation";
 import { subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030, openWorkflowRun030,
-  type WorkflowRunAccess030, type WorkflowRunTarget030 } from "../../services/workflowAgentTasks";
+  type WorkflowRunAccess030, type WorkflowRunTarget030 } from "../../services/workflowRunAccess";
 import { retainedRunValue030, type RunInspection030 } from "../../services/agsdl/runtimeProjection030";
 import { runCaptureKey030 } from "../../services/agsdl/runGraphProjection030";
 import { messageTargets030 } from '../../services/agsdl/messages030';
@@ -128,7 +128,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
   };
   const runName = targetRunId ? bundle.archiveRuns?.get(targetRunId)?.runName ?? undefined : undefined;
   const local = registration?.location?.kind !== 'remote';
-  const stale = read?.kind !== 'ready' || snapshot.history.kind !== 'ready' || !!bundle.catalogError;
+  const stale = read?.kind !== 'ready' || snapshot.history.kind !== 'ready';
   const instanceActivations = initialInstanceId && inspection && inspection.state.occurrences.kind === 'ready' &&
     inspection.state.occurrences.revision === inspection.state.revision
     ? new Set(inspection.state.occurrences.value.filter(item => item.activation.instanceId === initialInstanceId &&
@@ -142,10 +142,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     if (inspection) openWorkflowRun030({ scope: inspection.state.scope, machineId: target?.machineId, instanceId, activationId, conversationId: registration?.scope.conversationId });
   };
   return <div ref={host} className="flex h-full min-h-0 min-w-0 flex-col">
-    {bundle.catalogError && <div role="alert" className="border-b border-border p-3 text-xs">
-      <p>{t('agsdl.run030.readFailed')}</p><details><summary>{t('agsdl.run030.captureDetails')}</summary>
-        <p>{bundle.catalogError.code}: {bundle.catalogError.message}</p></details>
-    </div>}
+
     {chat && target && exact && inspection ? <WorkflowConversation030
       key={JSON.stringify([runCaptureKey030(inspection.state.scope), target.machineId, initialInstanceId, target.agentName])}
       access={access} run={inspection} target={target} runName={runName} systemLabel={bundle.systemLabel}

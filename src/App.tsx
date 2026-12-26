@@ -10,6 +10,7 @@ import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
 import { Toaster } from "./components/ui/Toaster";
+import { useFirstRunSetup } from "./components/onboarding/useFirstRunSetup";
 import { Button } from "./components/ui/Button";
 import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
@@ -44,15 +45,6 @@ import { BROWSER_RUNTIME_SESSION_REPLACED_EVENT } from "./services/browserRuntim
 
 const ArchitectLaunchDialog = lazy(() => import("./components/operate/ArchitectLaunchDialog"));
 const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
-const ProjectModal = lazy(() => import("./components/modals/ProjectModal"));
-const ProjectNavigator = lazy(() =>
-  import("./components/modals/ProjectNavigator").then((module) => ({
-    default: module.ProjectNavigator,
-  })),
-);
-const ProjectAccessModal = lazy(
-  () => import("./components/modals/ProjectAccessModal"),
-);
 const CodeFileViewerModal = lazy(
   () => import("./components/modals/CodeFileViewerModal"),
 );
@@ -62,14 +54,20 @@ const ReleaseNotesModal = lazy(
 const AppUpdateController = lazy(
   () => import("./components/updates/AppUpdateController"),
 );
-const OnboardingGuide = lazy(() =>
-  import("./components/onboarding/OnboardingGuide").then((module) => ({
-    default: module.OnboardingGuide,
+const SetupPage = lazy(() =>
+  import("./components/onboarding/SetupPage").then((module) => ({
+    default: module.SetupPage,
   })),
 );
 const WorkflowAttentionNotifications = lazy(() =>
   import("./components/notifications/WorkflowAttentionNotifications").then(
     (module) => ({ default: module.WorkflowAttentionNotifications }),
+  ),
+);
+
+const RunAttentionNotifications = lazy(() =>
+  import("./components/notifications/RunAttentionNotifications").then(
+    (module) => ({ default: module.RunAttentionNotifications }),
   ),
 );
 
@@ -210,9 +208,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     setLeftPanelWidth,
     setArchitectLeftPanelWidth,
     setRightPanelWidth,
-    metadataRecoveryReport,
-    projectNavigatorOpen,
-    closeProjectNavigator,
   ] = useAppStore(
     useShallow((state) => [
       state.isLeftPanelOpen,
@@ -225,25 +220,21 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       state.setLeftPanelWidth,
       state.setArchitectLeftPanelWidth,
       state.setRightPanelWidth,
-      state.metadataRecoveryReport,
-      state.projectNavigatorOpen,
-      state.closeProjectNavigator,
     ]),
   );
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
   const operating = useAppStore(state => isOperateWorkspace(state.mode));
   const selection = useOperateSelection();
   const launch = useArchitectLaunchStore(state => state.window);
-  const agentView = operating && selection.kind === 'agents';
-  const isRightOpen = agentView ? !!selection.graphOpen : panelOpen;
-  const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
+  const isRightOpen = operating ? !!selection.graphOpen : panelOpen;
+  const setRightOpen = operating ? setOperateGraphOpen : setPanelOpen;
   const architect = workspaceView?.leftWidthPreference === "architect";
   const activeLeftPanelWidth = architect ? architectLeftPanelWidth : leftPanelWidth;
   const resizeActiveLeftPanel = architect ? setArchitectLeftPanelWidth : setLeftPanelWidth;
-  const dualPanelWidth = operating || architect ? workspacePanelBreakpoint(activeLeftPanelWidth, rightPanelWidth) : 1024;
+  const graphLayout = operating || architect;
+  const dualPanelWidth = graphLayout ? workspacePanelBreakpoint(activeLeftPanelWidth, rightPanelWidth) : 1024;
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   // Temporarily hide the navigator without overwriting the user's preference.
-  const graphLayout = agentView || architect;
   const isLeftOpen = leftPanelOpen && !(graphLayout && hasRightPanel && isRightOpen && viewportWidth < dualPanelWidth);
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
@@ -267,16 +258,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     });
     void (application?.track(filters) ?? filters);
   }, [bootstrapRetryKey, application]);
-
-  useEffect(() => {
-    let active = true;
-    let unsubscribe: (() => void) | undefined;
-    void import("./composition/taskSnoozeWake").then(({ subscribeToTaskSnoozeWake }) => {
-      if (active && application?.isActive() !== false) unsubscribe = subscribeToTaskSnoozeWake();
-    });
-    const stop = () => { active = false; unsubscribe?.(); unsubscribe = undefined; };
-    return application?.own(stop) ?? stop;
-  }, [application]);
 
   useEffect(() => {
     if (!isBrowserRuntimeBridgeEnabled()) return;
@@ -340,17 +321,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           autoCollapseRef.current.right = true;
           setRightOpen(false);
         }
-      } else if (!graphLayout && width < dualPanelWidth && (operating || lastWidth >= dualPanelWidth)) {
-        if (isLeftOpen && hasRightPanel && isRightOpen) {
-          // Keep the agent list when opening a conversation in a narrow window.
-          if (operating) {
-            autoCollapseRef.current.right = true;
-            setRightOpen(false);
-          } else {
-            autoCollapseRef.current.left = true;
-            setLeftOpen(false);
-          }
-        }
+      } else if (!graphLayout && width < dualPanelWidth && lastWidth >= dualPanelWidth
+        && isLeftOpen && hasRightPanel && isRightOpen) {
+        autoCollapseRef.current.left = true;
+        setLeftOpen(false);
       }
 
       // 2. RESTORE LOGIC (Window growing)
@@ -390,10 +364,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
 
     // If opening left in tablet mode, toggle right to auto-collapse
     if (nextState && window.innerWidth < dualPanelWidth && hasRightPanel && isRightOpen) {
-      autoCollapseRef.current.right = !agentView;
+      autoCollapseRef.current.right = !operating;
       setRightOpen(false);
     }
-  }, [agentView, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+  }, [operating, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   useGlobalShortcuts(handleToggleLeft);
 
@@ -511,6 +485,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     void (application?.track(retry) ?? retry);
   };
 
+  const { setup, finish: finishSetup } = useFirstRunSetup(initStatus.critical);
+
   const architectImportWarning = initStatus.warnings[ARCHITECT_LIBRARY_IMPORT_STEP];
   const architectImportTitle = t("startup.architectImportIncomplete", "Architect library import is incomplete.");
   useEffect(() => {
@@ -547,83 +523,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     });
   }, [initStatus.critical, architectImportWarning, architectImportTitle, t]);
 
-  const lastRecoveryToastKeyRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (
-      !initStatus.critical ||
-      !metadataRecoveryReport ||
-      metadataRecoveryReport.status === "none"
-    ) {
-      return;
-    }
-
-    const toastKey = [
-      metadataRecoveryReport.status,
-      metadataRecoveryReport.restoredCommit || "",
-      metadataRecoveryReport.message || "",
-    ].join(":");
-    if (lastRecoveryToastKeyRef.current === toastKey) {
-      return;
-    }
-    lastRecoveryToastKeyRef.current = toastKey;
-
-    if (metadataRecoveryReport.status === "restored_from_history") {
-      notify.success(
-        metadataRecoveryReport.restoredCommit
-          ? t(
-              "startup.metadataRecovery.restoredWithCommit",
-              "Metadata @macro restored from history ({{commit}})",
-              { commit: metadataRecoveryReport.restoredCommit },
-            )
-          : t(
-              "startup.metadataRecovery.restored",
-              "Metadata @macro restored from history",
-            ),
-        {
-          description: t(
-            "startup.metadataRecovery.restoredDescription",
-            "Macro restored the latest valid metadata snapshot before loading the workspace.",
-          ),
-        },
-      );
-      return;
-    }
-
-    if (metadataRecoveryReport.status === "reconstructed_from_hints") {
-      notify.info(t(
-        "startup.metadataRecovery.reconstructed",
-        "Metadata @macro reconfigured from local projects",
-      ), {
-        description: t(
-          "startup.metadataRecovery.reconstructedDescription",
-          "Macro rebuilt a minimal metadata state from locally known projects.",
-        ),
-      });
-      return;
-    }
-
-    if (
-      metadataRecoveryReport.status === "blocked_dirty" ||
-      metadataRecoveryReport.status === "blocked_conflict"
-    ) {
-      notify.warning(t(
-        "startup.metadataRecovery.skipped",
-        "Automatic @macro recovery skipped",
-      ), {
-        description:
-          metadataRecoveryReport.status === "blocked_conflict"
-            ? t(
-                "startup.metadataRecovery.blockedConflictDescription",
-                "Macro found unresolved conflicts in the metadata worktree and did not apply recovery automatically.",
-              )
-            : t(
-                "startup.metadataRecovery.blockedDirtyDescription",
-                "Macro found local changes in the metadata worktree and did not apply recovery automatically.",
-              ),
-      });
-    }
-  }, [initStatus.critical, metadataRecoveryReport, t]);
-
   // ==========================================================================
   // RENDER
   // ==========================================================================
@@ -658,6 +557,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
 
     return <StartupScreen />;
   }
+  if (setup.status === "pending") return <StartupScreen />;
 
   return (
     <div
@@ -668,13 +568,19 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       }}
     >
       <Header
+        setup={setup.status === "open"}
         isLeftOpen={isLeftOpen}
         isRightOpen={isRightOpen}
         onToggleLeft={handleToggleLeft}
         onToggleRight={handleToggleRight}
       />
 
-      {/* Main Content Area */}
+      {/* Main Content Area: the first-run setup takes the place of the workspace */}
+      {setup.status === "open" ? (
+        <Suspense fallback={null}>
+          <SetupPage initialStepId={setup.lastStepId} onFinish={finishSetup} />
+        </Suspense>
+      ) : (
       <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
         {/* Left Panel - Mode-specific content */}
         {hasLeftPanel && isLeftOpen && (
@@ -721,6 +627,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           </>
         )}
       </div>
+      )}
 
       {/* Keep the current workspace visible until the manual launch succeeds. */}
       {launch && <Suspense fallback={null}>
@@ -730,11 +637,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       {/* Modals - Lazy Loaded with Suspense */}
       <Suspense fallback={null}>
         <SettingsModal />
-        <ProjectModal />
-        {projectNavigatorOpen ? (
-          <ProjectNavigator isOpen onClose={closeProjectNavigator} />
-        ) : null}
-        <ProjectAccessModal />
         <CodeFileViewerModal />
         <AppUpdateController enabled={initStatus.ready} />
         <ReleaseNotesModal enabled={initStatus.ready} />
@@ -761,11 +663,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       {isTauriAvailable() && <McpFormHostView />}
       <Suspense fallback={null}>
         <WorkflowAttentionNotifications />
+        <RunAttentionNotifications />
         <ConnectAttentionNotifications />
-      </Suspense>
-
-      <Suspense fallback={null}>
-        <OnboardingGuide architectNavigatorHidden={architect && leftPanelOpen && !isLeftOpen} />
       </Suspense>
     </div>
   );

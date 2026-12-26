@@ -1,7 +1,7 @@
 import { AGSDL_CONTRACT, isFlowDocumentContract, type FlowDocumentContract } from "./contract";
 import type { AgsdlChange,AgsdlDisplayMetadata,AgsdlEnvelopeMetadata,DesignMetadata } from '../../types/agsdl';
 import { applyChanges,LEGACY_AGSDL_CONTRACT,object,readDocument,sourceAt } from './document';
-export type { AgsdlDisplayMetadata,AgsdlEnvelopeMetadata,AgsdlMigrationMetadata,DesignMetadata } from '../../types/agsdl';
+export type { AgsdlDisplayMetadata,AgsdlEnvelopeMetadata,DesignMetadata } from '../../types/agsdl';
 
 export type AgsdlAuthoringContract = 'agsdl-0.1.0' | 'agsdl-0.2.0' | FlowDocumentContract;
 export const hasDesignEnvelope = (contract: unknown): boolean => isFlowDocumentContract(contract);

@@ -5,7 +5,7 @@ import { retainedRunValue030 } from '../../services/agsdl/runtimeProjection030';
 import {
   getWorkflowRunAccess030, subscribeWorkflowRunAccess030, workflowRunAccessSnapshot030,
   type WorkflowRunTarget030,
-} from '../../services/workflowAgentTasks';
+} from '../../services/workflowRunAccess';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
 

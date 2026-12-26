@@ -65,14 +65,8 @@ it("rejects private fields anywhere in persisted runtime captures", async () => 
   expect(readRuntimeCapture(hidden)?.reference).toEqual(reference);
 });
 
-it("revalidates destination project and recorded plan conversation after asynchronous ownership reads", async () => {
-  const { reference } = await fixture();
-  const refs = persistableContextRefs([{ id: reference.id, kind: 'agsdl', title: reference.title, data: reference }]);
-  let projectId = 'project';
-  let release!: () => void;
-  const pending = new Promise<void>(resolve => { release = resolve; });
-  const checking = assertRuntimeSelectionDestination(refs, 'conversation', { conversation: () => ({ project_id: projectId }), plan: async () => { await pending; return { conversationId: 'conversation', status: 'draft' }; } });
-  projectId = 'foreign'; release(); await expect(checking).rejects.toThrow('destination differs');
-  await expect(assertRuntimeSelectionDestination(refs, 'foreign', { conversation: () => ({ project_id: 'project' }), plan: async () => ({ conversationId: 'conversation', status: 'draft' }) })).rejects.toThrow('destination differs');
-  await expect(assertRuntimeSelectionDestination(refs, 'conversation', { conversation: () => ({ project_id: 'project' }), plan: async () => ({ conversationId: 'foreign', status: 'draft' }) })).rejects.toThrow('destination differs');
+it("a run captured from a former project plan has no conversation left to attach to", async () => {
+  const refs = [{ kind: "agsdl", id: "run", title: "Run", agsdl: { contextKind: "runtime" } }] as unknown as Parameters<typeof assertRuntimeSelectionDestination>[0];
+  expect(() => assertRuntimeSelectionDestination(refs)).toThrow("destination differs");
+  expect(() => assertRuntimeSelectionDestination(undefined)).not.toThrow();
 });

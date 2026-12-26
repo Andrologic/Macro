@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { act } from "react";
 import { ARCHIVE_RUN_PROJECT, type LaunchConfiguration, type LaunchPreview, type LaunchRequest } from "../../../services/ipc/architectLaunch";
-import { openWorkflowRun030, workflowRunTargetSnapshot030 } from "../../../services/workflowAgentTasks";
-import { openClassicTasks, operateSelectionSnapshot } from "../../../services/operateWorkspace";
+import { openWorkflowRun030, workflowRunTargetSnapshot030 } from "../../../services/workflowRunAccess";
 import { createDemoRuntime } from "../../../demo/runtime";
 import { useAppStore } from "../../../stores/useAppStore";
 import { useArchitectLaunchStore } from "../../../stores/useArchitectLaunchStore";
@@ -82,14 +81,13 @@ afterEach(() => {
   openWorkflowRun030(null);
 });
 
-it("names the system in the title and summarizes version, place and moment on one line", async () => {
+it("names the system in the title and summarizes version and place on one line", async () => {
   install(() => preview());
   await show();
   expect(dialog().querySelector("header strong")?.textContent).toBe("Launch “Code review”");
   const summary = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
   expect(summary.textContent).toContain("Version 2");
   expect(summary.textContent).toContain("This machine");
-  expect(summary.textContent).toContain("Now");
   expect(summary.getAttribute("aria-expanded")).toBe("false");
   expect(dialog().textContent).not.toContain("Added the reviewer");
   expect(dialog().textContent).not.toContain("Working folder");
@@ -101,7 +99,6 @@ it("prefills an editable run name and keeps version and machine details availabl
   await click(dialog().querySelector("button[aria-expanded]"));
   expect(dialog().textContent).toContain("Added the reviewer");
   expect(dialog().textContent).toContain("Where");
-  expect(dialog().textContent).toContain("When");
   const options = [...dialog().querySelectorAll("select option")].map(option => option.textContent);
   expect(options[0]).toContain("Version 2 · latest");
   const name = dialog().querySelector<HTMLInputElement>("input")!;
@@ -122,22 +119,14 @@ it("persists the suggested run name when the launch form is left unchanged", asy
   expect(started()[0].name).toBe(suggested);
 });
 
-it("keeps the run name accessible when there are no destination projects", async () => {
-  const { standaloneProjects, projectGroups } = useAppStore.getState();
-  await act(async () => { useAppStore.setState({ standaloneProjects: [], projectGroups: [] }); });
-  try {
-    install(() => preview());
-    await show();
-    expect(dialog().textContent).not.toContain("Destination project");
-    await click(dialog().querySelector('section[aria-label="Launch summary"] button'));
-    const name = dialog().querySelector<HTMLInputElement>('section[aria-label="Launch summary"] input')!;
-    await fillField(name, "Independent run");
-    await click(primary());
-    expect(started()[0].name).toBe("Independent run");
-    expect(started()[0].configuration.projectId).toBeUndefined();
-  } finally {
-    await act(async () => { useAppStore.setState({ standaloneProjects, projectGroups }); });
-  }
+it("sends the name typed in the summary", async () => {
+  install(() => preview());
+  await show();
+  await click(dialog().querySelector('section[aria-label="Launch summary"] button'));
+  const name = dialog().querySelector<HTMLInputElement>('section[aria-label="Launch summary"] input')!;
+  await fillField(name, "Independent run");
+  await click(primary());
+  expect(started()[0].name).toBe("Independent run");
 });
 
 it("marks a version that is not the latest in the summary", async () => {
@@ -274,7 +263,7 @@ it("asks for a working folder, shows the chosen one in the summary and checks it
       blockers: chosen ? [] : [{ code: "workingFolderRequired", subject: "" }] });
   }, command => { if (command === "plugin:dialog|open") return "/home/me/project"; throw new Error(command); });
   await show();
-  expect(dialog().textContent).toContain("Choose the folder this system will work in.");
+  expect(dialog().textContent).toContain("Choose the folder this blueprint will work in.");
   expect(dialog().querySelector("button[aria-expanded]")?.textContent).toContain("No folder chosen");
   expect(primary().disabled).toBe(true);
   await click(byText("button", "Choose a folder", dialog()));
@@ -301,7 +290,7 @@ it("explains tool problems in plain words, with the code on demand and no way to
   await show();
   const text = dialog().textContent ?? "";
   expect(text).toContain("Macro cannot run the tool “github” in a protected space on this computer");
-  expect(text).toContain("Only the author of this system can change this, in Architect.");
+  expect(text).toContain("Only the author of this blueprint can change this, in Architect.");
   expect(text).not.toContain("MCP");
   expect(dialog().querySelector("details")?.textContent).toContain("mcpIsolationUnavailable · github");
   expect(primary().disabled).toBe(true);
@@ -368,7 +357,7 @@ it("shows the endpoint, credential delivery and tool decisions before consent", 
   expect(primary().textContent).toBe("Continue");
   await click(primary());
   expect(started()).toEqual([]);
-  expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
+  expect(dialog().querySelector("header strong")?.textContent).toBe("What this blueprint can do");
   expect(dialog().textContent).toContain("Code review · Version 2 · This machine");
   expect(dialog().textContent).toContain("You have not approved what this version can do yet");
   expect(dialog().textContent).toContain(remoteEndpoint);
@@ -652,35 +641,28 @@ it("names the agents a flow does not reach when others do take part, and stays s
   expect(dialog().textContent).not.toContain("will not run");
 });
 
-it("keeps Architect visible until launch and does not inherit an unrelated Operate project", async () => {
-  const { standaloneProjects, selectedProjectId } = useAppStore.getState();
-  const unrelated = { id: "other", name: "Other project" } as typeof standaloneProjects[number];
-  try {
-    useAppStore.setState({ mode: "Architect", selectedProjectId: unrelated.id, standaloneProjects: [unrelated] });
-    useArchitectLaunchStore.getState().open(archive);
-    expect(useAppStore.getState().mode).toBe("Architect");
-    install(() => preview({ automaticWorkingFolder: "/home/me/Documents/Macro" }), command => {
-      if (command === "state_set_value") return { schemaVersion: 1, values: {} };
-      throw new Error(command);
-    });
-    await show();
-    expect(dialog().querySelector<HTMLSelectElement>("select")?.value).toBe("");
-    expect(dialog().textContent).toContain("Project in Operate");
-    expect(dialog().textContent).toContain("The system stays in “Project”.");
-    expect(primary().textContent).toBe("Launch in Operate");
-    const summary = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-    expect(summary.textContent).not.toContain("Macro");
-    await click(summary);
-    expect(dialog().textContent).toContain("/home/me/Documents/Macro");
-    await click(primary());
-    await flush();
-    expect(started()[0].configuration.projectId).toBeUndefined();
-    expect(useAppStore.getState().mode).toBe("Implement");
-    expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
-    expect(actionRequired).not.toHaveBeenCalled();
-  } finally {
-    useAppStore.setState({ standaloneProjects, selectedProjectId });
-  }
+it("keeps Architect visible until launch and never asks for a project", async () => {
+  useAppStore.setState({ mode: "Architect" });
+  useArchitectLaunchStore.getState().open(archive);
+  expect(useAppStore.getState().mode).toBe("Architect");
+  install(() => preview({ automaticWorkingFolder: "/home/me/Documents/Macro" }), command => {
+    if (command === "state_set_value") return { schemaVersion: 1, values: {} };
+    throw new Error(command);
+  });
+  await show();
+  // The run goes into the project of its blueprint, so nothing asks for one.
+  expect(dialog().querySelector("select")).toBeNull();
+  expect(primary().textContent).toBe("Launch in Operate");
+  const summary = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+  expect(summary.textContent).not.toContain("Macro");
+  await click(summary);
+  expect(dialog().textContent).toContain("/home/me/Documents/Macro");
+  await click(primary());
+  await flush();
+  expect(started()[0].configuration).not.toHaveProperty("projectId");
+  expect(useAppStore.getState().mode).toBe("Implement");
+  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
+  expect(actionRequired).not.toHaveBeenCalled();
 });
 
 it("keeps the editor and draft in place when preparation is cancelled", async () => {
@@ -718,41 +700,6 @@ it("offers an action instead of changing a conversation selected during launch",
   expect(actionRequired).toHaveBeenCalledTimes(1);
   await act(async () => { actionRequired.mock.calls[0][1].actions?.[0].onClick?.(); });
   expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
-});
-
-it("preserves a switch to tasks during a manual launch", async () => {
-  let resolve: (value: typeof receipt) => void = () => {};
-  install(() => preview(), command => { if (command === "state_set_value") return { schemaVersion: 1, values: {} }; throw new Error(command); });
-  startHandler = () => new Promise<typeof receipt>(done => { resolve = done; });
-  useAppStore.setState({ mode: "Implement" });
-  await show();
-  await click(primary());
-  await act(async () => { openClassicTasks(); resolve(receipt); });
-  await flush();
-  expect(operateSelectionSnapshot().kind).toBe("tasks");
-  expect(actionRequired).toHaveBeenCalledTimes(1);
-  await act(async () => { actionRequired.mock.calls[0][1].actions?.[0].onClick?.(); });
-  expect(workflowRunTargetSnapshot030()?.scope.systemStartId).toBe("run-1");
-});
-
-it("preserves a different classic task selected during launch", async () => {
-  let resolve: (value: typeof receipt) => void = () => {};
-  install(() => preview());
-  startHandler = () => new Promise<typeof receipt>(done => { resolve = done; });
-  const previousTaskId = useAppStore.getState().selectedTaskId;
-  useAppStore.setState({ mode: "Implement", selectedTaskId: "first-task" });
-  openClassicTasks();
-  try {
-    await show();
-    await click(primary());
-    await act(async () => { useAppStore.setState({ selectedTaskId: "second-task" }); resolve(receipt); });
-    await flush();
-    expect(operateSelectionSnapshot().kind).toBe("tasks");
-    expect(useAppStore.getState().selectedTaskId).toBe("second-task");
-    expect(actionRequired).toHaveBeenCalledTimes(1);
-  } finally {
-    await act(async () => { useAppStore.setState({ selectedTaskId: previousTaskId }); });
-  }
 });
 
 it("announces the launch with an action, and opens nothing by itself", async () => {
@@ -814,7 +761,7 @@ it("shows a loading state while systems are listed, then an empty state with a w
   expect(primary().disabled).toBe(true);
   await act(async () => release([{ id: "p", name: "Project" }]));
   await flush();
-  expect(dialog().textContent).toContain("No system is ready to launch. Save a version in Architect first.");
+  expect(dialog().textContent).toContain("No blueprint is ready to launch. Save a version in Architect first.");
   const mode = spyOn(useAppStore.getState(), "setMode").mockReturnValue(undefined);
   await click(byText("button", "Open Architect", dialog()));
   expect(mode).toHaveBeenCalledWith("Architect");
@@ -828,7 +775,7 @@ it("offers a retry when the systems cannot be listed", async () => {
     throw new Error(command);
   });
   await show(null);
-  expect(dialog().querySelector("[role=alert]")?.textContent).toContain("Macro could not list your systems.");
+  expect(dialog().querySelector("[role=alert]")?.textContent).toContain("Macro could not list your blueprints.");
   fail = false;
   await click(byText("button", "Retry", dialog()));
   await flush();
@@ -854,15 +801,15 @@ it("keeps required inputs and optional settings through renewed consent", async 
   let consentToken = "review";
   install(() => preview({ startMessageRequired: true, consentToken }));
   await show(null);
-  const field = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
+  const field = dialog().querySelector<HTMLInputElement>('input[aria-label="Blueprint"]')!;
   expect(field.value).toBe("");
-  expect(field.placeholder).toBe("Choose a system");
+  expect(field.placeholder).toBe("Choose a blueprint");
   expect(calls.some(call => call.command === "architect_launch_prepare")).toBe(false);
   expect(primary().disabled).toBe(true);
-  expect(dialog().querySelector("footer")?.textContent).toContain("Choose a system to start.");
+  expect(dialog().querySelector("footer")?.textContent).toContain("Choose a blueprint to start.");
   await act(async () => { field.focus(); });
   await fillField(field, "zzz");
-  expect(document.body.textContent).toContain("No system matches your search.");
+  expect(document.body.textContent).toContain("No blueprint matches your search.");
   await fillField(field, "review");
   expect(document.body.querySelector("[data-macro-dialog-portal]")?.textContent).not.toContain("No Group");
   await click(byText("button", "Code review", document.body.querySelector("[data-macro-dialog-portal]")!)!);
@@ -875,7 +822,7 @@ it("keeps required inputs and optional settings through renewed consent", async 
   await click(dialog().querySelector('section[aria-label="Launch summary"] button'));
   await fillField(dialog().querySelector<HTMLElement>('section[aria-label="Launch summary"]')!.querySelector("input")!, "Friday review");
   await click(primary());
-  expect(dialog().querySelector("header strong")?.textContent).toBe("What this system can do");
+  expect(dialog().querySelector("header strong")?.textContent).toBe("What this blueprint can do");
   expect(started()).toHaveLength(0);
   startHandler = () => { consentToken = "updated-review"; throw { code: "CONSENT_REQUIRED" }; };
   await click(primary());
@@ -906,7 +853,7 @@ it("clears messages and structured fields when changing systems", async () => {
   });
   await show(null);
   const choose = async (label: string) => {
-    const input = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
+    const input = dialog().querySelector<HTMLInputElement>('input[aria-label="Blueprint"]')!;
     await act(async () => { input.blur(); input.focus(); });
     await fillField(input, label);
     await click(byText("button", label, document.querySelector("[data-macro-dialog-portal]")!)!);
@@ -932,7 +879,7 @@ it("rechecks a restored version after it disappears at launch, without discardin
   startHandler = () => { throw { code: "ARCHIVE_UNAVAILABLE" }; };
 
   await show(null);
-  const chooser = dialog().querySelector<HTMLInputElement>('input[aria-label="System"]')!;
+  const chooser = dialog().querySelector<HTMLInputElement>('input[aria-label="Blueprint"]')!;
   await act(async () => { chooser.focus(); });
   await click(byText("button", "Code review", document.querySelector("[data-macro-dialog-portal]")!)!);
   await flush();
@@ -964,229 +911,9 @@ it("rechecks a restored version after it disappears at launch, without discardin
 it("keeps the version it was opened for: no picker, the check starts at once", async () => {
   install(() => preview());
   await show();
-  expect(!!dialog().querySelector('input[aria-label="System"]')).toBe(false);
+  expect(!!dialog().querySelector('input[aria-label="Blueprint"]')).toBe(false);
   expect(calls.filter(call => call.command === "architect_launch_prepare")).toHaveLength(1);
   expect(primary().disabled).toBe(false);
-});
-
-it("requires a stored MCP secret for a schedule even when a manual run can ask later", async () => {
-  let stored = false;
-  install(() => preview({
-    secrets: [{ server: "reports", name: "TOKEN", stored, requestAtRun: !stored }],
-    remoteMcp: { reports: { url: "https://example.invalid/mcp", delivery: { TOKEN: "bearer" }, addressScope: "public" } },
-  }), command => {
-    if (command === "architect_launch_set_secret") { stored = true; return; }
-    if (command === "architect_schedule_save") return "schedule-1";
-    throw new Error(command);
-  });
-  await show();
-  expect(primary().disabled).toBe(false);
-  expect(dialog().querySelector('input[type="password"]')).toBeNull();
-  view.unmount();
-
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved: () => {} }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector('input[type="password"]')!, "fixture");
-  await click(byText("button", "Save secret", dialog()));
-  await flush();
-  expect(primary().disabled).toBe(false);
-  await click(primary());
-  const saved = calls.filter(call => call.command === "architect_schedule_save");
-  expect(saved).toHaveLength(1);
-  expect(JSON.stringify(saved[0].args)).not.toContain("fixture");
-});
-
-it("rechecks the model when the provider catalogue changes during schedule consent", async () => {
-  let available = true;
-  install(() => preview({
-    consentToken: "review", argenticModels: ["local/other"],
-    blockers: available ? [] : [{ code: "modelUnavailable", subject: "worker" }],
-  }), command => {
-    if (command !== "architect_schedule_save") throw new Error(command);
-    available = false;
-    throw { code: "modelUnavailable", pointer: "worker" };
-  });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved: () => {} }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  await click(primary());
-  await click(primary());
-  await flush();
-  expect(available).toBe(false);
-  expect(primary().disabled).toBe(true);
-  expect(dialog().querySelector('input[type="file"]')).not.toBeNull();
-  expect(dialog().querySelector('[data-testid="schedule-first-at"]')).not.toBeNull();
-});
-
-it("uses the launch checks and consent to save a schedule without starting a run", async () => {
-  const onSaved = spyOn({ saved: () => {} }, "saved");
-  install(() => preview({ startMessageRequired: true, consentToken: "reviewed-permissions" }),
-    command => { if (command === "architect_schedule_save") return "schedule-1"; throw new Error(command); });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved }} />);
-  await flush();
-
-  expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "02/01/2098 09:30");
-  expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector("textarea")!, "Summarize scheduled work");
-  expect(primary().disabled).toBe(false);
-  await click(primary());
-  expect(calls.some(call => call.command === "architect_schedule_save")).toBe(false);
-  await click(primary());
-  await flush();
-  const saved = calls.find(call => call.command === "architect_schedule_save")?.args.request;
-  expect(saved).toEqual({
-    id: null,
-    launch: { version: archive, configuration: { workingFolder: null }, startMessage: "Summarize scheduled work",
-      name: null, consentToken: "reviewed-permissions", folderReuseToken: null, modelOverrides: {} },
-    timing: { firstAtMs: new Date("2098-01-02T09:30").getTime(), repeat: { kind: "once" } },
-    policy: { catchUp: true, allowOverlap: false, alwaysLatest: false },
-  });
-  expect(started()).toEqual([]);
-  expect(onSaved).toHaveBeenCalledTimes(1);
-});
-
-it("recovers typed inputs when editing a saved schedule", async () => {
-  const onSaved = spyOn({ saved: () => {} }, "saved");
-  const launchFields = {
-    version: "macro-launch-fields/1" as const,
-    fields: [
-      { key: "ticket", label: "Ticket", type: "number" as const, required: true },
-      { key: "send", label: "Send", type: "boolean" as const, required: true },
-    ],
-  };
-  const policy = { catchUp: true, allowOverlap: false, alwaysLatest: false };
-  install(() => preview({ launchFields }),
-    command => { if (command === "architect_schedule_save") return "schedule-1"; throw new Error(command); });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved, existing: {
-    id: "schedule-1", version: archive, systemLabel: "QA", latestNumber: archive.number,
-    nextAtMs: new Date("2098-01-02T09:30").getTime(), suspended: false, starting: false,
-    issueCode: null, issueAtMs: null, configuration: { workingFolder: null }, startMessage: null,
-    modelOverrides: {}, policy, launchValues: { ticket: 12.25, send: false },
-  } }} />);
-  await flush();
-  expect(primary().disabled).toBe(false);
-  await click(primary());
-  await flush();
-  expect(calls.find(call => call.command === "architect_schedule_save")?.args.request).toMatchObject({
-    id: "schedule-1",
-    launch: { version: archive, launchValues: { ticket: 12.25, send: false } },
-    timing: null,
-  });
-  expect(onSaved).toHaveBeenCalledTimes(1);
-});
-
-it("switches to the latest version's fields before saving a following schedule", async () => {
-  const onSaved = () => {};
-  const older = { ...archive, number: 1 };
-  install(args => {
-    const version = args.version as typeof archive;
-    const isLatest = version.number === archive.number;
-    return preview({ version, launchFields: {
-      version: "macro-launch-fields/1",
-      fields: [{ key: "ticket", label: isLatest ? "Ticket name" : "Ticket number",
-        type: isLatest ? "text" : "number", required: true }],
-    } });
-  }, command => { if (command === "architect_schedule_save") return "schedule-1"; throw new Error(command); });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={older} schedule={{ onSaved }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  await fillField(dialog().querySelector('input[id$="-ticket"]')!, "42");
-  expect(primary().disabled).toBe(false);
-  const follow = byText("label", "Always use the latest version", dialog())!;
-  await click(follow.querySelector("input"));
-  await flush();
-  expect(dialog().textContent).toContain("Ticket name");
-  expect(primary().disabled).toBe(true);
-  await fillField(dialog().querySelector("textarea")!, "Intake");
-  await click(primary());
-  expect(calls.find(call => call.command === "architect_schedule_save")?.args.request).toMatchObject({
-    launch: { version: archive, launchValues: { ticket: "Intake" } },
-    policy: { alwaysLatest: true },
-  });
-});
-
-it("refreshes the latest version when the prepared archive disappears before saving", async () => {
-  let remaining = versions;
-  const onSaved = spyOn({ saved: () => {} }, "saved");
-  install(args => preview({ version: args.version as typeof archive }), (command, args) => {
-    if (command !== "architect_schedule_save") throw new Error(command);
-    const version = (args.request as { launch: LaunchRequest }).launch.version;
-    if (version.number === 2) {
-      remaining = versions.filter(option => option.number !== 2);
-      throw { code: "ARCHIVE_UNAVAILABLE" };
-    }
-    return "schedule-1";
-  }, () => remaining);
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  await click(byText("label", "Always use the latest version", dialog())!.querySelector("input"));
-  await flush();
-  await click(primary());
-  await flush();
-  expect(dialog().querySelector("button[aria-expanded]")?.textContent).toContain("Version 1");
-  expect(primary().disabled).toBe(false);
-  await click(primary());
-  expect(onSaved).toHaveBeenCalledTimes(1);
-});
-
-it("clears the unavailable version's inputs when preparation falls back to an older archive", async () => {
-  let remaining = versions;
-  install(args => {
-    const version = args.version as typeof archive;
-    if (version.number === 2) {
-      remaining = versions.filter(option => option.number !== 2);
-      throw { code: "ARCHIVE_UNAVAILABLE" };
-    }
-    return preview({ version, launchFields: {
-      version: "macro-launch-fields/1",
-      fields: [{ key: "ticket", label: "Ticket", type: "text", required: true }],
-    } });
-  }, undefined, () => remaining);
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={archive} schedule={{ onSaved: () => {}, existing: {
-    id: "schedule-1", version: archive, systemLabel: "QA", latestNumber: archive.number,
-    nextAtMs: new Date("2098-01-02T09:30").getTime(), suspended: false, starting: false,
-    issueCode: null, issueAtMs: null, configuration: { workingFolder: "/previous" }, startMessage: null,
-    modelOverrides: { worker: { name: "previous" } }, launchValues: { ticket: "previous" },
-    policy: { catchUp: true, allowOverlap: false, alwaysLatest: true },
-  } }} />);
-  await flush();
-  expect(dialog().querySelector("textarea")?.value).toBe("");
-  expect(primary().disabled).toBe(true);
-  const prepared = calls.filter(call => call.command === "architect_launch_prepare");
-  expect(prepared.at(-1)?.args).toMatchObject({ version: { ...archive, number: 1 }, modelOverrides: {} });
-  expect(prepared.at(-1)?.args.configuration).toBeFalsy();
-});
-
-it("retries preparation when the listed latest archive becomes readable again", async () => {
-  let readable = false;
-  install(args => {
-    const version = args.version as typeof archive;
-    if (version.number === 2 && !readable) throw { code: "ARCHIVE_UNAVAILABLE" };
-    return preview({ version });
-  });
-  view = createHost();
-  await view.render(<ArchitectLaunchDialog initialVersion={{ ...archive, number: 1 }} schedule={{ onSaved: () => {} }} />);
-  await flush();
-  await fillField(dialog().querySelector('[data-testid="schedule-first-at"]')!, "2098-01-02T09:30");
-  await click(byText("label", "Always use the latest version", dialog())!.querySelector("input"));
-  await flush();
-  expect(primary().disabled).toBe(true);
-  readable = true;
-  await click(byText("button", "Retry", dialog()));
-  await flush();
-  expect(primary().disabled).toBe(false);
-  expect(dialog().querySelector("button[aria-expanded]")?.textContent).toContain("Version 2");
 });
 
 const previewPath = process.env.AGSDL_TRIAL_PREVIEW;
@@ -1201,7 +928,7 @@ if (previewPath) {
 }
 
 it("launches the demo brief through the real launcher after the required message", async () => {
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
+  const { invoke } = createDemoRuntime(undefined);
   const version = { blueprintId: "brief", number: 1 };
   let launch: Promise<unknown> | undefined;
   installNative((command, args) => {

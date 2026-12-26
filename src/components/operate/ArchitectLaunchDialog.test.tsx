@@ -6,7 +6,6 @@ import type { VersionKey } from "../../services/ipc/architectLibrary";
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from "../../test-utils/tauriRuntime";
 import { fillField } from "../architect/architectLibrary.testSupport";
 import ArchitectLaunchDialog from "./ArchitectLaunchDialog";
-import { initialScheduleFields, toScheduleTiming } from "./launch/LaunchScheduleFields";
 
 let root: Root | undefined;
 let host: HTMLDivElement | undefined;
@@ -34,12 +33,6 @@ async function show(version: VersionKey) {
 const dialog = () => document.querySelector("[role=dialog]")!;
 const submit = () => dialog().querySelector<HTMLButtonElement>("button.is-primary")!;
 
-it("rejects hourly intervals whose second occurrence the native scheduler cannot represent", () => {
-  const fields = { ...initialScheduleFields, firstAt: "2098-01-02T09:30", repeat: "hourly" as const };
-  expect(toScheduleTiming(fields, 0)?.repeat).toEqual({ kind: "hourly", hours: 1 });
-  expect(toScheduleTiming({ ...fields, hours: "4294967295" }, 0)).toBeNull();
-});
-
 function install(invoke: (command: string, input: Record<string, unknown>) => unknown) {
   installTauriRuntimeMock(async (command, input) => {
     if (command === "architect_list_projects") return [{ id: "project", name: "Project" }];
@@ -64,23 +57,6 @@ function preview(patch: Partial<LaunchPreview> = {}): LaunchPreview {
     ...patch,
   };
 }
-
-it("offers an Architect demo project without reloading the workspace", async () => {
-  const { createDemoRuntime } = await import("../../demo/runtime");
-  const { useAppStore } = await import("../../stores/useAppStore");
-  const { invoke } = createDemoRuntime(undefined, { architect: true });
-  const previous = useAppStore.getState().standaloneProjects;
-  try {
-    const created = await invoke("architect_create_project", { name: "Atelier" }) as { id: string };
-    install(() => preview());
-    await show(archive);
-    const option = dialog().querySelector<HTMLOptionElement>(`option[value="${created.id}"]`);
-    expect(option?.textContent).toBe("Atelier");
-    expect(option?.disabled).toBe(false);
-  } finally {
-    await act(async () => { useAppStore.setState({ standaloneProjects: previous }); });
-  }
-});
 
 it("requires an explicit version when the just-saved version disappeared", async () => {
   const prepared: unknown[] = [];
@@ -283,7 +259,7 @@ it("explains the approval scope and flags interpreter environment secrets", asyn
   await show(archive);
   await act(async () => submit().click());
   const text = dialog().textContent;
-  expect(text).toContain("Your approval covers the code of the tools shipped with this system and the files they declare.");
+  expect(text).toContain("Your approval covers the code of the tools shipped with this blueprint and the files they declare.");
   expect(text).toContain("It does not cover files in your working folder that a tool might read or run");
   expect(text).toContain("The tool “worker” receives the secret HOME.");
   expect(text).toContain("The tool “worker” receives the secret NODE_OPTIONS.");

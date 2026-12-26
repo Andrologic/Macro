@@ -11,7 +11,6 @@ import { EMPTY_CONVERSATION_RUNTIME } from '../../src/domains/chat/runtimeState'
 import type { ConversationRuntimeState } from '../../src/types';
 import { createLifecycleScope } from '../../src/services/lifecycleScope';
 import { createActiveStreamResources, activeStreamResourcesBySessionId, cancelStream } from '../../src/services/ai/streamResources';
-import { SubagentRuntime } from '../../src/services/subagentRuntime/SubagentRuntime';
 import { assertCleanBuildSource } from './build-provenance';
 import { benchmark, distribution } from './stats';
 import { fixtureSizes } from './fixtures';
@@ -91,24 +90,13 @@ export async function resourceCycles(cycles: number, checkpointEvery: number) {
     project: (id, state) => { if (state) states.set(id, state); else states.delete(id); },
     isDeleted: () => false,
   }, cancelTransport: () => { cancellations++; }, settled: () => { settled++; } });
-  const subagentTimers = new Set<ReturnType<typeof setTimeout>>();
-  const subagents = new SubagentRuntime({ executor: { execute: async () => ({ text: 'synthetic output' }) },
-    clock: { now: () => Date.now(), setTimeout: (callback, delay) => {
-      const handle = setTimeout(() => { subagentTimers.delete(handle); callback(); }, delay);
-      subagentTimers.add(handle);
-      return handle;
-    }, clearTimeout: handle => { clearTimeout(handle as ReturnType<typeof setTimeout>); subagentTimers.delete(handle as ReturnType<typeof setTimeout>); } },
-  });
-  let notifications = 0;
-  const unsubscribe = subagents.subscribe(() => { notifications++; });
   const checkpoints: unknown[] = [];
   const collect = (completed: number) => {
     // Diagnostic collection only. Never infer WebView GC or a leak from RSS.
     const beforeGC = memory();
     Bun.gc(true);
     checkpoints.push({ completed, beforeGC, afterGC: memory(), states: states.size,
-      streamRegistry: activeStreamResourcesBySessionId.size, pendingTimers, subagentTimers: subagentTimers.size,
-      retainedSubagentSnapshots: subagents.listSnapshots().length, retainedHistoryMessages: historyState.messages.length,
+      streamRegistry: activeStreamResourcesBySessionId.size, pendingTimers, retainedHistoryMessages: historyState.messages.length,
       settled, cancellations, released, events });
   };
   collect(0);
@@ -158,19 +146,8 @@ export async function resourceCycles(cycles: number, checkpointEvery: number) {
     scope.stop();
     target.dispatchEvent(new Event('synthetic'));
     await scope.drain();
-    const result = await subagents.run({ runId: id, parentConversationId: 'synthetic-parent', parentDepth: 0, input: null, timeoutMs: 60_000 }).result;
-    assert.equal(result.status, 'completed');
     if ((i + 1) % checkpointEvery === 0 || i + 1 === cycles) collect(i + 1);
   }
-  await subagents.whenIdle();
-  unsubscribe();
-  const notificationsAtUnsubscribe = notifications;
-  const unsubscribeProbe = subagents.run({ runId: 'synthetic-unsubscribe-probe', parentConversationId: 'synthetic-parent', parentDepth: 0, input: null });
-  assert.equal((await unsubscribeProbe.result).status, 'completed');
-  assert.equal(subagents.releaseRun(unsubscribeProbe.runId), true);
-  assert.equal(notifications, notificationsAtUnsubscribe, 'Unsubscribed listener received a new run');
-  await subagents.dispose();
-  assert.equal(notifications, notificationsAtUnsubscribe);
   assert.equal(settled, cycles);
   assert.equal(released, cycles);
   assert.equal(events, cycles);
@@ -178,19 +155,11 @@ export async function resourceCycles(cycles: number, checkpointEvery: number) {
   assert.equal(pendingTimers, 0);
   assert.equal(states.size, 0);
   assert.equal(activeStreamResourcesBySessionId.size, 0);
-  const snapshotsAfterDispose = subagents.listSnapshots().length;
-  assert.equal(snapshotsAfterDispose, cycles);
-  assert.equal(subagentTimers.size, 0);
-  collect(cycles);
-  for (let i = 0; i < cycles; i++) assert.equal(subagents.releaseRun(`synthetic-${i}`), true);
-  assert.equal(subagents.listSnapshots().length, 0);
-  collect(cycles);
-  return { cycles, checkpointEvery, checkpoints, snapshotsAfterDispose, snapshotsAfterRelease: subagents.listSnapshots().length, notifications,
-    boundary: 'Bun process; production chatTurnRuntime/lifecycleScope/streamResources/SubagentRuntime, synthetic state/stream/executor; no WebView, native listeners, PTY or provider',
+  return { cycles, checkpointEvery, checkpoints,
+    boundary: 'Bun process; production chatTurnRuntime/lifecycleScope/streamResources, synthetic state/stream; no WebView, native listeners, PTY or provider',
     checks: { settled, releasedStreams: released, deliveredEvents: events, cancelledTurns: cancellations,
-      pendingOwnedTimers: pendingTimers, projectedStates: states.size, activeStreamRegistry: activeStreamResourcesBySessionId.size, pendingSubagentTimers: subagentTimers.size },
+      pendingOwnedTimers: pendingTimers, projectedStates: states.size, activeStreamRegistry: activeStreamResourcesBySessionId.size },
     retainedHistoryMessages: historyState.messages.length,
-    retained: 'SubagentRuntime keeps completed snapshots and run records for its lifetime, including after dispose, until explicit releaseRun. Last checkpoint follows releaseRun of all completed runs. Counts are data retention, not proof of a leak. Empty parent pools are removed by SubagentRuntime.#pump when queued and active work reaches zero.',
   };
 }
 

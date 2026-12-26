@@ -1,5 +1,4 @@
 import type {
-ArchitectPlanConversationSyncRecord as NativeDbArchitectPlanConversationSync,
 ChatBootstrapSnapshot as NativeDbChatBootstrapSnapshot,
 ChatSnapshot as NativeDbChatSnapshot,
 Conversation as NativeDbConversation,
@@ -10,7 +9,6 @@ ConversationToolboxStateRecord as NativeDbConversationToolboxState,
 ImportMessageInput as NativeDbImportMessageInput,
 InsertConversationCompactionEventInput as NativeDbInsertConversationCompactionEventInput,
 Message as NativeDbMessage,
-UpsertArchitectPlanConversationSyncInput as NativeDbUpsertArchitectPlanConversationSyncInput,
 UpsertConversationCitationInput as NativeDbUpsertConversationCitationInput,
 UpsertConversationCompactionStateInput as NativeDbUpsertConversationCompactionStateInput,
 UpsertConversationToolboxStateInput as NativeDbUpsertConversationToolboxStateInput,
@@ -99,11 +97,6 @@ export type DbChatBootstrapSnapshot = OmitFields<NativeDbChatBootstrapSnapshot, 
   conversations: DbConversation[];
   messages_by_conversation_id: Record<string, DbMessage[] | undefined>;
 };
-
-export type DbArchitectPlanConversationSync = NativeDbArchitectPlanConversationSync;
-
-/** Frontend compatibility: preserves adapted fields and omission rules. */
-export type DbUpsertArchitectPlanConversationSyncInput = OptionalFields<NativeDbUpsertArchitectPlanConversationSyncInput, "transcript_revision">;
 
 /** Frontend compatibility: preserves adapted fields and omission rules. */
 export type DbUpsertConversationCompactionStateInput = OptionalFields<NativeDbUpsertConversationCompactionStateInput,

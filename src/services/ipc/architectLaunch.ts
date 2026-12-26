@@ -1,13 +1,12 @@
 import type { LaunchFields, LaunchValues } from "../agsdl/launchFields";
 import { invoke } from "../tauriRuntimeBridge";
-import type { EngineSourceOwner, EngineSourceRevision } from "../../types/generated/ipc";
+import type { DirEntryDto, EngineSourceOwner, EngineSourceRevision, FileContentDto } from "../../types/generated/ipc";
 import type { ImportPreview, VersionKey } from "./architectLibrary";
 
 export const ARCHIVE_RUN_PROJECT = "macro:architect-archive";
 
 export interface LaunchConfiguration {
   workingFolder: string | null;
-  projectId?: string;
   remoteMcp?: Record<string, Record<string, RemoteMcpSettings>>;
 }
 
@@ -89,7 +88,9 @@ export interface ArchiveRunRecord {
   systemStartId: string;
   version: VersionKey;
   runName: string | null;
-  projectId?: string | null;
+  /** The library project that holds the blueprint. */
+  projectId: string;
+  projectName: string;
 }
 
 interface AutomaticFolderSetting {
@@ -112,4 +113,9 @@ export const architectLaunch = {
     invoke<void>("architect_launch_set_secret", { version, server, name, value, configuration }),
   runRecords: () => invoke<ArchiveRunRecord[]>("architect_launch_run_systems"),
   openFolder: (systemStartId: string) => invoke<void>("architect_launch_open_folder", { systemStartId }),
+  /** Paths are relative to the run folder, which only the backend resolves. */
+  listFiles: (systemStartId: string, path: string) =>
+    invoke<DirEntryDto[]>("architect_launch_list_files", { systemStartId, path }),
+  readFile: (systemStartId: string, path: string) =>
+    invoke<FileContentDto>("architect_launch_read_file", { systemStartId, path }),
 };

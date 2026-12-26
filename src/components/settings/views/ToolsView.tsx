@@ -21,6 +21,9 @@ import {
   useSettingsSearch,
 } from '../search/SettingsSearch';
 
+/** Tools an agent can actually be given in Chat or Architect. */
+const USABLE_TOOL_IDS = new Set([...getToolModePolicy('Chat').allowedToolIds, ...getToolModePolicy('Architect').allowedToolIds]);
+
 export const ToolsView: React.FC = () => {
   const { t } = useTranslation();
   const {
@@ -70,17 +73,6 @@ export const ToolsView: React.FC = () => {
     }),
     [toolRiskLevel]
   );
-  const implementPolicy = useMemo(
-    () => ({
-      ...getToolModePolicy('Implement'),
-      allowedToolIds: filterDeniedToolIdsForRiskLevel(
-        getToolModePolicy('Implement').allowedToolIds,
-        toolRiskLevel,
-        'Implement'
-      ),
-    }),
-    [toolRiskLevel]
-  );
 
   const { query, setQuery, matches } = useSettingsSearch();
   const [activeToolsTab, setActiveToolsTab] = useState('tools');
@@ -120,7 +112,7 @@ export const ToolsView: React.FC = () => {
 
   const filteredTools = useMemo(
     () => Object.values(internalTools).filter(
-      (tool) => tool.config?.visible !== false && matches(tool.name, tool.description, tool.category, t(`tools.labels.${tool.id}`, tool.name))
+      (tool) => tool.config?.visible !== false && USABLE_TOOL_IDS.has(tool.id) && matches(tool.name, tool.description, tool.category, t(`tools.labels.${tool.id}`, tool.name))
     ),
     [internalTools, matches, t]
   );
@@ -177,7 +169,6 @@ export const ToolsView: React.FC = () => {
             const modes = [
               chatPolicy.allowedToolIds.includes(tool.id) && t('header.chat', 'Chat'),
               architectPolicy.allowedToolIds.includes(tool.id) && t('header.architect', 'Architect'),
-              implementPolicy.allowedToolIds.includes(tool.id) && t('header.implement', 'Operate'),
             ].filter(Boolean);
 
             return (
@@ -186,16 +177,13 @@ export const ToolsView: React.FC = () => {
                   <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-sm font-medium text-foreground">
                     <Icon name="chevron-right" size={14} className="shrink-0 text-muted-foreground group-open/tool:rotate-90" />
                     <span className="min-w-0 break-words">{label}</span>
-                    {modes.length > 0 && modes.length < 3 && (
+                    {modes.length > 0 && modes.length < 2 && (
                       <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">{modes.join(' · ')}</span>
                     )}
                   </summary>
                   <div className="mt-1 space-y-1 pl-6 text-xs text-muted-foreground">
                     <p>{t(`chat.contextToolbox.toolDescriptions.${tool.id}`, tool.description)}</p>
-                    {modes.length === 3 && <p>{modes.join(' · ')}</p>}
-                    {(tool.id === 'write' || tool.id === 'edit') && (
-                      <p className="text-amber-600 dark:text-amber-400">{t('tools.architectMacroOnly', 'Architect: @macro only')}</p>
-                    )}
+                    {modes.length === 2 && <p>{modes.join(' · ')}</p>}
                   </div>
                 </details>
                 {legacyChatDisabledIds.includes(tool.id) && isToolEnabled(tool.id) && (

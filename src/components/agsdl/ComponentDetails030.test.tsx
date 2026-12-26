@@ -5,7 +5,7 @@ import { ComponentDetailsDialog } from "./ComponentDetailsDialog";
 import { projectViewer030 } from "../../services/agsdl/viewer030";
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
 
-const target = { branchName: "develop", planId: "exact-ui" }, key = agsdlSessionKey(target);
+const target = { blueprintId: "exact-ui" }, key = agsdlSessionKey(target);
 const source = '{"contract":"agsdl-0.3.0","id":"example","agents":{"a":{"harness":"codex","permissions":"read-only"}}}';
 const originalSave = useAgsdlStore.getState().save;
 let root: Root | undefined, host: HTMLDivElement;

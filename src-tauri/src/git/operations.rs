@@ -30,8 +30,8 @@ use crate::core::process::{
 use crate::fs::{normalize_path, validate_path};
 use crate::git::repo::{get_branch_name, get_head_commit, get_status, get_status_options};
 use crate::project_path::{
-    parse_wsl_unc_path, run_wsl_command_allow_failure, run_wsl_git_allow_failure,
-    run_wsl_git_bounded_allow_failure, WslCommandOutput, WslProjectPath,
+    run_wsl_command_allow_failure, run_wsl_git_allow_failure, run_wsl_git_bounded_allow_failure,
+    WslCommandOutput, WslProjectPath,
 };
 
 pub(crate) const DEFAULT_REMOTE_NAME: &str = "origin";
@@ -40,7 +40,6 @@ const GENERIC_CONVENTIONAL_COMMIT_MESSAGE: &str =
 pub(crate) const WSL_GIT_TIMEOUT: Duration = Duration::from_secs(8);
 pub(crate) const WSL_GIT_MUTATION_TIMEOUT: Duration = Duration::from_secs(30);
 const NATIVE_GIT_MUTATION_TIMEOUT: Duration = Duration::from_secs(30);
-pub(crate) const NATIVE_GIT_NETWORK_TIMEOUT: Duration = Duration::from_secs(30);
 const GIT_COMMAND_OUTPUT_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_GIT_COMMAND_OUTPUT_BYTES: u64 = 256 * 1024;
 static HARD_RESET_CHECKOUT_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -186,13 +185,6 @@ pub(crate) struct GitTreeToolPage {
     pub revision: String,
 }
 
-#[derive(Serialize, ts_rs::TS)]
-pub struct PredictedGitTreeDto {
-    pub branch: String,
-    pub structure: Vec<GitNode>,
-    pub modified_files_count: u32,
-}
-
 #[derive(Serialize, Clone, ts_rs::TS)]
 pub struct GitNode {
     pub name: String,
@@ -229,15 +221,6 @@ pub struct GitFilePairDto {
     pub modified_content: String,
 }
 
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-#[derive(ts_rs::TS)]
-pub struct GitStartMergeResolutionDto {
-    pub status: String,
-    pub conflict_files: Vec<String>,
-    pub output: String,
-}
-
 pub(crate) fn to_join_error(err: tokio::task::JoinError) -> BackendError {
     BackendError::Internal {
         message: format!("Git task join error: {}", err),
@@ -249,18 +232,6 @@ pub(crate) struct GitCommandOutput {
     pub(crate) code: Option<i32>,
     pub(crate) stdout: String,
     pub(crate) stderr: String,
-}
-
-pub(crate) fn run_git_command(cwd: &Path, args: &[String]) -> Result<GitCommandOutput> {
-    run_contained_git_command(
-        cwd,
-        args,
-        NATIVE_GIT_MUTATION_TIMEOUT,
-        true,
-        None,
-        None,
-        true,
-    )
 }
 
 pub(crate) fn run_git_mutation_command(cwd: &Path, args: &[String]) -> Result<GitCommandOutput> {
@@ -285,14 +256,6 @@ fn run_git_command_with_reflog_action(
     )
 }
 
-pub(crate) fn run_git_command_with_timeout(
-    cwd: &Path,
-    args: &[String],
-    timeout_duration: Duration,
-) -> Result<GitCommandOutput> {
-    run_contained_git_command_with_timeout(cwd, args, timeout_duration, false)
-}
-
 pub(crate) fn is_git_environment_variable(key: &OsStr) -> bool {
     key.to_string_lossy()
         .to_ascii_uppercase()
@@ -312,39 +275,6 @@ pub(crate) fn command_output_text(output: &GitCommandOutput) -> String {
         return stdout.to_string();
     }
     format!("{}\n{}", stdout, stderr)
-}
-
-pub(crate) fn run_contained_git_command_with_timeout(
-    cwd: &Path,
-    args: &[String],
-    timeout_duration: Duration,
-    fail_on_truncated_output: bool,
-) -> Result<GitCommandOutput> {
-    run_contained_git_command_with_timeout_and_cancellation(
-        cwd,
-        args,
-        timeout_duration,
-        fail_on_truncated_output,
-        None,
-    )
-}
-
-pub(crate) fn run_contained_git_command_with_timeout_and_cancellation(
-    cwd: &Path,
-    args: &[String],
-    timeout_duration: Duration,
-    fail_on_truncated_output: bool,
-    cancellation: Option<Arc<AtomicBool>>,
-) -> Result<GitCommandOutput> {
-    run_contained_git_command(
-        cwd,
-        args,
-        timeout_duration,
-        fail_on_truncated_output,
-        cancellation,
-        None,
-        false,
-    )
 }
 
 fn run_contained_git_command(
@@ -769,10 +699,6 @@ pub(crate) async fn wsl_resolve_commit_oid(
         )));
     }
     Ok(oid)
-}
-
-pub(crate) fn parse_wsl_repo_path(repo_path: &str) -> Option<WslProjectPath> {
-    parse_wsl_unc_path(repo_path)
 }
 
 fn wsl_status_label(code: char) -> String {
@@ -2491,15 +2417,6 @@ statuses=("${PIPESTATUS[@]}")
             message: "git tree revision WSL returned an invalid digest".to_string(),
         })?;
     Ok(format!("{}:{}", tree_ref, digest))
-}
-
-pub(crate) fn unsupported_wsl_git_operation(name: &str) -> BackendError {
-    BackendError::Git {
-        message: format!(
-            "L'opération Git WSL '{}' n'est pas encore prise en charge sans fallback Windows.",
-            name
-        ),
-    }
 }
 
 pub(crate) fn is_merge_in_progress(repo: &Repository) -> bool {
@@ -4867,22 +4784,6 @@ fn status_delta_paths(
     )
 }
 
-pub(crate) fn build_status_map(repo: &Repository) -> Result<HashMap<String, String>> {
-    let mut map = HashMap::new();
-    let statuses = repo.statuses(Some(&mut get_status_options()))?;
-
-    for entry in statuses.iter() {
-        if let Some(label) = status_to_label(entry.status()) {
-            let (_, path) = status_entry_paths(&entry);
-            if let Some(path) = path {
-                map.insert(path, label);
-            }
-        }
-    }
-
-    Ok(map)
-}
-
 fn build_submodule_status_map(repo: &Repository) -> Result<HashMap<String, String>> {
     let mut map = HashMap::new();
     let submodules = repo.submodules().map_err(|e| BackendError::Git {
@@ -4902,125 +4803,6 @@ fn build_submodule_status_map(repo: &Repository) -> Result<HashMap<String, Strin
     }
 
     Ok(map)
-}
-
-pub(crate) fn insert_node(nodes: &mut Vec<GitNode>, parts: &[&str], prefix: &str, status: &str) {
-    if parts.is_empty() {
-        return;
-    }
-
-    let name = parts[0];
-    let path = if prefix.is_empty() {
-        name.to_string()
-    } else {
-        format!("{}/{}", prefix, name)
-    };
-
-    if parts.len() == 1 {
-        if let Some(existing) = nodes.iter_mut().find(|n| n.path == path) {
-            existing.status = Some(status.to_string());
-        } else {
-            nodes.push(GitNode {
-                name: name.to_string(),
-                path,
-                node_type: "file".to_string(),
-                status: Some(status.to_string()),
-                children: None,
-                hash: None,
-            });
-        }
-        return;
-    }
-
-    let idx = if let Some(idx) = nodes
-        .iter()
-        .position(|n| n.name == name && n.node_type == "directory")
-    {
-        idx
-    } else {
-        nodes.push(GitNode {
-            name: name.to_string(),
-            path: path.clone(),
-            node_type: "directory".to_string(),
-            status: None,
-            children: Some(Vec::new()),
-            hash: None,
-        });
-        nodes.len() - 1
-    };
-
-    if nodes[idx].children.is_none() {
-        nodes[idx].children = Some(Vec::new());
-    }
-
-    let children = nodes[idx].children.as_mut().unwrap();
-    insert_node(children, &parts[1..], &path, status);
-}
-
-pub(crate) fn build_tree_nodes(
-    repo: &Repository,
-    tree: &git2::Tree<'_>,
-    prefix: &str,
-    status_map: &HashMap<String, String>,
-    seen_paths: &mut HashSet<String>,
-) -> Vec<GitNode> {
-    let mut nodes = Vec::new();
-
-    for entry in tree.iter() {
-        let name = entry.name().unwrap_or("").to_string();
-        let path = if prefix.is_empty() {
-            name.clone()
-        } else {
-            format!("{}/{}", prefix, name)
-        };
-
-        match entry.kind() {
-            Some(git2::ObjectType::Tree) => {
-                let child = entry.to_object(repo).ok();
-                let child_tree = child.and_then(|obj| obj.as_tree().cloned());
-                let children = child_tree
-                    .map(|t| build_tree_nodes(repo, &t, &path, status_map, seen_paths))
-                    .unwrap_or_default();
-
-                nodes.push(GitNode {
-                    name,
-                    path: path.clone(),
-                    node_type: "directory".to_string(),
-                    status: None,
-                    children: Some(children),
-                    hash: Some(entry.id().to_string()),
-                });
-                seen_paths.insert(path);
-            }
-            Some(git2::ObjectType::Blob) => {
-                let status = status_map.get(&path).cloned();
-                nodes.push(GitNode {
-                    name,
-                    path: path.clone(),
-                    node_type: "file".to_string(),
-                    status,
-                    children: None,
-                    hash: Some(entry.id().to_string()),
-                });
-                seen_paths.insert(path);
-            }
-            Some(git2::ObjectType::Commit) => {
-                let status = status_map.get(&path).cloned();
-                nodes.push(GitNode {
-                    name,
-                    path: path.clone(),
-                    node_type: "directory".to_string(),
-                    status,
-                    children: None,
-                    hash: Some(entry.id().to_string()),
-                });
-                seen_paths.insert(path);
-            }
-            _ => {}
-        }
-    }
-
-    nodes
 }
 
 pub(crate) fn resolve_commit<'repo>(repo: &'repo Repository, spec: &str) -> Result<Commit<'repo>> {
@@ -5426,62 +5208,6 @@ pub(crate) fn checkout_repo(repo: &Repository, branch_or_commit: &str, create: b
     run_index_mutation(repo, &args)
 }
 
-pub(crate) fn verify_expected_worktree_identity(
-    repo: &Repository,
-    expected_branch_name: &str,
-    actual_worktree_path: &Path,
-    actual_branch_name: Option<&str>,
-    expected_commit: Option<&str>,
-    expected_worktree_path: Option<&str>,
-) -> Result<()> {
-    if let Some(expected_worktree_path) = expected_worktree_path {
-        let expected_path = normalize_path(Path::new(expected_worktree_path));
-        let actual_path = normalize_path(actual_worktree_path);
-        if expected_path != actual_path {
-            return Err(BackendError::Git {
-                message: "Refusing to remove a worktree because its durable path identity changed"
-                    .to_string(),
-            });
-        }
-    }
-
-    if let Some(expected_commit) = expected_commit {
-        if expected_branch_name.is_empty() || actual_branch_name != Some(expected_branch_name) {
-            return Err(BackendError::Git {
-                message:
-                    "Refusing to remove a worktree because its durable branch identity changed"
-                        .to_string(),
-            });
-        }
-        let expected_oid = Oid::from_str(expected_commit).map_err(|_| BackendError::Git {
-            message: format!(
-                "Invalid expected commit for worktree branch {}",
-                expected_branch_name
-            ),
-        })?;
-        let actual_oid = repo
-            .find_branch(expected_branch_name, BranchType::Local)
-            .and_then(|branch| branch.get().peel_to_commit())
-            .map_err(|error| BackendError::Git {
-                message: format!(
-                    "Failed to resolve worktree branch {}: {}",
-                    expected_branch_name, error
-                ),
-            })?
-            .id();
-        if expected_oid != actual_oid {
-            return Err(BackendError::Git {
-                message: format!(
-                    "Refusing to remove worktree for branch {} because its durable commit identity changed",
-                    expected_branch_name
-                ),
-            });
-        }
-    }
-
-    Ok(())
-}
-
 fn collect_index_conflict_paths(index: &git2::Index) -> Result<Vec<String>> {
     let mut conflict_files = Vec::new();
     let conflicts = index.conflicts().map_err(|e| BackendError::Git {
@@ -5569,328 +5295,6 @@ pub(crate) fn build_git_merge_check(
         ahead,
         behind,
     })
-}
-
-pub(crate) fn collect_command_conflict_files(cwd: &Path) -> Result<Vec<String>> {
-    let repo = Repository::open(cwd)?;
-    let index = repo.index()?;
-    collect_index_conflict_paths(&index)
-}
-
-pub(crate) fn start_merge_resolution_repo(
-    repo: &Repository,
-    branch_name: &str,
-    into_branch: &str,
-) -> Result<GitStartMergeResolutionDto> {
-    validate_branch_name(branch_name)?;
-    validate_branch_name(into_branch)?;
-    resolve_commit(repo, branch_name)?;
-    resolve_commit(repo, into_branch)?;
-
-    if is_merge_in_progress(repo) || repo.index().map(|idx| idx.has_conflicts()).unwrap_or(false) {
-        return Ok(GitStartMergeResolutionDto {
-            status: "conflicted".to_string(),
-            conflict_files: collect_command_conflict_files(&repo_root(repo)?)?,
-            output: "Merge already in progress.".to_string(),
-        });
-    }
-
-    ensure_clean(repo)?;
-
-    let original_branch = get_branch_name(repo)?;
-    if original_branch.as_deref() != Some(into_branch) {
-        checkout_repo(repo, into_branch, false)?;
-    }
-
-    let root = repo_root(repo)?;
-    let output = run_git_mutation_command(
-        &root,
-        &[
-            "merge".to_string(),
-            "--no-ff".to_string(),
-            "--no-edit".to_string(),
-            branch_name.to_string(),
-        ],
-    )?;
-    let details = command_output_text(&output);
-
-    if output.success {
-        if let Some(original_branch) = original_branch.as_deref() {
-            if original_branch != into_branch {
-                checkout_repo(repo, original_branch, false)?;
-            }
-        }
-
-        return Ok(GitStartMergeResolutionDto {
-            status: "merged".to_string(),
-            conflict_files: Vec::new(),
-            output: if details.is_empty() {
-                format!("Merged {} into {}", branch_name, into_branch)
-            } else {
-                details
-            },
-        });
-    }
-
-    let mut conflict_files = collect_command_conflict_files(&root)?
-        .into_iter()
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    conflict_files.sort();
-
-    if conflict_files.is_empty() && !is_merge_in_progress(repo) {
-        if let Some(original_branch) = original_branch.as_deref() {
-            if original_branch != into_branch {
-                let _ = checkout_repo(repo, original_branch, false);
-            }
-        }
-
-        return Err(BackendError::Git {
-            message: if details.is_empty() {
-                format!("git merge failed (exit code: {:?})", output.code)
-            } else {
-                details
-            },
-        });
-    }
-
-    Ok(GitStartMergeResolutionDto {
-        status: "conflicted".to_string(),
-        conflict_files,
-        output: if details.is_empty() {
-            "Merge stopped with file conflicts.".to_string()
-        } else {
-            details
-        },
-    })
-}
-
-pub(crate) fn find_worktree_path_for_branch(
-    root: &Path,
-    branch_name: &str,
-) -> Result<Option<PathBuf>> {
-    let output = run_git_command(
-        root,
-        &[
-            "worktree".to_string(),
-            "list".to_string(),
-            "--porcelain".to_string(),
-        ],
-    )?;
-    if !output.success {
-        let details = command_output_text(&output);
-        return Err(BackendError::Git {
-            message: if details.is_empty() {
-                format!("git worktree list failed (exit code: {:?})", output.code)
-            } else {
-                details
-            },
-        });
-    }
-
-    let wanted = format!("refs/heads/{}", branch_name);
-    let mut current_path: Option<PathBuf> = None;
-    for line in output.stdout.lines() {
-        if let Some(path) = line.strip_prefix("worktree ") {
-            current_path = Some(PathBuf::from(path.trim()));
-            continue;
-        }
-
-        if line.trim() == format!("branch {}", wanted) {
-            return Ok(current_path);
-        }
-
-        if line.trim().is_empty() {
-            current_path = None;
-        }
-    }
-
-    Ok(None)
-}
-
-pub(crate) fn fast_forward_repo(
-    repo: &Repository,
-    source_branch: &str,
-    target_branch: &str,
-) -> Result<String> {
-    ensure_clean(repo)?;
-    validate_branch_name(source_branch)?;
-    validate_branch_name(target_branch)?;
-    resolve_commit(repo, source_branch)?;
-    resolve_commit(repo, target_branch)?;
-
-    let original_branch = get_branch_name(repo)?;
-    if original_branch.as_deref() != Some(target_branch) {
-        checkout_repo(repo, target_branch, false)?;
-    }
-
-    let root = repo_root(repo)?;
-    let output = run_git_mutation_command(
-        &root,
-        &[
-            "merge".to_string(),
-            "--ff-only".to_string(),
-            source_branch.to_string(),
-        ],
-    )?;
-
-    if let Some(original_branch) = original_branch.as_deref() {
-        if original_branch != target_branch {
-            let _ = checkout_repo(repo, original_branch, false);
-        }
-    }
-
-    if !output.success {
-        let details = command_output_text(&output);
-        return Err(BackendError::GitConflict {
-            message: if details.is_empty() {
-                format!("git merge --ff-only failed (exit code: {:?})", output.code)
-            } else {
-                details
-            },
-        });
-    }
-
-    let details = command_output_text(&output);
-    if details.is_empty() {
-        Ok(format!(
-            "Fast-forwarded {} to {}",
-            target_branch, source_branch
-        ))
-    } else {
-        Ok(details)
-    }
-}
-
-pub(crate) fn rebase_branch_repo_with_reflog_action(
-    repo: &Repository,
-    branch_name: &str,
-    onto_branch: &str,
-    confirm: Option<bool>,
-    reflog_action: Option<&str>,
-) -> Result<String> {
-    if !confirm.unwrap_or(false) {
-        return Err(BackendError::Git {
-            message: "Rebase requires confirm=true".to_string(),
-        });
-    }
-
-    ensure_clean(repo)?;
-    validate_branch_name(branch_name)?;
-    validate_branch_name(onto_branch)?;
-    resolve_commit(repo, branch_name)?;
-    resolve_commit(repo, onto_branch)?;
-
-    let root = repo_root(repo)?;
-    let branch_worktree = find_worktree_path_for_branch(&root, branch_name)?;
-    let original_branch = get_branch_name(repo)?;
-    let command_root = if let Some(path) = branch_worktree {
-        let worktree_repo = Repository::open(&path).map_err(|e| BackendError::Git {
-            message: format!(
-                "Failed to open branch worktree at {}: {}",
-                path.display(),
-                e
-            ),
-        })?;
-        ensure_clean(&worktree_repo)?;
-        path
-    } else {
-        if original_branch.as_deref() != Some(branch_name) {
-            checkout_repo(repo, branch_name, false)?;
-        }
-        root.clone()
-    };
-
-    let rebase_args = if reflog_action.is_some() {
-        vec![
-            "-c".into(),
-            "core.logAllRefUpdates=true".into(),
-            "rebase".into(),
-            "--merge".into(),
-            onto_branch.to_string(),
-        ]
-    } else {
-        vec!["rebase".into(), onto_branch.to_string()]
-    };
-    let output = run_git_command_with_reflog_action(&command_root, &rebase_args, reflog_action)
-        .map_err(|error| BackendError::Git {
-            message: format!(
-                "{error} Rebase state was preserved in {} for branch {branch_name}; inspect it before retrying or aborting. Original branch: {}.",
-                command_root.display(), original_branch.as_deref().unwrap_or("detached HEAD")
-            ),
-        })?;
-
-    if !output.success {
-        let conflict_files = collect_command_conflict_files(&command_root)?;
-        let command_repo = Repository::open(&command_root)?;
-        if matches!(
-            command_repo.state(),
-            RepositoryState::Rebase
-                | RepositoryState::RebaseInteractive
-                | RepositoryState::RebaseMerge
-                | RepositoryState::ApplyMailbox
-                | RepositoryState::ApplyMailboxOrRebase
-        ) {
-            let abort = run_git_mutation_command(
-                &command_root,
-                &["rebase".to_string(), "--abort".to_string()],
-            );
-            match abort {
-                Ok(abort) if abort.success => {}
-                abort => {
-                    let details = match abort {
-                        Ok(output) => command_output_text(&output),
-                        Err(error) => error.to_string(),
-                    };
-                    return Err(BackendError::Git {
-                        message: format!(
-                            "Rebase failed and could not be aborted in {}: {details}. Rebase state was preserved; inspect it before retrying or aborting.",
-                            command_root.display()
-                        ),
-                    });
-                }
-            }
-        }
-        if command_root == root {
-            if let Some(original_branch) = original_branch.as_deref() {
-                if original_branch != branch_name {
-                    let _ = checkout_repo(repo, original_branch, false);
-                }
-            }
-        }
-        let details = command_output_text(&output);
-        let conflict_suffix = if conflict_files.is_empty() {
-            String::new()
-        } else {
-            format!(" Conflicts: {}", conflict_files.join(", "))
-        };
-        return Err(BackendError::GitMergeConflict {
-            message: if details.is_empty() {
-                format!(
-                    "git rebase failed (exit code: {:?}).{}",
-                    output.code, conflict_suffix
-                )
-            } else {
-                format!("{}{}", details, conflict_suffix)
-            },
-        });
-    }
-
-    if command_root == root {
-        if let Some(original_branch) = original_branch.as_deref() {
-            if original_branch != branch_name {
-                checkout_repo(repo, original_branch, false)?;
-            }
-        }
-    }
-
-    let details = command_output_text(&output);
-    if details.is_empty() {
-        Ok(format!("Rebased {} onto {}", branch_name, onto_branch))
-    } else {
-        Ok(details)
-    }
 }
 
 pub(crate) fn merge_repo(
@@ -5985,98 +5389,6 @@ pub(crate) fn merge_repo(
     } else {
         Ok(details)
     }
-}
-
-pub(crate) fn verify_exact_incomplete_merge(
-    repo: &Repository,
-    into_branch: &str,
-    expected_into_commit: &str,
-    expected_merge_head: &str,
-) -> Result<bool> {
-    if repo.state() == RepositoryState::Clean {
-        return Ok(false);
-    }
-    if repo.state() != RepositoryState::Merge {
-        return Err(BackendError::Git {
-            message: format!(
-                "Refusing durable merge recovery because repository state is {:?}",
-                repo.state()
-            ),
-        });
-    }
-    if get_branch_name(repo)?.as_deref() != Some(into_branch) {
-        return Err(BackendError::Git {
-            message: format!(
-                "Refusing durable merge recovery because HEAD is not on target branch {}",
-                into_branch
-            ),
-        });
-    }
-    let expected_into_oid = Oid::from_str(expected_into_commit).map_err(|_| BackendError::Git {
-        message: format!("Invalid expected target commit for branch {}", into_branch),
-    })?;
-    let actual_into_oid = repo
-        .find_branch(into_branch, BranchType::Local)
-        .and_then(|branch| branch.get().peel_to_commit())
-        .map_err(|error| BackendError::Git {
-            message: format!(
-                "Failed to resolve merge target branch {}: {}",
-                into_branch, error
-            ),
-        })?
-        .id();
-    if actual_into_oid != expected_into_oid {
-        return Err(BackendError::Git {
-            message: format!(
-                "Refusing durable merge recovery because target branch {} changed from {} to {}",
-                into_branch, expected_into_oid, actual_into_oid
-            ),
-        });
-    }
-    let merge_head_contents =
-        fs::read_to_string(repo.path().join("MERGE_HEAD")).map_err(|error| BackendError::Git {
-            message: format!(
-                "Failed to inspect MERGE_HEAD during durable recovery: {}",
-                error
-            ),
-        })?;
-    let merge_heads = merge_head_contents
-        .lines()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .collect::<Vec<_>>();
-    if merge_heads.as_slice() != [expected_merge_head] {
-        return Err(BackendError::Git {
-            message: "Refusing durable merge recovery because MERGE_HEAD does not match the journaled source commit".to_string(),
-        });
-    }
-
-    Ok(true)
-}
-
-pub(crate) fn abort_exact_incomplete_merge(
-    repo: &Repository,
-    into_branch: &str,
-    expected_into_commit: &str,
-    expected_merge_head: &str,
-) -> Result<bool> {
-    if !verify_exact_incomplete_merge(repo, into_branch, expected_into_commit, expected_merge_head)?
-    {
-        return Ok(false);
-    }
-    let root = repo_root(repo)?;
-    let output = run_git_mutation_command(&root, &["merge".to_string(), "--abort".to_string()])?;
-    if !output.success {
-        let details = command_output_text(&output);
-        return Err(BackendError::Git {
-            message: if details.is_empty() {
-                format!("git merge --abort failed (exit code: {:?})", output.code)
-            } else {
-                details
-            },
-        });
-    }
-    Ok(true)
 }
 
 pub(crate) fn commit_repo(repo: &Repository, message: &str, stage_all: bool) -> Result<String> {
@@ -6387,59 +5699,6 @@ pub(crate) fn read_git_file_pair(
     })
 }
 
-pub(crate) fn complete_merge_repo(repo: &Repository) -> Result<String> {
-    if !is_merge_in_progress(repo) {
-        return Err(BackendError::Git {
-            message: "No merge in progress".to_string(),
-        });
-    }
-
-    let mut index = repo.index()?;
-    index.read(true)?;
-    if index.has_conflicts() {
-        let conflict_files = collect_index_conflict_paths(&index)?;
-        return Err(BackendError::GitMergeConflict {
-            message: if conflict_files.is_empty() {
-                "Resolve all conflicts before completing the merge.".to_string()
-            } else {
-                format!(
-                    "Resolve all conflicts before completing the merge: {}",
-                    conflict_files.join(", ")
-                )
-            },
-        });
-    }
-
-    let root = repo_root(repo)?;
-    let output = run_git_mutation_command(
-        &root,
-        &[
-            "-c".to_string(),
-            "user.name=Macro".to_string(),
-            "-c".to_string(),
-            "user.email=macro@local".to_string(),
-            "commit".to_string(),
-            "--no-edit".to_string(),
-        ],
-    )?;
-    let details = command_output_text(&output);
-    if !output.success {
-        return Err(BackendError::Git {
-            message: if details.is_empty() {
-                format!("git commit --no-edit failed (exit code: {:?})", output.code)
-            } else {
-                details
-            },
-        });
-    }
-
-    if details.is_empty() {
-        Ok("Merge completed.".to_string())
-    } else {
-        Ok(details)
-    }
-}
-
 fn resolve_git_tree_ref<'repo>(
     repo: &'repo Repository,
     branch: Option<&str>,
@@ -6457,42 +5716,6 @@ fn resolve_git_tree_ref<'repo>(
         message: "No commits found".to_owned(),
     })?;
     Ok((branch_name, commit))
-}
-
-pub fn build_git_tree(repo: &Repository, branch: Option<&str>) -> Result<PredictedGitTreeDto> {
-    let branch_name = if let Some(branch) = branch {
-        validate_refspec(branch)?;
-        branch.to_string()
-    } else {
-        get_branch_name(repo)?.unwrap_or_else(|| "DETACHED".to_string())
-    };
-
-    let commit = resolve_commit(repo, &branch_name).or_else(|_| {
-        get_head_commit(repo)?.ok_or_else(|| BackendError::GitInvalidCommit {
-            message: "No commits found".to_string(),
-        })
-    })?;
-
-    let tree = commit.tree()?;
-    let mut status_map = build_status_map(repo)?;
-    for (path, status) in build_submodule_status_map(repo)? {
-        status_map.insert(path, status);
-    }
-    let mut seen_paths = HashSet::new();
-    let mut structure = build_tree_nodes(repo, &tree, "", &status_map, &mut seen_paths);
-
-    for (path, status) in status_map.iter() {
-        if !seen_paths.contains(path) {
-            let parts: Vec<&str> = path.split('/').collect();
-            insert_node(&mut structure, &parts, "", status);
-        }
-    }
-
-    Ok(PredictedGitTreeDto {
-        branch: branch_name,
-        structure,
-        modified_files_count: status_map.len() as u32,
-    })
 }
 
 pub(crate) fn build_git_tree_tool_page(
@@ -6734,6 +5957,3 @@ mod read_reference_tests {
         assert!(commits[1].parent_ids.is_empty());
     }
 }
-
-#[path = "operations/workflow.rs"]
-pub mod workflow;

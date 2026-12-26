@@ -13,33 +13,20 @@ import type {
   McpRuntimeStatus,
 } from '../../types/generated/ipc';
 import type {
-  AppBootstrapDto,
   ChatCompletionRequestDto,
   ChatCompletionResponseDto,
-  CommitsDto,
-  DebugResetProjectReportDto,
   ConversationsDto,
-  FileContentDto,
-  GitTreeDto,
   MCPServerSettingsDto,
   MessagesDto,
   ModelsDto,
-  ProjectDto,
   ProvidersDto,
   SkillDetailDto,
   SkillListDto,
   SkillResourceReadDto,
-  TaskCatalogDto,
   ToolSettingsDto,
 } from './dtos';
 import type {
   MCPTool,
-  ProjectAccessChangePreview,
-  ProjectGitFlowDetection,
-  ProjectGitFlowSettings,
-  ProjectGitSetupAction,
-  ProjectGitSetupCommitResult,
-  ProjectGroup,
   SkillManifest,
   SkillLocationOpenRequest,
   SkillProjectRoot,
@@ -118,149 +105,11 @@ export type MCPRuntimeEvent =
     };
 
 export interface ServiceProvider {
-  getAppBootstrap: () => Promise<AppBootstrapDto>;
   listConversations: () => Promise<ConversationsDto>;
   listMessages: (conversationId?: string) => Promise<MessagesDto>;
-  listTasks: (options?: { persistedOnly?: boolean }) => Promise<TaskCatalogDto>;
-  getGitTreeForProject: (projectId: string) => Promise<GitTreeDto>;
-  gitWorktreeCreate: (
-    projectId: string,
-    taskId: string,
-    branchName: string,
-    fromRef?: string | null,
-    preferredCommitBranch?: string | null,
-    fallbackBranches?: string[] | null
-  ) => Promise<{
-    taskId: string;
-    worktreePath: string;
-    branchName: string;
-    createdByThisCall?: boolean;
-    status: 'created' | 'reused' | 'repaired';
-  }>;
-  gitWorktreeRemove: (
-    projectId: string,
-    taskId: string
-  ) => Promise<{
-    taskId: string;
-    worktreePath: string;
-    removedPath: boolean;
-    prunedRegistration: boolean;
-    alreadyAbsent: boolean;
-  }>;
-  getFileContent: (path: string) => Promise<FileContentDto>;
-  listCommits: (projectId?: string) => Promise<CommitsDto>;
   listProviders: () => Promise<ProvidersDto>;
   listModels: (providerId?: string) => Promise<ModelsDto>;
   sendChat: (request: ChatCompletionRequestDto) => Promise<ChatCompletionResponseDto>;
-  createProject: (data: {
-    name: string;
-    description: string;
-    groupId: string | null;
-    groupName?: string | null;
-    path?: string;
-    gitFlowSettings?: ProjectGitFlowSettings;
-    directEdit?: boolean;
-    requestId?: string | null;
-  }) => Promise<ProjectDto>;
-  previewProjectGitSetup: (data: {
-    path?: string;
-    requestId?: string | null;
-  }) => Promise<ProjectGitFlowDetection>;
-  createProjectWithGitSetup: (data: {
-    name: string;
-    description: string;
-    groupId: string | null;
-    groupName?: string | null;
-    path: string;
-    gitFlowSettings?: ProjectGitFlowSettings;
-    gitSetupActions: ProjectGitSetupAction[];
-    expectedRepoRootPath?: string | null;
-    expectedSetupState: ProjectGitFlowDetection['setupState'];
-    expectedRecommendedActionSequence: ProjectGitSetupAction[];
-    requestId?: string | null;
-  }) => Promise<ProjectGitSetupCommitResult>;
-  createNewProjectRepo: (data: {
-    repoName: string;
-    parentPath: string;
-    folderName: string;
-    groupId: string | null;
-    groupName?: string | null;
-    gitFlowSettings?: ProjectGitFlowSettings;
-    requestId?: string | null;
-  }) => Promise<ProjectGitSetupCommitResult>;
-  cancelProjectOperation: (requestId: string) => Promise<boolean>;
-  importGitRepo: (data: {
-    gitUrl: string;
-    projectName: string;
-    branch: string;
-    groupId: string | null;
-    groupName?: string | null;
-    path?: string;
-    gitFlowSettings?: ProjectGitFlowSettings;
-  }) => Promise<ProjectDto>;
-  renameProjectGroup: (data: {
-    groupId: string;
-    name: string;
-  }) => Promise<{ projectGroup: ProjectGroup }>;
-  createProjectGroup: (data: {
-    name: string;
-    projectIds: string[];
-  }) => Promise<{ projectGroups: ProjectGroup[] }>;
-  moveProjectToGroup: (data: {
-    projectId: string;
-    groupId: string | null;
-  }) => Promise<{ projectGroups: ProjectGroup[] }>;
-  renameProject: (data: {
-    projectId: string;
-    name: string;
-  }) => Promise<ProjectDto>;
-  updateProjectGitFlow: (data: {
-    projectId: string;
-    gitFlowSettings: ProjectGitFlowSettings;
-  }) => Promise<ProjectDto>;
-  updateProjectGitFlowWithSetup: (data: {
-    projectId: string;
-    gitFlowSettings: ProjectGitFlowSettings;
-    gitSetupActions: ProjectGitSetupAction[];
-    expectedRepoRootPath?: string | null;
-    expectedSetupState: ProjectGitFlowDetection['setupState'];
-    expectedRecommendedActionSequence: ProjectGitSetupAction[];
-  }) => Promise<ProjectGitSetupCommitResult>;
-  updateProjectAccess: (data: {
-    projectId: string;
-    userReadOnly: boolean;
-    directEdit?: boolean;
-    confirmedMigration?: boolean;
-  }) => Promise<ProjectDto>;
-  previewProjectAccessChange: (data: {
-    projectId: string;
-    targetReadOnly: boolean;
-  }) => Promise<ProjectAccessChangePreview>;
-  archiveProjectGroup: (data: {
-    groupId: string;
-  }) => Promise<{ projectGroup: ProjectGroup }>;
-  archiveProject: (data: {
-    projectId: string;
-  }) => Promise<ProjectDto>;
-  restoreProjectGroup: (data: {
-    groupId: string;
-  }) => Promise<{ projectGroup: ProjectGroup }>;
-  restoreProject: (data: {
-    projectId: string;
-  }) => Promise<ProjectDto>;
-  removeProjectGroup: (data: {
-    groupId: string;
-  }) => Promise<{ projectGroups: ProjectGroup[] }>;
-  removeProject: (data: {
-    projectId: string;
-  }) => Promise<{ projectGroups: ProjectGroup[] }>;
-  debugResetProject: (data: {
-    projectId: string;
-    force: boolean;
-  }) => Promise<DebugResetProjectReportDto>;
-  closeProject: (data: {
-    projectId: string;
-  }) => Promise<{ projectGroups: ProjectGroup[] }>;
   getToolSettings: () => Promise<ToolSettingsDto>;
   updateToolSettings: (settings: ToolSettingsDto) => Promise<void>;
   getMCPServerSettings: () => Promise<MCPServerSettingsDto>;

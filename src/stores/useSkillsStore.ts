@@ -22,7 +22,6 @@ import {
   readStoredSkillSettings,
   writeStoredSkillSettings,
 } from '../services/skills/settings';
-import { useAppStore } from './useAppStore';
 import type {
   ContextReference,
   PersistedContextReference,
@@ -30,7 +29,6 @@ import type {
   SkillManifest,
   SkillLocationOpenRequest,
   SkillPermissionSnapshot,
-  SkillProjectRoot,
   SkillScriptRunRequest,
   SkillScriptRunResult,
   SkillSettings,
@@ -45,22 +43,6 @@ export interface SkillTurnPreparation {
   toolsAvailable: boolean;
   permissionSnapshot: SkillPermissionSnapshot | null;
 }
-
-const getProjectRootsFromAppState = (): SkillProjectRoot[] => {
-  const appState = useAppStore.getState();
-  const projects = [
-    ...(appState.standaloneProjects ?? []),
-    ...appState.projectGroups.flatMap((group) => group.projects),
-  ];
-  const roots = projects
-    .map((project) => ({
-      projectId: project.id,
-      projectName: project.name,
-      path: project.path,
-    }))
-    .filter((project) => project.path.trim().length > 0);
-  return Array.from(new Map(roots.map((root) => [root.projectId, root])).values());
-};
 
 const isSkillContextRef = (
   ref: ContextReference | PersistedContextReference,
@@ -186,7 +168,7 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
     set({ isLoading: true, lastError: null });
     try {
       const settingsBySkillId = readStoredSkillSettings();
-      const response = await services.listSkills({ projectRoots: getProjectRootsFromAppState() });
+      const response = await services.listSkills();
       lifecycle?.assertActive();
       const currentSettings =
         hydrationVersion === settingsMutationVersion
@@ -208,7 +190,7 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
     lifecycle?.assertActive();
     set({ isLoading: true, lastError: null });
     try {
-      const response = await services.listSkills({ projectRoots: getProjectRootsFromAppState() });
+      const response = await services.listSkills();
       lifecycle?.assertActive();
       const migratedSettings = migrateLegacySkillSettings(get().settingsBySkillId, response.skills);
       set({ skills: response.skills, settingsBySkillId: migratedSettings, isLoading: false });
@@ -228,7 +210,7 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
         [installed.id]: { enabled: true, scriptsEnabled: false },
       };
       await writeStoredSkillSettings(nextSettings);
-      const response = await services.listSkills({ projectRoots: getProjectRootsFromAppState() });
+      const response = await services.listSkills();
       set({
         skills: response.skills,
         settingsBySkillId: nextSettings,
@@ -243,10 +225,7 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
     settingsMutationVersion += 1;
     set({ saving: true, lastError: null });
     try {
-      const created = await services.createSkillTemplate({
-        ...data,
-        projectRoots: getProjectRootsFromAppState(),
-      });
+      const created = await services.createSkillTemplate(data);
       const createdSettings = {
         ...get().settingsBySkillId,
         [created.skill.id]: { enabled: true, scriptsEnabled: false },
@@ -258,7 +237,7 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
         ),
         settingsBySkillId: createdSettings,
       });
-      const response = await services.listSkills({ projectRoots: getProjectRootsFromAppState() });
+      const response = await services.listSkills();
       const nextSettings = {
         ...migrateLegacySkillSettings(createdSettings, response.skills),
         [created.skill.id]: { enabled: true, scriptsEnabled: false },
@@ -282,7 +261,6 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
       await services.openSkillLocation({
         skillId,
         target,
-        projectRoots: getProjectRootsFromAppState(),
       });
       return true;
     } catch (error) {
@@ -513,7 +491,6 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
     }
     const response = await services.getSkill({
       skillId,
-      projectRoots: getProjectRootsFromAppState(),
     });
     if (!response.skill.isValid) {
       return `Skill ${skillId} is invalid: ${response.skill.validationErrors.join(' ')}`;
@@ -554,7 +531,6 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
     const response = await services.readSkillResource({
       skillId,
       resourcePath,
-      projectRoots: getProjectRootsFromAppState(),
     });
     return response.content;
   },
@@ -577,27 +553,13 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
     if (skill && !skill.isValid) {
       return `Skill ${request.skillId} is invalid: ${skill.validationErrors.join(' ')}`;
     }
-    const { executionContext, ...scriptRequest } = request;
-    const projectRoots = getProjectRootsFromAppState();
-    let workspacePath: string | null = null;
-    let workspaceRoot: { projectId: string; path: string } | null = null;
+    const { executionContext: _executionContext, ...scriptRequest } = request;
     if (request.allowWorkspace) {
-      workspacePath = executionContext?.workspacePath ?? null;
-      if (!workspacePath?.trim() || !executionContext?.projectId) {
-        throw new Error('Workspace access was requested but the captured execution workspace is unavailable.');
-      }
-      const projectRoot = projectRoots.find((root) => root.projectId === executionContext.projectId);
-      if (!projectRoot) {
-        throw new Error('The captured execution project is no longer available.');
-      }
-      workspaceRoot = { projectId: executionContext.projectId, path: workspacePath };
+      throw new Error('Workspace access was requested but the captured execution workspace is unavailable.');
     }
     return services.runSkillScript({
       ...scriptRequest,
       ...(chatAdmission ? { chatAdmission } : {}),
-      projectRoots,
-      workspacePath,
-      workspaceRoot,
     });
   },
 

@@ -11,13 +11,13 @@ export interface OperateRowQuickAction { icon: IconName; label: string; onClick:
 type OperateCardStatus = OperatePresentation & { spin?: boolean };
 
 // Concentric corners: rounded-lg (12px) minus the 1px border and 6px padding.
-export const operateBadgeClass = 'mr-2 grid size-9 shrink-0 place-items-center rounded-[5px]';
+const operateBadgeClass = 'mr-2 grid size-9 shrink-0 place-items-center rounded-[5px]';
 
-export function requestBadgeClass(icon: IconName) {
+function requestBadgeClass(icon: IconName) {
   return icon === 'shield' ? 'bg-amber-500/10 text-amber-500' : 'bg-blue-500/10 text-blue-500';
 }
 
-export function OperateCardLines({ context, title, titleTip, unread, markers, time, meta, end, actionsOpen }: {
+function OperateCardLines({ context, title, titleTip, unread, markers, time, meta, end, actionsOpen }: {
   context: ReactNode;
   title: string;
   titleTip?: string;
@@ -46,7 +46,7 @@ export function OperateCardLines({ context, title, titleTip, unread, markers, ti
 }
 
 /** Shared task card frame with a separate actions slot. */
-export function OperateTaskCard({ badge, children, selected, dimmed, openLabel, openTitle, openRef, onOpen,
+function OperateTaskCard({ badge, children, selected, dimmed, openLabel, openTitle, openRef, onOpen,
   actions, actionsOpen, wideActions, onContextMenu, tourId, describedBy, pressed }: {
   badge: ReactNode;
   children: ReactNode;
@@ -147,7 +147,6 @@ export const OperateMenuSeparator = () => <div role="separator" className="my-1 
 export function OperateChip({ label, tone, title }: { label: string; tone: OperateTone; title?: string }) {
   return <span title={title ?? label} className={cn('shrink-0 text-[10px]', operateToneClass[tone])}>{label}</span>;
 }
-
 
 /** The written status and its supporting details. */
 export function OperateMeta({ word, tone = 'muted', parts = [] }: {

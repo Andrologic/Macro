@@ -134,14 +134,5 @@ describe('MCP domain helpers', () => {
         mode: 'Chat',
       })
     ).toEqual(enabledToolIds);
-    expect(
-      selectInjectableMCPToolIds({
-        enabledToolIds,
-        supportsNativeToolCalling: true,
-        providerType: 'openai',
-        mode: 'Implement',
-        agentType: 'plan',
-      })
-    ).toEqual([]);
   });
 });

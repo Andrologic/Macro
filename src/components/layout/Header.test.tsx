@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { openClassicTasks, openWorkflowRun030 } from '../../services/operateWorkspace';
+import { openWorkflowRun030 } from '../../services/operateWorkspace';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   getMacosTrafficLightPosition,
@@ -172,7 +172,7 @@ describe('Header', () => {
     expect(html).not.toContain('macro-native-titlebar');
   });
 
-  it('only exposes the Operate right-panel toggle when a task is selected', async () => {
+  it('only exposes the Operate right-panel toggle while an execution is open', async () => {
     const { Header } = await loadHeader();
     const render = () => renderToStaticMarkup(
       <Header
@@ -190,9 +190,7 @@ describe('Header', () => {
     expect(render()).toContain('data-tour-id="toggle-left-panel"');
     expect(render()).toContain('Operate');
     expect(render()).not.toContain('data-tour-id="toggle-right-panel"');
-    appState.selectedTaskId = 'task-a';
-    expect(render()).not.toContain('data-tour-id="toggle-right-panel"');
-    openClassicTasks();
+    openWorkflowRun030({ scope: { systemStartId: 'run-1' } } as Parameters<typeof openWorkflowRun030>[0]);
     expect(render()).toContain('data-tour-id="toggle-right-panel"');
   });
 

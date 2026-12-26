@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { ConversationCaptures, type ConversationActivity, type ConversationRef, type PageMetadata } from '../../src/services/macroPilot/conversationCaptures';
 import { ContentHost } from '../../src/services/macroPilot/contentHost';
-import { createReviewCaptureService } from '../../src/services/macroPilot/reviewCapture';
 import { validateContentMessage, validateContentResponse, validateContentPageContinuation, CONVERSATION_READ_OPERATIONS, type ContentDelivery, type ContentRequest } from '../../src/services/macroPilot/contentProtocol';
 import type { InteractionState } from '../../src/services/macroPilot/conversationInteractions';
 import type { DbConversation, DbMessage } from '../../src/services/tauriIpc';
@@ -159,8 +158,6 @@ export function createProducerFixture(size: number, target = 'pc-a') {
   }
   const host = new ContentHost({ accountId: account, instanceId: target, now: () => now, signal: new AbortController().signal,
     conversations: captures, storage: hostStorage, policy: async () => ({ revision: 'visible-1', secrets: [] }),
-    reviews: createReviewCaptureService({ capture: forbidden, files: forbidden, read: forbidden, fresh: forbidden, release: forbidden }),
-    resolveReview: forbidden, commitReview: forbidden, reviewRefs: async () => [],
     interactions: { storage: memory(), source: {
       load: async () => { count('interaction.load'); return { state: structuredClone(interaction), fingerprint: interaction }; },
       execute: forbidden,

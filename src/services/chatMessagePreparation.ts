@@ -1,12 +1,9 @@
 import { agsdlContextForModel } from './agsdl/chatContextPayload';
-import type { AgentType, AppMode, ChatMessage, ContextReference, PersistedContextReference, SkillManifest, SkillPermissionSnapshot, SkillTurnFeedback, SkillTurnFeedbackItem, ToolRiskLevel } from "../types";
+import type { AppMode, ChatMessage, ContextReference, PersistedContextReference, SkillManifest, SkillPermissionSnapshot, SkillTurnFeedback, SkillTurnFeedbackItem, ToolRiskLevel } from "../types";
 import type { Citation } from "../types/citation";
 import type { useAppStore } from "../stores/useAppStore";
 import type { useSkillsStore, SkillTurnPreparation } from "../stores/useSkillsStore";
-import type { ImplementTask } from "../stores/useTaskStore";
 import type { MessageImageAttachment } from "../stores/chat/chatLocalSessionState";
-import type { buildArchitectPlanInstructions } from "../stores/chat/chatArchitectPlanPrompt";
-import type { ArchitectPlanRecord } from "./architectPlanService";
 import type { getInternalAgentProfilePromptPreferenceKey, InternalAgentProfile } from "./internalAgentProfile";
 import type { ProjectExecutionContext } from "./projectExecutionContext";
 import type { RepositoryInstructionContext } from "./repositoryInstructions";
@@ -16,8 +13,6 @@ import { buildProviderInputItemsFromContent } from "./ai/responsesCodec";
 import { cloneProviderInputItems } from "./chatStreamCompactionMessages";
 import { fingerprintImageSource } from "./contextTokenEstimation";
 import { buildToolRiskLevelSystemInstruction } from "./toolSecurityPolicy";
-import { resolvePlanNodeTodoPresentation } from "./planNodeTodos";
-import { isPlanFinalizationTaskSource } from "./planFinalization";
 import { buildExplicitSkillsInstruction, buildSkillCatalogInstruction, buildSkillReferenceLines } from "./skills/chatPrompt";
 
 export interface ChatMessagePreparationInput {
@@ -25,16 +20,14 @@ export interface ChatMessagePreparationInput {
   allowedToolIds: string[];
   internalAgentProfile?: InternalAgentProfile | null;
   modeAtSend?: AppMode;
-  agentTypeAtSend?: AgentType | null;
   messageWithImagesId?: string;
   skillPermissionSnapshot?: SkillPermissionSnapshot | null;
   executionContextOverride?: ProjectExecutionContext;
   riskLevelOverride?: ToolRiskLevel;
-  architectPlanOverride?: ArchitectPlanRecord | null;
 }
 
 type AppSnapshot = Pick<ReturnType<typeof useAppStore.getState>,
-  "mode" | "agentType" | "getProjectById" | "activePlanContext" | "planNodes" | "selectedTaskId">;
+  "mode">;
 type SkillsSnapshot = Pick<ReturnType<typeof useSkillsStore.getState>,
   "prepareSkillsForTurn" | "getSkillById" | "getEnabledLoadableSkills">;
 
@@ -44,7 +37,7 @@ export interface ChatMessagePreparationPorts {
   skills(): SkillsSnapshot;
   executionContext(conversationId: string): ProjectExecutionContext;
   loadRiskLevel(): Promise<ToolRiskLevel>;
-  repositoryInstructions(context: ProjectExecutionContext, getProject: AppSnapshot["getProjectById"]): Promise<RepositoryInstructionContext>;
+  repositoryInstructions(context: ProjectExecutionContext): Promise<RepositoryInstructionContext>;
   contextCitations(conversationId: string): Citation[];
   orderedMessages(conversationId: string): ChatMessage[];
   composerContextRefs(): ContextReference[];
@@ -53,12 +46,7 @@ export interface ChatMessagePreparationPorts {
   loadModePrompt(mode: AppMode): Promise<string | null | undefined>;
   internalAgentProfilePromptKey: typeof getInternalAgentProfilePromptPreferenceKey;
   loadPrompt(key: NonNullable<ReturnType<typeof getInternalAgentProfilePromptPreferenceKey>>): Promise<string | undefined>;
-  conversationTaskId(conversationId: string): string | null | undefined;
-  task(taskId: string): ImplementTask | undefined;
-  previousAssistantContext(messageId: string): { agentType: AgentType | null } | null | undefined;
-  standaloneTaskInstruction(task: ImplementTask): string;
-  taskArtifactContext(task: ImplementTask, allowWrites: boolean): Promise<string | null>;
-  architectPlanInstructions(...args: Parameters<typeof buildArchitectPlanInstructions>): Promise<string[]>;
+  architectInstructions: readonly string[];
 }
 
 export interface PreparedChatMessages extends PreparedChatRequestContext {
@@ -66,10 +54,6 @@ export interface PreparedChatMessages extends PreparedChatRequestContext {
   providerInputItemsByMessageId: Record<string, unknown[] | undefined>;
 }
 
-const IMPLEMENT_PLAN_SYSTEM_INSTRUCTION =
-  "Plan mode is read-only. Do not edit files, update todos, run mutating terminal commands, stage, commit, checkout, merge, reset, stash, or claim changes were made. Use tools to inspect the repo, ask blocking questions when needed, then end with a concrete implementation plan. If the user asks you to implement while still in Plan, produce an implementation plan instead of applying it.";
-const IMPLEMENT_BUILD_AFTER_PLAN_SYSTEM_INSTRUCTION =
-  "The previous assistant turn used Plan mode. Execute the latest plan unless the user changed direction.";
 export const sanitizeAssistantContentForModel = (content: string): string => {
   return content
     .replace(/<think>[\s\S]*?<\/think>/gi, "")
@@ -173,21 +157,17 @@ const replaceProviderMessageInputItem = (
   return nextItems;
 };
 
-export const isStandaloneImplementTask = (
-  task: Pick<ImplementTask, "task_source"> | undefined | null,
-): task is ImplementTask => task?.task_source === "standalone";
-
 export const prepareChatMessages = async (
   input: ChatMessagePreparationInput,
   ports: ChatMessagePreparationPorts,
 ): Promise<PreparedChatMessages> => {
-  const { conversationId, allowedToolIds, internalAgentProfile, modeAtSend, agentTypeAtSend, messageWithImagesId, skillPermissionSnapshot, executionContextOverride, riskLevelOverride, architectPlanOverride } = input;
+  const { conversationId, allowedToolIds, internalAgentProfile, modeAtSend, messageWithImagesId, skillPermissionSnapshot, executionContextOverride, riskLevelOverride } = input;
   const appState = ports.app();
   const executionContext =
     executionContextOverride ?? ports.executionContext(conversationId);
   const riskLevel = riskLevelOverride ?? await ports.loadRiskLevel();
   const repositoryInstructionContext = await ports.repositoryInstructions(
-    executionContext, projectId => appState.getProjectById(projectId),
+    executionContext,
   );
   const contextCitations = ports.contextCitations(conversationId);
   const citations = contextCitations;
@@ -489,47 +469,6 @@ export const prepareChatMessages = async (
       'Use the question tool only for blocking structured clarifications. If the user explicitly asks you to use the question tool, you must call it instead of asking in plain text. Do not use it for open brainstorming. Make at most one question tool call per assistant turn, with 1 to 5 sequential questions total, and exactly 3 suggested choices per question. If you use it, stop after the tool call and wait for the user questionnaire response.',
     );
   }
-  if (
-    allowedToolIds.includes("git_add") ||
-    allowedToolIds.includes("git_commit")
-  ) {
-    systemInstructions.push(
-      "Never stage or commit on your own initiative. Use git_add or git_commit only after an explicit user request.",
-    );
-  }
-  if (
-    allowedToolIds.includes("read") &&
-    ["write", "edit", "delete", "apply_patch"].some((toolId) =>
-      allowedToolIds.includes(toolId),
-    )
-  ) {
-    systemInstructions.push(
-      "Workspace read results include a REVISION value. When a later write, edit, or delete depends on content you read, pass that value as expected_revision. For apply_patch, pass expected_revisions keyed by the exact patch paths. If Macro reports stale content, re-read before retrying instead of bypassing the guard.",
-    );
-  }
-  if (["list", "read", "glob", "grep", "ast_grep", "git_status", "git_log"].some((toolId) => allowedToolIds.includes(toolId))) {
-    systemInstructions.push(
-      "Workspace list, read, glob, grep, ast_grep, git_status, and git_log outputs are bounded. When TRUNCATED/truncated is true and NEXT_CURSOR/next_cursor is present, continue with that cursor and otherwise keep the same request options; do not assume the first page is complete. Read and git_status cursors are bound to the underlying revision, so restart without a cursor if Macro rejects a stale cursor. Use grep for plain text and ast_grep for syntax-aware patterns. If a workspace search times out, narrow its path, glob, query, pattern, or language before retrying instead of repeating the same broad scan.",
-    );
-  }
-  if (allowedToolIds.includes("git_diff")) {
-    systemInstructions.push(
-      "Git diff output is byte-bounded. For broad changes, inspect mode=stat or mode=name_only first, narrow paths when possible, and use require_complete=true only when an incomplete patch would be unsafe.",
-    );
-  }
-  if (allowedToolIds.includes("apply_patch")) {
-    systemInstructions.push(
-      "For coordinated file edits, use apply_patch instead of write/edit. Macro patch format is: *** Begin Patch, then one or more sections using *** Add File:, *** Update File:, or *** Delete File:, and finally *** End Patch. In update hunks, prefix context lines with a space, removals with -, additions with +, and separate hunks with @@ when needed. Use delete for a direct single-file removal when that is simpler than crafting a patch.",
-    );
-  } else if (
-    allowedToolIds.includes("write") ||
-    allowedToolIds.includes("edit") ||
-    allowedToolIds.includes("delete")
-  ) {
-    systemInstructions.push(
-      "For file edits in this session, use write/edit/delete tools and do not emit apply_patch. The delete tool only supports files, not directories.",
-    );
-  }
   if (allowedToolIds.includes("skill_activate")) {
     const skillsState = ports.skills();
     const catalogInstruction = buildSkillCatalogInstruction(
@@ -548,10 +487,6 @@ export const prepareChatMessages = async (
     }
   }
   const appMode = modeAtSend ?? appState.mode;
-  const agentType =
-    appMode === "Implement"
-      ? (agentTypeAtSend ?? appState.agentType)
-      : null;
   const modePrompt = await ports.loadModePrompt(appMode);
 
   if (modePrompt) {
@@ -574,46 +509,6 @@ export const prepareChatMessages = async (
     systemInstructions.push(internalAgentProfilePrompt);
   }
 
-  const implementContextTaskId =
-    executionContext.taskId ||
-    ports.conversationTaskId(conversationId) ||
-    appState.selectedTaskId ||
-    null;
-  const implementContextTask =
-    appMode === "Implement" && implementContextTaskId
-      ? ports.task(implementContextTaskId)
-      : undefined;
-
-  if (
-    appMode === "Implement" &&
-    agentType === "plan"
-  ) {
-    systemInstructions.push(IMPLEMENT_PLAN_SYSTEM_INSTRUCTION);
-  }
-
-  let previousAssistantMessage: ChatMessage | null = null;
-  for (let index = lastUserIndex - 1; index >= 0; index -= 1) {
-    const candidate = orderedMessages[index];
-    if (candidate?.role === "assistant") {
-      previousAssistantMessage = candidate;
-      break;
-    }
-  }
-  const previousAssistantContext = previousAssistantMessage
-    ? ports.previousAssistantContext(previousAssistantMessage.id)
-    : null;
-  if (
-    appMode === "Implement" &&
-    agentType === "build" &&
-    previousAssistantContext?.agentType === "plan"
-  ) {
-    systemInstructions.push(IMPLEMENT_BUILD_AFTER_PLAN_SYSTEM_INSTRUCTION);
-  }
-
-  if (appMode === "Implement" && isStandaloneImplementTask(implementContextTask)) {
-    systemInstructions.push(ports.standaloneTaskInstruction(implementContextTask));
-  }
-
   if (allowedToolIds.includes("terminal_run")) {
     systemInstructions.push(
       "[Agent Terminal] The terminal is a general computer capability and is independent from every workspace and project. Its tool contract has no project_id. Choose any existing directory as cwd when useful. Every terminal_run command requires a separate user approval, even at YOLO risk level, and an approval can never cover a later command.",
@@ -631,7 +526,7 @@ export const prepareChatMessages = async (
       executionContext.projectIds
         .map(
           (projectId) =>
-            appState.getProjectById(projectId)?.name || projectId,
+            executionContext.projectMounts.find(mount => mount.projectId === projectId)?.displayName || projectId,
         )
         .join(", ") || "none";
     const mountSummary =
@@ -653,33 +548,8 @@ export const prepareChatMessages = async (
     );
   }
 
-  if (appMode === "Implement" && implementContextTaskId) {
-    const task = implementContextTask;
-    if (task && task.task_source === "architect") {
-      const taskTodoPresentation = resolvePlanNodeTodoPresentation(task);
-      const taskTodos = taskTodoPresentation.todos;
-      if (taskTodos.length > 0) {
-        const { progress } = taskTodoPresentation;
-        systemInstructions.push(
-          `[Task Todos] task_id="${task.id}", progress="${progress.done}/${progress.total}". Use task_todo_get to refresh this checklist and task_todo_update to mark progress. Open todos block task completion. todos=${JSON.stringify(taskTodos)}.`,
-        );
-      } else {
-        systemInstructions.push(
-          `[Task Todos] task_id="${task.id}". This Architect task has no generated task checklist available. Do not invent implicit todos; use task_todo_get if you need to confirm whether the plan predates task checklists, and task_todo_update add only when a real checklist item should be created.`,
-        );
-      }
-    }
-    if (task && (task.task_source === "architect" || isPlanFinalizationTaskSource(task.task_source))) {
-      const artifactContextBlock = await ports.taskArtifactContext(task, allowedToolIds.includes("task_artifact_put"));
-      if (artifactContextBlock) {
-        systemInstructions.push(artifactContextBlock);
-      }
-    }
-  }
-
   if (appMode === "Architect") {
-    const activePlanContext = architectPlanOverride === undefined ? appState.activePlanContext : architectPlanOverride;
-    systemInstructions.push(...await ports.architectPlanInstructions(activePlanContext));
+    systemInstructions.push(...ports.architectInstructions);
   }
 
   const systemMessage =

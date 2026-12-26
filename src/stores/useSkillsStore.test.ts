@@ -108,39 +108,7 @@ const loadSkillsStore = async (skills: SkillManifest[]) => {
     })),
   };
 
-  const appState = {
-    projectGroups: [
-      {
-        id: 'group-1',
-        name: 'Macro',
-        projects: [
-          {
-            id: PROJECT_ROOT.projectId,
-            name: PROJECT_ROOT.projectName,
-            path: PROJECT_ROOT.path,
-          },
-        ],
-      },
-    ],
-    selectedProjectId: PROJECT_ROOT.projectId,
-    getProjectById: (projectId: string) =>
-      projectId === PROJECT_ROOT.projectId
-        ? {
-            id: PROJECT_ROOT.projectId,
-            name: PROJECT_ROOT.projectName,
-            path: PROJECT_ROOT.path,
-          }
-        : null,
-  };
-  const useAppStore = ((selector?: (state: typeof appState) => unknown) =>
-    selector ? selector(appState) : appState) as unknown as {
-    (selector?: (state: typeof appState) => unknown): unknown;
-    getState: () => typeof appState;
-  };
-  useAppStore.getState = () => appState;
-
   mock.module('../services', () => ({ services }));
-  mock.module('./useAppStore', () => ({ useAppStore }));
   mock.module('./useConfigStore', () => ({
     selectEffectiveConfigDocument: (
       snapshot: { effective?: Record<string, unknown> } | null,
@@ -167,7 +135,7 @@ const loadSkillsStore = async (skills: SkillManifest[]) => {
 
   importCounter += 1;
   const module = await import(`./useSkillsStore.ts?skills-store-test=${importCounter}`);
-  return { useSkillsStore: module.useSkillsStore, services, appState };
+  return { useSkillsStore: module.useSkillsStore, services };
 };
 
 describe('useSkillsStore', () => {
@@ -193,7 +161,7 @@ describe('useSkillsStore', () => {
     });
   }
 
-  it('loads persisted settings and sends active project roots to the service', async () => {
+  it('loads persisted settings without naming a project root', async () => {
     const skill = buildSkill('project:project-1:agents:docs:aaa111', { name: 'docs' });
     localStorage.setItem(
       'macro_skill_settings',
@@ -208,9 +176,7 @@ describe('useSkillsStore', () => {
 
     await useSkillsStore.getState().loadSettings();
 
-    expect(services.listSkills.mock.calls[0]?.[0]).toEqual({
-      projectRoots: [PROJECT_ROOT],
-    });
+    expect(services.listSkills.mock.calls[0]?.[0]).toBeUndefined();
     expect(useSkillsStore.getState().getEnabledSkills()).toEqual([skill]);
     expect(useSkillsStore.getState().getSkillSettings(skill.id)).toMatchObject({
       enabled: true,
@@ -252,8 +218,7 @@ describe('useSkillsStore', () => {
     const created = await useSkillsStore.getState().createSkillTemplate({
       name: 'new-skill',
       description: 'Use when Macro needs focused guidance.',
-      destinationKind: 'project',
-      projectId: PROJECT_ROOT.projectId,
+      destinationKind: 'global',
     });
     const opened = await useSkillsStore.getState().openSkillLocation(skill.id, 'skillFile');
 
@@ -261,9 +226,7 @@ describe('useSkillsStore', () => {
     expect(services.createSkillTemplate).toHaveBeenCalledWith({
       name: 'new-skill',
       description: 'Use when Macro needs focused guidance.',
-      destinationKind: 'project',
-      projectId: PROJECT_ROOT.projectId,
-      projectRoots: [PROJECT_ROOT],
+      destinationKind: 'global',
     });
     expect(useSkillsStore.getState().getSkillSettings(skill.id)).toEqual({
       enabled: true,
@@ -272,7 +235,6 @@ describe('useSkillsStore', () => {
     expect(services.openSkillLocation).toHaveBeenCalledWith({
       skillId: skill.id,
       target: 'skillFile',
-      projectRoots: [PROJECT_ROOT],
     });
     expect(opened).toBe(true);
   });
@@ -298,12 +260,10 @@ describe('useSkillsStore', () => {
     expect(resource).toBe('Use concise UI copy.');
     expect(services.getSkill).toHaveBeenCalledWith({
       skillId: skill.id,
-      projectRoots: [PROJECT_ROOT],
     });
     expect(services.readSkillResource).toHaveBeenCalledWith({
       skillId: skill.id,
       resourcePath: 'references/style.md',
-      projectRoots: [PROJECT_ROOT],
     });
     expect(useSkillsStore.getState().activationsByConversationId['conversation-1']?.[0])
       .toMatchObject({ skillId: skill.id });
@@ -337,8 +297,7 @@ describe('useSkillsStore', () => {
       skillId: skill.id,
       scriptPath: 'scripts/check.sh',
       args: ['--fix'],
-      allowWorkspace: true,
-      executionContext: { projectId: PROJECT_ROOT.projectId, workspacePath: PROJECT_ROOT.path },
+      allowWorkspace: false,
     });
 
     expect(result).toContain('STDOUT:\nok');
@@ -346,49 +305,11 @@ describe('useSkillsStore', () => {
       skillId: skill.id,
       scriptPath: 'scripts/check.sh',
       args: ['--fix'],
-      allowWorkspace: true,
-      projectRoots: [PROJECT_ROOT],
-      workspacePath: PROJECT_ROOT.path,
-      workspaceRoot: { projectId: PROJECT_ROOT.projectId, path: PROJECT_ROOT.path },
+      allowWorkspace: false,
     });
   });
 
-  it('keeps a captured task worktree across navigation before and during execution', async () => {
-    const skill = buildSkill('project:project-1:agents:runner:aaa111');
-    const { useSkillsStore, services, appState } = await loadSkillsStore([skill]);
-    await useSkillsStore.getState().loadSettings();
-    await useSkillsStore.getState().setSkillEnabled(skill.id, true);
-    await useSkillsStore.getState().setSkillScriptsEnabled(skill.id, true);
-    const executionContext = {
-      projectId: PROJECT_ROOT.projectId,
-      workspacePath: '/worktrees/task-1',
-    };
-    appState.selectedProjectId = 'another-project';
-    let release!: () => void;
-    services.runSkillScript.mockImplementationOnce(async (request) => {
-      await new Promise<void>((resolve) => { release = resolve; });
-      return {
-        skillId: skill.id, scriptPath: request.scriptPath,
-        stdout: request.workspacePath ?? 'temporary', stderr: '', exitCode: 0,
-        timedOut: false, truncated: false,
-      };
-    });
-    const pending = useSkillsStore.getState().runSkillScriptResult({
-      skillId: skill.id, scriptPath: 'scripts/check.sh', allowWorkspace: true,
-      executionContext,
-    });
-    appState.selectedProjectId = 'third-project';
-    release();
-    expect(await pending).toMatchObject({ stdout: '/worktrees/task-1' });
-    expect(services.runSkillScript).toHaveBeenCalledWith({
-      skillId: skill.id, scriptPath: 'scripts/check.sh', allowWorkspace: true,
-      workspacePath: '/worktrees/task-1',
-      projectRoots: [PROJECT_ROOT],
-      workspaceRoot: { projectId: PROJECT_ROOT.projectId, path: '/worktrees/task-1' },
-    });
-  });
-
-  it('rejects missing captured workspaces and removed projects without a selection fallback', async () => {
+  it('rejects workspace access, whatever workspace was captured', async () => {
     const skill = buildSkill('global:agents:runner:aaa111');
     const { useSkillsStore, services } = await loadSkillsStore([skill]);
     await useSkillsStore.getState().loadSettings();
@@ -407,21 +328,6 @@ describe('useSkillsStore', () => {
     expect(services.runSkillScript).not.toHaveBeenCalled();
   });
 
-  it('preserves a backend workspace deletion error without retrying another directory', async () => {
-    const skill = buildSkill('global:agents:runner:aaa111');
-    const { useSkillsStore, services } = await loadSkillsStore([skill]);
-    await useSkillsStore.getState().loadSettings();
-    await useSkillsStore.getState().setSkillEnabled(skill.id, true);
-    await useSkillsStore.getState().setSkillScriptsEnabled(skill.id, true);
-    services.runSkillScript.mockRejectedValueOnce(new Error('Failed to resolve workspace path: missing'));
-    await expect(useSkillsStore.getState().runSkillScriptResult({
-      skillId: skill.id, scriptPath: 'scripts/check.sh', allowWorkspace: true,
-      executionContext: { projectId: PROJECT_ROOT.projectId, workspacePath: '/worktrees/deleted' },
-    })).rejects.toThrow('Failed to resolve workspace path: missing');
-    expect(services.runSkillScript).toHaveBeenCalledTimes(1);
-    expect(services.runSkillScript.mock.calls[0]?.[0].workspacePath).toBe('/worktrees/deleted');
-  });
-
   it('requests the temporary directory when workspace access is disabled', async () => {
     const skill = buildSkill('global:agents:runner:aaa111');
     const { useSkillsStore, services } = await loadSkillsStore([skill]);
@@ -434,7 +340,6 @@ describe('useSkillsStore', () => {
     });
     expect(services.runSkillScript).toHaveBeenCalledWith({
       skillId: skill.id, scriptPath: 'scripts/check.sh', allowWorkspace: false,
-      workspacePath: null, workspaceRoot: null, projectRoots: [PROJECT_ROOT],
     });
   });
 
@@ -560,7 +465,6 @@ describe('useSkillsStore', () => {
 
     expect(services.getSkill).toHaveBeenCalledWith({
       skillId: globalSkill.id,
-      projectRoots: [PROJECT_ROOT],
     });
     expect(preparation.explicitSkillIds).toEqual([globalSkill.id]);
     expect(preparation.systemInstructionBlocks[0]).toContain(`Shadowed by: ${projectSkill.id}`);
@@ -640,7 +544,6 @@ describe('useSkillsStore', () => {
 
     expect(services.getSkill).toHaveBeenCalledWith({
       skillId: skill.id,
-      projectRoots: [PROJECT_ROOT],
     });
     expect(preparation.explicitSkillIds).toEqual([skill.id]);
     expect(preparation.systemInstructionBlocks[0]).toContain('<skill_content');
@@ -694,7 +597,6 @@ describe('useSkillsStore', () => {
 
     expect(services.getSkill).toHaveBeenCalledWith({
       skillId: skill.id,
-      projectRoots: [PROJECT_ROOT],
     });
     expect(preparation.explicitSkillIds).toEqual([skill.id]);
     expect(preparation.systemInstructionBlocks[0]).toContain('location_kind="remote"');

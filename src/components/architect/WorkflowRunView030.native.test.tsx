@@ -124,30 +124,6 @@ it('keeps typing focus on reader publication and stays quiet on remount',async()
   expect(notification).not.toHaveBeenCalled();
 });
 
-it('shows an intent read failure alongside independently read 030 and historical tasks',async()=>{
-  const {loadWorkflowAgentTasks,configureWorkflowRunAccess030,getWorkflowRunAccess030}=await import('../../services/workflowAgentTasks');
-  const {workflowTaskFixture}=await import('../../services/workflowAgentTasks.fixtures');
-  const old=await workflowTaskFixture();const f=await nativeAgentRunFixture030();const {transport,scope}=nativeTransportFor030(f);
-  transport.readExecutionIntentsVersioned=async()=>{throw {code:'SCOPE_INVALID',message:'Native intent scope rejected'};};
-  configureWorkflowRunAccess030(candidate=>({access:createRunInspectionAccess030({...candidate,conversationId:candidate.conversationId!},transport)}));
-  try{
-    const plans=[old.plan,{...old.plan,id:'sample-plan',projectIds:['sample-project'],conversationId:'design-conversation',agsdl:{revision:1,source:f.capture.authoredSource,annexes:{}}}];
-    const ports={...old.ports,runs:async(request:Parameters<typeof old.ports.runs>[0])=>request.owner.projectId==='project'?{runs:[old.summary],nextCursor:null}:{runs:[],nextCursor:null}};
-    const tasks = await loadWorkflowAgentTasks(plans,null,ports);
-    expect(tasks.filter(task => task.workflow_execution?.systemStartId === old.snapshot.systemStartId)).toHaveLength(2);
-    expect(tasks.filter(task => task.workflow_execution?.systemStartId === f.capture.systemStartId)).toHaveLength(1);
-    expect(tasks.find(task => task.workflow_execution?.systemStartId === f.capture.systemStartId)?.workflow_execution?.stale).not.toBe(true);
-    host=document.createElement('div');document.body.append(host);root=createRoot(host);
-    await act(async()=>root!.render(<WorkflowRunView030 bundle={getWorkflowRunAccess030(scope)!} />));
-    expect(host.querySelector('[role="alert"]')).not.toBeNull();
-    expect(host.textContent).toContain('SCOPE_INVALID');
-    expect(host.textContent).toContain('Native intent scope rejected');
-  }finally{
-    await act(async()=>root?.unmount());root=undefined;
-    configureWorkflowRunAccess030(undefined);
-  }
-});
-
 it('renders a failed first native read as an error instead of an indefinite loading history',async()=>{
   const {f}=await observedNativeRun();
   const {removeTauriRuntimeMock}=await import('../../test-utils/tauriRuntime');removeTauriRuntimeMock();

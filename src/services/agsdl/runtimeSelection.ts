@@ -70,15 +70,7 @@ export async function captureRuntimeSelection(reference: AgsdlRuntimeReference, 
     diagnostics: diagnostic.diagnostics.map(({ id, sequence, code, pointer, message }) => ({ id, sequence, code, pointer, message })) };
 }
 
-
-/** Revalidate destination metadata before a new acceptance; execution replay never resolves live payloads. */
-export async function assertRuntimeSelectionDestination(refs: readonly import("../../types").PersistedContextReference[] | undefined, conversationId: string, ports: {
-  conversation: () => { project_id?: string | null } | undefined;
-  plan: (branch: string, planId: string) => Promise<{ conversationId?: string | null; status: string } | null>;
-}): Promise<void> {
-  const reference = refs?.find(ref => ref.kind === "agsdl")?.agsdl;
-  if (reference?.contextKind !== "runtime") return;
-  if (!isAgsdlReference(reference) || reference.conversationId !== conversationId || ports.conversation()?.project_id !== reference.source.owner.projectId) throw new Error("Runtime selection destination differs");
-  const plan = await ports.plan(reference.branchName, reference.planId);
-  if (!plan || plan.status === "deleted" || plan.conversationId !== conversationId || ports.conversation()?.project_id !== reference.source.owner.projectId) throw new Error("Runtime selection destination differs");
+/** Captures of runs started from development plans stay readable in past messages, but have no live destination left. */
+export function assertRuntimeSelectionDestination(refs: readonly import("../../types").PersistedContextReference[] | undefined): void {
+  if (refs?.some(ref => ref.agsdl?.contextKind === "runtime")) throw new Error("Runtime selection destination differs");
 }

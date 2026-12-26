@@ -4,7 +4,7 @@ import { createRoot,type Root } from 'react-dom/client';
 import { createExample } from '../../services/agsdl/examples';
 import { projectViewer } from '../../services/agsdl/viewer';
 import { Dialog } from '../ui/Dialog';
-import { WorkflowBlockOverlay,WorkflowBlockSummary } from './WorkflowBlockOverlay';
+import { WorkflowBlockOverlay } from './WorkflowBlockOverlay';
 import { WorkflowGraphPopup,type GraphPopupAction } from './WorkflowGraphPopup';
 
 let root: Root | undefined;
@@ -110,15 +110,6 @@ it('supports a canvas menu without requiring a block or changing selection', asy
   expect(fitted).toBe(true);
 });
 
-it('prefers the agent instruction over shared skill guidance in the compact preview', async () => {
-  await mount();
-  await act(async () => root!.render(<WorkflowBlockSummary card={{ ...card, edition030: undefined, promptSources: [
-    { kind: 'text', mediaType: 'text/plain', text: 'Shared policy', reference: { label: 'policy', source: 'unknown' } },
-    { kind: 'text', mediaType: 'text/plain', text: 'Check the release prerequisites.' },
-  ] }} />));
-  expect(host.querySelector('.agsdl-block-prompt')?.textContent).toBe('Check the release prerequisites.');
-});
-
 it('keeps the preview open while the pointer moves from its block onto the preview', async () => {
   const { block } = await mount();
   await hover(block);
@@ -134,49 +125,6 @@ it('keeps the preview open while the pointer moves from its block onto the previ
     await new Promise(resolve => setTimeout(resolve, 160));
   });
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
-});
-
-
-it('does not present a call description as agent instructions', async () => {
-  await mount();
-  await act(async () => root!.render(<WorkflowBlockSummary card={{ ...card, kind: 'call', mission: 'Runs a check', promptSources: undefined, edition030: { sourceJson: '{}', routes: [] } }} />));
-  expect(host.textContent).toContain('Runs a check');
-  expect(host.textContent).not.toContain('Instructions');
-});
-
-it('labels every direct and referenced 0.3 instruction without dropping the agent description', async () => {
-  const source = JSON.stringify({ contract: 'agsdl-0.3.0', id: 'x', content: { shared: { value: 'Referenced instruction' } }, agents: {
-    a: { harness: 'codex', permissions: 'read-only', description: 'Agent description', instructions: [{ value: 'Direct instruction' }, { ref: 'shared' }] },
-  } });
-  const agent = projectViewer(source).declarations.find(item => item.path === '/agents/a')!;
-  await mount();
-  await act(async () => root!.render(<WorkflowBlockSummary card={agent} />));
-  expect(host.textContent).toContain('Agent description');
-  expect(host.textContent).toContain('Instructions');
-  expect(host.textContent).toContain('Direct instruction');
-  expect(host.textContent).toContain('Referenced instruction');
-  expect(host.textContent).toContain('shared');
-  const referenceOnly = { ...agent, promptSources: agent.promptSources!.slice(1) };
-  await act(async () => root!.render(<WorkflowBlockSummary card={referenceOnly} />));
-  expect(host.textContent).toContain('Instructions');
-  expect(host.textContent).toContain('Referenced instruction');
-  const noInstructions = { ...agent, promptSources: [], mission: 'Agent description' };
-  await act(async () => root!.render(<WorkflowBlockSummary card={noInstructions} />));
-  expect(host.textContent).toContain('Agent description');
-  expect(host.textContent).not.toContain('Instructions');
-});
-
-
-it('keeps the descriptions of an agent definition and its step distinct', async () => {
-  const source = JSON.stringify({ contract: 'agsdl-0.3.0', id: 'x', agents: {
-    reviewer: { harness: 'codex', permissions: 'read-only', description: 'Definition description' },
-  }, flow: { entry: 'review', steps: { review: { type: 'agent', agent: 'reviewer', description: 'Step description' } } } });
-  const step = projectViewer(source).graphs[0].cards[0];
-  await mount();
-  await act(async () => root!.render(<WorkflowBlockSummary card={step} />));
-  expect(host.textContent).toContain('Step description');
-  expect(host.textContent).toContain('Definition description');
-  expect(host.textContent).toContain('Shared agent definition');
 });
 
 it('opens the 0.3 preview by keyboard without moving focus into the tooltip', async () => {

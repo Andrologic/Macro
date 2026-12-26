@@ -27,7 +27,7 @@ export interface ToolApprovalPresentation extends ToolRiskPresentation {
   categoryTone: ToolApprovalCategoryTone;
 }
 
-const WEB_TOOL_IDS = new Set(["web_fetch", "preview_snapshot", "preview_act"]);
+const WEB_TOOL_IDS = new Set(["web_fetch",]);
 const SYSTEM_TOOL_IDS = new Set([
   "terminal_create_session",
   "terminal_run",
@@ -42,8 +42,6 @@ const SYSTEM_TOOL_IDS = new Set([
 ]);
 const DELETE_TOOL_IDS = new Set([
   "delete",
-  "strategy_delete",
-  "plan_delete",
 ]);
 const CONDITIONAL_DELETE_TOOL_IDS = new Set([
   "apply_patch",

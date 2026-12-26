@@ -28,10 +28,10 @@ pub(crate) mod entry;
 mod legacy_mcp;
 pub(crate) mod private_access;
 pub(crate) mod resources;
+pub(crate) mod run_files;
 pub(crate) use delete_run::delete_run;
 use legacy_mcp::secret_requirements;
 pub(crate) mod recovery;
-pub(crate) mod schedule;
 pub(crate) mod start;
 pub(crate) use resources::cleanup;
 
@@ -43,6 +43,10 @@ pub(crate) const SCHEMA_VERSION: i64 = 50;
 pub(crate) const SCHEMA_NAME: &str = "050_architect_launch";
 pub(crate) const OWNER_SCHEMA_VERSION: i64 = 51;
 pub(crate) const OWNER_SCHEMA_NAME: &str = "051_architect_launch_ownership";
+// Scheduled launches were removed. Their tables stay so that existing databases
+// and backups keep opening.
+pub(crate) const SCHEDULE_SCHEMA_VERSION: i64 = 53;
+pub(crate) const SCHEDULE_SCHEMA_NAME: &str = "053_architect_launch_schedules";
 fn machine_id(host_root: &Path) -> Result<String> {
     use std::io::Write;
     let path = host_root.join(".agsdl-machine-id");
@@ -69,7 +73,7 @@ fn machine_id(host_root: &Path) -> Result<String> {
 }
 
 pub(crate) async fn migrate(db: &mut SqliteConnection) -> crate::db::DbResult<()> {
-    migrate_through(db, schedule::SCHEMA_VERSION).await
+    migrate_through(db, SCHEDULE_SCHEMA_VERSION).await
 }
 
 pub(crate) async fn migrate_through(
@@ -88,8 +92,8 @@ pub(crate) async fn migrate_through(
             include_str!("db/migrations/051_architect_launch_ownership.sql"),
         ),
         (
-            schedule::SCHEMA_VERSION,
-            schedule::SCHEMA_NAME,
+            SCHEDULE_SCHEMA_VERSION,
+            SCHEDULE_SCHEMA_NAME,
             include_str!("db/migrations/053_architect_launch_schedules.sql"),
         ),
     ] {
@@ -156,8 +160,11 @@ fn library_error(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct LaunchConfiguration {
     pub working_folder: Option<PathBuf>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<String>,
+    /// Earlier launches stored a project of their own. It is still read, never
+    /// written: a run belongs to the project of its blueprint.
+    #[serde(default, rename = "projectId", skip_serializing)]
+    #[allow(dead_code)]
+    pub former_project_id: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub remote_mcp: mcp::RemoteConfigurations,
 }
@@ -504,33 +511,38 @@ pub(crate) struct RunRecord {
     system_start_id: String,
     version: VersionKey,
     run_name: Option<String>,
-    project_id: Option<String>,
+    project_id: String,
+    project_name: String,
 }
 
 pub(crate) async fn run_systems(pool: &SqlitePool) -> Result<Vec<RunRecord>> {
     if !schema_ready(pool).await? {
         return Ok(Vec::new());
     }
-    type RunRow = (String, String, String, i64, Option<String>, Option<String>);
+    type RunRow = (String, String, String, i64, Option<String>, String, String);
     let rows: Vec<RunRow> = sqlx::query_as(
         "SELECT launch.blueprint_id, blueprint.name, launch.system_id, launch.number, launch.run_name,
-                json_extract(launch.configuration_json, '$.projectId')
+                project.id, project.name
          FROM architect_launch_runs launch JOIN architect_blueprints blueprint ON blueprint.id=launch.blueprint_id
+         JOIN architect_projects project ON project.id=blueprint.project_id
          ORDER BY blueprint.name, launch.blueprint_id, launch.system_id",
     ).fetch_all(pool).await?;
     Ok(rows
         .into_iter()
         .map(
-            |(id, system_label, system_start_id, number, run_name, project_id)| RunRecord {
-                owner: owner(&id),
-                system_label,
-                system_start_id,
-                version: VersionKey {
-                    blueprint_id: id,
-                    number,
-                },
-                run_name,
-                project_id,
+            |(id, system_label, system_start_id, number, run_name, project_id, project_name)| {
+                RunRecord {
+                    owner: owner(&id),
+                    system_label,
+                    system_start_id,
+                    version: VersionKey {
+                        blueprint_id: id,
+                        number,
+                    },
+                    run_name,
+                    project_id,
+                    project_name,
+                }
             },
         )
         .collect())
@@ -792,7 +804,7 @@ fn folder_reuse_token(scope: &Value) -> Result<String> {
 }
 
 // Argentic records interruption separately from the verdict. Release the folder
-// and schedule only when the same run would be eligible for deletion.
+// only when the same run would be eligible for deletion.
 const FINISHED_RUN_SQL: &str = "
     (r.state_json ->> '$.verdict' IS NOT NULL OR
         (r.plan_json ->> '$.versions.contract' IN ('agsdl-0.4.0', 'agsdl-0.5.0', 'agsdl-prototype-run-input')
@@ -800,11 +812,7 @@ const FINISHED_RUN_SQL: &str = "
     AND NOT EXISTS(SELECT 1 FROM engine_stop_quarantine q WHERE q.system_id=r.system_id)
     AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.activations') WHERE value ->> '$.physical'=1)";
 
-async fn folder_in_use(
-    db: &mut SqliteConnection,
-    scope: &Value,
-    overlapping_schedule: Option<&str>,
-) -> Result<bool> {
+async fn folder_in_use(db: &mut SqliteConnection, scope: &Value) -> Result<bool> {
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS(SELECT 1 FROM architect_launch_runs launch
           JOIN engine_flow030_runs r ON r.system_id=launch.system_id
@@ -813,14 +821,10 @@ async fn folder_in_use(
             launch.working_folder=? OR
             json_extract(json_extract(json_extract(start.capture_json,'$.privateCaptureJson'),
               '$.callScopeJson'),'$.rootIdentity')=?
-          ) AND NOT EXISTS (
-            SELECT 1 FROM architect_launch_schedule_runs scheduled
-            WHERE scheduled.system_id=launch.system_id AND scheduled.schedule_id=?
           ))",
     )))
     .bind(scope["root"].as_str())
     .bind(scope["rootIdentity"].as_str())
-    .bind(overlapping_schedule)
     .fetch_one(db)
     .await?)
 }
@@ -1275,7 +1279,7 @@ async fn prepare_with_consent(
     ) {
         Some(LaunchFolder::Selected(folder)) => {
             let scope = start::scope_for(&folder, &owner(&input.key.blueprint_id))?;
-            if folder_in_use(&mut *pool.acquire().await?, &scope, None).await? {
+            if folder_in_use(&mut *pool.acquire().await?, &scope).await? {
                 reuse_token = Some(folder_reuse_token(&scope)?);
             }
             configuration.working_folder = Some(folder);

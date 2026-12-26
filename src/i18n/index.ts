@@ -97,13 +97,15 @@ i18n.on("languageChanged", (language) => {
 });
 syncDocumentLanguage(i18n.resolvedLanguage || i18n.language || DEFAULT_LANGUAGE);
 
-export function changeLanguage(lang: SupportedLanguage): Promise<void> {
+export function changeLanguage(lang: SupportedLanguage, { announce = true } = {}): Promise<void> {
   return enqueueLanguageChange(async () => {
     await ensureLanguageResources(lang);
     await i18n.changeLanguage(lang);
 
-    const languageName = SUPPORTED_LANGUAGES[lang].nativeName;
-    reportLanguageChange(i18n.t("toast.languageChanged", { language: languageName }));
+    if (announce) {
+      const languageName = SUPPORTED_LANGUAGES[lang].nativeName;
+      reportLanguageChange(i18n.t("toast.languageChanged", { language: languageName }));
+    }
 
     try {
       await savePreference(PREF_KEYS.LANGUAGE, lang);

@@ -4,7 +4,7 @@
  */
 
 export type {
-DbArchitectPlanConversationSync,DbChatBootstrapSnapshot,DbChatSnapshot,DbConversation,DbConversationCitation,DbConversationCompactionState,DbConversationToolboxState,DbImportMessageInput,DbInsertConversationCompactionEventInput,DbMessage,DbUpsertArchitectPlanConversationSyncInput,DbUpsertConversationCitationInput,DbUpsertConversationCompactionStateInput,DbUpsertConversationToolboxStateInput,MessageSearchPage,MessageSearchResult
+DbChatBootstrapSnapshot,DbChatSnapshot,DbConversation,DbConversationCitation,DbConversationCompactionState,DbConversationToolboxState,DbImportMessageInput,DbInsertConversationCompactionEventInput,DbMessage,DbUpsertConversationCitationInput,DbUpsertConversationCompactionStateInput,DbUpsertConversationToolboxStateInput,MessageSearchPage,MessageSearchResult
 } from "./ipc/conversations.types";
 
 export type {
@@ -19,32 +19,9 @@ ToolInvocationStatus
 } from "../types/generated/ipc";
 
 export type {
-ActivateConversationGoalInput,ApplyConversationGoalVerdictInput,
-ClaimConversationGoalAuditInput,ConversationGoal,ConversationGoalAudit,
-DeactivateConversationGoalInput,GoalAuditStatus,GoalAuditTransition,GoalCasOutcome,GoalStatus,GoalVerdict,RecordGoalAuditTransitionInput,ResumeConversationGoalAuditInput,UpdateConversationGoalInput
-} from "../types/generated/ipc";
-export {
-activateConversationGoal,applyConversationGoalVerdict,createNativeGoalAuditVerdictPort,deactivateConversationGoal,
-getConversationGoalAudit,getCurrentConversationGoal,listConversationGoalAudits,
-listRecoverableConversationGoalAudits,updateConversationGoal
-} from "./ipc/conversationGoals";
-export {
-executeGoalAuditorRead,linkGoalAuditChildConversation,recordGoalAuditTransition,reserveGoalAuditChildConversation
-} from "./ipc/goalAudit";
-export type { GoalAuditorReadInput } from "./ipc/goalAudit";
-
-export type {
 DbAiModel,DbProviderConfig,DbProviderModelInput,DbProviderSettings
 } from "./ipc/providers.types";
 
-export type {
-DirectReviewSnapshotDto,GitAvailableTaskBranchDto,GitAvailableWorktreeDto,GitBranchDto,GitBranchWorktreeEnsureDto,GitBranchWorktreeInspectionDto,GitBranchWorktreeRemoveDto,GitBranchesDto,GitConflictFileDto,GitConflictFileSideDto,GitFilePairDto,GitFileStatus,GitGuardedMergeStateDto,GitLogPageDto,GitMergeCheckDto,GitPreparedBranchSyncDto,GitRebaseCheckDto,GitRemoteDto,GitReviewChangeDto,GitReviewDiffHunkDto,GitReviewDiffLineDto,GitReviewFileDto,GitReviewParsedDiffDto,GitReviewSnapshotDto,GitStartMergeResolutionDto,GitStatusDto,GitSyncDto,GitTaskStartPointsDto,GitWorkflowSessionDto,GitWorkflowSessionIdentity,GitWorktreeEnsureDto,GitWorktreeEnsureStatus,
-GitWorktreeInspectionDto,GitWorktreeInspectionStatus,GitWorktreeRemoveDto
-} from "./ipc/git.types";
-
-export type {
-MacroBranchSyncDto,MacroSyncNextAction,MacroSyncReason,MacroSyncState
-} from "./ipc/metadataSync.types";
 
 export type {
 AiAuthCancelledEvent,
@@ -59,20 +36,8 @@ DevProviderOverridesFile,MacroAiProvisioningStatusDto
 
 export type {
 DbAppSetting,
-DbCompareAndSwapAppSettingResult,
-DbProjectContextState,DbProjectRegistryRepairReport,DbSessionContextState
+DbCompareAndSwapAppSettingResult
 } from "./ipc/settings.types";
-
-export type {
-ExternalAppCatalogDto,ExternalAppKind,
-ExternalAppOptionDto,ExternalOpenAction
-} from "./ipc/externalApps.types";
-
-export type {
-DebugResetProjectReportDto,ProjectIconDto,
-ProjectIconResolutionDto,ProjectRegistryDiagnosticsDto,ProjectRegistryRepairReportDto,WorkspaceArchitectChatMessageDto,WorkspaceArchitectPlanActivationHeadDto,WorkspaceArchitectPlanListDto,WorkspaceArchitectPlanRecordDto,WorkspaceArchitectPlanReplicaDto,WorkspaceArchitectPlanRuntimeStatusDto,WorkspaceArchitectPlanSummaryDto,WorkspaceArchitectPlanTranscriptDto,WorkspaceBootstrapDto,WorkspaceManualFeatureDto,WorkspaceManualFeatureExecutionTargetDto,WorkspaceManualFeatureMergeWorkflowDto,WorkspaceManualFeatureMergeWorkflowRepositoryDto,WorkspaceMetadataDto,WorkspaceMetadataRecoveryHintDto,
-WorkspaceMetadataRecoveryReportDto,WorkspaceProjectRegistryReconcileReportDto,WorkspaceProjectRegistryReconcileSkippedDto
-} from "./ipc/workspace.types";
 
 export {
 aiCancelChatGptAuth,aiCancelCopilotAuth,aiCancelCopilotRuntimeDownload,aiCancelStream,aiDisconnectProviderAuth,aiDownloadCopilotRuntime,aiGetCopilotStatus,aiGetDevProviderOverrides,aiProvisionMacroAi,aiStartChatGptAuth,aiStartCopilotAuth,aiStreamChat,aiSubmitToolResult,aiSyncProviderModels,parseProviderInputItemsJson,
@@ -81,8 +46,7 @@ parseToolTracesJson
 } from "./ipc/ai";
 
 export type {
-FsDirEntryDto,FsFileContentDto,FsFileStatsDto,
-FsWriteResultDto,WorkspaceFileSearchResultDto,WorkspaceFileSearchRootDto
+FsFileContentDto
 } from "./ipc/filesystem.types";
 
 export type {
@@ -92,7 +56,7 @@ RepositoryInstructionSourceDto
 } from "./ipc/repositoryInstructions.types";
 
 export type {
-ToolModePolicyDto,ToolValidationResultDto,WorkspaceScope
+ToolModePolicyDto,WorkspaceScope
 } from "./ipc/workspaceTools.types";
 
 export type {
@@ -114,17 +78,6 @@ FrontendLogParams
 } from "./ipc/diagnostics.types";
 
 export {
-directAcceptChanges,directCheckpointEnsure,
-directCheckpointRemove,
-directCheckpointResolveId,directRestoreWorktreePaths,directReviewFile,directReviewSnapshot,directStagePaths,
-directUnstagePaths,gitAbortMerge,gitAcceptConflictSide,gitAdd,gitBranchCreate,
-gitBranchDelete,
-gitBranchDeleteRemote,gitBranchList,gitBranchWorktreeCreate,gitBranchWorktreeInspect,gitBranchWorktreeRemove,gitCancelReview,gitCheckout,gitCommit,gitCompleteMerge,gitDiff,gitFastForward,gitFetch,gitGetTree,gitGuardedBranchSync,gitGuardedMergeState,gitLog,
-gitLogPage,gitMerge,gitMergeCheck,gitPrepareGuardedBranchSync,gitPull,gitPush,gitReadConflictFile,gitReadFilePair,gitRebaseBranch,gitRebaseCheck,gitRemoteAddOrigin,gitReset,gitRestorePaths,gitReviewFile,gitReviewSnapshot,gitStartMergeResolution,gitStash,gitStatus,gitTaskStartPoints,gitWorkflow,
-gitWorkflowCleanup,gitWorktreeCreate,gitWorktreeInspect,gitWorktreeRemove,gitWriteConflictResolution
-} from "./ipc/git";
-
-export {
 appDiagnosticGenerate,
 appDiagnosticSave,frontendLog
 } from "./ipc/diagnostics";
@@ -139,17 +92,13 @@ completeToolInvocation,listUnresolvedToolInvocations,markToolInvocationUnknown,r
 } from "./ipc/toolInvocations";
 
 export {
-createConversation,createMessage,dbCompleteConversationReplay,dbDeleteArchitectPlanConversationSync,dbDeleteConversationCompactionState,dbFinalizeConversationReplay,dbGetArchitectPlanConversationSync,
-dbGetArchitectPlanConversationSyncForPlan,dbGetConversationCompactionState,dbInsertConversationCompactionEvent,dbMarkConversationReplayLaunched,dbPrepareConversationReplay,
-dbRestoreConversationReplay,dbTrimConversationReplay,dbUpsertArchitectPlanConversationSync,dbUpsertConversationCompactionState,deleteConversation,deleteConversationCitation,
-deleteConversationCitations,deleteConversationToolboxState,deleteConversationTurn,deleteConversations,deleteMessagesAfter,getChatBootstrapSnapshot,getChatSnapshot,getConversation,getConversationCitationContent,getConversationSourceSnapshot,getConversationToolboxState,importMessages,listConversationCitations,listConversations,listMessages,renameConversation,searchMessages,togglePinConversation,updateConversationAISelection,updateConversationDetails,
-updateConversationScope,updateMessage,upsertConversationCitation,upsertConversationToolboxState
+createConversation,createMessage,dbCompleteConversationReplay,dbDeleteConversationCompactionState,dbFinalizeConversationReplay,dbGetConversationCompactionState,dbInsertConversationCompactionEvent,dbMarkConversationReplayLaunched,dbPrepareConversationReplay,
+dbRestoreConversationReplay,dbUpsertConversationCompactionState,deleteConversation,deleteConversationCitation,
+deleteConversationCitations,deleteConversationToolboxState,deleteConversationTurn,deleteConversations,deleteMessagesAfter,getChatBootstrapSnapshot,getChatSnapshot,getConversation,getConversationCitationContent,getConversationSourceSnapshot,getConversationToolboxState,importMessages,listConversationCitations,listConversations,listMessages,renameConversation,searchMessages,togglePinConversation,updateConversationAISelection,updateConversationDetails,updateMessage,upsertConversationCitation,upsertConversationToolboxState
 } from "./ipc/conversations";
 
 export {
-fsDelete,fsExists,fsListDir,fsReadFile,
-fsReadFileWithOptions,fsSearchFiles,
-fsStat,fsWriteFile
+fsReadFileWithOptions
 } from "./ipc/filesystem";
 
 export {
@@ -165,24 +114,11 @@ createSpeechProviderConfig,deleteSpeechProviderConfig,listSpeechProviderConfigs,
 } from "./ipc/speech";
 
 export {
-macroBranchCommitIfDirty,macroBranchEnsure,macroBranchPull,macroBranchPush,macroBranchStatus
-} from "./ipc/metadataSync";
-
-export {
-workspaceAcquirePlanLifecycleLock,workspaceAcquireTaskLifecycleLock,workspaceArchitectActivatePlanChat,workspaceArchitectActivatePlanHead,workspaceArchitectInvalidate,workspaceArchitectListPlans,workspaceArchiveManualFeature,workspaceArchiveProject,workspaceArchiveProjectGroup,workspaceBindManualFeatureDirectCheckpoint,workspaceCancelProjectOperation,workspaceCloseProject,workspaceCreateManualFeatureDraft,workspaceCreateNewProjectRepo,workspaceCreateProject,workspaceCreateProjectGroup,workspaceCreateProjectWithGitSetup,workspaceDebugResetProject,workspaceDeleteManualFeature,workspaceDeleteManualFeatureDraft,workspaceDiscoverRecoverableProjects,workspaceFinalizeManualFeature,workspaceGetActiveRoot,workspaceGetBootstrap,workspaceGetMetadata,workspaceGetProjectRegistryDiagnostics,workspaceImportGitRepo,workspaceListProjects,
-workspaceListTasks,workspaceMoveProjectToGroup,workspacePreviewProjectAccessChange,workspacePreviewProjectGitSetup,workspaceQuarantineLegacyStateLock,workspaceReconcileProjectRegistryFromHints,workspaceRecoverMissingMetadata,workspaceReleasePlanLifecycleLock,workspaceReleaseTaskLifecycleLock,workspaceRemoveProject,workspaceRemoveProjectGroup,workspaceRenameManualFeature,workspaceRenameProject,workspaceRenameProjectGroup,workspaceRenewPlanLifecycleLock,workspaceRenewTaskLifecycleLock,workspaceResolveProjectIcons,workspaceRestoreManualFeature,workspaceRestoreProject,workspaceRestoreProjectGroup,workspaceRevertManualFeatureToDraft,workspaceSetActiveRoot,workspaceUpdateManualFeatureMergeWorkflow,workspaceUpdateProjectAccess,workspaceUpdateProjectGitFlow,workspaceUpdateProjectGitFlowWithSetup,workspaceUpdateStandaloneTaskStatus
-} from "./ipc/workspace";
-
-export {
-dbCompareAndSwapAppSetting,dbDeleteAppSetting,dbDeleteProjectContextState,dbGetAppSetting,dbGetProjectContextState,dbGetSessionContextState,dbGetSetting,dbReconcileProjectRegistry,dbSetAppSetting,dbSetSetting,dbUpsertProjectContextState,dbUpsertSessionContextState
+dbCompareAndSwapAppSetting,dbDeleteAppSetting,dbGetAppSetting,dbGetSetting,dbSetAppSetting,dbSetSetting
 } from "./ipc/settings";
 
 export {
-listExternalApps,openExternalTarget
-} from "./ipc/externalApps";
-
-export {
-cancelWorkspaceTool,executeWorkspaceTool,getToolModePolicy,validateToolExecution
+getToolModePolicy
 } from "./ipc/workspaceTools";
 
 export {
@@ -202,9 +138,8 @@ skillsRunScript
 
 export {
 terminalClearTab,
-terminalCloseTab,terminalCreateSession,terminalCreateTab,terminalExecuteCommand,
-terminalInterrupt,terminalKill,
-terminalListTabs,terminalRead,terminalReadTab,terminalReconnectTab,terminalResize,terminalRun,terminalStartCommandTab,terminalUpdateTabMetadata,
+terminalCloseTab,terminalCreateRunTab,terminalCreateSession,terminalKill,
+terminalListTabs,terminalRead,terminalReconnectTab,terminalResize,terminalRun,
 terminalWriteInput
 } from "./ipc/terminal";
 
@@ -243,8 +178,7 @@ export type {
 NativeAppUpdateSnapshotDto,NativeStagedUpdateDto
 } from "./ipc/updates.types";
 
-export {
-isRemoteBackendAvailable,isTauriAvailable,safeInvoke
+export {isTauriAvailable,safeInvoke
 } from "./ipc/runtime";
 
 export type {
@@ -270,8 +204,6 @@ McpInteractionResponse
 
 export { executionModelChoices,preflightExecution,stopExecution } from './ipc/agsdlExecution';
 export { httpReleaseWebviewResource } from "./ipc/httpResources";
-
-
 
 export { closeExecutionIntentVersioned,readExecutionIntentVersioned,readExecutionIntentsVersioned,stageExecutionIntentVersioned,submitExecutionIntentVersioned } from './ipc/agsdlExecutionIntentVersioned';
 
@@ -299,7 +231,7 @@ export type { ExecutionRunCorrelation030 } from '../types/generated/ipc';
 export { architectLaunch } from './ipc/architectLaunch';
 export * from './ipc/operateBrowser';
 export { controlExecution030,deleteExecution030,listExecutionRuns030,readExecutionHumans030,readExecutionRunCorrelation030,readExecutionRuntimeProjection030,readExecutionSnapshot030,startExecution030,stopExecution030,submitExecutionHuman030 } from './ipc/agsdlExecution030';
-export type { PublicSnapshot030,PublicStartReceipt030,StartRequest030 } from './ipc/agsdlExecution030';
+export type {PublicStartReceipt030,StartRequest030 } from './ipc/agsdlExecution030';
 
 export { deliverExecution030, updateOperateInbox } from './ipc/agsdlExecution030';
 

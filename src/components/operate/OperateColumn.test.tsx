@@ -6,7 +6,7 @@ import { operateSelectionSnapshot } from '../../services/operateWorkspace';
 import { ALL_PROJECTS_FILTER } from '../../services/viewFilterPreferences';
 import { inspectionFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import type { OperateInboxFilter, OperateRunInput } from '../../services/operateInboxModel';
-import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowAgentTasks';
+import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowRunAccess';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { OperateRunFacts } from '../../types/generated/ipc';
 import { humanFixture030 } from '../agsdl/HumanRequests030.test-fixtures';
@@ -14,7 +14,6 @@ import { controlOperateRun } from '../../stores/useOperateInboxStore';
 import { notify } from '../ui/toastService';
 import { OperateColumn } from './OperateNavigator';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
-import { useAppStore } from '../../stores/useAppStore';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const text = (key: string, values?: Record<string, unknown>) => i18n.t(`agsdl.inbox.${key}`, { ns: 'agsdl', ...values }) as string;
@@ -26,7 +25,6 @@ beforeEach(() => { now = Date.now(); window.localStorage.clear(); });
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
-  useAppStore.setState({ standaloneProjects: useAppStore.getInitialState().standaloneProjects });
   useViewFilterStore.setState({ implement: { ...useViewFilterStore.getState().implement, status: 'all', projectId: ALL_PROJECTS_FILTER } });
   document.querySelectorAll('[role="menu"], [role="dialog"]').forEach(node => node.remove());
   openWorkflowRun030(null);
@@ -109,6 +107,21 @@ it('lists each conversation once without nesting or truncating requests', async 
   await showSnoozed();
   expect(rowTitles(host)).toEqual(['Scribe']);
   expect(host.textContent).toContain(text('returns', { time: 'XYZ' }).replace('XYZ', '').trim());
+});
+
+it('filters runs by their destination project and falls back to the scope owner', async () => {
+  const fallback = run('fallback', { threads: [thread('a', 'Owner project')] });
+  const destination = run('destination', { projectId: 'studio', threads: [thread('b', 'Destination project')] });
+  await mount({ runs: [fallback, destination] });
+  const selectProject = (projectId: string) => act(async () => {
+    useViewFilterStore.setState(state => ({ implement: { ...state.implement, projectId } }));
+  });
+  await selectProject(fallback.scope.source.owner.projectId);
+  expect(rowTitles(host)).toEqual(['Owner project']);
+  await selectProject('studio');
+  expect(rowTitles(host)).toEqual(['Destination project']);
+  await selectProject(ALL_PROJECTS_FILTER);
+  expect(rowTitles(host).sort()).toEqual(['Destination project', 'Owner project']);
 });
 
 it('keeps both runs visible on selection and scopes only when asked, even for identical labels', async () => {
@@ -266,32 +279,6 @@ it('uses one card per request with the task title or agent name', async () => {
   expect(contexts.some(content => content.includes('Editor'))).toBe(true);
   expect(contexts.some(content => content.includes('Run run-a'))).toBe(true);
   expect(contexts.some(content => content.includes('Veille'))).toBe(true);
-});
-
-it('inspects an exact request without selecting a task', async () => {
-  const { useTaskStore } = await import('../../stores/useTaskStore');
-  const { workflowAgentTaskId } = await import('../../services/workflowAgentTasks');
-  const { useAppStore } = await import('../../stores/useAppStore');
-  const target = run('run-a', { threads: [thread('writer-1', 'Writer', { requests: [question] }), thread('rev-1', 'Reviewer', { reason: 'error' })] });
-  const taskOf = (instanceId: string) => ({ id: workflowAgentTaskId(target.scope.systemStartId, instanceId), task_source: 'agsdl',
-    workflow_execution: { ...target.scope } });
-  const before = useTaskStore.getState().tasks;
-  useTaskStore.setState({ tasks: [taskOf('writer-1'), taskOf('rev-1')] as never });
-  useAppStore.getState().setSelectedTask(taskOf('rev-1').id);
-  try {
-    await mount({ runs: [target] });
-    const [asking, failing] = [...host.querySelectorAll<HTMLElement>('[data-operate-open-thread]')];
-    await click(asking);
-    expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'writer-1', requestId: question.id });
-    expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
-    await act(async () => openWorkflowRun030(null));
-    await click(failing);
-    expect(workflowRunTargetSnapshot030()).toMatchObject({ instanceId: 'rev-1' });
-    expect(useAppStore.getState().selectedTaskId).toBe(taskOf('rev-1').id);
-  } finally {
-    useTaskStore.setState({ tasks: before });
-    useAppStore.getState().setSelectedTask(null);
-  }
 });
 
 it('puts questions, approvals and failures before results and reminders, soonest deadline first', async () => {
@@ -622,83 +609,6 @@ for (const action of [{ kind: 'pauseRun' }, { kind: 'interruptWork', activationI
     expect(ids[0]).not.toBe(ids[1]);
   });
 }
-
-it('keeps scheduled launches and failures in their destination project only', async () => {
-  useAppStore.setState({ standaloneProjects: ['ops', 'studio'].map(id => ({
-    id, name: id, mountName: id, path: '/' + id, created_at: new Date(now).toISOString(), status: 'active' as const,
-    metadata: { description: '', tags: [], team_members: [], api_contracts: [], dependencies: [] },
-  })) });
-  const schedule = (id: string, projectId?: string, issueCode: string | null = null) => ({
-    id, version: { blueprintId: 'catalogue', number: 1 }, systemLabel: id, latestNumber: 1,
-    nextAtMs: now + HOUR, suspended: false, starting: false, issueCode, issueAtMs: issueCode ? now : null,
-    configuration: { workingFolder: null, projectId }, startMessage: null, modelOverrides: {},
-    policy: { catchUp: true, allowOverlap: false, alwaysLatest: false },
-  });
-  const schedules = [schedule('Planned', 'ops'), schedule('Failed', 'ops', 'CONSENT_REQUIRED'),
-    schedule('Other', 'studio'), schedule('Global')];
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<OperateColumn runs={[]} filter={{ systemId: 'catalogue' }} nowMs={now}
-    loading={false} readFailed={false} setFilter={() => {}} schedules={schedules}
-    onEditSchedule={() => {}} onRefreshSchedules={() => {}} />));
-  const selectProject = (projectId: string) => act(async () => {
-    useViewFilterStore.setState(state => ({ implement: { ...state.implement, projectId } }));
-  });
-  await selectProject('ops');
-  expect(rowTitles(host)).toEqual(['Failed', 'Planned']);
-  expect(host.textContent).toContain(i18n.t('agsdl.schedule.failed', { ns: 'agsdl' }));
-  await selectProject('studio');
-  expect(rowTitles(host)).toEqual(['Other']);
-  await selectProject(ALL_PROJECTS_FILTER);
-  expect(rowTitles(host).sort()).toEqual(['Failed', 'Global', 'Other', 'Planned']);
-});
-
-it('shows schedule failures without runs and offers version updates and suspension', async () => {
-  const invoke = spyOn({ call: async (_command: string, _args: unknown) => undefined }, 'call');
-  installTauriRuntimeMock(invoke);
-  const open = spyOn({ schedule: (_item: unknown, _number: number) => {} }, 'schedule');
-  const refresh = spyOn({ schedules: () => {} }, 'schedules');
-  const schedule = { id: 'scheduled-1', version: { blueprintId: 'archive', number: 1 }, systemLabel: 'Synthèse',
-    latestNumber: 2, nextAtMs: now + HOUR, suspended: false, starting: false, issueCode: 'CONSENT_REQUIRED', issueAtMs: now,
-    configuration: { workingFolder: null }, startMessage: 'Summarize', modelOverrides: {},
-    policy: { catchUp: true, allowOverlap: false, alwaysLatest: false } };
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={now} loading={false} readFailed={false}
-    setFilter={() => {}} schedules={[schedule]} onEditSchedule={open} onRefreshSchedules={refresh} />));
-  expect(rowTitles(host)).toEqual(['Synthèse']);
-  // The incident reads as a card of its own kind: what happened, how long ago, and the gesture.
-  const incident = host.querySelector<HTMLElement>('[data-operate-row]')!;
-  expect(incident.textContent).toContain(i18n.t('agsdl.schedule.failed', { ns: 'agsdl' }));
-  expect(incident.querySelector('[data-operate-open-thread]')?.getAttribute('aria-label')).toBe(`${text('action.review')} · Synthèse`);
-  expect(rowTitles(host)).toEqual(['Synthèse']);
-  const planned = host.querySelector<HTMLElement>('[data-operate-row]')!;
-  expect(planned.textContent).toContain(i18n.t('agsdl.schedule.newVersion', { ns: 'agsdl', number: 2 }));
-  const label = (key: string) => i18n.t(`agsdl.schedule.${key}`, { ns: 'agsdl' });
-  const update = [...host.querySelectorAll('button')].find(button => button.title === label('update'));
-  await click(update);
-  expect(open).toHaveBeenCalledWith(schedule, 2);
-  await rightClick(host.querySelector('[data-operate-row]')!);
-  await click(menuItem(label('suspend')));
-  expect(invoke).toHaveBeenCalledWith('architect_schedule_action', { id: schedule.id, action: { kind: 'suspend' } }, undefined);
-  expect(refresh).toHaveBeenCalledTimes(1);
-});
-
-it('keeps an unreadable schedule visible and removable without offering to start it', async () => {
-  const schedule = { id: 'invalid-schedule', version: { blueprintId: 'archive', number: 1 }, systemLabel: 'Synthèse',
-    latestNumber: 2, nextAtMs: null, suspended: true, starting: false, issueCode: 'INVALID_SCHEDULE_DATA', issueAtMs: null,
-    configuration: { workingFolder: null }, startMessage: null, modelOverrides: {},
-    policy: { catchUp: false, allowOverlap: false, alwaysLatest: false } };
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={now} loading={false} readFailed={false}
-    setFilter={() => {}} schedules={[schedule]} onEditSchedule={() => {}} onRefreshSchedules={() => {}} />));
-  const row = host.querySelector('[data-operate-row]')!;
-  const label = (key: string) => i18n.t(`agsdl.schedule.${key}`, { ns: 'agsdl' });
-  expect(row.textContent).toContain(label('invalidData'));
-  expect(row.querySelector<HTMLButtonElement>('[data-operate-open-thread]')?.disabled).toBe(true);
-  await rightClick(row);
-  expect(menuItem(label('remove'))).toBeTruthy();
-  expect(menuItem(label('resume'))).toBeUndefined();
-  expect(menuItem(label('update'))).toBeUndefined();
-});
 
 it('keeps two runs of the same system distinct, and long names whole in their tooltip while the line truncates', async () => {
   const long = 'A very long run name that cannot fit in a narrow column and keeps going ' + 'on '.repeat(20);

@@ -1,11 +1,8 @@
-import { isWorkflowAgentTask } from '../../services/workflowAgentTasks';
-import { demoWorkflowJourney } from "../../services/operateWorkspace";
-import { bindBrowserComposer } from "../../services/operateBrowserShare";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
-import { captureAgsdlChatContext, getAgsdlContext, replaceAgsdlChatContext, legacyAgsdlReference, serializeAgsdlChatContext, readAgsdlChatSelection, isAgsdlChatContextCurrent } from "../../stores/agsdl/chatContext";
+import { getAgsdlContext, replaceAgsdlChatContext, legacyAgsdlReference, serializeAgsdlChatContext, readAgsdlChatSelection, isAgsdlChatContextCurrent } from "../../stores/agsdl/chatContext";
 import { createComposerTransaction } from "../../services/chat/composerTransaction";
 import { COMPOSER_REFERENCE_PATTERN, resolveReference, referenceText } from "../../services/chat/composerReferenceText";
-import { captureComposerSnapshot, hasMultipleAgsdlContexts, rebindAgsdlContextRefs, sameComposerSnapshot, persistableContextRefs } from "../../services/chat/composerSubmission";
+import { hasMultipleAgsdlContexts, rebindAgsdlContextRefs, sameComposerSnapshot, persistableContextRefs } from "../../services/chat/composerSubmission";
 import type { ContextRefKind } from "../../types";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { AgsdlSentSelection } from "../agsdl/AgsdlChatSelection";
@@ -20,7 +17,6 @@ import { HistoricalMessageContent } from './HistoricalMessageContent';
 import { retainArchiveImages } from '../../services/archiveImages';
 import { onArchiveReadersRetiring } from '../../services/conversationPortableArchive';
 import { acknowledgeDisplayedConversation } from '../../services/conversationManagementService';
-import { getPlanFinalizationTaskDisplayTitle } from '../../services/planFinalization';
 import { useShortcutBinding } from '../../hooks/useShortcutBinding';
 import { isStoppableChatPhase } from '../../domains/chat/runtimeState';
 import React, {
@@ -37,7 +33,6 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
-import { useConversationGoalStore } from '../../stores/useConversationGoalStore';
 import { useConversationArchiveStore } from '../../stores/useConversationArchiveStore';
 import { useCitationsStore } from '../../stores/useCitationsStore';
 import { ActionableErrorCallout } from '../shared/ActionableErrorCallout';
@@ -53,29 +48,26 @@ import type {
   ChatMessage,
   ContextReference,
   PersistedContextReference,
-  PlanNode,
-  PredictedBranch,
   SkillManifest,
+  ToolRiskLevel,
   SkillTurnFeedback,
-  StandaloneTaskLaunchProgress,
   WorkspaceFileReference,
 } from '../../types';
 import { useProviderStore } from '../../stores/useProviderStore';
 import { useSpeechToTextStore } from '../../stores/useSpeechToTextStore';
 import { useShortcutsStore } from '../../stores/useShortcutsStore';
 import { formatBindingForDisplay } from '../../shortcuts/utils';
-import { useTaskStore } from '../../stores/useTaskStore';
-import type { CatalogedImplementTask } from '../../services/implementTaskCatalog';
 import { Icon, type IconName } from '../ui/Icon';
 import { SpinnerIcon } from '../ui/SpinnerIcon';
 import { cn } from '../../utils/cn';
 import { ModelDropdown } from '../ai/ModelDropdown';
+import { ConversationPermissionDropdown } from './ConversationPermissionDropdown';
 import { ReasoningDropdown } from '../ai/ReasoningDropdown';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { SecretRequestCard } from '../ui/SecretRequestCard';
 import { chatPrivateCallCard, replyToChatPrivateCall, type ChatSecretRequestCard } from '../../services/chatPrivateCall';
 import { ChatTurn, useMessageCopyFeedback } from './ChatTurn';
-import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatWorkflowBadge, ChatFooter, ChatHeader, ChatSendButton, ChatTranscript, ChatTranscriptContent, chatHeaderIconClass, chatTranscriptPaddingClass, chatComposerWidthClass } from './ChatLayout';
+import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatFooter, ChatHeader, ChatSendButton, ChatTranscript, ChatTranscriptContent, chatHeaderIconClass, chatTranscriptPaddingClass, chatComposerWidthClass } from './ChatLayout';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -88,42 +80,12 @@ import {
   type SpeechComposerInsertion,
 } from './speechComposerText';
 import { ContextReferenceChip } from './ContextReferenceChip';
-import {
-  getFocusedProjectForGroup,
-  getGlobalProjectById,
-  getRepositoryScopedProjectIds,
-} from '../../services/globalProjects';
-import {
-  isProjectWorkspaceMissing,
-  resolveProjectWorkspaceState,
-} from '../../services/projectWorkspaceState';
-import { ARCHITECT_GENERATE_STRATEGY_BUTTON_PROMPT_SUFFIX } from '../../services/architectChat';
-import { getArchitectPlanPrimaryName } from '../../services/architectPlanPresentation';
 import { resolveActiveConversationQuestionnaire } from '../../services/chatQuestionnaires';
-import { buildImplementKickoffPrompt } from '../../services/implementKickoff';
-import { getServiceRuntimeCapabilities } from '../../services';
-import {
-  clearConflictAssistantInternalAgentProfile,
-  getConflictAssistantInternalAgentProfile,
-} from '../../services/conflictAssistantService';
-import { getConflictAssistantContext, isConflictAssistantContextAllowed } from '../../services/conflictAssistantContext';
 import { useVirtualMessages } from '../../hooks/useVirtualList';
 import { usePerformanceMonitor } from '../../hooks/usePerformanceMonitor';
 import LazyComposerEditor, { type ComposerEditorHandle } from './composer/LazyComposerEditor';
 import { consumeComposerImagePaste } from './composer/composerPaste';
-import {
-  ARCHITECT_PLAN_SELECTOR_STATE_EVENT,
-  dispatchArchitectPlanSelectorRequest,
-  requestArchitectPlanSelectorState,
-  type ArchitectPlanSelectorStateDetail,
-} from '../architect/planSelectorEvents';
-import { ProjectWorkspaceEmptyState } from '../shared/ProjectWorkspaceEmptyState';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
-import { getPlanNodeTodoState } from '../../services/planNodeTodos';
-import {
-  getDependencyBlockedMessage,
-  TaskBlockedState,
-} from '../implement/TaskBlockedState';
 import {
   buildChatTranscriptItems,
   buildTranscriptMessageIndex,
@@ -136,15 +98,11 @@ import {
   CompactionBoundaryRow,
   CompactionProgressRow,
 } from './CompactionTranscriptUi';
-import { useAgentCodeReplayConfirmation } from './useAgentCodeReplayConfirmation';
+import { useMessageReplay } from './useMessageReplay';
 import { notify } from '../ui/toastService';
 import { toServiceError, type ServiceError } from '../../services/contracts/errors';
-import { parseConversationGoalCommand } from '../../services/conversationGoalCommand';
-import { conversationGoalProductFlow } from '../../composition/goalProductComposition';
 import { isTauriAvailable } from '../../services/ipc/runtime';
 import { chatAdmissionMode, type ChatAdmissionMode } from '../../services/ipc/chatAdmission';
-import { StandaloneTaskLaunchProgressCard } from './StandaloneTaskLaunchProgressCard';
-import { isManualDraftPendingInitialization } from '../../services/manualDraftInitialization';
 import { ChatComposerNotice, ChatComposerNoticeStack } from './ChatComposerNotices';
 import { UnresolvedToolInvocationsNotice } from './UnresolvedToolInvocationsNotice';
 import {
@@ -167,11 +125,6 @@ const QueuedMessagesPanel = React.lazy(() =>
   import('./QueuedMessagesPanel').then((module) => ({ default: module.QueuedMessagesPanel })),
 );
 
-const ConversationGoalBanner = React.lazy(() =>
-  import('./ConversationGoalBanner').then((module) => ({
-    default: module.ConversationGoalBanner,
-  })),
-);
 const QuestionnaireFooter = React.lazy(() =>
   import('./QuestionnaireFooter').then((module) => ({ default: module.QuestionnaireFooter })),
 );
@@ -183,21 +136,10 @@ const QuestionnaireResponseSummary = React.lazy(() =>
     default: module.QuestionnaireResponseSummary,
   })),
 );
-const TaskExecutionGraphDialog = React.lazy(() => import('../tasks/TaskExecutionGraphDialog'));
 
-const ImplementTaskTodoDropdown = React.lazy(() =>
-  import('./ImplementTaskTodoDropdown').then((module) => ({
-    default: module.ImplementTaskTodoDropdown,
-  })),
-);
 const ContextWindowIndicator = React.lazy(() =>
   import('./ContextWindowIndicator').then((module) => ({
     default: module.ContextWindowIndicator,
-  })),
-);
-const AgentCodeReplayConfirmModal = React.lazy(() =>
-  import('./AgentCodeReplayConfirmModal').then((module) => ({
-    default: module.AgentCodeReplayConfirmModal,
   })),
 );
 const ImagePreviewModal = React.lazy(() =>
@@ -211,16 +153,8 @@ const ArchiveReaderDialog = React.lazy(() =>
 const SystemConversationCards = React.lazy(() =>
   import('./SystemConversationCards').then(module => ({ default: module.SystemConversationCards })),
 );
-const GoalAuditArtifactsButton = React.lazy(() =>
-  import('./GoalAuditArtifactsButton').then((module) => ({ default: module.GoalAuditArtifactsButton })),
-);
 const TransferConversationDialog = React.lazy(() =>
   import('../connect/TransferConversationDialog').then((module) => ({ default: module.TransferConversationDialog })),
-);
-const PlanFormModal = React.lazy(() =>
-  import('../architect/PlanFormModal').then((module) => ({
-    default: module.PlanFormModal,
-  })),
 );
 
 interface ChatZoneProps {
@@ -230,26 +164,20 @@ interface ChatZoneProps {
 interface ContextControlsVisibilityInput {
   mode: 'Chat' | 'Architect' | 'Implement';
   selectedConversationId?: string | null;
-  selectedTaskId?: string | null;
-  activeArchitectPlanId?: string | null;
+  blueprintId?: string | null;
 }
 
 export const shouldShowContextControls = ({
   mode,
   selectedConversationId,
-  selectedTaskId,
-  activeArchitectPlanId,
+  blueprintId,
 }: ContextControlsVisibilityInput): boolean => {
   if (!selectedConversationId) {
     return false;
   }
 
-  if (mode === 'Implement') {
-    return Boolean(selectedTaskId);
-  }
-
   if (mode === 'Architect') {
-    return Boolean(activeArchitectPlanId);
+    return Boolean(blueprintId);
   }
 
   return true;
@@ -282,6 +210,9 @@ type ChatTranslation = ReturnType<typeof useTranslation>['t'];
 const normalizeArchitectActionPrompt = (value: string): string =>
   value.trim().replace(/\s+/g, ' ');
 
+/** Prompts once sent by the strategy buttons. Conversations of imported blueprints still contain them. */
+const LEGACY_STRATEGY_PROMPT_SUFFIX =
+  'Keep every strategy node inside the active plan project scope: omit project_ids to use the plan projectIds, and never include unrelated Macro projects. Declare artifactContracts only for critical required handoffs that dependent tasks truly need, such as audit findings, migration maps, API contracts, and risk registers; do not add them to every node, and leave opportunistic artifacts to Implement agents. After the tool call, answer in natural language with what changed, a short summary of the strategy, and the next useful step.';
 const buildArchitectButtonActions = (t: ChatTranslation): Record<
   ArchitectStrategyProgressAction,
   ArchitectButtonAction
@@ -292,7 +223,7 @@ const buildArchitectButtonActions = (t: ChatTranslation): Record<
     label: t('architect.generateStrategy', 'Generate Strategy'),
     title: t('architect.generateStrategyHint'),
     displayDescription: t('architect.generateStrategyHint'),
-    fullPrompt: `User explicitly requested to generate the strategy now. Use the plan conversation, the user's expressed intent, the plan scope, selected projects, inspected code context, and answers gathered with the \`question\` tool when clarification is necessary. Call \`strategy_generate\` with a complete initial strategy (full nodes and dependencies). ${ARCHITECT_GENERATE_STRATEGY_BUTTON_PROMPT_SUFFIX}`,
+    fullPrompt: `User explicitly requested to generate the strategy now. Use the plan conversation, the user's expressed intent, the plan scope, selected projects, inspected code context, and answers gathered with the \`question\` tool when clarification is necessary. Call \`strategy_generate\` with a complete initial strategy (full nodes and dependencies). ${LEGACY_STRATEGY_PROMPT_SUFFIX}`,
   },
   'regenerate-strategy': {
     id: 'regenerate-strategy',
@@ -300,7 +231,7 @@ const buildArchitectButtonActions = (t: ChatTranslation): Record<
     label: t('architect.regenerateStrategy', 'Regenerate Strategy'),
     title: t('architect.regenerateStrategyHint'),
     displayDescription: t('architect.regenerateStrategyHint'),
-    fullPrompt: `User explicitly requested to regenerate the strategy. Reassess the full plan conversation, the user's expressed intent, the plan scope, selected projects, inspected code context, and answers gathered with the \`question\` tool when clarification is necessary. Call \`strategy_generate\` with a complete replacement strategy (full nodes and dependencies). ${ARCHITECT_GENERATE_STRATEGY_BUTTON_PROMPT_SUFFIX}`,
+    fullPrompt: `User explicitly requested to regenerate the strategy. Reassess the full plan conversation, the user's expressed intent, the plan scope, selected projects, inspected code context, and answers gathered with the \`question\` tool when clarification is necessary. Call \`strategy_generate\` with a complete replacement strategy (full nodes and dependencies). ${LEGACY_STRATEGY_PROMPT_SUFFIX}`,
   },
 });
 
@@ -488,7 +419,6 @@ interface ChatMessageRowProps {
   onEditStart: (message: ChatMessage) => void;
   onRegenerate: (messageId: string, content: string) => Promise<void>;
   skillTurnFeedback?: SkillTurnFeedback | null;
-  standaloneLaunchProgress?: StandaloneTaskLaunchProgress | null;
   privateCall?: ChatSecretRequestCard;
 }
 
@@ -516,11 +446,6 @@ const composerDraftMatchesSavedDraft = (
 interface ComposerEditSession extends SavedComposerDraft {
   messageId: string;
   originalContent: string;
-}
-
-interface GoalComposerEditSession extends SavedComposerDraft {
-  conversationId: string;
-  goalId: string;
 }
 
 interface ComposerDraftSnapshot {
@@ -591,25 +516,7 @@ const buildSnapshotContextRefData = (
     };
   }
 
-  if (ref.kind === 'plan-node') {
-    return {
-      id: ref.id,
-      title: ref.title,
-      type: 'task',
-      status: 'pending',
-      dependencies: [],
-    } satisfies PlanNode;
-  }
-
-  return {
-    id: ref.id,
-    name: ref.title,
-    color: '#8b8f98',
-    parentBranch: null,
-    projectId: ref.projectId ?? '',
-    taskIds: [],
-    status: 'pending',
-  } satisfies PredictedBranch;
+  return { id: ref.id, title: ref.title };
 };
 
 const cloneContextRefs = (
@@ -821,7 +728,6 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
   onEditStart,
   onRegenerate,
   skillTurnFeedback,
-  standaloneLaunchProgress,
   privateCall,
 }) => {
   const { t } = useTranslation();
@@ -1071,17 +977,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
       </ChatTurn>
       {privateCall && <SecretRequestCard key={privateCall.id} request={privateCall}
         onReply={values => replyToChatPrivateCall(privateCall.id, values)} />}
-      {message.role === 'user' && !message.portable_history && standaloneLaunchProgress && (
-        <div
-          data-testid="standalone-task-launch-progress-container"
-          className="mx-auto w-full max-w-sm"
-        >
-          <StandaloneTaskLaunchProgressCard
-            progress={standaloneLaunchProgress}
-            onRetry={() => void onRegenerate(message.id, message.content)}
-          />
-        </div>
-      )}
+
     </div>
   );
 };
@@ -1107,7 +1003,6 @@ const MemoizedChatMessageRow = React.memo(
     prev.onRetryPersistence === next.onRetryPersistence &&
     prev.onDeleteUnsavedResponse === next.onDeleteUnsavedResponse &&
     prev.skillTurnFeedback === next.skillTurnFeedback &&
-    prev.standaloneLaunchProgress === next.standaloneLaunchProgress &&
     prev.privateCall === next.privateCall
 );
 
@@ -1129,34 +1024,10 @@ function useMessageAction<Args extends unknown[], Result>(handler: (...args: Arg
 const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const { t: agsdlT } = useAgsdlTranslation();
   const { t } = useTranslation();
-  const runtimeCapabilities = getServiceRuntimeCapabilities();
   const {
     mode,
-    agentType,
-    setAgentType,
-    selectedGroupId,
-    selectedProjectId,
-    selectedTaskId,
-    standaloneProjects,
-    projectGroups,
-    getProjectById,
-    activeArchitectPlanId: legacyPlanId,
-    activePlanContext: legacyPlanContext,
-    openProjectModal,
-    setLeftPanelOpen,
   } = useAppStore(useShallow((state) => ({
     mode: state.mode,
-    agentType: state.agentType,
-    setAgentType: state.setAgentType,
-    selectedGroupId: state.selectedGroupId,
-    selectedProjectId: state.selectedProjectId,
-    selectedTaskId: state.selectedTaskId,
-    standaloneProjects: state.standaloneProjects ?? [],
-    projectGroups: state.projectGroups,
-    getProjectById: state.getProjectById,
-    activeArchitectPlanId: state.activeArchitectPlanId,
-    activePlanContext: state.activePlanContext,
-    openProjectModal: state.openProjectModal,
     setLeftPanelOpen: state.setLeftPanelOpen,
   })));
   const {
@@ -1166,7 +1037,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     activeContextKey,
     selectedConversationContextKey,
     selectedConversationRuntime,
-    standaloneTaskLaunchByConversationId,
     conversationCompactionStatusById,
     sessionCompactionEventsByConversationId,
     contextDiagnosticsByConversationId,
@@ -1187,14 +1057,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     retryAssistantPersistence,
     deleteUnsavedAssistantResponse,
     editMessage,
-    getAgentCodeReplayPreview,
-    restoreAgentCodeForReplay,
-    rollbackPendingAgentCodeReplay,
     getMessageImages,
     setMessageImages,
-    architectPlanNamingRecovery,
-    dismissArchitectPlanNamingRecovery = () => undefined,
-    submitArchitectPlanManualName,
     composerContextRefs,
     skillTurnFeedbackByMessageId,
     addComposerContextRef,
@@ -1233,8 +1097,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     selectedConversationRuntime: state.selectedConversationId
       ? state.getConversationRuntime(state.selectedConversationId)
       : state.getConversationRuntime(''),
-    standaloneTaskLaunchByConversationId:
-      state.standaloneTaskLaunchByConversationId ?? {},
     conversationCompactionStatusById: state.conversationCompactionStatusById,
     sessionCompactionEventsByConversationId:
       state.sessionCompactionEventsByConversationId,
@@ -1256,14 +1118,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     retryAssistantPersistence: state.retryAssistantPersistence,
     deleteUnsavedAssistantResponse: state.deleteUnsavedAssistantResponse,
     editMessage: state.editMessage,
-    getAgentCodeReplayPreview: state.getAgentCodeReplayPreview,
-    restoreAgentCodeForReplay: state.restoreAgentCodeForReplay,
-    rollbackPendingAgentCodeReplay: state.rollbackPendingAgentCodeReplay,
     getMessageImages: state.getMessageImages,
     setMessageImages: state.setMessageImages,
-    architectPlanNamingRecovery: state.architectPlanNamingRecovery,
-    dismissArchitectPlanNamingRecovery: state.dismissArchitectPlanNamingRecovery,
-    submitArchitectPlanManualName: state.submitArchitectPlanManualName,
     composerContextRefs: state.composerContextRefs,
     skillTurnFeedbackByMessageId: state.skillTurnFeedbackByMessageId,
     addComposerContextRef: state.addComposerContextRef,
@@ -1296,52 +1152,30 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   })));
   const { mark: markPerformance } = usePerformanceMonitor();
 
-  const { selectedProviderId, selectedModelId, selectedReasoningEffort, nativeToolsSupported } = useProviderStore(useShallow((state) => ({
+  const { selectedProviderId, selectedModelId, nativeToolsSupported } = useProviderStore(useShallow((state) => ({
     selectedProviderId: state.selectedProviderId,
     selectedModelId: state.selectedModelId,
-    selectedReasoningEffort: state.selectedReasoningEffort,
     nativeToolsSupported: state.selectedSupportsNativeToolCalling(),
-  })));
-  const {
-    activeConversationGoal,
-    hydrateConversationGoal,
-  } = useConversationGoalStore(useShallow((state) => ({
-    activeConversationGoal: selectedConversationId
-      ? state.goalsByConversationId[selectedConversationId] ?? null
-      : null,
-    hydrateConversationGoal: state.hydrateGoal,
   })));
   const promptHistoryNavigationMode = useShortcutsStore((state) => state.promptHistoryNavigationMode);
   const activeTurnSendBehavior = useShortcutsStore((state) => state.activeTurnSendBehavior ?? 'steer');
   const secondarySendBinding = useShortcutBinding('chat.secondarySend');
   const speechLanguage = useSpeechToTextStore((state) => state.language);
-  const { tasks, startTask } = useTaskStore(useShallow((state) => ({
-    tasks: state.tasks,
-    startTask: state.startTask,
-  })));
-  const selectedTask = useMemo(
-    () => tasks.find((task) => task.id === selectedTaskId) ?? null,
-    [tasks, selectedTaskId]
-  );
-  const nextDemoTask = demoWorkflowJourney && mode === 'Implement' && selectedTask?.status === 'Completed' && !selectedTask.id.startsWith('demo-')
-    ? tasks.find(task => task.plan_id === selectedTask.plan_id && task.dependencies.includes(selectedTask.id))
-    : undefined;
   const libraryDraft = useArchitectLibraryStore(state => state.draft);
   const libraryDraftStatus = useArchitectLibraryStore(state => state.draftStatus);
   const isArchitectLibraryEmpty = useArchitectLibraryStore(({ projects }) => projects.status === "ready" && projects.value.length === 0);
+  const hasNoSystem = useArchitectLibraryStore(({ projects, projectBlueprints }) => projects.status === "ready" &&
+    projects.value.every(({ id }) => {
+      const blueprints = projectBlueprints[id];
+      return blueprints?.status === "ready" && blueprints.value.length === 0;
+    }));
   const libraryVersionNumber = useArchitectLibraryStore(s => s.versionNumber);
-  const libraryMode = mode === "Architect" && !demoWorkflowJourney;
-  const activeArchitectPlanId = libraryMode ? libraryDraft?.id : legacyPlanId;
-  const releaseDemo = demoWorkflowJourney && mode === 'Architect' && activeArchitectPlanId === 'demo-release';
-  const transcriptDemo = demoWorkflowJourney && mode === 'Implement' && selectedTask?.id === 'demo-transcript';
-  const activePlanContext = libraryMode ? null : legacyPlanContext;
-  const isArchitectPlanSelectionMissing = mode === 'Architect' && !activeArchitectPlanId;
-  const isArchitectLibrarySelectionMissing = libraryMode && isArchitectPlanSelectionMissing;
+  const libraryMode = mode === "Architect";
+  const isBlueprintSelectionMissing = libraryMode && !libraryDraft?.id;
   const shouldShowContextControlsForActiveContext = shouldShowContextControls({
     mode,
     selectedConversationId,
-    selectedTaskId,
-    activeArchitectPlanId,
+    blueprintId: libraryDraft?.id,
   });
 
   const [inputValue, setInputValue] = useState('');
@@ -1361,9 +1195,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, []);
   const [composerEditSession, setComposerEditSession] =
     useState<ComposerEditSession | null>(null);
-  const [goalComposerEditSession, setGoalComposerEditSession] =
-    useState<GoalComposerEditSession | null>(null);
-  const goalComposerEditSessionRef = useRef<GoalComposerEditSession | null>(null);
   const { copiedMessageId, copy } = useMessageCopyFeedback();
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   const [composerImages, setComposerImages] = useState<MessageImageAttachment[]>([]);
@@ -1379,12 +1210,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const composerFileInputRef = useRef<HTMLInputElement>(null);
   const pendingSpeechInsertionRef = useRef<SpeechComposerInsertion | null>(null);
   const activeTurnSubmissionInFlightRef = useRef(false);
-  const runtimeCaptureInFlightRef = useRef(false);
   const contextRefreshInFlightRef = useRef(false);
   const wasContextStreamingRef = useRef(false);
-  const standaloneTaskBuildResetRef = useRef<string | null>(null);
 
-  const [executionGraphTask, setExecutionGraphTask] = useState<CatalogedImplementTask | null>(null);
   const [previewImage, setPreviewImage] = useState<{ image: MessageImageAttachment; release(): void } | null>(null);
   const previewOwners = useRef(new Set<() => void>());
   const [archiveReaderOpen, setArchiveReaderOpen] = useState(false);
@@ -1426,13 +1254,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     images: [] as MessageImageAttachment[],
     contextRefs: [] as ContextReference[],
   });
-  const [isTaskTodoDropdownOpen, setIsTaskTodoDropdownOpen] = useState(false);
-  const [
-    architectPlanSelectorState,
-    setArchitectPlanSelectorState,
-  ] = useState<ArchitectPlanSelectorStateDetail | null>(null);
-  const missingArchitectPlanActionRef = useRef<HTMLButtonElement | null>(null);
-  const taskTodoDropdownRef = useRef<HTMLDivElement | null>(null);
   const currentMessages = useMemo(
     () =>
       selectedConversationId
@@ -1456,9 +1277,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     [citations, selectedConversationId],
   );
   const draftFiles = useCitationsStore(state => state.draftFiles);
-  const stagedFiles = useMemo(() => mode === 'Chat' && !composerEditSession && !goalComposerEditSession
+  const stagedFiles = useMemo(() => mode === 'Chat' && !composerEditSession
     ? draftFiles.filter(file => file.conversationId === selectedConversationId && !file.submitting)
-    : [], [draftFiles, mode, composerEditSession, goalComposerEditSession, selectedConversationId]);
+    : [], [draftFiles, mode, composerEditSession, selectedConversationId]);
   const composerFileCitations = mode === 'Chat'
     ? stagedFiles.map(file => ({ id: file.id, title: file.fileName, sizeBytes: file.sizeBytes }))
     : sharedFiles;
@@ -1472,48 +1293,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       ),
     [currentMessages],
   );
-  const activeStandaloneLaunchProgress = selectedConversationId
-    ? standaloneTaskLaunchByConversationId[selectedConversationId]
-    : undefined;
-  const visibleStandaloneLaunchProgress = useMemo(() => {
-    if (!activeStandaloneLaunchProgress) return undefined;
-    const kickoffMessageIndex = currentMessages.findIndex(
-      (message) => message.id === activeStandaloneLaunchProgress.userMessageId
-    );
-    if (kickoffMessageIndex < 0) return activeStandaloneLaunchProgress;
-    const agentHasStartedReplying = currentMessages
-      .slice(kickoffMessageIndex + 1)
-      .some((message) => message.role === 'assistant');
-    return agentHasStartedReplying ? undefined : activeStandaloneLaunchProgress;
-  }, [activeStandaloneLaunchProgress, currentMessages]);
-  const showManualDraftComposerNotice = Boolean(
-    mode === 'Implement' &&
-      isManualDraftPendingInitialization(selectedTask) &&
-      !activeStandaloneLaunchProgress &&
-      !currentMessages.some((message) => message.role === 'user')
-  );
-
-  useEffect(() => {
-    if (
-      mode !== 'Implement' ||
-      !selectedTask ||
-      selectedTask.task_source !== 'standalone'
-    ) {
-      if (selectedTask?.task_source !== 'standalone') {
-        standaloneTaskBuildResetRef.current = null;
-      }
-      return;
-    }
-
-    if (standaloneTaskBuildResetRef.current === selectedTask.id) {
-      return;
-    }
-
-    standaloneTaskBuildResetRef.current = selectedTask.id;
-    if (agentType !== 'build') {
-      setAgentType('build');
-    }
-  }, [agentType, mode, selectedTask, setAgentType]);
   const activeCompactionStatus = selectedConversationId
     ? conversationCompactionStatusById[selectedConversationId]
     : undefined;
@@ -1585,7 +1364,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [contextDiagnostics, currentMessages, t]);
   const shouldShowContextIndicator =
     Boolean(selectedConversationId) &&
-    ((shouldShowContextControlsForActiveContext && !releaseDemo) ||
+    ((shouldShowContextControlsForActiveContext) ||
       Boolean(contextDiagnostics) ||
       isActiveContextCompacting);
   const runtimeAssistantActivityAnchorId = resolveAssistantActivityAnchorId(
@@ -1873,13 +1652,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     renderedComposerDraftContextKeyRef.current = composerDraftContextKey;
     if (handoff) return;
     composerDraftRevisionRef.current += 1;
-    goalComposerEditSessionRef.current = null;
   }, [composerDraftContextKey, isComposerDraftHandoff]);
 
   // Editing temporarily borrows the composer. Persist the draft it displaced,
   // whether saving on idle, switching conversations or hiding the page.
   const persistComposerDraft = useCallback((contextKey: string) => {
-    const session = composerEditSession ?? goalComposerEditSession;
+    const session = composerEditSession;
     const draft = session
       ? { text: session.savedDraftText, images: session.savedDraftImages, contextRefs: session.savedDraftContextRefs }
       : latestComposerDraftRef.current;
@@ -1887,7 +1665,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     if (isComposerDraftEmpty(draft) && pending.has(contextKey)) return;
     pending.delete(contextKey);
     saveComposerDraftForContext(contextKey, draft);
-  }, [composerEditSession, goalComposerEditSession, saveComposerDraftForContext]);
+  }, [composerEditSession, saveComposerDraftForContext]);
 
   useEffect(() => {
     const previousContextKey = activeComposerDraftContextKeyRef.current;
@@ -1939,8 +1717,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       saveComposerDraftForContext(composerDraftContextKey, nextDraft);
     }
     setComposerEditSession(null);
-    goalComposerEditSessionRef.current = null;
-    setGoalComposerEditSession(null);
     setInputValue(nextDraft.text);
     setComposerImages([...nextDraft.images]);
     // Conversation toolbox refs hydrate asynchronously after a selection.
@@ -2022,188 +1798,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   }, [isStreaming, markPerformance, streamingMessageContentLength]);
 
   // Get current conversation details
-  const currentConversation = !isArchitectPlanSelectionMissing && selectedConversationId
+  const currentConversation = !isBlueprintSelectionMissing && selectedConversationId
     ? conversations.find((c) => c.id === selectedConversationId)
     : null;
 
-  useEffect(() => {
-    if (!selectedConversationId || !isTauriAvailable()) return;
-    let active = true;
-    conversationGoalProductFlow.reconcileQueuedTurns(selectedConversationId);
-    void conversationGoalProductFlow.hydrate(selectedConversationId).catch((error) => {
-      if (active) notify.error(t('goal.loadFailed', 'Could not load Goal'), { description: toServiceError(error).message });
-    });
-    return () => { active = false; };
-  }, [selectedConversationId, hydrateConversationGoal, t]);
-
-  const selectedTaskTodoState = useMemo(
-    () => (selectedTask ? getPlanNodeTodoState(selectedTask) : null),
-    [selectedTask]
-  );
-  const selectedTaskTodos =
-    selectedTaskTodoState?.kind === 'stored' ? selectedTaskTodoState.todos : [];
-  const canShowImplementTaskTodoDropdown =
-    mode === 'Implement' &&
-    selectedTask?.task_source === 'architect' &&
-    selectedTaskTodos.length > 0;
-  const isSelectedTaskDependencyBlocked =
-    mode === 'Implement' && Boolean(selectedTask?.is_blocked);
-  const selectedTaskBlockedMessage = getDependencyBlockedMessage(selectedTask, t);
-  const implementTaskIdForSend =
-    mode === 'Implement'
-      ? selectedTask?.id ?? currentConversation?.task_id ?? null
-      : null;
-  const selectedTaskRequiresKickoff = Boolean(
-    mode === 'Implement' &&
-      selectedTask &&
-      !selectedTask.draft &&
-      selectedTask.task_source === 'architect'
-  );
-  const selectedTaskProjectIds = useMemo(() => {
-    if (!selectedTask) {
-      return [];
-    }
-
-    return Array.from(
-      new Set(
-        [
-          ...(selectedTask.execution_targets?.map((target) => target.projectId) ?? []),
-          ...(selectedTask.project_ids ?? []),
-          selectedTask.project_id,
-        ].filter((projectId): projectId is string => typeof projectId === 'string' && projectId.trim().length > 0)
-      )
-    );
-  }, [selectedTask]);
-  const projectNameById = useMemo(
-    () =>
-      new Map(
-        [
-          ...standaloneProjects,
-          ...projectGroups.flatMap((group) => group.projects),
-        ].map((project) => [project.id, project.name] as const)
-      ),
-    [projectGroups, standaloneProjects]
-  );
-  const projectRegistry = useMemo(
-    () => ({ standaloneProjects, projectGroups }),
-    [projectGroups, standaloneProjects]
-  );
-  const repositoryScopedProjectIds = useMemo(
-    () => getRepositoryScopedProjectIds(projectRegistry, selectedGroupId, selectedProjectId),
-    [projectRegistry, selectedGroupId, selectedProjectId]
-  );
-  const workspaceState = useMemo(
-    () =>
-      resolveProjectWorkspaceState({
-        standaloneProjects,
-        projectGroups,
-        selectedGroupId,
-        selectedProjectId,
-      }),
-    [projectGroups, selectedGroupId, selectedProjectId, standaloneProjects]
-  );
-  const isWorkspaceMissing = !libraryMode && isProjectWorkspaceMissing(workspaceState);
-  const isModeProjectWorkspaceMissing =
-    (mode === 'Architect' || mode === 'Implement') && isWorkspaceMissing;
-  const selectedTaskScopedProjectIds = useMemo(() => {
-    if (selectedTaskProjectIds.length === 0) {
-      return [];
-    }
-
-    const scopedProjectIdSet = new Set(repositoryScopedProjectIds);
-    const intersection = selectedTaskProjectIds.filter((projectId) => scopedProjectIdSet.has(projectId));
-    return intersection.length > 0 ? intersection : selectedTaskProjectIds;
-  }, [repositoryScopedProjectIds, selectedTaskProjectIds]);
-  const selectedTaskProjectSummary = useMemo(() => {
-    if (selectedTaskScopedProjectIds.length === 0) {
-      return t('implement.noRepositorySelected', 'No repository');
-    }
-
-    if (selectedTaskScopedProjectIds.length === 1) {
-      const scopedProjectId = selectedTaskScopedProjectIds[0]!;
-      return projectNameById.get(scopedProjectId) || scopedProjectId;
-    }
-
-    return t('implement.multiProjectTask', '{{count}} repositories', {
-      count: selectedTaskScopedProjectIds.length,
-    });
-  }, [projectNameById, selectedTaskScopedProjectIds, t]);
-  const selectedTaskContextProjectSummary = useMemo(() => {
-    if (selectedTaskProjectIds.length === 0) {
-      return t('implement.noRepositorySelected', 'No project');
-    }
-
-    if (selectedTaskProjectIds.length === 1) {
-      const projectId = selectedTaskProjectIds[0]!;
-      return projectNameById.get(projectId) || projectId;
-    }
-
-    return t('implement.multiProjectTask', '{{count}} projects', {
-      count: selectedTaskProjectIds.length,
-    });
-  }, [projectNameById, selectedTaskProjectIds, t]);
-  const selectedTaskContextItems = useMemo(() => {
-    if (mode !== 'Implement' || !selectedTask) {
-      return [];
-    }
-
-    const planTitle = selectedTask.plan_title?.trim();
-    const demoSystem = demoWorkflowJourney && selectedTask.task_source === 'standalone' && selectedTask.plan_id && !selectedTask.id.startsWith('demo-')
-      ? selectedTask.description?.trim() : undefined;
-    const executionTargets = selectedTask.execution_targets ?? [];
-    const isDirectTask =
-      selectedTask.task_kind === 'direct' ||
-      (executionTargets.length > 0 &&
-        executionTargets.every((target) => target.executionMode === 'direct'));
-    const branchName = isDirectTask ? null : selectedTask.branch_name?.trim();
-    return [
-      ...(demoSystem
-        ? [{ label: agsdlT('agsdl.system'), value: demoSystem }]
-        : planTitle
-        ? [{ label: t('implement.taskContextPlan', 'Plan'), value: planTitle }]
-        : []),
-      {
-        label: t(
-          selectedTaskProjectIds.length === 1
-            ? 'implement.taskContextProject'
-            : 'implement.taskContextProjects',
-          selectedTaskProjectIds.length === 1 ? 'Project' : 'Projects'
-        ),
-        value: selectedTaskContextProjectSummary,
-      },
-      ...(branchName
-        ? [{ label: t('implement.taskContextBranch', 'Branch'), value: branchName }]
-        : []),
-    ];
-  }, [agsdlT, mode, selectedTask, selectedTaskContextProjectSummary, selectedTaskProjectIds.length, t]);
-  const canStartImplementExecution = Boolean(
-    selectedTaskRequiresKickoff &&
-      selectedTask &&
-      runtimeCapabilities.implementExecution &&
-      !selectedTask.is_blocked &&
-      selectedTask.status !== 'Completed' &&
-      selectedTask.status !== 'InReview' &&
-      !isConversationPending &&
-      currentMessages.length === 0
-  );
-  const isImplementComposerInKickoffMode =
-    selectedTaskRequiresKickoff && currentMessages.length === 0;
-  const conflictAssistantContext = useMemo(
-    () => selectedConversationId ? getConflictAssistantContext(selectedConversationId) : undefined,
-    [selectedConversationId]
-  );
-  const hasVerifiedConflictContext = useMemo(() => isConflictAssistantContextAllowed(conflictAssistantContext, {
-    mode, selectedTaskId, selectedProjectId, selectedGroupId, selectedConversationId,
-    conversation: currentConversation ? {
-      id: currentConversation.id, scope_mode: currentConversation.scope_mode, task_id: currentConversation.task_id,
-      project_id: currentConversation.project_id, group_id: currentConversation.group_id,
-    } : null,
-    projects: [...standaloneProjects, ...projectGroups.flatMap(group => group.projects)],
-    groups: projectGroups,
-  }), [conflictAssistantContext, mode, selectedTaskId, selectedProjectId, selectedGroupId,
-    selectedConversationId, currentConversation, standaloneProjects, projectGroups]);
-  const isImplementTaskSelectionMissing = mode === 'Implement' && !selectedTask && !hasVerifiedConflictContext;
-  const isConflictContextInvalid = Boolean(conflictAssistantContext) && !hasVerifiedConflictContext;
   const isSelectedConversationArchived = useConversationArchiveStore((state) =>
     mode === 'Chat' && selectedConversationId
       ? state.archivedConversationIds.has(selectedConversationId)
@@ -2254,15 +1852,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       setIsCopyingRestored(false);
     }
   }, [copyRestoredConversation, isCopyingRestored, selectedConversationId, t]);
-  const isComposerDisabled =
+  const [savingPermission, setSavingPermission] = useState(false);
+  const isComposerDisabled = savingPermission ||
     (libraryMode && (libraryDraftStatus !== "idle" || !libraryDraft || libraryDraft.archived ||
       libraryDraft.storageState === "recovery" || libraryDraft.conversationId !== selectedConversationId)) ||
     isConversationPending ||
-    isModeProjectWorkspaceMissing ||
-    isArchitectPlanSelectionMissing ||
-    isImplementTaskSelectionMissing ||
-    isConflictContextInvalid ||
-    isSelectedTaskDependencyBlocked ||
+    isBlueprintSelectionMissing ||
     isConversationArchivePending ||
     isSelectedConversationArchived ||
     isSelectedConversationHeld ||
@@ -2270,37 +1865,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     hasUnsavedAssistantResponse ||
     Boolean(activeQuestionnaire) ||
     Boolean(activePendingToolApproval);
-  const selectedGlobalProject = useMemo(
-    () => getGlobalProjectById(projectGroups, selectedGroupId),
-    [projectGroups, selectedGroupId]
-  );
-  const focusedProject = useMemo(
-    () =>
-      selectedGroupId
-        ? getFocusedProjectForGroup(projectGroups, selectedGroupId, selectedProjectId)
-        : selectedProjectId
-          ? getProjectById(selectedProjectId) ?? null
-          : null,
-    [getProjectById, projectGroups, selectedGroupId, selectedProjectId]
-  );
-  const selectedGlobalProjectName = selectedGlobalProject?.name ?? null;
-  const focusedProjectName = focusedProject?.name ?? null;
-  const projectScopeLabel = useMemo(() => {
-    if (selectedGlobalProjectName && focusedProjectName && selectedGlobalProjectName !== focusedProjectName) {
-      return `${selectedGlobalProjectName} / ${focusedProjectName}`;
-    }
-    return selectedGlobalProjectName || focusedProjectName || null;
-  }, [focusedProjectName, selectedGlobalProjectName]);
   const speechEnhancementContext = useMemo(() => ({
     mode,
     language: speechLanguage,
-    projectName: mode === 'Implement' && selectedTask
-      ? selectedTaskProjectSummary
-      : projectScopeLabel,
-    planName: mode === 'Architect' && activePlanContext
-      ? getArchitectPlanPrimaryName(activePlanContext)
-      : null,
-    taskTitle: mode === 'Implement' ? selectedTask?.title ?? null : null,
     draftText: inputValue,
     recentMessages: currentMessages
       .filter((message) => message.role === 'user' || message.role === 'assistant')
@@ -2310,41 +1877,14 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         content: message.content,
       })),
   }), [
-    activePlanContext,
     currentMessages,
     inputValue,
     mode,
-    projectScopeLabel,
-    selectedTask,
-    selectedTaskProjectSummary,
     speechLanguage,
   ]);
 
   const modeHeader = useMemo(() => {
     if (libraryMode) return { icon: "compass" as const, title: t("header.architect", "Architect"), subtitle: libraryDraft?.name ?? null };
-    if (mode === 'Architect') {
-      return {
-        icon: import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === '1' ? 'pencil-ruler' as const : 'compass' as const,
-        title: `${t('header.architect', 'Architect')} - ${projectScopeLabel || t('header.selectProject', 'Select Project')}`,
-        subtitle:
-          isModeProjectWorkspaceMissing
-            ? null
-            : activePlanContext
-              ? getArchitectPlanPrimaryName(activePlanContext)
-              : currentConversation?.title ||
-              (focusedProjectName && focusedProjectName !== selectedGlobalProjectName
-                ? focusedProjectName
-                : null),
-      };
-    }
-
-    if (mode === 'Implement') {
-      return {
-        icon: 'workflow' as const,
-        title: `${t('header.operate', 'Operate')} - ${(selectedTask ? getPlanFinalizationTaskDisplayTitle(selectedTask, t) : null) || (hasVerifiedConflictContext ? currentConversation?.title : null) || t('implement.selectTaskShort', 'Select a task')}`,
-        subtitle: null,
-      };
-    }
 
     return {
       icon: 'message-square' as const,
@@ -2355,145 +1895,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     currentConversation?.title,
     libraryMode,
     libraryDraft?.name,
-    hasVerifiedConflictContext,
-    activePlanContext,
-    focusedProjectName,
-    isModeProjectWorkspaceMissing,
-    mode,
-    projectScopeLabel,
-    selectedGlobalProjectName,
-    selectedTask,
     t,
   ]);
 
-  useEffect(() => {
-    if (!demoWorkflowJourney) return;
-    const handlePlanSelectorState = (event: Event) => {
-      setArchitectPlanSelectorState(
-        (event as CustomEvent<ArchitectPlanSelectorStateDetail>).detail ?? null
-      );
-    };
-    window.addEventListener(
-      ARCHITECT_PLAN_SELECTOR_STATE_EVENT,
-      handlePlanSelectorState,
-    );
-    requestArchitectPlanSelectorState();
-    return () => {
-      window.removeEventListener(
-        ARCHITECT_PLAN_SELECTOR_STATE_EVENT,
-        handlePlanSelectorState,
-      );
-    };
-  }, []);
-
-  const missingArchitectPlanActionKind =
-    architectPlanSelectorState?.status === 'ready' &&
-    architectPlanSelectorState.planCount === 0 &&
-    architectPlanSelectorState.canCreate
-      ? 'create'
-      : architectPlanSelectorState?.status === 'ready' &&
-          architectPlanSelectorState.planCount === 0 &&
-          !architectPlanSelectorState.canCreate
-        ? 'configure'
-        : 'select';
-  const isMissingArchitectPlanActionPending =
-    !architectPlanSelectorState || architectPlanSelectorState.status === 'loading';
-  const isMissingArchitectPlanActionUnavailable =
-    architectPlanSelectorState?.status === 'error';
-  const isMissingArchitectPlanActionDisabled =
-    architectPlanSelectorState?.status !== 'ready';
-  const missingArchitectPlanActionLabel = isMissingArchitectPlanActionPending
-    ? t('architect.planSelector.loadingShort', 'Loading')
-    : isMissingArchitectPlanActionUnavailable
-      ? t('architect.planSelector.unavailableShort', 'Unavailable')
-    : missingArchitectPlanActionKind === 'create'
-      ? t('architect.createPlanAction', 'Create a plan')
-      : missingArchitectPlanActionKind === 'configure'
-        ? t('architect.projectNavigator.manageProjects')
-      : t('architect.selectPlanAction');
   const librarySelectionMessage = isArchitectLibraryEmpty
     ? t("project.emptyWorkspaceTitle", "Add a project to start using Macro.")
-    : agsdlT("agsdl.library.chooseBlueprint");
-  const missingArchitectPlanMessage = libraryMode ? librarySelectionMessage : isMissingArchitectPlanActionUnavailable
-    ? t('architect.projectNavigator.loadError')
-    : missingArchitectPlanActionKind === 'create'
-    ? t('architect.createFirstPlanToStart')
-    : missingArchitectPlanActionKind === 'configure'
-      ? t('architect.configureProjectToCreatePlan')
-    : architectPlanSelectorState?.status === 'ready' && architectPlanSelectorState.canSelect
-      ? t('architect.selectExistingPlanToStart')
-      : t('architect.selectPlanToStart');
-  const handleMissingArchitectPlanAction = useCallback(() => {
-    setLeftPanelOpen(true);
-    window.requestAnimationFrame(() => {
-      const anchor = missingArchitectPlanActionRef.current?.getBoundingClientRect();
-      dispatchArchitectPlanSelectorRequest({
-        action: 'primary',
-        anchorRect: anchor
-          ? {
-              top: anchor.top,
-              right: anchor.right,
-              bottom: anchor.bottom,
-              left: anchor.left,
-              width: anchor.width,
-              height: anchor.height,
-            }
-          : undefined,
-      });
-    });
-  }, [setLeftPanelOpen]);
-
-  useEffect(() => {
-    setIsTaskTodoDropdownOpen(false);
-  }, [selectedTask?.id, canShowImplementTaskTodoDropdown]);
-
-  useEffect(() => {
-    if (!isTaskTodoDropdownOpen) {
-      return;
-    }
-
-    const handlePointerDown = (event: PointerEvent) => {
-      const root = taskTodoDropdownRef.current;
-      if (root && event.target instanceof Node && !root.contains(event.target)) {
-        setIsTaskTodoDropdownOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsTaskTodoDropdownOpen(false);
-      }
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isTaskTodoDropdownOpen]);
-
-  const architectEmptyHint = useMemo(() => {
-    if (libraryMode || mode !== 'Architect' || !activePlanContext) return null;
-    if (activePlanContext.planKind === 'release') {
-      return t(
-        'architect.typedPlan.releaseEmptyHint',
-        'Describe what you want to ship. Macro will propose versions and repositories, then ask you to confirm.'
-      );
-    }
-    if (activePlanContext.planKind === 'hotfix') {
-      return t(
-        'architect.typedPlan.hotfixEmptyHint',
-        'Describe the production bug. Macro will infer the repositories, propose a hotfix slug and patch versions, then ask you to confirm.'
-      );
-    }
-    if (activePlanContext.planKind === 'bugfix') {
-      return t(
-        'architect.typedPlan.bugfixEmptyHint',
-        'Describe the bug. Macro will infer the repositories and propose a bugfix slug before asking you to confirm.'
-      );
-    }
-    return null;
-  }, [activePlanContext, libraryMode, mode, t]);
+    : agsdlT(hasNoSystem ? "agsdl.library.createFirstSystem" : "agsdl.library.chooseBlueprint");
 
   const privateCall = useSyncExternalStore(chatPrivateCallCard.subscribe, chatPrivateCallCard.getState);
   const activePrivateCall = mode === 'Chat' && !isSelectedConversationArchived && privateCall?.conversationId === selectedConversationId
@@ -2582,8 +1989,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
   const previousConversationIdRef = useRef<string | null>(null);
   const pendingConversationJumpRef = useRef<string | null>(null);
-  const executionKickoffByConversationRef = useRef<Record<string, boolean>>({});
-  const startingExecutionRef = useRef(false);
 
   useEffect(() => {
     if (selectedConversationId && selectedConversationId !== previousConversationIdRef.current) {
@@ -2619,23 +2024,26 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   )), [t]);
 
   const ensureConversation = useCallback(async (requireCurrentSelection = false): Promise<string | null> => {
-    if (mode === 'Architect' && isWorkspaceMissing) return null;
-    if (isArchitectPlanSelectionMissing) return null;
+    if (isBlueprintSelectionMissing) return null;
     if (selectedConversationId) return selectedConversationId;
     let superseded = false;
     const ensured = await ensureConversationForCurrentMode(undefined, undefined,
       requireCurrentSelection ? () => { superseded = true; } : undefined);
     if (superseded) throw attachmentContextChanged();
     if (ensured) return ensured;
-    if (mode === 'Architect' || mode === 'Implement') return null;
+    if (mode === 'Architect') return null;
     if (requireCurrentSelection) {
       const before = useChatStore.getState();
       if (before.selectedConversationId || useAppStore.getState().mode !== mode) throw attachmentContextChanged();
       const conversation = await createConversation(t('chat.newConversation', 'New Conversation'), null, null,
-        undefined, { selectConversation: false });
+        { selectConversation: false });
       const current = useChatStore.getState();
+      if (useAppStore.getState().mode !== mode) throw attachmentContextChanged();
+      // The sidebar can select the first row as soon as the store publishes
+      // it. Keep that selection and its in-flight model restoration.
+      if (current.selectedConversationId === conversation.id) return conversation.id;
       if (current.selectionRequestId !== before.selectionRequestId || current.selectedConversationId ||
-          useAppStore.getState().mode !== mode || !await current.selectConversation(conversation.id)) {
+          !await current.selectConversation(conversation.id)) {
         throw attachmentContextChanged();
       }
       return conversation.id;
@@ -2648,171 +2056,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     ensureConversationForCurrentMode,
     mode,
     selectedConversationId,
-    isArchitectPlanSelectionMissing,
-    isWorkspaceMissing,
+    isBlueprintSelectionMissing,
     t,
-  ]);
-
-  const handleStartExecution = useCallback(async (params?: {
-    notesOverride?: string;
-    goalObjective?: string;
-  }): Promise<boolean> => {
-    if (!runtimeCapabilities.implementExecution) return false;
-    if (
-      mode !== 'Implement' ||
-      !selectedTask ||
-      isConversationMutationPending ||
-      isConversationPending
-    ) return false;
-    if (!selectedTaskRequiresKickoff) return false;
-    if (selectedTask.draft) return false;
-    if (!selectedProviderId || !selectedModelId) return false;
-    if (startingExecutionRef.current) return false;
-
-    const kickoffSnapshot = captureComposerSnapshot(latestComposerDraftRef.current);
-    if (hasMultipleAgsdlContexts(kickoffSnapshot.contextRefs)) {
-      notify.warning(agsdlT("agsdl.multipleChatSelections"));
-      return false;
-    }
-    if (getAgsdlContext(kickoffSnapshot.contextRefs)) {
-      notify.warning(agsdlT("agsdl.staleChatSelection"));
-      return false;
-    }
-    startingExecutionRef.current = true;
-    let conversationId: string | null = null;
-    let activatedGoal: Awaited<ReturnType<typeof conversationGoalProductFlow.activate>> | null = null;
-
-    try {
-      conversationId = await ensureConversation();
-      if (!conversationId) return false;
-      if (executionKickoffByConversationRef.current[conversationId]) return false;
-
-      executionKickoffByConversationRef.current[conversationId] = true;
-
-      if (selectedTask.status === 'Pending' || selectedTask.status === 'Failed' || selectedTask.status === 'AwaitingResponse') {
-        await startTask(selectedTask.id);
-        const latestTask = useTaskStore.getState().getTaskById(selectedTask.id);
-        if (!latestTask || latestTask.is_blocked || latestTask.status === 'Failed') {
-          delete executionKickoffByConversationRef.current[conversationId];
-          return false;
-        }
-      }
-
-      if (params?.goalObjective) {
-        if (!useChatStore.getState().conversations.find((item) => item.id === conversationId)?.project_id) {
-          throw new Error('Goal requires a conversation attached to a project.');
-        }
-        activatedGoal = await conversationGoalProductFlow.activate(conversationId, params.goalObjective,
-          selectedProviderId, selectedModelId, selectedReasoningEffort);
-      }
-
-      const content = buildImplementKickoffPrompt({
-        title: selectedTask.title,
-        description: selectedTask.description,
-        projectScope: selectedTaskProjectSummary,
-        branchName: selectedTask.branch_name,
-        dependencies: selectedTask.dependencies,
-        estimatedChanges: selectedTask.estimated_changes,
-        notes: params?.notesOverride ?? kickoffSnapshot.text,
-      });
-      const sentDraft: SavedComposerDraft = {
-        savedDraftText: kickoffSnapshot.text,
-        savedDraftImages: kickoffSnapshot.images,
-        savedDraftContextRefs: kickoffSnapshot.contextRefs,
-      };
-      saveComposerDraftForContext(composerDraftContextKey, {
-        text: sentDraft.savedDraftText,
-        images: sentDraft.savedDraftImages,
-        contextRefs: sentDraft.savedDraftContextRefs,
-      });
-      migrateComposerDraftContext(
-        composerDraftContextKey,
-        `conversation:${conversationId}`,
-      );
-
-      const result = await sendMessage({
-        conversationId,
-        content,
-        taskId: selectedTask.id,
-        images: kickoffSnapshot.images,
-        contextRefs: persistableContextRefs(kickoffSnapshot.contextRefs) ?? [],
-      });
-      if (activatedGoal) {
-        if (result.status === 'sent' && result.assistantMessageId) {
-          const goal = await conversationGoalProductFlow.status(conversationId, 'executor_running', null, activatedGoal);
-          if (goal) conversationGoalProductFlow.track(conversationId, result.turnId, result.assistantMessageId, goal.goalId);
-        } else await conversationGoalProductFlow.status(conversationId, 'paused', null, activatedGoal);
-      }
-      if (result.status !== 'sent') {
-        delete executionKickoffByConversationRef.current[conversationId];
-        return false;
-      }
-
-      const conversationDraftKey = `conversation:${conversationId}`;
-      const activeDraftContext = activeComposerDraftContextKeyRef.current;
-      const activeDraftTargetsSentConversation =
-        activeDraftContext === composerDraftContextKey ||
-        activeDraftContext === conversationDraftKey;
-      const latestDraft = latestComposerDraftRef.current;
-      const visibleDraftWasReplaced =
-        activeDraftTargetsSentConversation &&
-        !isComposerDraftEmpty(latestDraft) &&
-        !composerDraftMatchesSavedDraft(latestDraft, sentDraft);
-      const storedDraft =
-        getComposerDraftForContext(conversationDraftKey) ??
-        getComposerDraftForContext(composerDraftContextKey);
-      const storedDraftWasReplaced =
-        storedDraft !== null && !composerDraftMatchesSavedDraft(storedDraft, sentDraft);
-
-      if (visibleDraftWasReplaced) {
-        saveComposerDraftForContext(activeDraftContext, latestDraft);
-      } else if (!storedDraftWasReplaced) {
-        clearComposerDraftForContext(composerDraftContextKey);
-        clearComposerDraftForContext(conversationDraftKey);
-      }
-      if (activeDraftTargetsSentConversation && !visibleDraftWasReplaced) {
-        composerEditorRef.current?.clear();
-        clearComposerContextRefs();
-        setComposerImages([]);
-        setInputValue('');
-        latestComposerDraftRef.current = { text: '', images: [], contextRefs: [] };
-        resetPromptHistoryNavigation();
-      }
-      return true;
-    } catch (error) {
-      if (conversationId) {
-        delete executionKickoffByConversationRef.current[conversationId];
-        if (activatedGoal) {
-          await conversationGoalProductFlow.status(conversationId, 'error', toServiceError(error).message, activatedGoal);
-        }
-      }
-      throw error;
-    } finally {
-      startingExecutionRef.current = false;
-    }
-  }, [
-    agsdlT,
-    ensureConversation,
-    clearComposerDraftForContext,
-    clearComposerContextRefs,
-    composerDraftContextKey,
-    getComposerDraftForContext,
-    isConversationPending,
-    isConversationMutationPending,
-    mode,
-    migrateComposerDraftContext,
-    selectedModelId,
-    selectedProviderId,
-    selectedReasoningEffort,
-    selectedTask,
-    selectedTaskProjectSummary,
-    selectedTaskRequiresKickoff,
-    sendMessage,
-    saveComposerDraftForContext,
-    setComposerImages,
-    startTask,
-    resetPromptHistoryNavigation,
-    runtimeCapabilities.implementExecution,
   ]);
 
   const readClipboardImage = (file: File): Promise<{ dataUrl: string; width?: number; height?: number }> => {
@@ -2891,6 +2136,49 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
   };
 
+  const ensureComposerOwner = useCallback(async (originalContextKey: string) => {
+    const draftBeforeCreation = latestComposerDraftRef.current;
+    if (!selectedConversationId) {
+      saveComposerDraftForContext(originalContextKey, draftBeforeCreation);
+    }
+    const conversationId = await ensureConversation(true);
+    if (!conversationId) {
+      throw new Error(t('chat.contextToolbox.conversationRequired', 'Select a task or plan before attaching files.'));
+    }
+    const targetContextKey = `conversation:${conversationId}`;
+    if (useAppStore.getState().mode !== mode || useChatStore.getState().selectedConversationId !== conversationId) {
+      throw attachmentContextChanged();
+    }
+    if (!selectedConversationId) {
+      migrateComposerDraftContext(originalContextKey, targetContextKey);
+      // Selection can render before ensureConversation resolves. Restore the
+      // migrated snapshot only if this is still the newly created conversation.
+      if (renderedComposerDraftContextKeyRef.current === originalContextKey || renderedComposerDraftContextKeyRef.current === targetContextKey) {
+        setInputValue(draftBeforeCreation.text);
+        setComposerImages([...draftBeforeCreation.images]);
+        composerEditorRef.current?.setText(draftBeforeCreation.text, draftBeforeCreation.contextRefs);
+        clearComposerContextRefs();
+        draftBeforeCreation.contextRefs.forEach(addComposerContextRef);
+      }
+    }
+    return conversationId;
+  }, [addComposerContextRef, attachmentContextChanged, clearComposerContextRefs, ensureConversation,
+    migrateComposerDraftContext, mode, saveComposerDraftForContext, selectedConversationId, t]);
+
+  const permissionDisabled = isComposerDisabled || isBusySending || isContextOverflowRecovering || isActiveContextCompacting || isAttachingFiles;
+  const changePermission = async (level: ToolRiskLevel | null) => {
+    if (permissionDisabled) return;
+    setSavingPermission(true);
+    try {
+      const id = selectedConversationId ?? await ensureComposerOwner(composerDraftContextKey);
+      await useChatStore.getState().setConversationPermission(id, level);
+    } catch (error) {
+      notify.error(t('settings.configuration.saveFailed'), { description: toServiceError(error).message });
+    } finally {
+      setSavingPermission(false);
+    }
+  };
+
   const handleAttachConversationFiles = useCallback(async (
     files: FileList | readonly File[],
   ): Promise<string | null> => {
@@ -2909,30 +2197,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       if (originalContextKey !== renderedComposerDraftContextKeyRef.current) {
         throw attachmentContextChanged();
       }
-      const draftBeforeCreation = latestComposerDraftRef.current;
-      if (!selectedConversationId) {
-        saveComposerDraftForContext(originalContextKey, draftBeforeCreation);
-      }
-      const conversationId = await ensureConversation(true);
-      if (!conversationId) {
-        throw new Error(t('chat.contextToolbox.conversationRequired', 'Select a task or plan before attaching files.'));
-      }
+      const conversationId = await ensureComposerOwner(originalContextKey);
       const targetContextKey = `conversation:${conversationId}`;
-      if (useAppStore.getState().mode !== mode || useChatStore.getState().selectedConversationId !== conversationId) {
-        throw attachmentContextChanged();
-      }
-      if (!selectedConversationId) {
-        migrateComposerDraftContext(originalContextKey, targetContextKey);
-        // Selection can render before ensureConversation resolves. Restore the
-        // migrated snapshot only if this is still the newly created conversation.
-        if (renderedComposerDraftContextKeyRef.current === originalContextKey || renderedComposerDraftContextKeyRef.current === targetContextKey) {
-          setInputValue(draftBeforeCreation.text);
-          setComposerImages([...draftBeforeCreation.images]);
-          composerEditorRef.current?.setText(draftBeforeCreation.text, draftBeforeCreation.contextRefs);
-          clearComposerContextRefs();
-          draftBeforeCreation.contextRefs.forEach(addComposerContextRef);
-        }
-      }
       if (mode === 'Chat') useCitationsStore.getState().stageFiles(conversationId, prepared);
       else await persistConversationAttachments(prepared, conversationId, addCitationAndPersist);
       return targetContextKey;
@@ -2991,18 +2257,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     attachmentContextChanged,
     sharedFiles,
     stagedFiles,
-    ensureConversation,
+    ensureComposerOwner,
     mode,
-    selectedConversationId,
-    saveComposerDraftForContext,
-    migrateComposerDraftContext,
-    clearComposerContextRefs,
-    addComposerContextRef,
     t,
   ]);
 
   const addComposerFiles = async (files: readonly File[]) => {
-    if (isComposerDisabled || isSpeechEnhancing || attachmentImportInFlightRef.current || composerEditSession || goalComposerEditSession) return;
+    if (isComposerDisabled || isSpeechEnhancing || attachmentImportInFlightRef.current || composerEditSession) return;
     const originalContextKey = renderedComposerDraftContextKeyRef.current;
     attachmentImportInFlightRef.current = true;
     setIsAttachingFiles(true);
@@ -3075,22 +2336,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     applySavedComposerDraft(session);
   }, [applySavedComposerDraft]);
 
-  const restoreGoalComposerDraft = useCallback((session: GoalComposerEditSession) => {
-    if (goalComposerEditSessionRef.current !== session) return;
-    goalComposerEditSessionRef.current = null;
-    setGoalComposerEditSession(null);
-    applySavedComposerDraft(session);
-  }, [applySavedComposerDraft]);
-
-
   const sendComposerMessage = async (
     textOverride?: string,
     activeBehaviorOverride?: 'steer' | 'queue',
   ) => {
     if (isComposerDisabled || activeQuestionnaire || attachmentImportInFlightRef.current) return;
-    if (activeTurnSubmissionInFlightRef.current || runtimeCaptureInFlightRef.current) return;
-    if (isArchitectPlanSelectionMissing) return;
-    if (mode === 'Architect' && isWorkspaceMissing) return;
+    if (activeTurnSubmissionInFlightRef.current) return;
+    if (isBlueprintSelectionMissing) return;
     const transaction = createComposerTransaction({
       contextKey: composerDraftContextKey,
       revision: composerDraftRevisionRef.current,
@@ -3122,20 +2374,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       ? { ...draftAgsdlContext, conversationId: selectedConversationId }
       : draftAgsdlContext;
 
-    if (agsdlContext && (mode !== 'Architect' || agsdlContext.conversationId !== selectedConversationId || (libraryMode ? agsdlContext.blueprintId !== libraryDraft?.id : agsdlContext.planId !== activeArchitectPlanId || agsdlContext.branchName !== activePlanContext?.targetBranch) || !isAgsdlChatContextCurrent(agsdlContext))) {
+    if (agsdlContext && (mode !== 'Architect' || agsdlContext.conversationId !== selectedConversationId || agsdlContext.blueprintId !== libraryDraft?.id || !isAgsdlChatContextCurrent(agsdlContext))) {
       notify.warning(agsdlT("agsdl.staleChatSelection"));
       return;
     }
-    let runtimeCapture: Awaited<ReturnType<typeof captureAgsdlChatContext>>;
-    try {
-      runtimeCaptureInFlightRef.current = agsdlContext?.contextKind === "runtime";
-      runtimeCapture = agsdlContext?.contextKind === "runtime" ? await captureAgsdlChatContext(agsdlContext, selectedConversationId, ownsUnchangedComposer,
-        composerEditSession ? currentMessages.find(message => message.id === composerEditSession.messageId)?.hidden_context : undefined) : undefined;
-      if (agsdlContext?.contextKind === 'runtime' && !ownsUnchangedComposer()) return;
-    } catch (error) {
-      notify.error(agsdlT("agsdl.staleChatSelection"), { description: toServiceError(error).message });
-      return;
-    } finally { runtimeCaptureInFlightRef.current = false; }
     const reserveDraftFiles = (id: string) => {
       try {
         const settle = useCitationsStore.getState().submitDraftFiles(id, stagedFiles.map(file => file.id));
@@ -3172,44 +2414,24 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           `conversation:${submittedConversationId}`,
         ]),
       ];
-      const queueGoal = useConversationGoalStore.getState().goalsByConversationId[submittedConversationId];
-      const queueForGoal = (activeBehaviorOverride ?? activeTurnSendBehavior) === 'queue' &&
-        queueGoal && !['paused', 'error', 'achieved'].includes(queueGoal.status);
       let settleFiles: ((accepted: boolean) => void) | null = null;
-      let goalTurnReserved = false;
       try {
-        if (queueForGoal) {
-          await conversationGoalProductFlow.reserveUserTurn(submittedConversationId);
-          goalTurnReserved = true;
-        }
-        if (agsdlContext?.contextKind === "runtime" && !ownsUnchangedComposer()) return;
-        const internalAgentProfile = getConflictAssistantInternalAgentProfile(
-          submittedConversationId,
-        );
         if (stagedFiles.length) {
           settleFiles = reserveDraftFiles(submittedConversationId);
           if (!settleFiles || !ownsUnchangedComposer()) return;
         }
-        const submission = await submitDuringActiveTurn(
+        await submitDuringActiveTurn(
           {
             conversationId: submittedConversationId,
             content: text,
-            hiddenContext: serializeAgsdlChatContext(agsdlContext, runtimeCapture),
+            hiddenContext: serializeAgsdlChatContext(agsdlContext),
             contextRefs: capturedRefs ?? [],
-            taskId: implementTaskIdForSend,
             images: snapshot.images,
             composerContextRefs: submittedDraft.savedDraftContextRefs,
-            ...(internalAgentProfile ? { internalAgentProfile } : {}),
           },
           activeBehaviorOverride ?? activeTurnSendBehavior,
         );
         settleFiles?.(true);
-        if (submission === 'queued' && queueForGoal) {
-          conversationGoalProductFlow.reconcileQueuedTurns(submittedConversationId);
-        }
-        if (internalAgentProfile) {
-          clearConflictAssistantInternalAgentProfile(submittedConversationId);
-        }
         submittedDraftContextKeys.forEach((contextKey) => {
           const storedDraft = getComposerDraftForContext(contextKey);
           if (storedDraft && composerDraftMatchesSavedDraft(storedDraft, submittedDraft)) {
@@ -3240,7 +2462,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         });
       } finally {
         settleFiles?.(false);
-        if (goalTurnReserved) conversationGoalProductFlow.releaseUserTurn(submittedConversationId);
         activeTurnSubmissionInFlightRef.current = false;
       }
       return;
@@ -3255,7 +2476,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           content: text,
           images: snapshot.images,
           contextRefs: capturedRefs ?? [],
-          hiddenContext: replaceAgsdlChatContext(currentMessages.find(message => message.id === composerEditSession.messageId)?.hidden_context, agsdlContext, runtimeCapture),
+          hiddenContext: replaceAgsdlChatContext(currentMessages.find(message => message.id === composerEditSession.messageId)?.hidden_context, agsdlContext),
           providerInputItems: currentMessages.find(message => message.id === composerEditSession.messageId)?.provider_input_items,
           replaceStructuredFields: true,
         });
@@ -3265,92 +2486,30 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       }
       return;
     }
-    const goalCommand = parseConversationGoalCommand(text);
-    if (goalCommand?.kind === 'missing_objective') {
-      notify.warning(t('goal.commandMissingObjectiveTitle', 'Goal needs an objective'), {
-        description: t(
-          'goal.commandMissingObjectiveDescription',
-          'Write /goal followed by the outcome you want the agent to reach.',
-        ),
-      });
-      return;
-    }
-    if (isImplementComposerInKickoffMode) {
-      if (isBusySending) return;
-      try {
-        const goalObjective = goalCommand?.kind === 'activate'
-          ? goalCommand.objective
-          : undefined;
-        await handleStartExecution({
-          notesOverride: goalObjective ?? text,
-          goalObjective,
-        });
-      } catch {
-        // Keep the draft intact. The visible error feedback comes from the chat store.
-      }
-      return;
-    }
     if ((!text && composerImages.length === 0 && composerContextRefs.length === 0) || isBusySending) return;
     clearComposerSubmissionError(composerDraftContextKey);
-    if (!goalComposerEditSession) {
-      saveComposerDraftForContext(composerDraftContextKey, {
-        text,
-        images: [...composerImages],
-        contextRefs: cloneContextRefs(composerContextRefs),
-      });
-    }
+    saveComposerDraftForContext(composerDraftContextKey, {
+      text,
+      images: [...composerImages],
+      contextRefs: cloneContextRefs(composerContextRefs),
+    });
     const conversationId = await ensureConversation();
     if (!conversationId) return;
-    if (agsdlContext && (mode !== 'Architect' || agsdlContext.conversationId !== selectedConversationId || (libraryMode ? agsdlContext.blueprintId !== libraryDraft?.id : agsdlContext.planId !== activeArchitectPlanId || agsdlContext.branchName !== activePlanContext?.targetBranch) || !isAgsdlChatContextCurrent(agsdlContext))) {
+    if (agsdlContext && (mode !== 'Architect' || agsdlContext.conversationId !== selectedConversationId || agsdlContext.blueprintId !== libraryDraft?.id || !isAgsdlChatContextCurrent(agsdlContext))) {
       notify.warning(agsdlT("agsdl.staleChatSelection"));
       return;
     }
-    if (agsdlContext?.contextKind === 'runtime' && (conversationId !== agsdlContext.conversationId || !ownsUnchangedComposer())) return;
     const conversationDraftKey = `conversation:${resolveComposerDraftConversationId(conversationId)}`;
     migrateComposerDraftContext(composerDraftContextKey, conversationDraftKey);
-    const content = goalCommand?.kind === 'activate' ? goalCommand.objective : text;
     const imagesForMessage = snapshot.images;
-    const internalAgentProfile =
-      getConflictAssistantInternalAgentProfile(conversationId);
-    let trackedGoal: import('../../types').ConversationGoalRecord | null = null;
-    let pendingGoalEdit: import('../../types').ConversationGoalRecord | null = null;
     let settleFiles: ((accepted: boolean) => void) | null = null;
-    let userTurnReserved = false;
-
-    if (goalCommand?.kind === 'activate') {
-      if (!useChatStore.getState().conversations.find((item) => item.id === conversationId)?.project_id) {
-        notify.warning(t('goal.projectRequired', 'Goal requires a project conversation'));
-        return;
-      }
-      try {
-        const previous = await conversationGoalProductFlow.loadCurrent(conversationId);
-        if (goalComposerEditSession && previous?.goalId !== goalComposerEditSession.goalId) return;
-        if (goalComposerEditSession && previous) pendingGoalEdit = previous;
-        else trackedGoal = await conversationGoalProductFlow.activate(conversationId, goalCommand.objective,
-          selectedProviderId, selectedModelId, selectedReasoningEffort, previous ?? undefined);
-      } catch (error) {
-        notify.error(t('goal.saveFailed', 'Could not save Goal'), { description: toServiceError(error).message });
-        return;
-      }
-    } else {
-      const currentGoal = useConversationGoalStore.getState()
-        .goalsByConversationId[conversationId];
-      if (
-        currentGoal &&
-        currentGoal.status !== 'paused' &&
-        currentGoal.status !== 'achieved' &&
-        currentGoal.status !== 'error'
-      ) {
-        trackedGoal = currentGoal;
-      }
-    }
 
     const sentDraft: SavedComposerDraft = {
       savedDraftText: text,
       savedDraftImages: imagesForMessage,
       savedDraftContextRefs: snapshot.contextRefs,
     };
-    const clearsComposerImmediately = !goalComposerEditSession && ownsUnchangedComposer();
+    const clearsComposerImmediately = ownsUnchangedComposer();
     const pendingDraftContextKeys = [composerDraftContextKey, conversationDraftKey];
     // A first Architect send can move its draft to the created conversation while it runs.
     const sentConversationDraftKey = () => `conversation:${resolveComposerDraftConversationId(conversationId)}`;
@@ -3394,17 +2553,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     };
 
     try {
-      if (trackedGoal || pendingGoalEdit) {
-        const current = await conversationGoalProductFlow.reserveUserTurn(conversationId);
-        userTurnReserved = true;
-        if (trackedGoal && (current?.goalId !== trackedGoal.goalId ||
-            ['paused', 'error', 'achieved'].includes(current.status))) trackedGoal = null;
-        else if (trackedGoal) trackedGoal = current;
-        if (pendingGoalEdit && current?.goalId !== pendingGoalEdit.goalId) pendingGoalEdit = null;
-        else if (pendingGoalEdit) pendingGoalEdit = current;
-      }
-      if (goalComposerEditSession && !pendingGoalEdit) return;
-      if (agsdlContext?.contextKind === "runtime" && !ownsUnchangedComposer()) return;
       if (stagedFiles.length) {
         settleFiles = reserveDraftFiles(conversationId);
         if (!settleFiles || !ownsUnchangedComposer()) return;
@@ -3412,12 +2560,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       const sendPromise = sendMessage({
         onUserMessagePublished: () => { settleFiles?.(true); transaction.accept(); finishPendingDraft(true); },
         conversationId,
-        content,
-        hiddenContext: serializeAgsdlChatContext(agsdlContext?.conversationId === conversationId ? agsdlContext : undefined, runtimeCapture),
+        content: text,
+        hiddenContext: serializeAgsdlChatContext(agsdlContext?.conversationId === conversationId ? agsdlContext : undefined),
         contextRefs: capturedRefs ?? [],
-        taskId: implementTaskIdForSend,
         images: imagesForMessage,
-        ...(internalAgentProfile ? { internalAgentProfile } : {}),
       });
       if (clearsComposerImmediately) {
         pendingDraftContextKeys.forEach((contextKey) => {
@@ -3439,53 +2585,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       const result = await sendPromise;
       if (result.status === 'sent') {
         settleFiles?.(true);
-        if (pendingGoalEdit && goalCommand?.kind === 'activate') {
-          try {
-            trackedGoal = await conversationGoalProductFlow.activate(conversationId, goalCommand.objective,
-              selectedProviderId, selectedModelId, selectedReasoningEffort, pendingGoalEdit);
-          } catch (error) {
-            notify.error(t('goal.saveFailed', 'Could not save Goal'), { description: toServiceError(error).message });
-          }
-        }
-        if (trackedGoal) {
-          if (result.assistantMessageId) {
-            const goal = await conversationGoalProductFlow.status(conversationId, 'executor_running', null, trackedGoal);
-            if (goal) conversationGoalProductFlow.track(conversationId, result.turnId, result.assistantMessageId, goal.goalId);
-          } else {
-            await conversationGoalProductFlow.status(conversationId, 'error',
-              'The executor turn did not return a saved assistant response.', trackedGoal);
-          }
-        }
-        if (internalAgentProfile) {
-          clearConflictAssistantInternalAgentProfile(conversationId);
-        }
-        if (goalComposerEditSession) {
-          const targetDraftKey = `conversation:${goalComposerEditSession.conversationId}`;
-          if (
-            goalComposerEditSessionRef.current === goalComposerEditSession &&
-            activeComposerDraftContextKeyRef.current === targetDraftKey
-          ) {
-            saveComposerDraftForContext(targetDraftKey, {
-              text: goalComposerEditSession.savedDraftText,
-              images: [...goalComposerEditSession.savedDraftImages],
-              contextRefs: cloneContextRefs(goalComposerEditSession.savedDraftContextRefs),
-            });
-            restoreGoalComposerDraft(goalComposerEditSession);
-          }
-        } else {
-          finishPendingDraft(true);
-        }
+        finishPendingDraft(true);
         resetPromptHistoryNavigation();
-      } else if (trackedGoal) {
-        await conversationGoalProductFlow.status(conversationId, 'paused', null, trackedGoal);
-        if (clearsComposerImmediately) restoreSentDraft();
       } else if (clearsComposerImmediately) {
         restoreSentDraft();
       }
     } catch (error) {
-      if (trackedGoal) {
-        await conversationGoalProductFlow.status(conversationId, 'error', toServiceError(error).message, trackedGoal);
-      }
       if (clearsComposerImmediately) restoreSentDraft();
       // Source prevalidation can reject before the chat store publishes a runtime error.
       const submissionError = toServiceError(error);
@@ -3495,93 +2600,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       }));
     } finally {
       settleFiles?.(false);
-      if (userTurnReserved) conversationGoalProductFlow.releaseUserTurn(conversationId);
     }
   };
 
-  const handlePauseGoal = useCallback(() => {
-    if (!selectedConversationId) return;
-    if (isBusySending) stopStreaming();
-    void conversationGoalProductFlow.pause(selectedConversationId).catch((error) =>
-      notify.error(t('goal.pauseFailed', 'Could not pause Goal'), { description: toServiceError(error).message }));
-  }, [isBusySending, selectedConversationId, stopStreaming, t]);
-
-  const handleResumeGoal = useCallback(() => {
-    if (!selectedConversationId) return;
-    void conversationGoalProductFlow.resume(selectedConversationId).catch((error) =>
-      notify.error(t('goal.resumeFailed', 'Could not resume Goal'), { description: toServiceError(error).message }));
-  }, [selectedConversationId, t]);
-
-  const handleEditGoal = useCallback(() => {
-    if (
-      !activeConversationGoal ||
-      !selectedConversationId ||
-      goalComposerEditSession ||
-      composerEditSession ||
-      activeQuestionnaire ||
-      activePendingToolApproval ||
-      isConversationMutationPending
-    ) {
-      return;
-    }
-    const savedDraft: GoalComposerEditSession = {
-      conversationId: selectedConversationId,
-      goalId: activeConversationGoal.goalId,
-      savedDraftText: composerEditorRef.current?.getTextContent() ?? inputValue,
-      savedDraftImages: [...composerImages],
-      savedDraftContextRefs: cloneContextRefs(composerContextRefs),
-    };
-    const goalDraft = `/goal ${activeConversationGoal.objective}`;
-    saveComposerDraftForContext(composerDraftContextKey, {
-      text: savedDraft.savedDraftText,
-      images: savedDraft.savedDraftImages,
-      contextRefs: savedDraft.savedDraftContextRefs,
-    });
-    goalComposerEditSessionRef.current = savedDraft;
-    setGoalComposerEditSession(savedDraft);
-    clearComposerContextRefs();
-    setComposerImages([]);
-    setInputValue(goalDraft);
-    composerEditorRef.current?.setText(goalDraft, []);
-    resetPromptHistoryNavigation();
-    window.requestAnimationFrame(() => composerEditorRef.current?.focus());
-  }, [
-    activeConversationGoal,
-    activeQuestionnaire,
-    activePendingToolApproval,
-    clearComposerContextRefs,
-    composerDraftContextKey,
-    composerEditSession,
-    composerContextRefs,
-    composerImages,
-    goalComposerEditSession,
-    inputValue,
-    isConversationMutationPending,
-    resetPromptHistoryNavigation,
-    saveComposerDraftForContext,
-    selectedConversationId,
-  ]);
-
-  const handleStopGoal = useCallback(() => {
-    if (!selectedConversationId) return;
-    if (isBusySending) stopStreaming();
-    void conversationGoalProductFlow.stop(selectedConversationId).catch((error) =>
-      notify.error(t('goal.stopFailed', 'Could not stop Goal'), { description: toServiceError(error).message }));
-  }, [isBusySending, selectedConversationId, stopStreaming, t]);
-
   const handleStopStreaming = useCallback(() => {
-    if (
-      selectedConversationId &&
-      activeConversationGoal?.status === 'executor_running'
-    ) {
-      void conversationGoalProductFlow.pause(selectedConversationId);
-    }
     stopStreaming();
-  }, [
-    activeConversationGoal?.status,
-    selectedConversationId,
-    stopStreaming,
-  ]);
+  }, [stopStreaming]);
 
   const speechDictation = useSpeechDictation({
     contextKey: composerDraftContextKey,
@@ -3681,7 +2705,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     if (
       message.portable_history ||
       composerEditSession ||
-      goalComposerEditSession ||
       isConversationMutationPending ||
       activePendingToolApproval
     ) {
@@ -3747,16 +2770,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     cancelQuestionnaireSession(activeQuestionnaire.conversationId);
   };
 
-  const {
-    pendingReplayConfirmation,
-    isReplayConfirmationSubmitting,
-    requestReplay,
-    cancelReplayConfirmation,
-    confirmReplayConfirmation,
-  } = useAgentCodeReplayConfirmation({
-    getAgentCodeReplayPreview,
-    restoreAgentCodeForReplay,
-    rollbackPendingAgentCodeReplay,
+  const requestReplay = useMessageReplay({
     editMessage,
     setMessageImages,
     getMessageImages,
@@ -3808,59 +2822,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     !activeQuestionnaire &&
     !isConversationPending &&
     (
-      goalComposerEditSession
-        ? parseConversationGoalCommand(inputValue)?.kind === 'activate'
-        : composerEditSession || isImplementComposerInKickoffMode || isBusySending
+      composerEditSession || isBusySending
         ? Boolean(inputValue.trim())
         : Boolean(inputValue.trim()) || composerImages.length > 0 || composerContextRefs.length > 0
     );
   const sendLabel = composerEditSession ? t('common.save') : t('chat.send');
-  const isGoalComposerDraft = useMemo(
-    () => !composerEditSession && parseConversationGoalCommand(inputValue) !== null,
-    [composerEditSession, inputValue],
-  );
-  useLayoutEffect(() => {
-    if (mode !== 'Implement' || !selectedTaskId || isComposerDisabled || isAttachingFiles ||
-        composerEditSession || goalComposerEditSession || isGoalComposerDraft) return;
-    return bindBrowserComposer(selectedTaskId, async (text, image) => {
-      const editor = composerEditorRef.current;
-      const current = () => useAppStore.getState().selectedTaskId === selectedTaskId &&
-        renderedComposerDraftContextKeyRef.current === composerDraftContextKey;
-      if (!editor || !current()) return false;
-      if (image && (!await appendPastedImages([image]) || !current())) return false;
-      const next = [editor.getTextContent(), text].filter(Boolean).join('\n\n');
-      setInputValue(next);
-      editor.setText(next, composerContextRefs);
-      resetPromptHistoryNavigation();
-      editor.focus();
-      return true;
-    });
-  });
-  const handleRemoveGoalComposerCommand = useCallback(() => {
-    if (goalComposerEditSession) {
-      restoreGoalComposerDraft(goalComposerEditSession);
-      window.requestAnimationFrame(() => composerEditorRef.current?.focus());
-      return;
-    }
-    const currentText = composerEditorRef.current?.getTextContent() ?? inputValue;
-    const goalCommand = parseConversationGoalCommand(currentText);
-    if (!goalCommand) return;
-
-    const nextText = goalCommand.kind === 'activate' ? goalCommand.objective : '';
-    setInputValue(nextText);
-    composerEditorRef.current?.setText(nextText);
-    window.requestAnimationFrame(() => composerEditorRef.current?.focus());
-  }, [goalComposerEditSession, inputValue, restoreGoalComposerDraft]);
-
-  useEffect(() => {
-    if (
-      !goalComposerEditSession ||
-      parseConversationGoalCommand(inputValue) !== null
-    ) {
-      return;
-    }
-    restoreGoalComposerDraft(goalComposerEditSession);
-  }, [goalComposerEditSession, inputValue, restoreGoalComposerDraft]);
   const hasComposerSkillReference = useMemo(
     () => composerContextRefs.some((ref) => ref.kind === 'skill'),
     [composerContextRefs]
@@ -3873,7 +2839,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     !nativeToolsSupported && (hasComposerSkillReference || hasComposerSkillMention);
 
   const navigatePromptHistory = useCallback((direction: 'up' | 'down') => {
-    if (goalComposerEditSession) return;
     if (promptHistory.length === 0) return;
 
     if (direction === 'up') {
@@ -3919,7 +2884,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     draftBeforeHistory,
     findPromptHistoryIndexByText,
     getComposerDraftSnapshot,
-    goalComposerEditSession,
     inputValue,
     promptHistory,
     promptHistoryIndex,
@@ -3982,6 +2946,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         isOpen={openModelSelector === 'reasoning'}
         onOpenChange={(open) => setOpenModelSelector((current) => open ? 'reasoning' : current === 'reasoning' ? null : current)}
       />
+      {(mode === 'Chat' || mode === 'Architect') && isTauriAvailable() && !isBlueprintSelectionMissing && (
+        <ConversationPermissionDropdown key={composerDraftContextKey} conversationId={selectedConversationId}
+          activeLevel={isConversationMutationPending || isContextOverflowRecovering
+            ? selectedConversationRuntime.turnRiskLevel ?? null : undefined}
+          disabled={permissionDisabled}
+          onChange={changePermission} />
+      )}
     </div>
   );
 
@@ -3991,55 +2962,16 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         {/* Header */}
         <ChatHeader className={libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50"}>
           <div className="flex items-center gap-3 min-w-0">
-            {mode === 'Implement' && selectedTask && (demoWorkflowJourney || isWorkflowAgentTask(selectedTask)) ? (
-              <ChatWorkflowBadge icon={modeHeader.icon} onClick={() => setExecutionGraphTask(selectedTask)}
-                label={t('implement.viewExecutionGraph', 'View workflow')} />
-            ) : (
-              <div className={chatHeaderIconClass}>
+            <div className={chatHeaderIconClass}>
                 <Icon name={modeHeader.icon} size={14} className="text-primary" />
               </div>
-            )}
-            {canShowImplementTaskTodoDropdown && (
-              <Suspense fallback={null}>
-                <ImplementTaskTodoDropdown
-                  taskTitle={modeHeader.title}
-                  todos={selectedTaskTodos}
-                  isOpen={isTaskTodoDropdownOpen}
-                  onToggle={() => setIsTaskTodoDropdownOpen((current) => !current)}
-                  rootRef={taskTodoDropdownRef}
-                />
-              </Suspense>
-            )}
+
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
                 <h1 className="truncate text-sm font-medium text-foreground">{modeHeader.title}</h1>
-                {demoWorkflowJourney && mode === 'Implement' && selectedTask?.status === 'Completed' && (
-                  <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">{agsdlT('agsdl.taskState.completed')}</span>
-                )}
+
               </div>
-              {hasVerifiedConflictContext && conflictAssistantContext ? (
-                <div className="mt-0.5 truncate text-xs text-muted-foreground" data-testid="conflict-assistant-context">
-                  {t('footer.sync.conflictReadOnly', 'Read-only conflict inspection')} · {conflictAssistantContext.kind === 'metadata' ? '@macro' : t('footer.sync.remoteNeededCode', 'code')} · {conflictAssistantContext.repositories.map(repo => `${projectNameById.get(repo.projectId) ?? repo.projectId}: ${repo.branch}`).join(', ')}
-                </div>
-              ) : mode === 'Implement' && selectedTaskContextItems.length > 0 ? (
-                <div
-                  className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-xs text-muted-foreground"
-                  data-testid="implement-active-task-context"
-                  title={selectedTaskContextItems
-                    .map(({ label, value }) => `${label}: ${value}`)
-                    .join(' • ')}
-                >
-                  {selectedTaskContextItems.map(({ label, value }, index) => (
-                    <React.Fragment key={label}>
-                      {index > 0 && <span aria-hidden="true">•</span>}
-                      <span className="min-w-0 truncate">
-                        <span className="font-medium text-foreground/70">{label}:</span>{' '}
-                        {value}
-                      </span>
-                    </React.Fragment>
-                  ))}
-                </div>
-              ) : modeHeader.subtitle ? (
+              {modeHeader.subtitle ? (
                 <div className="flex items-center gap-2 mt-0.5">
                   <span className="text-muted-foreground text-xs truncate">{modeHeader.subtitle}</span>
                 </div>
@@ -4052,15 +2984,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             {selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && (
               <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.archive.title')} aria-label={t('chat.archive.title')} onClick={() => setArchiveReaderOpen(true)}><Icon name="archive" size={14} /></button>
             )}
-            {currentConversation?.project_id && (
-              <Suspense fallback={null}>
-                <GoalAuditArtifactsButton key={`${currentConversation.project_id}:${currentConversation.id}:${activeConversationGoal?.goalId ?? ''}`}
-                  projectId={currentConversation.project_id}
-                  conversationId={currentConversation.id} goalId={activeConversationGoal?.goalId}
-                  refreshKey={activeConversationGoal?.revision ?? 0} />
-              </Suspense>
-            )}
-            {shouldShowContextIndicator && selectedConversationId && !releaseDemo && (
+            {shouldShowContextIndicator && selectedConversationId && (
               <Suspense fallback={null}>
                 <ContextWindowIndicator
                   diagnostics={contextDiagnostics}
@@ -4081,25 +3005,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           </div>
         </ChatHeader>
 
-        {activeConversationGoal && (
-          <Suspense fallback={null}>
-            <ConversationGoalBanner
-              goal={activeConversationGoal}
-              onEdit={handleEditGoal}
-              onPause={handlePauseGoal}
-              onResume={handleResumeGoal}
-              onStop={handleStopGoal}
-            />
-          </Suspense>
-        )}
-
         {/* Conversation Content */}
         <ChatTranscript
           ref={scrollContainerRef}
           className={cn(
             "flex-1",
-            (isConversationPending || !isArchitectLibrarySelectionMissing) && chatTranscriptPaddingClass,
-            ((releaseDemo && transcriptItems.length === 2) || transcriptDemo) && "[&_[data-chat-message-role=user]>div]:ml-0"
+            (isConversationPending || !isBlueprintSelectionMissing) && chatTranscriptPaddingClass,
+            false
           )}
           style={{
             overflowAnchor: separatorState === 'detached' ? 'none' : undefined,
@@ -4118,65 +3030,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 </div>
               </div>
             </div>
-          ) : isModeProjectWorkspaceMissing ? (
-            <ProjectWorkspaceEmptyState
-              stateKind={workspaceState.kind}
-              onPrimaryAction={() => openProjectModal(null)}
-            />
-          ) : isArchitectLibrarySelectionMissing ? (
-            <PanelEmptyState compact icon="compass" description={missingArchitectPlanMessage} />
-          ) : isArchitectPlanSelectionMissing ? (
-            <div className="flex items-center justify-center h-full">
-              <div className="text-center space-y-4">
-                <div className="w-16 h-16 mx-auto rounded-xl bg-card border border-border flex items-center justify-center">
-                  <Icon name={import.meta.env.DEV && import.meta.env.VITE_MACRO_DEMO === '1' ? 'pencil-ruler' : 'compass'} size={24} className="text-muted-foreground" />
-                </div>
-                <p className="text-muted-foreground text-sm">
-                  {missingArchitectPlanMessage}
-                </p>
-                <button
-                  ref={missingArchitectPlanActionRef}
-                  type="button"
-                  onClick={handleMissingArchitectPlanAction}
-                  disabled={isMissingArchitectPlanActionDisabled}
-                  data-tour-id="architect-empty-plan-action"
-                  className={cn(
-                    'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors',
-                    isMissingArchitectPlanActionPending
-                      ? 'border-border bg-muted text-muted-foreground cursor-wait'
-                      : isMissingArchitectPlanActionDisabled
-                        ? 'border-border bg-muted text-muted-foreground cursor-not-allowed'
-                      : 'border-primary/30 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground'
-                  )}
-                >
-                  <Icon
-                    name={
-                      isMissingArchitectPlanActionPending
-                        ? 'loader'
-                        : missingArchitectPlanActionKind === 'create'
-                          ? 'plus'
-                          : missingArchitectPlanActionKind === 'configure'
-                            ? 'settings'
-                          : 'list'
-                    }
-                    size={14}
-                    className={cn(isMissingArchitectPlanActionPending && 'animate-spin')}
-                  />
-                  {missingArchitectPlanActionLabel}
-                </button>
-              </div>
-            </div>
-          ) : isSelectedTaskDependencyBlocked && selectedTask ? (
-            <TaskBlockedState
-              title={t('implement.taskBlockedTitle', 'Task blocked')}
-              message={selectedTaskBlockedMessage}
-              help={t(
-                'implement.taskBlockedConversationHelp',
-                'Complete the prerequisite tasks before starting implementation here.'
-              )}
-            />
+          ) : isBlueprintSelectionMissing ? (
+            <PanelEmptyState compact icon="compass" description={librarySelectionMessage} />
           ) : selectedConversationId && transcriptItems.length > 0 ? (<>
-            <ChatTranscriptContent className={cn("relative", transcriptDemo && "max-w-3xl")} style={{ height: renderedMessageTotalSize }}>
+            <ChatTranscriptContent className={cn("relative", false)} style={{ height: renderedMessageTotalSize }}>
               {renderedMessageItems.map((virtualItem) => {
                 if (virtualItem.item.kind === 'compaction_boundary') {
                   const previousItem = transcriptItems[virtualItem.index - 1];
@@ -4236,87 +3093,24 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     skillTurnFeedback={skillTurnFeedbackByMessageId[message.id]}
                     privateCall={message.role === 'assistant' && !message.portable_history &&
                       activePrivateCall?.assistantMessageId === message.id ? activePrivateCall : undefined}
-                    standaloneLaunchProgress={
-                      visibleStandaloneLaunchProgress?.userMessageId === message.id
-                        ? visibleStandaloneLaunchProgress
-                        : null
-                    }
                   />
                 );
               })}
             </ChatTranscriptContent>
-            {releaseDemo && transcriptItems.length === 2 && (
-              <div className="mx-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">Préparer le lancement dans Operate</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">Enregistrez la version du système que vous souhaitez lancer.</p>
-                </div>
-                <button type="button" disabled={isComposerDisabled || !!inputValue.trim()} className="shrink-0 rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
-                  onClick={() => {
-                    const editor = composerEditorRef.current;
-                    if (editor?.getTextContent().trim()) return;
-                    void sendComposerMessage('Enregistre une version du système.');
-                  }}>Enregistrer une version</button>
-              </div>
-            )}
-            {nextDemoTask && <div className="mx-auto max-w-4xl px-2 pb-4">
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-xs">
-                <span className="text-muted-foreground">{agsdlT('agsdl.authoring030.nextStep')}</span>
-                <span className="font-semibold">{nextDemoTask.title}</span>
-                {nextDemoTask.status === 'Completed' && <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-600 dark:text-emerald-400">{agsdlT('agsdl.taskState.completed')}</span>}
-                <button type="button" className="rounded bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-                  onClick={() => void useTaskStore.getState().activateTask(nextDemoTask.id).catch(error => notify.error(toServiceError(error).message))}>
-                  {agsdlT('agsdl.graphInteraction.openTask')}
-                </button>
-              </div>
-            </div>}
-            {demoWorkflowJourney && mode === 'Implement' && selectedTask?.task_source === 'standalone' && selectedTask.status === 'InReview' && (
-              <div className="mx-auto max-w-4xl px-2 pb-4">
-                <button type="button" className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-                  onClick={() => {
-                    const tasks = useTaskStore.getState();
-                    if (tasks.getTaskById(selectedTask.id)?.status !== 'InReview') return;
-                    void tasks.setTaskStatus(selectedTask.id, 'Completed').then(() => {
-                      const current = useTaskStore.getState();
-                      if (current.getTaskById(selectedTask.id)?.status !== 'Completed' && current.lastError) notify.error(current.lastError);
-                    }).catch(error => notify.error(toServiceError(error).message));
-                  }}>{agsdlT('agsdl.demoLaunch.reviewConfirm')}</button>
-              </div>
-            )}
-          </>) : selectedConversationId && !architectEmptyHint ? null : (
+          </>) : selectedConversationId ? null : (
             <div className="flex items-center justify-center h-full">
               <div className="text-center space-y-4">
                 <div className="w-16 h-16 mx-auto rounded-xl bg-card border border-border flex items-center justify-center">
-                  <Icon name={selectedConversationId ? 'message-square' : 'sparkles'} size={24} className="text-muted-foreground" />
+                  <Icon name="sparkles" size={24} className="text-muted-foreground" />
                 </div>
                 <div>
-                  {selectedConversationId ? (
-                    <p className="text-muted-foreground text-sm">{architectEmptyHint}</p>
-                  ) : mode === 'Implement' ? (
-                    <p className="text-muted-foreground text-sm">
-                      {selectedTask
-                        ? selectedTaskRequiresKickoff
-                          ? t(
-                              'implement.startConversationFromBrief',
-                              'Use the task briefing below to start the task conversation.'
-                            )
-                          : t('chat.typeMessage')
-                        : t(
-                            'implement.selectTaskToStart',
-                            'Select a task to start implementation.'
-                          )}
-                    </p>
-                  ) : (
-                    <div>
-                      <button
-                        onClick={() => createConversation(t('chat.newConversation'), null, null)}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium transition-colors"
-                      >
-                        <Icon name="plus" size={12} />
-                        {t('chat.newConversation')}
-                      </button>
-                    </div>
-                  )}
+                  <button
+                    onClick={() => createConversation(t('chat.newConversation'), null, null)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium transition-colors"
+                  >
+                    <Icon name="plus" size={12} />
+                    {t('chat.newConversation')}
+                  </button>
                 </div>
               </div>
             </div>
@@ -4353,17 +3147,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               actionLabel={t('common.close', 'Close')}
               onAction={dismissToolApprovalRecoveryError}
             />
-          )}
-
-          {selectedTask && isSelectedTaskDependencyBlocked && currentMessages.length === 0 && (
-            <ChatComposerNotice icon="lock" tone="neutral">
-              <div className="font-medium text-foreground">
-                {t('implement.taskBlockedTitle', 'Task blocked')}
-              </div>
-              {selectedTaskBlockedMessage && (
-                <p className="mt-1">{selectedTaskBlockedMessage}</p>
-              )}
-            </ChatComposerNotice>
           )}
 
           {showSkillNativeToolWarning && (
@@ -4424,20 +3207,12 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             </ChatComposerNotice>
           )}
 
-          {showManualDraftComposerNotice && (
-            <ChatComposerNotice icon="alert-circle" testId="manual-draft-composer-notice">
-              {t(
-                'terminal.manualDraftBanner',
-                'Send a first message to name this feature and initialize its terminal.'
-              )}
-            </ChatComposerNotice>
-          )}
         </ChatComposerNoticeStack>
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <ChatFooter className={activeQuestionnaire && mode !== 'Implement' ? "px-12" : "px-3"}>
-          <div className={cn("flex flex-col gap-3", transcriptDemo ? "mx-auto w-full max-w-3xl px-2" : activeQuestionnaire && mode !== 'Implement' ? "mx-auto w-full max-w-4xl px-2" : chatComposerWidthClass)}>
+        <ChatFooter className={activeQuestionnaire ? "px-12" : "px-3"}>
+          <div className={cn("flex flex-col gap-3", activeQuestionnaire ? "mx-auto w-full max-w-4xl px-2" : chatComposerWidthClass)}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -4514,57 +3289,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
             {(!activeQuestionnaire || (activePendingToolApproval && !isSelectedConversationArchived)) && modelControls}
 
-            {selectedTask && !isSelectedTaskDependencyBlocked && selectedTaskRequiresKickoff && currentMessages.length === 0 && (
-              <div className="rounded-xl border border-border bg-card/70 p-3 space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="text-sm font-medium text-foreground">
-                      {t('implement.executionBrief', 'Task briefing')}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {selectedTask.description || t('implement.noTaskDescription', 'No task description provided.')}
-                    </p>
-                    <div
-                      className="flex flex-wrap gap-1.5 text-[10px]"
-                      data-testid="implement-execution-brief-context"
-                    >
-                      <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border/70 bg-background/40 px-2 py-0.5 font-semibold text-muted-foreground">
-                        <Icon name="git-branch" size={10} className="shrink-0" />
-                        {selectedTask.branch_name}
-                      </span>
-                      <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border/70 bg-background/40 px-2 py-0.5 font-semibold text-muted-foreground">
-                        <Icon name="folder" size={10} className="shrink-0" />
-                        <span className="truncate">{selectedTaskProjectSummary}</span>
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void sendComposerMessage()}
-                    data-tour-id="implement-start-execution"
-                    disabled={!canStartImplementExecution || !selectedProviderId || !selectedModelId || isConversationMutationPending}
-                    title={
-                      !runtimeCapabilities.implementExecution
-                        ? t(
-                            'implement.remoteExecutionUnavailable',
-                            'Implementation actions are unavailable in remote mode.'
-                          )
-                        : undefined
-                    }
-                    className={cn(
-                      'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors shrink-0',
-                      canStartImplementExecution && selectedProviderId && selectedModelId && !isConversationMutationPending
-                        ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                        : 'bg-muted text-muted-foreground cursor-not-allowed'
-                    )}
-                  >
-                    <Icon name="play" size={14} />
-                    {t('implement.startExecution', 'Start execution')}
-                  </button>
-                </div>
-              </div>
-            )}
-
             {activePendingToolApproval && !isSelectedConversationArchived ? (
               <Suspense fallback={null}>
                 <ToolApprovalFooter
@@ -4596,12 +3320,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   selectedChoice={activeQuestionnaireSelectedChoice}
                   submitValue={activeQuestionnaireSubmitValue}
                   hasPreviousStep={activeQuestionnaireHasPreviousStep}
-                  hasNextStep={activeQuestionnaireHasNextStep && !transcriptDemo}
-                  answerHint={transcriptDemo ? activeQuestionnaire.currentStepIndex + 1 < activeQuestionnaire.totalSteps
-                    ? 'Un clic valide la réponse et ouvre la question suivante.'
-                    : 'Un clic valide la dernière réponse.' : undefined}
-                  choiceSources={transcriptDemo ? ['Registre des participants', 'Notes de réunion', 'Signaler le prénom comme incertain'] : undefined}
-                  freeTextLabel={transcriptDemo ? 'Autre orthographe' : undefined}
+                  hasNextStep={activeQuestionnaireHasNextStep}
                   isBusySending={isBusySending}
                   onAnswer={handleQuestionnaireAnswer}
                   onSubmit={handleQuestionnaireSubmit}
@@ -4617,29 +3336,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </Suspense>
             ) : (
               <div className="flex items-center gap-2">
-                {isGoalComposerDraft && !showSpeechRecordingBar && (
-                  <button
-                    type="button"
-                    data-chat-goal-command-control="true"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={handleRemoveGoalComposerCommand}
-                    aria-label={t('goal.removeCommand', 'Remove Goal command')}
-                    title={t('goal.removeCommand', 'Remove Goal command')}
-                    className="group relative flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-lg text-primary/80 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
-                  >
-                    <Icon
-                      name="target"
-                      size={18}
-                      className="transition-[opacity,transform] group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0"
-                    />
-                    <Icon
-                      name="x"
-                      size={14}
-                      className="absolute scale-75 opacity-0 transition-[opacity,transform] group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100"
-                    />
-                  </button>
-                  )}
-                  {!isGoalComposerDraft && !composerEditSession && !goalComposerEditSession && !showSpeechRecordingBar && (
+                  {!composerEditSession && !showSpeechRecordingBar && (
                     <button
                       type="button"
                       data-tour-id="chat-attachment-button"
@@ -4656,13 +3353,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   data-chat-composer-editing={
                     composerEditSession ? 'true' : undefined
                   }
-                  data-chat-composer-goal={isGoalComposerDraft ? 'true' : undefined}
                   className={
-                    isGoalComposerDraft
-                      ? 'border-primary/40 bg-[linear-gradient(105deg,rgb(var(--primary)/0.11),rgb(var(--card)/0.88)_32%,rgb(var(--card)/0.82))] shadow-[inset_0_1px_0_rgb(var(--primary)/0.12),0_0_0_1px_rgb(var(--primary)/0.04),0_8px_28px_-20px_rgb(var(--primary)/0.65)]'
-                      : composerEditSession
-                        ? 'border-border bg-card/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
-                        : 'border-border bg-card/80'
+                    composerEditSession
+                      ? 'border-border bg-card/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
+                      : 'border-border bg-card/80'
                   }
                   onPasteCapture={handleComposerPaste}
                   onDragOver={(event) => {
@@ -4688,14 +3382,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                             ? t('chat.editMessagePlaceholder', 'Edit message...')
                           : isConversationPending
                             ? t('chat.loadingConversation', 'Restoring conversation...')
-                          : isModeProjectWorkspaceMissing
-                            ? workspaceState.kind === 'noProjectAvailable'
-                              ? t('project.emptyWorkspaceTitle', 'Ajoutez un projet pour commencer avec Macro.')
-                              : t('project.noProjectSelectedTitle', 'Sélectionnez un projet pour continuer.')
-                          : isArchitectPlanSelectionMissing
-                            ? missingArchitectPlanMessage
-                          : isImplementTaskSelectionMissing
-                            ? t('implement.selectTaskToStart', 'Select a task to start implementation.')
+                          : isBlueprintSelectionMissing
+                            ? librarySelectionMessage
                           : isConversationArchivePending
                             ? t('chat.loadingConversation', 'Restoring conversation...')
                           : isSelectedConversationArchived
@@ -4705,14 +3393,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                               )
                           : isSelectedConversationHeld
                             ? t('chat.admission.readOnlyPlaceholder', 'This conversation is read-only.')
-                          : isSelectedTaskDependencyBlocked
-                            ? t(
-                                'implement.taskBlockedComposerPlaceholder',
-                                'Task blocked until prerequisites are completed'
-                              )
-                          : isImplementComposerInKickoffMode
-                            ? t('implement.executionNotesPlaceholder', 'Optional guidance for this task kickoff')
-                            : !selectedProviderId || !selectedModelId
+                          : !selectedProviderId || !selectedModelId
                               ? t('chat.selectProvider')
                               : libraryMode && !isComposerDisabled
                                 ? libraryVersionNumber !== null
@@ -4741,7 +3422,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                         onSend={handleSend}
                         onPromptHistory={
                           !composerEditSession &&
-                          !goalComposerEditSession &&
                           promptHistoryNavigationMode === 'contextual_arrows'
                             ? navigatePromptHistory
                             : undefined
@@ -4834,28 +3514,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         </ChatFooter>
       </ChatConversationPanel>
 
-      {pendingReplayConfirmation && (
-        <Suspense fallback={null}>
-          <AgentCodeReplayConfirmModal
-            pendingReplayConfirmation={pendingReplayConfirmation}
-            isSubmitting={isReplayConfirmationSubmitting}
-            onCancel={cancelReplayConfirmation}
-            onConfirm={() => {
-              void confirmReplayConfirmation();
-            }}
-          />
-        </Suspense>
-      )}
-
-      {executionGraphTask && (
-        <Suspense fallback={null}>
-          <TaskExecutionGraphDialog
-            task={executionGraphTask}
-            onClose={() => setExecutionGraphTask(null)}
-          />
-        </Suspense>
-      )}
-
       {previewImage && (
         <Suspense fallback={null}>
           <ImagePreviewModal
@@ -4876,39 +3534,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         </Suspense>
       )}
 
-      {mode === 'Architect' &&
-        architectPlanNamingRecovery?.stage === 'manual' && (
-          <Suspense fallback={null}>
-            <PlanFormModal
-              initialValue=""
-              isCanonicalPlan
-              title={t(
-                'architect.planNamingRecovery.manualTitle',
-                'Name This Plan'
-              )}
-              description={t(
-                'architect.planNamingRecovery.manualDescription',
-                'Enter the plan name you want to use for this conversation.'
-              )}
-              confirmLabel={t(
-                'architect.planNamingRecovery.saveManualName',
-                'Save plan name'
-              )}
-              cancelLabel={t('common.cancel', 'Cancel')}
-              requireValue
-              placeholder={t(
-                'architect.planNamingRecovery.manualPlaceholder',
-                'e.g. Checkout Recovery Refresh'
-              )}
-              isLoading={architectPlanNamingRecovery.isSubmitting}
-              error={architectPlanNamingRecovery.error}
-              onConfirm={(value) => {
-                void submitArchitectPlanManualName(value);
-              }}
-              onClose={dismissArchitectPlanNamingRecovery}
-            />
-          </Suspense>
-        )}
     </ChatSurface>
   );
 };
