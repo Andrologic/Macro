@@ -1105,7 +1105,6 @@
     "skills": "Skills",
     "architect": "Workflow Git",
     "shortcuts": "Raccourcis",
-    "diagnostics": "Diagnostics",
     "desc": {
       "general": "Configurer les préférences de langue, d'application et d'approbation",
       "appearance": "Personnaliser l'apparence et la convivialité de l'application",
@@ -1114,7 +1113,6 @@
       "skills": "Gérer les skills réutilisables et leurs sources",
       "architect": "Configurer les modèles de nommage des cibles et des branches d’Architect",
       "shortcuts": "Configurer les raccourcis clavier",
-      "diagnostics": "Générer et vérifier un rapport d’assistance local",
       "providers": "Configurer les clés API et les points de terminaison",
       "models": "Gérer les paramètres des modèles disponibles",
       "notifications": "Configurer les canaux de notification pour les événements clés des workflows",
@@ -1302,21 +1300,6 @@
       "orphanSecrets": "Secrets orphelins",
       "orphanSecretsDescription": "Les secrets sont conservés lorsqu’un fournisseur ou une intégration est supprimé. Supprimez-les ici uniquement s’ils ne sont plus nécessaires.",
       "noOrphanSecrets": "Aucun secret orphelin."
-    },
-    "diagnostic": {
-      "title": "Rapport de diagnostic local",
-      "description": "Vérifiez le rapport avant de l’enregistrer. Aucun envoi automatique.",
-      "contents": "Version de Macro, réglages non confidentiels, état de la base de données, de la récupération, des serveurs MCP et des mises à jour, et métadonnées des journaux.",
-      "exclusions": "Les secrets, les prompts, le code, les chemins privés, vos contenus et les messages des journaux sont exclus.",
-      "generate": "Générer l’aperçu",
-      "regenerate": "Régénérer l’aperçu",
-      "generateFailed": "Impossible de générer le rapport de diagnostic",
-      "preview": "Aperçu du rapport",
-      "save": "Enregistrer le rapport",
-      "saveTitle": "Enregistrer le rapport de diagnostic",
-      "saved": "Rapport de diagnostic enregistré",
-      "saveFailed": "Impossible d’enregistrer le rapport de diagnostic",
-      "details": "Contenu du rapport"
     },
     "updates": "Mises à jour",
     "language": "Langue",

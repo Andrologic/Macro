@@ -50,11 +50,11 @@ describe('settings contributions', () => {
     expect(builtinIds).toEqual([
       'general', 'appearance', 'notifications', 'shortcuts',
       'providers', 'models', 'speech', 'tools', 'skills',
-      'pilot', 'diagnostics',
+      'pilot',
     ]);
   });
 
-  for (const removedTab of ['architect', 'prompts']) {
+  for (const removedTab of ['architect', 'prompts', 'diagnostics']) {
     it(`falls back to the first available setting for the removed ${removedTab} tab`, async () => {
       expect(builtinIds).not.toContain(removedTab);
       settingsRegistry.register(entry('test.a'));

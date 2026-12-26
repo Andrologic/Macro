@@ -87,9 +87,3 @@ settingsRegistry.register({
   descriptionKey: 'settings.desc.shortcuts',
   load: () => import('../../components/settings/views/ShortcutsView').then((module) => ({ default: module.ShortcutsView })),
 });
-settingsRegistry.register({
-  id: 'diagnostics', owner: 'shell.settings', group: 'system', order: 10, icon: 'file-text',
-  labelKey: 'settings.diagnostics', label: 'Diagnostics',
-  descriptionKey: 'settings.desc.diagnostics',
-  load: () => import('../../components/settings/views/DiagnosticsView').then((module) => ({ default: module.DiagnosticsView })),
-});
