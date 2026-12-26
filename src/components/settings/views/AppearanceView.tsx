@@ -1,15 +1,9 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../../stores/useAppStore';
-import { ThemeManifest, ThemeManifestItem, Theme } from '../../../types/theme'; // Adjust import based on usage
+import { useThemeCatalog } from '../../theme/useThemeCatalog';
 import { Icon } from '../../ui/Icon';
-import { cn } from '../../../utils/cn';
-import { ThemePreview } from './ThemePreview';
-import { SettingsSectionHeader } from '../SettingsSectionHeader';
-
-interface LoadedTheme extends ThemeManifestItem {
-    colors?: Theme['colors'];
-}
+import { ThemeCardGrid } from './ThemeCardGrid';
 
 export const AppearanceView: React.FC = () => {
   const { t } = useTranslation();
@@ -23,90 +17,20 @@ export const AppearanceView: React.FC = () => {
     codeOverflowMode,
     setCodeOverflowMode,
   } = useAppStore();
-  const [themes, setThemes] = useState<LoadedTheme[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { themes, isLoading } = useThemeCatalog();
   const zoomInputId = useId();
   const zoomPercent = Math.round(uiZoomLevel * 100);
 
-  useEffect(() => {
-    const loadThemes = async () => {
-        try {
-            const manifestRes = await fetch('/themes/manifest.json');
-            const manifest: ThemeManifest = await manifestRes.json();
-
-            // Fetch colors for each theme in parallel
-            const loadedThemes = await Promise.all(
-                manifest.themes.map(async (item) => {
-                    try {
-                        const themeRes = await fetch(item.path);
-                        const themeData: Theme = await themeRes.json();
-                        return { ...item, colors: themeData.colors };
-                    } catch (e) {
-                         console.warn(`Failed to load theme ${item.id}`, e);
-                         return item;
-                    }
-                })
-            );
-
-            setThemes(loadedThemes);
-        } catch (error) {
-            console.error('Failed to load theme manifest', error);
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    loadThemes();
-  }, []);
-
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-      <section className="space-y-4">
-        <SettingsSectionHeader title={t('settings.zoom') || 'Zoom'} />
-
-        <div className="space-y-4 bg-card/40 p-4 rounded-xl border border-border/50">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setUiZoomMode('auto')}
-              aria-pressed={uiZoomMode === 'auto'}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                uiZoomMode === 'auto'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : 'bg-muted/50 text-muted-foreground border border-border/60 hover:text-foreground'
-              )}
-            >
-              {t('settings.zoom_auto') || 'Auto'}
-            </button>
-            <button
-              onClick={() => setUiZoomMode('override')}
-              aria-pressed={uiZoomMode === 'override'}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                uiZoomMode === 'override'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : 'bg-muted/50 text-muted-foreground border border-border/60 hover:text-foreground'
-              )}
-            >
-              {t('settings.zoom_override') || 'Manual'}
-            </button>
-          </div>
-
+    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div className="settings-group">
+        <section className="settings-row">
+          <h4 className="text-sm font-medium">{t('settings.zoom')}</h4>
           {uiZoomMode === 'override' && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <label htmlFor={zoomInputId} className="flex-1 text-sm text-foreground">
-                  {t('settings.zoom_level') || 'Interface zoom'}
-                </label>
-                <output htmlFor={zoomInputId} className="text-xs tabular-nums text-muted-foreground">{zoomPercent}%</output>
-                <button
-                  onClick={() => setUiZoomLevel(1)}
-                  disabled={zoomPercent === 100}
-                  className="rounded-md border border-border/60 px-2 py-1 text-xs text-muted-foreground enabled:hover:bg-muted/50 disabled:opacity-50"
-                >
-                  {t('settings.zoom_reset') || 'Reset'}
-                </button>
-              </div>
+            <div className="ml-auto flex max-w-full items-center gap-2">
+              <label htmlFor={zoomInputId} className="sr-only">
+                {t('settings.zoom_level') || 'Interface zoom'}
+              </label>
               <input
                 id={zoomInputId}
                 type="range"
@@ -116,95 +40,62 @@ export const AppearanceView: React.FC = () => {
                 value={zoomPercent}
                 aria-valuetext={zoomPercent + '%'}
                 onChange={(event) => setUiZoomLevel(Number(event.target.value) / 100)}
-                className="w-full accent-primary"
+                className="settings-zoom min-w-0 w-44"
+                style={{ '--zoom-fill': `${((zoomPercent - 75) / 125) * 100}%` } as React.CSSProperties}
               />
+              <output htmlFor={zoomInputId} className="w-11 shrink-0 text-center text-xs font-medium tabular-nums">{zoomPercent}%</output>
+              <button
+                type="button"
+                disabled={zoomPercent === 100}
+                title={t('settings.zoom_reset')}
+                aria-label={t('settings.zoom_reset')}
+                onClick={() => setUiZoomLevel(1)}
+                className="rounded-md p-1.5 text-muted-foreground enabled:hover:bg-muted enabled:hover:text-foreground disabled:opacity-40"
+              >
+                <Icon name="rotate-ccw" size={14} />
+              </button>
             </div>
           )}
-        </div>
-      </section>
+          <div className={uiZoomMode === 'override' ? 'settings-segments !ml-0' : 'settings-segments'}>
+            <button
+              onClick={() => setUiZoomMode('auto')}
+              aria-pressed={uiZoomMode === 'auto'}
+            >
+              {t('settings.zoom_auto') || 'Auto'}
+            </button>
+            <button
+              onClick={() => setUiZoomMode('override')}
+              aria-pressed={uiZoomMode === 'override'}
+            >
+              {t('settings.zoom_override') || 'Manual'}
+            </button>
+          </div>
 
-      <section className="space-y-4">
-        <SettingsSectionHeader title={t('settings.codeOverflow') || 'Long lines of code'} />
+        </section>
 
-        <div className="space-y-4 rounded-xl border border-border/50 bg-card/40 p-4">
-          <div className="flex flex-wrap items-center gap-2">
+        <section className="settings-row">
+          <h4 className="text-sm font-medium">{t('settings.codeOverflow')}</h4>
+          <div className="settings-segments">
             <button
               onClick={() => setCodeOverflowMode('wrap')}
               aria-pressed={codeOverflowMode === 'wrap'}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                codeOverflowMode === 'wrap'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : 'bg-muted/50 text-muted-foreground border border-border/60 hover:text-foreground'
-              )}
             >
               {t('settings.codeOverflowWrap') || 'Wrap lines'}
             </button>
             <button
               onClick={() => setCodeOverflowMode('horizontal_scroll')}
               aria-pressed={codeOverflowMode === 'horizontal_scroll'}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                codeOverflowMode === 'horizontal_scroll'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : 'bg-muted/50 text-muted-foreground border border-border/60 hover:text-foreground'
-              )}
             >
               {t('settings.codeOverflowScroll') || 'Horizontal scroll'}
             </button>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      <section className="space-y-4">
-        <SettingsSectionHeader title={t('settings.theme') || 'Theme'} />
+      <section className="space-y-2">
+        <h4 className="text-sm font-medium">{t('settings.theme')}</h4>
 
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-          {themes.map((theme) => (
-            <button
-              key={theme.id}
-              onClick={() => setTheme(theme.id)}
-              className={cn(
-                "group relative flex flex-col gap-2 p-3 rounded-xl border-2 transition-all duration-200 text-left",
-                activeThemeId === theme.id
-                  ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-sm"
-                  : "border-border/50 hover:border-border hover:bg-muted/50"
-              )}
-            >
-              {activeThemeId === theme.id && (
-                  <div className="absolute top-2 right-2 p-1 bg-primary text-primary-foreground rounded-full z-10 shadow-sm">
-                      <Icon name="check" size={10} />
-                  </div>
-              )}
-
-              {/* Theme Preview Component */}
-              {theme.colors ? (
-                  <ThemePreview colors={theme.colors} isActive={activeThemeId === theme.id} />
-              ) : (
-                  // Fallback for failed load
-                  <div className={cn(
-                      "w-full aspect-[4/3] rounded-lg mb-2 border border-border/10 shadow-inner flex overflow-hidden",
-                      theme.type === 'dark' ? "bg-slate-900" : "bg-slate-100"
-                  )} />
-              )}
-
-              <div>
-                 <span className="text-sm font-semibold text-foreground block truncate">{theme.name}</span>
-                 <span className="text-xs text-muted-foreground capitalize flex items-center gap-1">
-                    {theme.type === 'dark' ? <Icon name="moon" size={10} /> : <Icon name="sun" size={10} />}
-                    {theme.type === 'dark' ? t('settings.themeDark') : t('settings.themeLight')}
-                 </span>
-              </div>
-            </button>
-          ))}
-
-          {isLoading && (
-              // Loading Skeletons
-              Array.from({ length: 9 }).map((_, i) => (
-                  <div key={i} className="h-40 rounded-xl bg-muted/20 animate-pulse" />
-              ))
-          )}
-        </div>
+        <ThemeCardGrid compact themes={themes} isLoading={isLoading} activeThemeId={activeThemeId} onSelect={setTheme} />
       </section>
     </div>
   );

@@ -54,7 +54,6 @@ of harness overhead is applied.
 | Chat history list | `src/components/chat/transcriptItems.ts::buildChatTranscriptItems` | 100/1,000/10,000 messages, 256 ASCII bytes each, alternating user/assistant, one completed compaction event per 100 messages. Includes item allocation and event grouping; excludes React, layout, markdown and virtualizer. |
 | SQLite read | First literal SQL in `src-tauri/src/db/repository.rs::list_messages`, extracted at run time | Canonical `001_initial.sql` at the recorded baseline, one conversation, 100/1,000/10,000 messages of 256 ASCII bytes, identical timestamps with distinct ordered IDs. Reads all rows via Bun SQLite. |
 | SQLite insert | First literal SQL in `repository.rs::create_message`, extracted at run time | One new message, BEGIN/INSERT/ROLLBACK per sample to keep size fixed. Includes transaction overhead. Excludes conversation metadata refresh, Rust/SQLx conversion, pool contention, disk sync, later migrations and IPC. This is **not** a durable write or the complete `create_message` operation. |
-| Architect instrumentation disabled | `createArchitectSwitchPerfRuntime({ enabled: false }).measureSwitchPhase` | 10,000 callback calls per batch, compared with direct calls. Injected clock/logger/mark throw if used; callback result and empty report list checked. |
 | Performance hook disabled | Real `usePerformanceMonitor` rendered with React SSR | Compared with an empty SSR component. Bun has no Vite DEV flag, so mark/measure take the disabled path. Includes hook allocation, React and assertions; effects do not run. Does not prove browser mount overhead. |
 
 The active runner skips terminal history search after the removal of the terminal panel. The historical measurements below retain those results.
@@ -66,12 +65,9 @@ query/schema drift; this is not a parser for arbitrary Rust. The focused tests
 check fixture execution, percentile semantics and transport instrumentation
 preservation, including errors and unfinished calls.
 
-The existing `dev/architect-switch-perf.ts` remains a separate synthetic service
-harness. Its injected storage and manually signalled visual readiness must not
-be interpreted as measured Tauri navigation. It is not executed by this runner.
-The runtime collector reuses `architectSwitchPerf` reports and
-`usePerformanceMonitor`'s `getPerformanceReports`, instead of defining competing
-product timers.
+The runtime collector reuses `usePerformanceMonitor`'s `getPerformanceReports`
+instead of defining competing product timers. The Architect switch probe left with
+the former plans; the measurements below keep its recorded results.
 
 ## Executed reference
 
@@ -125,7 +121,6 @@ changing chunk boundaries or budgets.
 | --- | --- | --- |
 | Workspace / chat / terminal visual navigation p50/p95 | Unavailable | Native desktop, isolated synthetic profile, readiness predicate per action, 10 warmups + 100 measured switches for each size and cold/warm state. |
 | IPC volume and latency | Unavailable | Native probe below. Report call counts, command p50/p95, failures and JSON argument/result bytes. These bytes exclude IPC framing and events. |
-| Catalog invalidation fanout and reload cost | Unavailable | Measure a single plan rename/save, count `workspace_architect_invalidate`, then measure first and second catalog opens separately. Record scope, plan/task counts, cache hit state and calls. Native invalidation count does not count frontend Map deletions or prove cache correctness. |
 | Durable SQLite read/write | Unavailable | Execute native commands on a disposable database with the same schema/version; include metadata refresh, SQLx and disk commit. Record journaling/synchronous modes and storage. |
 | React list rendering, chat RAF streaming, terminal attach/paint | Unavailable | Browser/native trace and real component tree. Synthetic item/search timings do not measure these. |
 
@@ -509,7 +504,7 @@ The emitted measurements are:
 | Korean locale | 136,978 | 40,891 | 138,500 |
 | Japanese locale | 151,451 | 42,633 | 153,000 |
 
-The ChatZone graph now includes the Goal product flow, its evaluator coordinator,
+At that point the ChatZone graph included the since-removed Goal product flow, its evaluator coordinator,
 provider executor, review artifacts and subagent runtime, alongside conversation
 sources and recovery controls. These are application modules in the deferred
 chat chunk. Its growth is accepted for these features; it is not a measured
@@ -668,23 +663,15 @@ completes and cancels alternating chat turns, tracks/drains settled stream
 promises, consumes steers, forgets session identities and clears the synthetic
 state port. It creates and cancels real Web Streams through the production
 stream registry. Each lifecycle scope owns a real EventTarget subscription and
-a real timer, then stops twice and drains admitted work. A real SubagentRuntime
-uses a synthetic immediate executor and a clock adapter around real timers;
-its completed snapshots accumulate deliberately until `releaseRun` is called.
-The run checks callback delivery, stream cancellation, projected-state counts,
-owned timer counts, subagent timer counts and stream-registry size. After idle,
-unsubscribe and a further completed run that verifies listener removal, then
-dispose, it explicitly releases all settled runs and checks
-that public snapshots reach zero. It does not inspect private Maps or claim
+a real timer, then stops twice and drains admitted work. The run checks callback
+delivery, stream cancellation, projected-state counts, owned timer counts and
+stream-registry size. It does not inspect private Maps or claim
 that an empty public API proves garbage collection of every internal object.
 
 Memory checkpoints record `process.memoryUsage()` before and after full Bun GC
-at 0 and every 1,000 cycles, then after dispose and after explicit run release.
+at 0 and every 1,000 cycles.
 They are whole-process observations with allocator, JIT, sampling allocations
-and intentionally retained records mixed in. Snapshot counting itself allocates
-copies. The runtime variable remains reachable at the final checkpoint inside the
-helper. Empty parent pools are removed by `SubagentRuntime.#pump` once active
-and queued work reach zero; the helper does not measure private pool counts. RSS is not retained-object size, and Bun GC is not WebView GC.
+and intentionally retained records mixed in. RSS is not retained-object size, and Bun GC is not WebView GC.
 These checkpoints can reveal a direction to investigate, not establish a leak
 or prove its absence. They do not launch child processes or open any profile.
 
@@ -695,7 +682,6 @@ or prove its absence. They do not launch child processes or open any profile.
 | `chatTurnRuntime` | Sessions persist until forget/reset; completion ownership releases explicitly; tracked streams remove themselves on settlement. | Real helper cycles, cancellation, completion, drain and forget. |
 | `streamResources` | Registry holds active readers/streams/request IDs; prune removes only an empty entry owned by that invocation. | Real Web Stream cancellation; no HTTP reader, native request or provider is opened. |
 | `lifecycleScope` / configuration effects | Scope owns unsubscribe/dispose functions and admitted promises; stop revokes then releases, drain waits. Config effects own store and preference subscriptions. | Scope cycles with EventTarget/timer; configuration subscriptions inspected, not mounted. |
-| `SubagentRuntime` / Goal audit | Runtime keeps settled snapshots until `releaseRun`; dispose cancels work and removes listeners. GoalAuditCoordinator calls releaseRun after observing results, and the durable journal releases transient data. | Real runtime completion/dispose/release cycles, synthetic executor; coordinator release path inspected, not a provider-driven audit. |
 | Native terminal store | PTYs/process groups and output tasks have native close paths; snapshots cap at 1,000,000 bytes per terminal. | Source inspection only; no native process lifetime measured by this runner. |
 | `useGitStore` | Tree/commit data retained per project; request identity Maps clear in finally; invalidateProject clears results and invalidates requests. Project registry owns invalidation. | Source inspection of store and gitCacheComposition; no repository polling experiment. |
 | `modelContextCatalog` | Catalog snapshot and status listeners have application lifetimes; persisted catalog is intentional cache data. | Source inspection only; no network refresh or user cache is accessed. |
@@ -793,6 +779,9 @@ No stage percentile is added to a different stage, engine or process.
 
 ### Executed resource cycles, 2026-10-22
 
+These runs also exercised the subagent runtime of the former Chat goals. The
+runtime and its measurements have since been removed from the runner.
+
 Each of the three complete JS runs passed 10,000 cycles. Each ended with 10,000
 settled stream promises, 10,000 cancelled Web Streams, 10,000 delivered
 EventTarget events and 5,000 cancelled chat turns. Projected runtime states,
@@ -850,7 +839,7 @@ The original JSON captures at `f4b1dd00` contain an incorrect sentence in their
 `retained` narrative field stating that an empty parent pool persists until
 runtime collection. Preserve those raw captures and their original SHA/hashes.
 That sentence is corrected here and in future runner output.
-[`SubagentRuntime.#pump`](../src/services/subagentRuntime/SubagentRuntime.ts#L539)
+The former `SubagentRuntime.#pump`
 deletes an empty pool, and `#startExecution` decrements its active count and
 pumps again in `finally`. This correction changes no timings, numeric resource
 counts or memory readings; it removes an unsupported attribution of retention.

@@ -31,7 +31,7 @@ pub(crate) async fn startup(pool: &SqlitePool, app_data: &Path) -> DbResult<()> 
 
 #[cfg(test)]
 pub(crate) async fn migrate(pool: &SqlitePool, storage: &Storage) -> DbResult<()> {
-    migrate_with_progress(pool, storage, |_| {}).await
+    migrate_with_progress(pool, None, storage, |_| {}).await
 }
 
 #[derive(Deserialize, Serialize)]
@@ -78,6 +78,7 @@ fn write_plan(path: &Path, rows: &[PlannedRow]) -> super::Result<()> {
 /// blueprints so a crash can resume. The final writer only switches the index.
 pub(crate) async fn migrate_with_progress(
     pool: &SqlitePool,
+    ready: Option<&crate::core::db_state::DbReady>,
     storage: &Storage,
     progress: impl Fn(Progress) + Send + Sync,
 ) -> DbResult<()> {
@@ -139,6 +140,9 @@ pub(crate) async fn migrate_with_progress(
         )
         .into());
     }
+    if let Some(ready) = ready {
+        ready.check_source_schema(&mut tx).await?;
+    }
     index::begin_cutover(&mut tx).await?;
     for row in planned {
         index::plan(
@@ -153,7 +157,11 @@ pub(crate) async fn migrate_with_progress(
     index::finish_cutover(&mut tx).await?;
     crate::architect_launch::migrate(&mut tx).await?;
     storage.check(Failure::BeforeCommit)?;
-    tx.commit().await?;
+    if let Some(ready) = ready {
+        ready.commit_architect_cutover(tx).await?;
+    } else {
+        tx.commit().await?;
+    }
     drop(writer);
     if let Err(error) = storage.discard_migration_plans() {
         tracing::warn!(%error, "Could not discard completed Architect migration plans");

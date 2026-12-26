@@ -462,10 +462,7 @@ pub(crate) async fn drop_develop_after9(c: &mut SqliteConnection) {
     .fetch_all(&mut *c)
     .await
     .unwrap();
-    chat_admission::remove_reference_schema_in(c).await.unwrap();
-    crate::local_backup::remove_reference_e_schema(c, &[])
-        .await
-        .unwrap();
+    inactive_storage::tests::remove_reference_schema_in(c).await;
     conversation_catalog::remove_reference_schema_in(c)
         .await
         .unwrap();
@@ -865,8 +862,8 @@ async fn desktop_open_upgrades_a_cut_over_c3_profile_for_archive_launch() {
                     super::operate_inbox::DELETE_SCHEMA_NAME.to_owned(),
                 ),
                 (
-                    crate::architect_launch::schedule::SCHEMA_VERSION,
-                    crate::architect_launch::schedule::SCHEMA_NAME.to_owned(),
+                    crate::architect_launch::SCHEDULE_SCHEMA_VERSION,
+                    crate::architect_launch::SCHEDULE_SCHEMA_NAME.to_owned(),
                 ),
                 (
                     chat_admission::restored_copy::IMAGE_SCHEMA_VERSION,

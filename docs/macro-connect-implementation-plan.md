@@ -201,8 +201,8 @@ d'un effet déjà admis. Il prévoit le statut de récupération consultable par
 producteur encore autorisé même si l'initiateur a perdu ses droits. Ce statut
 minimal ne rend pas de transcript et n'accorde pas de nouveau droit de cession.
 
-Le chemin officiel de sauvegarde/restauration fait partie de ce lot. Il conserve
-une filiation non secrète distincte de l'identité Pilot détachée et installe une
+Si la restauration du profil est réintroduite, elle devra conserver
+une filiation non secrète distincte de l'identité Pilot détachée et installer une
 barrière durable sur les conversations restaurées avant toute admission. Les
 archives anciennes sans filiation et le relais inaccessible gardent l'historique
 consultable sans reprise automatique. Une copie explicite vers de nouveaux IDs

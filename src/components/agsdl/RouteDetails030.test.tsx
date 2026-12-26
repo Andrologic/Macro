@@ -5,7 +5,7 @@ import { useAgsdlStore, agsdlSessionKey } from "../../stores/useAgsdlStore";
 import type { AgsdlChange } from "../../types/agsdl";
 mock.module("./WorkflowGraph", () => ({ WorkflowGraph: ({select}: {select:(path:string)=>void}) => <button onClick={()=>select("/flow/steps/a/next")}>Route QA</button> }));
 const { AgsdlEditor } = await import("./AgsdlEditor");
-const target={branchName:"develop",planId:"route-qa"}, key=agsdlSessionKey(target);
+const target={ blueprintId: "route-qa" }, key=agsdlSessionKey(target);
 const source='{"contract":"agsdl-0.3.0","id":"x","agents":{},"flow":{"entry":"a","steps":{"a":{"type":"call","command":"echo source","next":"b"},"b":{"type":"call","command":"echo target"}}}}';
 let root:Root|undefined, host:HTMLDivElement;
 const original={load:useAgsdlStore.getState().load,validate:useAgsdlStore.getState().validate,edit:useAgsdlStore.getState().edit,save:useAgsdlStore.getState().save};

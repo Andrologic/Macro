@@ -7,10 +7,10 @@ let state = { status: 'vault_unavailable', vaultStatus: 'intervention_required',
 let listener: (() => void) | undefined;
 const openSettings = mock(() => undefined);
 const actionRequired = mock((_title: string, _options: { actions: { onClick: () => void }[]; notificationKey: string }) => undefined);
-const dismiss = mock(() => undefined);
+const resolve = mock(() => undefined);
 mock.module('../../stores/usePilotStore', () => ({ usePilotStore: { getState: () => state, subscribe: (fn: () => void) => { listener = fn; return () => { listener = undefined; }; } } }));
 mock.module('../../stores/useAppStore', () => ({ useAppStore: { getState: () => ({ openSettings }) } }));
-mock.module('../ui/toastService', () => ({ notify: { actionRequired, dismiss } }));
+mock.module('../ui/toastService', () => ({ notify: { actionRequired, resolve } }));
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (_key: string, fallback: string) => fallback }) }));
 const { ConnectAttentionNotifications } = await import('./ConnectAttentionNotifications');
 let unmount = async () => {};
@@ -28,7 +28,7 @@ describe('ConnectAttentionNotifications', () => {
     options.actions[0].onClick(); expect(openSettings).toHaveBeenCalledWith('pilot');
     listener?.(); expect(actionRequired).toHaveBeenCalledTimes(1);
     state = { ...state, vaultStatus: 'ready', status: 'connected' }; listener?.();
-    expect(dismiss).toHaveBeenCalledWith('macro-connect-intervention');
+    expect(resolve).toHaveBeenCalledWith('macro-connect-intervention');
     openSettings.mockClear(); options.actions[0].onClick(); expect(openSettings).not.toHaveBeenCalled();
     await unmount(); expect(listener).toBeUndefined(); unmount = async () => {};
   });

@@ -33,12 +33,6 @@ export const configurationGetSnapshot = (projectIds: string[] = []): Promise<Con
         body: JSON.stringify({ projectIds }),
       });
 
-/** Pilot observes approved configuration already loaded by desktop lifecycle. */
-export const configurationGetLoadedSnapshot = (projectIds: string[] = []): Promise<ConfigSnapshot> => {
-  if (!isNativeConfigClientAvailable()) return Promise.reject(new Error('content_unavailable'));
-  return tauriIpc.configGetSnapshot(projectIds, true);
-};
-
 export interface ScopedTurnConfiguration {
   projectIds: string[];
   focusProjectId: string | null;
@@ -178,7 +172,7 @@ export const resolveScopedTurnConfiguration = (
   const modes = asRecord(tools.modes);
   const rawRiskLevel = tools.riskLevel;
   const riskLevel: ToolRiskLevel =
-    rawRiskLevel === 'strict' || rawRiskLevel === 'yolo' ? rawRiskLevel : 'balanced';
+    rawRiskLevel === 'strict' || rawRiskLevel === 'yolo' ? rawRiskLevel : 'automatic';
   const rawMaxTurns = agents.maxTurns;
   const maxTurns =
     typeof rawMaxTurns === 'number' && Number.isInteger(rawMaxTurns) && rawMaxTurns > 0
@@ -216,17 +210,22 @@ export const resolveScopedModelSelection = (
 };
 
 export const loadScopedTurnConfiguration = async (context: {
+  conversationId?: string;
   projectIds: string[];
   focusProjectId?: string | null;
   mode: AppMode;
 }, snapshotLoader?: (projectIds: string[]) => Promise<ConfigSnapshot>): Promise<ScopedTurnConfiguration | null> => {
   if (!snapshotLoader && !isConfigurationClientAvailable()) return null;
   const projectIds = normalizeProjectIds(context.projectIds);
-  const snapshot = await (snapshotLoader ?? configurationGetSnapshot)(projectIds);
+  const conversationId = context.mode === 'Chat' || context.mode === 'Architect'
+    ? context.conversationId : undefined;
+  const snapshot = conversationId && !snapshotLoader && isNativeConfigClientAvailable()
+    ? await tauriIpc.configGetSnapshot(projectIds, false, conversationId)
+    : await (snapshotLoader ?? configurationGetSnapshot)(projectIds);
   const config = resolveScopedTurnConfiguration(snapshot, { ...context, projectIds });
   if (context.mode === 'Chat' && !snapshotLoader && isNativeConfigClientAvailable()) {
     // Unknown destinations offer nothing rather than a value Rust would refuse.
-    config.storableSecretRefs = await secretRequestStorableRefs().catch(() => []);
+    config.storableSecretRefs = await secretRequestStorableRefs(conversationId).catch(() => []);
   }
   return config;
 };

@@ -1,14 +1,13 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { showMainWindow } from './services/tauriWindow';
+import { StartupErrorScreen } from './components/StartupErrorScreen';
+import { checkProfileStartup } from './services/ipc/profileStartup';
 import { getPageLifecycleSignal } from './utils/pageLifecycle';
 import { createApplicationStartup, type ApplicationStartup } from './services/applicationStartup';
 import { createTerminalComposition } from './composition/terminalComposition';
 import { createLifecycleScope, type LifecycleScope } from './services/lifecycleScope';
 import { startNotificationComposition } from './composition/notificationComposition';
-import { startPlansComposition } from './composition/plansComposition';
 import { providers, tools } from './composition/domainAdapters';
-import { BackupStartupRecovery } from './components/settings/views/BackupRecoveryStatus';
-import { restoreBackupBrowserState } from "./services/localBackup";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import type { Root } from "react-dom/client";
@@ -17,9 +16,7 @@ import { ThemeProvider } from "./components/theme/ThemeProvider";
 import { usePerformanceMonitor } from "./hooks/usePerformanceMonitor";
 import { initializeI18n } from "./i18n";
 import { installFrontendDiagnostics } from "./services/frontendDiagnostics";
-import { registerAppStateGetter } from "./services/appStateRuntime";
 import { installConfigRuntimeEffects } from "./services/configRuntimeEffects";
-import { useAppStore } from "./stores/useAppStore";
 import { initializeConfigRuntime, stopConfigRuntime } from "./stores/useConfigStore";
 import { isDevelopmentBuild } from "./utils/devLogger";
 import "./index.css";
@@ -113,8 +110,6 @@ const application = createApplicationStartup({
     owner.own(installFrontendDiagnostics());
     const ports = createLifecycleScope();
     try {
-      ports.own(registerAppStateGetter(() => useAppStore.getState()));
-      ports.own(startPlansComposition());
       owner.own(startNotificationComposition());
       const terminal = createTerminalComposition();
       owner.own(() => { void owner.track(terminal.stop()); });
@@ -133,7 +128,7 @@ const application = createApplicationStartup({
       throw error;
     }
   },
-  restore: restoreBackupBrowserState,
+  checkProfile: checkProfileStartup,
   initializeConfiguration: initializeConfigRuntime,
   initializeLanguage: initializeI18n,
   installEffects: (owner) => {
@@ -144,12 +139,11 @@ const application = createApplicationStartup({
   renderRecovery: (error) => {
     const root = macroWindow.__MACRO_REACT_ROOT__ ?? ReactDOM.createRoot(rootElement);
     macroWindow.__MACRO_REACT_ROOT__ = root;
-    root.render(<BackupStartupRecovery error={error} />);
+    root.render(<StartupErrorScreen error={error} />);
     if (isTauri()) {
-      void showMainWindow().catch((failure) => console.error('Could not show profile recovery:', failure));
+      void showMainWindow().catch((failure) => console.error('Could not show startup error:', failure));
     }
   },
-  reload: () => window.location.reload(),
   report: (error) => console.error('Failed to initialize Macro runtime:', error),
 });
 macroWindow.__MACRO_APPLICATION__ = application;

@@ -57,44 +57,17 @@ export async function terminalListTabs(): Promise<TerminalTabDto[]> {
   return invoke<TerminalTabDto[]>("terminal_list_tabs");
 }
 
-export async function terminalCreateTab(params: {
-  kind: "manual" | "task";
-  projectId: string;
-  cwd?: string | null;
+export async function terminalCreateRunTab(params: {
+  systemStartId: string;
+  label: string;
   title: string;
-  taskId?: string | null;
   promptContext?: TerminalPromptContextInput | null;
 }): Promise<TerminalTabDto> {
-  return invoke<TerminalTabDto>("terminal_create_tab", {
-    kind: params.kind,
-    projectId: params.projectId,
-    cwd: params.cwd ?? null,
+  return invoke<TerminalTabDto>("terminal_create_run_tab", {
+    systemStartId: params.systemStartId,
+    label: params.label,
     title: params.title,
-    taskId: params.taskId ?? null,
     promptContext: params.promptContext ?? null,
-  });
-}
-
-export async function terminalStartCommandTab(params: {
-  kind: "manual" | "task" | "worktree_setup";
-  projectId: string;
-  cwd?: string | null;
-  title: string;
-  taskId?: string | null;
-  promptContext?: TerminalPromptContextInput | null;
-  command: string;
-  pilotOnly?: boolean;
-  expectedBranch?: string | null;
-}): Promise<TerminalTabDto> {
-  return invoke<TerminalTabDto>("terminal_start_command_tab", {
-    kind: params.kind,
-    projectId: params.projectId,
-    cwd: params.cwd ?? null,
-    title: params.title,
-    taskId: params.taskId ?? null,
-    promptContext: params.promptContext ?? null,
-    command: params.command,
-    ...(params.pilotOnly ? { pilotOnly: true, expectedBranch: params.expectedBranch ?? null } : {}),
   });
 }
 
@@ -102,22 +75,6 @@ export async function terminalReconnectTab(
   tabId: string,
 ): Promise<TerminalTabDto> {
   return invoke<TerminalTabDto>("terminal_reconnect_tab", { tabId });
-}
-
-export async function terminalReadTab(tabId: string): Promise<TerminalTabDto> {
-  return invoke<TerminalTabDto>("terminal_read_tab", { tabId });
-}
-
-export async function terminalUpdateTabMetadata(params: {
-  tabId: string;
-  title: string;
-  promptContext?: TerminalPromptContextInput | null;
-}): Promise<TerminalTabDto> {
-  return invoke<TerminalTabDto>("terminal_update_tab_metadata", {
-    tabId: params.tabId,
-    title: params.title,
-    promptContext: params.promptContext ?? null,
-  });
 }
 
 export async function terminalWriteInput(params: {
@@ -140,22 +97,6 @@ export async function terminalResize(params: {
     cols: params.cols,
     rows: params.rows,
   });
-}
-
-export async function terminalExecuteCommand(params: {
-  tabId: string;
-  command: string;
-}): Promise<TerminalTabDto> {
-  return invoke<TerminalTabDto>("terminal_execute_command", {
-    tabId: params.tabId,
-    command: params.command,
-  });
-}
-
-export async function terminalInterrupt(
-  tabId: string,
-): Promise<TerminalTabDto> {
-  return invoke<TerminalTabDto>("terminal_interrupt", { tabId });
 }
 
 export async function terminalClearTab(tabId: string): Promise<TerminalTabDto> {

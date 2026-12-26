@@ -7,7 +7,6 @@ export const registerConversationSelectionScenarios = (
   context: UseChatStoreScenarioContext,
 ) => {
   const {
-    activateArchitectPlanForTest,
     appState,
     createArchitectStoreState,
     createChatSnapshotConversation,
@@ -15,16 +14,13 @@ export const registerConversationSelectionScenarios = (
     createConversation,
     createConversationMock,
     createIdleChatStoreState,
-    createMessageMock,
     deleteConversationToolboxStateMock,
     flushAsyncWork,
     getConversationToolboxStateMock,
-    getLocalProjectContextStateMock,
     loadAiSelectionsPreference,
     loadChatStore,
     providerState,
     saveAiSelectionsPreference,
-    streamChatMock,
     toolboxStateByConversationId,
     upsertConversationToolboxStateMock,
     useProviderStoreMock,
@@ -71,7 +67,7 @@ export const registerConversationSelectionScenarios = (
         ...createConversation('conversation-to-delete', ''),
         project_id: null,
         group_id: null,
-        task_id: 'task-to-delete',
+        task_id: null,
         scope_mode: 'Chat' as const,
       };
       useChatStore.setState(createIdleChatStoreState({
@@ -84,20 +80,11 @@ export const registerConversationSelectionScenarios = (
         `conversation:${conversation.id}`,
         { text: 'Draft to delete', images: [], contextRefs: [] },
       );
-      const temporaryTaskContextKey =
-        'context:Implement::none::none::task-to-delete';
-      useChatStore.getState().saveComposerDraftForContext(
-        temporaryTaskContextKey,
-        { text: 'Temporary task draft', images: [], contextRefs: [] },
-      );
 
       await useChatStore.getState().deleteConversation(conversation.id, { mode: 'chat' });
 
       expect(
         useChatStore.getState().getComposerDraftForContext(`conversation:${conversation.id}`),
-      ).toBeNull();
-      expect(
-        useChatStore.getState().getComposerDraftForContext(temporaryTaskContextKey),
       ).toBeNull();
     });
 
@@ -107,20 +94,13 @@ export const registerConversationSelectionScenarios = (
       useChatStore.setState(createIdleChatStoreState({
         conversations: [{
           ...createConversation('archived', ''),
-          task_id: 'archived-task',
-          scope_mode: 'Implement' as const,
+          task_id: null,
+          scope_mode: 'Chat' as const,
         }],
         composerDraftsByContextKey: {},
       }));
       useChatStore.getState().saveComposerDraftForContext('conversation:archived', {
         text: 'Private archived draft',
-        images: [],
-        contextRefs: [],
-      });
-      const temporaryTaskContextKey =
-        'context:Implement::none::none::archived-task';
-      useChatStore.getState().saveComposerDraftForContext(temporaryTaskContextKey, {
-        text: 'Private temporary draft',
         images: [],
         contextRefs: [],
       });
@@ -136,16 +116,14 @@ export const registerConversationSelectionScenarios = (
       expect(
         useChatStore.getState().getComposerDraftForContext('conversation:archived'),
       ).toBeNull();
-      expect(
-        useChatStore.getState().getComposerDraftForContext(temporaryTaskContextKey),
-      ).toBeNull();
     });
 
-    it('clears Architect conversation selection when no plan is selected', async () => {
+    it('clears Architect conversation selection when no blueprint is selected', async () => {
+      appState.mode = 'Architect';
       const { useChatStore } = await loadChatStore();
       useChatStore.setState(
         createIdleChatStoreState({
-          conversations: [createConversation('conv-a')],
+          conversations: [{ ...createConversation('conv-a'), scope_mode: 'Architect' }],
           selectedConversationId: null,
           selectedConversationIdsByMode: {},
           hydrationStatus: 'ready',
@@ -158,15 +136,15 @@ export const registerConversationSelectionScenarios = (
       expect(useChatStore.getState().selectedConversationId).toBeNull();
       expect(useChatStore.getState().selectedConversationIdsByMode.Architect).toBeNull();
       expect(useChatStore.getState().restoreStatus).toBe('ready');
-      expect(getLocalProjectContextStateMock).not.toHaveBeenCalled();
       expect(createConversationMock).not.toHaveBeenCalled();
     });
 
-    it('does not reuse remembered Architect conversations when no plan is selected', async () => {
+    it('does not reuse remembered Architect conversations when no blueprint is selected', async () => {
+      appState.mode = 'Architect';
       const { useChatStore } = await loadChatStore();
       useChatStore.setState(
         createIdleChatStoreState({
-          conversations: [createConversation('remembered-conv')],
+          conversations: [{ ...createConversation('remembered-conv'), scope_mode: 'Architect' }],
           selectedConversationId: 'remembered-conv',
           selectedConversationIdsByMode: { Architect: 'remembered-conv' },
           hydrationStatus: 'ready',
@@ -179,14 +157,11 @@ export const registerConversationSelectionScenarios = (
       expect(ensuredId).toBeNull();
       expect(useChatStore.getState().selectedConversationId).toBeNull();
       expect(useChatStore.getState().selectedConversationIdsByMode.Architect).toBeNull();
-      expect(getLocalProjectContextStateMock).not.toHaveBeenCalled();
       expect(createConversationMock).not.toHaveBeenCalled();
     });
 
     it('does not revive the only archived Chat conversation after clearing its selection', async () => {
       appState.mode = 'Chat';
-      appState.selectedGroupId = null;
-      appState.selectedProjectId = null;
       const preferences = await import('../../services/preferences');
       await preferences.savePreference(
         preferences.PREF_KEYS.CHAT_ARCHIVED_CONVERSATION_IDS,
@@ -224,30 +199,6 @@ export const registerConversationSelectionScenarios = (
       expect(ensuredId).toBeNull();
       expect(useChatStore.getState().selectedConversationId).toBeNull();
       expect(useChatStore.getState().selectedConversationIdsByMode.Chat).toBeNull();
-    });
-
-    it('rejects Architect sends before creating messages when no plan is selected', async () => {
-      const { useChatStore } = await loadChatStore();
-      useChatStore.setState(
-        createIdleChatStoreState({
-          conversations: [createConversation('stale-architect-conv')],
-          selectedConversationId: 'stale-architect-conv',
-          selectedConversationIdsByMode: { Architect: 'stale-architect-conv' },
-          hydrationStatus: 'ready',
-          restoreStatus: 'ready',
-        }),
-      );
-
-      await expect(
-        useChatStore.getState().sendMessage({
-          conversationId: 'stale-architect-conv',
-          content: 'Prépare un plan.',
-        }),
-      ).rejects.toThrow('Select a plan before sending an Architect message.');
-
-      expect(createMessageMock).not.toHaveBeenCalled();
-      expect(streamChatMock).not.toHaveBeenCalled();
-      expect(useChatStore.getState().getConversationMessages('stale-architect-conv')).toHaveLength(0);
     });
 
     it('restores the provider, model, and thinking for the selected conversation', async () => {
@@ -337,7 +288,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a'), createConversation('conv-b')],
           selectedConversationId: 'conv-a',
-          selectedConversationIdsByMode: { Architect: 'conv-a' },
+          selectedConversationIdsByMode: { Chat: 'conv-a' },
         }),
       );
 
@@ -460,7 +411,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a'), createConversation('conv-b')],
           selectedConversationId: 'conv-a',
-          selectedConversationIdsByMode: { Architect: 'conv-a' },
+          selectedConversationIdsByMode: { Chat: 'conv-a' },
         }),
       );
       useChatStore.setState({ composerContextRefs: [] });
@@ -491,7 +442,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a'), createConversation('conv-b')],
           selectedConversationId: 'conv-a',
-          selectedConversationIdsByMode: { Architect: 'conv-a' },
+          selectedConversationIdsByMode: { Chat: 'conv-a' },
         }),
       );
 
@@ -521,7 +472,7 @@ export const registerConversationSelectionScenarios = (
       await flushAsyncWork();
       await useChatStore.getState().selectConversation('conv-b');
       const selection = { provider: providerState.selectedProviderId, model: providerState.selectedModelId };
-      if (change === 'mode') appState.mode = 'Architect';
+      if (change === 'mode') appState.mode = 'Chat';
       gate.resolve(null);
       expect(await pending).toBe(false);
       expect(useChatStore.getState().selectedConversationId).toBe('conv-b');
@@ -590,7 +541,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a'), createConversation('conv-b')],
           selectedConversationId: 'conv-b',
-          selectedConversationIdsByMode: { Architect: 'conv-b' },
+          selectedConversationIdsByMode: { Chat: 'conv-b' },
         }),
       );
       useChatStore.setState({ composerContextRefs: [] });
@@ -635,7 +586,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a')],
           selectedConversationId: 'conv-a',
-          selectedConversationIdsByMode: { Architect: 'conv-a' },
+          selectedConversationIdsByMode: { Chat: 'conv-a' },
         }),
       );
       useChatStore.setState({ composerContextRefs: [] });
@@ -688,7 +639,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a')],
           selectedConversationId: 'conv-a',
-          selectedConversationIdsByMode: { Architect: 'conv-a' },
+          selectedConversationIdsByMode: { Chat: 'conv-a' },
         }),
       );
       useChatStore.setState({ composerContextRefs: [] });
@@ -720,6 +671,27 @@ export const registerConversationSelectionScenarios = (
       expect(useChatStore.getState().composerContextRefs).toEqual([]);
     });
 
+    it('opens a fresh Chat without a restore error when no provider is configured', async () => {
+      appState.mode = 'Chat';
+      context.tauriAvailable = true;
+      context.chatSnapshotConversations = [];
+      useProviderStoreMock.setState({
+        initialProviderConfigStatus: 'ready',
+        providerConfigs: [],
+        modelsByProvider: {},
+        selectedProviderId: null,
+        selectedModelId: null,
+      });
+
+      const { useChatStore } = await loadChatStore();
+      await useChatStore.getState().initialize();
+      await useChatStore.getState().ensureConversationForCurrentMode();
+
+      expect(useChatStore.getState().selectedConversationId).toBeNull();
+      expect(useChatStore.getState().restoreStatus).toBe('ready');
+      expect(useChatStore.getState().lastError).toBeNull();
+    });
+
     it.each([true, false])(
       'waits for providers before resolving an Architect model (available: %s)',
       async (available) => {
@@ -747,7 +719,6 @@ export const registerConversationSelectionScenarios = (
           providerSelectionsByMode: {},
         });
         context.chatSnapshotConversations = [createChatSnapshotConversation('conv-a')];
-        activateArchitectPlanForTest({ conversationId: 'conv-a' });
 
         const { useChatStore } = await loadChatStore();
         await useChatStore.getState().initialize();
@@ -798,7 +769,6 @@ export const registerConversationSelectionScenarios = (
           reasoning_effort: 'low',
         }),
       ];
-      activateArchitectPlanForTest({ conversationId: 'conv-a' });
 
       const { useChatStore } = await loadChatStore();
       await useChatStore.getState().initialize();
@@ -853,7 +823,6 @@ export const registerConversationSelectionScenarios = (
           updated_at: '2026-03-19T00:00:00.000Z',
         }),
       ];
-      activateArchitectPlanForTest({ conversationId: 'conv-a' });
 
       const { useChatStore } = await loadChatStore();
       await useChatStore.getState().initialize();
@@ -962,7 +931,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a'), createConversation('conv-b')],
           selectedConversationId: 'conv-a',
-          selectedConversationIdsByMode: { Architect: 'conv-a' },
+          selectedConversationIdsByMode: { Chat: 'conv-a' },
         }),
       );
       await useChatStore.getState().reapplySelectionForCurrentContext();
@@ -1079,7 +1048,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a'), createConversation('conv-b')],
           selectedConversationId: 'conv-a',
-          selectedConversationIdsByMode: { Architect: 'conv-a' },
+          selectedConversationIdsByMode: { Chat: 'conv-a' },
         }),
       );
       await useChatStore.getState().reapplySelectionForCurrentContext();
@@ -1201,7 +1170,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a')],
           selectedConversationId: 'conv-a',
-          selectedConversationIdsByMode: { Architect: 'conv-a' },
+          selectedConversationIdsByMode: { Chat: 'conv-a' },
         }),
       );
       await useChatStore.getState().reapplySelectionForCurrentContext();
@@ -1324,7 +1293,7 @@ export const registerConversationSelectionScenarios = (
       await saveAiSelectionsPreference({
         version: 2,
         modeSelections: {
-          Architect: {
+          Chat: {
             providerId: 'provider-2',
             modelId: 'model-2b',
             reasoningEffort: 'high',
@@ -1354,7 +1323,7 @@ export const registerConversationSelectionScenarios = (
           },
         },
         providerSelectionsByMode: {
-          Architect: {
+          Chat: {
             'provider-1': {
               modelId: 'model-1a',
               reasoningEffort: 'medium',
@@ -1380,7 +1349,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-source')],
           selectedConversationId: 'conv-source',
-          selectedConversationIdsByMode: { Architect: 'conv-source' },
+          selectedConversationIdsByMode: { Chat: 'conv-source' },
         }),
       );
 
@@ -1412,7 +1381,7 @@ export const registerConversationSelectionScenarios = (
       await saveAiSelectionsPreference({
         version: 1,
         modeSelections: {
-          Architect: {
+          Chat: {
             providerId: 'provider-1',
             modelId: 'model-1a',
             reasoningEffort: 'low',
@@ -1439,7 +1408,7 @@ export const registerConversationSelectionScenarios = (
         createArchitectStoreState({
           conversations: [createConversation('conv-a')],
           selectedConversationId: 'conv-a',
-          selectedConversationIdsByMode: { Architect: 'conv-a' },
+          selectedConversationIdsByMode: { Chat: 'conv-a' },
         }),
       );
 
@@ -1468,7 +1437,7 @@ export const registerConversationSelectionScenarios = (
           },
         },
         providerSelectionsByMode: {
-          Architect: {
+          Chat: {
             'provider-1': {
               modelId: 'model-1a',
               reasoningEffort: 'low',

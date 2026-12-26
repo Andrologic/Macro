@@ -15,7 +15,7 @@ Les outils appliquent les permissions de l’agent, celles du projet et le
 plafond de l’hôte. Après une modification de ce plafond, lancez une nouvelle
 exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/v0.2.0/crates/argentic-harness/README.md#try-it)
 
-Macro utilise [Argentic 0.2.0 avec les extensions de Macro](https://github.com/Andrologic/argentic/commit/ed2ee6f035bcfcad2731a770f6e59637e3efa13b)
+Macro utilise [Argentic 0.3.0 avec les extensions de Macro](https://github.com/Andrologic/argentic/commit/6bc74185e2a294de374cb58f87ca5ad5aa5cd2aa)
 pour les demandes privées de jeton MCP et les politiques de projet.
 Avant de passer à Argentic 0.2.0, terminez les exécutions démarrées avec
 la version 0.1.x, y compris celles qui attendent une approbation. Lors de
@@ -29,8 +29,7 @@ Macro vérifie à nouveau la source, le dossier, le registre, les permissions et
 le consentement local. Argentic exige une preuve durable du résultat avant de
 poursuivre sans renvoyer l’appel. Si plusieurs archives restent actives sans verdict ou si
 les conditions ne sont plus réunies, Macro les interrompt ou poursuit l’arrêt
-déjà demandé. Une restauration révoque les exécutions importées, car les
-effets externes survenus après la sauvegarde sont inconnus. Ce mécanisme ne relance pas les conversations du Chat.
+déjà demandé. Ce mécanisme ne relance pas les conversations du Chat.
 
 Les nouveaux brouillons et les quatre blueprints inclus utilisent
 `agsdl-0.4.0`. À l'enregistrement d'une version, Macro met à niveau le

@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn default_workspace_blocked_by_a_file_reports_startup_recovery() {
-        use crate::local_backup::{ProfileRecovery, ProfileRecoveryKind};
+        use crate::profile_startup::ProfileRecovery;
 
         let app_data_dir = tempfile::tempdir().unwrap();
         let workspace = app_data_dir.path().join("workspace");
@@ -101,7 +101,6 @@ mod tests {
             test_finalize_desktop_workspace_path_for_mode(&mut config, app_data_dir.path(), true),
         )
         .unwrap_err();
-        assert_eq!(failure.kind, ProfileRecoveryKind::Startup);
         assert!(failure
             .diagnostics
             .contains("Failed to create default workspace directory"));

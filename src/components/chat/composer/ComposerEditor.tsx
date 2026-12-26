@@ -35,8 +35,6 @@ import { cn } from '../../../utils/cn';
 import { isPrimaryComposerSubmitKey } from './composerSubmitKey';
 import { MentionNode, $createMentionNode, type MentionSurface } from './MentionNode';
 import { MentionPlugin } from './MentionPlugin';
-import { GoalCommandNode } from './GoalCommandNode';
-import { GoalCommandPlugin } from './GoalCommandPlugin';
 import { LexicalComposer } from './SafeLexicalComposer';
 import { SlashContextMenuPlugin } from './SlashContextMenuPlugin';
 import {
@@ -315,6 +313,10 @@ const InnerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
       setText: (text: string, contextRefs?: readonly ContextReference[]) => {
         suppressMentionRefRemovalRef.current = true;
         try {
+          // Loading a draft must not move keyboard focus away from the archive controls.
+          const selectionTag = editor.getRootElement() === document.activeElement
+            ? LEXICAL_UPDATE_TAGS.skipSelectionFocus
+            : LEXICAL_UPDATE_TAGS.skipDomSelection;
           editor.update(
             () => {
               setEditorPlainText(text, surface, syncContextRefs, {
@@ -322,7 +324,7 @@ const InnerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
                   contextRefs ?? useChatStore.getState().composerContextRefs,
               });
             },
-            { tag: [LEXICAL_UPDATE_TAGS.skipSelectionFocus, LEXICAL_UPDATE_TAGS.historyMerge, COMPOSER_PROGRAMMATIC_TEXT_TAG] }
+            { tag: [selectionTag, LEXICAL_UPDATE_TAGS.historyMerge, COMPOSER_PROGRAMMATIC_TEXT_TAG] }
           );
         } finally {
           deferMentionRefRemovalResume();
@@ -528,7 +530,6 @@ const InnerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
           ignoreHistoryMergeTagChange={false}
         />
         <ComposerHistoryPlugin />
-        {surface === 'composer' && <GoalCommandPlugin />}
         {syncContextRefs && <MentionPlugin />}
         {syncContextRefs && surface === 'composer' && (
           <SlashContextMenuPlugin compositionActiveRef={compositionActiveRef} />
@@ -569,7 +570,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     const initialConfig = useMemo(() => ({
       namespace: 'MacroComposer',
       theme: composerTheme,
-      nodes: [MentionNode, GoalCommandNode],
+      nodes: [MentionNode],
       editorState: initializeComposerState,
       onError: (error: Error) => {
         console.error('[ComposerEditor]', error);

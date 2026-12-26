@@ -376,14 +376,6 @@ export function Header({
 
             <HeaderStatus />
             {renderHeaderIconButton(
-              () => window.dispatchEvent(new Event('macro:start-onboarding')),
-              'book-open',
-              t('onboarding.open', 'Open onboarding'),
-              t('onboarding.open', 'Open onboarding'),
-              'onboarding-help'
-            )}
-
-            {renderHeaderIconButton(
               () => openSettings(),
               'settings',
               t('header.settings'),

@@ -798,70 +798,6 @@ fn shutdown_cancels_recovery_and_deleted_scopes_are_not_restored() {
     assert!(manager.take_recovery().is_none());
 }
 
-pub(super) fn qualification_backup_context(
-    actual: &serde_json::Value,
-    original_id: &str,
-    attached: bool,
-) {
-    let fake = Arc::new(Fake::default());
-    let original_context = PilotVaultContext {
-        configuration_id: original_id.into(),
-        relay_origin: "https://relay.example".into(),
-        owner_id: "owner:test-01".into(),
-    };
-    let current = PilotVaultContext {
-        configuration_id: actual["configurationId"].as_str().unwrap().into(),
-        relay_origin: actual["relayOrigin"].as_str().unwrap().into(),
-        owner_id: "owner:test-01".into(),
-    };
-    for kind in [
-        PilotSecretKind::SessionToken,
-        PilotSecretKind::InstanceKey,
-        PilotSecretKind::ClaimSecret,
-        PilotSecretKind::PollSecret,
-    ] {
-        let old = PilotSecretScope {
-            configuration_id: original_id.into(),
-            relay_origin: original_context.relay_origin.clone(),
-            kind,
-            resource_id: "resource:test-01".into(),
-        };
-        fake.values
-            .lock()
-            .unwrap()
-            .insert(entry_name(&old).unwrap(), secret());
-        // Warm a separate original manager cache, then create a fresh manager using the restored context.
-        let original = Manager::new(fake.clone());
-        let generation = original
-            .activate(original_context.clone(), None)
-            .unwrap()
-            .generation;
-        assert_eq!(original.read(&old, &generation).unwrap(), Some(secret()));
-        let reopened = Manager::new(fake.clone());
-        let generation = reopened.activate(current.clone(), None).unwrap().generation;
-        let scoped = PilotSecretScope {
-            configuration_id: current.configuration_id.clone(),
-            ..old.clone()
-        };
-        assert_eq!(
-            reopened.read(&scoped, &generation).unwrap(),
-            attached.then(secret),
-            "kind={kind:?}"
-        );
-        if !attached {
-            assert_eq!(
-                reopened.read(&old, &generation),
-                Err(PilotSecretError::InvalidScope)
-            );
-        }
-        assert_eq!(
-            fake.values.lock().unwrap().get(&entry_name(&old).unwrap()),
-            Some(&secret())
-        );
-    }
-    assert_eq!(fake.deletes.load(Ordering::SeqCst), 0);
-}
-
 #[test]
 fn policy_nonce_failure_prevents_pilot_writes_and_only_explicit_resume_recovers() {
     let (manager, fake, generation) = setup();
@@ -2073,7 +2009,6 @@ async fn global_chat_local_transfer(
         .parse()
         .unwrap();
     let directory = tempfile::tempdir().unwrap();
-    // The source database sits in a profile, as the local backup expects.
     let profile = directory.path().join("data");
     std::fs::create_dir_all(&profile).unwrap();
     let source = crate::core::db_state::DbPool::default();
@@ -2476,18 +2411,15 @@ async fn global_chat_local_transfer(
             .unwrap();
         lines.next_line().await.unwrap().unwrap();
     }
-    // The official startup export, taken while the chat is still open.
-    let backup = |operation: &str| {
-        let request = serde_json::json!({"operation": operation,
-            "path": directory.path().join("backup.json"), "browser": {}});
-        let dir = profile.join("local-backup");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("request.json"), request.to_string()).unwrap();
-        let (data, config) = (profile.clone(), directory.path().join("config"));
-        async move { crate::local_backup::process_startup(&data, &config).await }
-    };
+    // Capture the pre-cession database to represent a profile restored by an
+    // older version. The snapshot has no record of the subsequent transfer.
+    let restored_path = directory.path().join("restored.db");
     if route == Route::RestoredBeforeCession {
-        backup("export").await.unwrap();
+        sqlx::query("VACUUM INTO ?")
+            .bind(restored_path.to_str().unwrap())
+            .execute(&source_pool)
+            .await
+            .unwrap();
     }
     if let Some(interruption) = interruption {
         std::env::set_var("MACRO_CONNECT_TEST_INTERRUPT", interruption);
@@ -2876,15 +2808,9 @@ async fn global_chat_local_transfer(
     }
     assert!(runtime.shutdown().await);
     if route == Route::RestoredBeforeCession {
-        // With every source runtime stopped, the user restores the backup.
         source_pool.close().await;
-        std::fs::copy(
-            directory.path().join("backup.json"),
-            profile.join("local-backup/incoming.json"),
-        )
-        .unwrap();
-        backup("restore").await.unwrap();
-        let pool = crate::db::create_pool(&profile.join("macro.db"))
+        let pool = crate::db::create_pool(&restored_path).await.unwrap();
+        crate::db::chat_admission::hold_restored_profile(&pool)
             .await
             .unwrap();
         let restored = crate::core::db_state::DbPool::default();

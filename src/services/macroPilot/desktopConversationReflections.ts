@@ -4,36 +4,28 @@ import { projectAssistantReflections } from '../markdownRenderProjection';
 import type { ContentConversationRef } from './contentProtocol';
 import { REFLECTION_LIMITS, type ReflectionObservation, type ReflectionSource } from './conversationReflections';
 import type { DesktopStorePorts } from './desktopStorePorts';
-import { desktopPilotTasks } from './desktopTaskCatalog';
-import { findPilotTask } from './taskIdentity';
 import { stableJson } from './protocol';
 import type { ChatMessage, ToolTrace } from '../../types';
 const fail = (code: string): never => { throw new Error(code); };
 const generation = async (identity: unknown): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stableJson(identity)))),b => b.toString(16).padStart(2,'0')).join('');
 interface ReflectionOptions {
-  instanceId: string; workspaceId: string; ports: DesktopStorePorts; signal: AbortSignal;
+  instanceId: string; ports: DesktopStorePorts; signal: AbortSignal;
   readMessage?: (conversationId: string,messageId: string) => Promise<PilotReflectionMessageRead>;
 }
 /** Minimal native history or the mapped live assistant, bound to its runtime owner. */
 export function desktopConversationReflections(options: ReflectionOptions): ReflectionSource {
-  const { instanceId,workspaceId,ports,signal }=options;
+  const { instanceId,ports,signal }=options;
   const readMessage=options.readMessage ?? getPilotReflectionMessage;
   const check = () => { if (signal.aborted) fail('unavailable'); };
   const validateTarget = async (ref: ContentConversationRef): Promise<void> => {
     check();
-    if (ref.instance_id !== instanceId || ref.kind === 'implement' && ref.workspace_id !== workspaceId) return fail('not_found');
+    if (ref.instance_id !== instanceId || ref.kind !== 'conversation') return fail('not_found');
     const conversation=ports.chat().conversations.find(item => item.id === ref.conversation_id);
-    if (!conversation) return fail('not_found');
-    if (ref.kind === 'conversation') {
-      if (conversation.scope_mode !== 'Chat' || conversation.task_id) return fail('not_found');
-    } else {
-      const task=findPilotTask(desktopPilotTasks(ports),ref.task_id);
-      if (!task || conversation.scope_mode !== 'Implement' || conversation.task_id !== task.id || task.conversation_id !== conversation.id) return fail('not_found');
-    }
+    if (!conversation || conversation.scope_mode !== 'Chat' || conversation.task_id) return fail('not_found');
   };
   const validateNativeTarget = (ref: ContentConversationRef,message: Extract<PilotReflectionMessageRead,{ state: 'ready' }>['message']) => {
     const conversation=ports.chat().conversations.find(item => item.id === ref.conversation_id);
-    if (!conversation || message.conversation_scope_mode !== (ref.kind === 'conversation' ? 'Chat' : 'Implement') || message.conversation_task_id !== conversation.task_id) return fail('not_found');
+    if (!conversation || message.conversation_scope_mode !== 'Chat' || message.conversation_task_id !== conversation.task_id) return fail('not_found');
   };
   const runtimeIdentity = (ref: ContentConversationRef,messageId: string) => {
     const runtime=ports.chat().conversationRuntimeById[ref.conversation_id];

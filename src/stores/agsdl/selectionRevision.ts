@@ -20,7 +20,8 @@ export function resolveAgsdlSelectionPath(source: string, path: string): string 
 
 export function isAgsdlChatContextCurrent(context: AgsdlSelectionReference): boolean {
   if (context.contextKind === "runtime") return true;
-  const session = useAgsdlStore.getState().sessions[agsdlSessionKey(context.blueprintId !== undefined ? { blueprintId: context.blueprintId } : context)];
+  if (context.blueprintId === undefined) return false;
+  const session = useAgsdlStore.getState().sessions[agsdlSessionKey({ blueprintId: context.blueprintId })];
   if (!session) return false;
   if (session.version === context.version) return true;
   // Each load starts a new session version. A draft restored after a reload still

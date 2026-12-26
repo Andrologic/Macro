@@ -22,7 +22,7 @@ let lastError: string | null = null;
 let nativeToolsSupported = true;
 let runtimeSkillsSupported = true;
 let runtimeSkillCreationSupported = true;
-let toolRiskLevel: 'strict' | 'balanced' | 'yolo' = 'balanced';
+let toolRiskLevel: 'strict' | 'automatic' | 'yolo' = 'automatic';
 let settingsSearchQuery = '';
 
 const defaultSettings: SkillSettings = {
@@ -125,28 +125,6 @@ const loadSkillsView = async () => {
     <T>(selector: (state: typeof providerStoreState) => T): T;
   };
   mock.module('../../../stores/useProviderStore', () => ({ useProviderStore }));
-
-  const appState = {
-    projectGroups: [
-      {
-        id: 'group-1',
-        name: 'Workspace',
-        isOpen: true,
-        projects: [
-          {
-            id: 'project-1',
-            name: 'Web',
-            path: '/repo/web',
-          },
-        ],
-      },
-    ],
-  };
-  const useAppStore = ((selector?: (state: typeof appState) => unknown) =>
-    selector ? selector(appState) : appState) as unknown as {
-    <T>(selector: (state: typeof appState) => T): T;
-  };
-  mock.module('../../../stores/useAppStore', () => ({ useAppStore }));
 
   const skillsConfig = {
     installDestinations: {
@@ -287,7 +265,7 @@ describe('SkillsView', () => {
     nativeToolsSupported = true;
     runtimeSkillsSupported = true;
     runtimeSkillCreationSupported = true;
-    toolRiskLevel = 'balanced';
+    toolRiskLevel = 'automatic';
     settingsSearchQuery = '';
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -574,8 +552,8 @@ describe('SkillsView', () => {
         'Use when project work needs focused guidance.',
       );
       descriptionInput!.dispatchEvent(new Event('input', { bubbles: true }));
-      locationSelect!.value = 'project:project-1';
-      locationSelect!.dispatchEvent(new Event('change', { bubbles: true }));
+      // Only the user's own folders are offered.
+      expect([...locationSelect!.options].map(option => option.value)).toEqual(['global']);
       await Promise.resolve();
     });
 
@@ -589,9 +567,9 @@ describe('SkillsView', () => {
     expect(createSkillTemplateMock).toHaveBeenCalledWith({
       name: 'project-helper',
       description: 'Use when project work needs focused guidance.',
-      destinationKind: 'project',
-      destinationId: 'project-default',
-      projectId: 'project-1',
+      destinationKind: 'global',
+      destinationId: 'global-default',
+      projectId: null,
     });
     expect(openSkillLocationMock).toHaveBeenCalledWith(createdSkillTemplate!.id, 'skillFile');
   });

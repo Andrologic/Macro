@@ -88,6 +88,7 @@ const isNotificationVariant = (value: unknown): boolean =>
 const isNotificationCategory = (value: unknown): boolean =>
   value === 'task_attention_required' ||
   value === 'task_run_completed' ||
+  value === 'task_run_error' ||
   value === 'task_completed' ||
   value === 'git_sync_completed' ||
   value === 'git_sync_attention_required';
@@ -95,6 +96,11 @@ const isNotificationCategory = (value: unknown): boolean =>
 const isWorkflowNotificationNavigation = (value: unknown): boolean => {
   if (!isRecord(value) || !isNonEmptyString(value.kind)) return false;
 
+  if (value.kind === 'run') {
+    return isNonEmptyString(value.runKey) &&
+      (value.requestId === undefined || isNonEmptyString(value.requestId)) &&
+      (value.instanceId === undefined || isNonEmptyString(value.instanceId));
+  }
   if (value.kind === 'conversation') {
     return (
       (value.requestKind === 'approval' || value.requestKind === 'questionnaire') &&
@@ -155,6 +161,7 @@ const isNotificationChannelMode = (value: unknown): boolean =>
 const NOTIFICATION_CATEGORIES = [
   'task_attention_required',
   'task_run_completed',
+  'task_run_error',
   'task_completed',
   'git_sync_completed',
   'git_sync_attention_required',
@@ -166,19 +173,6 @@ const isNotificationChannelModes = (value: unknown): boolean =>
       !(NOTIFICATION_CATEGORIES as readonly string[]).includes(key) ||
       isNotificationChannelMode(entry),
   );
-
-const isOnboardingState = (value: unknown): boolean => {
-  if (!isRecord(value) || value.version !== 1) return false;
-
-  return (
-    'completedAt' in value &&
-    (value.completedAt === null || isTimestamp(value.completedAt)) &&
-    'dismissedAt' in value &&
-    (value.dismissedAt === null || isTimestamp(value.dismissedAt)) &&
-    'lastStepId' in value &&
-    (value.lastStepId === null || isNonEmptyString(value.lastStepId))
-  );
-};
 
 const isPendingUpdateReleaseNote = (value: unknown): boolean => {
   if (value === null) return true;
@@ -343,7 +337,7 @@ export const isPreferenceValueValid = (
       return value === null || isNonNegativeFiniteNumber(value);
 
     case 'toolRiskLevel':
-      return value === 'strict' || value === 'balanced' || value === 'yolo';
+      return value === 'strict' || value === 'automatic' || value === 'yolo';
 
     case 'implementDiffPresentationMode':
       return value === 'focused' || value === 'full';
@@ -373,9 +367,6 @@ export const isPreferenceValueValid = (
     case 'projectOpenTerminalApp':
     case 'projectOpenFilesApp':
       return isNullableString(value);
-
-    case 'onboardingState':
-      return isOnboardingState(value);
 
     case 'releaseNotesPendingUpdate':
       return isPendingUpdateReleaseNote(value);

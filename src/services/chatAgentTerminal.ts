@@ -59,7 +59,6 @@ export async function executeChatAgentTerminal(
       effectDispatched = true;
       const session = await terminal.createSession({
         chatAdmission,
-        projectId: null,
         cwd: typeof args.cwd === "string" ? args.cwd : null,
       });
       return isCurrentOperation() ? serializeAgentTerminalSession(session) : uncertain("Stop occurred while terminal creation was pending.");

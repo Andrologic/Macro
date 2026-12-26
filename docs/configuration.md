@@ -18,7 +18,7 @@ Les règles structurantes sont les suivantes :
   une validation explicite de l’utilisateur ;
 - une erreur dans un fichier ne remplace jamais le dernier snapshot valide ;
 - les secrets ne font jamais partie d’un document, d’un snapshot ou du scope
-  agent `@config`.
+  exposé aux agents.
 
 ## 2. Emplacements
 
@@ -53,7 +53,7 @@ installations portables.
 Le sous-dossier `.runtime` est interne à Macro. Il conserve, par document et
 par scope, la dernière version approuvée ainsi que les propositions sensibles
 en attente. Macro peut ainsi redémarrer sans rendre une proposition sensible
-effective par accident. Ce dossier n’est jamais exposé sous `@config` et ne
+effective par accident. Ce dossier n’est jamais exposé aux agents et ne
 doit pas être édité manuellement.
 
 `MACRO_CONFIG` reste accepté comme alias déprécié du bootstrap headless. Toute
@@ -148,9 +148,9 @@ surcharges projet et session ne peuvent pas lui accorder de droits.
 
 Les entrées de `agents.models` utilisent une sélection `{ "providerId",
 "modelId", "reasoningEffort" }`. Les clés reconnues pour les tours sont
-`chat`, `architect`, `implement`, `implementPlan`, `implementBuild`,
-`planExplorer`, `taskReviewer` et `repoAuditor`. Les alias historiques
-`plan_explorer`, `task_reviewer` et `repo_auditor` restent acceptés. Une clé
+`chat`, `architect` et `planExplorer`, avec son alias `plan_explorer`. Les clés
+des anciennes tâches de code (`implement`, `implementPlan`, `implementBuild`,
+`taskReviewer`, `repoAuditor` et leurs alias) restent acceptées, sans effet. Une clé
 spécialisée est prioritaire sur la clé générique du mode. `metadata` reste la
 sélection dédiée à la génération de métadonnées.
 
@@ -280,18 +280,8 @@ Les agents disposent des outils structurés :
 `config_patch` exige l’ETag renvoyé par `config_get`. Il utilise le même moteur
 de validation et d’approbation que l’interface.
 
-Les outils de fichiers peuvent aussi parcourir le scope virtuel :
-
-```text
-@config/user/<document>.json
-@config/projects/<project-id>/<document>.json
-```
-
-`read`, `list`, `write`, `edit`, `delete` et `apply_patch` sont interceptés et
-routés vers `ConfigManager`. Aucun chemin physique vers le fichier de secrets
-n’est exposé. Un `apply_patch` visant `@config` doit modifier un seul document et
-ne peut pas mélanger configuration et fichiers de workspace dans la même
-opération.
+Ces outils sont le seul accès des agents à la configuration. Aucun chemin
+physique vers le fichier de secrets n’est exposé.
 
 ## 10. Headless
 
@@ -386,16 +376,13 @@ compatibilité.
 Macro écarte les anciennes sections `languageServer` et `webSearch` de
 `tools.json` après avoir reporté un éventuel refus `webSearch.fetchEnabled: false`
 sur `builtIn.web_fetch`. Ce refus prévaut même si l’ancien profil enregistrait
-l’interrupteur intégré à sa valeur par défaut `true`. Réactiver la lecture dans
-les paramètres globaux retire ce refus. Le fichier brut conserve les autres clés. La copie
+l’interrupteur intégré à sa valeur par défaut `true`. Tant que ce refus est
+présent dans le fichier ou dans sa copie approuvée, passer `builtIn.web_fetch`
+à `true` dans `tools.json` ne suffit pas à réactiver la lecture. L’interface
+actuelle ne permet plus de lever cet ancien refus.
+
+Le fichier brut conserve les autres clés. La copie
 approuvée conserve uniquement leur valeur déjà approuvée, si elle existe. L’approbation d’un réglage actif
 ne valide pas une modification LSP en attente. Une ancienne version qui
 rouvre le profil peut donc demander son approbation. Le format de la copie
 approuvée ne retrace pas l’origine du consentement déjà enregistré.
-
-Une sauvegarde portable transporte la configuration approuvée et écarte les
-propositions en attente. Si la copie approuvée de `tools.json` est absente,
-la sauvegarde conserve les réglages actifs disponibles et retire
-`languageServer` et `webSearch`, faute d’approbation vérifiable. La restauration applique
-la même règle aux anciennes archives. Le rollback local interne conserve
-les fichiers bruts, la copie approuvée et les demandes en attente.

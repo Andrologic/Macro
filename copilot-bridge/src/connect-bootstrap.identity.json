@@ -2,17 +2,17 @@
   "hello": {
     "version": "macro-connect-codec-1",
     "profile": "bootstrap",
-    "source_set_sha256": "72eba6e14ee7cf95e53d298a717cd4b1b767041e358135cc54d3f3c19e8c9b49",
+    "source_set_sha256": "6d7d7801c86173b5cf6db03022350806e4d9bb2613c56fccc651a083b12b340b",
     "content_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
     "decision_resource_set_sha256": "6133c2d9ee204a175ae6c176b9c266d4378879c1637936ebd81e85daf4d0b97a",
     "transit_resource_set_sha256": "af166fc797c2ea4decf4dc7137eff70363783ff9b3069277b00480e71e1e219e",
     "authority_resource_set_sha256": "3d82d4b9909789ab0f8dc5f0ba06c751da56b1c0396613a2b29e2407302ab052",
-    "a1_resource_set_sha256": "78d3962871aebd206fab69cc9029c08e42ebffdc9de6f2e6d780e7b96225c899"
+    "a1_resource_set_sha256": "ed6a68ce347c4862dc36658e05f93b646c36e33c883c9b579d34ea1abd837540"
   },
   "resources": [
     {
       "path": "bun.lock",
-      "sha256": "77be95e833e2047dcaaf8d948a077185a9d4aebc9154ba199265efc3436ba60e"
+      "sha256": "c7bac11cf39fc256ca7775f2c764cd4d0f567e896b28b64e1826fe427df4c3d7"
     },
     {
       "path": "contracts/macro-pilot/v2/strict-json.mjs",
@@ -84,7 +84,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "fc2574d263ad9732299380dee7745060d8304e58793898477112afa3da67e490"
+      "sha256": "d7b8f216e3b7bf354a82d0e165490e3df71a0072cb497c47824df452795fce5c"
     },
     {
       "path": "src/services/macroPilot/protocol.ts",
@@ -92,7 +92,7 @@
     },
     {
       "path": "src/services/macroPilot/schemaValidators.generated.mjs",
-      "sha256": "f18939922e262e6bec745287bcb5f8a994eb817fafecb669289b22f0c2da32ca"
+      "sha256": "69c02ccc19b3a66900c5a207ef853a3c80d2518aab532facdb3831202a0f3c1e"
     },
     {
       "path": "src/services/macroPilot/schemaValidators.ts",

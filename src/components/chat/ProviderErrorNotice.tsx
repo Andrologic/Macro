@@ -18,7 +18,7 @@ export const ProviderErrorNotice = ({ presentation }: { presentation: ChatErrorP
       </div>
       <Accordion type="single" collapsible className="mt-1">
         <AccordionItem value="diagnostics" className="border-0">
-          <AccordionTrigger className="py-1.5 text-xs text-muted-foreground">{t('backup.diagnostics', 'Diagnostic details')}</AccordionTrigger>
+          <AccordionTrigger className="py-1.5 text-xs text-muted-foreground">{t('persistenceHealth.diagnostics', 'Diagnostic details')}</AccordionTrigger>
           <AccordionContent className="pb-1">
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">{JSON.stringify(presentation, null, 2)}</pre>
           </AccordionContent>

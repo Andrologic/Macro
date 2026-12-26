@@ -23,7 +23,7 @@ const deferred = <T>() => {
 const fixture = () => {
   const params: ChatStreamCompactionParams = {
     conversationId: "conversation", assistantMessageId: "assistant-current",
-    resolvedTaskId: "task", selectedProviderId: "provider", selectedModelId: "model",
+    selectedProviderId: "provider", selectedModelId: "model",
     providerConfig: { providerType: "openai", baseUrl: "https://example.invalid" },
     projectIdentity: "project:project", citations: [],
   };
@@ -37,7 +37,7 @@ const fixture = () => {
   ];
   const orderedMessages: ChatMessage[] = preparedMessages.map((message, index) => ({
     id: index === preparedMessages.length - 1 ? params.assistantMessageId : `real-${index}`,
-    conversation_id: params.conversationId, task_id: params.resolvedTaskId,
+    conversation_id: params.conversationId, task_id: "",
     role: message.role === "user" ? "user" : "assistant",
     content: message.content as string,
     timestamp: `2026-05-16T10:00:0${index}.000Z`,

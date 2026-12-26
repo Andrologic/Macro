@@ -2,6 +2,25 @@ import { expect, it } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Messages030 } from './Messages030';
 import { inspectionFixture030, ready } from '../../services/agsdl/runInspection030.testSupport';
+import { createMessageComposerState030 } from '../../services/agsdl/messages030';
+
+it('preserves a newer draft when an earlier delivery resolves and reuses failed delivery IDs only for the same message', () => {
+  const composer = createMessageComposerState030();
+  composer.setDraft('First');
+  const first = composer.begin('first');
+  expect(composer.begin('first')).toBeUndefined();
+  composer.setDraft('Newer');
+  composer.resolve('First');
+  expect(composer.state.getState()).toMatchObject({ draft: 'Newer', busy: false, error: false });
+  composer.setMode('queue');
+  const failed = composer.begin('newer');
+  expect(failed).not.toBe(first);
+  composer.reject();
+  expect(composer.state.getState()).toMatchObject({ draft: 'Newer', mode: 'queue', busy: false, error: true });
+  expect(composer.begin('newer')).toBe(failed);
+  composer.reject();
+  expect(composer.begin('changed')).not.toBe(failed);
+});
 it('renders consumption, queue fallback and the agent response without inventing another work', () => {
   const run = inspectionFixture030();
   const row = run.state.occurrences.kind === 'ready' ? run.state.occurrences.value[0] : undefined;

@@ -34,17 +34,14 @@ export function captureQueuedSubmission(
     id,
     input: {
       conversationId: input.conversationId, content: input.content,
-      taskId: input.taskId, images: input.images,
+      images: input.images,
       internalAgentProfile: input.internalAgentProfile,
       hiddenContext: input.hiddenContext,
       contextRefs: input.contextRefs ?? snapshot.composerContextRefs ?? [],
     },
     intent: {
-      mode: snapshot.mode, agentType: snapshot.agentType,
+      mode: snapshot.mode,
       blueprintId: snapshot.blueprintId,
-      architectPlan: snapshot.architectPlan,
-      conversationTaskId: snapshot.conversationTaskId,
-      selectedTaskId: snapshot.selectedTaskId,
       executionContext: {
         ...snapshot.executionContext,
         // These are runtime permissions, not part of the user's queued intent.
@@ -100,12 +97,10 @@ function parseQueue(raw: string): QueuedSubmission[] {
     const scope = intent.executionContext;
     if ((input.hiddenContext !== undefined && (typeof input.hiddenContext !== 'string')) ||
       !text(input.conversationId) || !input.conversationId ||
-      (input.taskId !== undefined && !nullableText(input.taskId)) ||
       (input.internalAgentProfile != null && !['default_executor', 'plan_explorer', 'task_reviewer', 'repo_auditor', 'goal_auditor'].includes(String(input.internalAgentProfile))) ||
       !parseComposerDraft({ text: input.content, images: input.images ?? [], contextRefs: input.contextRefs ?? [] }, entry.direction !== undefined) ||
       !['Chat', 'Architect', 'Implement'].includes(String(intent.mode)) ||
-      !(intent.agentType === null || intent.agentType === 'build' || intent.agentType === 'plan') ||
-      !nullableText(intent.conversationTaskId) || !text(intent.selectedTaskId) ||
+      !(intent.agentType == null || intent.agentType === 'build' || intent.agentType === 'plan') ||
       (intent.architectPlan !== undefined && (!record(intent.architectPlan) || !text(intent.architectPlan.planId) || !text(intent.architectPlan.targetBranch))) ||
       !record(intent.provider) || Object.keys(intent.provider).some(key => !['selectedProviderId', 'selectedModelId', 'selectedReasoningEffort'].includes(key)) ||
       !nullableText(intent.provider.selectedProviderId) || !nullableText(intent.provider.selectedModelId) || !nullableText(intent.provider.selectedReasoningEffort) ||

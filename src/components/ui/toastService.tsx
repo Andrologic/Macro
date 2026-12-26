@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { toast as sonnerToast, type ExternalToast } from 'sonner';
 import i18n from '../../i18n';
 import {
+  cancelDesktopNotification,
   getDesktopNotificationStatus,
   isDesktopNotificationRuntimeSupported,
-  maybeSendDesktopNotification,
+  deliverDesktopNotification,
 } from '../../services/desktopNotifications';
 import {
   DEFAULT_NOTIFICATION_CHANNEL_MODES,
@@ -173,6 +174,7 @@ setToastBatchExpiryHandler((toastIds) => {
 });
 
 const dismissAllVisibleToasts = (): void => {
+  cancelPendingDesktopDeliveries();
   templatedDelivery.dismiss();
   clearToastBatch();
   sonnerToast.dismiss();
@@ -539,23 +541,47 @@ export const normalizeNotificationActions = (
       dismissOnSuccess: action.dismissOnSuccess !== false,
     }));
 
+// A resolution invalidates every outstanding desktop attempt for the same item.
+const pendingDesktopDeliveries = new Map<string, Set<AbortController>>();
+
+const cancelPendingDesktopDeliveries = (id?: ToastId): void => {
+  const groups = id === undefined ? pendingDesktopDeliveries.values() : [pendingDesktopDeliveries.get(String(id))];
+  for (const group of groups) group?.forEach((attempt) => attempt.abort());
+  if (id === undefined) pendingDesktopDeliveries.clear();
+  else pendingDesktopDeliveries.delete(String(id));
+};
+
 const emitDesktopNotification = (
   message: ToastMessage,
   historyId: string,
-  options?: NotificationOptions
+  options?: NotificationOptions,
+  fallback?: () => void,
 ): void => {
-  if (!isDesktopEnabledForNotification(options)) {
-    return;
-  }
+  if (!isDesktopEnabledForNotification(options)) return;
 
   const content = resolveDesktopNotificationContent(message, options);
   if (!content) {
+    fallback?.();
     return;
   }
 
-  void maybeSendDesktopNotification({
+  const attempt = new AbortController();
+  const group = pendingDesktopDeliveries.get(historyId) ?? new Set();
+  group.add(attempt);
+  pendingDesktopDeliveries.set(historyId, group);
+  void deliverDesktopNotification({
     ...content,
     notificationKey: resolveNotificationKey(options?.notificationKey) ?? historyId,
+  }, attempt.signal).then((result) => {
+    if (result === 'unavailable' && !attempt.signal.aborted) fallback?.();
+  }).catch((error: unknown) => {
+    console.warn('Failed to deliver desktop notification:', error);
+    if (!attempt.signal.aborted) fallback?.();
+  }).finally(() => {
+    group.delete(attempt);
+    if (group.size === 0 && pendingDesktopDeliveries.get(historyId) === group) {
+      pendingDesktopDeliveries.delete(historyId);
+    }
   });
 };
 
@@ -620,6 +646,7 @@ export const executeNotificationAction = async (
   try {
     await action.onClick();
     if (action.dismissOnSuccess && toastId !== null) {
+      cancelPendingDesktopDeliveries(toastId);
       templatedDelivery.dismiss(toastId);
       unregisterToastFromBatch(toastId);
       sonnerToast.dismiss(toastId);
@@ -673,7 +700,10 @@ export const executeRegisteredNotificationAction = async (
     onError
   );
 
-  if (succeeded && action.dismissOnSuccess) {
+  // Opening a run dismisses its toast. The center action stays until resolution.
+  const navigation = item.workflowNavigation;
+  const awaitingResolution = navigation?.kind === 'run' && (navigation.requestId || navigation.instanceId);
+  if (succeeded && action.dismissOnSuccess && !awaitingResolution) {
     useNotificationCenterStore.getState().removeItem(notificationId);
     return true;
   }
@@ -775,19 +805,19 @@ const emitNotification = (
   const { toastId, historyId } = resolveToastIdentity(options);
   let result: ToastId = historyId;
 
-  if (toastEnabled) {
+  const deliverInApp = () => {
     registerToastInBatch(toastId);
     result = emitToastChannel(level, message, historyId, toastId, options);
     if (tracked && level !== 'success') {
-      persistNotification(
-        level as NotificationLevel,
-        historyId,
-        toPersistableToastContent(message, options, toastId)
-      );
+      persistNotification(level as NotificationLevel, historyId, toPersistableToastContent(message, options, toastId));
     }
-  }
+  };
 
-  emitDesktopNotification(message, historyId, options);
+  if (toastEnabled) deliverInApp();
+  else if (tracked && level !== 'success' && normalizeNotificationActions(options?.actions).length > 0) {
+    persistNotification(level as NotificationLevel, historyId, toPersistableToastContent(message, options, toastId));
+  }
+  emitDesktopNotification(message, historyId, options, toastEnabled ? undefined : deliverInApp);
   return result;
 };
 
@@ -880,9 +910,7 @@ const emitTemplatedNotification = (
   const { toastId, historyId } = resolveToastIdentity(options);
   let result: ToastId = historyId;
 
-  if (toastEnabled) {
-    templatedDelivery.deliver(toastId, { payload, options });
-    result = toastId;
+  const persist = () => {
     if (payload.tone !== 'success') {
       persistNotification(toNotificationLevel(payload.tone), historyId, {
         title: payload.title,
@@ -891,16 +919,21 @@ const emitTemplatedNotification = (
         category: payload.category,
         workflowNavigation: payload.workflowNavigation,
         ...(payload.variant === 'actionable' && payload.actions?.length
-          ? {
-              sessionActions: toSessionNotificationActions(payload.actions),
-              sessionToastId: toastId,
-            }
+          ? { sessionActions: toSessionNotificationActions(payload.actions), sessionToastId: toastId }
           : {}),
       });
     }
-  }
+  };
+  const deliverInApp = () => {
+    templatedDelivery.deliver(toastId, { payload, options });
+    result = toastId;
+    // Actionable desktop-only items are already in the center.
+    if (toastEnabled || payload.variant !== 'actionable') persist();
+  };
 
-  emitDesktopNotification(payload.title, historyId, options);
+  if (toastEnabled) deliverInApp();
+  else if (payload.variant === 'actionable') persist();
+  emitDesktopNotification(payload.title, historyId, options, toastEnabled ? undefined : deliverInApp);
   return result;
 };
 
@@ -972,6 +1005,7 @@ export const toast = Object.assign(
         return;
       }
 
+      cancelPendingDesktopDeliveries(toastId);
       templatedDelivery.dismiss(toastId);
       unregisterToastFromBatch(toastId);
       return sonnerToast.dismiss(toastId);
@@ -993,6 +1027,13 @@ export const notify = {
   actionRequired: ((title: string, options: Omit<ActionableNotificationInput, 'title'>) =>
     emitTemplatedNotification(buildActionablePayload(title, options))) as NotifyActionableMethod,
   dismiss: toast.dismiss,
+  resolve: (key: string) => {
+    const id = resolveNotificationKey(key);
+    if (!id) return;
+    toast.dismiss(id);
+    cancelDesktopNotification(id);
+    useNotificationCenterStore.getState().removeItem(id);
+  },
 };
 
 export const __testables = {

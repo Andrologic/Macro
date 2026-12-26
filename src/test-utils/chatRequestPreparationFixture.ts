@@ -13,8 +13,7 @@ export const chatRequestPreparationFixture = () => {
   const params: PrepareAssistantStreamParams = {
     providerAdmission: { kind: "conversation" },
     conversationId: "conversation", replyToMessageId: "user", userContent: "Read the attached file",
-    resolvedTaskId: "", modeAtSend: "Chat", providerId: "provider", modelId: "model",
-    providerSupportsNativeToolCalling: true,
+    modeAtSend: "Chat", providerId: "provider", modelId: "model", providerSupportsNativeToolCalling: true,
     providerConfig: {
       id: "provider", name: "Provider", providerType: "openai", baseUrl: "https://example.invalid",
       hasStoredApiKey: true, isEnabled: true, isLocal: false,
@@ -71,12 +70,11 @@ export const chatRequestPreparationFixture = () => {
     { id: "mcp__server__write", serverId: "server", name: "write" },
   ];
   const scoped: ScopedTurnConfiguration = {
-    projectIds: ["project"], focusProjectId: "project", riskLevel: "balanced", maxTurns: 7,
+    projectIds: ["project"], focusProjectId: "project", riskLevel: "automatic", maxTurns: 7,
     models: {}, builtInTools: {}, modeTools: {}, allowedMcpServerIds: ["server"], mcpServers: { server: {} },
   };
   const ports: ChatRequestPreparationPorts = {
     isCurrent: () => true,
-    tasks: { find: () => undefined },
     policy: {
       resolveInternalAgentProfile: () => null,
       filterForInternalAgentProfile: (ids) => ids,
@@ -85,7 +83,6 @@ export const chatRequestPreparationFixture = () => {
       ensureLoaded: async () => {}, loadStatus: () => ({ lastError: null, hasInternalTools: true }),
       mcpSnapshot: () => ({ servers: [], enabledTools: () => mcpTools }),
       allowedForMode: async () => ["read_file", "skill_activate", "mcp__stale__read"],
-      filterForImplementTask: (ids) => ids, filterForArchitectPlan: (ids) => ids,
       resolveScopedMcp: async () => ({ tools: mcpTools, servers: [], failures: [] }),
       reportUnavailableMcpServers: () => {},
       definitions: (ids) => ids.map((id) => ({ id, description: id, parameters: { type: "object", properties: {} } })),

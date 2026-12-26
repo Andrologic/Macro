@@ -173,7 +173,8 @@ pub(crate) async fn reconcile_after_restart(pool: &SqlitePool) -> DbResult<()> {
     Ok(())
 }
 
-/// The restore marker remains durable until this transaction has completed.
+/// Build the admission state left by an older version after restoring a profile.
+#[cfg(test)]
 pub(crate) async fn hold_restored_profile(pool: &SqlitePool) -> DbResult<()> {
     let mut lease = durable_lease(pool).await?;
     let mut tx = lease.begin_with("BEGIN IMMEDIATE").await?;

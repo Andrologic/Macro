@@ -7,15 +7,6 @@ import type { Citation } from './citation';
 
 export type ProjectStatus = 'active' | 'paused' | 'archived';
 export type ProjectPathKind = 'windows' | 'wsl';
-export type PlanStatus = 'Draft' | 'Validated' | 'InProgress' | 'Completed' | 'Cancelled';
-export type TaskStatus =
-  | 'Pending'
-  | 'InProgress'
-  | 'AwaitingResponse'
-  | 'InReview'
-  | 'Completed'
-  | 'Failed'
-  | 'Blocked';
 export type MessageRole = 'user' | 'assistant';
 export type ChatCompletionReason =
   | 'completed'
@@ -37,19 +28,9 @@ export interface GenerationAttempt {
   /** Null means the provider did not report an attributable cost. */
   costUsd: number | null;
 }
-export type FileOperation = 'Create' | 'Modify' | 'Delete' | 'Rename';
-export type GitNodeStatus = 'added' | 'modified' | 'deleted' | 'renamed';
 export type AppMode = 'Architect' | 'Implement' | 'Chat';
 export type ConversationScopeMode = AppMode;
-export type AgentType = 'build' | 'plan';
-
-// Plan Node types for dependency graph
-export type PlanNodeStatus = 'pending' | 'in-progress' | 'completed' | 'blocked';
-export type PlanNodeType = 'spec' | 'feature' | 'task' | 'milestone';
-export type PlanNodeTodoStatus = 'pending' | 'in-progress' | 'done';
-export type PlanTaskArtifactContentType = 'markdown' | 'json' | 'text';
 export type GitFlowBranchType = 'plan' | 'feature' | 'release' | 'hotfix' | 'bugfix';
-export type StandaloneTaskKind = 'feature' | 'bugfix' | 'hotfix' | 'direct';
 export type CompletionMergePolicy = 'merge_commit' | 'fast_forward';
 export type ProjectGitSetupState =
   | 'unknown'
@@ -65,12 +46,6 @@ export type ProjectGitRepoResolution =
   | 'new_local_repo';
 export type ProjectGitSetupAction = 'initialize_repo' | 'create_initial_commit' | 'create_develop';
 export type ProjectGitSetupRiskFlag = 'env_file' | 'dependency_dir' | 'build_output';
-export type ProjectAccessBlockingReason =
-  | 'dirty_worktree'
-  | 'live_terminal'
-  | 'last_actionable_plan'
-  | 'last_actionable_feature'
-  | 'last_actionable_task';
 
 export interface ProjectGitFlowSettings {
   baseBranch: string;
@@ -102,162 +77,7 @@ export interface ProjectGitFlowDetection {
   recommendedActionSequence: ProjectGitSetupAction[];
 }
 
-export interface ProjectGitSetupCommitResult {
-  project: Project;
-  detection: ProjectGitFlowDetection;
-}
-
-export interface ProjectAccessMigrationItem {
-  count: number;
-  labels: string[];
-}
-
-export interface ProjectAccessMigrationSummary {
-  plans: ProjectAccessMigrationItem;
-  manualFeatures: ProjectAccessMigrationItem;
-  tasks: ProjectAccessMigrationItem;
-  worktrees: ProjectAccessMigrationItem;
-  predictedBranches: ProjectAccessMigrationItem;
-  planNodes: ProjectAccessMigrationItem;
-  executionTargets: ProjectAccessMigrationItem;
-}
-
-export interface ProjectAccessChangePreview {
-  projectId: string;
-  targetReadOnly: boolean;
-  canApply: boolean;
-  requiresConfirmation: boolean;
-  blockingReasons: ProjectAccessBlockingReason[];
-  migrationSummary: ProjectAccessMigrationSummary;
-}
-
-export interface PlanNode {
-  id: string;
-  title: string;
-  description?: string;
-  type: PlanNodeType;
-  status: PlanNodeStatus;
-  /** Exact Implement runtime status. Optional for backward compatibility with legacy plans. */
-  executionStatus?: TaskStatus;
-  dependencies: string[];
-  todos?: PlanNodeTodo[];
-  artifactContracts?: PlanNodeArtifactContract[];
-  assignedBranch?: string;
-  branchType?: Exclude<GitFlowBranchType, 'plan'>;
-  branchSlug?: string;
-  projectId?: string;
-  projectIds?: string[];
-  /** Mode snapshot used when this plan target was accepted. */
-  executionModesByProjectId?: Record<string, 'git' | 'direct'>;
-  directCheckpointIdsByProjectId?: Record<string, string>;
-  estimatedTime?: string;
-  archivedAt?: string | null;
-  archiveReason?: string | null;
-  mergedAt?: string | null;
-}
-
-export interface PlanNodeTodo {
-  id: string;
-  title: string;
-  description?: string;
-  status: PlanNodeTodoStatus;
-}
-
-export interface PlanNodeArtifactContract {
-  id: string;
-  title: string;
-  kind: string;
-  description?: string;
-  required: boolean;
-}
-
-export interface PlanTaskArtifact {
-  id: string;
-  planId: string;
-  taskId: string;
-  kind: string;
-  title: string;
-  summary: string;
-  contentType: PlanTaskArtifactContentType;
-  path: string;
-  contentHash: string;
-  createdAt: string;
-  updatedAt: string;
-  createdBy: string;
-  contractId?: string;
-  supersedes?: string;
-}
-
-export interface PlanTaskArtifactReview {
-  artifactId: string;
-  taskId: string;
-  validatedAt: string;
-  validatedBy: string;
-}
-
-export interface PlanEdge {
-  id: string;
-  source: string;
-  target: string;
-}
-
-// Predicted Git Flow types
-export interface PredictedBranch {
-  id: string;
-  name: string;
-  color: string;
-  parentBranch: string | null;
-  projectId: string;
-  taskIds: string[];
-  branchType?: GitFlowBranchType;
-  branchSlug?: string;
-  status: 'pending' | 'active' | 'merged';
-}
-
-export interface TaskExecutionTarget {
-  projectId: string;
-  branchName: string;
-  targetBranchName?: string;
-  // Persist the mode selected when the task is created. A project can gain a
-  // Git repository later without changing how an existing task must run.
-  executionMode?: 'git' | 'direct';
-  checkpointId?: string;
-  // Direct Git tasks remember the commit that was checked out at creation so
-  // the review can recognize a completed commit after an application restart.
-  baseCommitHash?: string;
-  // `worktree` tasks run in dedicated task worktrees, while
-  // `repository_root` targets operate directly in the parent repository.
-  executionKind?: 'worktree' | 'repository_root';
-  worktreeKey: string;
-  repoPath?: string;
-  planBranchName?: string;
-  predictedBranchId?: string | null;
-}
-
-export type ImplementTaskSource = 'architect' | 'plan_finalization' | 'standalone' | 'agsdl';
-
-export interface PredictedCommit {
-  id: string;
-  branchId: string;
-  message: string;
-  taskId?: string;
-  status: 'pending' | 'done';
-}
-
 // Plan Block for interactive messages
-export interface PlanBlock {
-  id: string;
-  type: 'spec' | 'task-group' | 'dependency';
-  title: string;
-  items: PlanBlockItem[];
-  status: 'draft' | 'accepted' | 'rejected';
-}
-
-export interface PlanBlockItem {
-  id: string;
-  text: string;
-  checked: boolean;
-}
 
 export interface WorkspaceFileReference {
   id: string;
@@ -324,12 +144,18 @@ export interface ArchiveContextSelection {
   end: string;
 }
 
+/** What a message of a former plan keeps about the step or branch it mentioned. */
+export interface FormerPlanReference {
+  id: string;
+  title: string;
+}
+
 export interface ContextReference {
   id: string;
   kind: ContextRefKind;
   title: string;
   subtitle?: string;
-  data: PlanNode | PredictedBranch | SkillManifest | WorkspaceFileReference | Citation | AgsdlSelectionReference | ConversationContextSource;
+  data: FormerPlanReference | SkillManifest | WorkspaceFileReference | Citation | AgsdlSelectionReference | ConversationContextSource;
 }
 
 export interface PersistedContextReference {
@@ -388,7 +214,7 @@ export type ToolCategory = 'git' | 'filesystem' | 'web' | 'database' | 'terminal
 export type MCPServerStatus = 'online' | 'offline' | 'degraded' | 'unconfigured';
 export type MCPServerCategory = 'database' | 'productivity' | 'communication' | 'development' | 'ai' | 'other';
 export type MCPTransportType = 'stdio' | 'sse' | 'streamable_http';
-export type ToolRiskLevel = 'strict' | 'balanced' | 'yolo';
+export type ToolRiskLevel = 'strict' | 'automatic' | 'yolo';
 export type ToolSecurityActionGroup = 'observe' | 'change' | 'escape';
 export type ToolSecurityDecision = 'allow' | 'ask' | 'deny';
 export type ToolApprovalCategory = 'modify' | 'delete' | 'web' | 'system';
@@ -707,11 +533,6 @@ export interface ProjectGroup {
   projects: Project[];
 }
 
-export interface ProjectRegistry {
-  standaloneProjects: Project[];
-  projectGroups: ProjectGroup[];
-}
-
 export interface GlobalProject {
   groupId: string;
   name: string;
@@ -731,76 +552,6 @@ export interface ProjectMount {
   executionModeReason?: string;
 }
 
-export interface FileChange {
-  path: string;
-  operation: FileOperation;
-  diff_preview: string;
-}
-
-export interface Task {
-  /** Read-only projection of a native Agent. Native journal owns its state. */
-  workflow_execution?: import('./workflowAgentTask').WorkflowAgentTaskReference;
-  id: string;
-  plan_id: string;
-  project_id: string;
-  project_ids?: string[];
-  context_project_ids?: string[];
-  title: string;
-  description: string;
-  status: TaskStatus;
-  dependencies: string[];
-  estimated_changes: FileChange[];
-  code_diff?: CodeDiff;
-  draft?: boolean;
-  standalone_kind?: 'legacy' | 'manual_feature';
-  task_kind?: StandaloneTaskKind | null;
-  base_branch?: string | null;
-  feature_slug?: string | null;
-  conversation_id?: string | null;
-  archived_at?: string | null;
-  archive_reason?: string | null;
-  merged_at?: string | null;
-  needs_revalidation?: boolean;
-  task_source?: ImplementTaskSource;
-  assigned_branch?: string;
-  branch_name?: string;
-  branch_id?: string | null;
-  branch_task_index?: number;
-  blocked_by_task_ids?: string[];
-  blocked_by?: string[];
-  is_blocked?: boolean;
-  is_ready?: boolean;
-  sequence_index?: number;
-  execution_targets?: TaskExecutionTarget[];
-  todos?: PlanNodeTodo[];
-}
-
-export interface GitNode {
-  name: string;
-  path: string;
-  type: 'file' | 'directory';
-  status?: GitNodeStatus;
-  children?: GitNode[];
-}
-
-export interface PredictedGitTree {
-  branch: string;
-  structure: GitNode[];
-  modified_files_count: number;
-}
-
-export interface Plan {
-  id: string;
-  description: string;
-  created_at: string;
-  updated_at: string;
-  status: PlanStatus;
-  project_ids: string[];
-  context_project_ids?: string[];
-  tasks: Task[];
-  predicted_git_trees: Record<string, PredictedGitTree>;
-}
-
 export interface CodeDiff {
   file_path: string;
   old_content: string;
@@ -817,6 +568,7 @@ export type ToolTraceStatus =
 export type ToolTraceExecutionMode = 'sequential' | 'parallel';
 
 export interface ToolTrace {
+  automatic_review?: "APPROVE" | "DENY" | "ESCALATE" | "ERROR";
   tool_call_id: string;
   tool_name: string;
   detail?: string;
@@ -849,71 +601,8 @@ export interface PendingToolApproval {
   canApproveForConversation?: boolean;
 }
 
-export interface AgentCodeCheckpointFileSnapshot {
-  exists: boolean;
-  content: string | null;
-  revision?: string | null;
-  isBinary?: boolean;
-  size?: number;
-  encoding?: string | null;
-  language?: string | null;
-  unixMode?: number | null;
-}
-
-export type AgentCodeCheckpointFileStatus = 'created' | 'modified' | 'deleted';
-
-export interface AgentCodeCheckpointFile {
-  path: string;
-  realPath: string;
-  projectId?: string | null;
-  mountName?: string | null;
-  workspacePath?: string | null;
-  workspaceScope?: string | null;
-  allowOutsideWorkspace?: boolean;
-  status: AgentCodeCheckpointFileStatus;
-  before: AgentCodeCheckpointFileSnapshot;
-  after: AgentCodeCheckpointFileSnapshot;
-}
-
-export interface AgentCodeCheckpoint {
-  id: string;
-  conversationId: string;
-  turnId?: string | null;
-  assistantMessageId: string;
-  toolCallId: string;
-  toolName: string;
-  sequence: number;
-  createdAt: string;
-  files: AgentCodeCheckpointFile[];
-}
-
-export type AgentCodeReplayFileAction = 'modify' | 'delete' | 'restore';
-
-export interface AgentCodeReplayPreviewFile {
-  path: string;
-  realPath: string;
-  action: AgentCodeReplayFileAction;
-  status: AgentCodeCheckpointFileStatus;
-  projectId?: string | null;
-  mountName?: string | null;
-  workspacePath?: string | null;
-  workspaceScope?: string | null;
-  allowOutsideWorkspace?: boolean;
-  target: AgentCodeCheckpointFileSnapshot;
-  expectedCurrent?: AgentCodeCheckpointFileSnapshot;
-  current?: AgentCodeCheckpointFileSnapshot;
-  hasExternalChanges?: boolean;
-}
-
-export interface AgentCodeReplayPreview {
-  conversationId: string;
-  messageId: string;
-  targetCheckpointId: string | null;
-  affectedFiles: AgentCodeReplayPreviewFile[];
-  hasExternalChanges?: boolean;
-}
-
 export interface ConversationApprovalGrant {
+  permissionSource?: 'default' | 'explicit';
   toolId: string;
   rememberKey: string;
   createdAt: string;
@@ -1179,6 +868,7 @@ export interface ProviderFailure {
 }
 
 export interface ConversationRuntimeState {
+  turnRiskLevel?: ToolRiskLevel;
   providerFailure?: ProviderFailure | null;
   phase: ConversationExecutionPhase;
   sessionId: string | null;
@@ -1188,137 +878,6 @@ export interface ConversationRuntimeState {
   lastError?: string | null;
   lastErrorOrigin?: 'macro' | 'provider' | null;
   lastErrorDisplayTarget?: 'composer' | 'transcript' | null;
-}
-
-export type StandaloneTaskLaunchStep =
-  | 'preparing_task'
-  | 'creating_name'
-  | 'creating_workspace'
-  | 'preparing_project'
-  | 'starting_agent';
-
-export interface StandaloneTaskLaunchProgress {
-  conversationId: string;
-  taskId: string;
-  userMessageId: string;
-  sessionId: string;
-  activeStep: StandaloneTaskLaunchStep;
-  completedSteps: StandaloneTaskLaunchStep[];
-  status: 'running' | 'completed' | 'error';
-  error: string | null;
-  canRetry: boolean;
-}
-
-// Conversation goal tracking and read-only goal audit
-
-export type ConversationGoalStatus =
-  | 'active_ready'
-  | 'executor_running'
-  | 'audit_pending'
-  | 'auditing'
-  | 'continuation_pending'
-  | 'awaiting_user'
-  | 'paused'
-  | 'achieved'
-  | 'error';
-
-export type ConversationGoalOperationalStatus = Exclude<
-  ConversationGoalStatus,
-  'achieved'
->;
-
-export type ConversationGoalVerdictKind = 'continue' | 'achieved' | 'needs_user' | 'cannot_progress';
-export type ConversationGoalCriterionStatus = 'met' | 'unmet' | 'uncertain';
-
-export interface ConversationGoalEvidence {
-  source: string;
-  finding: string;
-}
-
-export interface ConversationGoalCriterionResult {
-  criterion: string;
-  status: ConversationGoalCriterionStatus;
-  evidence: ConversationGoalEvidence[];
-}
-
-export interface ConversationGoalVerdict {
-  verdict: ConversationGoalVerdictKind;
-  summary: string;
-  criteria: ConversationGoalCriterionResult[];
-  feedback: string;
-  questionForUser: string | null;
-  confidence: number;
-}
-
-export interface ConversationGoalRecord {
-  conversationId: string;
-  goalId: string;
-  revision: number;
-  status: ConversationGoalStatus;
-  objective: string;
-  successCriteria?: string[];
-  providerId: string | null;
-  modelId: string | null;
-  reasoningEffort: ReasoningEffort | null;
-  createdAt: string;
-  updatedAt: string;
-  lastAuditedAt: string | null;
-  lastExecutorTurnAt: string | null;
-  awaitingUserSinceAt: string | null;
-  executorTurnCount: number;
-  auditCount: number;
-  continuationCount: number;
-  latestVerdict: ConversationGoalVerdict | null;
-  lastError: string | null;
-}
-
-export interface ConversationGoalAuditRecord {
-  auditId: string;
-  conversationId: string;
-  goalId: string;
-  goalRevision: number;
-  executorTurnId: string;
-  verdict: ConversationGoalVerdict;
-  providerId: string | null;
-  modelId: string | null;
-  reasoningEffort: ReasoningEffort | null;
-  createdAt: string;
-  durationMs: number | null;
-  evidenceCount: number;
-}
-
-export type ConversationGoalVerdictInput = ConversationGoalVerdict;
-
-export interface CreateConversationGoalInput {
-  conversationId: string;
-  goalId: string;
-  objective: string;
-  providerId?: string | null;
-  modelId?: string | null;
-  reasoningEffort?: ReasoningEffort | null;
-}
-
-export interface UpdateConversationGoalStatusInput {
-  conversationId: string;
-  goalId: string;
-  expectedRevision: number;
-  status: ConversationGoalOperationalStatus;
-  reason?: string | null;
-  updatedAt?: string;
-}
-
-export interface RecordConversationGoalAuditInput {
-  auditId: string;
-  conversationId: string;
-  goalId: string;
-  expectedRevision: number;
-  executorTurnId: string;
-  verdict: ConversationGoalVerdictInput;
-  providerId?: string | null;
-  modelId?: string | null;
-  reasoningEffort?: ReasoningEffort | null;
-  createdAt?: string;
-  durationMs?: number | null;
 }
 
 export interface ChatMessage {
@@ -1385,13 +944,6 @@ export interface Conversation {
 export interface AIChoice {
   id: string;
   text: string;
-}
-
-export interface AppState {
-  mode: AppMode;
-  currentPlan: Plan | null;
-  currentTask: Task | null;
-  selectedProject: string | null;
 }
 
 export interface EditorState {
@@ -1498,17 +1050,4 @@ export interface SpeechTranscriptionResult {
   text: string;
   language?: string | null;
   durationSeconds?: number | null;
-}
-
-export interface GitCommit {
-  id: string;
-  hash: string;
-  message: string;
-  author: string;
-  date: string;
-  status: CommitStatus;
-  parent_ids?: string[];
-  graph_depth?: number;
-  is_branch_point?: boolean;
-  task_id?: string;
 }

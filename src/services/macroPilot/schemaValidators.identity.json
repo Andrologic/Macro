@@ -2,16 +2,16 @@
   "format": "macro-pilot-a1-private-1",
   "retained_units": 1835008,
   "inventory": {
-    "source_utf16_units": 438396,
-    "schema_nodes": 2429,
-    "schema_string_units": 32954,
+    "source_utf16_units": 438442,
+    "schema_nodes": 2430,
+    "schema_string_units": 32963,
     "diagnostic_slots": 126,
-    "logical_units": 1629548
+    "logical_units": 1629914
   },
   "resources": [
     {
       "path": "bun.lock",
-      "sha256": "77be95e833e2047dcaaf8d948a077185a9d4aebc9154ba199265efc3436ba60e"
+      "sha256": "c7bac11cf39fc256ca7775f2c764cd4d0f567e896b28b64e1826fe427df4c3d7"
     },
     {
       "path": "contracts/macro-pilot/transport/schema.json",
@@ -35,7 +35,7 @@
     },
     {
       "path": "contracts/macro-pilot/v1/supervision.schema.json",
-      "sha256": "8362b1b861f57070100be89e232fa5d5517a1853bd478e8b9952db396d09464b"
+      "sha256": "3b7e9bab434bbe474e7b0f8f700a937fc9a5cd0fa275fab06c5dd3b10aa48b8f"
     },
     {
       "path": "copilot-bridge/src/connect-bootstrap-operations.ts",
@@ -83,7 +83,7 @@
     },
     {
       "path": "src/services/macroPilot/schemaValidators.generated.mjs",
-      "sha256": "f18939922e262e6bec745287bcb5f8a994eb817fafecb669289b22f0c2da32ca"
+      "sha256": "69c02ccc19b3a66900c5a207ef853a3c80d2518aab532facdb3831202a0f3c1e"
     },
     {
       "path": "src/services/macroPilot/schemaValidators.notice.txt",

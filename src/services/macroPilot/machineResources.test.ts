@@ -2,7 +2,6 @@ import { expect, it } from 'bun:test';
 import { MachineResources, ICON_LIMIT, type MachineResourceSource } from './machineResources';
 import { ContentHost } from './contentHost';
 import { ConversationCaptures } from './conversationCaptures';
-import { createReviewCaptureService } from './reviewCapture';
 import { validateContentResponse, validateContentMessage, type ContentRequest, type ContentDelivery, type ContentProjectRef } from './contentProtocol';
 import { taskActionPermissions, assertTaskActionPermissions } from './taskActionAuthorization';
 
@@ -49,7 +48,7 @@ async function harness() {
     projects: async () => [], tasks: async () => [], listConversations: async () => [], getConversation: async () => null, activity: () => ({ activity: 'idle', generatingMessageId: null }), listMessages: async () => [],
   } });
   const controller = new AbortController();
-  const host = new ContentHost({ accountId: 'account', instanceId: 'instance', signal: controller.signal, now: () => clock, conversations: captures, machines: deps, storage: memory(), reviews: createReviewCaptureService(), policy: async () => ({ revision: 'visible-1', secrets: [] }), commitReview: async () => false, reviewRefs: async () => [], resolveReview: async () => { throw Error('not_found'); } });
+  const host = new ContentHost({ accountId: 'account', instanceId: 'instance', signal: controller.signal, now: () => clock, conversations: captures, machines: deps, storage: memory(), policy: async () => ({ revision: 'visible-1', secrets: [] }) });
   await host.initialize(); host.enableMachines(true);
   const req = (operation: 'project.icon' | 'instance.telemetry', id = 'request'): ContentRequest => operation === 'project.icon' ? { contract_version: '2.0', type: 'request', account_id: 'account', request_id: id, operation, body: { ref } } : { contract_version: '2.0', type: 'request', account_id: 'account', request_id: id, operation, body: { instance_id: 'instance' } };
   const delivery = (request: ContentRequest, caps: ContentDelivery['capabilities'] = ['host-telemetry-1', 'project-icons-1']): ContentDelivery => ({ transport_version: '2.0', type: 'delivery', request_id: request.request_id, instance_id: 'instance', source_session_id: 'session', account_id: 'account', expires_at: new Date(now + 60000).toISOString(), request, capabilities: caps });

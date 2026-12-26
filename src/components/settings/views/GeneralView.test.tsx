@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
-const loadPreferenceMock = mock(async (_key?: string): Promise<unknown> => 'balanced');
+const loadPreferenceMock = mock(async (_key?: string): Promise<unknown> => 'automatic');
 const savePreferenceMock = mock(async (_key?: string, _value?: unknown) => undefined);
 const loadProjectOpenSettingsMock = mock(async () => ({
   appsByAction: {
@@ -91,12 +91,6 @@ const loadGeneralView = async () => {
   mock.module('../../../stores/useAppStore', () => ({
     useAppStore: (selector?: (state: typeof appState) => unknown) =>
       selector ? selector(appState) : appState,
-  }));
-
-  mock.module('../../../services/projectOpeners', () => ({
-    loadProjectOpenSettings: () => loadProjectOpenSettingsMock(),
-    saveProjectOpenAppPreference: (action: string, value: string) =>
-      saveProjectOpenAppPreferenceMock(action, value),
   }));
 
   const actualPreferences = await import(
@@ -257,10 +251,18 @@ describe('GeneralView', () => {
     expect(container?.querySelector('[data-icon="lock"]')).not.toBeNull();
     expect(container?.querySelector('[data-icon="shield"]')).not.toBeNull();
     expect(container?.querySelector('[data-icon="zap"]')).not.toBeNull();
+
+    const compare = container?.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+    await act(async () => compare?.click());
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('th[aria-current="true"]')?.textContent).toContain('Strict');
+    expect(dialog?.querySelectorAll('tbody tr')).toHaveLength(4);
+    await act(async () => dialog?.querySelector('button')?.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('requires an explicit confirmation before enabling YOLO mode from general settings', async () => {
-    loadPreferenceMock.mockImplementation(async () => 'balanced');
+    loadPreferenceMock.mockImplementation(async () => 'automatic');
     const { GeneralView } = await loadGeneralView();
 
     await act(async () => {
@@ -293,7 +295,7 @@ describe('GeneralView', () => {
   });
 
   it('restores the previous risk level when saving fails', async () => {
-    loadPreferenceMock.mockImplementation(async () => 'balanced');
+    loadPreferenceMock.mockImplementation(async () => 'automatic');
     savePreferenceMock.mockImplementationOnce(async () => {
       throw new Error('write rejected');
     });
@@ -314,17 +316,17 @@ describe('GeneralView', () => {
       await Promise.resolve();
     });
 
-    expect(strictButton?.className).not.toContain('border-primary');
-    const balancedButton = Array.from(container?.querySelectorAll('button') ?? []).find(
-      (button) => button.textContent?.includes('Balanced')
+    expect(strictButton?.getAttribute('aria-pressed')).toBe('false');
+    const automaticButton = Array.from(container?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent?.includes('Automatic')
     );
-    expect(balancedButton?.className).toContain('border-primary');
+    expect(automaticButton?.getAttribute('aria-pressed')).toBe('true');
     expect(notifyErrorMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps max agent turns editable and saves the committed value on blur', async () => {
     loadPreferenceMock.mockImplementation(async (key?: string) =>
-      key === 'chatMaxTurns' ? 11 : 'balanced'
+      key === 'chatMaxTurns' ? 11 : 'automatic'
     );
     const { GeneralView } = await loadGeneralView();
 
@@ -359,7 +361,7 @@ describe('GeneralView', () => {
 
   it('can disable and re-enable max agent turns', async () => {
     loadPreferenceMock.mockImplementation(async (key?: string) =>
-      key === 'chatMaxTurns' ? 11 : 'balanced'
+      key === 'chatMaxTurns' ? 11 : 'automatic'
     );
     const { GeneralView } = await loadGeneralView();
 
@@ -395,7 +397,7 @@ describe('GeneralView', () => {
 
   it('loads disabled max agent turns from preferences', async () => {
     loadPreferenceMock.mockImplementation(async (key?: string) =>
-      key === 'chatMaxTurns' ? null : 'balanced'
+      key === 'chatMaxTurns' ? null : 'automatic'
     );
     const { GeneralView } = await loadGeneralView();
 
@@ -414,7 +416,7 @@ describe('GeneralView', () => {
 
   it('commits max agent turns with Enter', async () => {
     loadPreferenceMock.mockImplementation(async (key?: string) =>
-      key === 'chatMaxTurns' ? 11 : 'balanced'
+      key === 'chatMaxTurns' ? 11 : 'automatic'
     );
     const { GeneralView } = await loadGeneralView();
 
@@ -440,7 +442,7 @@ describe('GeneralView', () => {
 
   it('restores max agent turns when the JSON write fails', async () => {
     loadPreferenceMock.mockImplementation(async (key?: string) =>
-      key === 'chatMaxTurns' ? 11 : 'balanced'
+      key === 'chatMaxTurns' ? 11 : 'automatic'
     );
     savePreferenceMock.mockImplementationOnce(async () => {
       throw new Error('etag conflict');
@@ -466,60 +468,9 @@ describe('GeneralView', () => {
     expect(notifyErrorMock).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps only the file explorer setting and restores the last saved value after consecutive failures', async () => {
-    loadProjectOpenSettingsMock.mockImplementationOnce(async () => ({
-      appsByAction: {
-        editor: [
-          { id: 'none', label: 'Do nothing', kind: 'none' as const },
-          { id: 'vscode', label: 'VS Code', kind: 'detected' as const },
-        ],
-        terminal: [{ id: 'none', label: 'Do nothing', kind: 'none' as const }],
-        files: [
-          { id: 'none', label: 'Do nothing', kind: 'none' as const },
-          { id: 'finder', label: 'Finder', kind: 'detected' as const },
-          { id: 'explorer', label: 'Explorer', kind: 'detected' as const },
-        ],
-      },
-      selectedAppIdsByAction: { editor: 'none', terminal: 'none', files: 'none' },
-    }));
-    let rejectFirst!: (error: Error) => void;
-    saveProjectOpenAppPreferenceMock.mockImplementationOnce(() => new Promise<undefined>((_resolve, reject) => {
-      rejectFirst = reject;
-    })).mockImplementationOnce(async () => {
-      throw new Error('write rejected');
-    });
-    const { GeneralView } = await loadGeneralView();
-
-    await act(async () => {
-      root?.render(<GeneralView />);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(container?.textContent).not.toContain('Code editor');
-    expect(container?.textContent).not.toContain('Terminal');
-    const fileExplorerSelect = container!.querySelector<HTMLSelectElement>('#file-explorer-app')!;
-    await act(async () => {
-      fileExplorerSelect.value = 'finder';
-      fileExplorerSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await act(async () => {
-      fileExplorerSelect.value = 'explorer';
-      fileExplorerSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
-    });
-    expect(fileExplorerSelect.value).toBe('explorer');
-    expect(saveProjectOpenAppPreferenceMock.mock.calls).toEqual([['files', 'finder']]);
-    await act(async () => rejectFirst(new Error('first write rejected')));
-    expect(saveProjectOpenAppPreferenceMock.mock.calls).toEqual([['files', 'finder'], ['files', 'explorer']]);
-    expect(fileExplorerSelect.value).toBe('none');
-    expect(notifyErrorMock).toHaveBeenCalledTimes(2);
-  });
-
   it('clamps max agent turns on blur and restores empty drafts without saving', async () => {
     loadPreferenceMock.mockImplementation(async (key?: string) =>
-      key === 'chatMaxTurns' ? 11 : 'balanced'
+      key === 'chatMaxTurns' ? 11 : 'automatic'
     );
     const { GeneralView } = await loadGeneralView();
 

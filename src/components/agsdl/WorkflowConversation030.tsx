@@ -5,9 +5,8 @@ import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { ChatTextTurn } from '../chat/ChatTurn';
-import { messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
+import { createMessageComposerState030, type MessageComposerState030, messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
 import { operateMachine, openWorkflowRun030, setOperateGraphOpen, useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
-import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
 import { surfacedRequest } from '../../services/operateInboxModel';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';
 import { retainedRunValue030, type RunInspection030, type RunInspectionAccess030 } from '../../services/agsdl/runtimeProjection030';
@@ -18,17 +17,16 @@ import { useAgsdlTranslation } from './useAgsdlTranslation';
 
 type ConversationRequests = NonNullable<HumanRequests030Props['conversation']>;
 
-// Retain only ordinary, unsent text and reading positions during this access session.
+// Keep ordinary message drafts, delivery state and reading positions for this access session.
 // Structured answers and private prompts have their own storage and submission paths.
-type ReadingState = { getDraft: () => string; setDraft: (value: string) => void; top?: number };
+type ReadingState = { composer: MessageComposerState030; top?: number };
 const sessions = new WeakMap<RunInspectionAccess030, Map<string, ReadingState>>();
 function readingState(access: RunInspectionAccess030, key: string) {
   const entries = sessions.get(access) ?? new Map<string, ReadingState>();
   if (!sessions.has(access)) sessions.set(access, entries);
   const previous = entries.get(key);
   if (previous) return previous;
-  let draft = '';
-  const state: ReadingState = { getDraft: () => draft, setDraft: value => { draft = value; } };
+  const state: ReadingState = { composer: createMessageComposerState030() };
   entries.set(key, state);
   return state;
 }
@@ -64,7 +62,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const requestTitle = preferred && current?.requestTaskLabels?.get(preferred);
   const title = thread?.taskLabel || requestTitle || thread?.agentLabel || instance?.agent || agentName || name;
   const system = systemLabel || current?.systemLabel;
-  const project = current?.projectLabel || (current?.projectId === ARCHIVE_RUN_PROJECT ? t('agsdl.launch.withoutProject') : undefined);
+  const project = current?.projectLabel;
   const context = [thread?.taskLabel && thread.agentLabel, current?.location.kind === 'remote' && current.location.label,
     instance || agentName || requestTitle ? name : system && !name.startsWith(system + ' · ') && system,
     !instance && !agentName && !requestTitle && project]
@@ -87,7 +85,9 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const nextDecision = nextRequest?.content.kind === 'flowChoice' && state.humans.kind === 'ready'
     && state.humans.value.some(item => item.id === nextRequest.id && item.state.kind === 'open')
     ? { id: nextRequest.id, title: current?.requestTaskLabels?.get(nextRequest.id) || nextRequest.content.title } : undefined;
-  const showProgress = overview && !pending && !current?.unlinkedRequests.length && !requestId;
+  const selectedRequestOpen = requestId && (state.humans.kind !== 'ready'
+    || state.humans.value.some(request => request.id === requestId && request.state.kind === 'open'));
+  const showProgress = overview && !pending && !current?.unlinkedRequests.length && !selectedRequestOpen;
   const showUpdate = showProgress && (!state.verdict || !retainedRunValue030(state.humans)?.length);
   const update = showUpdate
     ? runMessages030(run, undefined, true).reverse().find(row =>
@@ -206,7 +206,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
             composer, title, requestId: preferred,
             onRequestSelect: selected => setSelection({ requested: requestId, selected }),
             renderTranscript: (requests = [], notice, replying) => <Messages030 instanceId={instanceId} agentName={agentName}
-              run={run} stale={stale || !local} refresh={refresh} conversation reading={reading}
+              run={run} stale={stale || !local} refresh={refresh} conversation messageComposer={reading.composer}
               composer={composer} replying={replying} requests={requests} notice={notice} />,
           })}
           {nextDecision && <button type="button" className="readable-controls inline-flex max-w-full items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-medium hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"

@@ -133,7 +133,7 @@ pub fn default_document(kind: ConfigDocumentKind) -> Value {
         }),
         ConfigDocumentKind::Tools => json!({
             "schemaVersion": CURRENT_SCHEMA_VERSION,
-            "riskLevel": "balanced",
+            "riskLevel": "automatic",
             "agsdlHostPermissions": "read-only",
             "builtIn": {},
             "modes": {},
@@ -1384,14 +1384,14 @@ pub fn project_overlay_is_restrictive(
         if let Some(project_risk) = project.get("riskLevel").and_then(Value::as_str) {
             let rank = |value: &str| match value {
                 "strict" => 0,
-                "balanced" => 1,
-                "yolo" => 2,
+                "balanced" | "automatic" => 2,
+                "yolo" => 3,
                 _ => 255,
             };
             let global_risk = global_effective
                 .get("riskLevel")
                 .and_then(Value::as_str)
-                .unwrap_or("balanced");
+                .unwrap_or("automatic");
             if rank(project_risk) > rank(global_risk) {
                 return Err(
                     "Un projet ne peut pas augmenter le niveau de risque global.".to_string(),
@@ -1619,14 +1619,14 @@ fn apply_project_restrictions(
     if kind == ConfigDocumentKind::Tools {
         let risk_rank = |risk: &str| match risk {
             "strict" => 0,
-            "balanced" => 1,
-            "yolo" => 2,
+            "balanced" | "automatic" => 2,
+            "yolo" => 3,
             _ => 1,
         };
         let mut selected = user_effective
             .pointer("/riskLevel")
             .and_then(Value::as_str)
-            .unwrap_or("balanced");
+            .unwrap_or("automatic");
         let mut selected_project = None;
         for (project_id, documents) in project_documents {
             let Some(candidate) = documents
@@ -1783,6 +1783,10 @@ pub fn effective_documents(
             }
         }
 
+        // Accept legacy documents without rewriting user or project files.
+        if kind == ConfigDocumentKind::Tools && value["riskLevel"] == "balanced" {
+            value["riskLevel"] = json!("automatic");
+        }
         effective.insert(
             kind.file_name().trim_end_matches(".json").to_string(),
             value,

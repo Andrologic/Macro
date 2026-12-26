@@ -4,48 +4,18 @@ use std::{
     path::Path,
 };
 
-// Covers the longest managed temporary basename, ".backup-" plus a UUID.
-// Existing artifacts can be restored at the native limit because replay
-// writes their exact names under a durable journal.
-const TEMP_NAME_MARGIN: usize = ".backup-00000000-0000-0000-0000-000000000000".len();
-
-pub(crate) fn fits_export_destination(path: &Path) -> bool {
-    fits_file(path, TEMP_NAME_MARGIN)
-}
-
 pub(crate) fn fits_existing_file(path: &Path) -> bool {
-    fits_file(path, 0)
-}
-
-fn fits_file(path: &Path, margin: usize) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
-        let units = |path: &Path| path.as_os_str().as_bytes().len();
-        fits_path(
-            units(path),
-            path.parent().map_or(0, units),
-            margin,
-            libc::PATH_MAX as usize,
-        )
+        path.as_os_str().as_bytes().len() < libc::PATH_MAX as usize
     }
     #[cfg(windows)]
     {
+        // Reserve room for the terminating NUL and any verbatim prefix.
         use std::os::windows::ffi::OsStrExt;
-        let units = |path: &Path| path.as_os_str().encode_wide().count();
-        fits_win32(units(path), path.parent().map_or(0, units), margin)
+        path.as_os_str().encode_wide().count() < 32_767 - 8
     }
-}
-
-#[cfg(any(windows, test))]
-pub(crate) fn fits_win32(file: usize, parent: usize, margin: usize) -> bool {
-    // std::fs uses extended-length wide paths on Windows. The system limit
-    // includes the terminating NUL and any verbatim prefix.
-    fits_path(file, parent, margin, 32_767 - 8)
-}
-
-fn fits_path(file: usize, parent: usize, margin: usize, limit: usize) -> bool {
-    file.max(parent + 1 + margin) < limit
 }
 
 pub(crate) fn create_private_root(path: &Path) -> io::Result<()> {
@@ -170,11 +140,6 @@ pub(crate) fn lock_exclusive(file: &File, path: &Path) -> io::Result<()> {
     fs2::FileExt::lock_exclusive(file)
 }
 
-pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    check("rename", to)?;
-    std::fs::rename(from, to)
-}
-
 pub(crate) fn rename_without_replacement(from: &Path, to: &Path) -> io::Result<()> {
     check("rename", to)?;
     #[cfg(windows)]
@@ -202,11 +167,6 @@ pub(crate) fn persist(temp: tempfile::NamedTempFile, to: &Path, replace: bool) -
     .map_err(|error| error.error)
 }
 
-pub(crate) fn available_space(path: &Path) -> io::Result<u64> {
-    check("space", path)?;
-    fs2::available_space(path)
-}
-
 pub(crate) fn sync_file(file: &File, target: &Path) -> io::Result<()> {
     check("sync-file", target)?;
     file.sync_all()
@@ -223,11 +183,6 @@ pub(crate) fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
     let path = path.as_ref();
     check("unlink", path)?;
     std::fs::remove_file(path)
-}
-
-pub(crate) fn remove_dir(path: &Path) -> io::Result<()> {
-    check("rmdir", path)?;
-    std::fs::remove_dir(path)
 }
 
 pub(crate) fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {

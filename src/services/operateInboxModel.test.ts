@@ -31,7 +31,6 @@ it('shows open requests, failures and terminal unread runs, but treats ordinary 
   expect(unread.attention).toMatchObject([{ kind: 'runAttention', reason: 'finished', elapsedMs: 20 }]);
   expect(unread.finished[0]?.unopened).toBe(true);
   expect(selectOperateInbox([{ ...finished, facts: { ...finished.facts!, opened: true } }], {}, now).attention).toEqual([]);
-  expect(unread.scheduled).toEqual([]);
 });
 
 it('scopes a search to one capture and preserves the other choices when names repeat', () => {

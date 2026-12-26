@@ -42,7 +42,8 @@ mock.module('./macroPilot/storage', () => ({
     },
   }),
 }));
-mock.module('./macroMetadataCoordinator', () => ({ flushMacroMetadata: flush, flushPendingMacroMetadata: flush, recordMacroMetadataMutation: () => undefined }));
+const preferences = await import('./preferences');
+mock.module('./preferences', () => ({ ...preferences, flushDebouncedPreferenceSaves: flush }));
 const { macroPilotRuntime: runtime } = await import('../composition/macroPilotDesktop');
 const { runWithPotentialShutdown, shutdownStartedAfterFailure } = await import('./windowShutdown');
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -90,7 +91,7 @@ describe('recoverable shutdown with the real Pilot runtime and kernel', () => {
     await runtime.start(); await tick();
     const failure = { code: 'APP_SHUTDOWN_PENDING', shutdownStarted: true };
     await expect(runWithPotentialShutdown(async () => { throw failure; },
-      beginAppShutdownGate(), runtime, undefined, () => true)).rejects.toEqual(failure);
+      beginAppShutdownGate(), runtime, () => true)).rejects.toEqual(failure);
     expect(isAppShutdownGateActive()).toBe(true);
     expect(runtime.isStarted()).toBe(false);
     expect(subscriptions).toBe(0);
@@ -98,7 +99,7 @@ describe('recoverable shutdown with the real Pilot runtime and kernel', () => {
     expect(shutdownStartedAfterFailure(Error('lost reply'))).toBe(true);
     expect(shutdownStartedAfterFailure({ code: 'SHUTDOWN_ACTIVITY_CHANGED', shutdownStarted: false })).toBe(false);
     expect(await runWithPotentialShutdown(async () => true,
-      beginAppShutdownGate(), runtime, undefined, () => true)).toBe(true);
+      beginAppShutdownGate(), runtime, () => true)).toBe(true);
     expect(runtime.isStarted()).toBe(false);
   });
 

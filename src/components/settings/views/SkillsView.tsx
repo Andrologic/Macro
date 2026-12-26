@@ -1,15 +1,15 @@
+import { SettingsNotice } from '../SettingsNotice';
 import React, { useEffect, useMemo, useState } from 'react';
 import { open } from '../../../services/tauriDialog';
 import { useTranslation } from 'react-i18next';
 import { useSkillsStore } from '../../../stores/useSkillsStore';
 import { useProviderStore } from '../../../stores/useProviderStore';
-import { useAppStore } from '../../../stores/useAppStore';
 import { useConfigStore } from '../../../stores/useConfigStore';
 import { getServiceRuntimeCapabilities } from '../../../services';
 import { loadPreference, PREF_KEYS } from '../../../services/preferences';
 import { DEFAULT_TOOL_RISK_LEVEL } from '../../../services/toolSecurityPolicy';
 import { isSkillTrustCurrent } from '../../../services/skills/settings';
-import type { Project, SkillManifest, SkillSettings, ToolRiskLevel } from '../../../types';
+import type { SkillManifest, SkillSettings, ToolRiskLevel } from '../../../types';
 import { SkillCard } from './SkillCard';
 import { SkillSourcesPanel } from './SkillSourcesPanel';
 import { Icon } from '../../ui/Icon';
@@ -57,8 +57,6 @@ export const SkillsView: React.FC = () => {
     setSkillEnabled,
     setSkillScriptsEnabled,
   } = useSkillsStore();
-  const projectGroups = useAppStore((state) => state.projectGroups);
-  const standaloneProjects = useAppStore((state) => state.standaloneProjects);
   const configSnapshot = useConfigStore((state) => state.snapshot);
   const nativeToolsSupported = useProviderStore((state) =>
     state.selectedSupportsNativeToolCalling()
@@ -75,15 +73,6 @@ export const SkillsView: React.FC = () => {
   const [createDescription, setCreateDescription] = useState('');
   const [createLocationId, setCreateLocationId] = useState('global');
 
-  const projectsWithPaths = useMemo<Project[]>(
-    () => [
-      ...(standaloneProjects ?? []),
-      ...projectGroups.flatMap((group) => group.projects),
-    ]
-      .filter((project) => project.path.trim().length > 0),
-    [projectGroups, standaloneProjects],
-  );
-
   const createLocations = useMemo<SkillCreateLocation[]>(() => {
     const globalConfig = (configSnapshot?.effective.skills ?? {}) as SkillsConfig;
     const globalDestinations = Object.entries(globalConfig.installDestinations ?? {})
@@ -98,23 +87,8 @@ export const SkillsView: React.FC = () => {
         : `${t('skills.createGlobalLocation', 'Global skills')} · ${id}`,
       description: destination.path,
     }));
-    for (const project of projectsWithPaths) {
-      const projectConfig = (configSnapshot?.projectEffective[project.id]?.skills ?? globalConfig) as SkillsConfig;
-      const projectDefault = projectConfig.defaultProjectDestination;
-      for (const [id, destination] of Object.entries(projectConfig.installDestinations ?? {})) {
-        if (destination.scope !== 'project') continue;
-        locations.push({
-          id: id === projectDefault ? `project:${project.id}` : `project:${project.id}:${id}`,
-          destinationKind: 'project',
-          destinationId: id,
-          projectId: project.id,
-          label: id === projectDefault ? project.name : `${project.name} · ${id}`,
-          description: destination.path,
-        });
-      }
-    }
     return locations;
-  }, [configSnapshot, projectsWithPaths, t]);
+  }, [configSnapshot, t]);
   const selectedLocation = createLocations.find(location => location.id === createLocationId);
   const skillCreationSupported = runtimeCapabilities.skills && runtimeCapabilities.skillCreation !== false;
 
@@ -300,34 +274,32 @@ export const SkillsView: React.FC = () => {
   return (
     <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
       {!runtimeCapabilities.skills && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-          <Icon name="triangle-alert" size={14} className="mt-0.5 shrink-0" />
+        <SettingsNotice className="mb-4">
           <span>
             {t(
               'skills.remoteUnsupportedWarning',
               'Skills are not supported in remote mode yet.'
             )}
           </span>
-        </div>
+        </SettingsNotice>
       )}
 
       {runtimeCapabilities.skills && !nativeToolsSupported && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-          <Icon name="triangle-alert" size={14} className="mt-0.5 shrink-0" />
+        <SettingsNotice className="mb-4">
           <span>
             {t(
               'skills.nativeToolSupportWarning',
               'The selected provider or model does not support native tool calling. Explicitly selected skills still load as instructions; implicit skill loading, resources and scripts require a compatible model.'
             )}
           </span>
-        </div>
+        </SettingsNotice>
       )}
 
       <SettingsCollectionHeader
         searchPlaceholder={skills.length > 0
           ? t('skills.searchPlaceholder', 'Search skills...')
           : undefined}
-        className="mb-4"
+        className="mb-1"
         action={(
           <div className="flex items-center gap-1">
             <button
@@ -391,7 +363,7 @@ export const SkillsView: React.FC = () => {
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         <div hidden={!sourcesOpen}>
-          <SkillSourcesPanel projects={projectsWithPaths} onChanged={refreshSkills} />
+          <SkillSourcesPanel onChanged={refreshSkills} />
         </div>
         {filteredSkills.map((skill) => {
           const settings = getSkillSettings(skill.id);
@@ -436,8 +408,6 @@ export const SkillsView: React.FC = () => {
             setCreateDialogOpen(false);
             resetCreateDialog();
           }}
-          backdropClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          panelClassName="flex w-full justify-center"
         >
           <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-card p-4 shadow-2xl">
             <div className="mb-4 flex items-center justify-between gap-3">

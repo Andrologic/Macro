@@ -100,11 +100,6 @@ fn implement_allowed_tool_ids() -> &'static [&'static str] {
         "edit",
         "delete",
         "apply_patch",
-        "task_todo_get",
-        "task_todo_update",
-        "task_artifact_list",
-        "task_artifact_get",
-        "task_artifact_put",
         "git_status",
         "git_log",
         "git_branch_list",
@@ -120,8 +115,6 @@ fn implement_allowed_tool_ids() -> &'static [&'static str] {
         "terminal_run",
         "terminal_read",
         "terminal_kill",
-        "preview_snapshot",
-        "preview_act",
     ]
 }
 

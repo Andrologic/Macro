@@ -61,10 +61,9 @@ export function registerChatDirectionRecoveryScenarios(c: UseChatStoreScenarioCo
       const h = await createHarness(kind);
       try {
         const first = await h.start(); await h.entered.promise;
-        expect(await h.store.getState().submitDuringActiveTurn({ ...payload, taskId: 'foreign-task' }, 'steer')).toBe('steered');
+        expect(await h.store.getState().submitDuringActiveTurn(payload, 'steer')).toBe('steered');
         const [entry] = loadQueuedSubmissions();
         expect(entry.direction?.target.turnId).toBe(first.turnId);
-        expect(entry.input.taskId).toBeUndefined();
         expect(h.store.getState().getConversationMessages(conversationId).find((message: ChatMessage) => message.content === content)?.task_id).toBe('');
         expect(entry.direction?.userMessageId).toBe(h.rows.find(row => row.content === content)?.id);
         expect(h.rows.find(row => row.content === content)?.hidden_context).toBe(hiddenContext);
@@ -177,7 +176,7 @@ export function registerChatDirectionRecoveryScenarios(c: UseChatStoreScenarioCo
         const userId = loadQueuedSubmissions()[0].direction!.userMessageId;
         h.release.resolve(); await c.flushAsyncWork(); await c.flushAsyncWork();
         expect(h.store.getState().getConversationRuntime(conversationId).phase).toBe('idle');
-        c.appState.mode = 'Architect'; c.providerState.selectedProviderId = 'foreign'; c.providerState.selectedModelId = 'foreign-model';
+        c.appState.mode = 'Chat'; c.providerState.selectedProviderId = 'foreign'; c.providerState.selectedModelId = 'foreign-model';
         const foreignRefs = [{ id: 'foreign', kind: 'file' as const, title: 'Other draft', path: '/synthetic/foreign.txt' }];
         h.store.setState({ selectedConversationId: 'foreign', composerContextRefs: foreignRefs });
         dbRelease.resolve(); expect(await submitting).toBe('queued');
@@ -381,7 +380,7 @@ export function registerChatDirectionRecoveryScenarios(c: UseChatStoreScenarioCo
           original.content = params.content; trimmed = true;
         });
         h.store.getState().stopConversationStream(conversationId);
-        const editing = h.store.getState().editMessage(original.id, 'Edited request', { skipAgentCodeReplayCheck: true });
+        const editing = h.store.getState().editMessage(original.id, 'Edited request');
         await c.flushAsyncWork(); await c.flushAsyncWork();
         expect(loadQueuedSubmissions()[0].direction?.deletionRequested).toBe(true);
         expect(trimmed).toBe(false);
@@ -489,7 +488,7 @@ export function registerChatDirectionRecoveryScenarios(c: UseChatStoreScenarioCo
           if (key === QUEUED_SUBMISSIONS_STORAGE_KEY && trimmed) throw new Error('Cleanup unavailable after replay DB commit');
           write.call(storage, key, value);
         };
-        await h.store.getState().editMessage(originalUser.id, 'Edited request', { skipAgentCodeReplayCheck: true });
+        await h.store.getState().editMessage(originalUser.id, 'Edited request');
         await c.flushAsyncWork(); await c.flushAsyncWork();
         expect(trimmed).toBe(true); expect(loadQueuedSubmissions()[0].direction?.deletionRequested).toBe(true);
         expect(h.rows.some(row => row.content === content)).toBe(false);

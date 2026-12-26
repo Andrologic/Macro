@@ -1,10 +1,6 @@
 import type {
 DirEntryDto as NativeFsDirEntryDto,
-FileContentDto as NativeFsFileContentDto,
-FileStatsDto as NativeFsFileStatsDto,
-WriteResultDto as NativeFsWriteResultDto,
-WorkspaceFileSearchResultDto as NativeWorkspaceFileSearchResultDto,
-WorkspaceFileSearchRootDto as NativeWorkspaceFileSearchRootDto
+FileContentDto as NativeFsFileContentDto
 } from '../../types/generated/ipc';
 import type { OptionalFields } from './compatibility.types';
 
@@ -20,26 +16,3 @@ export type FsDirEntryDto = OptionalFields<NativeFsDirEntryDto,
   | "created"
   | "language"
 >;
-
-/** Frontend compatibility: preserves adapted fields and omission rules. */
-export type WorkspaceFileSearchRootDto = OptionalFields<NativeWorkspaceFileSearchRootDto, "project_id" | "project_name" | "mount_name">;
-
-/** Frontend compatibility: preserves adapted fields and omission rules. */
-export type WorkspaceFileSearchResultDto = OptionalFields<NativeWorkspaceFileSearchResultDto,
-  | "project_id"
-  | "project_name"
-  | "language"
-  | "size_bytes"
-  | "modified"
->;
-
-/** Frontend compatibility: preserves adapted fields and omission rules. */
-export type FsFileStatsDto = OptionalFields<NativeFsFileStatsDto,
-  | "created"
-  | "accessed"
-  | "language"
-  | "symlink_target"
->;
-
-/** Frontend compatibility: preserves adapted fields and omission rules. */
-export type FsWriteResultDto = OptionalFields<NativeFsWriteResultDto, "revision">;

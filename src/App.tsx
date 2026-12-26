@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Header } from "./components/layout/Header";
 import { useWindowRestoration } from "./hooks/useWindowRestoration";
 import { useUiZoom } from "./hooks/useUiZoom";
-import { isOperateWorkspace, operatePanelBreakpoint, setOperateGraphOpen, useOperateSelection } from "./services/operateWorkspace";
+import { CENTER_PANEL_RESERVE, isOperateWorkspace, workspacePanelBreakpoint, setOperateGraphOpen, useOperateSelection } from "./services/operateWorkspace";
 import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
@@ -44,15 +44,6 @@ import { BROWSER_RUNTIME_SESSION_REPLACED_EVENT } from "./services/browserRuntim
 
 const ArchitectLaunchDialog = lazy(() => import("./components/operate/ArchitectLaunchDialog"));
 const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
-const ProjectModal = lazy(() => import("./components/modals/ProjectModal"));
-const ProjectNavigator = lazy(() =>
-  import("./components/modals/ProjectNavigator").then((module) => ({
-    default: module.ProjectNavigator,
-  })),
-);
-const ProjectAccessModal = lazy(
-  () => import("./components/modals/ProjectAccessModal"),
-);
 const CodeFileViewerModal = lazy(
   () => import("./components/modals/CodeFileViewerModal"),
 );
@@ -62,14 +53,15 @@ const ReleaseNotesModal = lazy(
 const AppUpdateController = lazy(
   () => import("./components/updates/AppUpdateController"),
 );
-const OnboardingGuide = lazy(() =>
-  import("./components/onboarding/OnboardingGuide").then((module) => ({
-    default: module.OnboardingGuide,
-  })),
-);
 const WorkflowAttentionNotifications = lazy(() =>
   import("./components/notifications/WorkflowAttentionNotifications").then(
     (module) => ({ default: module.WorkflowAttentionNotifications }),
+  ),
+);
+
+const RunAttentionNotifications = lazy(() =>
+  import("./components/notifications/RunAttentionNotifications").then(
+    (module) => ({ default: module.RunAttentionNotifications }),
   ),
 );
 
@@ -174,8 +166,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   useWindowRestoration();
   useUiZoom();
 
-  useGlobalShortcuts();
-
   const [initStatus, setInitStatus] = useState<AppBootstrapSnapshot>(
     INITIAL_BOOTSTRAP_SNAPSHOT,
   );
@@ -212,9 +202,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     setLeftPanelWidth,
     setArchitectLeftPanelWidth,
     setRightPanelWidth,
-    metadataRecoveryReport,
-    projectNavigatorOpen,
-    closeProjectNavigator,
   ] = useAppStore(
     useShallow((state) => [
       state.isLeftPanelOpen,
@@ -227,28 +214,32 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       state.setLeftPanelWidth,
       state.setArchitectLeftPanelWidth,
       state.setRightPanelWidth,
-      state.metadataRecoveryReport,
-      state.projectNavigatorOpen,
-      state.closeProjectNavigator,
     ]),
   );
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
   const operating = useAppStore(state => isOperateWorkspace(state.mode));
   const selection = useOperateSelection();
   const launch = useArchitectLaunchStore(state => state.window);
-  const agentView = operating && selection.kind === 'agents';
-  const isRightOpen = agentView ? !!selection.graphOpen : panelOpen;
-  const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
-  const dualPanelWidth = operating ? operatePanelBreakpoint(leftPanelWidth, rightPanelWidth) : 1024;
-  const [narrow, setNarrow] = useState(() => window.innerWidth < dualPanelWidth);
-  // A requested graph temporarily takes the navigator's place on smaller screens.
-  // Leave the stored left-panel preference untouched so closing it brings the agents back.
-  const isLeftOpen = leftPanelOpen && !(agentView && hasRightPanel && isRightOpen && narrow);
+  const isRightOpen = operating ? !!selection.graphOpen : panelOpen;
+  const setRightOpen = operating ? setOperateGraphOpen : setPanelOpen;
+  const architect = workspaceView?.leftWidthPreference === "architect";
+  const activeLeftPanelWidth = architect ? architectLeftPanelWidth : leftPanelWidth;
+  const resizeActiveLeftPanel = architect ? setArchitectLeftPanelWidth : setLeftPanelWidth;
+  const graphLayout = operating || architect;
+  const dualPanelWidth = graphLayout ? workspacePanelBreakpoint(activeLeftPanelWidth, rightPanelWidth) : 1024;
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  // Temporarily hide the navigator without overwriting the user's preference.
+  const isLeftOpen = leftPanelOpen && !(graphLayout && hasRightPanel && isRightOpen && viewportWidth < dualPanelWidth);
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
-  const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
-  const activeLeftPanelWidth = workspaceView?.leftWidthPreference === "architect" ? architectLeftPanelWidth : leftPanelWidth;
-  const resizeActiveLeftPanel = workspaceView?.leftWidthPreference === "architect" ? setArchitectLeftPanelWidth : setLeftPanelWidth;
+  const showCompactVersion = architect && architectVersionNumber !== null;
+  // Stop a drag at the available space instead of removing the handle mid-drag.
+  const panelLimit = (oppositeWidth: number) => !architect ? Infinity
+    : oppositeWidth ? viewportWidth - CENTER_PANEL_RESERVE - oppositeWidth : Math.floor(viewportWidth / 2);
+  const leftLimit = panelLimit(isRightOpen && hasRightPanel ? rightPanelWidth : 0);
+  const rightLimit = panelLimit(isLeftOpen ? activeLeftPanelWidth : 0);
+  const visibleLeftWidth = Math.min(activeLeftPanelWidth, leftLimit);
+  const visibleRightWidth = Math.min(rightPanelWidth, rightLimit);
 
   useEffect(() => {
     const archiveHydration = useConversationArchiveStore.getState().hydrateArchivedConversationIds(application);
@@ -261,16 +252,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     });
     void (application?.track(filters) ?? filters);
   }, [bootstrapRetryKey, application]);
-
-  useEffect(() => {
-    let active = true;
-    let unsubscribe: (() => void) | undefined;
-    void import("./composition/taskSnoozeWake").then(({ subscribeToTaskSnoozeWake }) => {
-      if (active && application?.isActive() !== false) unsubscribe = subscribeToTaskSnoozeWake();
-    });
-    const stop = () => { active = false; unsubscribe?.(); unsubscribe = undefined; };
-    return application?.own(stop) ?? stop;
-  }, [application]);
 
   useEffect(() => {
     if (!isBrowserRuntimeBridgeEnabled()) return;
@@ -321,7 +302,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       const width = window.innerWidth;
       const lastWidth = lastWidthRef.current;
       lastWidthRef.current = width;
-      setNarrow(width < dualPanelWidth);
+      setViewportWidth(width);
 
       // 1. COLLAPSE LOGIC (Window shrinking)
       if (width < 640 && lastWidth >= 640) {
@@ -334,17 +315,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
           autoCollapseRef.current.right = true;
           setRightOpen(false);
         }
-      } else if (!agentView && width < dualPanelWidth && (operating || lastWidth >= dualPanelWidth)) {
-        if (isLeftOpen && hasRightPanel && isRightOpen) {
-          // Keep the agent list when opening a conversation in a narrow window.
-          if (operating) {
-            autoCollapseRef.current.right = true;
-            setRightOpen(false);
-          } else {
-            autoCollapseRef.current.left = true;
-            setLeftOpen(false);
-          }
-        }
+      } else if (!graphLayout && width < dualPanelWidth && lastWidth >= dualPanelWidth
+        && isLeftOpen && hasRightPanel && isRightOpen) {
+        autoCollapseRef.current.left = true;
+        setLeftOpen(false);
       }
 
       // 2. RESTORE LOGIC (Window growing)
@@ -374,20 +348,22 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     if (operating) handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [operating, agentView, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+  }, [operating, graphLayout, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   // Handle manual toggles: clear/update auto-collapse memory
-  const handleToggleLeft = () => {
+  const handleToggleLeft = React.useCallback(() => {
     const nextState = !isLeftOpen;
     setLeftOpen(nextState);
     autoCollapseRef.current.left = false; // Manually toggled, clear memory
 
     // If opening left in tablet mode, toggle right to auto-collapse
     if (nextState && window.innerWidth < dualPanelWidth && hasRightPanel && isRightOpen) {
-      autoCollapseRef.current.right = !agentView;
+      autoCollapseRef.current.right = !operating;
       setRightOpen(false);
     }
-  };
+  }, [operating, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+
+  useGlobalShortcuts(handleToggleLeft);
 
   const handleToggleRight = () => {
     const nextState = !isRightOpen;
@@ -395,7 +371,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     autoCollapseRef.current.right = false; // Manually toggled, clear memory
 
     // If opening right in tablet mode, toggle left to auto-collapse
-    if (nextState && !agentView && window.innerWidth < dualPanelWidth && isLeftOpen) {
+    if (nextState && !graphLayout && window.innerWidth < dualPanelWidth && isLeftOpen) {
       autoCollapseRef.current.left = true;
       setLeftOpen(false);
     }
@@ -539,83 +515,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     });
   }, [initStatus.critical, architectImportWarning, architectImportTitle, t]);
 
-  const lastRecoveryToastKeyRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (
-      !initStatus.critical ||
-      !metadataRecoveryReport ||
-      metadataRecoveryReport.status === "none"
-    ) {
-      return;
-    }
-
-    const toastKey = [
-      metadataRecoveryReport.status,
-      metadataRecoveryReport.restoredCommit || "",
-      metadataRecoveryReport.message || "",
-    ].join(":");
-    if (lastRecoveryToastKeyRef.current === toastKey) {
-      return;
-    }
-    lastRecoveryToastKeyRef.current = toastKey;
-
-    if (metadataRecoveryReport.status === "restored_from_history") {
-      notify.success(
-        metadataRecoveryReport.restoredCommit
-          ? t(
-              "startup.metadataRecovery.restoredWithCommit",
-              "Metadata @macro restored from history ({{commit}})",
-              { commit: metadataRecoveryReport.restoredCommit },
-            )
-          : t(
-              "startup.metadataRecovery.restored",
-              "Metadata @macro restored from history",
-            ),
-        {
-          description: t(
-            "startup.metadataRecovery.restoredDescription",
-            "Macro restored the latest valid metadata snapshot before loading the workspace.",
-          ),
-        },
-      );
-      return;
-    }
-
-    if (metadataRecoveryReport.status === "reconstructed_from_hints") {
-      notify.info(t(
-        "startup.metadataRecovery.reconstructed",
-        "Metadata @macro reconfigured from local projects",
-      ), {
-        description: t(
-          "startup.metadataRecovery.reconstructedDescription",
-          "Macro rebuilt a minimal metadata state from locally known projects.",
-        ),
-      });
-      return;
-    }
-
-    if (
-      metadataRecoveryReport.status === "blocked_dirty" ||
-      metadataRecoveryReport.status === "blocked_conflict"
-    ) {
-      notify.warning(t(
-        "startup.metadataRecovery.skipped",
-        "Automatic @macro recovery skipped",
-      ), {
-        description:
-          metadataRecoveryReport.status === "blocked_conflict"
-            ? t(
-                "startup.metadataRecovery.blockedConflictDescription",
-                "Macro found unresolved conflicts in the metadata worktree and did not apply recovery automatically.",
-              )
-            : t(
-                "startup.metadataRecovery.blockedDirtyDescription",
-                "Macro found local changes in the metadata worktree and did not apply recovery automatically.",
-              ),
-      });
-    }
-  }, [initStatus.critical, metadataRecoveryReport, t]);
-
   // ==========================================================================
   // RENDER
   // ==========================================================================
@@ -666,7 +565,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         onToggleRight={handleToggleRight}
       />
 
-      {/* Main Content Area */}
       <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
         {/* Left Panel - Mode-specific content */}
         {hasLeftPanel && isLeftOpen && (
@@ -674,12 +572,12 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
             <div
               className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
               data-tour-id="left-panel"
-              style={{ width: activeLeftPanelWidth }}
+              style={{ width: visibleLeftWidth }}
             >
               <ModeRouter panel="left" />
             </div>
             <PanelResizer
-              onResize={(delta) => resizeActiveLeftPanel(activeLeftPanelWidth + delta)}
+              onResize={(delta) => resizeActiveLeftPanel(Math.min(leftLimit, visibleLeftWidth + delta))}
               className="hidden sm:flex"
               ariaLabel="Resize left panel"
             />
@@ -695,7 +593,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         {hasRightPanel && (isRightOpen || showCompactVersion) && (
           <>
             {isRightOpen && <PanelResizer
-              onResize={(delta) => setRightPanelWidth(rightPanelWidth - delta)}
+              onResize={(delta) => setRightPanelWidth(Math.min(rightLimit, visibleRightWidth - delta))}
               className="hidden sm:flex"
               ariaLabel="Resize right panel"
             />}
@@ -706,7 +604,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
                   : "hidden min-w-0 sm:flex sm:flex-col"
               }`}
               data-tour-id="right-panel"
-              style={{ width: rightPanelWidth }}
+              style={{ width: visibleRightWidth }}
             >
               <ModeRouter panel="right" />
             </div>
@@ -722,11 +620,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       {/* Modals - Lazy Loaded with Suspense */}
       <Suspense fallback={null}>
         <SettingsModal />
-        <ProjectModal />
-        {projectNavigatorOpen ? (
-          <ProjectNavigator isOpen onClose={closeProjectNavigator} />
-        ) : null}
-        <ProjectAccessModal />
         <CodeFileViewerModal />
         <AppUpdateController enabled={initStatus.ready} />
         <ReleaseNotesModal enabled={initStatus.ready} />
@@ -753,11 +646,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       {isTauriAvailable() && <McpFormHostView />}
       <Suspense fallback={null}>
         <WorkflowAttentionNotifications />
+        <RunAttentionNotifications />
         <ConnectAttentionNotifications />
-      </Suspense>
-
-      <Suspense fallback={null}>
-        <OnboardingGuide />
       </Suspense>
     </div>
   );

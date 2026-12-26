@@ -20,7 +20,7 @@ describe('0.3 authoring with the production reader', () => {
     expect(applyChanges(source, [{ op: 'set', path: '/content/guide/value', valueJson: '"new"' }])).toBe(source.replace('"old"', '"new"'));
   });
   it('applies, undoes and redoes source adaptation with its envelope as one history operation', () => {
-    const target = { branchName: 'feature/authoring-030', planId: 'adaptation' }, key = agsdlSessionKey(target);
+    const target = { blueprintId: 'adaptation' }, key = agsdlSessionKey(target);
     const source = createExample('feature');
     const design = { ...readDesign(source), requirements: [{ id: 'guidance', label: 'Guidance', description: '', value: '', targetPath: '/content/projectGuidance/value' }] };
     const session: AgsdlSession = { source, annexes: { note: 'unchanged' }, design, version: 'v1', persistedRevision: 1, status: 'draft', dirty: false, saving: false, history: [], future: [], reports: [], error: null };

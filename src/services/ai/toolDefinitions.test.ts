@@ -1,7 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 import { collectAllowedTools, getFunctionToolName } from "./toolDefinitions";
-import { applyEditingStrategyToToolIds } from "../aiEditingStrategy";
-import { getImplementAgentToolPolicy, getToolModePolicy } from "../toolModePolicy";
+import { getToolModePolicy } from "../toolModePolicy";
 import { runToolCallingLoop } from "./toolCallingLoop";
 import { createStreamAccumulator } from "./streamAccumulator";
 import type { StreamingChatOptions, ToolResult } from "./contracts";
@@ -92,17 +91,9 @@ describe("tool availability at the model boundary", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("keeps permitted write/edit when a patch-first model cannot use apply_patch", () => {
-    const allowed = getImplementAgentToolPolicy("build").allowedToolIds.filter(id => id !== "apply_patch");
-    const tools = names(collect(applyEditingStrategyToToolIds(allowed, "openai", "gpt-5")));
-    expect(tools).toContain("write");
-    expect(tools).toContain("edit");
-    expect(tools).not.toContain("apply_patch");
-  });
-
   it("preserves independent web, skill and MCP availability gates", () => {
-    const ids = ["apply_patch", "ast_grep", "web_fetch", "skill_activate", "skill_read_resource", "skill_run_script", "mcp__fixture__read", "not_registered"];
-    expect(names(collect(ids))).toEqual(["apply_patch", "ast_grep"]);
+    const ids = ["config_get", "terminal_read", "web_fetch", "skill_activate", "skill_read_resource", "skill_run_script", "mcp__fixture__read", "not_registered"];
+    expect(names(collect(ids))).toEqual(["config_get", "terminal_read"]);
     const extra = {
       enableWebFetch: true, skillToolIds: ["fixture"], runnableSkillToolIds: ["trusted"],
       mcpTools: [{ id: "mcp__fixture__read", serverId: "fixture", name: "read", description: "Read fixture", inputSchema: { type: "object", properties: {} } },
@@ -113,12 +104,10 @@ describe("tool availability at the model boundary", () => {
     expect(names(collect(ids, { skillToolIds: ["fixture"] }))).not.toContain("skill_run_script");
   });
 
-  it.each(["Chat", "plan", "denied", "invalid-patch", "invalid-ast"])("blocks %s calls before a workspace handler", async scenario => {
-    const permitted = scenario === "Chat" ? getToolModePolicy("Chat").allowedToolIds
-      : scenario === "plan" ? getImplementAgentToolPolicy("plan").allowedToolIds
-      : scenario === "denied" ? [] : ["apply_patch", "ast_grep"];
-    const allowedToolIds = applyEditingStrategyToToolIds(permitted, "openai", "gpt-5");
-    const toolName = scenario === "invalid-ast" ? "ast_grep" : "apply_patch";
+  it.each(["Architect", "denied", "invalid-config", "invalid-terminal"])("blocks %s calls before a tool handler", async scenario => {
+    const allowedToolIds = scenario === "Architect" ? getToolModePolicy("Architect").allowedToolIds
+      : scenario === "denied" ? [] : ["config_get", "terminal_run"];
+    const toolName = scenario === "invalid-config" ? "config_get" : "terminal_run";
     let executed = false;
     const options: StreamingChatOptions = {
     providerAdmission: { kind: 'utility' },
@@ -132,14 +121,10 @@ describe("tool availability at the model boundary", () => {
       streamTurn: async ({ tools }) => {
         if (results.length) return { result: { content: "Done", toolCalls: [] }, projectAssistant: () => ({ items: [] }) };
         if (!scenario.startsWith("invalid")) {
-          expect(names(tools)).not.toContain("apply_patch");
-          expect(names(tools)).not.toContain("write");
-          expect(names(tools)).not.toContain("edit");
+          expect(names(tools)).not.toContain("terminal_run");
         }
-        if (scenario === "plan") expect(names(tools)).toContain("ast_grep");
-        if (scenario === "Chat") expect(names(tools)).not.toContain("ast_grep");
         return { result: { content: "", toolCalls: [{ id: "call", type: "function", function: {
-          name: toolName, arguments: JSON.stringify(scenario.startsWith("invalid") ? { wrong_field: "value" } : { patch_text: "*** Begin Patch\n*** Add File: x\n+x\n*** End Patch" }),
+          name: toolName, arguments: JSON.stringify(scenario.startsWith("invalid") ? { wrong_field: "value" } : { session_id: "terminal", command: "pwd" }),
         } }] }, projectAssistant: () => ({ items: [] }) };
       },
       projectTool: result => { results.push(result); return { output: result.content }; },

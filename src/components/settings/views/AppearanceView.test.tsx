@@ -6,16 +6,18 @@ import fr from '../../../i18n/locales/fr.json';
 
 installReactI18nextMock(createTranslationMock({
   'settings.zoom_level': "Zoom de l'interface",
+  'settings.zoom_reset': fr.settings.zoom_reset,
   'settings.themeDark': fr.settings.themeDark,
   'settings.themeLight': fr.settings.themeLight,
 }));
 const setTheme = mock(() => undefined);
 const setZoom = mock(() => undefined);
+let zoom = 1;
 let mode: 'auto' | 'override' = 'auto';
 mock.module('../../../stores/useAppStore', () => ({
   useAppStore: () => ({
     activeThemeId: 'macro-dark', setTheme,
-    uiZoomMode: mode, uiZoomLevel: 1, setUiZoomMode: () => undefined, setUiZoomLevel: setZoom,
+    uiZoomMode: mode, uiZoomLevel: zoom, setUiZoomMode: () => undefined, setUiZoomLevel: setZoom,
     codeOverflowMode: 'wrap', setCodeOverflowMode: () => undefined,
   }),
 }));
@@ -26,6 +28,7 @@ let container: HTMLDivElement;
 const originalFetch = globalThis.fetch;
 afterEach(async () => {
   await act(async () => root.unmount());
+  zoom = 1;
   container.remove();
   globalThis.fetch = originalFetch;
 });
@@ -52,6 +55,12 @@ describe('interface zoom accessibility', () => {
       expect(slider.value).toBe('100');
       slider.focus();
       expect(document.activeElement).toBe(slider);
+      const reset = () => [...container.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === fr.settings.zoom_reset);
+      expect(reset()?.disabled).toBe(true);
+      zoom = 1.25;
+      await act(async () => root.render(<AppearanceView />));
+      await act(async () => reset()!.click());
+      expect(setZoom).toHaveBeenLastCalledWith(1);
     });
   }
 });

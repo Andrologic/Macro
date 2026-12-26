@@ -8,7 +8,6 @@ import type { BlueprintUse, BlueprintVersion, VersionKey } from '../services/ipc
 import { readLaunchFields, parseLaunchValues } from '../services/agsdl/launchFields';
 import { sameHumanScope030 } from '../services/agsdl/humanRequests030';
 import type { submitExecutionHuman030, controlExecution030 } from '../services/ipc/agsdlExecution030';
-import type { architectSchedule, ScheduleAction, ScheduledLaunch } from '../services/ipc/architectSchedule';
 import type { RunHumanRequest030, RunVerdict030 } from '../types/agsdlRunUi030';
 import type {
   DeliveryReceipt030, DeliveryRequest030, EngineSourceOwner, ExecutionIntentScope, ExecutionRunCorrelation030, HumanContent030, HumanPage030,
@@ -19,7 +18,6 @@ interface Scene {
   id: string;
   version: VersionKey;
   name: string | null;
-  projectId?: string;
   steps: Array<{ step: string; agent?: string; phase: 'done' | 'running' | 'waiting' | 'failed'; input?: string; note?: string }>;
   verdict?: RunVerdict030;
   paused?: boolean;
@@ -35,7 +33,7 @@ const supportDesk = { blueprintId: 'support-desk', number: 3 };
 const brokenMug = 'Bonjour, ma tasse de la commande MC-1043 est arrivée cassée. Que puis-je faire ?';
 const brokenMugCase = supportCase(brokenMug, JSON.stringify(orders));
 const scenes: Scene[] = [
-  { id: 'portal-approval', version: portal, projectId: 'demo-studio', name: 'Portail client 2.4',
+  { id: 'portal-approval', version: portal, name: 'Portail client 2.4',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
         note: 'Les contrôles porteront sur le parcours au clavier et les textes de navigation.' },
@@ -45,7 +43,7 @@ const scenes: Scene[] = [
       { step: 'report', agent: 'reporter', phase: 'done', note: 'Clavier et liens d’aide vérifiés. Aucun point bloquant pour la version 2.4.' },
       { step: 'approve', phase: 'waiting' },
     ], request: { kind: 'approval', title: 'Valider le bilan', message: 'La navigation au clavier et les liens d’aide ont été vérifiés. Aucun point bloquant.\n\nApprouvez-vous le bilan de la version 2.4 du portail client ?', description: '', choices: ['approuver', 'refuser'] } },
-  { id: 'portal-running', version: portal, projectId: 'demo-studio', name: 'Portail client 2.5',
+  { id: 'portal-running', version: portal, name: 'Portail client 2.5',
     steps: [
       { step: 'scope', agent: 'coordinator', phase: 'done', input: 'Prépare la revue du portail client.',
         note: 'Les contrôles porteront sur le parcours au clavier et les textes de navigation.' },
@@ -57,29 +55,29 @@ const scenes: Scene[] = [
       keyboard: { kind: 'question', question: 'Le parcours de connexion avec un code temporaire fait-il partie de la livraison ?', expectedResponse: '' },
       copy: { kind: 'question', question: 'Quel nom affiche-t-on dans le menu pour le nouvel espace client ?', expectedResponse: '' },
     } },
-  { id: 'brief-question', version: brief, projectId: 'demo-studio', name: 'Galerie client',
+  { id: 'brief-question', version: brief, name: 'Galerie client',
     steps: [{ step: 'write', agent: 'writer', phase: 'waiting', input: 'Galerie client — téléchargement groupé des photos et sélection des favoris' }],
     request: { kind: 'question', question: 'À qui s’adresse cette annonce ?', expectedResponse: '' } },
-  { id: 'brief-snoozed', version: brief, projectId: 'demo-studio', name: 'Lancement mobile',
+  { id: 'brief-snoozed', version: brief, name: 'Lancement mobile',
     snoozed: true, steps: [{ step: 'write', agent: 'writer', phase: 'waiting', input: 'Luma 2.6\nBêta-testeurs\nReprise de lecture hors ligne' }],
     request: { kind: 'question', question: 'Quelle date de mise à disposition faut-il annoncer ?', expectedResponse: '' } },
-  { id: 'catalogue-paused', version: catalogue, projectId: 'demo-operations', name: 'Collection maison',
+  { id: 'catalogue-paused', version: catalogue, name: 'Collection maison',
     paused: true, steps: [{ step: 'scan', agent: 'auditor', phase: 'running', input: 'Contrôler la collection maison avant son import.' }] },
-  { id: 'catalogue-done', version: catalogue, projectId: 'demo-operations', name: 'Catalogue printemps', verdict: 'succeeded',
+  { id: 'catalogue-done', version: catalogue, name: 'Catalogue printemps', verdict: 'succeeded',
     steps: [
       { step: 'scan', agent: 'auditor', phase: 'done', input: 'Contrôler le fichier fournisseur avant la mise en vente.', note: 'BAG-02 n’a pas de prix. MUG-01 apparaît deux fois.' },
       { step: 'summarize', agent: 'reviewer', phase: 'done', note: 'Import à suspendre. Demander le prix de BAG-02 (ligne 3) et comparer les lignes 2 et 4 de MUG-01 avant de supprimer le doublon.' },
     ] },
-  { id: 'catalogue-failed', version: catalogue, projectId: 'demo-operations', name: 'Catalogue accessoires', verdict: 'failed',
+  { id: 'catalogue-failed', version: catalogue, name: 'Catalogue accessoires', verdict: 'failed',
     steps: [{ step: 'scan', agent: 'auditor', phase: 'failed', input: 'Examiner le dernier export accessoires.', note: 'Contrôle interrompu avant la lecture du fichier. Aucun produit n’a été importé. Relancez le contrôle depuis Architect.' }] },
-  { id: 'service', version: supportDesk, projectId: 'demo-support', name: 'Tasse cassée MC-1043',
+  { id: 'service', version: supportDesk, name: 'Tasse cassée MC-1043',
     steps: [
       { step: 'sort', agent: 'triage', phase: 'done', input: brokenMug, note: brokenMugCase.triage },
       { step: 'returns', agent: 'returns', phase: 'done', input: 'Répondre sur le retour', note: brokenMugCase.reply },
       { step: 'validate', phase: 'waiting' },
     ], request: { kind: 'approval', title: 'Valider la réponse', message: brokenMugCase.reply + '\n\nValidez-vous cette réponse au client ?',
       description: '', choices: ['approuver', 'refuser'] } },
-  { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, projectId: 'demo-studio', name: 'Revue du prototype audio',
+  { id: 'voice-names', version: { blueprintId: 'voice-notes', number: 1 }, name: 'Revue du prototype audio',
     steps: [
       { step: 'check', agent: 'transcriber', phase: 'done', note: 'Deux noms sont incertains à 04:12 et à 11:38.' },
       { step: 'clarify', agent: 'writer', phase: 'waiting' },
@@ -109,8 +107,8 @@ async function createRun(scene: Scene, version: BlueprintVersion, now: number, i
       failedInstanceIds: [], stoppedByUser: false, threads: [] },
   };
   const document = JSON.parse(authoredSource);
-  const record: Omit<ArchiveRunRecord, 'systemLabel'> = { owner: source.owner, agentNames: version.project?.settings.agentNames,
-    systemStartId, version: scene.version, runName: scene.name, projectId: scene.projectId };
+  const record: Omit<ArchiveRunRecord, 'systemLabel' | 'projectId' | 'projectName'> = { owner: source.owner, agentNames: version.project?.settings.agentNames,
+    systemStartId, version: scene.version, runName: scene.name };
   const projection: RuntimeProjectionPage030 = { scope, flowInvocationId, revision, stopping: false,
     paused: summary.paused, verdict: summary.verdict, items: [], total: '0', nextPage: null };
   const humans: HumanPage030 = { scope: { systemStartId, source }, cursor: revision, total: '0', requests: [], nextPage: null };
@@ -392,6 +390,7 @@ function portalReport({ results, release, answers }: Playback) {
   return [release || 'Bilan de la revue', results.keyboard, results.copy, conclusion].join('\n\n');
 }
 
+const reportFolder = 'comptes-rendus';
 const stepDelay = 4_000;
 const asSteps = (next: string | string[] | undefined) => typeof next === 'string' ? [next] : next ?? [];
 function startStage(run: DemoRun, playback: Playback, steps: string[], now: number) {
@@ -454,10 +453,9 @@ function completeStage(run: DemoRun, playback: Playback, now: number, answer?: P
 }
 
 export function createDemoOperateExamples(
-  { version, listVersions, blueprintName }: Pick<ReturnType<typeof createDemoArchitectLibrary>, 'version' | 'listVersions' | 'blueprintName'>,
+  { version, blueprintName, blueprintProject }: Pick<ReturnType<typeof createDemoArchitectLibrary>, 'version' | 'blueprintName' | 'blueprintProject'>,
   clock = Date.now,
 ) {
-  const latestVersion = (id: string) => listVersions(id)[0]?.number;
   const now = clock();
   const playbacks = new Map<string, Playback>();
   const deliveries = new Map<string, { request: DeliveryRequest030; receipt: DeliveryReceipt030 }>();
@@ -475,12 +473,6 @@ export function createDemoOperateExamples(
     }
     return run;
   }));
-  const schedules: ScheduledLaunch[] = [
-    { id: 'demo-schedule-catalogue', version: catalogue, latestNumber: 2, systemLabel: 'Contrôle du catalogue',
-      nextAtMs: now + 86_400_000, suspended: false, starting: false, issueCode: null, issueAtMs: null,
-      configuration: { projectId: 'demo-operations', workingFolder: '/demo/operations' }, startMessage: null, launchValues: { catalogue: 'Catalogue maison' },
-      modelOverrides: {}, policy: { catchUp: false, allowOverlap: false, alwaysLatest: true } },
-  ];
   const defaultFolder = '/demo/Documents/Macro';
   let customFolder: string | null = null;
   const folderSetting = () => ({ path: customFolder ?? defaultFolder, custom: customFolder !== null });
@@ -512,7 +504,7 @@ export function createDemoOperateExamples(
         const preview = checkedLaunch(launch, true);
         const snapshot = version(launch.version);
         const { flow } = JSON.parse(snapshot.document.source) as { flow?: DemoFlow };
-        const run = await createRun({ id: crypto.randomUUID(), version: launch.version, projectId: launch.configuration.projectId,
+        const run = await createRun({ id: crypto.randomUUID(), version: launch.version,
           name: launch.name?.trim() || `${blueprintName(launch.version.blueprintId)} · ${new Date(clock()).toISOString().slice(0, 16)}`, steps: [] },
           snapshot, clock(), -1);
         const { systemStartId, snapshotId } = run.summary;
@@ -524,41 +516,6 @@ export function createDemoOperateExamples(
         (await runs()).unshift(run);
         return { identity: { systemStartId, snapshotId }, source: run.capture.source };
       }
-      case 'architect_schedule_list':
-        return schedules.map(schedule => ({ ...schedule, systemLabel: blueprintName(schedule.version.blueprintId), latestNumber: latestVersion(schedule.version.blueprintId) ?? schedule.version.number }));
-      case 'architect_schedule_save': {
-        const { id, launch, timing, policy } = args.request as Parameters<typeof architectSchedule.save>[0];
-        checkedLaunch(launch);
-        const index = schedules.findIndex(schedule => schedule.id === id);
-        if (id !== null && index < 0) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
-        const previous = schedules[index];
-        const scheduledId = id ?? crypto.randomUUID();
-        const schedule: ScheduledLaunch = {
-          id: scheduledId, version: launch.version, systemLabel: blueprintName(launch.version.blueprintId),
-          latestNumber: latestVersion(launch.version.blueprintId) ?? launch.version.number,
-          nextAtMs: timing?.firstAtMs ?? previous?.nextAtMs ?? null,
-          suspended: previous?.suspended ?? false, starting: false, issueCode: null, issueAtMs: null,
-          configuration: launch.configuration, startMessage: launch.startMessage, launchValues: launch.launchValues,
-          modelOverrides: launch.modelOverrides, policy,
-        };
-        schedules.splice(index < 0 ? schedules.length : index, index < 0 ? 0 : 1, schedule);
-        return scheduledId;
-      }
-      case 'architect_schedule_action': {
-        const index = schedules.findIndex(schedule => schedule.id === args.id);
-        if (index < 0) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
-        const schedule = schedules[index];
-        const action = args.action as ScheduleAction;
-        switch (action.kind) {
-          case 'delete': schedules.splice(index, 1); break;
-          case 'resume': schedule.suspended = false; break;
-          case 'suspend': schedule.suspended = true; break;
-          case 'dismiss':
-            if (action.atMs !== schedule.issueAtMs) return fail('SCHEDULE_CHANGED', 'La planification a changé.');
-            schedule.issueAtMs = null; schedule.issueCode = null;
-        }
-        return;
-      }
       case 'architect_launch_run_systems': {
         const records = await runs();
         for (const run of records) {
@@ -569,8 +526,12 @@ export function createDemoOperateExamples(
           completeStage(run, playback, clock());
         }
         // The native archive joins the current blueprint name, even for adapted or renamed systems.
-        return records.map<ArchiveRunRecord>(({ record }) => ({ ...record, systemLabel: blueprintName(record.version.blueprintId) }));
+        return records.map<ArchiveRunRecord>(({ record }) => {
+          const project = blueprintProject(record.version.blueprintId);
+          return { ...record, systemLabel: blueprintName(record.version.blueprintId), projectId: project.id, projectName: project.name };
+        });
       }
+      case 'execution_list_project_scopes030': return [];
       case 'architect_execution_hidden_agents': {
         const run = (await runs()).find(item => item.record.systemStartId === args.executionId);
         return run ? version(run.record.version).project?.settings.hiddenAgentIds ?? [] : [];
@@ -579,7 +540,6 @@ export function createDemoOperateExamples(
         const key = args.key as VersionKey;
         return [
           ...(await runs()).filter(run => sameVersion(run.record.version, key)).map<BlueprintUse>(run => ({ kind: 'execution', ownerId: run.record.systemStartId })),
-          ...schedules.filter(schedule => sameVersion(schedule.version, key)).map<BlueprintUse>(schedule => ({ kind: 'schedule', ownerId: schedule.id })),
         ];
       }
       case 'execution_list_runs030': {
@@ -605,7 +565,24 @@ export function createDemoOperateExamples(
       if (!sameHumanScope030(scope, run.summary) || (scope.snapshotId != null && scope.snapshotId !== run.summary.snapshotId))
         fail('SCOPE_INVALID', 'Cette exécution appartient à un autre système.');
     };
+    const files = new Map(run.projection.items.flatMap(item => item.kind === 'activation' && item.value.phase === 'done' && item.value.step && item.value.workText
+      ? [[item.value.step[0] + '.md', item.value.workText] as const] : []));
+    const missing = () => fail('FILESYSTEM_NOT_FOUND', 'Fichier de démo introuvable.');
     switch (command) {
+      case 'architect_launch_list_files': {
+        const inside = args.path === reportFolder;
+        if (args.path && !inside) return missing();
+        const entry = (name: string, kind: string, size = 0) => ({ name, path: inside ? `${reportFolder}/${name}` : name, relative_path: name,
+          kind, size, language: null, is_hidden: false, is_readonly: false, modified: null, created: null });
+        return inside ? [...files].map(([name, content]) => entry(name, 'file', content.length))
+          : files.size ? [entry(reportFolder, 'directory')] : [];
+      }
+      case 'architect_launch_read_file': {
+        const content = files.get(String(args.path).slice(reportFolder.length + 1));
+        if (content === undefined) return missing();
+        return { content, language: 'markdown', is_binary: false, size: content.length, encoding: 'utf-8', revision: run.summary.revision,
+          workspace_identity: null, unix_mode: null };
+      }
       case 'execution_deliver030': {
         const delivery = args.request as DeliveryRequest030;
         checkScope(delivery.scope);

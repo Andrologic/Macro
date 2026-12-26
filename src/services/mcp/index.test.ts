@@ -44,7 +44,12 @@ describe('MCP domain helpers', () => {
     });
   });
 
-  it('parses args and preserves masked env secret refs', () => {
+  it('displays simple arguments as text and preserves argument boundaries when editing', () => {
+    expect(formatMCPArgsForEdit(['-y', 'server', '.'])).toBe('-y server .');
+    expect(formatMCPArgsForEdit([])).toBe('');
+    for (const args of [['--empty', ''], ['["literal"]'], ['one two', 'three']]) {
+      expect(parseMCPArgs(formatMCPArgsForEdit(args))).toEqual(args);
+    }
     expect(parseMCPArgs('["-y","server","."]')).toEqual(['-y', 'server', '.']);
     expect(parseMCPArgs('-y server .')).toEqual(['-y', 'server', '.']);
     const windowsArgs = [
@@ -57,7 +62,9 @@ describe('MCP domain helpers', () => {
     expect(
       parseMCPArgs('--root "C:\\Program Files\\MCP\\server.exe" --label "hello world"')
     ).toEqual(['--root', 'C:\\Program Files\\MCP\\server.exe', '--label', 'hello world']);
+  });
 
+  it('preserves masked env secret refs', () => {
     const previousEnv = {
       API_TOKEN: 'macro-secret://mcp-env/github/API_TOKEN',
       DEBUG: '1',
@@ -134,14 +141,5 @@ describe('MCP domain helpers', () => {
         mode: 'Chat',
       })
     ).toEqual(enabledToolIds);
-    expect(
-      selectInjectableMCPToolIds({
-        enabledToolIds,
-        supportsNativeToolCalling: true,
-        providerType: 'openai',
-        mode: 'Implement',
-        agentType: 'plan',
-      })
-    ).toEqual([]);
   });
 });

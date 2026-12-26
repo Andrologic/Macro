@@ -1,6 +1,6 @@
 import { StreamStopUnconfirmedError, preserveStreamStopError } from "./ai/streamCancellation";
 import type { ChatIntentAdmission, ChatIntentReceipt } from "./ipc/chatAdmission";
-import type { ConversationRuntimeState } from "../types";
+import type { ConversationRuntimeState, ToolRiskLevel } from "../types";
 import { isConversationRuntimeActive } from "../domains/chat/runtimeState";
 
 export interface ChatTurnIdentity {
@@ -165,7 +165,7 @@ export function createChatTurnRuntime(ports: {
       sessions.delete(previous);
       return true;
     },
-    claimStream: (identity: ChatTurnIdentity, controller: AbortController): (() => boolean) | null => {
+    claimStream: (identity: ChatTurnIdentity, controller: AbortController, turnRiskLevel?: ToolRiskLevel): (() => boolean) | null => {
       if (controller.signal.aborted || !matches(identity, "preparing") ||
         read(identity.conversationId).abortController !== controller) return null;
       if (generations.has(identity.conversationId)) {
@@ -178,7 +178,7 @@ export function createChatTurnRuntime(ports: {
       generations.set(identity.conversationId, generation);
       generationNumbers.set(identity.conversationId, (generationNumbers.get(identity.conversationId) ?? 0) + 1);
       set(identity.conversationId, {
-        phase: "streaming", sessionId: identity.sessionId, turnId: identity.turnId,
+        phase: "streaming", turnRiskLevel, sessionId: identity.sessionId, turnId: identity.turnId,
         assistantMessageId: identity.assistantMessageId, abortController: controller, lastError: null,
       }, { globalLastError: null });
       return () => generations.get(identity.conversationId) === generation &&

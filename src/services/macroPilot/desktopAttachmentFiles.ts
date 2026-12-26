@@ -1,17 +1,13 @@
 import { isBrowserRuntimeBridgeEnabled } from '../tauriRuntimeBridge';
 import * as ipc from '../tauriIpc';
 import { mapDbMessageToChatMessage } from '../chatDbMappers';
-import { getGitFlowBaseBranch, resolveTargetBranch } from '../architectPlanService';
-import { readPilotTaskArtifactPlanSnapshot, listPilotTaskArtifactExports, readPilotTaskArtifactExport } from '../architectPlanArtifactService';
-import { getTaskBusinessId, toTaskRuntimeId } from '../durableIdentity';
 import type { ConversationCaptures } from './conversationCaptures';
 import type { ContentConversationRef, ContentAttachmentTransferReceipt, ContentAttachmentSendReceipt } from './contentProtocol';
 import { validateContentFileBytes } from './contentProtocol';
 import { FILE_LIMITS, type AttachmentFileSource, type FileCatalog, type FileDescriptor, type FileEffectGuard, type FileScope } from './attachmentFilesHost';
 import { createDesktopAttachmentSend, type DesktopAttachmentTarget } from './desktopAttachmentSend';
 import type { DesktopStorePorts } from './desktopStorePorts';
-import { desktopPilotTasks } from './desktopTaskCatalog';
-import { findPilotTask, pilotTaskId } from './taskIdentity';
+import { pilotTaskId } from './taskIdentity';
 import { stableJson } from './protocol';
 const fail = (code: string): never => { throw new Error(code); };
 const normalizedError = (error: unknown): never => {
@@ -22,12 +18,12 @@ async function native<T>(work: () => Promise<T>): Promise<T> { try { return awai
 const fingerprint = async (value: unknown) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(stableJson(value)))), byte => byte.toString(16).padStart(2, '0')).join('');
 const decode = (encoded: string): Uint8Array => { const binary = atob(encoded); if (btoa(binary) !== encoded) return fail('integrity_failed'); return Uint8Array.from(binary, char => char.charCodeAt(0)); };
 export type DesktopAttachmentNativePorts = Pick<typeof ipc, 'pilotFilesAuthorize' | 'pilotFilesSendRead' | 'pilotFilesInspectAttachments' | 'pilotFilesPrepareSend' | 'pilotFilesSendMark' | 'pilotFilesList' | 'pilotFilesRead' | 'pilotFilesBegin' | 'pilotFilesChunk' | 'pilotFilesStatus' | 'pilotFilesFinalize' | 'pilotFilesAbort' | 'getMessage'>;
-export interface DesktopAttachmentFileOptions { nativePorts?: DesktopAttachmentNativePorts; instanceId: string; workspaceId: string; ports: DesktopStorePorts; conversations: ConversationCaptures; signal: AbortSignal; validateSendTarget(ref: ContentConversationRef, revision: number): Promise<void> }
+export interface DesktopAttachmentFileOptions { nativePorts?: DesktopAttachmentNativePorts; instanceId: string; ports: DesktopStorePorts; conversations: ConversationCaptures; signal: AbortSignal; validateSendTarget(ref: ContentConversationRef, revision: number): Promise<void> }
 
-/** Adapts exact local resource identities to portable refs. Paths stay within
- * existing task artifact services and never enter a wire resource or file ID. */
+/** Adapts exact local resource identities to portable refs. Paths never enter a
+ * wire resource or file ID. */
 export function desktopAttachmentFiles(options: DesktopAttachmentFileOptions): AttachmentFileSource {
-  const { ports, instanceId, workspaceId, signal, conversations } = options;
+  const { ports, instanceId, signal, conversations } = options;
   const fileIpc = options.nativePorts ?? ipc;
   const activeScopes = new Map<string, { scope: ipc.PilotFileScope; deadline: string }>();
   const targets = new Map<string, ContentConversationRef>();
@@ -37,22 +33,16 @@ export function desktopAttachmentFiles(options: DesktopAttachmentFileOptions): A
   const check = () => { if (signal.aborted) fail('unavailable'); };
   const resolveTarget = (_scope: ipc.PilotFileScope, ref: ContentConversationRef): DesktopAttachmentTarget => {
     check();
-    if (ref.instance_id !== instanceId || ref.kind === 'implement' && ref.workspace_id !== workspaceId) return fail('not_found');
+    if (ref.instance_id !== instanceId || ref.kind !== 'conversation') return fail('not_found');
     const conversation = ports.chat().conversations.find(c => c.id === ref.conversation_id);
-    if (!conversation) return fail('not_found');
-    if (ref.kind === 'conversation') {
-      if (conversation.scope_mode !== 'Chat' || conversation.task_id) return fail('not_found');
-      return { conversationId: conversation.id, mode: 'Chat' };
-    }
-    const task = findPilotTask(desktopPilotTasks(ports), ref.task_id);
-    if (!task || conversation.scope_mode !== 'Implement' || conversation.task_id !== task.id || task.conversation_id !== conversation.id) return fail('not_found');
-    return { conversationId: conversation.id, mode: 'Implement', taskId: task.id };
+    if (!conversation || conversation.scope_mode !== 'Chat' || conversation.task_id) return fail('not_found');
+    return { conversationId: conversation.id };
   };
   const scopeFor = (scope: FileScope, ref: ContentConversationRef): ipc.PilotFileScope => {
     const target = resolveTarget({} as ipc.PilotFileScope, ref);
     const conversation = ports.chat().conversations.find(c => c.id === target.conversationId)!;
-    return { ...scope, ref: { conversationId: target.conversationId, conversationKind: target.mode === 'Chat' ? 'chat' : 'implement',
-      workspaceId: ref.kind === 'implement' ? workspaceId : null, projectId: conversation.project_id ?? null, taskId: target.taskId ?? null } };
+    return { ...scope, ref: { conversationId: target.conversationId, conversationKind: 'chat',
+      workspaceId: null, projectId: conversation.project_id ?? null, taskId: null } };
   };
   const authorized = async (scope: FileScope, ref: ContentConversationRef, beforeEffect: FileEffectGuard) => {
     const executeBefore = await beforeEffect(); check();
@@ -138,47 +128,6 @@ export function desktopAttachmentFiles(options: DesktopAttachmentFileOptions): A
         return { bytes, mimeType: item.mimeType };
       },
     }));
-    const artifactMetadata: unknown[] = [];
-    if (ref.kind === 'implement') {
-      const task = findPilotTask(desktopPilotTasks(ports), ref.task_id) ?? fail('not_found');
-      if (task.plan_id && ['architect', 'plan_finalization'].includes(task.task_source)) {
-        await beforeEffect(); check();
-        const branchName = resolveTargetBranch(task.plan_storage_branch || task.plan_target_branch || getGitFlowBaseBranch());
-        const snapshot = await readPilotTaskArtifactPlanSnapshot({ branchName, planId: task.plan_id, beforeRead: async () => { await beforeEffect(); check(); } });
-        const plan = snapshot.plan;
-        try {
-          if (!plan || plan.status === 'deleted') return fail('content_unavailable');
-          const nodeIds = new Map(plan.nodes.map(node => [toTaskRuntimeId({ branchName, planId: plan.id, nodeId: node.id }), node.id]));
-          const artifactTask = { ...task, id: getTaskBusinessId(task), dependencies: task.dependencies.map(id => nodeIds.get(id) ?? id) };
-          const target = { branchName, plan, task: artifactTask, existingMetadataOnly: true };
-          const exported = await listPilotTaskArtifactExports({ ...target, includeOwn: true, includeInherited: true,
-            beforeRead: async () => { await beforeEffect(); check(); } });
-          try {
-            const artifacts = exported.entries;
-            if (artifacts.length + files.length > FILE_LIMITS.catalog) return fail('resource_limit');
-            artifactMetadata.push([task, artifacts]);
-            for (const attested of artifacts) {
-              const artifact = attested.artifact;
-              const mimeType = artifact.contentType === 'json' ? 'application/json' : artifact.contentType === 'markdown' ? 'text/markdown' : 'text/plain';
-              files.push({
-                entry: { file_id: pilotTaskId(`artifact/${stableJson([ref, artifact.id])}`), display_name: artifact.title,
-                  mime_type: mimeType, size_bytes: attested.totalBytes, sha256: null,
-                  source: { kind: 'task_artifact', message_id: null, artifact_id: pilotTaskId(`artifact/${artifact.id}`), citation_id: null, citation_scope: null }, content_state: attested.contentState },
-                allocationBytes: 32 * 1024 * 1024,
-                read: async () => {
-                  await beforeEffect(); check();
-                  if (attested.contentState !== 'available' || !attested.sha256) return null;
-                  const current = await readPilotTaskArtifactExport({ ...target, artifactId: artifact.id,
-                    expectedSha256: attested.sha256, expectedTotalBytes: attested.totalBytes,
-                    beforeRead: async () => { await beforeEffect(); check(); } });
-                  try { check(); return { bytes: current.bytes, mimeType }; } finally { current.release(); }
-                },
-              });
-            }
-          } finally { exported.release(); }
-        } finally { snapshot.release(); }
-      }
-    }
     // Existing desktop images retain their native message association. A missing
     // cache gives no attestation and does not create a downloadable resource.
     const localImageMetadata: unknown[] = [];
@@ -213,7 +162,7 @@ export function desktopAttachmentFiles(options: DesktopAttachmentFileOptions): A
           } });
       }
     }
-    return { fingerprint: await fingerprint([metadata, artifactMetadata, localImageMetadata]), files };
+    return { fingerprint: await fingerprint([metadata, [], localImageMetadata]), files };
   };
   return {
     available: () => typeof window !== 'undefined' && !isBrowserRuntimeBridgeEnabled() && typeof (window as Window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke === 'function',

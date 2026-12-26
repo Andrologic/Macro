@@ -1,14 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { setRemoteAuthToken } from './remoteAuthToken';
 import {
-  getAppBootstrap,
-  getGitTreeForProject,
   getMCPServerSettings,
   getToolSettings,
   getSkill,
-  listCommits,
   listSkills,
-  listTasks,
   mcpRuntimeCancelOperation,
   mcpRuntimeCallTool,
   mcpRuntimeConnect,
@@ -74,7 +70,6 @@ const originalLocalStorage = globalThis.localStorage;
 
 let fetchCalls: FetchCall[] = [];
 let localStorageMock: LocalStorageMock;
-let tauriImportCounter = 0;
 
 const setEnv = (key: string, value?: string) => {
   if (value === undefined) {
@@ -137,7 +132,7 @@ describe('remote provider', () => {
     setEnv('VITE_REMOTE_API_BASE_URL', 'http://127.0.0.1:8787');
     setEnv('VITE_REMOTE_AUTH_TOKEN', 'obsolete-token');
 
-    await listTasks();
+    await listSkills();
     expect(resolveRemoteConfig()).not.toHaveProperty('authToken');
     expect((fetchCalls[0].init?.headers as Record<string, string>).Authorization).toBe('Bearer test-token');
   });
@@ -151,7 +146,7 @@ describe('remote provider', () => {
       value: { prompt: () => null },
     });
     try {
-      await expect(listTasks()).rejects.toMatchObject({ code: 'REMOTE_AUTH_REQUIRED' });
+      await expect(listSkills()).rejects.toMatchObject({ code: 'REMOTE_AUTH_REQUIRED' });
       expect(fetchCalls).toHaveLength(0);
     } finally {
       Object.defineProperty(globalThis, 'window', {
@@ -169,7 +164,7 @@ describe('remote provider', () => {
       'http://user:password@127.0.0.1:8787',
     ]) {
       setEnv('VITE_REMOTE_API_BASE_URL', origin);
-      await expect(listTasks()).rejects.toMatchObject({ code: 'REMOTE_INSECURE_ORIGIN' });
+      await expect(listSkills()).rejects.toMatchObject({ code: 'REMOTE_INSECURE_ORIGIN' });
     }
     expect(fetchCalls).toHaveLength(0);
   });
@@ -178,14 +173,14 @@ describe('remote provider', () => {
     setEnv('VITE_REMOTE_API_BASE_URL', 'https://remote.example.test');
     setRemoteAuthToken('agent-secret');
 
-    await listTasks();
+    await listSkills();
     expect(fetchCalls[0].init?.redirect).toBe('error');
     expect(fetchCalls[0].init?.credentials).toBe('omit');
     expect((fetchCalls[0].init?.headers as Record<string, string>).Authorization)
       .toBe('Bearer agent-secret');
   });
 
-  it('calls workspace bootstrap endpoint with auth header', async () => {
+  it('calls the workspace endpoint with auth header', async () => {
     setEnv('VITE_REMOTE_API_BASE_URL', 'http://localhost:3000/');
     setEnv('VITE_REMOTE_API_PREFIX', '/api/v1');
     setEnv('VITE_REMOTE_WORKSPACE_ID', 'ws_main');
@@ -195,130 +190,15 @@ describe('remote provider', () => {
     globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
       fetchCalls.push({ url: String(url), init });
       return jsonResponse({
-        plan: null,
-        projectGroups: [],
-        planNodes: [],
-        predictedBranches: [],
+        skills: [],
       });
     }) as unknown as typeof fetch;
 
-    const result = await getAppBootstrap();
-    expect(result.projectGroups).toEqual([]);
+    const result = await listSkills();
+    expect(result.skills).toEqual([]);
     expect(fetchCalls.length).toBe(1);
-    expect(fetchCalls[0].url).toBe('http://localhost:3000/api/v1/workspaces/ws_main/bootstrap');
+    expect(fetchCalls[0].url).toBe('http://localhost:3000/api/v1/workspaces/ws_main/skills/list');
     expect((fetchCalls[0].init?.headers as Record<string, string>).Authorization).toBe('Bearer secret-token');
-  });
-
-  it('maps tasks endpoint and parses payload', async () => {
-    setEnv('VITE_REMOTE_API_BASE_URL', 'http://127.0.0.1:8787');
-    setEnv('VITE_REMOTE_API_PREFIX', '/api/v1');
-
-    globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
-      fetchCalls.push({ url: String(url), init });
-      return jsonResponse({
-        tasks: [
-          {
-            id: 'task-1',
-            plan_id: 'plan-1',
-            project_id: 'project-1',
-            title: 'Task',
-            description: 'Desc',
-            status: 'Pending',
-            dependencies: [],
-            estimated_changes: [],
-          },
-        ],
-        plans: [],
-        hasStandaloneTasks: true,
-        source: 'fallback',
-      });
-    }) as unknown as typeof fetch;
-
-    const result = await listTasks();
-    expect(result.tasks.length).toBe(1);
-    expect(result.source).toBe('fallback');
-    expect(fetchCalls[0].url).toBe('http://127.0.0.1:8787/api/v1/workspace/tasks');
-  });
-
-  it('maps Architect runtime endpoints through the remote backend when Tauri is unavailable', async () => {
-    setEnv('VITE_REMOTE_API_BASE_URL', 'http://127.0.0.1:8787');
-    setEnv('VITE_REMOTE_API_PREFIX', '/api/v1');
-    setEnv('VITE_REMOTE_WORKSPACE_ID', 'ws_main');
-
-    globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
-      fetchCalls.push({ url: String(url), init });
-      const urlText = String(url);
-      if (urlText.endsWith('/architect/plans/list')) {
-        return jsonResponse({
-          activePlanId: 'plan-1',
-          plans: [],
-        });
-      }
-      if (urlText.endsWith('/architect/plans/activate-head')) {
-        return jsonResponse(null);
-      }
-      return jsonResponse({
-        planId: 'plan-1',
-        targetBranch: 'main',
-        transcriptRevision: null,
-        messageCount: 0,
-        messages: [],
-      });
-    }) as unknown as typeof fetch;
-
-    tauriImportCounter += 1;
-    const {
-      workspaceArchitectActivatePlanChat,
-      workspaceArchitectActivatePlanHead,
-      workspaceArchitectListPlans,
-    } = await import(`../tauriIpc.ts?remote-provider-test=${tauriImportCounter}`);
-
-    await workspaceArchitectListPlans({
-      branchName: 'main',
-      includeDeleted: true,
-      includeArchived: true,
-      scopedProjectIdsHint: ['project-sample-sales'],
-    });
-    await workspaceArchitectActivatePlanHead({
-      branchName: 'main',
-      planId: 'plan-1',
-      scopedProjectIdsHint: ['project-sample-sales'],
-    });
-    await workspaceArchitectActivatePlanChat({
-      branchName: 'main',
-      planId: 'plan-1',
-    });
-
-    expect(fetchCalls.map((call) => call.url)).toEqual([
-      'http://127.0.0.1:8787/api/v1/workspaces/ws_main/architect/plans/list',
-      'http://127.0.0.1:8787/api/v1/workspaces/ws_main/architect/plans/activate-head',
-      'http://127.0.0.1:8787/api/v1/workspaces/ws_main/architect/plans/activate-chat',
-    ]);
-    expect(JSON.parse(String(fetchCalls[0].init?.body))).toMatchObject({
-      branchName: 'main',
-      includeDeleted: true,
-      includeArchived: true,
-      scopedProjectIdsHint: ['project-sample-sales'],
-    });
-  });
-
-  it('encodes project id for git tree and commit endpoints', async () => {
-    setEnv('VITE_REMOTE_API_BASE_URL', 'http://localhost:4000');
-    setEnv('VITE_REMOTE_API_PREFIX', '/api/v1');
-
-    globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
-      fetchCalls.push({ url: String(url), init });
-      if (String(url).includes('/git/tree')) {
-        return jsonResponse({ tree: null });
-      }
-      return jsonResponse({ commits: [] });
-    }) as unknown as typeof fetch;
-
-    await getGitTreeForProject('proj/alpha');
-    await listCommits('proj/alpha');
-
-    expect(fetchCalls[0].url).toBe('http://localhost:4000/api/v1/projects/proj%2Falpha/git/tree');
-    expect(fetchCalls[1].url).toBe('http://localhost:4000/api/v1/projects/proj%2Falpha/git/commits');
   });
 
   it('throws REMOTE_REQUEST_FAILED on non-2xx response', async () => {
@@ -330,7 +210,7 @@ describe('remote provider', () => {
       return jsonResponse({ error: 'boom' }, 500);
     }) as unknown as typeof fetch;
 
-    await expect(listCommits('project-1')).rejects.toMatchObject({
+    await expect(listSkills()).rejects.toMatchObject({
       code: 'REMOTE_REQUEST_FAILED',
     });
   });
@@ -342,10 +222,10 @@ describe('remote provider', () => {
       { status: string; config?: { enabled?: boolean } }
     >;
 
-    expect(initialTools.read?.status).toBe('enabled');
+    expect(initialTools.web_fetch?.status).toBe('enabled');
     await updateToolSettings({
       tools: {
-        read: false,
+        web_fetch: false,
       },
     });
 
@@ -355,8 +235,8 @@ describe('remote provider', () => {
       { status: string; config?: { enabled?: boolean } }
     >;
 
-    expect(updatedTools.read?.status).toBe('disabled');
-    expect(updatedTools.read?.config?.enabled).toBe(false);
+    expect(updatedTools.web_fetch?.status).toBe('disabled');
+    expect(updatedTools.web_fetch?.config?.enabled).toBe(false);
     expect(localStorageMock.getItem('macro_tool_settings')).toBeNull();
   });
 

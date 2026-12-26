@@ -196,14 +196,39 @@ describe('ConversationArchive', () => {
     expect(useChatStore.getState().selectedConversationId).toBe(active.id);
   });
 
+  it('keeps old Operate conversations readable, outside the Chat list and without writing', async () => {
+    const [chat] = useChatStore.getState().conversations;
+    const old = { ...chat, id: 'old-task', title: 'Corriger le lecteur', scope_mode: 'Implement' as const, task_id: 'missing-task' };
+    const unbound = { ...old, id: 'old-unbound', title: 'Sans tâche', task_id: null, updated_at: '2026-08-15T10:00:00.000Z' };
+    const selectConversation = mock(async () => true);
+    useChatStore.setState({ conversations: [chat, unbound, old], selectConversation });
+    invokeMock.mockImplementation(async (command, payload) => command === 'db_list_messages' && payload?.conversationId === 'old-task' ? [
+      { id: 'm1', role: 'user', content: 'La lecture repart de zéro.' },
+      { id: 'm2', role: 'tool', content: 'sortie interne' },
+      { id: 'm3', role: 'assistant', content: 'La position est conservée.' },
+    ] : undefined);
+    await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
+    expect(container!.textContent).not.toContain('Corriger le lecteur');
+    expect(document.querySelector('[data-open-old-conversations]')).toBeNull();
+    await act(async () => { useViewFilterStore.setState({ chat: { ...DEFAULT_CHAT_VIEW_FILTERS, showArchived: true } }); await flushRender(); });
+    await act(async () => { await import('./OldConversationsDialog'); document.querySelector<HTMLButtonElement>('[data-open-old-conversations]')!.click(); await flushRender(); });
+    expect([...document.querySelectorAll('[data-old-conversation]')].map(item => item.getAttribute('data-old-conversation'))).toEqual(['old-task', 'old-unbound']);
+    invokeMock.mockClear();
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-old-conversation="old-task"]')!.click(); await flushRender(); });
+    expect([...document.querySelectorAll('[data-old-message]')].map(item => item.textContent)).toEqual(['La lecture repart de zéro.', 'La position est conservée.']);
+    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['db_list_messages']);
+    expect(selectConversation).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"] textarea')).toBeNull();
+  });
+
   it('activates only the focused row and leaves nested keyboard actions alone', async () => {
     const selectConversation = mock(async () => true);
     useChatStore.setState({ selectConversation });
     await act(async () => {
       root?.render(<ConversationItem conversation={useChatStore.getState().conversations[0]}
-        isCurrentConversation={false} isRunning={false} isChecked={false} isPinned={false}
-        isMultiSelectMode={false} isArchivedView={false}
-        onActivate={() => { void selectConversation(); }} onToggleSelection={() => {}}
+        isCurrentConversation={false} isRunning={false} isPinned={false}
+        isArchivedView={false}
+        onActivate={() => { void selectConversation(); }}
         onPin={() => {}} onArchiveToggle={() => {}} onDeleteComplete={async () => {}} />);
       await flushRender();
     });
@@ -236,91 +261,16 @@ describe('ConversationArchive', () => {
     expect(selectConversation).toHaveBeenCalledTimes(3);
   });
 
-  it('keeps multi-select compact until the header button activates its toolbar', async () => {
-    await act(async () => {
-      root?.render(<ConversationArchive />);
-      await flushRender();
-    });
-
-    const multiSelectButton = document.body.querySelector<HTMLButtonElement>(
-      '[data-tour-id="chat-multiselect"]'
-    );
-    const newConversationButton = document.body.querySelector<HTMLButtonElement>(
-      '[data-tour-id="chat-new-conversation"]'
-    );
-
-    expect(multiSelectButton).not.toBeNull();
-    expect(multiSelectButton?.parentElement).toBe(newConversationButton?.parentElement);
-    expect(multiSelectButton?.className).toContain('h-7 w-7');
-    expect(multiSelectButton?.className).toContain('border');
-    expect(newConversationButton?.className).toContain('h-7 w-7');
-    expect(newConversationButton?.className).toContain('border');
-    expect(newConversationButton?.getAttribute('aria-label')).toBe('New Chat');
-    expect(document.body.querySelector('[data-tour-id="chat-multiselect-toolbar"]')).toBeNull();
-
-    await act(async () => {
-      multiSelectButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await flushRender();
-    });
-
-    const toolbar = document.body.querySelector('[data-tour-id="chat-multiselect-toolbar"]');
-    expect(document.body.querySelector('[data-tour-id="chat-multiselect"]')).toBeNull();
-    expect(toolbar?.textContent).toContain('0');
-    expect(toolbar?.querySelectorAll('button')).toHaveLength(4);
-    expect(toolbar?.querySelector('[aria-label="Select all"] span')?.className).not.toContain('sr-only');
-    expect(toolbar?.querySelector('[aria-label="Archive"]')?.className).toContain('h-8 w-8');
-    expect(toolbar?.querySelector('[aria-label="Archive"] span')?.className).toContain('sr-only');
-    expect(toolbar?.querySelector('[aria-label="Delete"] span')?.className).toContain('sr-only');
-    expect(toolbar?.querySelector('[aria-label="Cancel"] span')?.className).toContain('sr-only');
-    await act(async () => {
-      toolbar?.querySelector<HTMLButtonElement>('[aria-label="Select all"]')?.click();
-      await flushRender();
-    });
-    expect(toolbar?.querySelector<HTMLButtonElement>('[aria-label="Delete"]')?.disabled).toBe(false);
-    await act(async () => {
-      toolbar?.querySelector<HTMLButtonElement>('[aria-label="Delete"]')?.click();
-      await flushRender();
-    });
-    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-    await act(async () => {
-      Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
-        .find((button) => button.textContent?.trim() === 'Cancel')?.click();
-      await flushRender();
-    });
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    await act(async () => {
-      toolbar?.querySelector<HTMLButtonElement>('[aria-label="Cancel"]')?.click();
-      await flushRender();
-    });
-    expect(document.body.querySelector('[data-tour-id="chat-multiselect-toolbar"]')).toBeNull();
-  });
-
-  it('keeps the filtered conversation list available while searching in multi-select mode', async () => {
-    const selectConversation = mock(async () => true);
-    useChatStore.setState({ selectConversation: selectConversation as never });
+  it('offers no multi-select, in the header or in the panel menu', async () => {
     await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
+    expect(document.body.querySelector('[data-tour-id="chat-new-conversation"]')?.getAttribute('aria-label')).toBe('New Chat');
+    expect(document.body.querySelector('[aria-label="Multi-select"]')).toBeNull();
     await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-tour-id="chat-multiselect"]')?.click();
-      document.body.querySelector<HTMLButtonElement>('[data-tour-id="chat-search-toggle"]')?.click();
+      document.body.querySelector('[data-tour-id="chat-conversations-panel"]')
+        ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushRender();
     });
-    const input = document.body.querySelector<HTMLInputElement>('[data-tour-id="chat-conversation-search"] input');
-    const propsKey = Object.keys(input ?? {}).find((key) => key.startsWith('__reactProps$'));
-    const inputProps = (input as unknown as Record<string, { onChange?: (event: unknown) => void }>)[propsKey!];
-    await act(async () => {
-      inputProps.onChange?.({ target: { value: 'active' } });
-      await flushRender();
-    });
-    expect(document.body.querySelector('[data-tour-id="chat-message-search-results"]') === null).toBe(true);
-    const list = document.body.querySelector('[data-tour-id="chat-conversations-panel"] > .flex-1.overflow-y-auto');
-    expect(list !== null).toBe(true);
-    expect(list?.classList.contains('hidden')).toBe(false);
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[aria-label="Select all"]')?.click();
-      await flushRender();
-    });
-    expect(document.body.querySelector('[data-tour-id="chat-multiselect-toolbar"]')?.textContent).toContain('1 selected');
-    expect(selectConversation).not.toHaveBeenCalled();
+    expect([...document.body.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(['New Chat', 'Archives']);
   });
 
   it('shows the archive toggle in the header and switches to the archived view', async () => {

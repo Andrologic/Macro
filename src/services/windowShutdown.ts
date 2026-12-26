@@ -1,25 +1,12 @@
 import { devLogger } from '../utils/devLogger';
 import { isPageShuttingDown, markPageShuttingDown } from '../utils/pageLifecycle';
 import { flushDebouncedPreferenceSaves } from './preferences';
-import {
-  flushMacroMetadata,
-  flushPendingMacroMetadata,
-} from './macroMetadataCoordinator';
 
 export interface ShutdownPilotRuntime {
   isStarted(): boolean;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
-
-const normalizeWorkspacePaths = (workspacePaths?: string[]): string[] =>
-  Array.from(
-    new Set(
-      (workspacePaths ?? [])
-        .map((workspacePath) => workspacePath.trim())
-        .filter(Boolean)
-    )
-  );
 
 let windowStateFlushHandler: (() => Promise<void>) | null = null;
 
@@ -67,17 +54,11 @@ const withShutdownTimeout = async <T>(
 
 export const prepareForPotentialShutdown = async (
   macroPilotRuntime: ShutdownPilotRuntime,
-  workspacePaths?: string[],
   timeoutMs = 5_000,
 ): Promise<void> => {
   await Promise.all([
     macroPilotRuntime.stop(),
     flushWindowStateBeforeShutdown(timeoutMs),
-    withShutdownTimeout(
-      flushMacroMetadataForShutdown(workspacePaths),
-      timeoutMs,
-      'workspace data',
-    ),
   ]);
 };
 
@@ -93,7 +74,6 @@ export const runWithPotentialShutdown = async (
   operation: () => Promise<boolean | void>,
   releaseShutdownGate: () => void,
   macroPilotRuntime: ShutdownPilotRuntime,
-  workspacePaths?: string[],
   retirementStarted: () => boolean = () => false,
 ): Promise<boolean> => {
   if (shutdownAttemptActive) {
@@ -105,7 +85,7 @@ export const runWithPotentialShutdown = async (
   let resume: (() => Promise<void>) | undefined;
   try {
     if (macroPilotRuntime.isStarted()) resume = () => macroPilotRuntime.start();
-    await prepareForPotentialShutdown(macroPilotRuntime, workspacePaths);
+    await prepareForPotentialShutdown(macroPilotRuntime);
     succeeded = (await operation()) !== false;
     return succeeded;
   } finally {
@@ -120,44 +100,14 @@ export const runWithPotentialShutdown = async (
   }
 };
 
-const flushMacroMetadataForShutdown = async (workspacePaths?: string[]): Promise<void> => {
-  const normalizedWorkspacePaths = normalizeWorkspacePaths(workspacePaths);
-  if (normalizedWorkspacePaths.length > 0) {
-    await flushMacroMetadata({
-      trigger: 'app_close',
-      workspacePaths: normalizedWorkspacePaths,
-    });
-  }
-  await flushPendingMacroMetadata('app_close');
-};
-
-export const markWindowCloseShutdown = (
-  reason = 'window-close-requested',
-  workspacePaths?: string[]
-): void => {
-  if (isPageShuttingDown()) {
-    return;
-  }
-
-  devLogger.log(`Window shutdown requested: ${reason}`);
-  void flushMacroMetadataForShutdown(workspacePaths).catch((error) => {
-    devLogger.warn(
-      JSON.stringify({
-        event: 'macro_metadata_flush_on_window_shutdown_failed',
-        at: new Date().toISOString(),
-        error: error instanceof Error ? error.message : String(error),
-      })
-    );
-  });
-  markPageShuttingDown(reason);
-};
+export const markWindowCloseShutdown = (reason = 'window-close-requested'): void =>
+  commitWindowShutdown(reason);
 
 export const prepareWindowShutdown = async (
   reason: string,
   macroPilotRuntime: ShutdownPilotRuntime,
-  workspacePaths?: string[],
 ): Promise<void> => {
-  await prepareForPotentialShutdown(macroPilotRuntime, workspacePaths);
+  await prepareForPotentialShutdown(macroPilotRuntime);
   commitWindowShutdown(reason);
 };
 

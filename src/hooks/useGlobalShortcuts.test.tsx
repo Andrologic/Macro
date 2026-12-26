@@ -9,7 +9,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { shortcutDefinitions, type ShortcutId } from '../shortcuts/catalog';
 import { shortcutHandlers, shortcutRuntimeDefinitions } from '../shortcuts/runtime';
-import { useConversationGoalStore } from '../stores/useConversationGoalStore';
+import { useViewFilterStore } from '../stores/useViewFilterStore';
 
 type StoreHook<T extends object> = ((selector?: (state: T) => unknown) => unknown) & {
   emit: () => void;
@@ -95,9 +95,9 @@ describe('useGlobalShortcuts', () => {
   let promptHistoryDirections: string[];
   let cleanupPromptHistoryListener: (() => void) | null;
 
-  const renderHook = async (children: React.ReactNode = null) => {
+  const renderHook = async (children: React.ReactNode = null, onToggleLeftPanel?: () => void) => {
     const TestComponent = () => {
-      useGlobalShortcuts();
+      useGlobalShortcuts(onToggleLeftPanel);
       return <>{children}</>;
     };
     await act(async () => {
@@ -202,7 +202,6 @@ describe('useGlobalShortcuts', () => {
       cycleProvider: mock(() => undefined),
       cycleModel: mock(() => undefined),
     };
-    useConversationGoalStore.setState({ goalsByConversationId: {} });
     promptHistoryDirections = [];
     const handlePromptHistory = (event: Event) => {
       const customEvent = event as CustomEvent<{ direction?: string }>;
@@ -233,6 +232,47 @@ describe('useGlobalShortcuts', () => {
     root = null;
     container = null;
     document.body.innerHTML = '';
+  });
+
+  it.each(['preparing', 'overflow_recovery'] as const)('stops a turn during %s with the shortcut', async (phase) => {
+    chatState.getConversationRuntime = mock(() => ({ phase }));
+    await renderHook();
+    const input = focusChatInput();
+    const event = await dispatchShortcut('chat.stopStreaming', input);
+    expect(event.defaultPrevented).toBe(true);
+    expect(chatState.stopStreaming).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not intercept the stop shortcut in unrelated editable fields', async () => {
+    chatState.getConversationRuntime = mock(() => ({ phase: 'preparing' }));
+    await renderHook();
+    const input = document.createElement('textarea');
+    document.body.appendChild(input);
+    input.focus();
+    await dispatchShortcut('chat.stopStreaming', input);
+    expect(chatState.stopStreaming).not.toHaveBeenCalled();
+  });
+
+  it('does not expose the secondary send shortcut while preparing', async () => {
+    chatState.getConversationRuntime = mock(() => ({ phase: 'preparing' }));
+    const received = mock(() => undefined);
+    window.addEventListener('macro:composer-secondary-send', received);
+    try {
+      await renderHook();
+      const input = focusChatInput();
+      await dispatchShortcut('chat.secondarySend', input);
+      expect(received).not.toHaveBeenCalled();
+      input.remove();
+    } finally {
+      window.removeEventListener('macro:composer-secondary-send', received);
+    }
+  });
+
+  it('does not stop a turn during persistence', async () => {
+    chatState.getConversationRuntime = mock(() => ({ phase: 'persisting' }));
+    await renderHook();
+    await dispatchShortcut('chat.stopStreaming');
+    expect(chatState.stopStreaming).not.toHaveBeenCalled();
   });
 
   it('defines runtime metadata and handlers for every configurable shortcut', () => {
@@ -346,11 +386,17 @@ describe('useGlobalShortcuts', () => {
     expect(chatState.createConversation).toHaveBeenCalledWith('Nouvelle conversation', null, null);
   });
 
-  it('creates a new chat conversation in Chat mode', async () => {
+  it('exits the archive before creating a new conversation in Chat mode', async () => {
+    useViewFilterStore.getState().setChatShowArchived(true);
+    let archivedAtCreation = true;
+    chatState.createConversation.mockImplementation(async () => {
+      archivedAtCreation = useViewFilterStore.getState().chat.showArchived;
+    });
     await renderHook();
 
     const event = await dispatchShortcut('chat.newConversation');
 
+    expect(archivedAtCreation).toBe(false);
     expect(event.defaultPrevented).toBe(true);
     expect(chatState.createConversation.mock.calls).toEqual([
       ['New Conversation', null, null],
@@ -379,6 +425,14 @@ describe('useGlobalShortcuts', () => {
 
     expect(appState.setLeftPanelOpen.mock.calls).toEqual([[false]]);
     expect(appState.setRightPanelOpen.mock.calls).toEqual([[false]]);
+  });
+
+  it('lets the shell toggle the visible navigator instead of flipping its saved preference', async () => {
+    const toggle = mock(() => undefined);
+    await renderHook(null, toggle);
+    await dispatchShortcut('app.toggleLeftPanel');
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
   });
 
   it('toggles the graph for an open agent without changing task panel preferences', async () => {
@@ -446,24 +500,6 @@ describe('useGlobalShortcuts', () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(chatState.stopStreaming.mock.calls).toHaveLength(1);
-  });
-
-  it('pauses a running goal when its stream is stopped by shortcut', async () => {
-    chatState.getConversationRuntime = mock(() => ({ phase: 'streaming' }));
-    useConversationGoalStore.getState().activateGoal({
-      conversationId: 'conv-1',
-      objective: 'Finish the migration',
-    });
-    useConversationGoalStore
-      .getState()
-      .setOperationalStatus('conv-1', 'executor_running');
-    await renderHook();
-
-    await dispatchShortcut('chat.stopStreaming');
-
-    expect(
-      useConversationGoalStore.getState().goalsByConversationId['conv-1']?.status,
-    ).toBe('paused');
   });
 
   it('focuses the chat composer input', async () => {

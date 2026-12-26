@@ -237,7 +237,9 @@ fn update_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn persisted_update_channel(app_data_dir: &Path) -> Result<Option<&'static str>, String> {
-    if crate::local_backup::has_pending_startup_work(app_data_dir)? {
+    if crate::profile_startup::interrupted_restore(app_data_dir)
+        .map_err(|error| error.to_string())?
+    {
         return Ok(None);
     }
     let value = crate::state_manager::read_persisted_value(app_data_dir, "updateChannel")?;

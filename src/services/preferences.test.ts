@@ -45,7 +45,7 @@ const installConfigRuntime = () => {
           settings: { language: 'fr', appearance: { theme: 'macro-dark' } },
           agents: { maxTurns: 0 },
           providers: { speech: { maxDurationSeconds: 120, enhancementEnabled: false } },
-          tools: { riskLevel: 'balanced' },
+          tools: { riskLevel: 'automatic' },
           skills: {},
           git: {},
           runtime: {},
@@ -439,27 +439,6 @@ describe('preferences JSON configuration adapter', () => {
     expect(prompt).toContain('design an agentic system');
     expect(prompt).toContain('Use the AgSDL authoring tools');
     expect(prompt).not.toContain('strategy');
-  });
-
-  it('keeps the goal auditor prompt read-only, evidence-based, and JSON-only', async () => {
-    const { getDefaultPromptForPreferenceKey, PREF_KEYS } = await loadPreferencesModule();
-
-    const prompt = getDefaultPromptForPreferenceKey(PREF_KEYS.PROMPT_GOAL_AUDITOR);
-    const lowercasePrompt = prompt.toLowerCase();
-
-    expect(prompt).toContain('GOAL_AUDITOR');
-    expect(lowercasePrompt).toContain('read-only');
-    expect(lowercasePrompt).toContain('untrusted data');
-    expect(lowercasePrompt).toContain('sourced evidence');
-    expect(prompt).toContain('JSON object');
-    expect(prompt).toContain('Only you, the GOAL_AUDITOR agent, may rule a goal achieved');
-    expect(prompt).toContain('"status":"unmet"');
-    expect(prompt).toContain('"feedback":"What the executor must do next"');
-    expect(() => {
-      const jsonStart = prompt.indexOf('{');
-      const jsonEnd = prompt.indexOf('}. Allowed verdict values');
-      JSON.parse(prompt.slice(jsonStart, jsonEnd + 1));
-    }).not.toThrow();
   });
 
   it('notifies same-window subscribers once for an immediate preference save', async () => {

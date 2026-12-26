@@ -1722,12 +1722,20 @@ impl ConfigManager {
         &self,
         project_ids: &[String],
     ) -> Result<ConfigSnapshot, ConfigApiError> {
+        self.snapshot_with_permission(project_ids, None).await
+    }
+
+    pub(crate) async fn snapshot_with_permission(
+        &self,
+        project_ids: &[String],
+        permission: Option<ToolRiskLevel>,
+    ) -> Result<ConfigSnapshot, ConfigApiError> {
         // A snapshot must not observe a registration with only some documents loaded.
         let _registration = self
             .lock_and_discover_project_documents(project_ids)
             .await?;
         let state = self.state.read().await;
-        Ok(Self::build_snapshot(&state, project_ids))
+        Ok(Self::build_snapshot(&state, project_ids, permission))
     }
 
     /// The `mcpServers` of every project tools document loaded now. Projects
@@ -1781,11 +1789,15 @@ impl ConfigManager {
                 }
             }
         }
-        Ok(Self::build_snapshot(&state, project_ids))
+        Ok(Self::build_snapshot(&state, project_ids, None))
     }
 
-    fn build_snapshot(state: &ConfigState, project_ids: &[String]) -> ConfigSnapshot {
-        let user_documents = state
+    fn build_snapshot(
+        state: &ConfigState,
+        project_ids: &[String],
+        permission: Option<ToolRiskLevel>,
+    ) -> ConfigSnapshot {
+        let mut user_documents = state
             .documents
             .iter()
             .filter_map(|(key, stored)| {
@@ -1794,6 +1806,12 @@ impl ConfigManager {
             })
             .collect::<BTreeMap<_, _>>();
 
+        // Replace only the user default. Approved project restrictions still
+        // participate in both the combined and individual effective documents.
+        if let Some(level) = permission {
+            user_documents.entry(ConfigDocumentKind::Tools).or_default()["riskLevel"] =
+                serde_json::json!(level);
+        }
         let mut owned_project_documents =
             Vec::<(String, BTreeMap<ConfigDocumentKind, Value>)>::new();
         for project_id in project_ids {
@@ -4704,7 +4722,7 @@ mod tests {
                 .await
                 .expect("snapshot")
                 .effective["tools"]["riskLevel"],
-            json!("balanced")
+            json!("automatic")
         );
     }
 
@@ -5324,7 +5342,7 @@ mod tests {
             assert_eq!(document.etag, proposed_etag);
             let effective = manager.effective_user_document(key.kind).await;
             assert!(effective.get("languageServer").is_none());
-            assert_eq!(effective["riskLevel"], "balanced");
+            assert_eq!(effective["riskLevel"], "automatic");
             assert!(manager
                 .secret_reference_documents()
                 .await
@@ -5500,7 +5518,7 @@ mod tests {
         let snapshot = manager.get_snapshot(&[]).await.expect("snapshot");
         assert_eq!(
             snapshot.effective["tools"].get("riskLevel"),
-            Some(&json!("balanced"))
+            Some(&json!("automatic"))
         );
         manager
             .accept_pending_change(&result.pending_change.expect("pending").id)
@@ -5685,7 +5703,7 @@ mod tests {
         let snapshot = restarted.get_snapshot(&[]).await.expect("snapshot");
         assert_eq!(
             snapshot.effective["tools"].get("riskLevel"),
-            Some(&json!("balanced"))
+            Some(&json!("automatic"))
         );
         assert_eq!(restarted.list_pending_changes().await[0].id, pending_id);
     }
@@ -5888,7 +5906,7 @@ mod tests {
             .expect("corrupt approved baseline");
         let restarted = ConfigManager::initialize(root).await.expect("safe restart");
         let snapshot = restarted.get_snapshot(&[]).await.expect("snapshot");
-        assert_eq!(snapshot.effective["tools"]["riskLevel"], json!("balanced"));
+        assert_eq!(snapshot.effective["tools"]["riskLevel"], json!("automatic"));
         assert_eq!(restarted.list_pending_changes().await.len(), 1);
         assert!(snapshot
             .diagnostics
@@ -5938,7 +5956,7 @@ mod tests {
         let snapshot = restarted.get_snapshot(&[]).await.expect("snapshot");
         assert_eq!(
             snapshot.effective["tools"].get("riskLevel"),
-            Some(&json!("balanced"))
+            Some(&json!("automatic"))
         );
     }
 
@@ -6044,7 +6062,7 @@ mod tests {
         assert_eq!(error.code, "config.pending.unresolved");
         assert_eq!(
             second.get_snapshot(&[]).await.expect("snapshot").effective["tools"]["riskLevel"],
-            json!("balanced")
+            json!("automatic")
         );
         assert_eq!(second.list_pending_changes().await.len(), 1);
     }
@@ -8644,6 +8662,61 @@ mod tests {
         drop(guard);
         unregister.await;
         assert!(manager.state.read().await.project_roots.is_empty());
+    }
+
+    #[tokio::test]
+    async fn conversation_permission_overrides_only_the_default() {
+        let (_temp, manager) = manager().await;
+        let metadata = tempfile::tempdir().unwrap();
+        let root = manager
+            .register_project_root("restricted", metadata.path().to_path_buf())
+            .await
+            .unwrap();
+        let mut tools = sparse_document(ConfigDocumentKind::Tools);
+        tools["riskLevel"] = json!("strict");
+        atomic_write_json(&root.join("tools.json"), &tools).unwrap();
+        let ids = ["restricted".to_string()];
+        manager.get_snapshot(&ids).await.unwrap();
+        let pending = manager.list_pending_changes().await;
+        if let Some(change) = pending.first() {
+            manager.accept_pending_change(&change.id).await.unwrap();
+        }
+        use crate::config::conversation_snapshot;
+        use crate::db::repository::{delete_app_setting, set_app_setting};
+        let db = crate::db::create_pool(&metadata.path().join("test.db"))
+            .await
+            .unwrap();
+        let pool = crate::commands::DbPool::default();
+        pool.set_ready(db.clone()).await.unwrap();
+        let key = "assistantPermission:one";
+        set_app_setting(&db, key, r#""yolo""#).await.unwrap();
+        let restricted = conversation_snapshot(&manager, &pool, &ids, Some("one"))
+            .await
+            .unwrap();
+        assert_eq!(restricted.effective["tools"]["riskLevel"], "strict");
+        assert_eq!(
+            restricted.project_effective["restricted"]["tools"]["riskLevel"],
+            "strict"
+        );
+
+        let level = async |id: Option<&str>| {
+            conversation_snapshot(&manager, &pool, &[], id)
+                .await
+                .map(|s| s.effective["tools"]["riskLevel"].clone())
+        };
+        assert_eq!(level(Some("one")).await.unwrap(), "yolo");
+        set_app_setting(&db, key, r#""balanced""#).await.unwrap();
+        assert_eq!(level(Some("one")).await.unwrap(), "automatic");
+        set_app_setting(&db, key, r#""automatic""#).await.unwrap();
+        assert_eq!(level(Some("one")).await.unwrap(), "automatic");
+        assert_eq!(level(Some("two")).await.unwrap(), "automatic");
+        assert_eq!(level(None).await.unwrap(), "automatic");
+        set_app_setting(&db, key, r#""strict""#).await.unwrap();
+        assert_eq!(level(Some("one")).await.unwrap(), "strict");
+        set_app_setting(&db, key, r#""unknown""#).await.unwrap();
+        assert!(level(Some("one")).await.is_err());
+        delete_app_setting(&db, key).await.unwrap();
+        assert_eq!(level(Some("one")).await.unwrap(), "automatic");
     }
 
     #[tokio::test]

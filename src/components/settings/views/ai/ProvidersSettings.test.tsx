@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import type React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import type { ExternalHarness, ExternalHarnessStatus } from '../../../../services/tauriIpc';
 
+const probeMock = mock(async (id: ExternalHarness): Promise<ExternalHarnessStatus> => {
+  if (id === 'codex') return { state: 'connected', email: 'agent@example.test' };
+  if (id === 'claude-code') throw new Error('private probe failure');
+  return { state: 'configured', integrations: ['OpenCode Go'] };
+});
 const updateProviderConfigMock = mock(
   async (_providerId: string, _updates: Record<string, unknown>) => undefined
 );
@@ -78,6 +84,10 @@ const setSelectValue = (select: HTMLSelectElement, value: string) => {
 const loadProvidersSettings = async () => {
   mock.restore();
 
+  mock.module('../../../../services/tauriIpc', () => ({
+    aiExternalHarnessStatus: probeMock,
+  }));
+
   mock.module('react-i18next', () => ({
     useTranslation: () => ({
       t: (
@@ -112,6 +122,7 @@ const loadProvidersSettings = async () => {
           runtime_status: 'ready',
           auth_status: 'connected',
           auth_source: 'oauth',
+          account_label: 'alex-copilot',
         },
       },
       copilotDownloadStateByProvider: {},
@@ -225,11 +236,12 @@ const loadProvidersSettings = async () => {
   return import(`./ProvidersSettings.tsx?test=${importCounter}`);
 };
 
-describe('ProvidersSettings Copilot timeout', () => {
+describe('ProvidersSettings', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
 
   beforeEach(() => {
+    probeMock.mockClear();
     updateProviderConfigMock.mockClear();
     updateProviderConfigMock.mockImplementation(async () => undefined);
     updateProviderSettingsMock.mockClear();
@@ -238,6 +250,7 @@ describe('ProvidersSettings Copilot timeout', () => {
     updateCopilotProviderMock.mockImplementation(async () => undefined);
     createProviderConfigMock.mockClear();
     testConnectionMock.mockClear();
+    testConnectionMock.mockImplementation(async () => ({ success: true, message: 'ok' }));
     providerType = 'copilot';
     copilotTimeoutMs = 2_700_000;
     providerConfigsOverride = null;
@@ -254,6 +267,59 @@ describe('ProvidersSettings Copilot timeout', () => {
     container = null;
     root = null;
     mock.restore();
+  });
+
+  it('requires a saved URL and discards results when the URL changes during a test', async () => {
+    providerConfigsOverride = [makeProvider('openai', { hasStoredApiKey: true })];
+    let resolveTest!: (result: { success: boolean; message: string }) => void;
+    testConnectionMock.mockImplementationOnce(() => new Promise((resolve) => { resolveTest = resolve; }));
+    const { ProvidersSettings } = await loadProvidersSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ProvidersSettings />); });
+    await act(async () => click(Array.from(container!.querySelectorAll('button')).find((button) => button.textContent === 'Edit')!));
+    const url = container!.querySelector<HTMLInputElement>('#provider-base-url')!;
+    const test = container!.querySelector<HTMLButtonElement>('button[aria-label="Test Connection"]')!;
+    await act(async () => { click(test); });
+    await act(async () => { setInputValue(url, 'https://changed.example.test/v1'); });
+    await act(async () => { resolveTest({ success: true, message: 'stale result' }); });
+    expect(container!.textContent).not.toContain('stale result');
+    await act(async () => { click(test); });
+    expect(testConnectionMock).toHaveBeenCalledTimes(1);
+    await act(async () => { setInputValue(url, 'https://api.example.test/v1'); click(test); });
+    expect(testConnectionMock).toHaveBeenCalledTimes(2);
+    expect(container!.textContent).toContain('ok');
+    await act(async () => { setInputValue(url, 'https://changed.example.test/v1'); });
+    expect(container!.textContent).not.toContain('ok');
+  });
+
+  it('checks external accounts only on demand and drops stale identities on refresh', async () => {
+    const { ProvidersSettings } = await loadProvidersSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ProvidersSettings />);
+    });
+    expect(probeMock).not.toHaveBeenCalled();
+
+    const tabs = container!.querySelectorAll('[role="tab"]');
+    await act(async () => click(tabs[1]));
+    expect(probeMock).toHaveBeenCalledTimes(3);
+    expect(container!.textContent).toContain('agent@example.test');
+    expect(container!.textContent).toContain('Status unavailable');
+    expect(container!.textContent).not.toContain('private probe failure');
+    expect(container!.textContent).toContain('OpenCode Go');
+    expect(container!.querySelector('[aria-label="Add Provider"]')).toBeNull();
+
+    probeMock.mockResolvedValueOnce({ state: 'signedOut' });
+    const refresh = Array.from(container!.querySelectorAll('button')).find(
+      button => button.textContent === 'Refresh'
+    );
+    await act(async () => click(refresh!));
+    expect(probeMock).toHaveBeenCalledTimes(6);
+    expect(container!.textContent).not.toContain('agent@example.test');
+    expect(container!.textContent).toContain('Signed out');
+
+    await act(async () => click(tabs[0]));
+    expect(container!.querySelector('[aria-label="Add Provider"]')).toBeTruthy();
+    expect(container!.textContent).not.toContain('OpenCode Go');
   });
 
   it('shows the timeout field for Copilot providers and saves minutes as milliseconds', async () => {
@@ -326,7 +392,7 @@ describe('ProvidersSettings Copilot timeout', () => {
   });
 
   it('does not show the timeout field for OpenAI-compatible providers', async () => {
-    providerType = 'openai';
+    providerConfigsOverride = [makeProvider('openai', { hasStoredApiKey: true })];
     const { ProvidersSettings } = await loadProvidersSettings();
 
     await act(async () => {
@@ -366,10 +432,10 @@ describe('ProvidersSettings Copilot timeout', () => {
     });
 
     const text = container!.textContent ?? '';
-    expect(text).toContain('Configured providers');
-    expect(text).toContain('Providers to configure');
-    expect(text.indexOf('Configured providers')).toBeLessThan(
-      text.indexOf('Providers to configure')
+    expect(text).toContain('My connections');
+    expect(text).toContain('Available providers');
+    expect(text.indexOf('My connections')).toBeLessThan(
+      text.indexOf('Available providers')
     );
     expect(text.indexOf('Ready provider')).toBeLessThan(text.indexOf('Needs a key'));
 
@@ -377,6 +443,26 @@ describe('ProvidersSettings Copilot timeout', () => {
     expect(addButton?.className).toContain('h-9');
     expect(addButton?.className).toContain('w-9');
     expect(container!.querySelector('input[aria-label="Search providers..."]')).toBeNull();
+  });
+
+  it('offers API key setup only for remote providers that need it', async () => {
+    providerConfigsOverride = [
+      makeProvider('openai', { id: 'local', name: 'Local', isLocal: true }),
+      makeProvider('openai', { id: 'inactive', name: 'Inactive', isLocal: true, isEnabled: false }),
+      makeProvider('openai', { id: 'remote', name: 'Remote' }),
+    ];
+    const { ProvidersSettings } = await loadProvidersSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ProvidersSettings />);
+    });
+
+    const local = container!.querySelector('[role="group"][aria-label="Local"]');
+    expect(local?.textContent).toContain('Configured');
+    expect(local?.textContent).not.toContain('Add API key');
+    expect(container!.querySelector('[aria-label="Inactive"]')?.textContent).toContain('Disabled');
+    expect(container!.querySelector('[aria-label="Inactive"]')?.textContent).not.toContain('Add API key');
+    expect(container!.querySelector('[aria-label="Remote"] button')?.textContent).toBe('Add API key');
   });
 
   it('filters providers with the shared page search', async () => {
@@ -392,8 +478,8 @@ describe('ProvidersSettings Copilot timeout', () => {
       root.render(<ProvidersSettings />);
     });
 
-    expect(container!.textContent).not.toContain('Configured providers');
-    expect(container!.textContent).toContain('Providers to configure');
+    expect(container!.textContent).not.toContain('My connections');
+    expect(container!.textContent).toContain('Available providers');
     expect(container!.textContent).not.toContain('Ready provider');
   });
 
@@ -459,13 +545,14 @@ describe('ProvidersSettings Copilot timeout', () => {
     await act(async () => {
       click(
         Array.from(container!.querySelectorAll('button')).find(
-          (button) => button.textContent === 'Edit'
+          (button) => button.textContent === 'Add API key'
         )!
       );
     });
 
     expect(container!.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
     const apiKeyInput = container!.querySelector('input[type="password"]') as HTMLInputElement;
+    expect(document.activeElement).toBe(apiKeyInput);
 
     await act(async () => {
       setInputValue(apiKeyInput, 'new-api-key');
@@ -560,7 +647,7 @@ describe('ProvidersSettings Copilot timeout', () => {
     );
   });
 
-  it('uses an icon-only refresh action on Copilot provider cards', async () => {
+  it('shows the signed-in Copilot account with an icon-only refresh action', async () => {
     const { ProvidersSettings } = await loadProvidersSettings();
 
     await act(async () => {
@@ -568,6 +655,10 @@ describe('ProvidersSettings Copilot timeout', () => {
       root.render(<ProvidersSettings />);
     });
 
+    const copilot = container!.querySelector('[role="group"][aria-label="GitHub Copilot"]');
+    expect(copilot?.textContent).toContain('alex-copilot');
+    expect(copilot?.textContent).toContain('Connected');
+    expect(copilot?.textContent).not.toContain('Sign in');
     expect(container!.textContent).not.toContain('Re-check status');
     expect(
       container!.querySelector('button[aria-label="Re-check status"] [data-icon="refresh-cw"]')

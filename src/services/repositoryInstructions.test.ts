@@ -8,6 +8,8 @@ import {
 
 const executionContext = {
   projectIds: ['web', 'api', 'web'],
+  projectMounts: ['web', 'api'].map(projectId => ({ projectId, groupId: null, mountName: projectId,
+    displayName: projectId === 'web' ? 'Web app' : 'API', workspacePath: `C:/repos/${projectId}`, isReadOnly: false })),
   workspacePathsByProjectId: {
     web: 'C:/work/web-task',
     api: 'C:/work/api',
@@ -18,11 +20,6 @@ describe('repositoryInstructions', () => {
   it('builds one isolated load target per scoped project and prefers execution workspaces', () => {
     const projects = resolveRepositoryInstructionProjects({
       executionContext,
-      getProject: (projectId) => ({
-        id: projectId,
-        name: projectId === 'web' ? 'Web app' : 'API',
-        path: `C:/repos/${projectId}`,
-      }),
     });
 
     expect(projects).toEqual([

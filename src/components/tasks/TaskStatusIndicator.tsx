@@ -72,16 +72,6 @@ const getAwaitingResponseLayoutMetrics = (
 
 const getIconName = (state: TaskStatusIndicatorState) => {
   switch (state) {
-    case 'plan_finalization':
-      return 'git-merge';
-    case 'merging':
-      return 'git-merge';
-    case 'merge_partial':
-      return 'git-merge';
-    case 'merge_blocked':
-      return 'git-merge';
-    case 'merge_failed':
-      return 'alert-circle';
     case 'in_review':
       return 'search';
     case 'completed':
@@ -90,8 +80,6 @@ const getIconName = (state: TaskStatusIndicatorState) => {
       return 'alert-circle';
     case 'blocked':
       return 'lock';
-    case 'running':
-      return 'loader';
     default:
       return null;
   }
@@ -105,7 +93,6 @@ export const TaskStatusIndicator: React.FC<TaskStatusIndicatorProps> = ({
   dotSize = 8,
 }) => {
   const iconName = getIconName(state);
-  const shouldAnimateIcon = state === 'running' || state === 'merging';
 
   if (state === 'idle_prompt') {
     return (
@@ -165,7 +152,7 @@ export const TaskStatusIndicator: React.FC<TaskStatusIndicatorProps> = ({
     );
   }
 
-  if (shouldAnimateIcon && iconName === 'loader') {
+  if (state === 'running') {
     return (
       <span
         data-task-status-indicator-state={state}
@@ -186,7 +173,6 @@ export const TaskStatusIndicator: React.FC<TaskStatusIndicatorProps> = ({
       <Icon
         name={iconName || 'circle'}
         size={size}
-        className={cn(shouldAnimateIcon && 'animate-spin')}
       />
     </span>
   );

@@ -1,6 +1,6 @@
 import type { AppMode } from '../../../types';
 
-export type SlashContextCandidateKind = 'skill' | 'file' | 'source' | 'command';
+export type SlashContextCandidateKind = 'skill' | 'file' | 'source';
 
 export interface SlashContextRankCandidate {
   key: string;
@@ -17,7 +17,6 @@ export interface SlashContextRankCandidate {
 export interface SlashContextRankOptions {
   query: string;
   mode: AppMode;
-  hasActivePlan: boolean;
   now?: number;
 }
 
@@ -98,9 +97,6 @@ export const scoreSlashContextCandidate = (
   }
   if (candidate.kind === 'source' && !fileIntent) {
     score += 15;
-  }
-  if (candidate.kind === 'command') {
-    score += 30;
   }
   if (candidate.kind === 'skill' && candidate.skillEnabled) {
     score += 10;

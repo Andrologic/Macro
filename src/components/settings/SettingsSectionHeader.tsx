@@ -19,7 +19,7 @@ export const SettingsSectionHeader: React.FC<SettingsSectionHeaderProps> = ({
   >
     <div className="min-w-0 space-y-1">
       <div className="flex items-center gap-2">
-        <h4 className="text-sm font-medium uppercase tracking-wider text-primary">
+        <h4 className="text-sm font-medium uppercase tracking-wider text-[color:rgb(var(--control-heading))]">
           {title}
         </h4>
       </div>

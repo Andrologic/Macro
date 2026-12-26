@@ -16,8 +16,6 @@ pub(crate) mod conversation_content;
 pub mod conversation_goals;
 pub mod conversation_management;
 pub(crate) mod exact_json;
-pub mod goal_audit_children;
-pub mod goal_audit_transitions;
 mod inactive_budget;
 pub(crate) mod inactive_storage;
 pub(crate) mod migration_history;
@@ -89,22 +87,29 @@ pub(crate) async fn validate_source_opening(
         lease.cleanup_started = cleanup_started;
     }
     let mut tx = lease.begin().await?;
+    let opening = validate_source_schema(&mut tx).await?;
+    tx.commit().await?;
+    lease.committed = true;
+    Ok(opening)
+}
+
+pub(crate) async fn validate_source_schema(
+    tx: &mut SqliteConnection,
+) -> DbResult<ValidatedSourceOpening> {
     // Establish the read snapshot before checking every relevant namespace.
     let schema_cookie: i64 = sqlx::query_scalar("PRAGMA schema_version")
         .fetch_one(&mut *tx)
         .await?;
-    conversation_content::validate_schema(&mut tx).await?;
-    conversation_catalog::validate_schema(&mut tx).await?;
-    source_capture::validate_schema(&mut tx).await?;
-    chat_admission::validate_schema(&mut tx).await?;
-    connect_transfer::validate_schema(&mut tx).await?;
+    conversation_content::validate_schema(tx).await?;
+    conversation_catalog::validate_schema(tx).await?;
+    source_capture::validate_schema(tx).await?;
+    chat_admission::validate_schema(tx).await?;
+    connect_transfer::validate_schema(tx).await?;
     let stamps: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schema_migrations WHERE (version=13 AND name='013_conversation_content_versions') OR (version=14 AND name='014_conversation_catalog_version') OR (version=15 AND name='015_inactive_storage') OR (version=16 AND name='016_source_capture') OR (version=17 AND name='017_chat_admission') OR (version=18 AND name='018_connect_transfer') OR (version=19 AND name='019_connect_publication')")
         .fetch_one(&mut *tx).await?;
     if stamps != 7 {
         return Err(DbError::Migration("Invalid source opening stamps".into()));
     }
-    tx.commit().await?;
-    lease.committed = true;
     Ok(ValidatedSourceOpening { schema_cookie })
 }
 
@@ -283,18 +288,6 @@ pub(crate) async fn create_pool(db_path: &Path) -> DbResult<SqlitePool> {
     let pool = open_pool(db_path).await?;
     run_migrations(&pool).await?;
     Ok(pool)
-}
-
-/// Startup restore changes schema/ownership only, not provider defaults or auth.
-pub(crate) async fn restore_admission_hold(db_path: &Path) -> DbResult<()> {
-    #[cfg(unix)]
-    if let Some(app_dir) = db_path.parent() {
-        harden_profile_database(app_dir)?;
-    }
-    let pool = open_pool(db_path).await?;
-    let result = chat_admission::hold_restored_profile(&pool).await;
-    pool.close().await;
-    result
 }
 
 async fn open_pool(db_path: &Path) -> DbResult<SqlitePool> {
@@ -793,7 +786,7 @@ fn validate_migration_history(applied: &HashSet<i64>) -> DbResult<()> {
         *version != architect_library::storage_index::VERSION
             && *version != crate::architect_launch::SCHEMA_VERSION
             && *version != crate::architect_launch::OWNER_SCHEMA_VERSION
-            && *version != crate::architect_launch::schedule::SCHEMA_VERSION
+            && *version != crate::architect_launch::SCHEDULE_SCHEMA_VERSION
             && !SUPPORTED_MIGRATION_VERSIONS.contains(version)
     }) || (!applied.is_empty() && !applied.contains(&1))
         || (applied.contains(&4) && !applied.contains(&3))
@@ -816,7 +809,7 @@ fn validate_migration_history(applied: &HashSet<i64>) -> DbResult<()> {
             && !applied.contains(&architect_library::storage_index::VERSION))
         || (applied.contains(&crate::architect_launch::OWNER_SCHEMA_VERSION)
             && !applied.contains(&crate::architect_launch::SCHEMA_VERSION))
-        || (applied.contains(&crate::architect_launch::schedule::SCHEMA_VERSION)
+        || (applied.contains(&crate::architect_launch::SCHEDULE_SCHEMA_VERSION)
             && !applied.contains(&crate::architect_launch::OWNER_SCHEMA_VERSION))
         || (applied.contains(&operate_inbox::DELETE_SCHEMA_VERSION) && !applied.contains(&48))
         || (applied.contains(&48) && !applied.contains(&47))

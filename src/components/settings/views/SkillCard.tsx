@@ -1,3 +1,4 @@
+import { SettingsNotice } from '../SettingsNotice';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SkillManifest, SkillSettings } from '../../../types';
@@ -53,7 +54,7 @@ export const SkillCard: React.FC<SkillCardProps> = ({
   const nameId = React.useId();
   return (
     <div className="border-b border-border/60">
-      <div className="flex items-center gap-3 py-1 pr-1">
+      <div className="flex items-center gap-3 py-1">
         <button
           type="button"
           onClick={onToggleExpanded}
@@ -61,7 +62,7 @@ export const SkillCard: React.FC<SkillCardProps> = ({
           title={t('skills.details', 'Details')}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-accent/50"
         >
-          <Icon name="chevron-right" size={14} className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')} />
+          <Icon name="chevron-right" size={16} className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')} />
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-2">
               <span id={nameId} className="truncate text-sm font-medium text-foreground">{skill.name}</span>
@@ -84,7 +85,7 @@ export const SkillCard: React.FC<SkillCardProps> = ({
       </div>
 
       {expanded && (
-        <div className="pb-3 pl-8 pr-1">
+        <div className="pb-3 pl-8">
           <div className="flex flex-col gap-3">
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -115,12 +116,12 @@ export const SkillCard: React.FC<SkillCardProps> = ({
               )}
 
               {availabilityReasons.length > 0 && (
-                <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                <SettingsNotice>
                   <p className="font-medium">{t('skills.unavailableStatus', 'Unavailable')}</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  <ul className="list-disc space-y-0.5 pl-4">
                     {availabilityReasons.map((reason) => <li key={reason}>{reason}</li>)}
                   </ul>
-                </div>
+                </SettingsNotice>
               )}
 
               {skill.validationErrors.length > 0 && (
@@ -167,7 +168,7 @@ export const SkillCard: React.FC<SkillCardProps> = ({
                       {diagnostics.map((diagnostic) => (
                         <div key={`${diagnostic.code}:${diagnostic.message}`} className={cn(
                           diagnostic.severity === 'error' && 'text-destructive',
-                          diagnostic.severity === 'warning' && 'text-amber-700 dark:text-amber-300',
+                          diagnostic.severity === 'warning' && 'text-foreground font-medium',
                         )}>
                           {diagnostic.severity}: {diagnostic.message}
                         </div>

@@ -18,8 +18,9 @@ import type { OrphanSecretDto } from "./config.types";
 export async function configGetSnapshot(
   projectIds: string[] = [],
   observeOnly = false,
+  conversationId?: string,
 ): Promise<ConfigSnapshot> {
-  return invoke<ConfigSnapshot>("config_get_snapshot", { projectIds, ...(observeOnly ? { observeOnly: true } : {}) });
+  return invoke<ConfigSnapshot>("config_get_snapshot", { projectIds, ...(conversationId ? { conversationId } : {}), ...(observeOnly ? { observeOnly: true } : {}) });
 }
 
 export async function configGetDocument(

@@ -1,6 +1,7 @@
 export type NotificationCategory =
   | 'task_attention_required'
   | 'task_run_completed'
+  | 'task_run_error'
   | 'task_completed'
   | 'git_sync_completed'
   | 'git_sync_attention_required';
@@ -16,7 +17,6 @@ export interface NotificationCategoryDefinition {
   descriptionKey: string;
 }
 
-const ACTIONABLE_NOTIFICATION_CHANNEL_MODES = ['off', 'toast', 'both'] as const;
 const STANDARD_NOTIFICATION_CHANNEL_MODES = ['off', 'toast', 'desktop', 'both'] as const;
 
 export const NOTIFICATION_CATEGORY_DEFINITIONS: Record<
@@ -25,7 +25,7 @@ export const NOTIFICATION_CATEGORY_DEFINITIONS: Record<
 > = {
   task_attention_required: {
     defaultMode: 'both',
-    allowedModes: ACTIONABLE_NOTIFICATION_CHANNEL_MODES,
+    allowedModes: STANDARD_NOTIFICATION_CHANNEL_MODES,
     titleKey: 'settings.notificationCategoryTaskAttention',
     descriptionKey: 'settings.notificationCategoryTaskAttentionDesc',
   },
@@ -34,6 +34,12 @@ export const NOTIFICATION_CATEGORY_DEFINITIONS: Record<
     allowedModes: STANDARD_NOTIFICATION_CHANNEL_MODES,
     titleKey: 'settings.notificationCategoryTaskRunCompleted',
     descriptionKey: 'settings.notificationCategoryTaskRunCompletedDesc',
+  },
+  task_run_error: {
+    defaultMode: 'both',
+    allowedModes: STANDARD_NOTIFICATION_CHANNEL_MODES,
+    titleKey: 'settings.notificationCategoryRunError',
+    descriptionKey: 'settings.notificationCategoryRunErrorDesc',
   },
   task_completed: {
     defaultMode: 'both',
@@ -55,13 +61,17 @@ export const NOTIFICATION_CATEGORY_DEFINITIONS: Record<
   },
 };
 
-export const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
+const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   'task_attention_required',
   'task_run_completed',
+  'task_run_error',
   'task_completed',
   'git_sync_completed',
   'git_sync_attention_required',
 ];
+
+/** The other categories belonged to the former Operate tasks. Their stored choices are kept. */
+export const CONFIGURABLE_NOTIFICATION_CATEGORIES: NotificationCategory[] = ['task_attention_required', 'task_run_completed', 'task_run_error'];
 
 export const DEFAULT_NOTIFICATION_CHANNEL_MODES: NotificationChannelModes =
   NOTIFICATION_CATEGORIES.reduce<NotificationChannelModes>(
@@ -110,6 +120,10 @@ export const sanitizeNotificationChannelModes = (
     );
   }
 
+  // Older profiles used the completion channel for both successes and failures.
+  if (!('task_run_error' in value) && 'task_run_completed' in value) {
+    result.task_run_error = result.task_run_completed;
+  }
   return result;
 };
 

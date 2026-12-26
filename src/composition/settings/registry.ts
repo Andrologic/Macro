@@ -46,8 +46,8 @@ settingsRegistry.register({
 });
 settingsRegistry.register({
   id: 'providers', owner: 'shell.settings', group: 'ai', order: 4, icon: 'server',
-  labelKey: 'settings.providers', label: 'AI Providers',
-  descriptionKey: 'settings.desc.providers',
+  labelKey: 'providers.connections.title', label: 'AI connections',
+  descriptionKey: 'providers.connections.description',
   load: () => import('../../components/settings/views/ai/ProvidersSettings').then((module) => ({ default: module.ProvidersSettings })),
 });
 settingsRegistry.register({
@@ -70,8 +70,8 @@ settingsRegistry.register({
   load: () => import('../../components/settings/views/PilotView').then((module) => ({ default: module.PilotView })),
 });
 settingsRegistry.register({
-  id: 'tools', owner: 'shell.settings', group: 'ai', order: 7, icon: 'tool',
-  labelKey: 'settings.tools', label: 'Tools & MCP',
+  id: 'tools', owner: 'shell.settings', group: 'ai', order: 7, icon: 'network',
+  labelKey: 'settings.tools', label: 'MCP Servers',
   descriptionKey: 'settings.desc.tools',
   load: () => import('../../components/settings/views/ToolsView').then((module) => ({ default: module.ToolsView })),
 });

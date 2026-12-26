@@ -45,9 +45,7 @@ describe("selectRestartSafetySnapshot", () => {
           title: "conversation-2",
         },
       ],
-      activeImplementations: [],
       activeAgentCount: 2,
-      activeImplementationCount: 0,
       activeWorkCount: 2,
       hasActiveWork: true,
     });
@@ -105,59 +103,6 @@ describe("selectRestartSafetySnapshot", () => {
     expect(snapshot.activeAgents[0]?.phase).toBe("streaming");
   });
 
-  it("collects running and cancelling Implement command runs with task titles", () => {
-    const snapshot = selectRestartSafetySnapshot({
-      conversations: [],
-      conversationRuntimeById: {},
-      tasks: [
-        { id: "task-1", title: "Run checks" },
-        { id: "task-2", title: "  " },
-        { id: "task-3", title: "Finished" },
-      ],
-      taskCommandRuns: {
-        "task-1": { taskId: "task-1", status: "running" },
-        "task-2": { taskId: "task-2", status: "cancelling" },
-      },
-    });
-
-    expect(snapshot.activeImplementations).toEqual([
-      {
-        id: "task-1",
-        kind: "implement",
-        phase: "running",
-        title: "Run checks",
-      },
-      {
-        id: "task-2",
-        kind: "implement",
-        phase: "cancelling",
-        title: "task-2",
-      },
-    ]);
-    expect(snapshot.activeImplementationCount).toBe(2);
-    expect(snapshot.activeWorkCount).toBe(2);
-  });
-
-  it("uses the record id when a command run omits its task id", () => {
-    const snapshot = selectRestartSafetySnapshot({
-      conversations: [],
-      conversationRuntimeById: {},
-      taskCommandRuns: {
-        "task-fallback": {
-          taskId: "",
-          status: "running",
-        },
-      },
-    });
-
-    expect(snapshot.activeImplementations[0]).toEqual({
-      id: "task-fallback",
-      kind: "implement",
-      phase: "running",
-      title: "task-fallback",
-    });
-  });
-
   it("returns only plain data that survives JSON serialization", () => {
     const snapshot = selectRestartSafetySnapshot({
       conversations: [{ id: "conversation-1", title: "Agent" }],
@@ -172,28 +117,13 @@ describe("selectRestartSafetySnapshot", () => {
 
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
   });
-
-  it("does not treat durable task statuses or errored runtimes as active", () => {
-    const snapshot = selectRestartSafetySnapshot({
-      conversations: [{ id: "conversation-1", title: "Agent" }],
-      conversationRuntimeById: {
-        "conversation-1": { phase: "error", sessionId: "session-1" },
-      },
-      tasks: [{ id: "task-1", title: "Awaiting work" }],
-      taskCommandRuns: {},
-    });
-
-    expect(snapshot.hasActiveWork).toBe(false);
-    expect(snapshot.activeWorkCount).toBe(0);
-  });
 });
 
 describe("hasUnapprovedRestartSafetyActivity", () => {
   const snapshot = (...ids: string[]): RestartSafetySnapshot => ({
     activeAgents: ids.map((id) => ({ id, kind: "agent", phase: "streaming", title: id })),
-    activeImplementations: [],
+    activeExecutions: [],
     activeAgentCount: ids.length,
-    activeImplementationCount: 0,
     activeWorkCount: ids.length,
     hasActiveWork: ids.length > 0,
   });

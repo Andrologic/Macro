@@ -8,7 +8,6 @@ import {
   configurationApplyPatch,
   configurationAcceptPendingChange,
   configurationRejectPendingChange,
-  configurationGetLoadedSnapshot,
   loadScopedTurnConfiguration,
   resolveScopedModelSelection,
   resolveScopedTurnConfiguration,
@@ -87,6 +86,23 @@ const snapshot = (effective: ConfigSnapshot['effective']): ConfigSnapshot => ({
 });
 
 describe('scoped turn configuration', () => {
+  it('resolves Chat and Architect independently and scopes private destinations to the same Chat', async () => {
+    installTauriRuntimeMock(async (command, args) => {
+      if (command === 'config_get_snapshot') {
+        return snapshot({ tools: { riskLevel: args?.conversationId === 'author' ? 'strict' : 'yolo' } });
+      }
+      if (command === 'secret_request_storable_refs') return args?.conversationId === 'chat' ? ['fixture'] : [];
+      throw new Error(command);
+    });
+    const [chat, author] = await Promise.all([
+      loadScopedTurnConfiguration({ mode: 'Chat', conversationId: 'chat', projectIds: [] }),
+      loadScopedTurnConfiguration({ mode: 'Architect', conversationId: 'author', projectIds: [] }),
+    ]);
+    expect(chat).toMatchObject({ riskLevel: 'yolo', storableSecretRefs: ['fixture'] });
+    expect(author?.riskLevel).toBe('strict');
+    expect(author?.storableSecretRefs).toBeUndefined();
+  });
+
   afterEach(() => removeTauriRuntimeMock());
 
   it('removes a tool disabled by the effective project configuration', () => {
@@ -150,7 +166,7 @@ describe('scoped turn configuration', () => {
     expect(projectA.tools).toEqual(['read']);
     expect(projectB.config.projectIds).toEqual(['project-b']);
     expect(projectB.config.focusProjectId).toBe('project-b');
-    expect(projectB.config.riskLevel).toBe('balanced');
+    expect(projectB.config.riskLevel).toBe('automatic');
     expect(projectB.tools).toEqual(['write']);
   });
 
@@ -369,12 +385,4 @@ describe('scoped turn configuration', () => {
 
 describe('Pilot configuration observation', () => {
   afterEach(() => removeTauriRuntimeMock());
-  it('uses the loaded native snapshot without remote fallback or discovery', async () => {
-    const calls: unknown[] = [];
-    installTauriRuntimeMock(async (command, args) => { calls.push({ command, args }); return snapshot({}); });
-    await configurationGetLoadedSnapshot(['project-fixture']);
-    expect(calls).toEqual([{ command: 'config_get_snapshot', args: { projectIds: ['project-fixture'], observeOnly: true } }]);
-    removeTauriRuntimeMock();
-    await expect(configurationGetLoadedSnapshot(['project-fixture'])).rejects.toThrow('content_unavailable');
-  });
 });

@@ -6,7 +6,7 @@ import { projectViewer } from "../../services/agsdl/viewer";
 import { agsdlSessionKey,useAgsdlStore } from "../../stores/useAgsdlStore";
 import { ComponentDetailsDialog } from "./ComponentDetailsDialog";
 
-const target = { branchName: "develop", planId: "component-edit" };
+const target = { blueprintId: "component-edit" };
 const key = agsdlSessionKey(target);
 const originalSave = useAgsdlStore.getState().save;
 let root: Root | undefined;

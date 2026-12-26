@@ -20,7 +20,7 @@ La [spécification fonctionnelle](functional-spec.md) décrit les parcours et l�
 
 ## Cible et qualification
 
-Le [cahier des charges](agentic-systems.md) reste la référence pour les décisions produit. Son découpage initial précède les fusions ci-dessus. Pour qualifier une livraison, vérifier notamment le passage du brouillon à une version, le lancement avec entrées déclarées, la reprise des programmations et l’isolation du contexte entre conversations. Le [protocole de vérification](agents/getting-started.md) précise les preuves à recueillir.
+Le [cahier des charges](agentic-systems.md) reste la référence pour les décisions produit. Son découpage initial précède les fusions ci-dessus. Pour qualifier une livraison, vérifier notamment le passage du brouillon à une version, le lancement avec entrées déclarées et l’isolation du contexte entre conversations. Le [protocole de vérification](agents/getting-started.md) précise les preuves à recueillir.
 
 Le serveur auto-hébergé, puis l’hébergement fourni par Macro, le transfert de fichiers vers une exécution distante et la place de marché de systèmes restent des objectifs ultérieurs sans date annoncée ici.
 

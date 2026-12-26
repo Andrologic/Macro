@@ -3,7 +3,7 @@ import { PilotStartPreflightRejection } from './startEligibility';
 
 export interface CommandGuard { assertCurrent(): void; authorizeBeforeEffect(options?: { revision: 'expected' | 'consumed' }): Promise<void> }
 export interface KernelStorage { load(): Promise<string | null>; compareAndSwap(previous: string | null, next: string): Promise<boolean> }
-export interface KnownRun { runId: string; taskRef: Record<string, string>; createdAt: string; startedAt?: string; conversationId?: string; cancelledAt?: string; interruptedAt?: string }
+interface KnownRun { runId: string; taskRef: Record<string, string>; createdAt: string; startedAt?: string; conversationId?: string; cancelledAt?: string; interruptedAt?: string }
 export interface KernelDependencies {
   instanceId: string;
   storage: KernelStorage;

@@ -1,3 +1,4 @@
+import type { ExternalHarness, ExternalHarnessStatus } from '../../types/generated/ipc';
 import type { ProviderAdmission } from './chatAdmission';
 /** ai IPC wrappers and frontend adapters. */
 
@@ -64,6 +65,18 @@ export async function aiStartChatGptAuth(params: {
 
 export async function aiCancelChatGptAuth(requestId: string): Promise<void> {
   return invoke("ai_cancel_chatgpt_auth", { requestId });
+}
+
+// Share overlapping probes (including StrictMode remounts), never cache account data.
+const pendingProbes = new Map<ExternalHarness, Promise<ExternalHarnessStatus>>();
+
+export function aiExternalHarnessStatus(harness: ExternalHarness): Promise<ExternalHarnessStatus> {
+  const pending = pendingProbes.get(harness);
+  if (pending) return pending;
+  const request = invoke<ExternalHarnessStatus>("ai_external_harness_status", { harness })
+    .finally(() => pendingProbes.delete(harness));
+  pendingProbes.set(harness, request);
+  return request;
 }
 
 export async function aiGetCopilotStatus(

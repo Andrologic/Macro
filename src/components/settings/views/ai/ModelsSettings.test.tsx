@@ -8,6 +8,9 @@ let importCounter = 0;
 let liveProviderStore: typeof import('../../../../stores/useProviderStore').useProviderStore | undefined;
 let notifySuccess: ReturnType<typeof mock>;
 let notifyError: ReturnType<typeof mock>;
+let setModelEnabledMock: ReturnType<typeof mock>;
+let setAllModelsEnabledMock: ReturnType<typeof mock>;
+let providerSettings: Record<string, { filterFreeModels: boolean }> = {};
 let providerConfigs: ProviderConfig[];
 let modelsByProvider: Record<string, AIModel[]>;
 let metadataModelConfigListeners: Set<(value: unknown) => void>;
@@ -66,9 +69,9 @@ const loadModelsSettings = async () => {
     useProviderStore: liveProviderStore ?? (() => ({
       providerConfigs,
       modelsByProvider,
-      providerSettingsById: {},
-      setProviderModelEnabled: mock(async () => undefined),
-      setAllProviderModelsEnabled: mock(async () => undefined),
+      providerSettingsById: providerSettings,
+      setProviderModelEnabled: setModelEnabledMock,
+      setAllProviderModelsEnabled: setAllModelsEnabledMock,
       addManualModel: addManualModelMock,
       updateManualModel: updateManualModelMock,
       deleteManualModel: mock(async () => undefined),
@@ -150,13 +153,6 @@ const loadModelsSettings = async () => {
     ConfirmPromptModal: () => null,
   }));
 
-  mock.module('../../../ui/Accordion', () => ({
-    Accordion: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    AccordionItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    AccordionTrigger: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
-    AccordionContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  }));
-
   mock.module('../../../ui/toastService', () => ({
     notify: {
       success: notifySuccess,
@@ -206,6 +202,9 @@ describe('ModelsSettings metadata model config', () => {
     liveProviderStore = undefined;
     notifySuccess = mock(() => undefined);
     notifyError = mock(() => undefined);
+    setModelEnabledMock = mock(async () => undefined);
+    setAllModelsEnabledMock = mock(async () => undefined);
+    providerSettings = {};
     providerConfigs = [provider('provider-a'), provider('provider-b')];
     modelsByProvider = {
       'provider-a': [model('provider-a', 'model-a')],
@@ -373,7 +372,7 @@ describe('ModelsSettings metadata model config', () => {
       await flush();
     });
 
-    const selects = Array.from(container!.querySelectorAll('select'));
+    const selects = Array.from(container!.querySelectorAll<HTMLSelectElement>('#metadata-generation-model-settings select'));
     const providerSelect = selects.find((select) =>
       Array.from(select.options).some((option) => option.value === 'provider-a')
     );
@@ -385,7 +384,7 @@ describe('ModelsSettings metadata model config', () => {
     expect(modelSelect?.value).toBe('model-a');
     expect(container!.querySelector('#metadata-generation-model-settings')).toBeDefined();
     expect(container!.querySelector('[data-settings-section="metadata-generation"]')).toBeDefined();
-    expect(container!.textContent).toContain('Metadata generation');
+    expect(container!.textContent).toContain('Titles, summaries and commits');
     expect(Array.from(modelSelect?.options ?? []).map((option) => option.value)).toContain('model-a');
     expect(Array.from(modelSelect?.options ?? []).map((option) => option.value)).not.toContain('model-b');
     expect(window.localStorage.getItem('macro_metadataModelConfig')).toContain('provider-a');
@@ -412,9 +411,27 @@ describe('ModelsSettings metadata model config', () => {
       await flush();
     });
 
-    expect(container!.textContent).toContain('Use conversation model');
+    expect(container!.querySelector('[aria-pressed="true"]')?.textContent).toBe('Chat model');
     const persisted = JSON.parse(window.localStorage.getItem('macro_metadataModelConfig') ?? 'null');
     expect(persisted).toEqual({ mode: 'conversation' });
+  });
+
+  it('allows a dedicated metadata model when the first provider has no enabled models', async () => {
+    modelsByProvider['provider-a'] = [model('provider-a', 'model-a', { isEnabled: false })];
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ModelsSettings />);
+      await flush();
+    });
+    const button = container!.querySelectorAll<HTMLButtonElement>('#metadata-generation-model-settings button')[1];
+    expect(button.disabled).toBe(false);
+    await act(async () => { button.click(); await flush(); });
+    expect(JSON.parse(window.localStorage.getItem('macro_metadataModelConfig') ?? 'null')).toEqual({
+      mode: 'dedicated', providerId: 'provider-b', modelId: 'model-b', reasoningEffort: null,
+    });
+    expect(container!.querySelector('#metadata-generation-model-settings option[value="provider-a"]')).toBeNull();
+    expect(container!.querySelector('#metadata-generation-model-settings option[value="provider-b"]')).not.toBeNull();
   });
 
   it('enables reasoning selection for dedicated metadata models with loaded efforts', async () => {
@@ -726,6 +743,70 @@ describe('ModelsSettings metadata model config', () => {
     expect(container!.textContent).toContain('vendor-max');
   });
 
+  it('keeps a single bulk write for an unfiltered provider and counts only changes', async () => {
+    providerConfigs = [provider('provider-a')];
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'alpha'),
+      model('provider-a', 'beta'),
+      model('provider-a', 'inactive', { isEnabled: false }),
+    ] };
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ModelsSettings />); await flush(); });
+    const disable = Array.from(container!.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Disable All (2)')!;
+    await act(async () => { disable.click(); await flush(); });
+    expect(setAllModelsEnabledMock.mock.calls).toEqual([['provider-a', false]]);
+    expect(setModelEnabledMock).not.toHaveBeenCalled();
+  });
+
+  it('targets only visible models whose enabled state changes, for search and free filters', async () => {
+    providerConfigs = [provider('provider-a', { providerType: 'openrouter' })];
+    providerSettings = { 'provider-a': { filterFreeModels: true } };
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'alpha', { name: 'Match Alpha', isFree: true, isEnabled: true }),
+      model('provider-a', 'beta', { name: 'Match Beta', isFree: true, isEnabled: false }),
+      model('provider-a', 'paid', { name: 'Match Paid', isFree: false, isEnabled: true }),
+      model('provider-a', 'other', { name: 'Other', isFree: true, isEnabled: true }),
+    ] };
+    settingsSearchQuery = 'match';
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ModelsSettings />); await flush(); });
+    const buttons = Array.from(container!.querySelectorAll('button'));
+    const enable = buttons.find((button) => button.textContent?.trim() === 'Enable All (1)')!;
+    const disable = buttons.find((button) => button.textContent?.trim() === 'Disable All (1)')!;
+    expect(enable).toBeDefined();
+    expect(disable).toBeDefined();
+    await act(async () => { enable.click(); await flush(); });
+    await act(async () => { disable.click(); await flush(); });
+    expect(setAllModelsEnabledMock).not.toHaveBeenCalled();
+    expect(setModelEnabledMock.mock.calls).toEqual([
+      ['provider-a', 'beta', true],
+      ['provider-a', 'alpha', false],
+    ]);
+  });
+
+  it('locks a pending bulk operation and preserves models excluded by search', async () => {
+    providerConfigs = [provider('provider-a')];
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'alpha', { name: 'Match Alpha' }),
+      model('provider-a', 'beta', { name: 'Match Beta' }),
+      model('provider-a', 'other', { name: 'Other' }),
+    ] };
+    settingsSearchQuery = 'match';
+    let finish!: () => void;
+    setModelEnabledMock.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ModelsSettings />); await flush(); });
+    const disable = Array.from(container!.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Disable All (2)')!;
+    await act(async () => { disable.click(); await flush(); });
+    expect(disable.disabled).toBe(true);
+    await act(async () => { disable.click(); finish(); await flush(); });
+    expect(setModelEnabledMock.mock.calls).toEqual([
+      ['provider-a', 'alpha', false],
+      ['provider-a', 'beta', false],
+    ]);
+  });
+
   it('filters providers and models with the shared page search', async () => {
     modelsByProvider = {
       'provider-a': [model('provider-a', 'alpha-model', { name: 'Alpha Model' })],
@@ -742,8 +823,45 @@ describe('ModelsSettings metadata model config', () => {
 
     expect(container!.textContent).toContain('Provider B');
     expect(container!.textContent).toContain('Beta Model');
-    expect(container!.textContent).not.toContain('Provider A');
-    expect(container!.textContent).toContain('Metadata generation');
+    expect(container!.querySelector('section[aria-label="Provider A"]')).toBeNull();
+    expect(container!.querySelector('section[aria-label="Provider B"]')).not.toBeNull();
+    expect(container!.textContent).toContain('Titles, summaries and commits');
+  });
+
+  it('keeps the free-only control accessible when it hides the only matching model', async () => {
+    settingsSearchQuery = 'paid-only';
+    providerConfigs = [provider('openrouter', { name: 'OpenRouter', providerType: 'openrouter' })];
+    modelsByProvider = { openrouter: [model('openrouter', 'paid-only', { isFree: false })] };
+    providerSettings = { openrouter: { filterFreeModels: true } };
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ModelsSettings />);
+    });
+    expect(container!.querySelector<HTMLInputElement>('[aria-label="Free only"]')?.checked).toBe(true);
+    expect(container!.textContent).toContain('No models match the current filter.');
+    expect(container!.textContent).not.toContain('No models synced');
+  });
+
+  it('keeps disconnected providers accessible without mixing them into connected models', async () => {
+    providerConfigs[1].hasStoredApiKey = false;
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ModelsSettings />);
+    });
+    expect(container!.textContent).toContain('Model A');
+    expect(container!.textContent).not.toContain('Model B');
+    const filter = container!.querySelector<HTMLSelectElement>('select[aria-label="Filter by provider"]')!;
+    await act(async () => {
+      filter.value = 'provider-b';
+      filter.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const group = container!.querySelector('section[aria-label="Provider B"]');
+    expect(group?.textContent).toContain('Model B');
+    expect(group?.textContent).toContain('Add Model');
+    expect(group?.textContent).not.toContain('Sync');
+    expect(container!.textContent).not.toContain('Model A');
   });
 
   it('shows the shared empty state when nothing matches', async () => {
@@ -757,7 +875,7 @@ describe('ModelsSettings metadata model config', () => {
     });
 
     expect(container!.textContent).toContain('No models match the current filter.');
-    expect(container!.textContent).toContain('Metadata generation');
+    expect(container!.textContent).toContain('Titles, summaries and commits');
   });
 
   it('distinguishes a missing catalog sync and refreshes it from settings', async () => {
@@ -769,9 +887,7 @@ describe('ModelsSettings metadata model config', () => {
       await flush();
     });
 
-    expect(container!.textContent).toContain(
-      'Catalog metadata has not been synchronized. Bundled snapshot in use.'
-    );
+    expect(container!.textContent).toContain('Using the built-in catalog');
     const refreshButton = Array.from(container!.querySelectorAll('button')).find(
       (button) => button.textContent?.includes('Refresh catalog')
     );
@@ -805,7 +921,7 @@ describe('ModelsSettings metadata model config', () => {
     });
 
     expect(container!.textContent).toContain('Catalog synchronized');
-    expect(container!.textContent).not.toContain('Bundled snapshot in use');
+    expect(container!.textContent).not.toContain('Using the built-in catalog');
   });
 
   it('keeps a forced synchronization error visible without refreshing the cached catalog', async () => {

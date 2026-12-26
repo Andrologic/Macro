@@ -89,10 +89,11 @@ requires the jobs selected by the classifier to succeed:
 - Standalone Argentic runs on Linux in parallel with Macro.
 
 `macOS native recovery smoke` requires both the recovery tests and the two
-disjoint Argentic runtime partitions (Intel and ARM64). Each partition also
-runs the core tests, custom content reader harness, doctests, standalone host
-build, and approval boundary. A cancelled partition fails the macOS check
-independently of Linux validation.
+disjoint Argentic runtime partitions (Intel and ARM64). The ARM64 job runs
+the recovery tests after its Argentic partition on the same runner, even if
+the partition fails. The Intel job runs in parallel. The two partitions
+share the remaining Argentic checks without duplicating them. A failure or
+cancellation of either job prevents the macOS check from passing.
 
 `Windows native check` requires all three Windows jobs. They cover generated
 contracts and headless HTTP, compilation of all native targets, and recovery

@@ -79,7 +79,6 @@ struct DatabaseDiagnostic {
     integrity: String,
     migration_count: Option<i64>,
     latest_migration: Option<i64>,
-    recovery: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -131,7 +130,7 @@ pub async fn app_diagnostic_generate(
     reports: State<'_, DiagnosticReportStore>,
 ) -> Result<DiagnosticReportPreview, String> {
     let configuration = configuration_diagnostic(config.inner()).await?;
-    let database = database_diagnostic(pool.inner(), &app).await;
+    let database = database_diagnostic(pool.inner()).await;
     let runtime = mcp.snapshot().await;
     let updater = updater_diagnostic(&app);
     let logs = log_diagnostic(platform_log_dir());
@@ -289,7 +288,7 @@ fn is_allowlisted_config_string(document: &str, pointer: &str, value: &str) -> b
         ("settings", "/appearance/zoomMode") => &["auto", "override"],
         ("settings", "/code/overflowMode") => &["wrap", "horizontal_scroll"],
         ("agents", "/reviewPresentation") => &["focused", "full"],
-        ("tools", "/riskLevel") => &["strict", "balanced", "yolo"],
+        ("tools", "/riskLevel") => &["strict", "balanced", "automatic", "yolo"],
         ("tools", "/projectSwitchPolicy") => &["resume_per_project", "reset_on_switch"],
         ("git", "/completionMergePolicy") => &["merge_commit", "fast_forward"],
         _ => return false,
@@ -297,10 +296,7 @@ fn is_allowlisted_config_string(document: &str, pointer: &str, value: &str) -> b
     allowed.contains(&value)
 }
 
-async fn database_diagnostic(pool: &DbPool, app: &AppHandle) -> DatabaseDiagnostic {
-    let recovery = crate::local_backup::local_backup_status(app.clone())
-        .map(|status| recovery_status(&status.message).to_string())
-        .unwrap_or_else(|_| "unavailable".to_string());
+async fn database_diagnostic(pool: &DbPool) -> DatabaseDiagnostic {
     let database = match pool.current() {
         DbInitializationState::Ready(database) => database.pool,
         state => {
@@ -314,7 +310,6 @@ async fn database_diagnostic(pool: &DbPool, app: &AppHandle) -> DatabaseDiagnost
                 integrity: "notChecked".into(),
                 migration_count: None,
                 latest_migration: None,
-                recovery,
             };
         }
     };
@@ -335,23 +330,6 @@ async fn database_diagnostic(pool: &DbPool, app: &AppHandle) -> DatabaseDiagnost
         integrity,
         migration_count: migrations.map(|value| value.0),
         latest_migration: migrations.map(|value| value.1),
-        recovery,
-    }
-}
-
-fn recovery_status(message: &str) -> &'static str {
-    let normalized = message.to_ascii_lowercase();
-    if normalized.is_empty() {
-        "none"
-    } else if normalized.contains("failed") || normalized.contains("échec") {
-        "failed"
-    } else if normalized.contains("recover")
-        || normalized.contains("récup")
-        || normalized.contains("restor")
-    {
-        "completed"
-    } else {
-        "completed"
     }
 }
 

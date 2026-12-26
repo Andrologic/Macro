@@ -12,8 +12,6 @@ import {
   partitionPinnedConversations,
   pruneConversationIdSet,
   resolveArchivedConversationHydration,
-  toggleAllConversationIds,
-  toggleConversationIdInSet,
 } from './conversationArchiveState';
 
 const createConversation = (overrides: Partial<Conversation>): Conversation => ({
@@ -156,17 +154,6 @@ describe('conversationArchiveState', () => {
 
     expect(filterConversationsByQuery(conversations, '   ')).toEqual(conversations);
     expect(filterConversationsByQuery(conversations, 'documentation')).toEqual([]);
-  });
-
-  it('toggles single and bulk selection safely', () => {
-    const singleToggle = toggleConversationIdInSet(new Set(['a']), 'b');
-    expect(Array.from(singleToggle)).toEqual(['a', 'b']);
-
-    const allSelected = toggleAllConversationIds(new Set(['a']), ['a', 'b']);
-    expect(Array.from(allSelected).sort()).toEqual(['a', 'b']);
-
-    const cleared = toggleAllConversationIds(new Set(['a', 'b', 'c']), ['a', 'b']);
-    expect(Array.from(cleared).sort()).toEqual(['c']);
   });
 
   it('prunes orphaned ids and can compare set equality', () => {
