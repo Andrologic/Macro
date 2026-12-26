@@ -37,7 +37,9 @@ le répertoire de travail en sortie.
 4. L’appareil réautorise la connexion et uniquement le second rapport.
    La première échéance échue est refusée, la deuxième est exécutée une fois.
    Le modèle synthétique compte les appels par clé, indépendamment du retour
-   en arrière de la base. Chaque rapport exige deux appels.
+   en arrière de la base. Chaque rapport exige deux appels. Après le second
+   appel, le banc vérifie aussi que le serveur a enregistré la fin de l’unique
+   exécution, avant de lancer le diagnostic.
 5. Le banc lance `diagnose`, redémarre la VM, attend un nouvel identifiant
    de démarrage Linux et reconnecte les tunnels. Il relit les départs et
    les exécutions immédiatement après reconnexion et douze secondes plus tard.

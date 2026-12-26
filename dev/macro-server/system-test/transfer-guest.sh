@@ -152,7 +152,14 @@ resumed)
 target-ran)
     online
     is "one departure of the target" "[('report-early', 'refused', 0), ('report-late', 'started', 1)]" "$(departures)"
-    is "one run, finished" "[(1, 1)]" "$(query 'SELECT count(*), count(ended_at_ms) FROM server_runs')"
+    # The model can have answered twice while the service is committing its
+    # report. Wait only for that one run. A missing or extra run fails at once.
+    settled() {
+        runs=$(query 'SELECT count(*), count(ended_at_ms) FROM server_runs')
+        [ "$runs" != "[(1, 0)]" ]
+    }
+    wait_for 60 settled
+    is "one run, finished" "[(1, 1)]" "$runs"
     ;;
 restore-*) source ./restore-guest.sh ;;
 *) exit 64 ;;

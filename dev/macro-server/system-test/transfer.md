@@ -39,6 +39,8 @@ chaque étape, au rythme des tentatives de la commande Rust.
    conserve l’accusé dans SQLite. La cible reprend sans mandat actif.
    L’appareil réautorise la connexion et le second rapport à échéance inchangée.
 4. La cible refuse la première échéance et exécute la seconde une seule fois.
+   Si cette exécution est encore en cours, le banc attend que le serveur
+   enregistre sa fin. Une exécution absente ou en double échoue dès la lecture.
    Après changement des deux identifiants de démarrage Linux, la recette relit
    les départs et les exécutions. Elle attend encore 12 secondes et vérifie
    les compteurs du modèle, deux appels par machine et aucun autre.
