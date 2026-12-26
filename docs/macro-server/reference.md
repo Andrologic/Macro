@@ -94,12 +94,16 @@ synthétique. Elle ne sollicite aucun fournisseur externe.
 ## Résultats sur Ubuntu 24.04.5 LTS x86-64
 
 Le 26 décembre 2026, la référence Desktop et le contrôle de la paire
-archive-réglages ont réussi avec Macro `d10115573` et Argentic `25cba5eb8`.
+archive-réglages ont réussi avec Macro `9a828744a` et Argentic `25cba5eb8`.
 Les exécutables ont été compilés pour x86-64 sur ARM64 puis exécutés sur
-un processeur x86-64. La copie du projet de référence a dû être accessible
-au chemin de compilation. Le test embarque désormais son manifeste AGSDL,
-comme le scénario. Les [six parcours avec IPC](desktop-session.md#recette-linux-avec-ipc-natif)
+un processeur x86-64. Les [six parcours avec IPC](desktop-session.md#recette-linux-avec-ipc-natif)
 ont aussi réussi avec WebKitGTK 2.52.6, Xvfb et un trousseau jetable.
+
+Le premier passage avec `d10115573` exigeait encore une copie du projet au
+chemin de compilation. Le test embarque désormais le manifeste AGSDL et le
+scénario. Les deux tests Rust sont passés sans accès au dépôt lors d’un
+essai isolé sous QEMU. Le passage natif a ensuite réussi avec le lanceur
+`--prebuilt` du dépôt et sans lien vers le répertoire de compilation.
 
 ### Essais antérieurs
 

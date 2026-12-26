@@ -313,6 +313,12 @@ dev/macro-server/relay/desktop-native.sh --prebuilt "$bin" --xvfb
 dev/macro-server/relay/desktop-native.sh --prebuilt "$bin" --xvfb --connect
 ```
 
+Le 26 décembre 2026, ces deux commandes ont réussi pour Macro `9a828744a`
+sur un processeur x86-64 sous Ubuntu 24.04.5 avec WebKitGTK 2.52.6 et Bun
+1.3.14. Les deux références Rust, les six scénarios IPC (41 assertions)
+et le parcours Connect avec deux fournisseurs simulés passent sans le
+répertoire de compilation. Les résultats correspondent à ceux d’ARM64.
+
 Le banc attend l’initialisation du client avant de chronométrer les actions.
 Sur ARM64, les reprises d’une publication et d’une réponse après interruption
 ont aussi réussi avec neuf secondes de retard imposées au démarrage du nouveau

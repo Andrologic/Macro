@@ -13,8 +13,11 @@ le responsable et la version concernée. Faire confirmer séparément les points
 - Le responsable des sources confirme la version **Debian** exacte (avec le
   `~` éventuel), le commit complet et les SHA-256 des deux paquets natifs.
   Archiver les références des constructions, du compilateur et des essais.
-  Vérifier la disponibilité des sources correspondantes. Relire, pour chaque
-  architecture, les [trois mentions de licence](installation.md#mentions-de-licence)
+  Vérifier depuis un environnement vierge que les sources correspondantes
+  sont accessibles, y compris la révision Git d’Argentic inscrite dans
+  `src-tauri/Cargo.lock`. Une compilation hors ligne avec un cache déjà
+  rempli ne démontre pas qu’un autre poste pourra obtenir cette révision.
+  Relire, pour chaque architecture, les [trois mentions de licence](installation.md#mentions-de-licence)
   et consigner le résultat. Les empreintes identifient les textes relus.
 - Le responsable du canal de confiance confirme son origine HTTPS et le moyen
   indépendant par lequel les propriétaires l’authentifient. Séparer ses accès
