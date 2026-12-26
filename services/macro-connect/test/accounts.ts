@@ -79,9 +79,18 @@ export class SyntheticAccountStatus {
 }
 export type Login = ReturnType<SyntheticAccounts['open']>;
 
-export function freePort() {
-  const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port!;
+// Keep every socket bound until the last allocation. The OS may immediately
+// reassign a released port to another listener from the same gateway.
+export function freePorts(count: number) {
+  const probes: ReturnType<typeof Bun.serve>[] = [];
+  try {
+    for (let i = 0; i < count; i++) {
+      probes.push(Bun.serve({ hostname: '127.0.0.1', port: 0, reusePort: false, fetch: () => new Response() }));
+    }
+    return probes.map(probe => probe.port!);
+  } finally {
+    for (const probe of probes) void probe.stop(true);
+  }
 }
+
+export const freePort = () => freePorts(1)[0];

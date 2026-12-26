@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ephemeralCertificate } from '../../../dev/macro-server/relay/certificate';
-import { freePort } from './accounts';
+import { freePorts } from './accounts';
 import { certificate, RelayPeer } from './support';
 
 const local = '127.0.0.1';
@@ -25,8 +25,7 @@ export class Gateway extends RelayPeer {
 
   constructor(private readonly directory: string, checkout: string, nginx: string) {
     super();
-    const [http, https, status, relay, accounts] = Array.from({ length: 5 }, freePort);
-    if (new Set([http, https, status, relay, accounts]).size !== 5) throw new Error('Try again with distinct ports');
+    const [http, https, status, relay, accounts] = freePorts(5);
     this.origin = endpoint(https);
     this.statusOrigin = endpoint(status);
     this.relayPort = relay;
