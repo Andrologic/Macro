@@ -1,10 +1,8 @@
 import { expect, mock, test } from "bun:test";
-type ChatOptionsForReview = Parameters<typeof import("./streamingChat").sendChatNonStreaming>[0];
 import type { PendingToolApproval } from "../types";
+import { createToolReviewer, type ReviewTransport } from "./automaticToolReview";
 
-const send = mock(async (_options: ChatOptionsForReview) => "APPROVE");
-mock.module("./streamingChat", () => ({ sendChatNonStreaming: send }));
-const { createToolReviewer } = await import("./automaticToolReview");
+const send = mock<ReviewTransport>(async () => "APPROVE");
 
 const turn = {
   conversationId: "chat", selectedProviderId: "provider", selectedModelId: "model",
@@ -21,7 +19,7 @@ const action: PendingToolApproval = {
 };
 
 test("a separate tool-free request uses the admitted model and accepts only exact decisions", async () => {
-  const review = createToolReviewer(turn, new AbortController().signal);
+  const review = createToolReviewer(turn, new AbortController().signal, send);
   expect(await review(action)).toBe("APPROVE");
   const [request] = send.mock.calls[0];
   expect(request).toMatchObject({ providerAdmission: turn.providerAdmission, modelId: "model", allowedToolIds: [] });
@@ -38,5 +36,5 @@ test("a separate tool-free request uses the admitted model and accepts only exac
 test("cancelling the turn blocks a late approval", async () => {
   const controller = new AbortController();
   send.mockImplementationOnce(async () => { controller.abort(); return "APPROVE"; });
-  expect(await createToolReviewer(turn, controller.signal)(action)).toBe("ERROR");
+  expect(await createToolReviewer(turn, controller.signal, send)(action)).toBe("ERROR");
 });

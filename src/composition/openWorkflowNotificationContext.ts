@@ -1,8 +1,8 @@
 import i18n from '../i18n';
-import { isOperateWorkspace } from './operateWorkspace';
+import { isOperateWorkspace } from '../services/operateWorkspace';
 import { useAppStore } from '../stores/useAppStore';
 import { useChatStore } from '../stores/useChatStore';
-import type { WorkflowNotificationNavigation } from './workflowNotificationNavigation';
+import type { WorkflowNotificationNavigation } from '../services/workflowNotificationNavigation';
 
 export const openWorkflowNotificationContext = async (
   navigation: WorkflowNotificationNavigation,
@@ -10,7 +10,7 @@ export const openWorkflowNotificationContext = async (
   const appState = useAppStore.getState();
   if (navigation.kind === 'run') {
     const { useOperateInboxStore, openOperateRun } = await import('../stores/useOperateInboxStore');
-    const { operateRunKey } = await import('./operateInboxModel');
+    const { operateRunKey } = await import('../services/operateInboxModel');
     const run = useOperateInboxStore.getState().runs.find(item => operateRunKey(item) === navigation.runKey);
     if (!run || run.stale) throw new Error(i18n.t('common.loading', 'Loading...'));
     appState.setMode('Implement');

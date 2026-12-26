@@ -1,5 +1,5 @@
 import { installNotificationNavigation } from '../services/notificationNavigation';
-import { openWorkflowNotificationContext } from '../services/openWorkflowNotificationContext';
+import { openWorkflowNotificationContext } from './openWorkflowNotificationContext';
 import { notify } from '../components/ui/toastService';
 import { installLanguageNotifications } from '../i18n/languageNotifications';
 import { installNotificationPreferences } from '../services/notificationPreferences';

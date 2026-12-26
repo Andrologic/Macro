@@ -7,7 +7,7 @@ import { notify } from '../ui/toastService';
 import { useNotificationCenterStore } from '../../stores/useNotificationCenterStore';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { operateRunKey, type OperateRunInput } from '../../services/operateInboxModel';
-import { openWorkflowNotificationContext } from '../../services/openWorkflowNotificationContext';
+import { openWorkflowNotificationContext } from '../../composition/openWorkflowNotificationContext';
 import { emitRunAttentionNotification, isRunEventVisible, reconcileRunNotifications } from './RunAttentionNotifications';
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;

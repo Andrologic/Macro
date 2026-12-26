@@ -6825,6 +6825,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       closePreparation: closeChatPreparation,
     },
     owner: turnRuntime,
+    reviewTransport: sendChatNonStreaming,
     transport: options => streamChat({ ...options, architectProject: Boolean(
       options.mode === "Architect" && options.conversationId && selectedBlueprintForConversation(options.conversationId)?.project,
     ) }),
