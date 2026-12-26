@@ -14,8 +14,11 @@ import {
   PREF_KEYS,
   savePreference,
 } from '../services/preferences';
-import { isMacroAiSpeechProvider, MACRO_AI_SPEECH_PROVIDER_ID } from '../config/macroAi';
-import { resolveSpeechProviderSelection } from '../services/speech/providerSelection';
+import {
+  maxSpeechDuration,
+  resolveSpeechProviderSelection,
+  speechProviderNeedsKey,
+} from '../services/speech/providerSelection';
 
 interface CreateSpeechProviderInput {
   name: string;
@@ -59,9 +62,6 @@ let initializePromise: Promise<void> | null = null;
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : fallback;
 
-const maxDurationForProvider = (providerId: string | null): number =>
-  providerId === MACRO_AI_SPEECH_PROVIDER_ID ? 120 : 600;
-
 export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   providers: [],
   selectedProviderId: null,
@@ -87,7 +87,7 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
         ]);
         const providers = isTauriAvailable() ? await listSpeechProviderConfigs() : [];
         const selectedProviderId = resolveSpeechProviderSelection(providers, persistedProviderId);
-        const normalizedDuration = Math.min(maxDurationForProvider(selectedProviderId), maxDurationSeconds);
+        const normalizedDuration = Math.min(maxSpeechDuration(selectedProviderId), maxDurationSeconds);
         set({
           providers,
           selectedProviderId,
@@ -112,7 +112,7 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
     const providers = await listSpeechProviderConfigs();
     const { selectedProviderId, providerSelectionDisabled, maxDurationSeconds } = get();
     const nextProviderId = resolveSpeechProviderSelection(providers, providerSelectionDisabled ? '' : selectedProviderId);
-    const nextDuration = Math.min(maxDurationForProvider(nextProviderId), maxDurationSeconds);
+    const nextDuration = Math.min(maxSpeechDuration(nextProviderId), maxDurationSeconds);
     set({ providers, selectedProviderId: nextProviderId, maxDurationSeconds: nextDuration });
     await Promise.all([
       nextProviderId !== null && nextProviderId !== selectedProviderId
@@ -123,7 +123,7 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   },
 
   selectProvider: async (id) => {
-    const duration = Math.min(maxDurationForProvider(id), get().maxDurationSeconds);
+    const duration = Math.min(maxSpeechDuration(id), get().maxDurationSeconds);
     set({ selectedProviderId: id, providerSelectionDisabled: id === null, maxDurationSeconds: duration });
     await Promise.all([
       savePreference(PREF_KEYS.SPEECH_PROVIDER_ID, id ?? ''),
@@ -137,7 +137,7 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   },
 
   setMaxDurationSeconds: async (seconds) => {
-    const maximum = maxDurationForProvider(get().selectedProviderId);
+    const maximum = maxSpeechDuration(get().selectedProviderId);
     const normalized = Math.min(maximum, Math.max(10, Math.round(seconds)));
     set({ maxDurationSeconds: normalized });
     await savePreference(PREF_KEYS.SPEECH_MAX_DURATION_SECONDS, normalized);
@@ -168,11 +168,7 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
     const provider = providers.find((entry) => entry.id === providerId);
     if (!provider) throw new Error('No speech-to-text provider is selected.');
     if (!provider.isEnabled) throw new Error('The selected speech-to-text provider is disabled.');
-    if (
-      !provider.isLocal &&
-      !provider.hasStoredApiKey &&
-      !isMacroAiSpeechProvider(provider.id)
-    ) {
+    if (speechProviderNeedsKey(provider)) {
       throw new Error('The selected speech-to-text provider requires an API key.');
     }
     return transcribeSpeech({

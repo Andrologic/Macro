@@ -2,7 +2,7 @@ import type { SpeechTranscriptionResult } from '../../types';
 import type { RecordedAudio } from './microphoneRecorder';
 
 export interface SpeechSettingsTestRecorder {
-  start(maxDurationSeconds: number, onAutoStop?: () => void): Promise<void>;
+  start(maxDurationSeconds: number, onAutoStop?: () => void, onRecordingError?: (error: Error) => void): Promise<void>;
   stop(): Promise<RecordedAudio>;
   cancel(): void;
 }
@@ -32,9 +32,9 @@ export class SpeechSettingsTestSession {
 
   constructor(private readonly dependencies: SpeechSettingsTestDependencies) {}
 
-  async start(maxDurationSeconds: number, onAutoStop?: () => void): Promise<void> {
+  async start(maxDurationSeconds: number, onAutoStop?: () => void, onRecordingError?: (error: Error) => void): Promise<void> {
     throwIfAborted(this.controller.signal);
-    await this.dependencies.recorder.start(maxDurationSeconds, onAutoStop);
+    await this.dependencies.recorder.start(maxDurationSeconds, onAutoStop, onRecordingError);
     throwIfAborted(this.controller.signal);
   }
 

@@ -10,6 +10,8 @@ let importCounter = 0;
 let transcribeMock: ReturnType<typeof mock>;
 let cancelRecorderMock: ReturnType<typeof mock>;
 let saveDuration: ReturnType<typeof mock>;
+let updateService: ReturnType<typeof mock>;
+let failRecording: ((error: Error) => void) | undefined;
 
 const provider: SpeechProviderConfig = {
   id: 'fake-local',
@@ -24,19 +26,24 @@ const provider: SpeechProviderConfig = {
   updatedAt: '2026-09-05T00:00:00.000Z',
 };
 
-const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true } = {}) => {
+const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true, service = provider } = {}) => {
   mock.restore();
+  failRecording = undefined;
   transcribeMock = mock(async () => ({ text: 'Fake transcription result' }));
   cancelRecorderMock = mock(() => undefined);
   saveDuration = mock(async (_seconds: number) => undefined);
+  updateService = mock(async () => undefined);
 
   mock.module('react-i18next', () => ({
-    useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? _key }),
+    useTranslation: () => ({
+      t: (key: string, fallback?: string, values?: Record<string, string>) =>
+        (fallback ?? key).replace(/{{(\w+)}}/g, (_, field) => values?.[field] ?? ''),
+    }),
   }));
   mock.module('../../../../stores/useSpeechToTextStore', () => ({
     useSpeechToTextStore: () => ({
-      providers: configured ? [provider] : [],
-      selectedProviderId: configured ? provider.id : null,
+      providers: configured ? [service] : [],
+      selectedProviderId: configured ? service.id : null,
       language: 'en',
       maxDurationSeconds: 120,
       enhancementEnabled: false,
@@ -48,14 +55,15 @@ const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true }
       setMaxDurationSeconds: saveDuration,
       setEnhancementEnabled: mock(async () => undefined),
       createProvider: mock(async () => undefined),
-      updateProvider: mock(async () => undefined),
+      updateProvider: updateService,
       deleteProvider: mock(async () => undefined),
       transcribe: transcribeMock,
     }),
   }));
   mock.module('../../../../services/speech/microphoneRecorder', () => ({
     MicrophoneRecorder: class {
-      async start(_maxDurationSeconds: number, onAutoStop?: () => void) {
+      async start(_maxDurationSeconds: number, onAutoStop?: () => void, onError?: (error: Error) => void) {
+        failRecording = onError;
         if (autoStopOnStart) onAutoStop?.();
       }
       async stop() {
@@ -106,7 +114,18 @@ const flush = async () => {
   await Promise.resolve();
 };
 
-describe('SpeechSettings microphone test', () => {
+const button = (label: string) => Array.from(container.querySelectorAll('button'))
+  .find(el => el.textContent === label);
+
+const renderService = async (service = provider) => {
+  const { SpeechSettings } = await loadSpeechSettings({ service });
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<SpeechSettings />);
+  });
+};
+
+describe('SpeechSettings', () => {
   beforeEach(() => {
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -125,9 +144,63 @@ describe('SpeechSettings microphone test', () => {
       root = createRoot(container);
       root.render(<SpeechSettings />);
     });
-    expect(container.textContent).toContain('Add provider');
+    expect(container.textContent).toContain('Add service');
     expect(container.textContent).not.toContain('Test microphone');
     expect(container.querySelector('input[type=number]')).toBeNull();
+  });
+
+  it('identifies remote audio destinations even when they allow keyless access', async () => {
+    await renderService({ ...provider, baseUrl: 'https://speech.example.test/v1' });
+    const destination = container.querySelector('#speech-destination')?.textContent;
+    expect(destination).toContain('speech.example.test');
+    expect(destination).not.toContain('on this computer');
+    expect(button('Test microphone')?.disabled).toBe(false);
+  });
+
+  it('blocks tests without a required key and protects the built-in service against deletion', async () => {
+    await renderService({ ...provider, id: 'openai-speech', baseUrl: 'https://speech.example.test', isLocal: false });
+    expect(button('Test microphone')?.disabled).toBe(true);
+    await act(async () => button('Configure')!.click());
+    expect(container.querySelector('input[type=password]')).not.toBeNull();
+    expect(button('Test microphone')).toBeUndefined();
+    expect(button('Delete')).toBeUndefined();
+    await act(async () => button('Cancel')!.click());
+    expect(updateService).not.toHaveBeenCalled();
+    expect(button('Configure')).toBeDefined();
+  });
+
+  it('rejects a remote HTTP service even when it allows keyless access', async () => {
+    await renderService({ ...provider, baseUrl: 'http://speech.example.test/v1' });
+    await act(async () => button('Edit')!.click());
+    await act(async () => button('Save')!.click());
+    expect(container.querySelector('input[type=url]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(updateService).not.toHaveBeenCalled();
+  });
+
+  it('keeps a saved key unless removal is explicitly selected in the editor', async () => {
+    await renderService({ ...provider, hasStoredApiKey: true });
+    await act(async () => button('Edit')!.click());
+    expect(container.querySelector<HTMLInputElement>('input[type=password]')?.value).toBe('');
+    await act(async () => button('Save')!.click());
+    expect(updateService).toHaveBeenCalledTimes(1);
+    expect(updateService.mock.calls[0][1]).not.toHaveProperty('apiKey');
+    await act(async () => button('Edit')!.click());
+    await act(async () => container.querySelector<HTMLInputElement>('label input[type=checkbox]')!.click());
+    await act(async () => button('Save')!.click());
+    expect(updateService).toHaveBeenLastCalledWith(provider.id, expect.objectContaining({ apiKey: '' }));
+  });
+
+  it('releases the test controls after the recorder fails without sending audio', async () => {
+    await renderService();
+    expect(container.querySelector('#speech-destination')?.textContent).toContain('127.0.0.1:9999 on this computer');
+    await act(async () => button('Test microphone')!.click());
+    expect(container.querySelector('[role=timer]')).not.toBeNull();
+    expect(button('Edit')?.disabled).toBe(true);
+    await act(async () => failRecording!(new Error('Recording failed')));
+    expect(container.querySelector('[role=alert]')).not.toBeNull();
+    expect(button('Test microphone')?.disabled).toBe(false);
+    expect(button('Edit')?.disabled).toBe(false);
+    expect(transcribeMock).not.toHaveBeenCalled();
   });
 
   it('lets the user replace a duration incrementally before saving', async () => {

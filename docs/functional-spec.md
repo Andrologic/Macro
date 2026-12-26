@@ -951,14 +951,18 @@ sur le texte jusqu'à son remplacement par la version corrigée. L'envoi demand�
 attend cette correction ou son fallback vers la transcription brute. Durant ce
 nettoyage, le texte reste non modifiable, mais le composer demeure défilable.
 
-Les réglages de dictée doivent permettre de choisir la langue, la durée maximale
-d'enregistrement et un fournisseur activé. Les fournisseurs de reconnaissance
-vocale sont distincts des fournisseurs de chat. Macro prend en charge les
-protocoles OpenAI-compatible et Deepgram, y compris les endpoints locaux
-configurables. L'interface doit indiquer clairement si l'audio reste local ou est
-envoyé à un service distant. Un fournisseur déclaré local ou sans clé peut utiliser
-HTTP pour joindre un service de confiance sur l'interface loopback de la machine ; tout
-fournisseur distant authentifié doit utiliser HTTPS.
+Les réglages de dictée permettent de désactiver la dictée ou de choisir un
+service de transcription, la langue parlée et la durée maximale d'enregistrement.
+Les services de transcription sont distincts des fournisseurs de chat. Macro
+accepte Deepgram et les services compatibles avec OpenAI. L'interface indique
+où va l'audio selon l'adresse du service. Un service sans clé API peut être
+distant. HTTP est réservé aux adresses de bouclage de cet ordinateur quand
+l'accès sans clé est autorisé. Les services distants doivent utiliser HTTPS.
+
+Le test de dictée enregistre jusqu'à 15 secondes à la demande de l'utilisateur.
+Le service et la langue restent fixes pendant le test. Annuler pendant la
+capture évite l'envoi de l'audio. La transcription du test s'affiche dans les
+réglages et ne modifie aucun brouillon de conversation.
 
 Un nettoyage intelligent facultatif peut faire relire le texte transcrit par le
 modèle actif de la conversation. Il corrige les erreurs probables de
