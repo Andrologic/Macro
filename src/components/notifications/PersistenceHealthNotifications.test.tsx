@@ -9,8 +9,8 @@ import { usePersistenceHealth } from '../../services/persistenceHealth';
 import { createTranslationMock, installReactI18nextMock } from '../../test-utils/reactI18nextMock';
 
 const translation = createTranslationMock({
-  'backup.recovery': 'Recovery required. Original data preserved.',
-  'backup.diagnostics': 'Diagnostics',
+  'persistenceHealth.recovery': 'Recovery required. Original data preserved.',
+  'persistenceHealth.diagnostics': 'Diagnostics',
   'chat.queueRecoveryTitle': 'Queued messages need attention',
   'chat.queueRecoveryDescription': '{{count}} queued message(s) are retained. Retry resumes them in their original context.',
   'chat.queueEditMessage': 'Edit queued message',

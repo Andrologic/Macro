@@ -385,7 +385,7 @@ pub(crate) mod tests {
             .manage(terminal::TerminalSessionStore::default())
             .manage(crate::ai::AiState::default())
             .manage(ChatAdmissionRuntime::default())
-            .invoke_handler(crate::local_backup::guard_profile_commands(
+            .invoke_handler(crate::profile_startup::guard_profile_commands(
                 tauri::generate_handler![
                     crate::window_scale_factor,
                     crate::window_set_zoom,

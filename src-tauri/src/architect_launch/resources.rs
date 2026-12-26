@@ -140,69 +140,6 @@ fn read_registry(path: &Path) -> Result<Vec<DatabaseOwner>> {
     }
 }
 
-/// Reserve the destination profile's existing key before the restore writes
-/// its replacement database. Startup fills in the new file identity.
-pub(crate) fn reserve_backup_owner(data: &Path, host: &Path) -> Result<String> {
-    let path = data
-        .canonicalize()
-        .map_err(|_| storage_failure())?
-        .join("macro.db");
-    let registry = host.join(".agsdl-database-owners.json");
-    let mut owners = read_registry(&registry)?;
-    if let Some(owner) = owners.iter().find(|owner| owner.path == path) {
-        return Ok(owner.key.clone());
-    }
-    let id = uuid::Uuid::new_v4();
-    let key = ownership_key(&path, &id.to_string());
-    owners.push(DatabaseOwner {
-        id,
-        path,
-        identity: String::new(),
-        key: key.clone(),
-        legacy_key: key.clone(),
-    });
-    write_json(host, &registry, &owners).map_err(|_| storage_failure())?;
-    Ok(key)
-}
-
-pub(crate) fn backup_snapshot_needs_owner(root: &Path, id: &str, owner: &str) -> io::Result<bool> {
-    let path = root.join(format!("{id}.owners.json"));
-    Ok(snapshot_owners(&path)?.is_some_and(|owners| !owners.contains(owner)))
-}
-
-/// Called under the launch lease before publishing a restored snapshot.
-pub(crate) fn register_backup_snapshot(root: &Path, id: &str, owner: &str) -> io::Result<()> {
-    let path = root.join(format!("{id}.owners.json"));
-    let mut owners = snapshot_owners(&path)?.unwrap_or_default();
-    if owners.insert(owner.to_owned()) {
-        write_json(root, &path, &owners)?;
-    }
-    Ok(())
-}
-
-/// Undo ownership acquired to publish a new snapshot during restore. Another
-/// profile may have claimed it after the restoring process died.
-pub(crate) fn rollback_backup_snapshot(root: &Path, id: &str, owner: &str) -> io::Result<()> {
-    let path = root.join(format!("{id}.owners.json"));
-    let Some(mut owners) = snapshot_owners(&path)? else {
-        return Ok(());
-    };
-    if !owners.remove(owner) {
-        return Ok(());
-    }
-    if owners.is_empty() {
-        match remove_snapshot(&root.join(id)) {
-            Ok(()) => (),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (),
-            Err(error) => return Err(error),
-        }
-        crate::fs::profile::remove_file(&path)?;
-        crate::fs::profile::sync_directory(root)
-    } else {
-        write_json(root, &path, &owners)
-    }
-}
-
 fn managed_root(data: &Path, name: &str, create: bool) -> io::Result<Option<PathBuf>> {
     let path = data.canonicalize()?.join(name);
     if create {

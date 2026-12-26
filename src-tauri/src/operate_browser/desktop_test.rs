@@ -47,7 +47,7 @@ fn webkit_operate_round_trip() {
         .manage(preview::recording::Review::default())
         .manage(profiles::Profiles::default())
         .on_page_load(|view, payload| super::on_page_load(view, payload.event()))
-        .invoke_handler(crate::local_backup::guard_profile_commands(
+        .invoke_handler(crate::profile_startup::guard_profile_commands(
             tauri::generate_handler![
                 crate::window_scale_factor,
                 super::operate_browser_sync,

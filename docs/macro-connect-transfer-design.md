@@ -148,9 +148,9 @@ tardive de la réservation. Une réponse `not_found` isolée ne suffit donc pas.
 Les reçus terminaux, l'époque et le fait qu'une source a été cédée survivent
 à l'expiration des blocs. La purge peut compacter les détails, mais garde une
 preuve qui interdit de réutiliser une époque ou de rouvrir un transfert terminal.
-La restauration d'une sauvegarde doit réconcilier cette autorité avant de réactiver
-une conversation source. La restauration officielle détache aujourd'hui les
-identités Pilot, comme le décrit la [sauvegarde de profil](local-profile-backup.md).
+Après une restauration par une ancienne version, il faut réconcilier cette
+autorité avant de réactiver une conversation source. Les identités Pilot sont
+détachées du profil restauré.
 Retrouver l'ancienne instance dans l'état d'authentification restauré ne suffit
 donc pas. Le traitement suivant fait partie du lot F et précède son activation.
 
@@ -163,17 +163,17 @@ La table de cession conserve le lien vers cette origine à travers une nouvelle
 association d'appareil. Une nouvelle instance ne remplace pas l'ancienne dans
 la clé d'exclusivité.
 
-À chaque restauration officielle, y compris d'une archive antérieure à cette
-filiation, le backend installe une barrière durable sur les conversations
-restaurées avant toute admission ou reprise. La lecture de l'historique reste
+Macro conserve la barrière durable installée par les versions qui proposaient
+la restauration, y compris pour les archives antérieures à cette filiation.
+La lecture de l'historique reste
 possible. Files, outils, sous-agents et envois ne repartent pas sur l'identité
 restaurée tant que la propriété n'a pas été réconciliée avec une autorité valide
 sur le compte d'origine. La déconnexion ou une nouvelle connexion ne lève pas
 cette barrière. Un relais inaccessible laisse les conversations concernées
 en lecture seule ; un `not_found` sous une nouvelle instance n'est pas une preuve.
 
-Le scénario natif restaure, par l'export et la restauration officiels, une
-source sauvegardée avant sa cession, puis la reconnecte. La conversation est en
+Le test natif simule un ancien profil restauré à partir d’un instantané SQLite
+pris avant la cession, puis reconnecte la source. La conversation est en
 `restore_hold` avant toute admission, et une écriture de message est refusée.
 Son historique reste lisible par les lectures ordinaires du produit. La
 réconciliation au démarrage ne rouvre rien ; sans filiation, elle n'a même

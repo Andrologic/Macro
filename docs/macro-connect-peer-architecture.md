@@ -186,9 +186,8 @@ stable pendant cette réconciliation, même si l'identifiant HTTP change.
 ### Historique portable et contexte d'exécution
 
 L'[export d'archive](../src/components/chat/ConversationArchive.tsx) produit un
-document de consultation. La [sauvegarde de profil](local-profile-backup.md)
-remplace un profil entier. Aucun des deux n'est un format d'import intermachine
-sûr pour une conversation isolée.
+document de consultation, pas un format d'import intermachine sûr pour une
+conversation isolée. La sauvegarde de profil est actuellement indisponible.
 
 Le futur paquet doit sélectionner explicitement les champs autorisés. Il contient
 un manifeste versionné, les messages et citations exportables, les assets retenus,

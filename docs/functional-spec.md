@@ -390,13 +390,7 @@ La sauvegarde des brouillons applique les mêmes limites que leur restauration. 
 
 Un message accepté en file pendant un tour actif est sauvegardé localement avec son mode, son blueprint, ses références et son choix de modèle. La navigation suivante ne change pas cette intention. Macro conserve la soumission jusqu'à la sauvegarde du message et de ses images. Après une interruption ou un redémarrage, un panneau de récupération persistant permet de modifier le texte d'un message encore en attente, de le retirer ou de réessayer l'envoi, même lorsque les notifications sont désactivées. Un message déjà enregistré ne peut plus être modifié ni renvoyé. Les droits et les secrets sont relus avant l'exécution. Une conversation archivée garde sa file suspendue ; sa suppression définitive supprime aussi sa file.
 
-La sauvegarde locale du profil inclut les instructions en file et les réponses assistant de secours. Leur restauration conserve le texte et les identités, sans déclencher d'envoi. Une archive ancienne qui omet ces données remplace aussi ce périmètre : les valeurs plus récentes sont retirées du profil actif après conservation dans la copie de récupération. La restauration ne fusionne pas les profils et ne réassocie pas les chemins des projets.
-
-Macro démarre même si une restauration est interrompue. Si la récupération
-échoue, l’écran de récupération s’affiche avant l’ouverture de la base de
-données et de la configuration. Macro conserve le journal et l’archive du
-profil précédent. L’écran permet de relancer la récupération, d’afficher
-l’archive ou le dossier de récupération et de copier le diagnostic.
+Macro ignore les demandes de sauvegarde ou de restauration programmées par une ancienne version. Si une restauration a été interrompue en cours d’écriture, Macro suspend l’ouverture du profil et préserve les fichiers de récupération.
 
 Le chat affiche au même emplacement flottant les informations et erreurs liées à la composition : erreur d'exécution Macro, incompatibilité entre une skill et le modèle choisi et conversation archivée. Ces notices restent au-dessus des contrôles sans modifier la hauteur du composer. Les réponses d'erreur de l'agent restent dans la transcription à laquelle elles appartiennent. Les questionnaires, les demandes d'approbation et la barre d'objectif gardent leurs interfaces dédiées, car l'utilisateur doit pouvoir agir directement dessus.
 

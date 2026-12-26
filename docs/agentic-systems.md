@@ -95,8 +95,8 @@ d’une exécution lancée sur l’ordinateur, à côté du suivi. « Fichiers �
 en lecture seule ce que les agents ont produit dans ce dossier.
 
 On garde le Chat, le moteur AgSDL et Argentic, les fournisseurs, les réglages,
-MCP, les skills, les notifications, Macro Connect, la dictée, les mises à jour
-et la sauvegarde locale. Macro Pilot est conservé sans évolution dans la
+MCP, les skills, les notifications, Macro Connect, la dictée et les mises à jour.
+Macro Pilot est conservé sans évolution dans la
 première version. La logique existante d'attention de la file de tâches est
 réutilisée pour Operate.
 

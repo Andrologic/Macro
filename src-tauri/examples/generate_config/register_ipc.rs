@@ -223,8 +223,6 @@ pub fn register(registry: &mut Registry) -> Result<(), String> {
     registry.add::<ipc_contracts::updates::StagedUpdatePhase>("updates")?;
     registry.add::<ipc_contracts::updates::StagedUpdateManifest>("updates")?;
     registry.add::<ipc_contracts::updates::AppUpdateSnapshot>("updates")?;
-    registry.add::<ipc_contracts::backup::BackupStatus>("backup")?;
-    registry.add::<ipc_contracts::backup::BackupStatusCode>("backup")?;
     registry.add::<ipc_contracts::config_extra::OrphanSecretDto>("config_extra")?;
     registry.add::<ipc_contracts::config_extra::DeleteOrphanSecretRequest>("config_extra")?;
     registry.add::<ipc_contracts::errors::CommandErrorPayload<'static>>("errors")?;

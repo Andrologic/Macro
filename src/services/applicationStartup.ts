@@ -2,13 +2,12 @@ import { createLifecycleScope, type LifecycleScope } from './lifecycleScope';
 
 export interface ApplicationStartupDependencies {
   install: (owner: LifecycleScope) => (() => void);
-  restore: () => Promise<boolean>;
+  checkProfile: () => Promise<void>;
   initializeConfiguration: (owner: LifecycleScope) => Promise<void>;
   initializeLanguage: (owner: LifecycleScope) => Promise<void>;
   installEffects: (owner: LifecycleScope) => () => void;
   render: (owner: LifecycleScope) => void;
   renderRecovery: (error: unknown) => void;
-  reload: () => void;
   report: (error: unknown) => void;
 }
 
@@ -26,9 +25,8 @@ export function createApplicationStartup(dependencies: ApplicationStartupDepende
       try { disposePorts = dependencies.install(owner); }
       catch (error) { owner.stop(); throw error; }
       if (!owner.isActive()) return;
-      let restored: boolean;
       try {
-        restored = await dependencies.restore();
+        await dependencies.checkProfile();
       } catch (error) {
         if (!owner.isActive()) return;
         try { await dependencies.initializeLanguage(owner); }
@@ -37,7 +35,6 @@ export function createApplicationStartup(dependencies: ApplicationStartupDepende
         return;
       }
       if (!owner.isActive()) return;
-      if (restored) { dependencies.reload(); return; }
       try {
         await dependencies.initializeConfiguration(owner);
         if (!owner.isActive()) return;

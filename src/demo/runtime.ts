@@ -258,8 +258,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'updater_target': return 'darwin-aarch64';
       case 'db_get_initialization_status':
       case 'db_retry_initialize': return { status: 'ready', message: null };
-      case 'profile_startup_recovery': return null;
-      case 'local_backup_status': return { browser: null };
       case 'config_get_snapshot':
       case 'config_list': {
         const snapshot = structuredClone(config);
@@ -301,6 +299,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         emit('config:changed', {});
         return { status: 'applied', document: document(kind), pendingChange: null, restartRequired: false };
       }
+      case 'profile_startup_recovery': return null;
       case 'state_get_snapshot': return state();
       case 'state_set_value':
         values[string(args.key)] = args.value;

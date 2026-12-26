@@ -382,10 +382,3 @@ approuvée conserve uniquement leur valeur déjà approuvée, si elle existe. L�
 ne valide pas une modification LSP en attente. Une ancienne version qui
 rouvre le profil peut donc demander son approbation. Le format de la copie
 approuvée ne retrace pas l’origine du consentement déjà enregistré.
-
-Une sauvegarde portable transporte la configuration approuvée et écarte les
-propositions en attente. Si la copie approuvée de `tools.json` est absente,
-la sauvegarde conserve les réglages actifs disponibles et retire
-`languageServer` et `webSearch`, faute d’approbation vérifiable. La restauration applique
-la même règle aux anciennes archives. Le rollback local interne conserve
-les fichiers bruts, la copie approuvée et les demandes en attente.

@@ -1585,7 +1585,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           ...options,
           tone: 'error',
           actions: [{
-            label: t('backup.copyDiagnostics'),
+            label: t('persistenceHealth.copyDiagnostics'),
             onClick: () => navigator.clipboard.writeText(details),
             dismissOnSuccess: false,
           }],

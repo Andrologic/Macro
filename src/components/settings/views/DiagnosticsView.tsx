@@ -68,7 +68,7 @@ export const DiagnosticsView: React.FC = () => {
           <p>
             {t(
               'settings.diagnostic.contents',
-              'The report contains the Macro version, non-secret effective settings, database and recovery health, MCP and updater states, and bounded log metadata.',
+              'The report contains the Macro version, non-secret effective settings, database health, MCP and updater states, and bounded log metadata.',
             )}
           </p>
           <p className="mt-2 text-xs text-muted-foreground">

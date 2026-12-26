@@ -462,10 +462,7 @@ pub(crate) async fn drop_develop_after9(c: &mut SqliteConnection) {
     .fetch_all(&mut *c)
     .await
     .unwrap();
-    chat_admission::remove_reference_schema_in(c).await.unwrap();
-    crate::local_backup::remove_reference_e_schema(c, &[])
-        .await
-        .unwrap();
+    inactive_storage::tests::remove_reference_schema_in(c).await;
     conversation_catalog::remove_reference_schema_in(c)
         .await
         .unwrap();

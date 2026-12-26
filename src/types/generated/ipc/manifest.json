@@ -291,22 +291,6 @@
     },
     {
       "families": [
-        "backup"
-      ],
-      "name": "BackupStatus",
-      "origin": "macro_lib::local_backup::BackupStatus",
-      "path": "BackupStatus.ts"
-    },
-    {
-      "families": [
-        "backup"
-      ],
-      "name": "BackupStatusCode",
-      "origin": "macro_lib::local_backup::BackupStatusCode",
-      "path": "BackupStatusCode.ts"
-    },
-    {
-      "families": [
         "copilot"
       ],
       "name": "BridgeHealthResult",

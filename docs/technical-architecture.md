@@ -1232,40 +1232,11 @@ lors d'un changement de rôle. Les suppressions retirent l'ancien texte avant la
 cascade. Le contenu original de `messages` n'est jamais réécrit.
 Le repository applique la portée des conversations avant la pagination, expose
 une recherche bornée et paginée, et reconstruit l'index depuis cette même vue.
-La validation des sauvegardes compare les colonnes, les clés étrangères et leurs
-actions de cascade, les définitions des tables virtuelles, les index applicatifs,
-les vues et les triggers au schéma de référence de la version courante. Une clé
-étrangère absente est refusée même si `integrity_check` et `foreign_key_check` ne
-trouvent aucune erreur. La comparaison structurelle des tables ordinaires reste
-compatible avec les différences de texte SQL dues aux migrations historiques.
 
-Les archives locales restent hors des répertoires de données et de configuration,
-y compris lorsque leur chemin passe par un alias symbolique. La préparation
-publie un fichier complet, synchronisé, sans écraser une destination existante.
-Au démarrage, une demande illisible est isolée et signalée par un statut de
-récupération. Le bootstrap portable laisse `ConfigManager` choisir le runtime
-approuvé avant d'appliquer le workspace ; il ne parse pas le fichier brut.
-
-Toute restauration portable détache les secrets gérés, même sur le même poste
-avec les mêmes identifiants. Le magasin de secrets du receveur et ses fichiers
-de migration sont retirés ; les champs d'authentification SQLite et de
-configuration sont nettoyés. L'état Pilot conserve l'adresse du relais mais
-reçoit un nouveau contexte de configuration sans identité de session ou
-d'instance, sans accès ni effacement du vault OS. Les services nécessitent une
-reconnexion. Le rollback automatique interne restitue conjointement les octets
-privés de la configuration, de l'état et des secrets dans leur contexte original.
-Une préservation sélectionnée volontairement est normalisée en portable et ne
-réactive pas les clés. Ces garanties n'impliquent ni chiffrement des archives ni
-révocation distante des credentials ou des authentifications d'outils externes.
-
-Avant la capture ou la restauration, les chemins gérés sont contrôlés même si
-l'archive omet leurs fichiers. Les checkpoints utilisent les mêmes limites de
-profondeur et de nombre de nœuds implicites lors de la validation et de la
-préservation. Le rollback retire les dossiers de checkpoints devenus vides pour
-rétablir une ancienne feuille fichier. La demande terminée est retirée avant le
-journal de restauration pour empêcher son rejeu après récupération. Les statuts
-natifs exposent un code et un chemin ; l'interface traduit le résumé et conserve
-les messages techniques dans les détails du diagnostic.
+Au démarrage, `profile_startup.rs` ignore les demandes de sauvegarde ou de
+restauration programmées par une ancienne version. La présence du journal
+`local-backup/restoring.json` indique que le profil peut être incomplet.
+Macro suspend alors son ouverture et conserve les fichiers en l’état.
 
 Les ports internes `repository::conversation_content_version`,
 `conversation_content_metadata` et `conversation_content_window` alimentent les captures TypeScript par une
@@ -1323,13 +1294,9 @@ les captures principales, 8 Mio pour les captures management et le budget
 existant de 8 Mio du manager. Les réservations en vol et les reliquats sont
 comptés, sans déduire de ces quotas une borne RSS.
 
-Les sauvegardes antérieures à 13 restent comparées à leur schéma d'origine avant
-migration d'une copie. Une archive déclarant 13 doit conserver le DDL complet de
-la table de versions et tous les triggers attendus. Le démarrage rejette aussi
-un stamp 13 dont ces objets sont incomplets ou modifiés. Une restauration peut
-réintroduire un ancien token durable ; une époque de source neuve au constructeur
-et à clear rend les anciens handles inutilisables. L'époque persistée n'est pas
-restaurée comme époque active.
+Le démarrage vérifie que la table de versions et les déclencheurs de la
+migration 13 sont intacts. La source reçoit une nouvelle époque à sa création
+et lors de `clear`, ce qui invalide les anciens identifiants de lecture.
 
 Les ports internes `db_conversation_catalog_version` et
 `db_conversation_catalog_page` ajoutent un parcours natif primaire admis avant
@@ -1341,10 +1308,7 @@ le schéma et le singleton. Le compteur i64 reste une chaîne décimale canoniqu
 
 Le token de catalogue ajoute une génération volatile détenue avec le pool dans
 l'état Ready, renouvelée à chaque installation. Un résultat en attente est retiré
-si ce propriétaire change. La restauration supportée au démarrage renouvelle
-cette génération même si le token durable revient à une ancienne valeur. Les
-archives antérieures à 14 restent validées contre leur schéma sans modification,
-puis seule une copie est migrée. Le remplacement arbitraire du fichier sous un
+si ce propriétaire change. Le remplacement arbitraire du fichier sous un
 pool ouvert ne fait pas partie de ce contrat.
 
 La source desktop primaire branche ces ports dans `ConversationCaptures`. Ce
@@ -1877,9 +1841,6 @@ distant conserve son chemin d'exécution sans écrire dans le journal SQLite
 `tool_invocations`.
 L'UI des invocations inconnues
 relève d'un lot séparé.
-La validation d'une sauvegarde compare d'abord son schéma à la version déclarée
-avant de migrer sa copie temporaire, ce qui accepte les archives antérieures à
-la migration du journal sans assouplir le contrôle des objets SQLite existants.
 
 ### 15.1 Chat streaming
 
@@ -2053,9 +2014,9 @@ récupération du processus ; ils ne libèrent pas ce propriétaire.
 
 ### 15.4 Anciens objectifs de Chat
 
-Les objectifs de Chat (`/goal`) et leur vérificateur ont été retirés. Aucun code n'en crée ni n'en reprend. Les tables `conversation_goals`, `conversation_goal_audits`, `conversation_goal_audit_runs`, `agent_runs` et `agent_run_transitions` restent dans le schéma : leurs lignes sont des données de l'utilisateur, incluses dans les sauvegardes et supprimées avec leur conversation.
+Les objectifs de Chat (`/goal`) et leur vérificateur ont été retirés. Aucun code n'en crée ni n'en reprend. Les tables `conversation_goals`, `conversation_goal_audits`, `conversation_goal_audit_runs`, `agent_runs` et `agent_run_transitions` restent dans le schéma : leurs lignes sont des données de l'utilisateur, supprimées avec leur conversation.
 
-Au démarrage et à la restauration d'une sauvegarde, `agent_runs.rs` et `conversation_goals.rs` ferment ce qu'un arrêt avait interrompu : le run en cours passe à `interrupted`, son audit aussi, et l'objectif à `paused`. Les listes de conversations continuent d'exclure les conversations internes du vérificateur, reconnues par leur run `goal_auditor`.
+Au démarrage, `agent_runs.rs` et `conversation_goals.rs` ferment ce qu'un arrêt avait interrompu : le run en cours passe à `interrupted`, son audit aussi, et l'objectif à `paused`. Les listes de conversations continuent d'exclure les conversations internes du vérificateur, reconnues par leur run `goal_auditor`.
 
 ### 15.5 Supervision relayée Macro Pilot
 

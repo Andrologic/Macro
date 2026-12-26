@@ -34,8 +34,6 @@ export type { ArchiveReleaseInput } from './ArchiveReleaseInput';
 export type { ArchiveResource } from './ArchiveResource';
 export type { ArchiveSelector } from './ArchiveSelector';
 export type { ArchiveUse } from './ArchiveUse';
-export type { BackupStatus } from './BackupStatus';
-export type { BackupStatusCode } from './BackupStatusCode';
 export type { BridgeHealthResult } from './BridgeHealthResult';
 export type { BridgeModelRecord } from './BridgeModelRecord';
 export type { BridgeModelsResponse } from './BridgeModelsResponse';
