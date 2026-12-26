@@ -376,8 +376,9 @@ compatibilité.
 Macro écarte les anciennes sections `languageServer` et `webSearch` de
 `tools.json` après avoir reporté un éventuel refus `webSearch.fetchEnabled: false`
 sur `builtIn.web_fetch`. Ce refus prévaut même si l’ancien profil enregistrait
-l’interrupteur intégré à sa valeur par défaut `true`. Réactiver la lecture dans
-les paramètres globaux retire ce refus. Le fichier brut conserve les autres clés. La copie
+l’interrupteur intégré à sa valeur par défaut `true`. Pour réactiver la lecture,
+passez `builtIn.web_fetch` à `true` dans `tools.json`, puis approuvez la
+modification dans Macro si nécessaire. Le fichier brut conserve les autres clés. La copie
 approuvée conserve uniquement leur valeur déjà approuvée, si elle existe. L’approbation d’un réglage actif
 ne valide pas une modification LSP en attente. Une ancienne version qui
 rouvre le profil peut donc demander son approbation. Le format de la copie

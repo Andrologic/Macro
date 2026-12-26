@@ -6,7 +6,7 @@ Macro ouvre directement l’espace de travail dès le premier lancement. Dans le
 
 ## 1. Vérifier la connexion à l'IA
 
-Ouvrez les **Paramètres** avec l’icône d’engrenage, puis sélectionnez **Fournisseurs**.
+Ouvrez les **Paramètres** avec l’icône d’engrenage, puis sélectionnez **Connexions IA**.
 Si un fournisseur est déjà prêt et ses modèles sont disponibles, vous pouvez
 le conserver.
 
