@@ -85,9 +85,9 @@ export function prepareDistribution({ packages, output }) {
   return { version: found[0].version, revision: found[0].revision, toSign: [CHECKSUMS, ...names.slice(1)] };
 }
 
-/** Check a signed directory as a machine would, and refuse anything unexpected in it. */
-function verifyDistribution({ directory, fingerprint }) {
-  if (!/^[0-9A-F]{40}$/.test(fingerprint)) throw new Error('The fingerprint must have 40 uppercase hexadecimal digits.');
+/** Check a staged or signed directory as a machine would, and refuse anything unexpected in it. */
+export function verifyDistribution({ directory, fingerprint, unsigned = false }) {
+  if (!unsigned && !/^[0-9A-F]{40}$/.test(fingerprint)) throw new Error('The fingerprint must have 40 uppercase hexadecimal digits.');
   const entries = readdirSync(directory).sort();
   for (const name of entries) {
     const file = lstatSync(join(directory, name));
@@ -98,7 +98,8 @@ function verifyDistribution({ directory, fingerprint }) {
   const found = inspectPackages(entries.filter((name) => name.endsWith('.deb')).map((name) => join(directory, name)));
   const names = [INSTALLER, ...found.map(({ name }) => name)];
   const signed = [CHECKSUMS, ...names.slice(1)];
-  const expected = [...names, CHECKSUMS, KEYRING, ...signed.map((name) => `${name}.sig`)].sort();
+  const signatures = unsigned ? [] : [KEYRING, ...signed.map((name) => `${name}.sig`)];
+  const expected = [...names, CHECKSUMS, ...signatures].sort();
   if (entries.length !== expected.length || entries.some((name, i) => name !== expected[i])) {
     throw new Error(`The directory must contain exactly: ${expected.join(', ')}. Found: ${entries.join(', ')}`);
   }
@@ -107,6 +108,16 @@ function verifyDistribution({ directory, fingerprint }) {
   if (readFileSync(join(directory, CHECKSUMS), 'utf8') !== manifest) {
     throw new Error(`${CHECKSUMS} does not match the files.`);
   }
+  if (!unsigned) verifySignatures(directory, signed, manifest, fingerprint);
+  return {
+    files: entries.map((name) => ({ name, sha256: hashes[name] ?? sha256(join(directory, name)) })),
+    packages: found.map(({ architecture, name, licenses }) => ({ architecture, name, licenses })),
+    version: found[0].version, revision: found[0].revision, installerDigest: manifest.slice(0, 64),
+    manifestDigest: createHash('sha256').update(manifest).digest('hex'),
+  };
+}
+
+function verifySignatures(directory, signed, manifest, fingerprint) {
   const home = mkdtempSync(join(tmpdir(), 'macro-server-gpg-'));
   try {
     const keyring = resolve(directory, KEYRING);
@@ -129,16 +140,10 @@ function verifyDistribution({ directory, fingerprint }) {
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-  return {
-    files: entries.map((name) => ({ name, sha256: hashes[name] ?? sha256(join(directory, name)) })),
-    packages: found.map(({ architecture, name, licenses }) => ({ architecture, name, licenses })),
-    version: found[0].version, revision: found[0].revision, installerDigest: manifest.slice(0, 64),
-    manifestDigest: createHash('sha256').update(manifest).digest('hex'),
-  };
 }
 
-export function checkDistribution(options) {
-  const { version, revision } = verifyDistribution(options);
+export function checkDistribution({ directory, fingerprint }) {
+  const { version, revision } = verifyDistribution({ directory, fingerprint });
   return { version, revision };
 }
 
@@ -157,12 +162,16 @@ export function address(option, value) {
   return base;
 }
 
-export function installationDetails({ directory, fingerprint, from, relay, retentionDays }) {
-  const base = address('--from', from);
-  address('--relay', relay);
+export function validateRetentionDays(retentionDays) {
   if (!/^[1-9][0-9]{0,4}$/.test(retentionDays) || Number(retentionDays) > 65535) {
     throw new Error('--retention-days must be between 1 and 65535.');
   }
+}
+
+export function installationDetails({ directory, fingerprint, from, relay, retentionDays }) {
+  const base = address('--from', from);
+  address('--relay', relay);
+  validateRetentionDays(retentionDays);
   const verified = verifyDistribution({ directory, fingerprint });
   const { installerDigest, manifestDigest } = verified;
   const command = `(

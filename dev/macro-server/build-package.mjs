@@ -137,7 +137,7 @@ Description: Private host for Macro's agentic systems
 }
 
 /** The license of Macro, after where to find the corresponding source. */
-function copyrightFile(revision) {
+export function copyrightFile(revision, root = repository) {
   return `Macro Server
 Source: https://github.com/Andrologic/Macro
 Revision: ${revision}
@@ -146,7 +146,7 @@ License: AGPL-3.0-or-later, below
 third-party-licenses.txt and rust-standard-library.html, in this directory, cover
 the other software that the program contains.
 
-${readFileSync(join(repository, 'LICENSE'), 'utf8')}`;
+${readFileSync(join(root, 'LICENSE'), 'utf8')}`;
 }
 
 /** Commit of the sources, marked when the working tree differs from it. */

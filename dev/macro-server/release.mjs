@@ -5,7 +5,8 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { address, installationDetails } from './distribution.mjs';
+import { checkSources } from './sources.mjs';
+import { address, installationDetails, validateRetentionDays, verifyDistribution } from './distribution.mjs';
 
 function origin(option, value, rehearsal) {
   const result = address(option, value);
@@ -19,12 +20,16 @@ function origin(option, value, rehearsal) {
   return result;
 }
 
-function recordFor(directory, options) {
+function recordFor(directory, options, unsigned) {
   const rehearsal = options['test-fingerprint'] !== undefined;
   if (rehearsal === (options['official-fingerprint'] !== undefined)) {
     throw new Error('Select exactly one --test-fingerprint or --official-fingerprint from an independent source.');
   }
   const fingerprint = rehearsal ? options['test-fingerprint'] : options['official-fingerprint'];
+  if (rehearsal && (options.sources !== undefined || options['sources-sha256'] !== undefined)) {
+    throw new Error('Source evidence is for official releases only.');
+  }
+  if (!/^[0-9A-F]{40}$/.test(fingerprint)) throw new Error('Invalid fingerprint.');
   const { version, revision } = options;
   if (!/^\d+\.\d+\.\d+(?:~[0-9A-Za-z.]+)?$/.test(version) || !/^[0-9a-f]{40}$/.test(revision)
     || !/^[0-9a-f]{64}$/.test(options['manifest-sha256'])) {
@@ -38,20 +43,25 @@ function recordFor(directory, options) {
   }
   const from = `${downloads}/${version}`;
   const retentionDays = options['retention-days'];
-  const details = installationDetails({ directory, fingerprint, from, relay, retentionDays });
+  if (unsigned) validateRetentionDays(retentionDays);
+  const details = unsigned
+    ? verifyDistribution({ directory, unsigned })
+    : installationDetails({ directory, fingerprint, from, relay, retentionDays });
   if (details.version !== version || details.revision !== revision || details.manifestDigest !== options['manifest-sha256']) {
-    throw new Error('Signed distribution differs from the expected version, revision or manifest.');
+    throw new Error('Distribution differs from the expected version, revision or manifest.');
   }
+  const sources = rehearsal ? undefined : checkSources(options.sources, options['sources-sha256'], details);
+  if (unsigned) return details.files;
   const files = details.files.map((file) => ({ ...file, url: `${from}/${file.name}` }));
   return {
     format: 1, purpose: rehearsal ? 'test-only' : 'official-candidate', published: false,
     version, revision, channel, fingerprint, from, relay, retentionDays: Number(retentionDays),
-    files, packages: details.packages, command: details.command,
+    sources, files, packages: details.packages, command: details.command,
   };
 }
 
 try {
-  const flags = ['record', 'version', 'revision', 'manifest-sha256', 'channel', 'downloads',
+  const flags = ['sources', 'sources-sha256', 'record', 'version', 'revision', 'manifest-sha256', 'channel', 'downloads',
     'relay', 'retention-days', 'test-fingerprint', 'official-fingerprint'];
   const { values, positionals, tokens } = parseArgs({
     allowPositionals: true, tokens: true,
@@ -61,13 +71,20 @@ try {
   if (tokens.filter(({ kind }) => kind === 'option').length !== Object.keys(values).length) {
     throw new Error('Repeated option.');
   }
-  if (!['prepare', 'check'].includes(action) || positionals.length !== 2 || !values.record) {
-    throw new Error('usage: release.mjs prepare|check <signed directory> --record <external file> (see docs/macro-server/distribution.md)');
+  const unsigned = action === 'before-signing';
+  if (!['before-signing', 'prepare', 'check'].includes(action) || positionals.length !== 2 || (unsigned ? values.record !== undefined : !values.record)) {
+    throw new Error('usage: release.mjs before-signing|prepare|check <directory> [--record <external file>] (see docs/macro-server/distribution.md)');
   }
   const directory = realpathSync(path);
+  if (unsigned) {
+    const files = recordFor(directory, values, true);
+    for (const { name, sha256 } of files) console.log(`${sha256}  ${name}`);
+    console.log(`${values['test-fingerprint'] ? 'TEST ONLY' : 'Official candidate'}: sign SHA256SUMS and both packages offline. Nothing signed.`);
+    process.exit(0);
+  }
   const record = resolve(values.record);
   if (realpathSync(dirname(record)) === directory) throw new Error('Keep the record outside the distribution.');
-  const expected = JSON.stringify(recordFor(directory, values), null, 2) + '\n';
+  const expected = JSON.stringify(recordFor(directory, values, false), null, 2) + '\n';
   if (action === 'prepare') {
     writeFileSync(record, expected, { flag: 'wx', mode: 0o600 });
   } else if (!readFileSync(record).equals(Buffer.from(expected))) {

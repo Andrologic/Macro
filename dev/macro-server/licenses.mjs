@@ -94,9 +94,9 @@ export function formatNotices(crates) {
   ].join('\n');
 }
 
-function cargo(repository, args) {
+function cargo(repository, env, args) {
   const result = spawnSync('cargo', [...args, '--locked', '--manifest-path', join(repository, 'src-tauri/Cargo.toml')], {
-    encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
+    cwd: repository, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`cargo ${args[0]} failed: ${result.stderr.trim()}`);
@@ -104,11 +104,11 @@ function cargo(repository, args) {
 }
 
 /** Third-party crates that `cargo build -p macro-server` uses for this architecture. */
-export function serverCrates(repository, architecture) {
+export function serverCrates(repository, architecture, env = process.env) {
   // The metadata merge the features of the whole workspace, unlike this tree.
-  const tree = cargo(repository, ['tree', '-p', 'macro-server', '-e', 'normal', '--prefix', 'none', '--no-dedupe', '-f', '{p}', '--target', TARGETS[architecture]]);
+  const tree = cargo(repository, env, ['tree', '-p', 'macro-server', '-e', 'normal', '--prefix', 'none', '--no-dedupe', '-f', '{p}', '--target', TARGETS[architecture]]);
   const used = new Set(tree.split('\n').filter(Boolean).map((line) => line.replace(/^(\S+) v(\S+).*$/, '$1 $2')));
-  const { packages } = JSON.parse(cargo(repository, ['metadata', '--format-version', '1', '--filter-platform', TARGETS[architecture]]));
+  const { packages } = JSON.parse(cargo(repository, env, ['metadata', '--format-version', '1', '--filter-platform', TARGETS[architecture]]));
   const crates = [];
   for (const label of used) {
     const matches = packages.filter(({ name, version }) => `${name} ${version}` === label);
@@ -125,10 +125,10 @@ export function serverCrates(repository, architecture) {
 }
 
 /** What the package publishes beside the license of Macro. */
-export function serverNotices(repository, architecture) {
+export function serverNotices(repository, architecture, env = process.env) {
   // From src-tauri, so that rust-toolchain.toml selects the compiler of the build.
-  const { stdout, status } = spawnSync('rustc', ['--print', 'sysroot'], { cwd: join(repository, 'src-tauri'), encoding: 'utf8' });
+  const { stdout, status } = spawnSync('rustc', ['--print', 'sysroot'], { cwd: join(repository, 'src-tauri'), env, encoding: 'utf8' });
   const library = status === 0 && join(stdout.trim(), 'share/doc/rust/COPYRIGHT-library.html');
   if (!library || !existsSync(library)) throw new Error('The notices of the Rust standard library are missing from the toolchain.');
-  return { thirdParty: formatNotices(serverCrates(repository, architecture)), rust: readFileSync(library, 'utf8') };
+  return { thirdParty: formatNotices(serverCrates(repository, architecture, env)), rust: readFileSync(library, 'utf8') };
 }

@@ -3,9 +3,10 @@ import { Database } from 'bun:sqlite';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildPackage, debianVersion, inspectBinary } from './build-package.mjs';
 import { checkDistribution, installationCommand, prepareDistribution } from './distribution.mjs';
+import { argenticRevision, checkout, sourceEvidence } from './sources.mjs';
 import { formatNotices, licenseFiles } from './licenses.mjs';
 import { debianArchitecture, Sandbox, sandboxProblem } from './sandbox';
 
@@ -259,10 +260,38 @@ distributionTests('distribution', () => {
     expect(bad.stdout).not.toContain('sudo');
   });
 
+  test('fresh source checks require a commit integrated into main', () => {
+    const origin = mkdtempSync(join(work, 'origin-'));
+    const git = (...args: string[]) => command('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], origin);
+    git('init', '-b', 'main');
+    git('commit', '--no-gpg-sign', '--allow-empty', '-m', 'base');
+    const base = git('rev-parse', 'HEAD').trim();
+    git('switch', '-c', 'unmerged');
+    git('commit', '--no-gpg-sign', '--allow-empty', '-m', 'unmerged');
+    const branch = git('rev-parse', 'HEAD').trim();
+    const env = { PATH: process.env.PATH, HOME: work, GIT_CONFIG_NOSYSTEM: '1' };
+    const clone = join(work, 'clone');
+    checkout(origin, base, clone, env);
+    expect(command('git', ['rev-parse', 'HEAD'], clone).trim()).toBe(base);
+    expect(() => checkout(origin, branch, join(work, 'unmerged'), env)).toThrow('not integrated');
+    expect(() => checkout(origin, '0'.repeat(40), join(work, 'missing'), env)).toThrow('unavailable');
+  });
+
+  test('the locked Git sources must agree with every Argentic workspace dependency', () => {
+    const manifest = readFileSync(join(import.meta.dir, '../../src-tauri/Cargo.toml'), 'utf8');
+    const lock = readFileSync(join(import.meta.dir, '../../src-tauri/Cargo.lock'), 'utf8');
+    const revision = argenticRevision(manifest, lock);
+    expect(() => argenticRevision(manifest.replace(revision, 'b'.repeat(40)), lock)).toThrow('Inconsistent');
+    expect(() => argenticRevision(manifest, lock.replace(`#${revision}`, `#${'c'.repeat(40)}`))).toThrow('Inconsistent');
+    expect(() => sourceEvidence(join(import.meta.dir, '../..'), 'a'.repeat(40), () => {
+      throw new Error('unavailable revision');
+    })).toThrow('unavailable revision');
+  });
+
   test('offline handoff pins the reviewed inputs, file URLs, licenses and exact command', () => {
     const { directory, toSign } = prepared();
     const { fingerprint } = trustedKey();
-    signDistribution(directory, toSign);
+
     const record = join(work, 'candidate.json');
     const digest = command('sha256sum', ['SHA256SUMS'], directory).split(' ')[0];
     const settings = {
@@ -273,6 +302,41 @@ distributionTests('distribution', () => {
     const run = (action: string, changes: Record<string, string | undefined> = {}, extra: string[] = []) =>
       command(process.execPath, [join(import.meta.dir, 'release.mjs'), action, directory,
         ...Object.entries({ ...settings, ...changes }).flatMap(([key, value]) => value === undefined ? [] : [`--${key}`, value]), ...extra]);
+    const root = mkdtempSync(join(work, 'sources-'));
+    for (const file of ['src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'LICENSE', 'dev/macro-server/install.sh']) {
+      const target = join(root, file);
+      mkdirSync(dirname(target), { recursive: true });
+      copyFileSync(join(import.meta.dir, '../..', file), target);
+    }
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ version: settings.version }));
+    const evidence = sourceEvidence(root, settings.revision, () => {}, () => ({
+      thirdParty: 'Synthetic notices\n', rust: '<p>Synthetic</p>\n',
+    }));
+    const sources = join(work, 'sources.json');
+    const save = (data: object) => {
+      writeFileSync(sources, JSON.stringify(data));
+      return command('sha256sum', [sources]).split(' ')[0];
+    };
+    const host = `qa-${fingerprint.toLowerCase()}.org`;
+    const candidate = {
+      record: join(work, 'offline-candidate.json'), 'test-fingerprint': undefined, 'official-fingerprint': fingerprint,
+      channel: `https://trust.${host}`, downloads: `https://downloads.${host}`, relay: `https://relay.${host}`,
+      sources, 'sources-sha256': save(evidence),
+    };
+    const before = (changes: Record<string, string | undefined>) => run('before-signing', { ...candidate, ...changes, record: undefined });
+    expect(before({})).toContain(digest);
+    expect(run('before-signing', { record: undefined })).toContain('TEST ONLY');
+    expect(() => before({ 'retention-days': '0' })).toThrow('--retention-days');
+    expect(() => run('before-signing', { record: undefined, sources })).toThrow('official releases only');
+    expect(() => before({ sources: undefined })).toThrow('require --sources');
+    expect(() => before({ 'sources-sha256': '0'.repeat(64) })).toThrow('evidence digest');
+    expect(() => before({ 'sources-sha256': save({ ...evidence, installer: '0'.repeat(64) }) })).toThrow('differs from the release');
+    const wrong = structuredClone(evidence);
+    wrong.licenses.arm64.copyright = '0'.repeat(64);
+    expect(() => before({ 'sources-sha256': save(wrong) })).toThrow('arm64 copyright');
+    save(evidence);
+    signDistribution(directory, toSign);
+    expect(() => before({})).toThrow('exactly');
     expect(run('prepare')).toContain('TEST ONLY');
     expect(run('check')).toContain('record verified');
     expect(() => run('prepare')).toThrow('EEXIST');
@@ -291,16 +355,11 @@ distributionTests('distribution', () => {
     expect(data.command).toBe(installationCommand({ ...addresses, from: data.from, directory, fingerprint }));
     expect(data.command).toContain(`--manifest-sha256 '${digest}'`);
 
-    // These DNS names are never resolved. Exercise the other profile with the
-    // temporary fixture's key, without reclassifying the rehearsal record.
-    const host = `qa-${fingerprint.toLowerCase()}.org`;
-    const candidate = {
-      record: join(work, 'offline-candidate.json'), 'test-fingerprint': undefined, 'official-fingerprint': fingerprint,
-      channel: `https://trust.${host}`, downloads: `https://downloads.${host}`, relay: `https://relay.${host}`,
-    };
+    expect(() => run('prepare', { ...candidate, sources: undefined })).toThrow('require --sources');
     expect(run('prepare', candidate)).toContain('Official candidate');
     expect(run('check', candidate)).toContain('Nothing published');
     expect(JSON.parse(readFileSync(candidate.record, 'utf8'))).toMatchObject({
+      sources: { sha256: candidate['sources-sha256'], argenticCommit: evidence.argenticCommit },
       purpose: 'official-candidate', published: false, fingerprint, from: candidate.downloads + '/1.2.3',
     });
     expect(() => run('check', { ...candidate, record })).toThrow('record differs');
