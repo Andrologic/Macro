@@ -5,7 +5,7 @@
  * Provides simplified API for virtualizing lists with variable or fixed heights.
  */
 
-import { useRef, useCallback } from "react";
+import { useRef, useCallback, useLayoutEffect } from "react";
 import {
   useVirtualizer,
   type VirtualItem,
@@ -19,7 +19,16 @@ type ScrollPositionAdjustmentControl = (
   instance: Virtualizer<HTMLDivElement, Element>,
 ) => boolean;
 
+export interface VirtualListPosition {
+  offset: number;
+  measurements: VirtualItem[];
+}
+
 export interface UseVirtualListOptions<T> {
+  /** Restore a temporarily unmounted list with the same content. */
+  initialPosition?: VirtualListPosition;
+  /** Keep the first visible keyed row in place across insertions and reordering. */
+  preserveVisibleRow?: boolean;
   /** Items to virtualize */
   items: T[];
   /** Optional stable key extractor for items */
@@ -27,7 +36,7 @@ export interface UseVirtualListOptions<T> {
   /** Optional external scroll container ref */
   parentRef?: React.RefObject<HTMLDivElement | null>;
   /** Estimated height of each item in pixels */
-  estimateSize: number;
+  estimateSize: number | ((index: number) => number);
   /** Number of items to render outside of visible area */
   overscan?: number;
   /** Whether items have variable heights */
@@ -39,6 +48,7 @@ export interface UseVirtualListOptions<T> {
 }
 
 export interface UseVirtualListResult<T> {
+  capturePosition: () => VirtualListPosition;
   /** Ref to attach to the scrollable container */
   parentRef: React.RefObject<HTMLDivElement | null>;
   /** Virtual items to render */
@@ -64,6 +74,8 @@ export interface UseVirtualListResult<T> {
  */
 export function useVirtualList<T>({
   items,
+  initialPosition,
+  preserveVisibleRow,
   getItemKey,
   parentRef: externalParentRef,
   estimateSize,
@@ -78,7 +90,9 @@ export function useVirtualList<T>({
   const virtualizerOptions: Partial<VirtualizerOptions<HTMLDivElement, Element>> = {
     count: items.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => estimateSize,
+    estimateSize: typeof estimateSize === "number" ? () => estimateSize : estimateSize,
+    initialOffset: initialPosition?.offset ?? 0,
+    initialMeasurementsCache: initialPosition?.measurements ?? [],
     getItemKey: getItemKey
       ? (index: number) => getItemKey(items[index]!, index)
       : undefined,
@@ -89,6 +103,53 @@ export function useVirtualList<T>({
   const virtualizer = useVirtualizer(virtualizerOptions as VirtualizerOptions<HTMLDivElement, Element>);
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange =
     shouldAdjustScrollPositionOnItemSizeChange;
+
+  const anchor = useRef<{ key: React.Key; index: number; inset: number; offset: number } | null>(null);
+  const rememberRow = useCallback(() => {
+    const offset = parentRef.current?.scrollTop ?? 0;
+    // A scroll event caused by our own correction can arrive after more rows
+    // have been measured. Keep the original anchor until the user moves.
+    if (offset === anchor.current?.offset) return;
+    const row = offset > 0 ? virtualizer.getVirtualItemForOffset(offset) : null;
+    anchor.current = row ? { key: row.key, index: row.index, inset: offset - row.start, offset } : null;
+  }, [parentRef, virtualizer]);
+
+  useLayoutEffect(() => {
+    const parent = parentRef.current;
+    if (!preserveVisibleRow || !parent) return;
+    parent.addEventListener("scroll", rememberRow, { passive: true });
+    return () => parent.removeEventListener("scroll", rememberRow);
+  }, [parentRef, preserveVisibleRow, rememberRow]);
+
+  useLayoutEffect(() => {
+    const parent = parentRef.current;
+    if (!preserveVisibleRow || !parent || !getItemKey) return;
+    const previous = anchor.current;
+    if (previous && parent.scrollTop > 0) {
+      const current = items[previous.index];
+      const index = current && getItemKey(current, previous.index) === previous.key
+        ? previous.index
+        : items.findIndex((item, i) => getItemKey(item, i) === previous.key);
+      if (index >= 0 && (index !== previous.index || parent.scrollTop === previous.offset)) {
+        // A large insertion can move the anchor beyond the mounted window.
+        // Reconcile again when refs replace estimates with measured heights.
+        virtualizer.getTotalSize();
+        const offset = virtualizer.measurementsCache[index].start + previous.inset;
+        if (Math.abs(parent.scrollTop - offset) > 0.5) parent.scrollTop = offset;
+        if (Math.abs(parent.scrollTop - offset) <= 0.5) {
+          anchor.current = { ...previous, index, offset: parent.scrollTop };
+          return;
+        }
+      }
+      anchor.current = null;
+    }
+    rememberRow();
+  });
+
+  const capturePosition = useCallback(() => ({
+    offset: parentRef.current?.scrollTop ?? 0,
+    measurements: virtualizer.takeSnapshot(),
+  }), [parentRef, virtualizer]);
 
   const virtualItems = virtualizer.getVirtualItems().map((virtualItem) => ({
     index: virtualItem.index,
@@ -119,6 +180,7 @@ export function useVirtualList<T>({
   );
 
   return {
+    capturePosition,
     parentRef,
     virtualItems,
     totalSize: virtualizer.getTotalSize(),
@@ -137,6 +199,8 @@ export function useVirtualMessages<T>(
 ) {
   const result = useVirtualList({
     items: messages,
+    initialPosition: options.initialPosition,
+    preserveVisibleRow: options.preserveVisibleRow,
     getItemKey: options.getItemKey,
     parentRef: options.parentRef,
     estimateSize: options.estimateSize ?? 100,

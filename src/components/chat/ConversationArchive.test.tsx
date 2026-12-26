@@ -635,6 +635,36 @@ describe('ConversationArchive', () => {
     expect(Array.from(useConversationArchiveStore.getState().archivedConversationIds)).toEqual([other.id]);
   });
 
+  it('keeps the reading position when a batch pushes the visible chat beyond overscan', async () => {
+    const sample = useChatStore.getState().conversations[0];
+    const rows = Array.from({ length: 60 }, (_, i) => ({
+      ...sample, id: 'chat-' + i, title: 'Topic ' + i,
+      updated_at: new Date(Date.UTC(2026, 0, 1, 0, 60 - i)).toISOString(),
+    }));
+    useChatStore.setState({ conversations: rows.slice(20) });
+    await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
+    const list = container!.querySelector<HTMLElement>('aside .overflow-y-auto')!;
+    const step = container!.querySelector<HTMLElement>('[data-index]')!.offsetHeight + 8;
+    const move = async (top: number) => act(async () => {
+      list.scrollTop = top;
+      list.dispatchEvent(new Event('scroll'));
+      await flushRender();
+    });
+    const position = (title: string) => {
+      const row = [...list.querySelectorAll<HTMLElement>('[data-index]')].find(el => el.querySelector('h3')?.textContent === title)!;
+      return Number(row.style.transform.match(/translateY\((.+)px\)/)?.[1]) - list.scrollTop;
+    };
+    await move(5 * step + 14);
+    expect(position('Topic 25')).toBe(-14);
+    await act(async () => { useChatStore.setState({ conversations: rows }); await flushRender(); });
+    // The test DOM does not emit scroll events for scrollTop assignments.
+    await move(list.scrollTop);
+    expect(position('Topic 25')).toBe(-14);
+    await move(0);
+    await act(async () => { useChatStore.setState({ conversations: rows.slice(20) }); await flushRender(); });
+    expect(list.scrollTop).toBe(0);
+  });
+
   it('keeps the measured spacing when remote chats arrive on both sides of a local row', async () => {
     const fixture = createConnectConsumerFixture();
     fixture.read(async (id, dispatch) => {

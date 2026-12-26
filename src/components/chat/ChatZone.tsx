@@ -74,6 +74,7 @@ import {
 } from './speechComposerText';
 import { ContextReferenceChip } from './ContextReferenceChip';
 import { resolveActiveConversationQuestionnaire } from '../../services/chatQuestionnaires';
+import { TranscriptPositionContext } from './transcriptPosition';
 import { useVirtualMessages } from '../../hooks/useVirtualList';
 import { usePerformanceMonitor } from '../../hooks/usePerformanceMonitor';
 import LazyComposerEditor, { type ComposerEditorHandle } from './composer/LazyComposerEditor';
@@ -284,9 +285,8 @@ const ComposerFallbackStatus: React.FC = () => (
 
 const EMPTY_RENDER_MESSAGES: ChatMessage[] = [];
 const CHAT_TRANSCRIPT_ITEM_GAP = 24;
-const CHAT_ARCHITECT_ACTION_ITEM_GAP_REDUCTION = 16;
+const CHAT_ARCHITECT_ACTION_ITEM_GAP = 8;
 const CHAT_COMPACTION_ROW_ESTIMATED_SIZE = 40;
-const CHAT_COMPACTION_AFTER_ASSISTANT_GAP_REDUCTION = CHAT_TRANSCRIPT_ITEM_GAP;
 const EMPTY_SESSION_COMPACTION_EVENTS: {
   id: string;
   status: 'running' | 'completed';
@@ -389,6 +389,7 @@ interface RenderedMessageItem extends Omit<RenderedTranscriptItem, 'item'> {
 type AssistantMessageActivity = 'streaming' | null;
 
 interface ChatMessageRowProps {
+  gapAfter: number;
   virtualMessage: RenderedMessageItem;
   measureElement: (el: HTMLElement | null) => void;
   assistantActivity: AssistantMessageActivity;
@@ -702,6 +703,7 @@ const ArchitectActionMessage: React.FC<{ action: ArchitectButtonAction }> = ({ a
 
 export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
   virtualMessage,
+  gapAfter,
   measureElement,
   assistantActivity,
   showToolTraces,
@@ -777,7 +779,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
         'absolute left-0 top-0 w-full rounded-lg transition-colors duration-500',
         isHighlighted && 'bg-primary/10 ring-1 ring-primary/40'
       )}
-      style={{ transform: `translateY(${virtualMessage.start}px)` }}
+      style={{ transform: `translateY(${virtualMessage.start}px)`, paddingBottom: gapAfter }}
     >
       <ChatTurn role={message.role} centered={isArchitectActionMessage}
         transparent={isQuestionnaireResponseMessage || isArchitectActionMessage}
@@ -977,6 +979,8 @@ const MemoizedChatMessageRow = React.memo(
   (prev, next) =>
     prev.virtualMessage.item === next.virtualMessage.item &&
     prev.virtualMessage.start === next.virtualMessage.start &&
+    prev.virtualMessage.index === next.virtualMessage.index &&
+    prev.gapAfter === next.gapAfter &&
     prev.isEditing === next.isEditing &&
     prev.messageImages === next.messageImages &&
     prev.isCopied === next.isCopied &&
@@ -1942,19 +1946,44 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     isTranscriptActivityActive,
     [transcriptItems, activePrivateCall],
   );
+  // Spacing belongs to the measured row. Removing gaps from just the mounted
+  // window changes every message offset when a separator leaves overscan.
+  const gapAfter = useMemo(() => {
+    const actions = transcriptItems.map(item => item.kind === 'message' &&
+      item.message.role === 'user' && !item.message.portable_history &&
+      Boolean(resolveArchitectButtonActionFromContent(item.message.content, t)));
+    return transcriptItems.map((item, index) => {
+      const next = transcriptItems[index + 1];
+      if (!next || item.kind !== 'message') return 0;
+      if (next.kind !== 'message' && item.message.role === 'assistant') return 0;
+      return actions[index] || actions[index + 1] ? CHAT_ARCHITECT_ACTION_ITEM_GAP : CHAT_TRANSCRIPT_ITEM_GAP;
+    });
+  }, [transcriptItems, t]);
+  const estimateRow = useCallback((index: number) =>
+    (transcriptItems[index].kind === 'message' ? 220 : CHAT_COMPACTION_ROW_ESTIMATED_SIZE) + gapAfter[index],
+  [gapAfter, transcriptItems]);
+
+  const viewport = React.useContext(TranscriptPositionContext);
+  const savePosition = viewport?.save;
+  const [resume] = useState(() => {
+    const saved = viewport?.position;
+    return saved && saved.conversationId === selectedConversationId ? saved : null;
+  });
   const disableVirtualizerScrollAdjustment = useCallback(() => false, []);
   const {
     virtualItems: virtualMessageItems,
     totalSize: virtualMessageTotalSize,
     measureElement: measureMessageElement,
     scrollToIndex: scrollToMessageIndex,
+    capturePosition,
   } = useVirtualMessages(transcriptItems, {
     parentRef: scrollContainerRef,
     getItemKey: (item) => item.key,
-    estimateSize: 220,
+    initialPosition: resume?.position,
+    estimateSize: estimateRow,
     overscan: isTranscriptActivityActive ? 10 : 6,
     dynamicHeight: true,
-    gap: CHAT_TRANSCRIPT_ITEM_GAP,
+    gap: 0,
     shouldAdjustScrollPositionOnItemSizeChange:
       separatorState === 'detached'
         ? disableVirtualizerScrollAdjustment
@@ -1966,60 +1995,25 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   );
   const bootstrapWindow = useMemo(
     () => virtualMessageItems.length > 0 ? null : buildTranscriptBootstrapWindow(
-      transcriptItems,
-      (item) => item.kind === 'message' ? 220 : CHAT_COMPACTION_ROW_ESTIMATED_SIZE,
-      CHAT_TRANSCRIPT_ITEM_GAP,
+      transcriptItems, (_, index) => estimateRow(index), 0,
     ),
-    [transcriptItems, virtualMessageItems.length]
+    [estimateRow, transcriptItems, virtualMessageItems.length]
   );
-  const transcriptGapAdjustments = useMemo(() => {
-    let total = 0;
-    const beforeRow: number[] = [];
-    const afterRow: number[] = [];
-    for (const [index, item] of transcriptItems.entries()) {
-      const previousItem = transcriptItems[index - 1];
-      const hasNext = index < transcriptItems.length - 1;
-      const isCompactionItem = item.kind !== 'message';
-      const isArchitectActionItem = item.kind === 'message' &&
-        item.message.role === 'user' &&
-        Boolean(resolveArchitectButtonActionFromContent(item.message.content, t));
-      if (isCompactionItem && previousItem?.kind === 'message' &&
-          previousItem.message.role === 'assistant') {
-        total += CHAT_COMPACTION_AFTER_ASSISTANT_GAP_REDUCTION;
-      }
-      if (isArchitectActionItem && previousItem) {
-        total += CHAT_ARCHITECT_ACTION_ITEM_GAP_REDUCTION;
-      }
-      const before = total;
-      if (isCompactionItem && hasNext) total += CHAT_TRANSCRIPT_ITEM_GAP;
-      if (isArchitectActionItem && hasNext) total += CHAT_ARCHITECT_ACTION_ITEM_GAP_REDUCTION;
-      beforeRow.push(before);
-      afterRow.push(total);
-    }
-    return { beforeRow, afterRow, total };
-  }, [t, transcriptItems]);
-  const renderedMessageItems = useMemo(
-    () => {
-      const sourceItems = bootstrapWindow?.rows ?? virtualMessageItems;
-      // Virtualizer offsets already select the visible window. Preserve its local
-      // spacing correction; the bootstrap tail instead starts in the full transcript.
-      const firstIndex = sourceItems[0]?.index ?? 0;
-      const precedingAdjustment = !bootstrapWindow && firstIndex > 0
-        ? transcriptGapAdjustments.afterRow[firstIndex - 1]
-        : 0;
-      return sourceItems.map((item) => ({
-        ...item,
-        start: item.start - transcriptGapAdjustments.beforeRow[item.index] + precedingAdjustment,
-      }));
-    },
-    [virtualMessageItems, bootstrapWindow, transcriptGapAdjustments]
-  );
-  const renderedMessageTotalSize = Math.max(
-    0,
-    (bootstrapWindow?.totalSize ?? virtualMessageTotalSize) - transcriptGapAdjustments.total,
-  );
+  const renderedMessageItems = bootstrapWindow?.rows ?? virtualMessageItems;
+  const renderedMessageTotalSize = bootstrapWindow?.totalSize ?? virtualMessageTotalSize;
 
-  const previousConversationIdRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const element = scrollContainerRef.current;
+    if (!savePosition || !element || !selectedConversationId) return;
+    return () => {
+      // A reader at the end should still follow new messages on return.
+      savePosition(element.scrollHeight - element.clientHeight - element.scrollTop > 1
+        ? { conversationId: selectedConversationId, position: capturePosition() }
+        : null);
+    };
+  }, [capturePosition, savePosition, scrollContainerRef, selectedConversationId]);
+
+  const previousConversationIdRef = useRef<string | null>(resume?.conversationId ?? null);
   const pendingConversationJumpRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -3106,6 +3100,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   <MemoizedChatMessageRow
                     key={virtualMessage.key}
                     virtualMessage={virtualMessage}
+                    gapAfter={gapAfter[virtualItem.index]}
                     measureElement={measureMessageElement}
                     assistantActivity={assistantActivity}
                     showToolTraces

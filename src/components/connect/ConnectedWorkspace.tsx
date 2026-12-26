@@ -5,6 +5,7 @@ import { connectReaderLimits } from '../../composition/macroConnectConsumer';
 import { useConsumerReader } from '../../hooks/useConsumerReader';
 import type { ConsumerReaderPorts, ReaderMode, ReaderPanel } from '../../services/macroPilot/consumerReader';
 import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspaceEntry } from '../../services/macroPilot/contentProtocol';
+import { TranscriptPositionContext, type TranscriptPosition } from '../chat/transcriptPosition';
 import { Button } from '../ui/Button';
 import { cn } from '../../utils/cn';
 import { formatDate } from '../../i18n/format';
@@ -196,8 +197,12 @@ export function LocalTools({ children }: { children: ReactNode }) {
 export function WorkspaceCenter({ children, compact }: { children: ReactNode; compact?: boolean }) {
   const remote = useConnectedWorkspace();
   const panel = remote?.active;
+  const [position, save] = useState<TranscriptPosition | null>(null);
+  const localPosition = useMemo(() => ({ position, save }), [position]);
   return <div data-tour-id="center-panel" className={cn('flex-1 h-full min-h-0 min-w-0 overflow-hidden', compact && !panel && 'max-sm:hidden')}>
-    {panel ? <RemoteConversation key={JSON.stringify([panel.key, panel.entry?.entry_id, panel.selected?.ref])} panel={panel} close={remote.close} /> : children}
+    {panel ? <RemoteConversation key={JSON.stringify([panel.key, panel.entry?.entry_id, panel.selected?.ref])} panel={panel} close={remote.close} /> : (
+      <TranscriptPositionContext.Provider value={localPosition}>{children}</TranscriptPositionContext.Provider>
+    )}
   </div>;
 }
 

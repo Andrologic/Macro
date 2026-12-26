@@ -812,6 +812,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     items: archiveRows,
     // Incoming pages can move a mounted row without triggering a new measurement.
     getItemKey: row => row.id,
+    preserveVisibleRow: true,
     estimateSize: 88,
     overscan: 8,
     dynamicHeight: true,

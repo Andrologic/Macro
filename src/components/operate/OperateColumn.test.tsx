@@ -98,6 +98,34 @@ const fleet = () => [
   run('run-c', { status: 'succeeded', facts: facts({ startedAtMs: now - 2 * HOUR, finishedAtMs: now - 10 * MINUTE }) }),
 ];
 
+it('retains measured task positions across the 60-row keyboard navigation threshold', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get() { return this.hasAttribute('data-index') ? 66 : 600; },
+  });
+  try {
+    const runs = Array.from({ length: 61 }, (_, i) => run('task-' + i, { facts: facts({ startedAtMs: now - i * MINUTE }) }));
+    await mount({ runs: runs.slice(0, 60) });
+    const list = host.querySelector<HTMLElement>('.operate-scroll')!;
+    expect(rowTitles(host)).toHaveLength(60);
+    await act(async () => {
+      list.scrollTop = 42 * 74 + 10;
+      list.dispatchEvent(new Event('scroll'));
+    });
+    const position = () => list.querySelector<HTMLElement>('[data-index="42"]')?.style.transform;
+    expect(position()).toBe('translateY(3108px)');
+    for (const count of [61, 60]) {
+      await act(async () => root!.render(<Harness runs={runs.slice(0, count)} />));
+      expect(position()).toBe('translateY(3108px)');
+      expect(list.scrollTop).toBe(3118);
+    }
+  } finally {
+    if (descriptor) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', descriptor);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight');
+  }
+});
+
 it('lists each conversation once without nesting or truncating requests', async () => {
   await mount({ runs: fleet() });
   expect(rowTitles(host)).toEqual(['Writer', 'Run run-c', 'Reviewer']);
