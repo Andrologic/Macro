@@ -1,188 +1,97 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
-import type { ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { installReactI18nextMock } from '../../../test-utils/reactI18nextMock';
+import type { PromptPreferenceKey } from '../../../services/preferences';
 
-const promptDefaults = {
-  promptArchitect: 'Architect default prompt',
-  promptImplement: 'Implement default prompt',
-  promptChat: 'Chat default prompt',
-  promptPlanExplorer: 'Plan explorer default prompt',
-  promptTaskReviewer: 'Task reviewer default prompt',
-  promptRepoAuditor: 'Repo auditor default prompt',
-} as const;
-
-const promptDefinitions = [
-  {
-    key: 'promptArchitect',
-    label: 'Architect Mode',
-    description: 'Base system prompt for Architect conversations.',
-    scope: 'mode',
-  },
-  {
-    key: 'promptImplement',
-    label: 'Implement Mode',
-    description: 'Base system prompt for Implement conversations.',
-    scope: 'mode',
-  },
-  {
-    key: 'promptChat',
-    label: 'Chat Mode',
-    description: 'Base system prompt for general chat conversations.',
-    scope: 'mode',
-  },
-  {
-    key: 'promptPlanExplorer',
-    label: 'Plan Explorer Profile',
-    description: 'Extra guidance injected for Architect planning and exploration flows.',
-    scope: 'internal_profile',
-  },
-  {
-    key: 'promptTaskReviewer',
-    label: 'Task Reviewer Profile',
-    description: 'Extra guidance injected while reviewing an Implement task in review.',
-    scope: 'internal_profile',
-  },
-  {
-    key: 'promptRepoAuditor',
-    label: 'Repo Auditor Profile',
-    description: 'Extra guidance injected for Git conflict, finalization, and repository audit flows.',
-    scope: 'internal_profile',
-  },
-] as const;
-
-let promptValues: Record<string, string>;
-const loadPreferencesMock = mock(async (_keys: string[]): Promise<Record<string, string>> => ({}));
-const savePreferencesMock = mock(async (_preferences: Record<string, string>) => undefined);
-let importCounter = 0;
-
-const loadPromptsView = async () => {
-  mock.module('../search/SettingsSearch', () => ({
-    useSettingsSearch: () => ({ query: '', matches: () => true }),
-    SettingsSearchEmpty: ({ message }: { message?: ReactNode }) => (
-      <div>{message ?? 'No matching settings'}</div>
-    ),
-  }));
-
-  const actualPreferences = await import(
-    `../../../services/preferences.ts?prompts-view-preferences-test=${importCounter + 1}`
-  );
-
-  mock.module('../../../services/preferences', () => ({
-    ...actualPreferences,
-    PROMPT_PREFERENCE_DEFINITIONS: promptDefinitions,
-    PROMPT_PREFERENCE_KEYS: promptDefinitions.map((definition) => definition.key),
-    getDefaultPromptForPreferenceKey: (key: keyof typeof promptDefaults) =>
-      promptDefaults[key],
-    loadPersistedPreference: async (key: string) => (await loadPreferencesMock([key]))[key],
-    savePreferences: (preferences: Record<string, string>) =>
-      savePreferencesMock(preferences),
-  }));
-
-  mock.module('../../ui/Icon', () => ({
-    Icon: ({ name }: { name: string }) => <span data-icon={name} />,
-  }));
-
-  mock.module('../../../utils/cn', () => ({
-    cn: (...values: Array<string | false | null | undefined>) =>
-      values.filter(Boolean).join(' '),
-  }));
-
-  importCounter += 1;
-  return import(`./PromptsView.tsx?test=${importCounter}`);
+installReactI18nextMock();
+const preferences = await import('../../../services/preferences');
+const { getDefaultPromptForPreferenceKey, PROMPT_PREFERENCE_KEYS } = preferences;
+const stored: Partial<Record<PromptPreferenceKey, string>> = {
+  promptChat: 'Saved chat prompt',
+  promptPlanExplorer: 'Saved planning prompt',
 };
+const savePrompts = mock(async (_changes: Partial<Record<PromptPreferenceKey, string>>) => {});
+mock.module('../../../services/preferences', () => ({
+  ...preferences,
+  loadPersistedPreference: async (key: PromptPreferenceKey) => stored[key],
+  savePromptPreferences: savePrompts,
+}));
+const { PromptsView } = await import('./PromptsView');
 
 describe('PromptsView', () => {
-  let container: HTMLDivElement | null = null;
-  let root: Root | null = null;
+  let container: HTMLDivElement;
+  let root: Root;
+  const field = (key: PromptPreferenceKey) => container.querySelector<HTMLTextAreaElement>(`#${key}`)!;
+  const button = (label: string) => [...container.querySelectorAll('button')].find(el => el.textContent === label)!;
+  const click = (label: string) => act(async () => button(label).click());
+  const edit = (key: PromptPreferenceKey, value: string) => act(async () => {
+    const input = field(key);
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
-  beforeEach(() => {
-    promptValues = {
-      ...promptDefaults,
-      promptPlanExplorer: 'Customized plan explorer prompt',
-      promptRepoAuditor: 'Customized repo auditor prompt',
-    };
-
-    loadPreferencesMock.mockImplementation(async () => ({ ...promptValues }));
-    savePreferencesMock.mockClear();
-
+  beforeEach(async () => {
+    savePrompts.mockClear();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
+    await act(async () => root.render(<PromptsView />));
   });
 
   afterEach(async () => {
-    await act(async () => {
-      root?.unmount();
-      await Promise.resolve();
-    });
-    container?.remove();
-    root = null;
-    container = null;
-    mock.restore();
+    await act(async () => root.unmount());
+    container.remove();
   });
 
-  it('renders prompt editors for public modes and internal profiles', async () => {
-    const { PromptsView } = await loadPromptsView();
-
-    await act(async () => {
-      root?.render(<PromptsView />);
-      await Promise.resolve();
-    });
-
-    const textareas = Array.from(container?.querySelectorAll('textarea') ?? []);
-    expect(textareas).toHaveLength(6);
-    expect(container?.querySelectorAll('details[open]')).toHaveLength(0);
-    const editor = container?.querySelector('#promptPlanExplorer')?.closest('details');
-    editor?.querySelector('summary')?.click();
-    expect(editor?.open).toBe(true);
-    expect(container?.querySelectorAll('details[open]')).toHaveLength(1);
-    expect(
-      (container?.querySelector('#promptPlanExplorer') as HTMLTextAreaElement | null)?.value
-    ).toBe('Customized plan explorer prompt');
-    expect(
-      (container?.querySelector('#promptRepoAuditor') as HTMLTextAreaElement | null)?.value
-    ).toBe('Customized repo auditor prompt');
+  it('groups the real prompt editors by mode and shows both Architect fields immediately', async () => {
+    const editorKeys = () => [...container.querySelectorAll('textarea')].map(field => field.id);
+    expect(editorKeys()).toEqual(['promptArchitect', 'promptPlanExplorer']);
+    expect(field('promptArchitect').value).toBe(getDefaultPromptForPreferenceKey('promptArchitect'));
+    expect(field('promptPlanExplorer').value).toBe(stored.promptPlanExplorer!);
+    expect(field('promptPlanExplorer').closest('details')).toBeNull();
+    const architect = editorKeys();
+    await click('Chat');
+    expect(editorKeys()).toEqual(['promptChat']);
+    expect(field('promptChat').value).toBe(stored.promptChat!);
+    expect([...architect, ...editorKeys()].sort()).toEqual([...PROMPT_PREFERENCE_KEYS].sort());
   });
 
-  it('restores a modified prompt to its default and saves the updated prompt set', async () => {
-    const { PromptsView } = await loadPromptsView();
+  it('restores a single prompt without overwriting the other stored prompts', async () => {
+    expect(button('Save Changes').disabled).toBe(true);
+    await click('Restore');
+    const original = getDefaultPromptForPreferenceKey('promptPlanExplorer');
+    expect(field('promptPlanExplorer').value).toBe(original);
+    expect(savePrompts).not.toHaveBeenCalled();
+    await click('Save Changes');
+    expect(savePrompts).toHaveBeenCalledWith({ promptPlanExplorer: original });
+    expect(button('Saved').disabled).toBe(true);
+  });
 
-    await act(async () => {
-      root?.render(<PromptsView />);
-      await Promise.resolve();
-    });
+  it('keeps unsaved changes visible across tabs and saves both modes together, including empty prompts', async () => {
+    await edit('promptArchitect', 'Custom instructions');
+    await click('Chat');
+    expect(button('Architect').querySelector('[aria-label="Unsaved changes"]')).not.toBeNull();
+    await edit('promptChat', '');
+    await click('Architect');
+    expect(field('promptArchitect').value).toBe('Custom instructions');
+    expect(button('Chat').querySelector('[aria-label="Unsaved changes"]')).not.toBeNull();
+    await click('Save Changes');
+    expect(savePrompts).toHaveBeenCalledTimes(1);
+    expect(savePrompts).toHaveBeenCalledWith({ promptArchitect: 'Custom instructions', promptChat: '' });
+    expect(container.querySelector('[aria-label="Unsaved changes"]')).toBeNull();
+  });
 
-    const planExplorerField = container?.querySelector(
-      '#promptPlanExplorer'
-    ) as HTMLTextAreaElement | null;
-    expect(planExplorerField?.value).toBe('Customized plan explorer prompt');
-    const saveButton = Array.from(container?.querySelectorAll('button') ?? []).find(
-      (button) => button.textContent?.includes('Save Changes')
-    ) as HTMLButtonElement | undefined;
-    expect(saveButton?.disabled).toBe(true);
-
-    const restoreButton = planExplorerField?.parentElement?.querySelector('button');
-    await act(async () => {
-      restoreButton?.click();
-      await Promise.resolve();
-    });
-
-    expect(planExplorerField?.value).toBe(promptDefaults.promptPlanExplorer);
-    expect(saveButton?.disabled).toBe(false);
-    await act(async () => {
-      saveButton?.click();
-      await Promise.resolve();
-    });
-
-    expect(savePreferencesMock).toHaveBeenCalledWith({
-      promptArchitect: promptDefaults.promptArchitect,
-      promptImplement: promptDefaults.promptImplement,
-      promptChat: promptDefaults.promptChat,
-      promptPlanExplorer: promptDefaults.promptPlanExplorer,
-      promptTaskReviewer: promptDefaults.promptTaskReviewer,
-      promptRepoAuditor: 'Customized repo auditor prompt',
-    });
-    expect(saveButton?.disabled).toBe(true);
+  it('can cancel a global restore and recover the saved values of both modes', async () => {
+    await click('Restore all prompts');
+    expect(field('promptPlanExplorer').value).toBe(getDefaultPromptForPreferenceKey('promptPlanExplorer'));
+    await click('Chat');
+    expect(field('promptChat').value).toBe(getDefaultPromptForPreferenceKey('promptChat'));
+    await click('Cancel');
+    expect(field('promptChat').value).toBe(stored.promptChat!);
+    await click('Architect');
+    expect(field('promptPlanExplorer').value).toBe(stored.promptPlanExplorer!);
+    expect(button('Save Changes').disabled).toBe(true);
+    expect(savePrompts).not.toHaveBeenCalled();
   });
 });

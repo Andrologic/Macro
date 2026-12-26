@@ -1965,7 +1965,7 @@
   "prompts": {
     "editors": {
       "promptArchitect": {
-        "label": "Architect",
+        "label": "Consignes principales",
         "description": "Prompt système de base des conversations Architect."
       },
       "promptImplement": {
@@ -1973,12 +1973,12 @@
         "description": "Prompt système de base des conversations Operate."
       },
       "promptChat": {
-        "label": "Chat",
+        "label": "Consignes du chat",
         "description": "Prompt système de base des conversations générales."
       },
       "promptPlanExplorer": {
-        "label": "Assistant d’Architect",
-        "description": "Consignes complémentaires pour les conversations qui conçoivent un blueprint."
+        "label": "Planification",
+        "description": "En complément du prompt principal d’Architect."
       },
       "promptTaskReviewer": {
         "label": "Revue des tâches",
@@ -1993,12 +1993,13 @@
         "description": "Guide les messages Conventional Commit générés par l’IA. Macro valide le message final et retire les scopes avant le commit."
       }
     },
-    "loadFailed": "Impossible de charger les invites système. Réessayez avant d’enregistrer.",
+    "loadFailed": "Impossible de charger les prompts système. Réessayez avant d’enregistrer.",
     "title": "Prompts système",
-    "description": "Personnalisez les prompts de base des modes et les profils internes utilisés pendant la planification, la revue et l’audit du dépôt.",
-    "restoreAll": "Tout restaurer",
+    "description": "Personnalisez les consignes d’Architect et du chat.",
+    "restoreAll": "Restaurer tous les prompts",
     "saveFailed": "Impossible d’enregistrer les prompts système.",
-    "customized": "Personnalisé"
+    "unsaved": "Modifications non enregistrées",
+    "empty": "Aucune consigne"
   },
   "toast": {
     "languageChanged": "La langue a été modifiée en {{language}}",

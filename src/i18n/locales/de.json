@@ -1965,7 +1965,7 @@
   "prompts": {
     "editors": {
       "promptArchitect": {
-        "label": "Architect-Modus",
+        "label": "Grundanweisungen",
         "description": "Basis-Systemprompt für Architect-Unterhaltungen."
       },
       "promptImplement": {
@@ -1973,12 +1973,12 @@
         "description": "Basis-Systemprompt für Operate-Unterhaltungen."
       },
       "promptChat": {
-        "label": "Chat-Modus",
+        "label": "Chat-Anweisungen",
         "description": "Basis-Systemprompt für allgemeine Unterhaltungen."
       },
       "promptPlanExplorer": {
-        "label": "Architect-Assistent",
-        "description": "Zusätzliche Anweisungen für Gespräche, in denen ein Blueprint entworfen wird."
+        "label": "Planung",
+        "description": "Diese Anweisungen ergänzen die Grundanweisungen für Architect."
       },
       "promptTaskReviewer": {
         "label": "Aufgabenprüfer-Profil",
@@ -1995,10 +1995,11 @@
     },
     "loadFailed": "Systemprompts konnten nicht geladen werden. Vor dem Speichern erneut versuchen.",
     "title": "System-Prompts",
-    "description": "Passe die Basis-Prompts der Modi und die internen Profile für Planung, Review und Repository-Audit an.",
-    "restoreAll": "Alle wiederherstellen",
+    "description": "Passe die Anweisungen für Architect und Chat an.",
+    "restoreAll": "Alle Prompts wiederherstellen",
     "saveFailed": "System-Prompts konnten nicht gespeichert werden.",
-    "customized": "Angepasst"
+    "unsaved": "Ungespeicherte Änderungen",
+    "empty": "Keine Anweisungen"
   },
   "toast": {
     "languageChanged": "Sprache geändert zu {{language}}",

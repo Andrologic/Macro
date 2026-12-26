@@ -3,7 +3,7 @@ import {
   PROMPT_PREFERENCE_KEYS,
   getDefaultPromptForPreferenceKey,
   loadPersistedPreference,
-  savePreferences,
+  savePromptPreferences,
   type PromptPreferenceKey,
 } from '../../../services/preferences';
 
@@ -20,8 +20,10 @@ const DEFAULT_PROMPT_STATE = createDefaultPromptState();
 let pendingPromptSave: Promise<void> | null = null;
 
 const usePromptState = (enabled: boolean) => {
+  const [mode, setMode] = useState('Architect');
   const [prompts, setPrompts] = useState<PromptState>(DEFAULT_PROMPT_STATE);
   const [savedPrompts, setSavedPrompts] = useState<PromptState>(DEFAULT_PROMPT_STATE);
+  const dirtyKeys = PROMPT_PREFERENCE_KEYS.filter((key) => prompts[key] !== savedPrompts[key]);
   const touchedKeys = useRef(new Set<PromptPreferenceKey>());
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -34,7 +36,7 @@ const usePromptState = (enabled: boolean) => {
     let cancelled = false;
     const load = async () => {
       try {
-        // A failed save can be partial; read the actual values in either case.
+        // Even after a failed save, hydrate from the stored values.
         await pendingPromptSave?.catch(() => undefined);
         const entries = await Promise.all(PROMPT_PREFERENCE_KEYS.map(async (key) => {
           const stored = await loadPersistedPreference<string>(key);
@@ -62,12 +64,12 @@ const usePromptState = (enabled: boolean) => {
   }, [saveSuccess]);
 
   const save = async () => {
-    if (loadState !== 'ready' || savingRef.current || pendingPromptSave) return;
+    if (loadState !== 'ready' || !dirtyKeys.length || savingRef.current || pendingPromptSave) return;
     savingRef.current = true;
     setIsSaving(true);
     setSaveSuccess(false);
     const snapshot = prompts;
-    const operation = savePreferences(snapshot);
+    const operation = savePromptPreferences(Object.fromEntries(dirtyKeys.map((key) => [key, snapshot[key]])));
     pendingPromptSave = operation;
     try {
       await operation;
@@ -91,10 +93,16 @@ const usePromptState = (enabled: boolean) => {
   };
   const restoreAll = () => {
     setSaveSuccess(false);
-    PROMPT_PREFERENCE_KEYS.forEach((key) => touchedKeys.current.add(key));
-    setPrompts(createDefaultPromptState());
+    setPrompts(DEFAULT_PROMPT_STATE);
   };
-  return { prompts, savedPrompts, changePrompt, restoreAll, loadState, retryLoad, save, isSaving, saveSuccess };
+  const discardChanges = () => {
+    setSaveSuccess(false);
+    setPrompts(savedPrompts);
+  };
+  return {
+    mode, setMode, prompts, dirtyKeys, changePrompt, restoreAll, discardChanges,
+    loadState, retryLoad, save, isSaving, saveSuccess,
+  };
 };
 
 const PromptDraftContext = createContext<ReturnType<typeof usePromptState> | null>(null);

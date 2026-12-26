@@ -1965,7 +1965,7 @@
   "prompts": {
     "editors": {
       "promptArchitect": {
-        "label": "Architect Mode",
+        "label": "Main instructions",
         "description": "Base system prompt for Architect conversations."
       },
       "promptImplement": {
@@ -1973,12 +1973,12 @@
         "description": "Base system prompt for Operate conversations."
       },
       "promptChat": {
-        "label": "Chat Mode",
+        "label": "Chat instructions",
         "description": "Base system prompt for general chat conversations."
       },
       "promptPlanExplorer": {
-        "label": "Architect assistant",
-        "description": "Extra guidance for conversations that design a blueprint."
+        "label": "Planning",
+        "description": "These instructions supplement the main Architect instructions."
       },
       "promptTaskReviewer": {
         "label": "Task Reviewer Profile",
@@ -1995,10 +1995,11 @@
     },
     "loadFailed": "Unable to load system prompts. Retry before saving.",
     "title": "System Prompts",
-    "description": "Customize the base mode prompts and the internal profile prompts used during plan, review, and repository audit flows.",
-    "restoreAll": "Restore All",
+    "description": "Customize instructions for Architect and Chat.",
+    "restoreAll": "Restore all prompts",
     "saveFailed": "Unable to save system prompts.",
-    "customized": "Customized"
+    "unsaved": "Unsaved changes",
+    "empty": "No instructions"
   },
   "toast": {
     "languageChanged": "Language changed to {{language}}",

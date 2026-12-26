@@ -1965,7 +1965,7 @@
   "prompts": {
     "editors": {
       "promptArchitect": {
-        "label": "Architect モード",
+        "label": "基本の指示",
         "description": "Architect の会話で使う基本システムプロンプト。"
       },
       "promptImplement": {
@@ -1973,12 +1973,12 @@
         "description": "Operate の会話で使う基本システムプロンプト。"
       },
       "promptChat": {
-        "label": "Chat モード",
+        "label": "チャットの指示",
         "description": "一般的な会話で使う基本システムプロンプト。"
       },
       "promptPlanExplorer": {
-        "label": "Architect アシスタント",
-        "description": "ブループリントを設計する会話向けの追加の指示です。"
+        "label": "計画",
+        "description": "ここでの指示は Architect の基本の指示に追加されます。"
       },
       "promptTaskReviewer": {
         "label": "タスクレビュープロファイル",
@@ -1995,10 +1995,11 @@
     },
     "loadFailed": "システムプロンプトを読み込めませんでした。保存する前に再試行してください。",
     "title": "システムプロンプト",
-    "description": "プラン、レビュー、リポジトリ監査で使用する各モードの基本プロンプトと内部プロファイルをカスタマイズします。",
-    "restoreAll": "すべて復元",
+    "description": "Architect とチャットの指示をカスタマイズします。",
+    "restoreAll": "すべてのプロンプトを元に戻す",
     "saveFailed": "システムプロンプトを保存できませんでした。",
-    "customized": "カスタマイズ済み"
+    "unsaved": "未保存の変更",
+    "empty": "指示なし"
   },
   "toast": {
     "languageChanged": "言語が次のように変更されました{{language}}",

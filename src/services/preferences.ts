@@ -178,13 +178,6 @@ export const PROMPT_PREFERENCE_KEYS = [
 
 export type PromptPreferenceKey = (typeof PROMPT_PREFERENCE_KEYS)[number];
 
-export type PromptPreferenceDefinition = {
-  key: PromptPreferenceKey;
-  label: string;
-  description: string;
-  scope: "mode" | "internal_profile";
-};
-
 export const MODE_PROMPT_KEYS_BY_MODE: Record<Exclude<AppMode, 'Implement'>, PromptPreferenceKey> = {
   Architect: PREF_KEYS.PROMPT_ARCHITECT,
   Chat: PREF_KEYS.PROMPT_CHAT,
@@ -207,27 +200,6 @@ export const DEFAULT_SMART_COMMIT_PROMPT =
   "Generate one independent Conventional Commit per repository.\n" +
   "Allowed types: feat, fix, perf, build, chore, ci, docs, refactor, style, test, revert.\n" +
   "Use the body only when it adds useful context beyond the subject.";
-
-export const PROMPT_PREFERENCE_DEFINITIONS: PromptPreferenceDefinition[] = [
-  {
-    key: PREF_KEYS.PROMPT_ARCHITECT,
-    label: "Architect Mode",
-    description: "Base system prompt for Architect conversations.",
-    scope: "mode",
-  },
-  {
-    key: PREF_KEYS.PROMPT_CHAT,
-    label: "Chat Mode",
-    description: "Base system prompt for general chat conversations.",
-    scope: "mode",
-  },
-  {
-    key: PREF_KEYS.PROMPT_PLAN_EXPLORER,
-    label: "Architect assistant",
-    description: "Extra guidance for conversations that design a blueprint.",
-    scope: "internal_profile",
-  },
-];
 
 export const getDefaultPromptForPreferenceKey = (
   key: PromptPreferenceKey
@@ -847,6 +819,13 @@ export async function savePreferences(
   for (const [key, value] of Object.entries(preferences)) {
     await savePreference(key as PrefKey, value);
   }
+}
+
+export async function savePromptPreferences(
+  changes: Partial<Record<PromptPreferenceKey, string>>,
+): Promise<void> {
+  if (isConfigurationClientAvailable()) return saveConfigPreferencesAtomically(changes);
+  return savePreferences(changes);
 }
 
 /** Persist a set of preferences in one configuration-document transaction. */

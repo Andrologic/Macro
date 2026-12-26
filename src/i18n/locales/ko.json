@@ -1965,7 +1965,7 @@
   "prompts": {
     "editors": {
       "promptArchitect": {
-        "label": "Architect 모드",
+        "label": "기본 지침",
         "description": "Architect 대화의 기본 시스템 프롬프트입니다."
       },
       "promptImplement": {
@@ -1973,12 +1973,12 @@
         "description": "Operate 대화의 기본 시스템 프롬프트입니다."
       },
       "promptChat": {
-        "label": "Chat 모드",
+        "label": "채팅 지침",
         "description": "일반 대화의 기본 시스템 프롬프트입니다."
       },
       "promptPlanExplorer": {
-        "label": "Architect 도우미",
-        "description": "블루프린트를 설계하는 대화를 위한 추가 지침입니다."
+        "label": "계획",
+        "description": "이 지침은 Architect의 기본 지침에 추가됩니다."
       },
       "promptTaskReviewer": {
         "label": "작업 검토 프로필",
@@ -1995,10 +1995,11 @@
     },
     "loadFailed": "시스템 프롬프트를 불러올 수 없습니다. 저장하기 전에 다시 시도하세요.",
     "title": "시스템 프롬프트",
-    "description": "계획, 검토, 저장소 감사 흐름에서 사용하는 모드별 기본 프롬프트와 내부 프로필을 사용자 지정합니다.",
-    "restoreAll": "모두 복원",
+    "description": "Architect와 채팅의 지침을 맞춤 설정합니다.",
+    "restoreAll": "모든 프롬프트 복원",
     "saveFailed": "시스템 프롬프트를 저장하지 못했습니다.",
-    "customized": "사용자 지정됨"
+    "unsaved": "저장하지 않은 변경 사항",
+    "empty": "지침 없음"
   },
   "toast": {
     "languageChanged": "언어가 다음으로 변경되었습니다.{{language}}",

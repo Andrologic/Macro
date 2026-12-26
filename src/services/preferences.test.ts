@@ -34,7 +34,7 @@ const baseDocuments = {
   },
 } as const;
 
-const installConfigRuntime = () => {
+const installConfigRuntime = (prompts?: Record<string, string>) => {
   const calls: Array<{ command: string; payload?: Record<string, unknown> }> = [];
   const invoke = installTauriRuntimeMock(mock(async (command, payload) => {
     calls.push({ command, payload });
@@ -58,6 +58,9 @@ const installConfigRuntime = () => {
     }
     if (command === 'config_get_document') {
       const kind = payload?.kind as keyof typeof baseDocuments;
+      if (kind === 'agents' && prompts) {
+        return { ...baseDocuments.agents, value: { ...baseDocuments.agents.value, prompts } };
+      }
       return baseDocuments[kind];
     }
     if (command === 'config_apply_patch') {
@@ -430,6 +433,23 @@ describe('preferences JSON configuration adapter', () => {
     expect(await loadPreference(PREF_KEYS.CHAT_MAX_TURNS)).toBeNull();
     expect(await loadPreference(PREF_KEYS.SPEECH_MAX_DURATION_SECONDS)).toBe(120);
     expect(await loadPreference(PREF_KEYS.SPEECH_ENHANCEMENT_ENABLED)).toBe(false);
+  });
+
+  it('saves prompt edits and restores in one patch while preserving unrelated instructions', async () => {
+    const { calls } = installConfigRuntime({
+      architect: 'Updated elsewhere', plan_explorer: 'Old planning prompt', task_reviewer: 'Existing profile',
+    });
+    const { savePromptPreferences, getDefaultPromptForPreferenceKey } = await loadPreferencesModule();
+    await savePromptPreferences({ promptChat: '', promptPlanExplorer: getDefaultPromptForPreferenceKey('promptPlanExplorer') });
+    const patches = calls.filter(call => call.command === 'config_apply_patch');
+    expect(patches).toHaveLength(1);
+    expect(patches[0].payload?.request).toEqual({
+      kind: 'agents', expectedEtag: 'agents-etag', scope: { type: 'user' }, source: 'userInterface',
+      patch: [{
+        op: 'add', path: '/prompts', from: null,
+        value: { architect: 'Updated elsewhere', chat: '', task_reviewer: 'Existing profile' },
+      }],
+    });
   });
 
   it('keeps the Architect prompt aligned with the conversation-first workflow', async () => {

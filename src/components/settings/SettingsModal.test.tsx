@@ -21,12 +21,12 @@ mock.module('../../stores/useAppStore', () => ({ useAppStore }));
 mock.module('../../hooks/useAppVersion', () => ({ useAppVersion: () => 'test' }));
 let storedPrompts = { promptArchitect: 'Saved Architect prompt', promptChat: 'Saved Chat prompt' };
 const loadPrompts = mock(async () => ({ ...storedPrompts }));
-const savePrompts = mock(async (values: typeof storedPrompts) => { storedPrompts = { ...values }; });
+const savePrompts = mock(async (values: Partial<typeof storedPrompts>) => { storedPrompts = { ...storedPrompts, ...values }; });
 const preferences = await import('../../services/preferences');
 mock.module('../../services/preferences', () => ({
   ...preferences,
   loadPersistedPreference: async (key: string) => (await loadPrompts())[key as keyof typeof storedPrompts],
-  savePreferences: savePrompts,
+  savePromptPreferences: savePrompts,
 }));
 const { PromptsView } = await import('./views/PromptsView');
 const { SettingsModal } = await import('./SettingsModal');
@@ -42,7 +42,7 @@ const entry = (id: string, order = 0): SettingsContribution => ({
 beforeEach(() => {
   storedPrompts = { promptArchitect: 'Saved Architect prompt', promptChat: 'Saved Chat prompt' };
   savePrompts.mockClear();
-  savePrompts.mockImplementation(async (values) => { storedPrompts = { ...values }; });
+  savePrompts.mockImplementation(async (values) => { storedPrompts = { ...storedPrompts, ...values }; });
   loadPrompts.mockImplementation(async () => ({ ...storedPrompts }));
   builtinIds.forEach((id) => settingsRegistry.setActive(id, false));
   useAppStore.setState({ settingsOpen: true, activeSettingsTab: 'test.a' });
@@ -174,6 +174,15 @@ describe('prompt drafts in the settings window', () => {
     expect(saveButton().disabled).toBe(true);
   });
 
+  it('returns to the selected prompt mode after visiting another settings page', async () => {
+    await openPrompts();
+    await act(async () => document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1].click());
+    await act(async () => button('test.b').click());
+    await act(async () => button('test.a').click());
+    expect(document.body.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Chat');
+    expect(document.body.querySelector<HTMLTextAreaElement>('#promptChat')?.value).toBe('Saved Chat prompt');
+  });
+
   it('keeps edits made before preferences finish loading and hydrates untouched prompts', async () => {
     let resolveLoad!: (value: typeof storedPrompts) => void;
     const loading = new Promise<typeof storedPrompts>((resolve) => { resolveLoad = resolve; });
@@ -184,6 +193,7 @@ describe('prompt drafts in the settings window', () => {
     await act(async () => resolveLoad({ ...storedPrompts }));
     await act(async () => button('test.a').click());
     expect(field().value).toBe('Unsaved draft été');
+    await act(async () => document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1].click());
     expect(document.body.querySelector<HTMLTextAreaElement>('#promptChat')?.value).toBe('Saved Chat prompt');
     expect(saveButton().disabled).toBe(false);
   });
@@ -223,7 +233,7 @@ describe('prompt drafts in the settings window', () => {
   it('keeps one save pending across navigation and preserves edits made during that save', async () => {
     let finish!: () => void;
     savePrompts.mockImplementationOnce((values) => new Promise<void>((resolve) => {
-      finish = () => { storedPrompts = { ...values }; resolve(); };
+      finish = () => { storedPrompts = { ...storedPrompts, ...values }; resolve(); };
     }));
     await openPrompts();
     await edit('Draft A');
@@ -245,7 +255,7 @@ describe('prompt drafts in the settings window', () => {
   it('waits for a save from the closed window before hydrating the reopened window', async () => {
     let finish!: () => void;
     savePrompts.mockImplementationOnce((values) => new Promise<void>((resolve) => {
-      finish = () => { storedPrompts = { ...values }; resolve(); };
+      finish = () => { storedPrompts = { ...storedPrompts, ...values }; resolve(); };
     }));
     await openPrompts();
     await edit('Saving draft');
