@@ -19,6 +19,7 @@ const buildRoots = [
 
 const HOST_ARCHITECTURES = { arm64: 'arm64', x64: 'amd64' };
 const ELF_MACHINES = { 62: 'amd64', 183: 'arm64' };
+const ELF64_LE = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
 // Ubuntu 24.04 ships glibc 2.39.
 const MAX_GLIBC = 39;
 // Packages of the libraries that the program may load. Any other is a mistake.
@@ -44,12 +45,34 @@ export function debianVersion(version) {
   return version.replace('-', '~');
 }
 
+// Argentic can finish a build without its embedded command helper. Require
+// the diagnostic from argentic-harness/src/tools/shell/linux/relay.rs inside
+// a loadable segment of a second ELF. Both ET_EXEC and ET_DYN builds occur.
+function hasCommandHelper(bytes, machine) {
+  for (let base = bytes.indexOf(ELF64_LE, 64); base !== -1; base = bytes.indexOf(ELF64_LE, base + 1)) {
+    if (base + 64 > bytes.length) break;
+    const type = bytes.readUInt16LE(base + 16);
+    if ((type !== 2 && type !== 3) || bytes.readUInt16LE(base + 18) !== machine) continue;
+    // Elf64_Ehdr: e_phoff, e_phentsize, e_phnum. Each Elf64_Phdr is 56 bytes.
+    const table = base + Number(bytes.readBigUInt64LE(base + 32));
+    const end = table + bytes.readUInt16LE(base + 56) * 56;
+    if (bytes.readUInt16LE(base + 54) !== 56 || table < base + 64 || end > bytes.length) continue;
+    for (let entry = table; entry < end; entry += 56) {
+      if (bytes.readUInt32LE(entry) !== 1) continue; // PT_LOAD
+      const start = base + Number(bytes.readBigUInt64LE(entry + 8));
+      const limit = start + Number(bytes.readBigUInt64LE(entry + 32));
+      if (limit <= bytes.length && bytes.subarray(start, limit).includes('Landlock is required but unavailable')) return true;
+    }
+  }
+  return false;
+}
+
 /** Refuse a program that must not be distributed. Otherwise, return its Debian
  * architecture and the packages of its libraries. */
 export function inspectBinary(path) {
   const bytes = readFileSync(path);
-  const isElf64 = bytes.length >= 64 && bytes.readUInt32BE(0) === 0x7f454c46 && bytes[4] === 2 && bytes[5] === 1;
-  const architecture = isElf64 && ELF_MACHINES[bytes.readUInt16LE(18)];
+  const machine = bytes.length >= 64 && bytes.subarray(0, ELF64_LE.length).equals(ELF64_LE) && bytes.readUInt16LE(18);
+  const architecture = ELF_MACHINES[machine];
   if (!architecture) throw new Error('The program must be a 64-bit Linux binary for ARM64 or x86-64.');
   if (bytes.includes(REFERENCE_MARKER)) throw new Error('The program contains the reference simulation.');
   // An externally built package may come from a different user's Cargo cache.
@@ -69,6 +92,9 @@ export function inspectBinary(path) {
     if (Number(major) !== 2 || Number(minor) > MAX_GLIBC) {
       throw new Error(`The program needs glibc ${major}.${minor}, newer than Ubuntu 24.04.`);
     }
+  }
+  if (!hasCommandHelper(bytes, machine)) {
+    throw new Error(`Missing Argentic command helper for ${architecture}. Check the target Rust libraries and linker, then rebuild.`);
   }
   return { architecture, libraryPackages: [...new Set(libraries.map(packageOf))].sort() };
 }

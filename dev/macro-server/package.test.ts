@@ -32,16 +32,33 @@ function command(name: string, args: string[], cwd?: string) {
   return result.stdout;
 }
 
-/** Smallest file with a valid ELF header. It is packaged, never executed. */
-function program(architecture: string, suffix = '') {
+/** Small ELF fixtures for packaging only. They are never executed. */
+function elfHeader(architecture: string) {
   const header = Buffer.alloc(64);
   header.write('\x7fELF\x02\x01\x01', 'latin1');
   header.writeUInt16LE(2, 16);
   header.writeUInt16LE(architecture === 'arm64' ? 183 : 62, 18);
   header.writeUInt32LE(1, 20);
   header.writeUInt16LE(64, 52);
+  return header;
+}
+
+function commandHelper(architecture: string) {
+  const header = elfHeader(architecture);
+  const segment = Buffer.alloc(56);
+  const diagnostic = Buffer.from('Landlock is required but unavailable');
+  header.writeBigUInt64LE(BigInt(header.length), 32);
+  header.writeUInt16LE(segment.length, 54);
+  header.writeUInt16LE(1, 56);
+  segment.writeUInt32LE(1, 0); // PT_LOAD
+  segment.writeBigUInt64LE(BigInt(header.length + segment.length), 8);
+  segment.writeBigUInt64LE(BigInt(diagnostic.length), 32);
+  return Buffer.concat([header, segment, diagnostic]);
+}
+
+function program(architecture: string, suffix = '', helper = commandHelper(architecture)) {
   const path = join(mkdtempSync(join(work, 'program-')), 'macro-server');
-  writeFileSync(path, Buffer.concat([header, Buffer.from(suffix)]));
+  writeFileSync(path, Buffer.concat([elfHeader(architecture), Buffer.from(suffix), helper]));
   return path;
 }
 
@@ -209,6 +226,7 @@ supported('distribution', () => {
     };
     expect(replace(program('arm64', '/build/.cargo/registry/src/example/parser.c'))).toThrow('local build path');
     expect(replace(program('amd64'))).toThrow('binary architecture');
+    expect(replace(program('arm64', '', Buffer.alloc(0)))).toThrow('Missing Argentic command helper');
     expect(() => readdirSync(output)).toThrow();
   });
 
@@ -311,11 +329,23 @@ supported('package', () => {
     expect(() => inspectBinary('/usr/bin/gpg')).toThrow('Unexpected libraries');
   });
 
+  test('a server missing the command helper of its architecture cannot be packaged', () => {
+    const helper = commandHelper('amd64');
+    const missing = program('amd64', 'Landlock is required but unavailable', Buffer.alloc(0));
+    expect(() => build({ binary: missing })).toThrow('Missing Argentic command helper for amd64');
+    expect(() => inspectBinary(program('arm64', '', helper))).toThrow('Missing Argentic command helper for arm64');
+    expect(() => inspectBinary(program('amd64', '', helper.subarray(0, -1)))).toThrow('Missing Argentic command helper');
+    helper.writeUInt16LE(3, 16); // ET_DYN
+    expect(inspectBinary(program('amd64', '', helper)).architecture).toBe('amd64');
+  });
+
   test('the dependencies follow the libraries of the program', () => {
-    const { architecture, libraryPackages } = inspectBinary('/usr/bin/openssl');
+    const binary = join(work, 'openssl-with-helper');
+    writeFileSync(binary, Buffer.concat([readFileSync('/usr/bin/openssl'), commandHelper(debianArchitecture)]));
+    const { architecture, libraryPackages } = inspectBinary(binary);
     expect(architecture).toBe(debianArchitecture);
     expect(libraryPackages).toEqual(['libc6 (>= 2.39)', 'libssl3t64 (>= 3.0.13)']);
-    const deb = build({ binary: '/usr/bin/openssl' });
+    const deb = build({ binary });
     expect(command('dpkg-deb', ['--field', deb, 'Depends']).trim()).toBe(
       'libc6 (>= 2.39), libssl3t64 (>= 3.0.13), apparmor, bubblewrap (>= 0.9.0), passwd, systemd (>= 255)',
     );

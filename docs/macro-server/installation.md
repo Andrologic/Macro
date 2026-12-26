@@ -359,6 +359,20 @@ architecture. Le script déduit l’architecture et les dépendances du programm
 refuse la simulation `reference`, une bibliothèque imprévue ou une glibc plus récente
 que celle d’Ubuntu 24.04. À binaire et date identiques, le paquet est identique.
 
+Argentic compile séparément son utilitaire Linux de confinement des commandes.
+Si le compilateur de cet utilitaire ne trouve pas la bibliothèque standard Rust
+ou l’éditeur de liens de la cible, la compilation du serveur peut se terminer
+avec un avertissement. Les rapports ordinaires fonctionnent alors, mais le
+serveur refuse une commande directe avec `capability_unavailable`.
+
+Avant l’empaquetage et lors du contrôle d’une distribution, Macro cherche
+le diagnostic propre à l’utilitaire dans un segment chargeable d’un exécutable
+ELF embarqué de la même architecture. En cas de refus, vérifier la cible Rust,
+son éditeur de liens et les bibliothèques accessibles à l’appel direct à
+`rustc` lancé par Argentic. Les options de Cargo seules peuvent ne pas lui
+parvenir. Recompiler dans un répertoire de sortie neuf. Avant de distribuer,
+vérifier aussi [l’exécution de la commande dans le service installé](connect.md#recette-du-service-sous-systemd).
+
 La compilation remplace les chemins du dépôt et du cache Cargo par `/macro`
 et `/cargo` pour Rust et pour les dépendances C ou C++. Cela couvre notamment
 les noms de fichiers des assertions de Tree-sitter. Le contrôle refuse un
@@ -950,9 +964,9 @@ avec les bibliothèques d’Ubuntu 24.04, puis empaqueté avec `--binary`.
 | Fichier de recette | Empreinte SHA-256 |
 | --- | --- |
 | `macro-server_0.1.8_arm64.deb` | `d01eaf8f15934d2363d63eab71c6ded9e81333d1c1ec19ebbc2bb11ff752d019` |
-| `macro-server_0.1.8_amd64.deb` | `f4338793edb070aae7a3ed228b496e5f5c083ebcdda5d4e8bb193dd80dd22f32` |
+| `macro-server_0.1.8_amd64.deb` | `c1118e73b63cfcfca8200a0618a7f86790d5424cdb86cb171f8dfe2b5a3ade1b` |
 | `install.sh` | `39742affaad6d1922ab430782c9d7002a2fd8337bc69743a093ac99a9866e6cc` |
-| `SHA256SUMS` | `ff5ad6fef88bdf8e898cf9bf8674889cdd6909460e59907f2c2f35a9c5daff49` |
+| `SHA256SUMS` | `9bb739405a4f8b924672ea7a52945011835c3929db182bbdfb4c6c05afbdb409` |
 
 Les contrôles ont vérifié l’architecture des exécutables, les dépendances
 et les trois fichiers de licence. Les mentions couvrent 285 dépendances
@@ -965,8 +979,15 @@ La commande générée fixe les empreintes de l’installateur et du manifeste.
 Cette clé et ces adresses de recette ne constituent pas une distribution
 officielle. Les empreintes ci-dessus identifient les fichiers testés.
 
-Les 66 tests du paquet sous Bubblewrap utilisent le vrai binaire ARM64,
-notamment pour l’ouverture de l’espace et le démarrage du service de l’hôte.
+La première compilation croisée ne contenait pas l’utilitaire Argentic.
+Le test de commande directe a relevé l’omission malgré une installation et
+une association réussies. Le nouveau contrôle refuse cette première distribution,
+y compris avec sa signature valide. Le tableau identifie la reconstruction.
+Les octets de l’utilitaire compilé pour chaque cible ont été retrouvés dans
+les deux programmes extraits des paquets.
+
+Les 67 tests du paquet passent. Deux utilisent le vrai binaire ARM64 sous
+Bubblewrap pour ouvrir l’espace et démarrer le service de l’hôte.
 Sous émulation x86-64 en espace utilisateur, les 62 tests des connexions et
 les 39 tests unitaires du moteur ont réussi. Les exécutables extraits des deux
 paquets ont donné les mêmes codes de retour et les mêmes messages dans huit
@@ -1000,9 +1021,8 @@ activées. C’est cette unité d’espace qui explique l’état `degraded` de 
 
 #### Vérification de la commande d’installation signée
 
-Sur une VM vierge, le compte ordinaire `ubuntu` a exécuté la commande générée
-à partir du même répertoire signé. Les 94 contrôles ont réussi en 3 min 43 s
-sur ARM64 avec KVM et en 15 min 18 s sur x86-64 émulé par QEMU TCG sur ARM64.
+Sur une VM vierge, le compte ordinaire `ubuntu` exécute la commande générée
+à partir du même répertoire signé. Cet essai comprend 94 contrôles.
 Les 90 contrôles de Connect local figurent déjà dans le tableau. La commande
 en ajoute quatre pour vérifier l’installateur avant `sudo`, le paquet prévu,
 les consignes de Macro Connect et la concordance entre l’empreinte affichée
