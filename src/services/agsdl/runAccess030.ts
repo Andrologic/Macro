@@ -234,6 +234,14 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       return failure.code === 'SCOPE_INVALID' ? { kind: 'excluded', refusal: refusal(failure) } : { kind: 'failed', error: failure };
     }
   }
+  // Revoke actionable state as soon as a read fails. Publishing a new
+  // inspection still waits for the entire history observation.
+  function invalidateInspection(id: string, error: unknown) {
+    const read = snapshot.runs[id];
+    if (read?.kind === 'ready') {
+      publish({ ...snapshot, runs: { ...snapshot.runs, [id]: failed(read, error) } });
+    }
+  }
   async function correlations(runs: readonly PublicRunSummary030[]) {
     const results = new Map<string, CorrelationRead030>();
     let next = 0;
@@ -241,7 +249,11 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     await Promise.all(Array.from({ length: Math.min(4, runs.length) }, async () => {
       while (next < runs.length) {
         const run = runs[next++];
-        results.set(run.systemStartId, await correlation(run));
+        const result = await correlation(run);
+        if (result.kind !== 'attested') {
+          invalidateInspection(run.systemStartId, result.kind === 'failed' ? result.error : result.refusal);
+        }
+        results.set(run.systemStartId, result);
       }
     }));
     return results;
@@ -251,6 +263,13 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
   function invalidateRetained(runs: readonly PublicRunSummary030[]) {
     const retainedRuns = { ...snapshot.runs };
     let changed = false;
+    const discovered = new Set(runs.map(run => run.systemStartId));
+    for (const id of Object.keys(retainedRuns)) {
+      if (!discovered.has(id)) {
+        delete retainedRuns[id];
+        changed = true;
+      }
+    }
     for (const run of runs) {
       const read = Object.hasOwn(retainedRuns, run.systemStartId) ? retainedRuns[run.systemStartId] : undefined;
       const retained = read && retainedRunValue030(read);
@@ -322,7 +341,10 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
           history.push(entry);
           completedSummaries.set(run.systemStartId, run);
           if (targets === 'all' || targets?.has(run.systemStartId)) await project(run, entry);
-        } catch (error) { runFailures[run.systemStartId] = readFailure(error, run.revision); }
+        } catch (error) {
+          invalidateInspection(run.systemStartId, error);
+          runFailures[run.systemStartId] = readFailure(error, run.revision);
+        }
       }
       const revision = JSON.stringify(Array.from(completedSummaries.values(),
         run => [run.systemStartId, run.snapshotId, run.revision]));
@@ -338,7 +360,10 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
             const run = completedSummaries.get(initial)!;
             const entry = history.find(item => item.scope.systemStartId === initial)!;
             try { await project(run, entry); }
-            catch (error) { runFailures[initial] = readFailure(error, run.revision); }
+            catch (error) {
+              invalidateInspection(initial, error);
+              runFailures[initial] = readFailure(error, run.revision);
+            }
           }
         }
       }
