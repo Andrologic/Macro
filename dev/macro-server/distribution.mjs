@@ -5,7 +5,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,17 +34,19 @@ function inspectPackage(path) {
   const root = mkdtempSync(join(tmpdir(), 'macro-server-notices-'));
   try {
     run('dpkg-deb', ['--extract', path, root]);
+    const licenses = {};
     const [copyright] = NOTICES.map((name) => {
       const notice = join(root, 'usr/share/doc/macro-server', name);
-      const text = existsSync(notice) ? readFileSync(notice, 'utf8') : '';
+      const text = existsSync(notice) && lstatSync(notice).isFile() ? readFileSync(notice, 'utf8') : '';
       if (!text.trim()) throw new Error(`${path} does not contain ${name}.`);
+      licenses[name] = sha256(notice);
       return text;
     });
     const revision = copyright.match(/^Revision: (.+)$/m)?.[1] || '';
     if (!/^[0-9a-f]{40}$/.test(revision)) throw new Error(`${path} was not built from a commit: ${revision || 'no revision'}`);
     const { architecture } = inspectBinary(join(root, 'usr/lib/macro-server/macro-server'));
     if (architecture !== field('Architecture')) throw new Error(`${path} does not match the binary architecture.`);
-    return { path, architecture, version: field('Version'), revision };
+    return { path, architecture, version: field('Version'), revision, licenses };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -64,7 +66,8 @@ function inspectPackages(paths) {
   return packages.map((item) => ({ ...item, name: `macro-server_${item.version}_${item.architecture}.deb` }));
 }
 
-const checksums = (directory, names) => names.map((name) => `${sha256(join(directory, name))}  ${name}\n`).join('');
+const digests = (directory, names) => Object.fromEntries(names.map((name) => [name, sha256(join(directory, name))]));
+const checksums = (hashes) => Object.entries(hashes).map(([name, hash]) => `${hash}  ${name}\n`).join('');
 
 /** Fill a new directory with everything but the signatures and the public key. */
 export function prepareDistribution({ packages, output }) {
@@ -78,7 +81,7 @@ export function prepareDistribution({ packages, output }) {
   for (const { path, name } of found) add(path, name);
   add(join(dirname(fileURLToPath(import.meta.url)), INSTALLER), INSTALLER);
   const names = [INSTALLER, ...found.map(({ name }) => name)];
-  writeFileSync(join(output, CHECKSUMS), checksums(output, names), { mode: 0o644 });
+  writeFileSync(join(output, CHECKSUMS), checksums(digests(output, names)), { mode: 0o644 });
   return { version: found[0].version, revision: found[0].revision, toSign: [CHECKSUMS, ...names.slice(1)] };
 }
 
@@ -86,14 +89,21 @@ export function prepareDistribution({ packages, output }) {
 function verifyDistribution({ directory, fingerprint }) {
   if (!/^[0-9A-F]{40}$/.test(fingerprint)) throw new Error('The fingerprint must have 40 uppercase hexadecimal digits.');
   const entries = readdirSync(directory).sort();
+  for (const name of entries) {
+    const file = lstatSync(join(directory, name));
+    if (!file.isFile()) throw new Error(`${name} must be a regular file.`);
+    const limit = name.endsWith('.deb') ? 536870912 : 65536;
+    if (name !== INSTALLER && file.size > limit) throw new Error(`${name} exceeds the installer limit.`);
+  }
   const found = inspectPackages(entries.filter((name) => name.endsWith('.deb')).map((name) => join(directory, name)));
   const names = [INSTALLER, ...found.map(({ name }) => name)];
   const signed = [CHECKSUMS, ...names.slice(1)];
   const expected = [...names, CHECKSUMS, KEYRING, ...signed.map((name) => `${name}.sig`)].sort();
-  if (entries.join('\n') !== expected.join('\n')) {
+  if (entries.length !== expected.length || entries.some((name, i) => name !== expected[i])) {
     throw new Error(`The directory must contain exactly: ${expected.join(', ')}. Found: ${entries.join(', ')}`);
   }
-  const manifest = checksums(directory, names);
+  const hashes = digests(directory, names);
+  const manifest = checksums(hashes);
   if (readFileSync(join(directory, CHECKSUMS), 'utf8') !== manifest) {
     throw new Error(`${CHECKSUMS} does not match the files.`);
   }
@@ -104,6 +114,7 @@ function verifyDistribution({ directory, fingerprint }) {
     writeFileSync(join(home, CHECKSUMS), manifest);
     const keys = run('gpg', ['--homedir', home, '--batch', '--no-autostart', '--with-colons', '--show-keys', keyring]);
     if (/^(?:sec|ssb):/m.test(keys)) throw new Error(`${KEYRING} contains a private key. Do not publish it.`);
+    if (keys.match(/^pub:/gm)?.length !== 1) throw new Error(`${KEYRING} must contain exactly one public key.`);
     for (const name of signed) {
       const path = join(directory, name);
       // Same rules as install.sh: one signature, from this key or its subkeys, neither expired nor revoked.
@@ -119,6 +130,8 @@ function verifyDistribution({ directory, fingerprint }) {
     rmSync(home, { recursive: true, force: true });
   }
   return {
+    files: entries.map((name) => ({ name, sha256: hashes[name] ?? sha256(join(directory, name)) })),
+    packages: found.map(({ architecture, name, licenses }) => ({ architecture, name, licenses })),
     version: found[0].version, revision: found[0].revision, installerDigest: manifest.slice(0, 64),
     manifestDigest: createHash('sha256').update(manifest).digest('hex'),
   };
@@ -130,27 +143,29 @@ export function checkDistribution(options) {
 }
 
 /** Only public, literal HTTPS addresses in the command. No credentials or query strings. */
-function address(option, value) {
+export function address(option, value) {
   const url = URL.canParse(value) && new URL(value);
-  const relay = option === '--relay';
-  const base = relay ? value : value?.replace(/\/$/, '');
+  const originOnly = option !== '--from';
+  const base = originOnly ? value : value?.replace(/\/$/, '');
   if (!url || url.protocol !== 'https:' || url.username || url.password
-    || url.hostname.length > 253 || url.hostname.split('.').some((label) => !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label))
+    || url.port === '0' || url.hostname.length > 253
+    || url.hostname.split('.').some((label) => label.length > 63 || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label))
     || !/^\/[a-zA-Z0-9._~+/-]*$/.test(url.pathname)
-    || base !== (relay ? url.origin : url.origin + url.pathname.replace(/\/$/, ''))) {
-    throw new Error(`${option} needs a canonical HTTPS ${option === '--relay' ? 'origin' : 'address'}.`);
+    || base !== (originOnly ? url.origin : url.origin + url.pathname.replace(/\/$/, ''))) {
+    throw new Error(`${option} needs a canonical HTTPS ${originOnly ? 'origin' : 'address'}.`);
   }
   return base;
 }
 
-export function installationCommand({ directory, fingerprint, from, relay, retentionDays }) {
+export function installationDetails({ directory, fingerprint, from, relay, retentionDays }) {
   const base = address('--from', from);
   address('--relay', relay);
   if (!/^[1-9][0-9]{0,4}$/.test(retentionDays) || Number(retentionDays) > 65535) {
     throw new Error('--retention-days must be between 1 and 65535.');
   }
-  const { installerDigest, manifestDigest } = verifyDistribution({ directory, fingerprint });
-  return `(
+  const verified = verifyDistribution({ directory, fingerprint });
+  const { installerDigest, manifestDigest } = verified;
+  const command = `(
   work=$(mktemp -d /tmp/macro-server.XXXXXXXXXX) || exit 1
   trap 'rm -f -- "$work/install.sh" && rmdir -- "$work"' EXIT
   cd "$work" &&
@@ -159,6 +174,11 @@ export function installationCommand({ directory, fingerprint, from, relay, reten
   echo 'Relay: ${relay}. Data retention after space removal: ${retentionDays} day(s).' &&
   sudo sh install.sh --from '${base}' --fingerprint '${fingerprint}' --manifest-sha256 '${manifestDigest}' --relay '${relay}' --retention-days ${retentionDays}
 )`;
+  return { ...verified, command };
+}
+
+export function installationCommand(options) {
+  return installationDetails(options).command;
 }
 
 if (import.meta.main) {

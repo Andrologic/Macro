@@ -22,7 +22,7 @@ afterEach(() => {
   for (const sandbox of sandboxes.splice(0)) sandbox.remove();
 });
 afterAll(() => {
-  if (!problem) spawnSync('gpgconf', ['--homedir', gnupg, '--kill', 'all']);
+  if (Bun.which('gpgconf')) spawnSync('gpgconf', ['--homedir', gnupg, '--kill', 'all']);
   rmSync(work, { recursive: true, force: true });
 });
 
@@ -194,7 +194,10 @@ test('only literal HTTPS addresses and valid host settings can enter an installa
   for (const retentionDays of ['', '0', '65536', '1; id']) invalid({ retentionDays }).toThrow('--retention-days');
 });
 
-supported('distribution', () => {
+// These tests only inspect files. They need neither a user namespace nor Ubuntu.
+const distributionTests = describe.skipIf(process.platform !== 'linux' ||
+  ['dpkg-deb', 'gpg', 'gpgv', 'readelf'].some((tool) => !Bun.which(tool)));
+distributionTests('distribution', () => {
   const packages = (options: [object, object] = [{}, {}]) => ['arm64', 'amd64'].map((architecture, index) => build({ architecture, ...options[index] }));
   const prepared = () => {
     const directory = mkdtempSync(join(work, 'distribution-'));
@@ -254,6 +257,81 @@ supported('distribution', () => {
     const bad = run('SHA256SUMS');
     expect(bad.status).not.toBe(0);
     expect(bad.stdout).not.toContain('sudo');
+  });
+
+  test('offline handoff pins the reviewed inputs, file URLs, licenses and exact command', () => {
+    const { directory, toSign } = prepared();
+    const { fingerprint } = trustedKey();
+    signDistribution(directory, toSign);
+    const record = join(work, 'candidate.json');
+    const digest = command('sha256sum', ['SHA256SUMS'], directory).split(' ')[0];
+    const settings = {
+      record, version: '1.2.3', revision: 'a'.repeat(40), 'manifest-sha256': digest,
+      channel: 'https://trust.example', downloads: 'https://downloads.example',
+      relay: addresses.relay, 'retention-days': '31', 'test-fingerprint': fingerprint,
+    };
+    const run = (action: string, changes: Record<string, string | undefined> = {}, extra: string[] = []) =>
+      command(process.execPath, [join(import.meta.dir, 'release.mjs'), action, directory,
+        ...Object.entries({ ...settings, ...changes }).flatMap(([key, value]) => value === undefined ? [] : [`--${key}`, value]), ...extra]);
+    expect(run('prepare')).toContain('TEST ONLY');
+    expect(run('check')).toContain('record verified');
+    expect(() => run('prepare')).toThrow('EEXIST');
+    const original = readFileSync(record, 'utf8');
+    const data = JSON.parse(original);
+    expect(data.purpose).toBe('test-only');
+    expect(data.published).toBe(false);
+    expect(data.files).toEqual(readdirSync(directory).sort().map((name) => ({
+      name, url: `${settings.downloads}/1.2.3/${name}`, sha256: command('sha256sum', [name], directory).split(' ')[0],
+    })));
+    expect(data.packages.map((pkg: { architecture: string }) => pkg.architecture)).toEqual(['amd64', 'arm64']);
+    for (const pkg of data.packages) {
+      expect(Object.keys(pkg.licenses)).toEqual(['copyright', 'third-party-licenses.txt', 'rust-standard-library.html']);
+      expect(pkg.licenses['third-party-licenses.txt']).toBe(new Bun.CryptoHasher('sha256').update('Synthetic notices\n').digest('hex'));
+    }
+    expect(data.command).toBe(installationCommand({ ...addresses, from: data.from, directory, fingerprint }));
+    expect(data.command).toContain(`--manifest-sha256 '${digest}'`);
+
+    const refused = (changes: Record<string, string | undefined>) => expect(() => run('check', changes));
+    refused({ 'test-fingerprint': undefined }).toThrow('exactly one');
+    refused({ 'official-fingerprint': fingerprint }).toThrow('exactly one');
+    refused({ 'test-fingerprint': undefined, 'official-fingerprint': fingerprint }).toThrow('public DNS');
+    refused({ 'test-fingerprint': 'B'.repeat(40) }).toThrow('valid signature');
+    refused({ channel: settings.downloads + ':8443' }).toThrow('different host');
+    refused({ downloads: settings.downloads + '/latest' }).toThrow('--downloads');
+    refused({ relay: 'https://127.0.0.2' }).toThrow('test origin');
+    refused({ version: '1.2.4' }).toThrow('expected version');
+    refused({ revision: 'b'.repeat(40) }).toThrow('expected version');
+    refused({ 'manifest-sha256': 'c'.repeat(64) }).toThrow('expected version');
+    refused({ 'retention-days': '0' }).toThrow('--retention-days');
+    refused({ record: join(directory, 'release.json') }).toThrow('outside');
+    expect(() => run('check', {}, ['--version', settings.version])).toThrow('Repeated option');
+    for (const change of [{ downloads: 'https://mirror.test' }, { relay: 'https://other.test' },
+      { channel: 'https://trust.test' }, { 'retention-days': '32' }]) {
+      refused(change).toThrow('record differs');
+    }
+    for (const edit of ['test-only', 'install.sh', 'sudo sh', digest, 'third-party-licenses.txt']) {
+      writeFileSync(record, original.replace(edit, 'changed'));
+      refused({}).toThrow('record differs');
+    }
+    writeFileSync(record, original);
+    writeFileSync(join(directory, 'SHA256SUMS'), 'wrong\n');
+    refused({}).toThrow('does not match the files');
+  });
+
+  test('rotation requires one public primary key and regular files', () => {
+    const { directory, toSign } = prepared();
+    const old = trustedKey();
+    const next = signingKey('Macro Server rotation test');
+    signDistribution(directory, toSign, next);
+    const check = () => checkDistribution({ directory, fingerprint: next.fingerprint });
+    expect(check().version).toBe('1.2.3');
+    expect(() => checkDistribution({ directory, fingerprint: old.fingerprint })).toThrow('valid signature');
+    const ring = join(directory, 'macro-server.gpg');
+    writeFileSync(ring, readFileSync(old.keyring()), { flag: 'a' });
+    expect(check).toThrow('exactly one public key');
+    rmSync(ring);
+    symlinkSync(next.keyring(), ring);
+    expect(check).toThrow('regular file');
   });
 
   test('only a complete directory signed by the announced key passes', () => {

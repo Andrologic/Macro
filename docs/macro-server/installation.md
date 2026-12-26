@@ -403,6 +403,10 @@ peut pas le vérifier. Ce contrôle automatique ne remplace pas une relecture ju
 
 ### Préparer une distribution
 
+Pour une version destinée à la diffusion, suivre dès le départ la
+[procédure hors ligne](distribution.md). Elle distingue la recette de la
+candidature officielle et fixe les valeurs à faire approuver avant signature.
+
 Construire les deux paquets depuis le même commit, sans modification locale, puis les réunir :
 
 ```sh
@@ -431,13 +435,13 @@ modifié ou imprévu, une signature d’une autre clé et un trousseau contenant
 bun dev/macro-server/distribution.mjs check --fingerprint "<empreinte>" dist/macro-server-release
 ```
 
-L’hébergement doit conserver les noms exacts, dont le `~` d’une préversion. Remplacer
-les fichiers d’une adresse n’est pas atomique : une installation lancée pendant l’envoi
-peut être refusée, sans modifier la machine.
+Conserver les noms exacts, dont le `~` d’une préversion. Réserver un chemin
+immuable par version. Pour vérifier aussi les décisions de diffusion et
+la commande, [préparer et contrôler la fiche de version](distribution.md#préparer-puis-contrôler).
 
 ### Générer la commande d’installation
 
-Depuis la racine du dépôt, l’opérateur renseigne les quatre paramètres pour
+Pour un essai isolé depuis la racine du dépôt, renseigner les quatre paramètres pour
 la distribution signée. Choisir une adresse HTTPS propre à la version et une
 origine de relais identique à celle configurée dans Desktop, en minuscules,
 sans barre finale ni port 443 explicite. La durée de conservation des données
@@ -487,14 +491,21 @@ la VM.
 TMPDIR=/dev/shm MACRO_SERVER_REQUIRE_SANDBOX=1 bun test --timeout=30000 ./dev/macro-server/package.test.ts
 ```
 
-Exécuter `bun install` d’abord. Les tests demandent Ubuntu 24.04 et Bubblewrap. Sans eux, ils sont ignorés, sauf avec
-la variable ci-dessus. Ils ne demandent ni `root` ni réseau.
+Exécuter `bun install` d’abord. Les tests d’installation demandent Ubuntu 24.04 et Bubblewrap.
+Sans eux, ces tests sont ignorés, sauf avec la variable ci-dessus.
+Pour les seuls contrôles de distribution sous Linux, avec GnuPG, `dpkg-deb` et `readelf` :
+
+```sh
+(cd dev/macro-server && bun test --timeout=30000 ./package.test.ts -t '^distribution |only literal HTTPS')
+```
+
+Les tests fonctionnent sans droits `root` et sans réseau.
 `MACRO_SERVER_TEST_BINARY=<programme>` ajoute l’ouverture de l’espace préparé par un
 vrai serveur. Le compilateur `cc` sert à construire une
 [bibliothèque de test](../../src-tauri/crates/macro-server/tests/support/owners.c)
 qui présente au processus les propriétaires enregistrés par le faux `chown`. Le programme et le paquet ne la contiennent pas.
 
-Chaque test installe un paquet factice, signé par une clé jetable, dans une
+Chaque test d’installation installe un paquet factice, signé par une clé jetable, dans une
 [racine temporaire](../../dev/macro-server/sandbox.ts). `apt-get`, `dpkg`, `gpgv` et
 `useradd` y sont réels. `systemctl`, le chargement AppArmor et les changements de
 propriétaire sont simulés. `systemd-creds` est réel, mais utilise sa clé nulle.
