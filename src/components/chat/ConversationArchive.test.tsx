@@ -635,6 +635,32 @@ describe('ConversationArchive', () => {
     expect(Array.from(useConversationArchiveStore.getState().archivedConversationIds)).toEqual([other.id]);
   });
 
+  it('keeps the measured spacing when remote chats arrive on both sides of a local row', async () => {
+    const fixture = createConnectConsumerFixture();
+    fixture.read(async (id, dispatch) => {
+      const result = fixture.terminal(id, dispatch);
+      if (result.operation === 'conversations.catalog') {
+        result.result.items.length = 1;
+        result.result.items[0].updated_at = id === 'instance:alpha' ? '2026-08-17T10:00:00Z' : '2026-08-15T10:00:00Z';
+        Object.assign(result.result.page, { total: 1, next_cursor: null });
+      }
+      return result;
+    });
+    const render = (connected: boolean) => act(async () => {
+      root?.render(<RemoteWorkspaceProvider ports={connected ? fixture.ports : null}>
+        <ConversationArchive />
+      </RemoteWorkspaceProvider>);
+      await flushRender();
+    });
+    await render(false);
+    await render(true);
+    const rows = [...container!.querySelectorAll<HTMLElement>('[data-index]')];
+    expect(rows).toHaveLength(3);
+    expect(rows[1].textContent).toContain('Conversation active');
+    const step = rows[0].offsetHeight + 8;
+    expect(rows[2].style.transform).toBe(`translateY(${2 * step}px)`);
+  });
+
   it('mixes local and remote chats, searches by host and never selects a remote ID locally', async () => {
     const fixture = createConnectConsumerFixture();
     // Keep both machines in the virtual viewport regardless of response order.

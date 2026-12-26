@@ -810,6 +810,8 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     measureElement: measureArchiveRow,
   } = useVirtualList({
     items: archiveRows,
+    // Incoming pages can move a mounted row without triggering a new measurement.
+    getItemKey: row => row.id,
     estimateSize: 88,
     overscan: 8,
     dynamicHeight: true,
