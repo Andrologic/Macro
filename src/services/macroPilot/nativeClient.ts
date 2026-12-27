@@ -928,7 +928,11 @@ export class MacroPilotNativeClient {
       throw new PilotClientError('unauthorized');
     }
     if (this.sessionVerification) throw new PilotClientError('vault_suspended');
-    if (this.vaultLease && this.vaultLease.status !== 'ready') throw this.vaultFailure(this.vaultLease.status);
+    // Subscribers read this context while handling vault notifications.
+    // Publishing the failure again here would recursively notify them.
+    if (this.vaultLease && this.vaultLease.status !== 'ready') {
+      throw new PilotClientError(this.blockedVaultState().lastError ?? 'vault_unavailable');
+    }
     return { key: this.contextKey(), configurationId: state.configurationId, relayOrigin: normalizeOrigin(state.relayOrigin),
       accountId: state.account.account_id, sessionId: state.deviceSession.ref.session_id, epoch: this.epoch, credentialGeneration: this.consumerGeneration + this.vaultFence };
   }

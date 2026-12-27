@@ -587,6 +587,20 @@ describe('Pilot vault audit regressions', () => {
     expect(h.secrets.has(`poll_secret:${attempt.attemptKey}`)).toBe(true);
   });
 
+  it('does not republish a vault failure when a subscriber reads consumer identity', async () => {
+    const h = createHarness([]);
+    h.values.macro_pilot_native_v1 = { configurationId: 'config:synthetic', relayOrigin: 'https://pilot.example.com', account, deviceSession: session };
+    h.dependencies.vaultActivate = async () => ({ generation: '1', status: 'ready' });
+    h.dependencies.secretRead = async () => { throw 'vault_unavailable'; };
+    await h.client.initialize();
+    const consumer = h.client.consumerTransport();
+    let notifications = 0;
+    const stop = consumer.subscribe(() => { notifications++; });
+    expect(() => consumer.context()).toThrow('vault_unavailable');
+    stop();
+    expect(notifications).toBe(0);
+  });
+
   it.each(['suspended', 'cancelled', 'intervention_required', 'vault_unavailable'] as const)(
     'preserves %s during signed-out reinitialization', async status => {
       const h = createHarness([]);
