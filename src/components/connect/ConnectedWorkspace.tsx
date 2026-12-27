@@ -1,12 +1,13 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LockKeyhole, Monitor, Pin, RefreshCw } from 'lucide-react';
+import { LockKeyhole, RefreshCw } from 'lucide-react';
 import { WorkspaceNavigationContext } from '../../composition/workspaceNavigation';
 import { connectReaderLimits } from '../../composition/macroConnectConsumer';
 import { useConsumerReader } from '../../hooks/useConsumerReader';
 import type { ConsumerReader, ConsumerReaderPorts, ReaderMode, ReaderPanel } from '../../services/macroPilot/consumerReader';
 import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspaceEntry } from '../../services/macroPilot/contentProtocol';
 import { TranscriptPositionContext, type TranscriptPosition } from '../chat/transcriptPosition';
+import { ConversationRow } from '../chat/ConversationRow';
 import { NewRemoteConversation } from './NewRemoteConversation';
 import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, SendingFooter, useRemoteStop } from './RemoteChatComposer';
 import { ChatAssistantActivity, ChatConversationPanel, ChatSurface, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass } from '../chat/ChatLayout';
@@ -155,33 +156,25 @@ export function useProtectedText(panel: ReaderPanel) {
     } };
 }
 
-export function RemoteConversationItem({ row }: { row: RemoteRow }) {
+const remoteStatus = {
+  generating: 'running', user_request: 'awaiting_response', tool_approval: 'blocked', error: 'failed', unknown: 'unknown',
+} as const;
+
+export function RemoteConversationItem({ row, query }: { row: RemoteRow; query?: string }) {
   const remote = useConnectedWorkspace();
   const { card, panel } = row;
   const selected = remote?.active?.key === panel.key && panel.selected?.ref.conversation_id === card.ref.conversation_id;
   const protectedText = useProtectedText(panel);
   const { t } = useTranslation();
+  const disabled = panel.passive || panel.phase !== 'ready';
+  const status = !disabled && card.attention !== 'none'
+    ? { state: remoteStatus[card.attention], label: t(`settings.connectReader.attention.${card.attention}`) }
+    : undefined;
   return <div {...protectedText}>
-    <button type="button" onClick={e => remote?.select(row, e.currentTarget)} aria-current={selected || undefined}
-      disabled={panel.passive || panel.phase !== 'ready'}
-      className={cn('flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left focus-visible:ring-2 focus-visible:ring-primary/40 disabled:select-none',
-        selected ? 'bg-primary/10 border-primary/30' : 'border-transparent hover:enabled:bg-accent')}>
-      <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', selected ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground')}>
-        <Monitor size={14} aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium">{card.title}</span>
-          {card.pinned && <Pin size={10} className="shrink-0 text-primary" aria-hidden />}
-          {card.unread && <span className="size-2 shrink-0 rounded-full bg-primary" aria-label={t('settings.connectReader.unread')} />}
-        </span>
-        <span className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="truncate">{panel.label || t('settings.connectReader.phase.offline')}</span>
-          <span className="shrink-0 text-muted-foreground/70">{formatDate(card.updated_at)}</span>
-        </span>
-        {card.attention !== 'none' && <span className="text-xs text-primary">{t(`settings.connectReader.attention.${card.attention}`)}</span>}
-      </span>
-    </button>
+    <ConversationRow title={card.title} description={card.description} updatedAt={card.updated_at}
+      computer={panel.label || t('common.offline')} selected={selected} disabled={disabled}
+      pinned={card.pinned} unread={card.unread} status={status} query={query}
+      onActivate={event => remote?.select(row, event.currentTarget)} />
   </div>;
 }
 

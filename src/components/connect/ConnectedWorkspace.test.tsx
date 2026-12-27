@@ -7,7 +7,7 @@ import en from '../../i18n/locales/en.json';
 import { createConnectConsumerFixture } from '../../../dev/fixtures/connectConsumer';
 const stopError = mock(() => {});
 mock.module('../ui/toastService', () => ({ notify: { error: stopError } }));
-mock.module('../../i18n/format', () => ({ formatDate: (date: string) => date }));
+mock.module('../../i18n/format', () => ({ formatDate: (date: Date | string | number) => String(date) }));
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: Record<string, string>) => {
   const value = key.split('.').reduce((v: unknown, k) => v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined, en);
   return Object.entries(options ?? {}).reduce((text, [name, item]) => text.replace(`{{${name}}}`, item), typeof value === 'string' ? value : options?.defaultValue ?? key);

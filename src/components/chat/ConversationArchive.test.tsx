@@ -225,7 +225,7 @@ describe('ConversationArchive', () => {
     expect(document.querySelector('[role="dialog"] textarea')).toBeNull();
   });
 
-  it('activates only the focused row and leaves nested keyboard actions alone', async () => {
+  it('uses separate native buttons for keyboard activation and the actions menu', async () => {
     const selectConversation = mock(async () => true);
     useChatStore.setState({ selectConversation });
     await act(async () => {
@@ -236,10 +236,11 @@ describe('ConversationArchive', () => {
         onPin={() => {}} onArchiveToggle={() => {}} onDeleteComplete={async () => {}} />);
       await flushRender();
     });
-    const row = container?.querySelector<HTMLElement>('[role="button"]');
-    const menuButton = row?.querySelector<HTMLButtonElement>('button');
+    const row = container?.querySelector<HTMLElement>('button[data-conversation-row="local"]');
+    const menuButton = container?.querySelector<HTMLButtonElement>('[aria-label="Conversation actions"]');
     expect(row).not.toBeNull();
     expect(menuButton).not.toBeNull();
+    expect(row?.contains(menuButton!)).toBe(false);
     for (const key of ['Enter', ' ']) {
       const nestedEvent = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
       await act(async () => { menuButton?.dispatchEvent(nestedEvent); });
@@ -249,7 +250,9 @@ describe('ConversationArchive', () => {
     for (const key of ['Enter', ' ']) {
       const rowEvent = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
       await act(async () => { row?.dispatchEvent(rowEvent); });
-      expect(rowEvent.defaultPrevented).toBe(true);
+      expect(rowEvent.defaultPrevented).toBe(false);
+      // The test DOM does not synthesize the native keyboard click.
+      await act(async () => { row?.click(); });
     }
     expect(selectConversation).toHaveBeenCalledTimes(2);
     menuButton!.getBoundingClientRect = () => ({
@@ -412,7 +415,7 @@ describe('ConversationArchive', () => {
     const select = mock(async () => true);
     useChatStore.setState({ conversations: [active, { ...active, id: 'other', title: 'Other conversation' }], selectedConversationId: active.id, togglePinConversation: pin, selectConversation: select as never });
     await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
-    const row = [...container!.querySelectorAll<HTMLElement>('[role="button"]')].find(item => item.textContent?.includes('Other conversation'))!;
+    const row = [...container!.querySelectorAll<HTMLElement>('button[data-conversation-row="local"]')].find(item => item.textContent?.includes('Other conversation'))!;
     const event = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 160 });
     await act(async () => { row.dispatchEvent(event); await flushRender(); });
     expect(event.defaultPrevented).toBe(true);
@@ -653,7 +656,7 @@ describe('ConversationArchive', () => {
       await flushRender();
     });
     const position = (title: string) => {
-      const row = [...list.querySelectorAll<HTMLElement>('[data-index]')].find(el => el.querySelector('h3')?.textContent === title)!;
+      const row = [...list.querySelectorAll<HTMLElement>('[data-index]')].find(el => el.querySelector('[data-conversation-title]')?.textContent === title)!;
       return Number(row.style.transform.match(/translateY\((.+)px\)/)?.[1]) - list.scrollTop;
     };
     await move(5 * step + 14);
@@ -693,6 +696,45 @@ describe('ConversationArchive', () => {
     expect(rows[2].style.transform).toBe(`translateY(${2 * step}px)`);
   });
 
+  it('keeps pins, activity and date order across sources when filtering without the message index', async () => {
+    removeTauriRuntimeMock();
+    const fixture = createConnectConsumerFixture();
+    fixture.read(async (id, dispatch) => {
+      const result = fixture.terminal(id, dispatch);
+      if (result.operation === 'conversations.catalog') {
+        result.result.items.length = 1;
+        const alpha = id === 'instance:alpha';
+        Object.assign(result.result.items[0], {
+          pinned: alpha, description: 'Révision du projet',
+          updated_at: alpha ? '2026-08-14T10:00:00Z' : '2026-08-17T10:00:00Z',
+          attention: alpha ? 'generating' : 'tool_approval',
+        });
+        Object.assign(result.result.page, { total: 1, next_cursor: null });
+      }
+      return result;
+    });
+    const local = { ...useChatStore.getState().conversations[0], title: 'Révision locale' };
+    useChatStore.setState({ conversations: [local] });
+    await act(async () => {
+      root?.render(<RemoteWorkspaceProvider ports={fixture.ports}><ConversationArchive /></RemoteWorkspaceProvider>);
+      await flushRender();
+    });
+    const titles = () => [...container!.querySelectorAll('[data-conversation-title]')].map(item => item.textContent);
+    expect(titles()).toEqual(['Alpha Chat 1', 'Beta Chat 1', local.title]);
+    await act(async () => { container!.querySelector<HTMLButtonElement>('[data-tour-id="chat-search-toggle"]')!.click(); });
+    const input = container!.querySelector<HTMLInputElement>('[data-tour-id="chat-conversation-search"] input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'revision');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await flushRender();
+    });
+    expect(titles()).toEqual(['Alpha Chat 1', 'Beta Chat 1', local.title]);
+    expect(container!.querySelectorAll('mark')).toHaveLength(3);
+    expect(container!.querySelectorAll('[data-task-status-indicator-state="running"]')).toHaveLength(1);
+    expect(container!.querySelectorAll('[data-task-status-indicator-state="blocked"]')).toHaveLength(1);
+    expect(container!.querySelectorAll('[aria-label="Conversation actions"]')).toHaveLength(1);
+  });
+
   it('mixes local and remote chats, searches by host and never selects a remote ID locally', async () => {
     const fixture = createConnectConsumerFixture();
     // Keep both machines in the virtual viewport regardless of response order.
@@ -717,7 +759,17 @@ describe('ConversationArchive', () => {
     const button = (label: string) => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
       .find(b => b.textContent?.includes(label))!;
     expect(container?.textContent).toContain('Conversation active');
+    const current = () => container!.querySelectorAll('aside [data-conversation-row][aria-current=true]');
+    expect(current()).toHaveLength(1);
+    expect(current()[0]).toBe(button('Conversation active'));
+    await act(async () => {
+      button('Alpha Chat 1').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      await flushRender();
+    });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
     await act(async () => { button('Alpha Chat 1').click(); await flushRender(); });
+    expect(current()).toHaveLength(1);
+    expect(current()[0]).toBe(button('Alpha Chat 1'));
     expect(container?.textContent).toContain('instance:alpha message');
     expect(container?.textContent).not.toContain('Local composer');
     expect(selectConversation).not.toHaveBeenCalled();
@@ -734,6 +786,9 @@ describe('ConversationArchive', () => {
     });
     const results = container!.querySelector('[data-tour-id="chat-message-search-results"]')!;
     expect(results.textContent).toContain('Beta Chat 1');
+    expect(results.querySelector('mark')?.textContent).toBe('Beta');
+    expect(results.querySelectorAll('[data-conversation-row]')).toHaveLength(1);
+    expect(results.querySelector('[aria-label="Conversation actions"]')).toBeNull();
     expect(results.textContent).not.toContain('Alpha Chat 1');
     await act(async () => { button('Beta Chat 1').click(); await flushRender(); });
     expect(container?.textContent).toContain('instance:beta message');
@@ -743,7 +798,7 @@ describe('ConversationArchive', () => {
       await flushRender();
     });
     await act(async () => {
-      container!.querySelector<HTMLElement>('[role="button"]')!.click();
+      container!.querySelector<HTMLElement>('button[data-conversation-row="local"]')!.click();
       await flushRender();
     });
     expect(container?.textContent).toContain('Local composer');
