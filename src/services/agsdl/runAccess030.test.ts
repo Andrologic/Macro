@@ -847,8 +847,10 @@ for (const reason of ['conflict', 'missing'] as const) {
       const current = access.getSnapshot();
       expect(current.history).toEqual(previous.history);
       expect(current.runs.b).toEqual(previous.runs.b);
-      if (reason === 'missing') expect(current.runs.a).toBeUndefined();
-      else expect(current.runs.a).toMatchObject({ kind: 'stale', refusal: { code: 'REVISION_CONFLICT' } });
+      if (reason === 'missing') {
+        expect(current.runs.a).toBeUndefined();
+        expect(current.runFailures.a.code).toBe('NOT_FOUND');
+      } else expect(current.runs.a).toMatchObject({ kind: 'stale', refusal: { code: 'REVISION_CONFLICT' } });
     } finally { resume(); await refreshing; }
     expect(access.getSnapshot().runFailures.a.code).toBe(reason === 'missing' ? 'NOT_FOUND' : 'REVISION_CONFLICT');
   });

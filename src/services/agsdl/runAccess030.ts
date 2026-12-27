@@ -268,6 +268,16 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     const retainedRuns = { ...snapshot.runs };
     let changed = false;
     const discovered = new Set(runs.map(run => run.systemStartId));
+    // The inbox can still render the previous history without an inspection.
+    // Revoke its actions until the next complete history replaces that row.
+    const runFailures = { ...snapshot.runFailures };
+    for (const entry of retainedRunValue030(snapshot.history) ?? []) {
+      const id = entry.scope.systemStartId;
+      if (!discovered.has(id)) {
+        runFailures[id] = readFailure(new MacroServiceError('NOT_FOUND', 'Run not found'), null);
+        changed = true;
+      }
+    }
     for (const id of Object.keys(retainedRuns)) {
       if (!discovered.has(id)) {
         delete retainedRuns[id];
@@ -287,7 +297,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         changed = true;
       }
     }
-    if (changed) publish({ ...snapshot, runs: retainedRuns });
+    if (changed) publish({ ...snapshot, runs: retainedRuns, runFailures });
   }
   async function inspect(summary: PublicRunSummary030, capture: RunCapture030, history?: RunHistoryEntry030): Promise<RunInspection030> {
     const scope = { systemStartId: summary.systemStartId, source: summary.source, snapshotId: summary.snapshotId };
