@@ -507,7 +507,7 @@ export class MacroPilotNativeClient {
     return new PilotClientError(lastError);
   }
 
-  private async ensureVault(): Promise<PilotVaultLease | null> {
+  private async ensureVault(retrySignInActivation = false): Promise<PilotVaultLease | null> {
     if (!this.dependencies.vaultActivate) return null;
     if (!this.persisted?.relayOrigin) throw new PilotClientError('invalid_configuration');
     const context = this.contextKey();
@@ -517,15 +517,28 @@ export class MacroPilotNativeClient {
     if (this.vaultActivation) {
       await this.vaultActivation;
       this.checkContext(context);
-      return this.ensureVault();
+      return this.ensureVault(retrySignInActivation);
     }
     const fence = this.vaultFence;
     const activation = (async () => {
-      const lease = await this.dependencies.vaultActivate!({
+      const request = {
         configuration_id: this.persisted!.configurationId,
         relay_origin: this.persisted!.relayOrigin!,
         owner_id: this.persisted!.deviceSession?.ref.session_id ?? this.persisted!.attempt?.attemptKey ?? 'signed-out',
-      }, this.vaultLease?.generation);
+      };
+      const generation = this.vaultLease?.generation;
+      const activate = () => this.dependencies.vaultActivate!(request, generation);
+      let lease: PilotVaultLease;
+      try {
+        lease = await activate();
+      } catch (error) {
+        // Activation establishes an idempotent native context. No Keychain write
+        // or login request has been issued. Never retry a refusal or a stale owner.
+        if (!retrySignInActivation || request.owner_id !== 'signed-out' || error !== 'vault_unavailable') throw error;
+        this.checkContext(context);
+        if (fence !== this.vaultFence) throw new PilotClientError('context_changed');
+        lease = await activate();
+      }
       if (fence !== this.vaultFence || context !== this.contextKey()) {
         await this.dependencies.vaultInvalidate?.(lease.generation);
         throw new PilotClientError('context_changed');
@@ -632,14 +645,17 @@ export class MacroPilotNativeClient {
     } finally { this.vaultRecovering = false; }
   }
 
-  private async writeSecret(scope: PilotSecretScope, secret: string): Promise<void> {
+  private async writeSecret(scope: PilotSecretScope, secret: string, attempted?: PilotSecretScope[]): Promise<void> {
     const context = this.contextKey();
     try {
       this.lastVaultScope = scope;
-      const lease = await this.ensureVault();
+      const lease = await this.ensureVault(scope.kind === 'claim_secret');
       this.checkContext(context);
       if (lease && lease.status !== 'ready') throw this.vaultFailure(lease.status);
       if (scope.kind === 'session_token') { this.consumerGeneration++; this.publish({}); }
+      // Include uncertain writes in cleanup, but never invent entries for a
+      // failed activation or a poll secret the relay hasn't issued.
+      attempted?.push(scope);
       await this.dependencies.secretWrite(scope, secret, lease?.generation);
       this.checkContext(context);
     } catch (error) { this.checkContext(context); throw this.vaultFailure(error); }
@@ -1297,8 +1313,9 @@ export class MacroPilotNativeClient {
     const attemptKey = createOpaqueId('attempt', this.dependencies);
     const claimSecret = createSecret(this.dependencies);
     const challenge = base64Url(await this.dependencies.sha256(new TextEncoder().encode(claimSecret)));
+    const attempted: PilotSecretScope[] = [];
     try {
-      await this.writeSecret(this.secretScope('claim_secret', attemptKey), claimSecret);
+      await this.writeSecret(this.secretScope('claim_secret', attemptKey), claimSecret, attempted);
       const response = await this.request<{
         attempt_id: string; poll_secret: string; user_code: string; verification_uri: string;
         expires_at: string; interval: number;
@@ -1312,7 +1329,7 @@ export class MacroPilotNativeClient {
       if (data.verification_uri !== GITHUB_DEVICE_VERIFICATION_URI) {
         throw new PilotClientError('invalid_response', response.status);
       }
-      await this.writeSecret(this.secretScope('poll_secret', attemptKey), data.poll_secret);
+      await this.writeSecret(this.secretScope('poll_secret', attemptKey), data.poll_secret, attempted);
       const attempt: PilotAuthAttempt = {
         attemptKey,
         attemptId: data.attempt_id,
@@ -1325,9 +1342,10 @@ export class MacroPilotNativeClient {
       this.publish({ attempt, status: 'authorizing' });
       return attempt;
     } catch (error) {
-      const scopes = (['claim_secret', 'poll_secret'] as const).map(kind => this.secretScope(kind, attemptKey));
-      await this.persist(state => ({ pendingSecretCleanup: this.appendCleanup(state, scopes) })).catch(() => undefined);
-      this.scheduleCleanup();
+      if (attempted.length) {
+        await this.persist(state => ({ pendingSecretCleanup: this.appendCleanup(state, attempted) })).catch(() => undefined);
+        this.scheduleCleanup();
+      }
       if (!(error instanceof PilotClientError)) {
         this.publish({ status: 'vault_unavailable', lastError: 'vault_unavailable' });
         throw new PilotClientError('vault_unavailable');
