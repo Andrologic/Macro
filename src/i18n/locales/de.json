@@ -1687,6 +1687,7 @@
         "vault_unavailable": "Verbindung pausiert"
       },
       "errors": {
+        "native_desktop_required": "Öffnen Sie die Macro-Desktop-App, um sich anzumelden. Die Browservorschau hat keinen Zugriff auf gespeicherte Anmeldedaten.",
         "invalid_configuration": "Prüfen Sie den Gerätenamen und versuchen Sie es erneut.",
         "invalid_response": "Das Relay hat eine ungültige Antwort zurückgegeben.",
         "validation_failed": "Der Relay-Server hat diese Anfrage abgelehnt. Aktualisiere die Ansicht und versuche es erneut.",

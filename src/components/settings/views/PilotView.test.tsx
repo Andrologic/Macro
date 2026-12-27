@@ -400,6 +400,15 @@ describe('PilotView', () => {
     expect(container.textContent).toContain('Offline');
   });
 
+  it('directs browser previews to the desktop app without offering a vault repair', async () => {
+    pilotState.status = 'unconfigured';
+    pilotState.lastError = 'native_desktop_required';
+    await act(async () => root.render(<PilotView />));
+    expect(container.textContent).toContain('Open the Macro desktop app to sign in.');
+    expect(button('Restore connection')).toBeUndefined();
+    expect(button('Connect with GitHub')).toBeUndefined();
+  });
+
   it('offers local recovery without GitHub sign-in when saved credentials are inaccessible', async () => {
     await showVaultStatus('intervention_required');
     expect(button('Restore connection')).toBeDefined();

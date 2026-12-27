@@ -1497,9 +1497,10 @@ describe("Pilot native credential IPC", () => {
     delete runtime.__TAURI_INTERNALS__;
     invokeCalls.length = 0;
     try {
-      await expect(ipc.pilotSecretRead(scope, '7')).rejects.toThrow('native desktop runtime');
-      await expect(ipc.pilotSecretWrite(scope, 'A'.repeat(43), '7')).rejects.toThrow('native desktop runtime');
-      await expect(ipc.pilotSecretDelete(scope, '7')).rejects.toThrow('native desktop runtime');
+      await expect(ipc.pilotVaultSubscribe(() => {})).rejects.toMatchObject({ code: 'native_desktop_required' });
+      await expect(ipc.pilotSecretRead(scope, '7')).rejects.toMatchObject({ code: 'native_desktop_required' });
+      await expect(ipc.pilotSecretWrite(scope, 'A'.repeat(43), '7')).rejects.toMatchObject({ code: 'native_desktop_required' });
+      await expect(ipc.pilotSecretDelete(scope, '7')).rejects.toMatchObject({ code: 'native_desktop_required' });
       expect(invokeCalls).toHaveLength(0);
     } finally {
       if (previous !== undefined) runtime.__TAURI_INTERNALS__ = previous;

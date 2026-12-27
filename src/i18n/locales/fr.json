@@ -1687,6 +1687,7 @@
         "vault_unavailable": "Connexion en pause"
       },
       "errors": {
+        "native_desktop_required": "Ouvrez l’application de bureau Macro pour vous connecter. L’aperçu dans le navigateur ne peut pas accéder aux identifiants enregistrés.",
         "invalid_configuration": "Vérifiez le nom de l’appareil et réessayez.",
         "invalid_response": "Le relais a renvoyé une réponse invalide.",
         "validation_failed": "Le relais a refusé cette requête. Actualisez et réessayez.",

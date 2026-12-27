@@ -1,4 +1,5 @@
 import { invoke, isBrowserRuntimeBridgeEnabled } from '../tauriRuntimeBridge';
+import { PilotClientError } from '../macroPilot/clientError';
 import type { ReviewCaptureRequest, ReviewCaptureInfo, ReviewCapturePage, ReviewCaptureFragment } from '../macroPilot/reviewCapture';
 
 export async function pilotDeviceName(): Promise<string> {
@@ -24,7 +25,7 @@ export interface PilotVaultLease { generation: string; status: PilotVaultStatus 
 function requireNativePilotVault(): void {
   if (typeof window === 'undefined' || isBrowserRuntimeBridgeEnabled() ||
       typeof (window as Window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke !== 'function') {
-    throw new Error('Pilot credential storage requires the native desktop runtime.');
+    throw new PilotClientError('native_desktop_required');
   }
 }
 export async function pilotVaultActivate(context: PilotVaultContext, generation?: string): Promise<PilotVaultLease> {

@@ -22,6 +22,7 @@ export type PilotClientErrorCode =
   | 'conflict'
   | 'stale_revision'
   | 'unavailable'
+  | 'native_desktop_required'
   | 'vault_unavailable'
   | 'vault_intervention_required'
   | 'vault_cancelled'

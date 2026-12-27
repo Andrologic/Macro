@@ -32,6 +32,7 @@ interface IndeterminateCommand {
 }
 
 const errorFallbacks: Record<string, string> = {
+  native_desktop_required: 'Open the Macro desktop app to sign in. Browser previews cannot access saved credentials.',
   invalid_configuration: 'Check the device name and try again.',
   invalid_response: 'The relay returned an invalid response.',
   validation_failed: 'The relay rejected this request. Refresh and try again.',
@@ -350,7 +351,7 @@ export const PilotView: React.FC = () => {
 
           {store.sessionEndReason && !store.deviceSession && !store.attempt && !vaultRecoveryStatus &&
             <p className="text-xs text-muted-foreground">{t('settings.serverDevices.reconnect', 'Sign in with the same account, then request access again or recover it on the server.')}</p>}
-          {!store.deviceSession && !store.attempt && !vaultRecoveryStatus && (
+          {!store.deviceSession && !store.attempt && !vaultRecoveryStatus && connectionError !== 'native_desktop_required' && (
             <Button disabled={store.busy} onClick={startConnection}>
               {t('settings.pilot.signIn', 'Connect with GitHub')}
             </Button>

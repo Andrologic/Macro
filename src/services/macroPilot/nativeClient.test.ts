@@ -331,6 +331,18 @@ describe('MacroPilotNativeClient', () => {
     expect([...harness.secrets.keys()]).toEqual([`session_token:${session.ref.session_id}`]);
   });
 
+  it('distinguishes a browser preview from an inaccessible native vault before sending a login request', async () => {
+    const harness = createHarness([]);
+    harness.dependencies.vaultActivate = async () => { throw new PilotClientError('native_desktop_required'); };
+    await harness.client.initialize();
+    await expect(harness.client.connect('https://pilot.example.com', 'Preview')).rejects.toMatchObject({
+      code: 'native_desktop_required',
+    });
+    expect(harness.client.getState()).toMatchObject({ status: 'signed_out', lastError: 'native_desktop_required' });
+    expect(harness.requests).toHaveLength(0);
+    expect(harness.secrets.size).toBe(0);
+  });
+
   it('nettoie les deux secrets si la persistance de la tentative échoue', async () => {
     const harness = createHarness([
       jsonResponse({ transport_version: '1.0', attempt_id: 'attempt:server:01J8T', poll_secret: validSecret(7), user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device', expires_at: '2026-09-06T10:10:00Z', interval: 5 }, 201),

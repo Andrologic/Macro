@@ -1687,6 +1687,7 @@
         "vault_unavailable": "接続を一時停止中"
       },
       "errors": {
+        "native_desktop_required": "ログインするには、Macro デスクトップアプリを開いてください。ブラウザーのプレビューからは保存済みの認証情報にアクセスできません。",
         "invalid_configuration": "デバイス名を確認して、もう一度お試しください。",
         "invalid_response": "リレーから無効な応答が返されました。",
         "validation_failed": "リレーがこのリクエストを拒否しました。更新してもう一度お試しください。",

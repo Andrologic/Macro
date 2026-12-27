@@ -1687,6 +1687,7 @@
         "vault_unavailable": "연결 일시 중지"
       },
       "errors": {
+        "native_desktop_required": "로그인하려면 Macro 데스크톱 앱을 여세요. 브라우저 미리보기에서는 저장된 인증 정보에 접근할 수 없습니다.",
         "invalid_configuration": "기기 이름을 확인하고 다시 시도하세요.",
         "invalid_response": "릴레이가 올바르지 않은 응답을 반환했습니다.",
         "validation_failed": "릴레이가 이 요청을 거부했습니다. 새로고침한 후 다시 시도하세요.",

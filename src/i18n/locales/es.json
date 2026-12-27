@@ -1687,6 +1687,7 @@
         "vault_unavailable": "Conexión en pausa"
       },
       "errors": {
+        "native_desktop_required": "Abre la aplicación de escritorio de Macro para iniciar sesión. La vista previa del navegador no puede acceder a las credenciales guardadas.",
         "invalid_configuration": "Comprueba el nombre del dispositivo e inténtalo de nuevo.",
         "invalid_response": "El relay devolvió una respuesta no válida.",
         "validation_failed": "El servidor de retransmisión rechazó esta solicitud. Actualiza y vuelve a intentarlo.",
