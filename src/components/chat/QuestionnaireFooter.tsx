@@ -4,6 +4,7 @@ import type { ConversationQuestionnaireDraft, QuestionStep } from '../../types';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
+import { chatInteractionCardClass } from './ChatLayout';
 import { Input } from '../ui/Input';
 
 interface QuestionnaireFooterProps {
@@ -45,152 +46,86 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   const placeholder = currentStep.free_text_placeholder || t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer');
   const [prompt, ...contextLines] = currentStep.prompt.split('\n');
 
+  const editing = activeQuestionnaire.mode === 'editing_response';
+  const canType = currentStep.freeTextAllowed !== false;
+  const submit = (
+    <Button type="button" size="sm" onClick={onSubmit} disabled={!canSubmit}
+      className="min-h-9 min-w-[88px] shrink-0 text-[13px] leading-5 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100">
+      {activeQuestionnaire.isLastStep ? t('chat.questionnaireSubmit', 'Envoyer') : t('chat.questionnaireNext', 'Suivant')}
+    </Button>
+  );
+
   return (
-    <div
-      data-testid="questionnaire-footer"
-      className="space-y-2.5 rounded-lg border border-border bg-card/80 p-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 ring-1 ring-border/50">
-            <Icon name="message-circle-question" size={14} className="text-primary/80" />
-          </span>
-          <div className="flex h-8 min-w-0 items-center gap-2.5">
-            <div className="text-xs font-medium text-muted-foreground">
-              {t('chat.questionnaireLabel', 'Question')}
-            </div>
-            <div
-              data-testid="questionnaire-step-counter-shell"
-              className="inline-flex items-center gap-0 rounded-full border border-border/60 bg-background/45 px-[2px] py-[2px]"
-            >
-              {activeQuestionnaire.totalSteps > 1 && (
-                <button
-                  type="button"
-                  data-testid="questionnaire-step-nav-prev"
-                  onClick={() => onStepChange(activeQuestionnaire.currentStepIndex - 1)}
-                  disabled={isBusySending || currentStepIndex === 0}
-                  title={t('chat.questionnairePreviousStep', 'Question précédente')}
-                  aria-label={t('chat.questionnairePreviousStep', 'Question précédente')}
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground/75 transition-colors hover:bg-accent/45 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-25"
-                >
-                  <Icon name="chevron-left" size={12} />
-                </button>
-              )}
-              <div
-                data-testid="questionnaire-step-counter"
-                className="px-1 text-center text-[11px] font-medium tabular-nums text-muted-foreground"
-              >
-                {`${activeQuestionnaire.currentStepIndex + 1}/${activeQuestionnaire.totalSteps}`}
-              </div>
-              {activeQuestionnaire.totalSteps > 1 && (
-                <button
-                  type="button"
-                  data-testid="questionnaire-step-nav-next"
-                  onClick={() => onStepChange(activeQuestionnaire.currentStepIndex + 1)}
-                  disabled={isBusySending || currentStepIndex >= totalSteps - 1}
-                  title={t('chat.questionnairePeekNextStep', 'Question suivante')}
-                  aria-label={t('chat.questionnairePeekNextStep', 'Question suivante')}
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground/75 transition-colors hover:bg-accent/45 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-25"
-                >
-                  <Icon name="chevron-right" size={12} />
-                </button>
-              )}
-            </div>
-            <div className="sr-only">
-              {t('chat.questionnaireProgress', 'Question {{current}}/{{total}}', {
-                current: activeQuestionnaire.currentStepIndex + 1,
-                total: activeQuestionnaire.totalSteps,
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div
-        key={`${activeQuestionnaire.assistantMessageId}-${activeQuestionnaire.currentStepIndex}-${activeQuestionnaire.currentStep.id}`}
+    <div data-testid="questionnaire-footer" className={chatInteractionCardClass}>
+      <div key={JSON.stringify([activeQuestionnaire.assistantMessageId, currentStep.id])}
         data-testid="questionnaire-step-panel"
-        className="questionnaire-step-enter space-y-2.5 [overflow-wrap:anywhere]"
-      >
-        <p className="max-w-prose whitespace-pre-line text-sm font-semibold leading-5 text-foreground">
-          {prompt}
-        </p>
-        {contextLines.length > 0 && <p className="whitespace-pre-line text-sm leading-5 text-muted-foreground">{contextLines.join('\n')}</p>}
-
-        {currentStep.choices.length > 0 && <div data-testid="questionnaire-choice-list" className="flex flex-wrap gap-2">
-          {currentStep.choices.map((choice) => {
-            const isSelected = selectedChoice === choice;
-            return (
-              <Button
-                key={choice}
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => void onAnswer(choice)}
-                disabled={isBusySending}
-                aria-pressed={isSelected}
-                className={cn(
-                  'min-h-10 min-w-24 justify-start rounded-md border px-3 py-1.5 text-left text-sm whitespace-normal',
-                  isBusySending
-                    ? 'border-border bg-muted/40 text-muted-foreground'
-                    : isSelected
-                      ? 'border-primary/50 bg-primary/10 text-foreground'
-                      : 'border-border/70 bg-background/45 text-foreground hover:border-primary/40 hover:bg-accent/60'
-                )}
-              >
-                <span className="min-w-0 flex-1">{choice}</span>
-              </Button>
-            );
-          })}
-        </div>}
-
-        {currentStep.freeTextAllowed !== false && <div className="flex flex-col items-start gap-2">
-          <Input
-            type="text"
-            value={draftText}
-            onChange={(event) => onDraftTextChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                onSubmit();
-              }
-            }}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            disabled={isBusySending}
-            className="h-9 w-full border-border/70 bg-background/60"
-          />
-          {tooLong && <p role="alert" className="text-xs text-destructive">
-            {t('settings.connectReader.limitMessage', { count: answerLimit })}
-          </p>}
-        </div>}
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
-        {modelControls}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {activeQuestionnaire.mode === 'editing_response' && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onCancel}
-              className="h-9 shrink-0 rounded-md border border-border/70"
-            >
-              {t('common.cancel', 'Annuler')}
-            </Button>
+        className="questionnaire-step-enter flex max-h-[40vh] flex-col gap-2.5 overflow-y-auto [overflow-wrap:anywhere]">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1 py-1 text-sm leading-5" aria-live="polite">
+            <span className="sr-only">{t('chat.questionnaireLabel', 'Question')}</span>
+            <p className="text-pretty font-semibold text-foreground">{prompt}</p>
+            {contextLines.length > 0 && <p className="mt-1 whitespace-pre-line text-muted-foreground">{contextLines.join('\n')}</p>}
+          </div>
+          {totalSteps > 1 && (
+            <div data-testid="questionnaire-step-counter-shell"
+              className="flex w-[88px] shrink-0 items-center justify-between text-muted-foreground">
+              <button type="button" data-testid="questionnaire-step-nav-prev"
+                onClick={() => onStepChange(currentStepIndex - 1)} disabled={isBusySending || currentStepIndex === 0}
+                aria-label={t('chat.questionnairePreviousStep', 'Question précédente')}
+                className="flex size-7 items-center justify-center rounded-full enabled:hover:bg-accent disabled:opacity-35">
+                <Icon name="chevron-left" size={14} />
+              </button>
+              <span data-testid="questionnaire-step-counter" className="text-xs tabular-nums"
+                aria-label={t('chat.questionnaireProgress', 'Question {{current}}/{{total}}', { current: currentStepIndex + 1, total: totalSteps })}>
+                {currentStepIndex + 1}/{totalSteps}
+              </span>
+              <button type="button" data-testid="questionnaire-step-nav-next"
+                onClick={() => onStepChange(currentStepIndex + 1)} disabled={isBusySending || currentStepIndex >= totalSteps - 1}
+                aria-label={t('chat.questionnairePeekNextStep', 'Question suivante')}
+                className="flex size-7 items-center justify-center rounded-full enabled:hover:bg-accent disabled:opacity-35">
+                <Icon name="chevron-right" size={14} />
+              </button>
+            </div>
           )}
-          <Button
-            type="button"
-            size="sm"
-            onClick={onSubmit}
-            disabled={!canSubmit}
-            className="h-9 shrink-0 rounded-md disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
-          >
-            {activeQuestionnaire.isLastStep
-              ? t('chat.questionnaireSubmit', 'Envoyer')
-              : t('chat.questionnaireNext', 'Suivant')}
-          </Button>
         </div>
+        {currentStep.choices.length > 0 && (
+          <div data-testid="questionnaire-choice-list" className="flex flex-wrap gap-2">
+            {currentStep.choices.map(choice => (
+              <Button key={choice} type="button" variant="ghost" size="sm"
+                onClick={() => void onAnswer(choice)} disabled={isBusySending} aria-pressed={selectedChoice === choice}
+                className={cn('min-h-9 min-w-0 flex-[1_1_140px] whitespace-normal border text-[13px] leading-5',
+                  selectedChoice === choice
+                    ? 'border-primary/50 bg-primary/10 text-foreground'
+                    : 'border-border/70 bg-background/45 text-foreground hover:border-primary/40 hover:bg-accent/60')}>
+                {choice}
+              </Button>
+            ))}
+            {!canType && submit}
+          </div>
+        )}
       </div>
+      {(canType || modelControls || editing) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {modelControls && <div className="min-w-0 max-w-full">{modelControls}</div>}
+          {editing && <Button type="button" variant="ghost" size="sm" onClick={onCancel}
+            className="min-h-9 border border-border/70 text-[13px]">{t('common.cancel', 'Annuler')}</Button>}
+          {canType && <div className="flex min-w-0 flex-[1_1_240px] items-center gap-2">
+            <Input type="text" value={draftText} onChange={event => onDraftTextChange(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  onSubmit();
+                }
+              }}
+              placeholder={placeholder} aria-label={placeholder} disabled={isBusySending}
+              className="h-9 min-w-0 rounded-lg border-border/70 bg-background/60 focus:ring-inset focus:ring-primary/60" />
+            {submit}
+          </div>}
+        </div>
+      )}
+      {tooLong && <p role="alert" className="text-xs text-destructive">
+        {t('settings.connectReader.limitMessage', { count: answerLimit })}
+      </p>}
     </div>
   );
 };

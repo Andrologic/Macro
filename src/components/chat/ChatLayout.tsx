@@ -8,7 +8,8 @@ export const chatUserBubbleClass = 'bg-muted/80 border border-border/50';
 export const chatHeaderIconClass = 'h-8 w-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0';
 export const chatTranscriptPaddingClass = 'px-4 xl:px-12 pt-8 pb-4';
 export const chatTranscriptWidthClass = 'mx-auto max-w-4xl';
-export const chatQuestionnaireWidthClass = 'mx-auto w-full max-w-4xl px-2';
+export const chatInteractionWidthClass = 'mx-auto w-full max-w-[880px]';
+export const chatInteractionCardClass = 'flex min-h-0 flex-col gap-2.5 rounded-xl border border-border bg-card/85 p-[11px] shadow-sm';
 export const chatComposerWidthClass = 'mx-auto w-full max-w-3xl';
 export function ChatSurface(props: ComponentProps<'main'>) {
   return <main {...props} className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background" data-tour-id="chat-surface" />;

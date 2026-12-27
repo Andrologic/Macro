@@ -60,7 +60,7 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 import { SecretRequestCard } from '../ui/SecretRequestCard';
 import { chatPrivateCallCard, replyToChatPrivateCall, type ChatSecretRequestCard } from '../../services/chatPrivateCall';
 import { ChatTurn, useMessageCopyFeedback } from './ChatTurn';
-import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatFooter, ChatConversationHeader, ChatSendButton, ChatStopButton, ChatAssistantActivity, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass, chatComposerWidthClass, chatQuestionnaireWidthClass } from './ChatLayout';
+import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatFooter, ChatConversationHeader, ChatSendButton, ChatStopButton, ChatAssistantActivity, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass, chatComposerWidthClass, chatInteractionWidthClass } from './ChatLayout';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -3192,8 +3192,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <ChatFooter className={activeQuestionnaire ? "px-12" : "px-3"}>
-          <div className={cn("flex flex-col gap-3", activeQuestionnaire ? chatQuestionnaireWidthClass : chatComposerWidthClass)}>
+        <ChatFooter className="shrink-0 px-3">
+          <div className={cn("flex flex-col gap-3", activeQuestionnaire || activePendingToolApproval ? chatInteractionWidthClass : chatComposerWidthClass)}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -3268,7 +3268,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             )}
 
-            {(!activeQuestionnaire || (activePendingToolApproval && !isSelectedConversationArchived)) && modelControls}
+            {!activeQuestionnaire && !activePendingToolApproval && modelControls}
 
             {activePendingToolApproval && !isSelectedConversationArchived ? (
               <Suspense fallback={null}>

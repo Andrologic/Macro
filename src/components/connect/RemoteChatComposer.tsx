@@ -11,7 +11,7 @@ import { Button } from '../ui/Button';
 import { useTranslation } from 'react-i18next';
 import type { ChatInteraction, ConsumerReader, ReaderPanel, ReaderReply } from '../../services/macroPilot/consumerReader';
 import { remoteMessageLimit, type QuestionControl, type RemoteChatOutbox } from '../../services/macroPilot/remoteChat';
-import { ChatConversationHeader, ChatFooter, chatComposerWidthClass, chatQuestionnaireWidthClass } from '../chat/ChatLayout';
+import { ChatConversationHeader, ChatFooter, chatComposerWidthClass, chatInteractionWidthClass } from '../chat/ChatLayout';
 
 export function RemoteChatHeader({ title, computer, close, children }: {
   title: string; computer: string; close(): void; children?: React.ReactNode;
@@ -129,8 +129,8 @@ export function RemoteQuestionnaire({ question }: { question: QuestionControl })
     catch { notify.error(t('settings.connectReader.answerUnconfirmed')); }
     finally { submitting.current = false; setPending(false); }
   };
-  return <ChatFooter className="shrink-0 px-12">
-    <div className={chatQuestionnaireWidthClass + " max-h-[60vh] overflow-y-auto"}>
+  return <ChatFooter className="shrink-0 px-3">
+    <div className={chatInteractionWidthClass}>
       <QuestionnaireFooter activeQuestionnaire={{ ...draft, currentStep, totalSteps: steps.length,
         isLastStep: draft.currentStepIndex === steps.length - 1 }}
         answerLimit={remoteMessageLimit} isBusySending={pending} onAnswer={answer}
