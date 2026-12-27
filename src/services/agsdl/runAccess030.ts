@@ -244,6 +244,13 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     const read = snapshot.runs[id];
     if (read?.kind === 'ready') {
       publish({ ...snapshot, runs: { ...snapshot.runs, [id]: failed(read, error) } });
+      return;
+    }
+    // An inbox row can be actionable before its first inspection.
+    const summary = retainedSummaries.get(id);
+    if (summary && !Object.hasOwn(snapshot.runFailures, id) && read?.kind !== 'stale') {
+      const failure = readFailure(error, summary.revision);
+      publish({ ...snapshot, runFailures: { ...snapshot.runFailures, [id]: failure } });
     }
   }
   async function correlations(runs: readonly PublicRunSummary030[]) {
@@ -287,6 +294,11 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     for (const run of runs) {
       const read = Object.hasOwn(retainedRuns, run.systemStartId) ? retainedRuns[run.systemStartId] : undefined;
       const retained = read && retainedRunValue030(read);
+      const previous = !retained && retainedSummaries.get(run.systemStartId);
+      if (previous && discoveryKey(previous) !== discoveryKey(run)) {
+        runFailures[run.systemStartId] = readFailure(new MacroServiceError('REVISION_CONFLICT', 'Run changed'), run.revision);
+        changed = true;
+      }
       if (retained && (run.revision !== retained.state.revision || run.ownerStatus !== retained.state.ownerStatus ||
         run.stopping !== retained.state.stopping || !!run.paused !== !!retained.state.paused || run.physicalPending !== retained.state.physicalPending ||
         run.verdict !== retained.state.verdict || run.snapshotId !== retained.state.scope.snapshotId ||
@@ -404,11 +416,11 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     // intent read failed. Notify callers without rolling that history back.
     if (admissionError) throw admissionError;
   });
-  // Chat, details and the inbox share one access. They can widen
-  // an observation until it skips a projection. Afterwards only join
-  // reads that already cover the requested runs.
+  // Only a catalogue poll needs every projection regardless of navigation.
+  // Keep other new targets in their view until the current read settles,
+  // so a selection change or unmount can still withdraw them.
   function covers(request: ProjectionRequest, ids: readonly string[], all: boolean, selectInitial: boolean) {
-    return !request.sealed || request.all ||
+    return request.all || (all && !request.sealed) ||
       (!all && (!selectInitial || request.selectInitial) && ids.every(id => request.ids.has(id)));
   }
   function refreshProjections(ids: readonly string[], all: boolean, selectInitial: boolean, passive: boolean) {

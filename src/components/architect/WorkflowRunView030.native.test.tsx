@@ -267,11 +267,12 @@ it('reconciles a failed details focus with the inspected run and later catalogue
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
-for (const scenario of ['navigate', 'unmount', 'catalogue'] as const) {
+for (const scenario of ['navigate', 'unmount', 'unmount-before-skip', 'catalogue', 'late-catalogue'] as const) {
   it(`keeps passive chat and details reads current across views during ${scenario}`, async () => {
     const [a, b, c] = await Promise.all(['a', 'b', 'c'].map(id => nativeAgentRunFixture030(id, 'running')));
-    // By the time A projects, B and C have already been skipped.
-    const { transport, scope, calls } = nativeTransportFor030(b, c, a);
+    // Navigation can precede or follow the decision to skip B.
+    const { transport, scope, calls } = scenario === 'unmount-before-skip'
+      ? nativeTransportFor030(a, b, c) : nativeTransportFor030(b, c, a);
     const access = createRunInspectionAccess030(scope, transport);
     await access.refreshCatalog!();
     calls.length = 0;
@@ -281,7 +282,7 @@ for (const scenario of ['navigate', 'unmount', 'catalogue'] as const) {
     const projections: string[] = [];
     const list = transport.listExecutionRuns030;
     const runtime = transport.readExecutionRuntimeProjection030;
-    if (scenario === 'catalogue') {
+    if (scenario.endsWith('catalogue')) {
       transport.listExecutionRuns030 = async query => { entered(); await blocked; return list(query); };
     }
     transport.readExecutionRuntimeProjection030 = async (query, page) => {
@@ -300,20 +301,21 @@ for (const scenario of ['navigate', 'unmount', 'catalogue'] as const) {
     const catalog = scenario === 'catalogue' && access.refreshCatalog!({ passive: true });
     await show(b);
     await act(async () => { window.dispatchEvent(new Event('focus')); });
+    const lateCatalog = scenario === 'late-catalogue' && access.refreshCatalog!({ passive: true });
     if (scenario === 'navigate') {
       await show(c);
       await act(async () => { window.dispatchEvent(new Event('focus')); });
     }
-    if (scenario === 'unmount') await act(async () => root!.render(null));
+    if (scenario.startsWith('unmount')) await act(async () => root!.render(null));
     await act(async () => {
       release();
-      await catalog;
+      await Promise.all([catalog, lateCatalog]);
       // Include any follow-up dispatched when the first observation settles.
       const settled = () => Promise.all(observations.mock.results.map(result => result.value));
       await settled();
       await settled();
     });
-    expect(projections).toEqual(scenario === 'catalogue' ? ['b', 'c', 'a'] : scenario === 'navigate' ? ['a', 'c'] : ['a']);
+    expect(projections).toEqual(scenario.endsWith('catalogue') ? ['b', 'c', 'a'] : scenario === 'navigate' ? ['a', 'c'] : ['a']);
     expect(calls.filter(item => item === 'list')).toHaveLength(scenario === 'navigate' ? 2 : 1);
   });
 }

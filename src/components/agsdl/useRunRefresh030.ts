@@ -60,6 +60,14 @@ export function useRunRefresh030(access: RunInspectionAccess030, snapshot: RunMo
       }
     }
 
+    function queued(request: Request): Request {
+      const snapshot = access.getSnapshot();
+      return { ...request, observed: new Map([...request.ids].map(id => {
+        const read = snapshot.runs[id];
+        return [id, read && retainedRunValue030(read)?.observation?.order];
+      })) };
+    }
+
     async function run(request: Request, passive: boolean) {
       active = request;
       const targets = [...request.ids];
@@ -69,7 +77,7 @@ export function useRunRefresh030(access: RunInspectionAccess030, snapshot: RunMo
         // Do not put an obsolete target into the shared service queue.
         // Navigation can still replace it and unmount can drop it.
         active = { ids: new Set(), selectInitial: false, history: false };
-        pending = request;
+        pending = queued(request);
         await barrier.catch(() => undefined);
       } else if (access.refreshHistoryAndRuns) {
         await read(targets.length ? targets : [null],
@@ -111,11 +119,7 @@ export function useRunRefresh030(access: RunInspectionAccess030, snapshot: RunMo
       if (passive) {
         const covered = (!request.history || current.history) && (!selectInitial || current.selectInitial) &&
           ids.every(id => current.ids.has(id));
-        const snapshot = access.getSnapshot();
-        pending = covered ? undefined : { ...request, observed: new Map([...request.ids].map(id => {
-          const read = snapshot.runs[id];
-          return [id, read && retainedRunValue030(read)?.observation?.order];
-        })) };
+        pending = covered ? undefined : queued(request);
       } else {
         if (!required) required = request;
         else {

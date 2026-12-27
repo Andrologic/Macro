@@ -821,14 +821,16 @@ it('retains stale history on failed discovery and publishes fresh targeted runs 
   expect(access.getSnapshot().retainedAdmission).toEqual({ kind: 'available', value: 'run' });
 });
 
-for (const reason of ['conflict', 'missing'] as const) {
+for (const reason of ['conflict', 'missing', 'history-only'] as const) {
   it(`invalidates a ${reason} run before the next capture completes`, async () => {
     const [a, b] = await Promise.all(['a', 'b'].map(id => fixture(id)));
     const { scope, transport } = transportFor(a, b);
     const access = createRunInspectionAccess030(scope, transport);
-    await access.refreshCatalog!();
+    if (reason === 'history-only') await access.refreshHistoryAndRuns(['b']);
+    else await access.refreshCatalog!();
     const previous = access.getSnapshot();
-    expect(previous.runs.a.kind).toBe('ready');
+    if (reason === 'history-only') expect(previous.runs.a).toBeUndefined();
+    else expect(previous.runs.a.kind).toBe('ready');
     if (reason === 'missing') {
       transport.listExecutionRuns030 = async () => ({ runs: [b.summary], nextCursor: null });
       transport.readExecutionIntentsVersioned = async () => [];
@@ -850,6 +852,9 @@ for (const reason of ['conflict', 'missing'] as const) {
       if (reason === 'missing') {
         expect(current.runs.a).toBeUndefined();
         expect(current.runFailures.a.code).toBe('NOT_FOUND');
+      } else if (reason === 'history-only') {
+        expect(current.runs.a).toBeUndefined();
+        expect(current.runFailures.a?.code).toBe('REVISION_CONFLICT');
       } else expect(current.runs.a).toMatchObject({ kind: 'stale', refusal: { code: 'REVISION_CONFLICT' } });
     } finally { resume(); await refreshing; }
     expect(access.getSnapshot().runFailures.a.code).toBe(reason === 'missing' ? 'NOT_FOUND' : 'REVISION_CONFLICT');
