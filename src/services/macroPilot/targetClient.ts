@@ -247,14 +247,19 @@ export class PilotTargetClient {
         ? { kind: poll ? 'setup-poll' : 'setup', request: initial.request }
         : { kind: poll ? 'poll' : 'submit', request: initial.request }, generation, signal, guard);
     };
-    const deadline = this.transport.now() + 60_000;
-    const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(60_000)]);
+    const lifetime = 60_000;
+    const deadline = this.transport.now() + lifetime;
+    const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(lifetime)]);
     let response = await dispatch(false);
     let expiry: number | undefined;
     let polls = 0;
     while (response.type === 'accepted') {
       const expires = Date.parse(response.expires_at);
-      if (expires <= this.transport.now() || expires > deadline || expiry !== undefined && expires !== expiry) return invalid();
+      // The relay starts its lease on admission, after the outbound trip.
+      // Validate the remaining lease at receipt without moving our own deadline.
+      const received = this.transport.now();
+      if (expires <= received || expires > received + lifetime || expiry !== undefined && expires !== expiry) return invalid();
+      if (received >= deadline) throw new PilotClientError('snapshot_expired');
       expiry = expires;
       await pause(polls++ === 0 ? 100 : 500, signal);
       this.check(generation, signal);

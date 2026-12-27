@@ -298,6 +298,26 @@ describe('D1 desktop target reads', () => {
     } finally { h.dispose(); }
   });
 
+  it('allows transit before relay admission without extending the local exchange deadline', async () => {
+    for (const late of [false, true]) {
+      const h = await harness(); const a = h.target();
+      try {
+        await a.negotiate();
+        h.intercept(async w => {
+          if (w.request.type !== 'request') return;
+          if (w.init.method === 'POST') {
+            h.advance(200);
+            return accepted(w, time + 60_100);
+          }
+          if (late) h.advance(59_850);
+        });
+        const read = a.read('conversation.read', { ref: ref(a.instanceId) });
+        if (late) await expect(read).rejects.toMatchObject({ code: 'snapshot_expired' });
+        else expect((await read).response.operation).toBe('conversation.read');
+      } finally { h.dispose(); }
+    }
+  });
+
   it('correlates GET to the original request and refuses a renewed accepted expiry', async () => {
     const h = await harness(); const a = h.target();
     try {
