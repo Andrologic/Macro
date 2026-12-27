@@ -112,6 +112,51 @@ async fn standalone_post042_matches_migrated_macro_schema_and_constraints() {
                                 | "engine_flow030_live_clock_works_v1"
                         )
                 });
+        // The standalone runtime attaches additional observers and lookup
+        // indexes to shared tables. Check their exact inventory separately
+        // so an unexpected trigger or a missing shared object still fails.
+        let (standalone, shared): (Vec<_>, Vec<_>) =
+            shared
+                .into_iter()
+                .partition(|(kind, name, _, _)| match kind.as_str() {
+                    "trigger" => {
+                        name.starts_with("engine_change_")
+                            || name == "engine_start_request_link_insert"
+                    }
+                    "index" => matches!(
+                        name.as_str(),
+                        "engine_flow030_human_event_request_v1"
+                            | "engine_start_claimed_delivery"
+                            | "engine_start_displaced_keys"
+                    ),
+                    _ => false,
+                });
+        assert_eq!(
+            standalone
+                .iter()
+                .map(|(_, name, _, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "engine_flow030_human_event_request_v1",
+                "engine_start_claimed_delivery",
+                "engine_start_displaced_keys",
+                "engine_change_admission",
+                "engine_change_answer",
+                "engine_change_call",
+                "engine_change_flow",
+                "engine_change_handoff",
+                "engine_change_human_clock",
+                "engine_change_interrupted",
+                "engine_change_owner",
+                "engine_change_request",
+                "engine_change_resolution",
+                "engine_change_start",
+                "engine_change_stop_resolution",
+                "engine_change_submission",
+                "engine_change_work",
+                "engine_start_request_link_insert",
+            ]
+        );
         assert_eq!(shared, expected);
         assert!(extensions
             .iter()
