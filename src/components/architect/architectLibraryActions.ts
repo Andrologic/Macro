@@ -1,6 +1,7 @@
 import i18n from "../../i18n";
 import { architectLibrary } from "../../services/ipc/architectLibrary";
 import { open, save } from "../../services/tauriDialog";
+import { getDesktopPlatform } from "../../utils/desktopPlatform";
 import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
 import { agsdlErrorText } from "../agsdl/errorText";
 import { notify } from "../ui/toastService";
@@ -14,10 +15,17 @@ const t = () => i18n.getFixedT(null, "agsdl");
 
 /** Pick a .agsdl file or a project folder, then open the import preview. Nothing is written yet. */
 export async function chooseImport(directory: boolean, projectId: string): Promise<void> {
+  // NSOpenPanel can disable valid archives when the custom extension is
+  // unknown to macOS. Check the selection before handing it to inspection.
+  const macFile = !directory && getDesktopPlatform() === "macos";
   const path = await open({
     directory,
-    filters: directory ? undefined : [{ name: "AgSDL", extensions: ["agsdl"] }],
+    title: macFile ? t()("agsdl.architect.menu.importFile") : undefined,
+    filters: directory || macFile ? undefined : [{ name: "AgSDL", extensions: ["agsdl"] }],
   });
+  if (path && !directory && !path.toLowerCase().endsWith(".agsdl")) {
+    throw new AgsdlUserError("agsdl.architect.import.blocker.invalidArchive", "Choose an .agsdl archive.");
+  }
   if (path) useArchitectDialogStore.getState().open({ kind: "import", path, projectId });
 }
 
