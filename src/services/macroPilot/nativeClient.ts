@@ -374,6 +374,8 @@ const readBoundedJson = async (response: Response, maxBytes: number, signal: Abo
   catch { throw new PilotClientError('invalid_response', response.status); }
 };
 
+interface PendingLogout { epoch: number; cleanup?: Promise<void> }
+
 export class MacroPilotNativeClient {
   private publicState = emptyPublicState();
   private persisted: PersistedPilotState | null = null;
@@ -381,6 +383,7 @@ export class MacroPilotNativeClient {
   private persistenceTail: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
   private epoch = 0;
+  private pendingLogout?: PendingLogout;
   private scopeController = new AbortController();
   private readonly pendingReads = new Set<AbortController>();
   private vaultLease: PilotVaultLease | null = null;
@@ -1484,13 +1487,28 @@ export class MacroPilotNativeClient {
   }
 
   async logout(): Promise<{ revocationConfirmed: boolean }> {
+    if (this.pendingLogout) throw new PilotClientError('conflict');
     for (const controller of this.pendingReads) controller.abort();
     if (!this.persisted?.deviceSession || this.vaultActivation || this.vaultRecovering ||
       (this.vaultLease && this.vaultLease.status !== 'ready')) {
       await this.clearSession();
       return { revocationConfirmed: false };
     }
-    const result = await this.accountClient.mutate('session.logout');
+    const pending: PendingLogout = { epoch: this.epoch };
+    this.pendingLogout = pending;
+    let result: { revocationConfirmed: boolean };
+    try {
+      result = await this.accountClient.mutate('session.logout');
+    } catch (error) {
+      // A concurrent authenticated request may observe revocation first and
+      // abort our acknowledgement. Join its durable cleanup without replaying.
+      if (!(error instanceof PilotClientError) || error.code !== 'context_changed' || !pending.cleanup) throw error;
+      await pending.cleanup;
+      if (this.epoch !== pending.epoch + 1 || this.persisted?.deviceSession) throw error;
+      result = { revocationConfirmed: false };
+    } finally {
+      this.pendingLogout = undefined;
+    }
     this.publish({ logoutRevocationConfirmed: result.revocationConfirmed });
     return result;
   }
@@ -1542,7 +1560,16 @@ export class MacroPilotNativeClient {
     }
   }
 
-  private async clearSession(reason: PilotPublicState['sessionEndReason'] = null): Promise<void> {
+  private clearSession(reason: PilotPublicState['sessionEndReason'] = null): Promise<void> {
+    const pending = this.pendingLogout;
+    if (reason && pending?.epoch === this.epoch) {
+      pending.cleanup = this.clearLocalSession(null);
+      return pending.cleanup;
+    }
+    return this.clearLocalSession(reason);
+  }
+
+  private async clearLocalSession(reason: PilotPublicState['sessionEndReason']): Promise<void> {
     this.epoch += 1;
     this.scopeController.abort();
     this.scopeController = new AbortController();

@@ -618,6 +618,45 @@ describe('native account v2 over the HTTP boundary', () => {
     } finally { timeout.mockRestore(); }
   });
 
+  it.each([false, true])('joins a concurrent session revocation during logout, storage failure=%s', async fail => {
+    const h = harness();
+    await h.client.initialize();
+    const started = deferred<Request>();
+    const reply = deferred<Response>();
+    const writing = deferred<void>();
+    const resume = deferred<void>();
+    const save = h.deps.setStateValue;
+    h.deps.setStateValue = async (key, value) => {
+      writing.resolve();
+      await resume.promise;
+      if (fail) throw new Error('storage unavailable');
+      return save(key, value);
+    };
+    h.intercept((request, url) => {
+      if (request.operation === 'session.logout') { started.resolve(request); return reply.promise; }
+      if (url.endsWith('/poll')) return json({ code: 'session_revoked' }, 401);
+    });
+
+    let settled = false;
+    const logout = h.client.logout().catch(error => error).finally(() => { settled = true; });
+    const request = await started.promise;
+    const poll = h.client.request('POST', '/poll', {}, { authenticated: true, producer: true }).catch(error => error);
+    await writing.promise;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+    resume.resolve();
+    expect(await poll).toMatchObject({ code: fail ? 'vault_unavailable' : 'session_revoked' });
+    if (fail) expect(await logout).toMatchObject({ code: 'vault_unavailable' });
+    else {
+      expect(await logout).toEqual({ revocationConfirmed: false });
+      expect(h.client.getState()).toMatchObject({ status: 'signed_out', lastError: null, sessionEndReason: null, logoutRevocationConfirmed: false });
+      expect(h.values.macro_pilot_native_v1).toMatchObject({ deviceSession: null, account: null });
+    }
+    reply.resolve(response(request, { outcome: 'applied', revision: 5 }));
+    expect(h.requests.filter(r => r.body.operation === 'session.logout')).toHaveLength(1);
+    expect(h.client.getState().deviceSession).toBeNull();
+  });
+
   it('lets logout preempt the initial session read without restoring stale connection state', async () => {
     const h = harness();
     const started = deferred<void>();
