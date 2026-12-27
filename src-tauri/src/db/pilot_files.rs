@@ -2130,6 +2130,10 @@ mod tests {
         .unwrap();
         assert_eq!(inspection.len(), 1);
         let out = prepare_send(&p, i.clone(), &c).await.unwrap();
+        assert!(image_message_ids(&p, &out.message.conversation_id)
+            .await
+            .unwrap()
+            .is_empty());
         assert_eq!(out.message.id, out.receipt.message_id);
         assert_eq!(
             out.message.turn_id.as_deref(),
@@ -2738,6 +2742,13 @@ mod tests {
         assert_eq!(send.images.len(), 1);
         assert!(send.citations.is_empty());
         auth(&p, &s, false, &c).await;
+        assert_eq!(
+            image_message_ids(&p, &send.message.conversation_id)
+                .await
+                .unwrap(),
+            vec![send.message.id.clone()]
+        );
+        assert!(image_message_ids(&p, "other").await.unwrap().is_empty());
         let images = message_images(&p, &send.message.id).await.unwrap();
         assert_eq!(images.len(), 1);
         assert_eq!(images[0].ready_data_url, send.images[0].ready_data_url);
@@ -2819,6 +2830,23 @@ fn image_data_url(mime: &str, bytes: &[u8]) -> Result<String> {
     out.push_str(";base64,");
     STANDARD.encode_string(bytes, &mut out);
     Ok(out)
+}
+
+/// Discover candidates without reading attachment bodies. The per-message
+/// reader still enforces bounds, integrity and the original attachment order.
+pub async fn image_message_ids(pool: &SqlitePool, conversation_id: &str) -> Result<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT m.id FROM messages m JOIN pilot_file_sends s ON s.message_id = m.id
+         WHERE m.conversation_id = ? AND m.role = 'user' AND EXISTS (
+             SELECT 1 FROM json_each(s.attachment_ids_json) item
+             JOIN pilot_message_attachments a ON a.id = item.value
+             WHERE a.message_id = m.id AND a.mime_type IN ('image/png','image/jpeg','image/gif','image/webp')
+         )",
+    )
+    .bind(conversation_id)
+    .fetch_all(pool)
+    .await
+    .map_err(db)
 }
 
 /// Local display/replay hydration, not a remotely addressable filesystem read.
