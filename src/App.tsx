@@ -195,6 +195,7 @@ function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
   const operating = useAppStore(state => isOperateWorkspace(state.mode));
   const selection = useOperateSelection();
+  const showServerItem = operating && selection.kind === "server";
   const agentView = operating;
   const isRightOpen = hasRightPanel && (agentView ? !!selection.graphOpen : panelOpen);
   const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
@@ -315,8 +316,14 @@ function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
         onToggleRight={handleToggleRight}
       />
 
-      {/* Main Content Area: the first-run setup takes the place of the workspace */}
-      {children ?? (
+      {/* An explicit "View in Operate" can come from a dialog above setup.
+          Keep the current step mounted until the person returns from the item. */}
+      {children ? (
+        <>
+          <div className="min-h-0" hidden={showServerItem}>{children}</div>
+          {showServerItem && <ModeRouter panel="center" />}
+        </>
+      ) : (
         <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
           {/* Left Panel - Mode-specific content */}
           {hasLeftPanel && isLeftOpen && (

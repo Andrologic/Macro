@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { inspectionFixture030 } from './services/agsdl/runInspection030.testSupport';
-import { openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
+import { closeServerItem, openServerItem, openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
+import { serverExample } from './services/operateServerInbox.testSupport';
 import { useArchitectLibraryStore } from './stores/useArchitectLibraryStore';
 import { useConversationArchiveStore } from './stores/useConversationArchiveStore';
 
@@ -294,6 +295,31 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="mock-setup"]')?.textContent).toBe('ai');
     expect(container.querySelector('[data-testid="mock-header"]')).not.toBeNull();
     expect(container.querySelector('[data-testid^="panel-"]')).toBeNull();
+  });
+
+  it('shows an explicitly opened server item during setup and returns to the same step', async () => {
+    setupState = { status: 'open', lastStepId: 'preferences' };
+    appState.mode = 'Implement';
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root?.render(<App />); });
+    const setup = container.querySelector('[data-testid="mock-setup"]');
+    expect(setup?.textContent).toBe('preferences');
+    expect(container.querySelector('[data-testid="panel-center"]')).toBeNull();
+    const [binding] = serverExample().current;
+    try {
+      act(() => openServerItem({ binding, kind: 'deployment', deploymentId: 'deployment-test', minimumRevision: 1 }));
+      expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="panel-left"]')).toBeNull();
+      expect(setup?.closest('[hidden]')).not.toBeNull();
+    } finally {
+      act(() => closeServerItem());
+    }
+    expect(container.querySelector('[data-testid="panel-center"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mock-setup"]')).toBe(setup);
+    expect(setup?.closest('[hidden]')).toBeNull();
   });
 
   it('hydrates archived conversations even when the left panel starts closed', async () => {
