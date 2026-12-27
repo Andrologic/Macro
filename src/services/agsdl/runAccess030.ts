@@ -120,6 +120,8 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
   const listeners = new Set<() => void>();
   let observationOrder = 0;
   const observe = () => ({ order: ++observationOrder, atMs: Date.now() });
+  // History alone cannot attest that a rejected runtime projection recovered.
+  const failedProjections = new Map<string, RunReadFailure030>();
   const retainedSummaries = new Map<string, PublicRunSummary030>();
   // This adapter owns exactly one scopeKey. Successful immutable proofs are
   // indexed by run and discovery; failures are deliberately never cached.
@@ -152,7 +154,6 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
           decimal(run.revision) && decimal(run.physicalPending) &&
           (run.ownerStatus === 'live' || run.ownerStatus === 'revoked') && typeof run.stopping === 'boolean');
         verdict(run.verdict);
-        requireFact(run.versions.snapshot === '2' && isFlowDocumentContract(run.versions.contract) && run.versions.profile === 'macro-agsdl-030-v1', 'CONTRACT_UNSUPPORTED');
         // Native 0.4 projections overlay the durable interruption on the reducer verdict.
         const interrupted = uses040Flow(run.versions.contract) && run.interruptedAt !== null;
         ids.add(run.systemStartId);
@@ -166,9 +167,13 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       if (discoveries.get(id) !== cached.discovery) correlationCache.delete(id);
     for (const id of retainedSummaries.keys())
       if (!discoveries.has(id)) retainedSummaries.delete(id);
+    for (const id of failedProjections.keys())
+      if (!discoveries.has(id)) failedProjections.delete(id);
     return runs;
   }
   async function captureFor(run: PublicRunSummary030, correlation: ExecutionRunCorrelation030): Promise<RunCapture030> {
+    requireFact(run.versions.snapshot === '2' && isFlowDocumentContract(run.versions.contract) &&
+      run.versions.profile === 'macro-agsdl-030-v1', 'CONTRACT_UNSUPPORTED');
     const capture = await transport.readExecutionSnapshot030(run.systemStartId);
     requireFact(sameHumanScope030(capture, run) && sameVersions(capture.versions, run.versions) &&
       sameHumanScope030(capture, correlation.receipt) && sameVersions(capture.versions, correlation.receipt.versions));
@@ -312,7 +317,17 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     }
     if (changed) publish({ ...snapshot, runs: retainedRuns, runFailures });
   }
-  async function inspect(summary: PublicRunSummary030, capture: RunCapture030, history?: RunHistoryEntry030): Promise<RunInspection030> {
+  async function inspect(summary: PublicRunSummary030, capture: RunCapture030, history?: RunHistoryEntry030) {
+    try {
+      const value = await loadInspection(summary, capture, history);
+      failedProjections.delete(summary.systemStartId);
+      return value;
+    } catch (error) {
+      failedProjections.set(summary.systemStartId, readFailure(error, summary.revision));
+      throw error;
+    }
+  }
+  async function loadInspection(summary: PublicRunSummary030, capture: RunCapture030, history?: RunHistoryEntry030): Promise<RunInspection030> {
     const scope = { systemStartId: summary.systemStartId, source: summary.source, snapshotId: summary.snapshotId };
     const runtime = await loadRuntimeProjection030(scope, summary.flowInvocationId, transport.readExecutionRuntimeProjection030, () => true);
     requireFact(runtime && runtime.revision === summary.revision && runtime.stopping === summary.stopping &&
@@ -330,6 +345,9 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         scope, activation, details: unavailable('occurrence-details'),
       })) }, instances: sections.instances, groups: sections.groups, paths: sections.paths,
       diagnostics: unavailable('diagnostics'), chronology: unavailable('chronology') } };
+  }
+  function withHumans(read: Extract<RunRead030<RunInspection030>, { kind: 'ready' }>, entry: RunHistoryEntry030) {
+    return { ...read, value: { ...read.value, state: { ...read.value.state, humans: entry.humans } } };
   }
   const refreshHistory = (request?: ProjectionRequest) => enqueue(async () => {
     const previous = snapshot.history;
@@ -359,12 +377,22 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       };
       for (const run of runs) {
         const result = results.get(run.systemStartId)!;
-        if (result.kind === 'excluded') { excludedRuns[run.systemStartId] = result.refusal; continue; }
+        if (result.kind === 'excluded') { failedProjections.delete(run.systemStartId); excludedRuns[run.systemStartId] = result.refusal; continue; }
         try {
           if (result.kind === 'failed') throw result.error;
           const capture = await captureFor(run, result.value);
           verifyRetained(run, previousById.get(run.systemStartId));
           const entry = await historyEntry(run, capture);
+          // An approval can disappear without changing the runtime revision.
+          // Revoke the old invitation before waiting for any other projection.
+          const current = snapshot.runs[run.systemStartId];
+          if (current?.kind === 'ready' && current.value.state.humans.kind === 'ready') {
+            const open = new Map(entry.humans.kind === 'ready' ? entry.humans.value
+              .filter(item => item.state.kind === 'open').map(item => [item.id, item.revision]) : []);
+            if (current.value.state.humans.value.some(old => old.state.kind === 'open' && open.get(old.id) !== old.revision)) {
+              publish({ ...snapshot, runs: { ...snapshot.runs, [run.systemStartId]: withHumans(current, entry) } });
+            }
+          }
           history.push(entry);
           completedSummaries.set(run.systemStartId, run);
           if (request?.all || request?.ids.has(run.systemStartId)) await project(run, entry);
@@ -396,8 +424,16 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
           }
         }
       }
+      for (const [id, failure] of failedProjections) {
+        if (completedSummaries.has(id)) runFailures[id] ??= failure;
+      }
       const retainedRuns = Object.fromEntries(Object.entries(snapshot.runs).filter(([id]) =>
         completedSummaries.has(id) || (results.has(id) && Object.hasOwn(runFailures, id))));
+      for (const entry of history) {
+        const id = entry.scope.systemStartId;
+        const read = retainedRuns[id];
+        if (read?.kind === 'ready' && !inspections[id]) retainedRuns[id] = withHumans(read, entry);
+      }
       for (const [id, error] of Object.entries(runFailures)) {
         const retained = retainedRuns[id] && retainedRunValue030(retainedRuns[id]);
         if (retained) retainedRuns[id] = { kind: 'stale', revision: retained.state.revision, retained, refusal: refusal(error) };
@@ -508,6 +544,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         const runs = { ...snapshot.runs };
         if (exclusion) {
           correlationCache.delete(systemStartId);
+          failedProjections.delete(systemStartId);
           delete runs[systemStartId];
           delete runFailures[systemStartId];
           excludedRuns[systemStartId] = exclusion;

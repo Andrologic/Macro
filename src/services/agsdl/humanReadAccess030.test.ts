@@ -80,3 +80,17 @@ it('narrows a runtime scope to the human IPC contract before reading a request',
   });
   expect((await access.read({ scope, requestId: 'human' })).id).toBe('human');
 });
+
+it('reads a verified request alongside an unavailable native placeholder', async () => {
+  const value = { scope, id: 'valid', revision: '0', occurrences: [], content: { kind: 'plan' },
+    state: { kind: 'open' }, clock: { kind: 'unavailable' } };
+  const transport = {
+    async readExecutionSnapshot030() { return capture; },
+    async readExecutionHumans030() { return { scope, cursor: '1', total: '2', nextPage: null, requests: [
+      { ...request('missing'), status: 'unavailable' }, { ...request('valid'), flowJson: JSON.stringify(value) },
+    ] }; },
+  };
+  const access = createHumanReadAccess030(scope, transport);
+  expect((await access.read({ scope, requestId: 'valid' })).id).toBe('valid');
+  await expect(access.read({ scope, requestId: 'missing' })).rejects.toMatchObject({ code: 'DTO_UNAVAILABLE' });
+});

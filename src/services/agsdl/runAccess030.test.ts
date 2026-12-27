@@ -981,3 +981,47 @@ it('keeps new direct failures in discovery order ahead of older history rows', a
   await expect(access.refreshRun('a')).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
   expect(access.getSnapshot().historyOrder).toEqual(['a', 'b']);
 });
+
+it('does not clear a failed first inspection when refreshing another run', async () => {
+  const a = await fixture('a'), b = await fixture('b');
+  const { transport, scope } = transportFor(a, b);
+  const access = createRunInspectionAccess030(scope, transport);
+  a.runtime.revision = '1';
+  await access.refreshHistoryAndRuns(['a']);
+  a.runtime.revision = a.summary.revision;
+  await access.refreshHistoryAndRuns(['b']);
+  expect(access.getSnapshot().runFailures.a?.code).toBe('REVISION_CONFLICT');
+  await access.refreshHistoryAndRuns(['a']);
+  expect(access.getSnapshot().runFailures.a).toBeUndefined();
+});
+
+it('withdraws an open approval when another selection observes unavailable human facts', async () => {
+  const { transport, scope } = transportFor(await fixture('a'), await fixture('b'));
+  const original = transport.readExecutionHumans030;
+  transport.readExecutionHumans030 = async query => ({ scope: query, cursor: '1', total: '1', nextPage: null,
+    requests: [{ id: 'human', revision: '1', status: 'open', workIds: [], content: { kind: 'plan', plan: 'Review' },
+      flowJson: JSON.stringify({ scope: query, id: 'human', revision: '1', occurrences: [], state: { kind: 'open' },
+        content: { kind: 'plan' }, clock: { kind: 'unavailable' } }) }] });
+  const available = transport.readExecutionHumans030;
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistoryAndRuns(['a']);
+  expect(access.getSnapshot().runs.a).toMatchObject({ kind: 'ready', value: { state: { humans: { kind: 'ready' } } } });
+  transport.readExecutionHumans030 = original;
+  await access.refreshHistoryAndRuns(['b']);
+  expect(access.getSnapshot().runs.a).toMatchObject({ kind: 'ready', value: { state: { humans: { kind: 'unavailable' } } } });
+  transport.readExecutionHumans030 = available;
+  await access.refreshHistoryAndRuns(['b']);
+  expect(access.getSnapshot().runs.a).toMatchObject({ kind: 'ready', value: { state: { humans: { kind: 'ready' } } } });
+});
+
+it('isolates an unsupported contract on a mixed native page', async () => {
+  const a = await fixture('a'), b = await fixture('b');
+  b.summary.versions = { ...b.summary.versions, contract: 'agsdl-0.7.0' };
+  Object.assign(b.capture.versions, b.summary.versions);
+  const { transport, scope } = transportFor(a, b);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistoryAndRuns(['a', 'b']);
+  expect(access.getSnapshot().runs.a.kind).toBe('ready');
+  expect(access.getSnapshot().runFailures.b.code).toBe('CONTRACT_UNSUPPORTED');
+  await expect(access.refreshRun('b')).rejects.toMatchObject({ code: 'CONTRACT_UNSUPPORTED' });
+});

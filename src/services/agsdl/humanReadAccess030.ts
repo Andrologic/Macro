@@ -16,7 +16,7 @@ export interface HumanReadTransport030 {
 
 /** Publish only a complete snapshot of the retained native flow. */
 export async function readHumanFacts030(scope: HumanScope030,
-  read = readExecutionHumans030): Promise<RunRead030<readonly RunHumanRequest030[]>> {
+  read = readExecutionHumans030, targetId?: string): Promise<RunRead030<readonly RunHumanRequest030[]>> {
   let page;
   try { page = await loadHumanRequests030(scope, read, () => true); }
   catch (error) {
@@ -24,8 +24,12 @@ export async function readHumanFacts030(scope: HumanScope030,
     throw error;
   }
   if (!page) throw new MacroServiceError('CORRELATION', 'Human page was superseded');
-  if (page.requests.some(request => !request.flowJson)) return { kind: 'unavailable', gap: 'human-flow-projection' };
-  const requests = page.requests.map(request => {
+  // Native unavailable placeholders have no verified content. A legacy
+  // row without a flow payload still makes the entire projection unknown.
+  const verified = page.requests.filter(request => request.status !== 'unavailable');
+  if (page.requests.some(request => request.status === 'unavailable' && request.id === targetId) ||
+      (page.requests.length > 0 && !verified.length) || verified.some(request => !request.flowJson)) return { kind: 'unavailable', gap: 'human-flow-projection' };
+  const requests = verified.map(request => {
     if (!request.flowJson) throw new MacroServiceError('DTO_UNAVAILABLE', 'True-flow human facts are absent');
     const value = JSON.parse(request.flowJson) as RunHumanRequest030;
     if (!sameHumanScope030(value.scope, scope) || value.id !== request.id || value.revision !== request.revision ||
@@ -53,7 +57,7 @@ export function createHumanReadAccess030(scope: HumanScope030,
     const capture = await transport.readExecutionSnapshot030(expected.systemStartId);
     if (!sameHumanScope030({ systemStartId: capture.systemStartId, source: capture.source }, expected))
       throw new MacroServiceError('CORRELATION', 'Human capture differs');
-    const facts = await readHumanFacts030(expected, transport.readExecutionHumans030);
+    const facts = await readHumanFacts030(expected, transport.readExecutionHumans030, target.requestId);
     if (facts.kind !== 'ready') throw new MacroServiceError('DTO_UNAVAILABLE', 'Human facts unavailable');
     const request = facts.value.find(request => request.id === target.requestId);
     if (!request) throw new MacroServiceError('NOT_FOUND', 'Human request not found');
