@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
-import { act, StrictMode } from 'react';
+import { WorkspaceNavigationContext } from '../../composition/workspaceNavigation';
+import { act, StrictMode, useContext } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { RemoteChatOutbox, type ChatExchange } from '../../services/macroPilot/remoteChat';
 import en from '../../i18n/locales/en.json';
@@ -11,10 +12,11 @@ mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, 
   const value = key.split('.').reduce((v: unknown, k) => v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined, en);
   return Object.entries(options ?? {}).reduce((text, [name, item]) => text.replace(`{{${name}}}`, item), typeof value === 'string' ? value : options?.defaultValue ?? key);
 } }) }));
-const { WorkspaceCenter, RemoteCatalogActions, RemoteWorkspaceProvider, RemoteConversationItem, useConnectedWorkspace, LocalTools } = await import('./ConnectedWorkspace');
+const { WorkspaceCenter, RemoteCatalogActions, RemoteWorkspaceProvider, RemoteConversationItem, useConnectedWorkspace } = await import('./ConnectedWorkspace');
 
 function Workspace() {
   const remote = useConnectedWorkspace();
+  const navigation = useContext(WorkspaceNavigationContext);
   return <>
     <aside>
       {remote?.destinations.map(p => <button key={p.key} onClick={() => remote.startChat(p.key)}>New on {p.label}</button>)}
@@ -22,7 +24,9 @@ function Workspace() {
       <RemoteCatalogActions />
     </aside>
     <WorkspaceCenter>Local Chat</WorkspaceCenter>
-    <LocalTools>Local tools</LocalTools>
+    {navigation ? <output data-host={navigation.selection.targetId} data-entity={navigation.selection.entityId}>
+      <button onClick={navigation.newConversation}>New on current computer</button>
+    </output> : 'Local tools'}
   </>;
 }
 
@@ -36,9 +40,9 @@ async function mount(options: Parameters<typeof createConnectConsumerFixture>[0]
   const fixture = createConnectConsumerFixture(options);
   setup?.(fixture);
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
-  const render = (enabled = true, archived = false, localId = 'local') =>
+  const render = (enabled = true, archived = false, localId = 'local', mode: 'Chat' | 'Architect' = 'Chat') =>
     act(async () => root.render(<StrictMode>
-      <RemoteWorkspaceProvider ports={enabled ? fixture.ports : null} archived={archived} localId={localId}>
+      <RemoteWorkspaceProvider mode={mode} ports={enabled ? fixture.ports : null} archived={archived} localId={localId}>
         <Workspace />
       </RemoteWorkspaceProvider>
     </StrictMode>));
@@ -363,6 +367,49 @@ describe('Connected workspace', () => {
     await open('Alpha');
     expect(document.querySelector('textarea')).toBeNull();
   });
+  it('routes rapid selections and new drafts to one computer, preserving drafts across modes', async () => {
+    const { fixture, render } = await mount({}, f => {
+      enableSending(f, []);
+      f.read(async (id, dispatch) => {
+        if (dispatch.kind !== 'submit') throw new Error('No command expected');
+        const { operation, request_id, account_id } = dispatch.request;
+        const response = (result: unknown) => ({ contract_version: '2.0', type: 'response', operation, request_id, account_id, result });
+        const observed_at = new Date().toISOString(), expires_at = new Date(Date.now() + 30000).toISOString();
+        if (operation === 'workspace.list' || operation === 'projects.list') return response({
+          ...(operation === 'workspace.list' && { mode: 'Architect', instance_id: id }),
+          items: [], page: { observed_at, expires_at, snapshot_id: 'empty', revision: 1, total: 0, offset: 0,
+            next_cursor: null, export_policy_revision: 'visible-1' },
+        });
+        if (operation === 'instance.models') return response({ instance_id: id, observed_at, expires_at,
+          models: [{ provider_id: 'provider', provider_name: 'Example', model_id: 'model', model_name: 'Remote model', reasoning_efforts: [] }] });
+        return f.terminal(id, dispatch);
+      });
+    });
+    const target = () => document.querySelector('output')!.dataset;
+    const field = () => document.querySelector('textarea')!;
+    await act(async () => { card('Alpha Chat 1').click(); card('Beta Chat 1').click(); });
+    await settle(() => document.body.textContent!.includes('instance:beta message'));
+    expect(target().host).toBe('instance:beta');
+    expect(target().entity).toBe('conversation:same');
+    expect(fixture.owner()!.diagnostics().subscribers).toBe(3);
+    await act(async () => document.querySelector<HTMLButtonElement>('output button')!.click());
+    await settle(() => document.body.textContent!.includes('Remote model'));
+    expect(target().host).toBe('instance:beta');
+    expect(target().entity).toBeUndefined();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), 'Draft on Beta');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await render(true, false, 'plan', 'Architect');
+    expect(document.querySelector('output')).toBeNull();
+    await render();
+    await settle(() => !!card('New on Alpha') && !!card('New on Beta'));
+    await act(async () => card('New on Alpha').click());
+    expect(field().value).toBe('');
+    await act(async () => card('New on Beta').click());
+    expect(field().value).toBe('Draft on Beta');
+  });
+
   it('switches between equal IDs without local actions or a dialog and releases subscriptions', async () => {
     const { fixture, render } = await mount();
     expect(fixture.owner()!.diagnostics().targets).toBe(2);

@@ -46,7 +46,7 @@ export function NewRemoteConversation({ reader, panelKey, destinations, choose, 
   const { t } = useTranslation();
   const panel = destinations.find(p => p.key === panelKey);
   const available = !!panel && !panel.archived;
-  const [draft, setDraft] = useState(() => reader.newDrafts.get(panelKey) ?? { text: '', project: '', model: '', intent: undefined });
+  const [draft, setDraft] = useState(() => reader.outbox?.newDrafts.get(panelKey) ?? { text: '', project: '', model: '', intent: undefined });
   const [options, setOptions] = useState<ChatOptions>();
   const [reload, setReload] = useState(0);
   const [loadError, setLoadError] = useState(false);
@@ -55,7 +55,7 @@ export function NewRemoteConversation({ reader, panelKey, destinations, choose, 
   const pending = status === 'pending';
   const update = (patch: Partial<typeof draft>) => {
     const next = { ...draft, ...patch };
-    reader.newDrafts.set(panelKey, next);
+    reader.outbox?.newDrafts.set(panelKey, next);
     setDraft(next);
     setStatus(undefined);
   };

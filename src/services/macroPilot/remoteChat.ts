@@ -1,3 +1,4 @@
+import type { NewRemoteChat } from './newRemoteChat';
 import type { ContentConversation } from './contentProtocol';
 import { PilotClientError } from './clientError';
 import { assertDeliveryResult, object, same, stableJson, validateA1, type Actor, type Command } from './protocol';
@@ -40,6 +41,8 @@ function receipt(exchange: ChatExchange, data: unknown): Status | 'accepted' {
 /** In-memory drafts and pending commands belong to one authenticated reader scope.
  * Only an explicit retry can replay an uncertain command, always byte-for-byte. */
 export class RemoteChatOutbox {
+  // The outbox survives mode switches and is replaced when the authenticated scope changes.
+  readonly newDrafts = new Map<string, { text: string; project: string; model: string; intent?: NewRemoteChat }>();
   private drafts = new Map<string, ChatDraft>();
   private attempts = new Map<string, ChatExchange>();
   private listeners = new Set<() => void>();

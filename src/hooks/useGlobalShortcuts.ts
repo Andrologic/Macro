@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useContext, useLayoutEffect } from 'react';
+import { WorkspaceNavigationContext } from '../composition/workspaceNavigation';
 import { CHAT_INPUT_SELECTOR, commandRegistry, executeShortcut, isShortcutAvailable } from '../shortcuts/runtime';
 import { bindingMatchesEvent, isEditableTarget } from '../shortcuts/utils';
 import { useShortcutsStore } from '../stores/useShortcutsStore';
@@ -14,7 +15,9 @@ export const useGlobalShortcuts = (): void => {
   const promptHistoryNavigationMode = useShortcutsStore((state) => state.promptHistoryNavigationMode);
   const settingsOpen = useAppStore((state) => state.settingsOpen);
   const mode = useAppStore((state) => state.mode);
+  const remote = useContext(WorkspaceNavigationContext);
   const isStreaming = useChatStore((state) => {
+    if (remote) return Boolean(remote.stop);
     const selectedConversationId = state.selectedConversationId;
     if (!selectedConversationId) {
       return false;
@@ -23,7 +26,7 @@ export const useGlobalShortcuts = (): void => {
     return state.getConversationRuntime(selectedConversationId).phase === 'streaming';
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || event.defaultPrevented || isCompositionKeyEvent(event)) return;
       const dialogOpen = hasOpenDialog();
@@ -35,6 +38,7 @@ export const useGlobalShortcuts = (): void => {
         focusedElement instanceof HTMLElement && focusedElement.matches(CHAT_INPUT_SELECTOR);
 
       const availability = {
+        remote: Boolean(remote),
         editable,
         isChatInputFocused,
         isStreaming,
@@ -58,6 +62,7 @@ export const useGlobalShortcuts = (): void => {
       if (!matchingShortcut) return;
 
       const executed = executeShortcut(matchingShortcut.id, {
+        remote,
         appState: useAppStore.getState(),
         chatState: useChatStore.getState(),
         providerState: useProviderStore.getState(),
@@ -73,5 +78,5 @@ export const useGlobalShortcuts = (): void => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [bindings, isStreaming, mode, promptHistoryNavigationMode, settingsOpen]);
+  }, [bindings, isStreaming, mode, promptHistoryNavigationMode, remote, settingsOpen]);
 };

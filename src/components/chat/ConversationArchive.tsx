@@ -723,7 +723,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   );
 
   useEffect(() => {
-    if (!areViewFiltersHydrated || !isArchiveHydrated || isArchiveViewSwitching || archiveSelectionPendingRef.current > 0) return;
+    if (inRemoteChat || !areViewFiltersHydrated || !isArchiveHydrated || isArchiveViewSwitching || archiveSelectionPendingRef.current > 0) return;
     const selectionMatchesView = selectedConversationId
       ? archivedIds.has(selectedConversationId) === showArchived
       : archiveSourceConversations.length === 0;
@@ -742,6 +742,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     );
   }, [
     archiveSourceConversations.length,
+    inRemoteChat,
     archiveSelectionVersion,
     archivedIds,
     areViewFiltersHydrated,

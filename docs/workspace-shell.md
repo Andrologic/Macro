@@ -8,9 +8,17 @@ its session identity, UI view ID, agent profile and execution target reference.
 is the persisted name of Operate. Registering
 an internal view does not add a mode to tool or agent policies.
 
-A workspace session identifies a Chat conversation or, in Architect and Operate,
-the current project/group selection. Free Chat does not inherit the selected
-project. The shell does not assume that a selected identity has finished loading.
+A workspace session identifies a Chat conversation, an Architect blueprint or
+an Operate run. Free Chat does not inherit the selected project. The shell does
+not assume that a selected identity has finished loading.
+
+Macro Connect exposes the reader's current selection through
+`WorkspaceNavigationContext`. Remote session IDs include the computer, so
+identical entity IDs on different computers have separate view state. A new
+draft targets its computer before it has a conversation ID. Local stores keep
+the previous selection for the return to local content. While a remote item
+is open, the shell hides local tools and routes new chat and stop commands
+through the actions available on that computer.
 
 `useWorkspaceSessionsStore` holds only the selected UI view per session. Existing
 stores continue to own transcripts, drafts, project selection and durable data.
@@ -85,9 +93,8 @@ The internal contribution lifecycle provides the registration, activation and
 withdrawal points for future contribution discovery and management. Future
 points 19–21 must provide their own trusted composition, persistence and
 capability review before exposing external contributions. This registry is not
-a public plugin API, downloader, marketplace or arbitrary-code host. A remote
-execution reference would require a domain adapter and capability checks before
-it could become operational.
+a public plugin API, downloader, marketplace or arbitrary-code host. Macro Connect checks remote
+capabilities in its domain adapter. A shell reference alone grants no access.
 
 This extraction leaves the existing domain orchestration inside useAppStore and
 other stores. It does not claim that the historical dependency exceptions and

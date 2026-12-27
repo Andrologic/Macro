@@ -46,6 +46,7 @@ export interface ReaderPanel {
 }
 export interface ReaderChoice { id: string; label: string; available: boolean; local: boolean; respond: boolean }
 export interface ReaderSnapshot {
+  drafting?: string;
   phase: 'loading' | 'ready' | 'locked' | 'error' | 'ended'; error: PilotClientErrorCode | null;
   choices: readonly ReaderChoice[]; panels: readonly ReaderPanel[];
 }
@@ -81,7 +82,7 @@ export class ConsumerReader {
   private readonly listeners = new Set<() => void>();
   private snapshot: ReaderSnapshot = { phase: 'loading', error: null, choices: [], panels: [] };
   constructor(private readonly ports: ConsumerReaderPorts, readonly mode: ReaderMode = 'Chat') { this.now = ports.monotonicNow ?? (() => performance.now()); this.timer = ports.timer ?? consumerTimer; }
-  readonly newDrafts = new Map<string, { text: string; project: string; model: string; intent?: NewRemoteChat }>();
+  private drafting?: string;
   get outbox() { return this.ports.outbox; }
   private canCreate(p: Panel): boolean {
     if (!this.outbox || this.mode !== 'Chat' || !this.canAct(p) || p.error ||
@@ -109,7 +110,7 @@ export class ConsumerReader {
     const lease = p.catalog.lease;
     const scope = stableJson(lease.state().scope);
     const guard = () => {
-      if (signal.aborted || this.closed || this.panels.get(key) !== p || p.archived || p.selected ||
+      if (signal.aborted || this.closed || this.drafting !== key || this.panels.get(key) !== p || p.archived || p.selected ||
           this.snapshot.phase !== 'ready' || p.catalog.lease !== lease || scope !== stableJson(lease.state().scope) ||
           p.id !== draft.instanceId || !this.canCreate(p)) throw new PilotClientError('context_changed');
     };
@@ -124,7 +125,8 @@ export class ConsumerReader {
       const card = page.response.result.items.find(item => stableJson(item.ref) === stableJson(ref));
       if (card) {
         if ((card.project?.project_id ?? '') !== draft.projectId || outbox.get(ref).text) throw new PilotClientError('conflict');
-        this.newDrafts.delete(key);
+        outbox.newDrafts.delete(key);
+        this.drafting = undefined;
         outbox.edit(ref, text);
         this.clear(p.detail, true);
         p.selected = { ref, title: card.title };
@@ -279,7 +281,7 @@ export class ConsumerReader {
     if (this.closed) return;
     const row = (value: Channel, visible: boolean): ReaderRow => ({ page: visible && value.page && this.valid(value, value.page) ? value.page : null, busy: value.busy, error: value.error, limited: value.pages >= READER_PAGE_LIMIT || value.ids.size >= READER_ID_LIMIT });
     const choices = this.online && [...this.panels.values()].every(p => p.phase !== 'offline') ? this.snapshot.choices : [];
-    this.snapshot = { phase, error, choices, panels: [...this.panels.values()].map(p => {
+    this.snapshot = { phase, error, choices, drafting: phase === 'ready' ? this.drafting : undefined, panels: [...this.panels.values()].map(p => {
       const catalog = row(p.catalog, p.visible), detail = row(p.detail, p.visible);
       const passive = !this.online || p.phase === 'offline';
       const locked = Boolean(p.catalog.page && !catalog.page || p.detail.page && !detail.page);
@@ -344,6 +346,7 @@ export class ConsumerReader {
     }
   }
   private retire(phase: 'locked' | 'error', error: PilotClientErrorCode): void {
+    this.drafting = undefined;
     this.generation++; this.proofTimer?.(); this.proofTimer = undefined;
     for (const p of this.panels.values()) { this.clear(p.catalog, true); this.clear(p.detail, true); p.selected = null; p.entryId = undefined; p.label = ''; p.phase = phase; p.error = error; }
     this.owner?.dispose(); this.owner = undefined;
@@ -385,6 +388,7 @@ export class ConsumerReader {
   }
   close(key: string): void {
     const p = this.panels.get(key); if (!p) return;
+    if (this.drafting === key) this.drafting = undefined;
     this.panels.delete(key); this.clear(p.catalog, true); this.clear(p.detail, true); this.publish();
   }
   private updateChoices(directory: ConsumerDirectorySnapshot | null): void {
@@ -463,12 +467,41 @@ export class ConsumerReader {
       this.publish();
     } catch { this.dispose(); }
   }
-  selectEntry(key: string, id: string): void {
+  /** The shell has one active target even though the reader can inspect multiple computers. */
+  navigate(target?: { key: string } & (
+    { kind: 'draft' } | { kind: 'conversation'; ref: ContentConversationRef } | { kind: 'entry'; id: string }
+  )): void {
+    if (this.closed) return;
+    if (target?.kind === 'conversation') return this.select(target.key, target.ref, true);
+    if (target?.kind === 'entry') return this.selectEntry(target.key, target.id);
+    if (target) {
+      const panel = this.panels.get(target.key);
+      if (!panel || !this.canCreate(panel)) return;
+    }
+    this.leaveSelections();
+    this.drafting = target?.key;
+    this.publish();
+  }
+
+  private leaveSelections(keepKey?: string): void {
+    this.drafting = undefined;
+    // Read the live selection here. Multiple navigation events may precede the next React render.
+    for (const panel of this.panels.values()) {
+      if (!panel.selected && !panel.entryId) continue;
+      if (panel.key === keepKey) continue;
+      this.clear(panel.detail, true);
+      panel.selected = null;
+      panel.entryId = undefined;
+    }
+  }
+
+  private selectEntry(key: string, id: string): void {
     const p = this.panels.get(key);
     const page = p?.catalog.page;
     if (!p || !this.canAct(p) || !page || !this.valid(p.catalog, page) || page.response.operation !== 'workspace.list') return;
     const entry = page.response.result.items.find(item => item.entry_id === id && item.mode === this.mode);
     if (!entry) return;
+    this.leaveSelections(key);
     this.clear(p.detail, true);
     p.entryId = id;
     p.selected = null;
@@ -479,13 +512,14 @@ export class ConsumerReader {
       void this.load(p, 'detail');
     } else this.publish();
   }
-  select(key: string, ref: ContentConversationRef): void {
+  select(key: string, ref: ContentConversationRef, exclusive = false): void {
     if (this.mode !== 'Chat') return;
     const p = this.panels.get(key);
     const page = p?.catalog.page;
     if (!p || !this.canAct(p) || !page || !this.valid(p.catalog, page)) return;
     const card = (page.response.result.items as ContentConversationCard[]).find(item => stableJson(item.ref) === stableJson(ref) && item.mode === 'Chat');
     if (!card) return;
+    if (exclusive) this.leaveSelections(key);
     this.clear(p.detail, true); p.selected = { ref: structuredClone(card.ref), title: card.title }; p.freshAnchor = false;
     p.detail.lease = this.owner!.acquire(p.id, () => this.sync(p)); void this.load(p, 'detail');
   }
@@ -607,7 +641,7 @@ export class ConsumerReader {
   dispose(): void {
     if (this.closed) return;
     this.retire('locked', 'context_changed'); this.unsubscribe?.(); this.unsubscribe = undefined;
-    this.newDrafts.clear();
+    this.drafting = undefined;
     this.panels.clear(); this.snapshot = { phase: 'ended', error: 'context_changed', choices: [], panels: [] };
     this.closed = true;
     for (const listener of [...this.listeners]) listener(); this.listeners.clear();

@@ -1,13 +1,14 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LockKeyhole, Monitor, Pin, RefreshCw } from 'lucide-react';
+import { WorkspaceNavigationContext } from '../../composition/workspaceNavigation';
 import { connectReaderLimits } from '../../composition/macroConnectConsumer';
 import { useConsumerReader } from '../../hooks/useConsumerReader';
 import type { ConsumerReader, ConsumerReaderPorts, ReaderMode, ReaderPanel } from '../../services/macroPilot/consumerReader';
 import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspaceEntry } from '../../services/macroPilot/contentProtocol';
 import { TranscriptPositionContext, type TranscriptPosition } from '../chat/transcriptPosition';
 import { NewRemoteConversation } from './NewRemoteConversation';
-import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, remoteUserBubble, SendingFooter } from './RemoteChatComposer';
+import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, remoteUserBubble, SendingFooter, useRemoteStop } from './RemoteChatComposer';
 import { SpinnerIcon } from '../ui/SpinnerIcon';
 import { Button } from '../ui/Button';
 import { cn } from '../../utils/cn';
@@ -17,6 +18,7 @@ export type RemoteRow = { kind: 'remote'; id: string; card: ContentConversationC
 export type WorkspaceRow = { id: string; entry: ContentWorkspaceEntry; panel: ReaderPanel };
 type Workspace = ReturnType<typeof useConsumerReader> & {
   active?: ReaderPanel;
+  stopAction?: ReturnType<typeof useRemoteStop>;
   creating?: string;
   destinations: ReaderPanel[];
   startChat(key: string): void;
@@ -47,21 +49,22 @@ export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archiv
   const limit = connectReaderLimits.targets;
   const start = offset < available.length ? offset : 0;
   const active = state.panels.find(p => p.viewing && p.archived === archived);
-  const [draft, setDraft] = useState<{ reader: typeof reader; key: string }>();
-  const creating = draft && draft.reader === reader && !active && !archived ? draft.key : undefined;
+  const draft = !archived && state.drafting ? state.panels.find(p => p.key === state.drafting) : undefined;
+  const creating = draft?.key;
   const destinations = state.panels.filter(p => p.canCreate);
   const trigger = useRef<WeakRef<HTMLButtonElement> | null>(null);
   const local = () => {
-    setDraft(undefined);
-    if (active) reader?.back(active.key);
+    reader?.navigate();
     trigger.current = null;
   };
   const lastLocal = useRef(localId);
-  useEffect(() => {
-    if (lastLocal.current !== localId && active) reader?.back(active.key);
-    if (lastLocal.current !== localId || archived || active || draft?.reader !== reader) setDraft(undefined);
+  useLayoutEffect(() => {
+    if (lastLocal.current !== localId || archived && state.drafting) {
+      reader?.navigate();
+      trigger.current = null;
+    }
     lastLocal.current = localId;
-  }, [reader, localId, active, archived, draft]);
+  }, [reader, localId, archived, state.drafting]);
 
   useEffect(() => {
     if (!reader || reader.getSnapshot() !== state || state.phase !== 'ready' || !state.choices.length) return;
@@ -91,17 +94,17 @@ export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archiv
       kind: 'remote' as const, id: JSON.stringify([panel.instanceId, card.ref.conversation_id]), card, panel,
     }));
   }), [archived, state]);
+  const stopAction = useRemoteStop(reader, active);
+  const startChat = (key: string) => {
+    if (!destinations.some(p => p.key === key)) return;
+    trigger.current = null;
+    reader?.navigate({ kind: 'draft', key });
+  };
   const value = reader ? {
-    state, reader, active, rows, entries, local, creating, destinations,
-    startChat: (key: string) => {
-      if (!destinations.some(p => p.key === key)) return;
-      local();
-      setDraft({ reader, key });
-    },
+    state, reader, active, rows, entries, local, creating, destinations, startChat, stopAction,
     selectEntry: ({ panel, entry }: WorkspaceRow, button: HTMLButtonElement) => {
       trigger.current = new WeakRef(button);
-      if (active && active.key !== panel.key) reader.back(active.key);
-      reader.selectEntry(panel.key, entry.entry_id);
+      reader.navigate({ kind: 'entry', key: panel.key, id: entry.entry_id });
     },
     transferPorts: transferEnabled && available.some(c => c.respond) ? ports : null,
     close: () => {
@@ -111,14 +114,24 @@ export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archiv
     },
     select: ({ panel, card }: RemoteRow, button: HTMLButtonElement) => {
       trigger.current = new WeakRef(button);
-      if (active && active.key !== panel.key) reader.back(active.key);
-      setDraft(undefined);
-      reader.select(panel.key, card.ref);
+      reader.navigate({ kind: 'conversation', key: panel.key, ref: card.ref });
     },
     more: available.length > limit,
     cycle: () => setOffset(start + limit >= available.length ? 0 : start + limit),
   } : null;
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  const target = active ?? draft;
+  const navigation = target ? {
+    selection: {
+      mode: mode === 'Operate' ? 'Implement' as const : mode,
+      targetId: target.instanceId,
+      entityId: mode === 'Chat' ? active?.selected?.ref.conversation_id : active?.entry?.entry_id,
+    },
+    newConversation: target.canCreate && !target.archived ? () => startChat(target.key) : undefined,
+    stop: stopAction?.stopping ? undefined : stopAction?.stop,
+  } : null;
+  return <WorkspaceNavigationContext.Provider value={navigation}>
+    <Context.Provider value={value}>{children}</Context.Provider>
+  </WorkspaceNavigationContext.Provider>;
 }
 
 export function useProtectedText(panel: ReaderPanel) {
@@ -207,11 +220,6 @@ export function RemoteCatalogActions() {
   </>;
 }
 
-export function LocalTools({ children }: { children: ReactNode }) {
-  const remote = useConnectedWorkspace();
-  return remote?.active || remote?.creating ? null : children;
-}
-
 export function WorkspaceCenter({ children, compact }: { children: ReactNode; compact?: boolean }) {
   const remote = useConnectedWorkspace();
   const panel = remote?.active;
@@ -292,7 +300,7 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
     </div>
     {!outgoing && <PageActions panel={panel} kind="detail" />}
     {outgoing ? <SendingFooter /> : panel.reply && remote?.reader?.outbox && <RemoteChatComposer reader={remote.reader}
-      outbox={remote.reader.outbox} panelKey={panel.key} reply={panel.reply} />}
+      outbox={remote.reader.outbox} stopAction={remote.stopAction} panelKey={panel.key} reply={panel.reply} />}
   </div>;
 }
 

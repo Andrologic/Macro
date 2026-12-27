@@ -12,6 +12,7 @@ interface ConversationRuntime {
 }
 
 export interface ShortcutAvailabilityContext {
+  remote?: boolean;
   editable: boolean;
   isChatInputFocused: boolean;
   isStreaming: boolean;
@@ -49,6 +50,7 @@ export interface ShortcutProviderState {
 }
 
 export interface ShortcutHandlerContext {
+  remote?: { newConversation?: () => void; stop?: () => void } | null;
   appState: ShortcutAppState;
   chatState: ShortcutChatState;
   providerState: ShortcutProviderState;
@@ -92,7 +94,7 @@ export interface ShortcutActivationConstraints {
 
 type ShortcutHandler = (context: ShortcutHandlerContext) => boolean;
 
-export interface ShortcutRuntimeDefinition {
+export interface ShortcutRuntimeDefinition extends Pick<Contribution<ShortcutAvailabilityContext>, 'available'> {
   definition: ShortcutDefinition;
   constraints: ShortcutActivationConstraints;
   contextHints: ShortcutContextHint[];
@@ -117,6 +119,8 @@ const createRuntimeDefinition = (
   ...runtime,
 });
 
+const localOnly = (context: ShortcutAvailabilityContext) => !context.remote;
+
 const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefinition> = {
   'app.openSettings': createRuntimeDefinition('app.openSettings', {
     constraints: {},
@@ -138,7 +142,12 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
   'chat.newConversation': createRuntimeDefinition('chat.newConversation', {
     constraints: { mode: 'Chat' },
     contextHints: ['chatMode'],
-    handler: ({ chatState }) => {
+    handler: ({ chatState, remote }) => {
+      if (remote) {
+        if (!remote.newConversation) return false;
+        remote.newConversation();
+        return true;
+      }
       void chatState.createConversation(i18n.t('chat.newConversation', 'New Conversation'), null, null);
       return true;
     },
@@ -176,6 +185,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     },
   }),
   'app.toggleRightPanel': createRuntimeDefinition('app.toggleRightPanel', {
+    available: localOnly,
     constraints: {},
     contextHints: [],
     handler: ({ appState }) => {
@@ -190,6 +200,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     },
   }),
   'ai.cycleProvider': createRuntimeDefinition('ai.cycleProvider', {
+    available: localOnly,
     constraints: {},
     contextHints: [],
     handler: ({ providerState }) => {
@@ -198,6 +209,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     },
   }),
   'ai.cycleModel': createRuntimeDefinition('ai.cycleModel', {
+    available: localOnly,
     constraints: {},
     contextHints: [],
     handler: ({ providerState }) => {
@@ -208,7 +220,12 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
   'chat.stopStreaming': createRuntimeDefinition('chat.stopStreaming', {
     constraints: { isStreaming: true },
     contextHints: ['streaming'],
-    handler: ({ chatState }) => {
+    handler: ({ chatState, remote }) => {
+      if (remote) {
+        if (!remote.stop) return false;
+        remote.stop();
+        return true;
+      }
       if (!chatState.selectedConversationId) return false;
       if (chatState.getConversationRuntime(chatState.selectedConversationId).phase !== 'streaming') {
         return false;
@@ -228,6 +245,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     },
   }),
   'chat.secondarySend': createRuntimeDefinition('chat.secondarySend', {
+    available: localOnly,
     constraints: { isChatInputFocused: true, isStreaming: true },
     contextHints: ['streaming'],
     handler: ({ window }) => {
@@ -236,6 +254,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     },
   }),
   'chat.historyPrevious': createRuntimeDefinition('chat.historyPrevious', {
+    available: localOnly,
     constraints: { isChatInputFocused: true, promptHistoryNavigationMode: 'shortcut_only' },
     contextHints: ['composerShortcutMode'],
     handler: ({ window }) => {
@@ -246,6 +265,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     },
   }),
   'chat.historyNext': createRuntimeDefinition('chat.historyNext', {
+    available: localOnly,
     constraints: { isChatInputFocused: true, promptHistoryNavigationMode: 'shortcut_only' },
     contextHints: ['composerShortcutMode'],
     handler: ({ window }) => {
@@ -380,10 +400,11 @@ export const executeShortcut = (
   context: ShortcutHandlerContext
 ): boolean => {
   const focused = context.document.activeElement;
-  const availability = context.availability ?? {
+  const availability: ShortcutAvailabilityContext = context.availability ? { ...context.availability, remote: Boolean(context.remote) } : {
+    remote: Boolean(context.remote),
     editable: focused instanceof HTMLElement && (focused.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(focused.tagName)),
     isChatInputFocused: focused instanceof HTMLElement && focused.matches(CHAT_INPUT_SELECTOR),
-    isStreaming: Boolean(context.chatState.selectedConversationId && context.chatState.getConversationRuntime(context.chatState.selectedConversationId).phase === 'streaming'),
+    isStreaming: context.remote ? Boolean(context.remote.stop) : Boolean(context.chatState.selectedConversationId && context.chatState.getConversationRuntime(context.chatState.selectedConversationId).phase === 'streaming'),
     mode: context.appState.mode,
     settingsOpen: context.appState.settingsOpen,
     promptHistoryNavigationMode: 'contextual_arrows',

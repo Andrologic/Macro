@@ -18,6 +18,18 @@ async function setup(two = false) {
   return { h, reader };
 }
 describe('workspace Connect reader', () => {
+  it('keeps the active conversation when a stale destination is no longer in the catalog', async () => {
+    const { reader, h } = await setup(true);
+    try {
+      const [first, second] = reader.getSnapshot().panels;
+      reader.navigate({ kind: 'conversation', key: first.key, ref: card(reader).ref });
+      await until(() => Boolean(reader.getSnapshot().panels[0].detail.page));
+      reader.navigate({ kind: 'conversation', key: second.key, ref: { ...card(reader, 1).ref, conversation_id: 'removed' } });
+      expect(h.owner()!.diagnostics().subscribers).toBe(3);
+      expect(reader.getSnapshot().panels.map(panel => panel.viewing)).toEqual([true, false]);
+    } finally { reader.dispose(); }
+  });
+
   it('follows a newer answer that invalidates the first window before it arrives', async () => {
     const { h, reader } = await setup();
     const first = deferred<void>();

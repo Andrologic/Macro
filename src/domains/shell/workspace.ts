@@ -33,7 +33,15 @@ export interface WorkspaceSession {
   readonly executionTarget: WorkspaceExecutionTarget;
 }
 
+export interface RemoteWorkspaceSelection {
+  readonly mode: AppMode;
+  readonly targetId: string;
+  /** Absent while drafting or while the protected selection is being revalidated. */
+  readonly entityId?: string;
+}
+
 export interface WorkspaceSessionInput {
+  readonly remote?: RemoteWorkspaceSelection;
   readonly planId: string | null;
   readonly runId: string | null;
   readonly conversationId: string | null;
@@ -46,16 +54,17 @@ export const createWorkspaceSession = (
   const identities: Record<SessionKind, string | null> = {
     plan: input.planId, run: input.runId, conversation: input.conversationId,
   };
-  const entityId = identities[definition.sessionKind];
+  const remote = input.remote?.mode === definition.semanticMode ? input.remote : undefined;
+  const entityId = remote ? remote.entityId : identities[definition.sessionKind];
   const scope: WorkspaceSessionScope = entityId
     ? { kind: definition.sessionKind, id: entityId }
     : { kind: 'selection' };
   return {
-    id: JSON.stringify([definition.id, scope]),
+    id: JSON.stringify(remote ? [definition.id, scope, remote.targetId] : [definition.id, scope]),
     workspaceId: definition.id,
     scope,
     agentProfile: { mode: definition.semanticMode },
-    executionTarget: { kind: 'local', scope },
+    executionTarget: remote ? { kind: 'remote-reference', targetId: remote.targetId } : { kind: 'local', scope },
   };
 };
 
