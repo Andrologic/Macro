@@ -238,8 +238,10 @@ pub struct PrepareConversationReplayInput<'a> {
     pub delete_context_compaction_state: bool,
 }
 
+const REPLAY_RECOVERY_PREFIX: &str = "conversationReplayRecovery:";
+
 fn replay_recovery_key(conversation_id: &str) -> String {
-    format!("conversationReplayRecovery:{conversation_id}")
+    format!("{REPLAY_RECOVERY_PREFIX}{conversation_id}")
 }
 
 fn parse_reasoning_efforts(raw: Option<String>) -> Option<Vec<String>> {
@@ -1048,9 +1050,23 @@ pub async fn get_chat_bootstrap_snapshot(
         }
     }
 
+    // Only expose markers for visible conversations. Re-read each positive
+    // marker at recovery time, as it may have been cleared in the meantime.
+    let replay_recovery_ids =
+        sqlx::query_scalar::<_, String>("SELECT key FROM app_settings WHERE key GLOB ?")
+            .bind(format!("{REPLAY_RECOVERY_PREFIX}*"))
+            .fetch_all(&mut *transaction)
+            .await?
+            .into_iter()
+            .filter_map(|key| {
+                let id = key.strip_prefix(REPLAY_RECOVERY_PREFIX)?;
+                visible_ids.contains(id).then(|| id.to_owned())
+            })
+            .collect();
     transaction.commit().await?;
 
     Ok(ChatBootstrapSnapshot {
+        replay_recovery_ids: Some(replay_recovery_ids),
         conversations,
         messages_by_conversation_id,
     })
@@ -4430,10 +4446,17 @@ mod tests {
         .await
         .expect("import second messages");
 
+        set_app_setting(&pool, &replay_recovery_key(&second.id), "{}")
+            .await
+            .unwrap();
+        set_app_setting(&pool, &replay_recovery_key("missing"), "{}")
+            .await
+            .unwrap();
         let snapshot = get_chat_bootstrap_snapshot(&pool, std::slice::from_ref(&first.id))
             .await
             .expect("bootstrap snapshot");
 
+        assert_eq!(snapshot.replay_recovery_ids, Some(vec![second.id.clone()]));
         assert_eq!(snapshot.conversations.len(), 2);
         assert!(!snapshot
             .messages_by_conversation_id

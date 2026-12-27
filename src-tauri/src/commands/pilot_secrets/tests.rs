@@ -3820,6 +3820,11 @@ async fn ordinary_next_request(
                 .map(|v| serde_json::to_value(v).unwrap())
                 .map_err(|e| format!("{e:?}"))
             }
+            "db_pilot_image_message_ids" => {
+                crate::db::pilot_files::image_message_ids(pool, &text("input"))
+                    .await
+                    .map(|v| serde_json::to_value(v).unwrap())
+            }
             "db_pilot_message_images" => {
                 crate::db::pilot_files::message_images(pool, &text("messageId"))
                     .await

@@ -448,6 +448,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       }
       case 'db_complete_tool_invocation': return object(args.input);
       case 'db_mark_tool_invocation_unknown': return object(args.identity);
+      case 'db_pilot_image_message_ids':
       case 'db_pilot_message_images':
       case 'db_list_tool_invocations': return [];
       case 'db_list_provider_configs': return providers;

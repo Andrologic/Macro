@@ -15,7 +15,7 @@ interface Setup {
 type Reply = { id: number; ok?: unknown; error?: string };
 
 const NATIVE = new Set([
-  'db_list_messages', 'db_list_conversation_citations', 'db_get_conversation_compaction_state', 'db_pilot_message_images',
+  'db_list_messages', 'db_list_conversation_citations', 'db_get_conversation_compaction_state', 'db_pilot_image_message_ids', 'db_pilot_message_images',
   'connect_archive_open', 'connect_archive_page', 'connect_archive_materialize', 'connect_archive_release',
 ]);
 const emit = (value: unknown) => process.stdout.write(`NEXT_REQUEST:${JSON.stringify(value)}\n`);

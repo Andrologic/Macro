@@ -2,4 +2,4 @@
 import type { Conversation } from "./Conversation";
 import type { Message } from "./Message";
 
-export type ChatBootstrapSnapshot = { conversations: Array<Conversation>, messages_by_conversation_id: { [key in string]: Array<Message> }, };
+export type ChatBootstrapSnapshot = { replay_recovery_ids?: Array<string>, conversations: Array<Conversation>, messages_by_conversation_id: { [key in string]: Array<Message> }, };
