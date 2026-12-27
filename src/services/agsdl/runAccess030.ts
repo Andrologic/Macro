@@ -407,11 +407,14 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
   // Chat, details and the inbox share one access. They can widen
   // an observation until it skips a projection. Afterwards only join
   // reads that already cover the requested runs.
+  function covers(request: ProjectionRequest, ids: readonly string[], all: boolean, selectInitial: boolean) {
+    return !request.sealed || request.all ||
+      (!all && (!selectInitial || request.selectInitial) && ids.every(id => request.ids.has(id)));
+  }
   function refreshProjections(ids: readonly string[], all: boolean, selectInitial: boolean, passive: boolean) {
     if (passive && shared) {
       const { request, pending } = shared;
-      if (!request.sealed || request.all ||
-        (!all && (!selectInitial || request.selectInitial) && ids.every(id => request.ids.has(id)))) {
+      if (covers(request, ids, all, selectInitial)) {
         request.all ||= all;
         request.selectInitial ||= selectInitial;
         for (const id of ids) request.ids.add(id);
@@ -431,6 +434,8 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     refreshHistory: () => refreshHistory(),
     refreshHistoryAndRuns: (ids, options) => refreshProjections(ids, false, !!options?.selectInitial, !!options?.passive),
+    pendingProjectionBarrier: (ids, selectInitial) => shared && !covers(shared.request, ids, false, selectInitial)
+      ? shared.pending : undefined,
     refreshCatalog: options => refreshProjections([], true, false, !!options?.passive),
     refreshRun: systemStartId => enqueue(async () => {
       const previous = Object.hasOwn(snapshot.runs, systemStartId) ? snapshot.runs[systemStartId] : { kind: 'loading' as const, retained: null };

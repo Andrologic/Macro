@@ -88,6 +88,9 @@ export interface RunInspectionAccess030 {
    * monitor can also request the initial run qualified by this same history.
    * Individual failures appear in runFailures, independent of history errors. */
   refreshHistoryAndRuns?(ids: readonly string[], options?: { selectInitial?: boolean; passive?: boolean }): Promise<void>;
+  /** A passive view can keep its selection replaceable while another
+   * observation is too far along to include it. */
+  pendingProjectionBarrier?(ids: readonly string[], selectInitial: boolean): Promise<void> | undefined;
   refreshCatalog?(options?: { passive?: boolean }): Promise<void>;
   refreshRun(systemStartId: string): Promise<void>;
 }

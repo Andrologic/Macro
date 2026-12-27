@@ -12,6 +12,7 @@ interface Request {
   ids: Set<string>;
   selectInitial: boolean;
   history: boolean;
+  observed?: Map<string, number | undefined>;
 }
 
 // Native publications clone retained inspections, so their observation order,
@@ -63,7 +64,14 @@ export function useRunRefresh030(access: RunInspectionAccess030, snapshot: RunMo
       active = request;
       const targets = [...request.ids];
       const { selectInitial } = request;
-      if (access.refreshHistoryAndRuns) {
+      const barrier = passive && access.pendingProjectionBarrier?.(targets, selectInitial);
+      if (barrier) {
+        // Do not put an obsolete target into the shared service queue.
+        // Navigation can still replace it and unmount can drop it.
+        active = { ids: new Set(), selectInitial: false, history: false };
+        pending = request;
+        await barrier.catch(() => undefined);
+      } else if (access.refreshHistoryAndRuns) {
         await read(targets.length ? targets : [null],
           () => access.refreshHistoryAndRuns!(targets, { passive, selectInitial }));
       } else {
@@ -81,6 +89,16 @@ export function useRunRefresh030(access: RunInspectionAccess030, snapshot: RunMo
       }
       const nextPassive = !required;
       required = pending = undefined;
+      if (nextPassive && next.observed && next.ids.size && !next.selectInitial) {
+        // A concurrent catalogue poll may have projected the new selection.
+        const current = access.getSnapshot();
+        if (current.history.kind === 'ready' && current.retainedAdmission.kind === 'available' &&
+          [...next.ids].every(id => {
+            const read = current.runs[id];
+            const order = read?.kind === 'ready' ? read.value.observation?.order : undefined;
+            return order !== undefined && order !== next.observed?.get(id);
+          })) return;
+      }
       void run(next, nextPassive);
     }
 
@@ -93,7 +111,11 @@ export function useRunRefresh030(access: RunInspectionAccess030, snapshot: RunMo
       if (passive) {
         const covered = (!request.history || current.history) && (!selectInitial || current.selectInitial) &&
           ids.every(id => current.ids.has(id));
-        pending = covered ? undefined : request;
+        const snapshot = access.getSnapshot();
+        pending = covered ? undefined : { ...request, observed: new Map([...request.ids].map(id => {
+          const read = snapshot.runs[id];
+          return [id, read && retainedRunValue030(read)?.observation?.order];
+        })) };
       } else {
         if (!required) required = request;
         else {

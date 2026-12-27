@@ -266,3 +266,54 @@ it('reconciles a failed details focus with the inspected run and later catalogue
   await show(b);
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
+
+for (const scenario of ['navigate', 'unmount', 'catalogue'] as const) {
+  it(`keeps passive chat and details reads current across views during ${scenario}`, async () => {
+    const [a, b, c] = await Promise.all(['a', 'b', 'c'].map(id => nativeAgentRunFixture030(id, 'running')));
+    // By the time A projects, B and C have already been skipped.
+    const { transport, scope, calls } = nativeTransportFor030(b, c, a);
+    const access = createRunInspectionAccess030(scope, transport);
+    await access.refreshCatalog!();
+    calls.length = 0;
+    let release!: () => void, entered!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const projections: string[] = [];
+    const list = transport.listExecutionRuns030;
+    const runtime = transport.readExecutionRuntimeProjection030;
+    if (scenario === 'catalogue') {
+      transport.listExecutionRuns030 = async query => { entered(); await blocked; return list(query); };
+    }
+    transport.readExecutionRuntimeProjection030 = async (query, page) => {
+      projections.push(query.systemStartId);
+      if (query.systemStartId === 'a') { entered(); await blocked; }
+      return runtime(query, page);
+    };
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    const show = (target: typeof a) => act(async () => root!.render(<>
+      <WorkflowRunView030 bundle={{ access }} target={{ scope: target.scope }} surface="chat" />
+      <WorkflowRunView030 bundle={{ access }} target={{ scope: target.scope }} surface="details" />
+    </>));
+    const observations = spyOn(access, 'refreshHistoryAndRuns');
+    await show(a);
+    await started;
+    const catalog = scenario === 'catalogue' && access.refreshCatalog!({ passive: true });
+    await show(b);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    if (scenario === 'navigate') {
+      await show(c);
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+    }
+    if (scenario === 'unmount') await act(async () => root!.render(null));
+    await act(async () => {
+      release();
+      await catalog;
+      // Include any follow-up dispatched when the first observation settles.
+      const settled = () => Promise.all(observations.mock.results.map(result => result.value));
+      await settled();
+      await settled();
+    });
+    expect(projections).toEqual(scenario === 'catalogue' ? ['b', 'c', 'a'] : scenario === 'navigate' ? ['a', 'c'] : ['a']);
+    expect(calls.filter(item => item === 'list')).toHaveLength(scenario === 'navigate' ? 2 : 1);
+  });
+}
