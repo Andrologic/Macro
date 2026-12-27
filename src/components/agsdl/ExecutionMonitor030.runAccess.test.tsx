@@ -98,3 +98,150 @@ it('renders each real history failure row in all six languages and restores the 
   expect(host!.querySelectorAll('li[data-run-id]')).toHaveLength(0);
   expect(host!.textContent).toContain(i18n.t('agsdl.run030.noRuns', { ns: 'agsdl' }));
 });
+
+function nextPublication(access: RunInspectionAccess030, ready: () => boolean) {
+  return new Promise<void>(resolve => {
+    const unsubscribe = access.subscribe(() => {
+      if (!ready()) return;
+      unsubscribe();
+      resolve();
+    });
+  });
+}
+
+it('projects the automatic selection once, then includes the comparison on focus and manual refresh', async () => {
+  const fixtures = await Promise.all(['one', 'two', 'three'].map(id => fixture(id)));
+  const { transport, scope, calls } = transportFor(...fixtures);
+  transport.readExecutionHumans030 = async query => {
+    calls.push('humans');
+    return { scope: query, cursor: '0', requests: [], total: '0', nextPage: null };
+  };
+  const access = createRunInspectionAccess030(scope, transport);
+  // Invalidation can publish before the new history is complete.
+  const readyHistory = () => {
+    const lastEntryOrder = () => {
+      const history = access.getSnapshot().history;
+      return history.kind === 'ready' ? history.value.at(-1)?.observation?.order : undefined;
+    };
+    const previous = lastEntryOrder();
+    return nextPublication(access, () => lastEntryOrder() !== undefined && lastEntryOrder() !== previous);
+  };
+  const opened = readyHistory();
+  const checkCycle = (projections: number) => {
+    expect(calls.filter(item => item === 'list')).toHaveLength(1);
+    expect(calls.filter(item => item === 'snapshot')).toHaveLength(3);
+    expect(calls.filter(item => item === 'humans')).toHaveLength(3);
+    expect(calls.filter(item => item === 'runtime')).toHaveLength(projections);
+    calls.length = 0;
+  };
+  await render(<ExecutionMonitor030 access={access} refreshIntervalMs={0} />);
+  await act(async () => opened);
+  checkCycle(1);
+  expect(Object.keys(access.getSnapshot().runs)).toEqual(['one']);
+  const select = host!.querySelector('select')!;
+  const compared = nextPublication(access, () => access.getSnapshot().runs.three?.kind === 'ready');
+  await act(async () => { select.value = 'three'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  await act(async () => compared);
+  expect(access.getSnapshot().runs.three.kind).toBe('ready');
+  calls.length = 0;
+  await act(async () => {
+    const focused = readyHistory();
+    window.dispatchEvent(new Event('focus'));
+    await focused;
+  });
+  checkCycle(2);
+  expect(access.getSnapshot().runs.two).toBeUndefined();
+  const refresh = [...host!.querySelectorAll('button')].find(item => item.textContent === 'Refresh observations')!;
+  fixtures[0].runtime.revision = '1';
+  await act(async () => { const updated = readyHistory(); refresh.click(); await updated; });
+  checkCycle(2);
+  expect(host!.querySelector('[role="alert"]')).not.toBeNull();
+  expect(host!.textContent).toContain('Out-of-date data.');
+  fixtures[0].runtime.revision = fixtures[0].summary.revision;
+  await act(async () => { const updated = readyHistory(); refresh.click(); await updated; });
+  checkCycle(2);
+  expect(host!.querySelector('[role="alert"]')).toBeNull();
+  expect(host!.querySelector('select')!.value).toBe('three');
+
+  // A failure before projection also preserves the selected inspection.
+  const readHumans = transport.readExecutionHumans030;
+  transport.readExecutionHumans030 = async query => {
+    if (query.systemStartId === 'one') throw { code: 'STORAGE_UNCERTAIN' };
+    return readHumans(query);
+  };
+  await act(async () => { const updated = readyHistory(); refresh.click(); await updated; });
+  expect(host!.textContent).toContain('Out-of-date data.');
+  expect(access.getSnapshot().runs.one.kind).toBe('stale');
+  expect(access.getSnapshot().runs.three.kind).toBe('ready');
+  transport.readExecutionHumans030 = readHumans;
+  calls.length = 0;
+  await act(async () => { const updated = readyHistory(); refresh.click(); await updated; });
+  checkCycle(2);
+  expect(access.getSnapshot().runs.one.kind).toBe('ready');
+  expect(host!.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('bounds slow observations and preserves an explicit follow-up after the in-flight read fails', async () => {
+  const { transport, scope, calls } = transportFor(await fixture());
+  const access = createRunInspectionAccess030(scope, transport);
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const list = transport.listExecutionRuns030;
+  transport.listExecutionRuns030 = async query => {
+    if (!calls.length) {
+      calls.push('blocked');
+      await blocked;
+      throw new Error('offline');
+    }
+    return list(query);
+  };
+  await render(<ExecutionMonitor030 access={access} initialRunId="run" refreshIntervalMs={0} />);
+  const refresh = [...host!.querySelectorAll('button')].find(item => item.textContent === 'Refresh observations')!;
+  await act(async () => {
+    for (let i = 0; i < 10; i++) window.dispatchEvent(new Event('focus'));
+    refresh.click();
+    refresh.click();
+  });
+  expect(calls).toEqual(['blocked']);
+  await act(async () => {
+    const recovered = nextPublication(access, () => access.getSnapshot().history.kind === 'ready');
+    release();
+    await recovered;
+  });
+  expect(calls.filter(item => item === 'list')).toHaveLength(1);
+  expect(calls.filter(item => item === 'runtime')).toHaveLength(1);
+  expect(access.getSnapshot().runs.run.kind).toBe('ready');
+  expect(host!.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('projects only the latest selection and comparison after a blocked observation', async () => {
+  const fixtures = await Promise.all(['a', 'b', 'c', 'd', 'e'].map(id => fixture(id)));
+  const { transport, scope, calls } = transportFor(...fixtures);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistory();
+  calls.length = 0;
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const list = transport.listExecutionRuns030;
+  transport.listExecutionRuns030 = async query => { await blocked; return list(query); };
+  await render(<ExecutionMonitor030 access={access} initialRunId="a" refreshIntervalMs={0} />);
+  const compare = async (id: string) => {
+    const select = host!.querySelector('select')!;
+    await act(async () => { select.value = id; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  };
+  for (const id of ['b', 'c', 'd', 'e']) {
+    await act(async () => host!.querySelector<HTMLButtonElement>(`[data-run-id="${id}"] button`)!.click());
+  }
+  await compare('b');
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await compare('d');
+  const ready = nextPublication(access, () => access.getSnapshot().runs.d?.kind === 'ready');
+  await act(async () => { release(); await ready; });
+  expect(calls.filter(item => item === 'list')).toHaveLength(2);
+  expect(calls.filter(item => item === 'runtime')).toHaveLength(3);
+  expect(Object.keys(access.getSnapshot().runs).sort()).toEqual(['a', 'd', 'e']);
+  expect(host!.querySelector('[data-run-id="e"] button')?.getAttribute('aria-pressed')).toBe('true');
+  expect(host!.querySelector('select')!.value).toBe('d');
+  await compare('');
+  expect(calls.filter(item => item === 'list')).toHaveLength(2);
+});

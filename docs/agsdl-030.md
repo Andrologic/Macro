@@ -15,8 +15,11 @@ Les outils appliquent les permissions de l’agent, celles du projet et le
 plafond de l’hôte. Après une modification de ce plafond, lancez une nouvelle
 exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/v0.2.0/crates/argentic-harness/README.md#try-it)
 
-Macro utilise [Argentic 0.3.0 avec les extensions de Macro](https://github.com/Andrologic/argentic/commit/6bc74185e2a294de374cb58f87ca5ad5aa5cd2aa)
+Macro utilise [Argentic 0.3.0 avec les extensions de Macro](https://github.com/Andrologic/argentic/commit/69e3a682a15ed3a55fbcd2e2c7ff4f57efa1d000)
 pour les demandes privées de jeton MCP et les politiques de projet.
+Cette révision reprend les [optimisations de lecture](https://github.com/Andrologic/argentic/pull/144)
+sur la base compatible avec l’éditeur. Elle conserve les contrats de lecture
+et de compilation vérifiés par les tests de conformité de Macro.
 Avant de passer à Argentic 0.2.0, terminez les exécutions démarrées avec
 la version 0.1.x, y compris celles qui attendent une approbation. Lors de
 la reprise, Argentic vérifie la version du harnais enregistrée au démarrage.

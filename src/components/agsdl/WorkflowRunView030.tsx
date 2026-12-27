@@ -1,6 +1,7 @@
 import { Maximize2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CapturedRunGraph030 } from "./CapturedRunGraph030";
+import { useRunRefresh030 } from "./useRunRefresh030";
 import { ExecutionMonitor030 } from "./ExecutionMonitor030";
 import { WorkflowConversation030 } from './WorkflowConversation030';
 import { workflowHumanInstances030 } from '../../services/operateInboxModel';
@@ -39,21 +40,22 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     setVisibleRunId(viewingRun && !active ? id : undefined);
     onSelection?.(id, active, viewingRun);
   }, [onSelection]);
-  const refresh = useCallback(() => {
-    if (!targetRunId) return;
-    void access.refreshHistory().catch(() => {});
-    void access.refreshRun(targetRunId).catch(() => {});
-  }, [access, targetRunId]);
+  const runRefresh = useRunRefresh030(access, snapshot);
+  const { refresh: refreshSelection, cancelPassive } = runRefresh;
+  const refresh = useCallback((passive = false) => {
+    if (targetRunId) void refreshSelection([targetRunId], { passive });
+  }, [refreshSelection, targetRunId]);
+  const inCatalog = chat && !!targetRunId && !!bundle.archiveRuns?.has(targetRunId);
+  useEffect(() => cancelPassive, [cancelPassive, targetRunId, details, chat, inCatalog]);
   useEffect(() => {
     if (details || !targetRunId) return;
     const current = access.getSnapshot();
     // Archive runs are already polled by the mounted inbox, even with both panels collapsed.
-    const inCatalog = chat && bundle.archiveRuns?.has(targetRunId);
-    if (!inCatalog || !current.runs[targetRunId]) refresh();
+    if (!inCatalog || !current.runs[targetRunId]) refresh(true);
     if (!chat || inCatalog) return;
-    const timer = setInterval(refresh, 5000);
+    const timer = setInterval(() => refresh(true), 5000);
     return () => clearInterval(timer);
-  }, [access, bundle, chat, details, refresh, targetRunId]);
+  }, [access, inCatalog, chat, details, refresh, targetRunId]);
   const read = target && snapshot.runs[target.scope.systemStartId];
   const loadingTarget = read ? read.kind === 'loading' : snapshot.history.kind === 'loading';
   const inspection = read ? retainedRunValue030(read) : null;
@@ -150,7 +152,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
       hiddenAgents={hiddenAgents?.(inspection.state.scope)}
       renderHumans={conversation => humans(inspection, false, stale || !local, undefined, instanceActivations, conversation)} />
       : !chat && exact ? <ExecutionMonitor030 key={target ? JSON.stringify([target.scope, initialInstanceId]) : `${access.scopeKey}:${initialRunId ?? ""}`} access={access}
-      taskStale={taskStale}
+      parentRefresh={target ? runRefresh : undefined} taskStale={taskStale}
       systemLabel={bundle.systemLabel}
       runLabel={runName}
       sidePanel={details && target ? {
