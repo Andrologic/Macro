@@ -1025,3 +1025,37 @@ it('isolates an unsupported contract on a mixed native page', async () => {
   expect(access.getSnapshot().runFailures.b.code).toBe('CONTRACT_UNSUPPORTED');
   await expect(access.refreshRun('b')).rejects.toMatchObject({ code: 'CONTRACT_UNSUPPORTED' });
 });
+
+it('revokes an old approval without publishing its replacement before inspection succeeds', async () => {
+  const a = await fixture('a');
+  const { transport, scope } = transportFor(a, await fixture('b'));
+  let id = 'old';
+  transport.readExecutionHumans030 = async query => ({ scope: query, cursor: id, total: '1', nextPage: null,
+    requests: [{ id, revision: '1', status: 'open', workIds: [], content: { kind: 'plan', plan: 'Review' },
+      flowJson: JSON.stringify({ scope: query, id, revision: '1', occurrences: [], state: { kind: 'open' },
+        content: { kind: 'plan' }, clock: { kind: 'unavailable' } }) }] });
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistoryAndRuns(['a']);
+  id = 'new';
+  a.runtime.revision = '1';
+  const visible: string[] = [];
+  const read = transport.readExecutionRuntimeProjection030;
+  transport.readExecutionRuntimeProjection030 = async (...args) => {
+    const current = access.getSnapshot().runs.a;
+    if (current.kind === 'ready' && current.value.state.humans.kind === 'ready')
+      visible.push(...current.value.state.humans.value.map(item => item.id));
+    return read(...args);
+  };
+  await access.refreshHistoryAndRuns(['a']);
+  expect(visible).toEqual([]);
+  expect(access.getSnapshot().runs.a.kind).toBe('stale');
+  a.runtime.revision = a.summary.revision;
+  await access.refreshHistoryAndRuns(['a']);
+  expect(access.getSnapshot().runs.a).toMatchObject({ kind: 'ready', value: { state: {
+    humans: { kind: 'ready', value: [{ id: 'new' }] } } } });
+  id = 'third';
+  a.runtime.revision = '1';
+  await access.refreshHistoryAndRuns(['b']);
+  expect(access.getSnapshot().runs.a.kind).toBe('stale');
+  expect(access.getSnapshot().runFailures.a?.code).toBe('REVISION_CONFLICT');
+});

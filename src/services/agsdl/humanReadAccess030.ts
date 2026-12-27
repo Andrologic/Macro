@@ -44,6 +44,10 @@ export async function readHumanFacts030(scope: HumanScope030,
     }
     return value;
   });
+  // A verified open request proves a wait. Closed rows alone cannot
+  // rule out another wait when native evidence is incomplete.
+  if (!targetId && verified.length !== page.requests.length && !requests.some(request => request.state.kind === 'open'))
+    return { kind: 'unavailable', gap: 'human-flow-projection' };
   return { kind: 'ready', revision: page.cursor, value: requests };
 }
 

@@ -346,8 +346,8 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       })) }, instances: sections.instances, groups: sections.groups, paths: sections.paths,
       diagnostics: unavailable('diagnostics'), chronology: unavailable('chronology') } };
   }
-  function withHumans(read: Extract<RunRead030<RunInspection030>, { kind: 'ready' }>, entry: RunHistoryEntry030) {
-    return { ...read, value: { ...read.value, state: { ...read.value.state, humans: entry.humans } } };
+  function withHumans(read: Extract<RunRead030<RunInspection030>, { kind: 'ready' }>, humans: RunHistoryEntry030['humans']) {
+    return { ...read, value: { ...read.value, state: { ...read.value.state, humans } } };
   }
   const refreshHistory = (request?: ProjectionRequest) => enqueue(async () => {
     const previous = snapshot.history;
@@ -386,16 +386,31 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
           // An approval can disappear without changing the runtime revision.
           // Revoke the old invitation before waiting for any other projection.
           const current = snapshot.runs[run.systemStartId];
-          if (current?.kind === 'ready' && current.value.state.humans.kind === 'ready') {
+          let newApproval = false;
+          if (current?.kind === 'ready') {
             const open = new Map(entry.humans.kind === 'ready' ? entry.humans.value
               .filter(item => item.state.kind === 'open').map(item => [item.id, item.revision]) : []);
-            if (current.value.state.humans.value.some(old => old.state.kind === 'open' && open.get(old.id) !== old.revision)) {
-              publish({ ...snapshot, runs: { ...snapshot.runs, [run.systemStartId]: withHumans(current, entry) } });
+            const previousHumans = current.value.state.humans;
+            let revokedApproval = false;
+            if (previousHumans.kind === 'ready') {
+              for (const old of previousHumans.value) {
+                if (old.state.kind !== 'open') continue;
+                if (open.get(old.id) === old.revision) open.delete(old.id);
+                else revokedApproval = true;
+              }
+            }
+            // Even a passive read for a different selection must verify
+            // the runtime before exposing a new actionable request.
+            newApproval = open.size > 0;
+            if (revokedApproval) {
+              // Revoke only. The replacement must wait for the complete observation.
+              const revoked = withHumans(current, unavailable('human-flow-projection'));
+              publish({ ...snapshot, runs: { ...snapshot.runs, [run.systemStartId]: revoked } });
             }
           }
           history.push(entry);
           completedSummaries.set(run.systemStartId, run);
-          if (request?.all || request?.ids.has(run.systemStartId)) await project(run, entry);
+          if (newApproval || request?.all || request?.ids.has(run.systemStartId)) await project(run, entry);
           else if (request) request.sealed = true;
         } catch (error) {
           invalidateInspection(run.systemStartId, error);
@@ -413,7 +428,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         }
         if (request.selectInitial && !request.all) {
           const initial = initialRunSelection030({ history: readyHistory, historyOrder, retainedAdmission, runFailures, runs: snapshot.runs });
-          if (initial && !request.ids.has(initial)) {
+          if (initial && !request.ids.has(initial) && !inspections[initial] && !runFailures[initial]) {
             const run = completedSummaries.get(initial)!;
             const entry = history.find(item => item.scope.systemStartId === initial)!;
             try { await project(run, entry); }
@@ -432,7 +447,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       for (const entry of history) {
         const id = entry.scope.systemStartId;
         const read = retainedRuns[id];
-        if (read?.kind === 'ready' && !inspections[id]) retainedRuns[id] = withHumans(read, entry);
+        if (read?.kind === 'ready' && !inspections[id]) retainedRuns[id] = withHumans(read, entry.humans);
       }
       for (const [id, error] of Object.entries(runFailures)) {
         const retained = retainedRuns[id] && retainedRunValue030(retainedRuns[id]);

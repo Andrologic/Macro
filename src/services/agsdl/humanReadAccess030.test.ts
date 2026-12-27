@@ -94,3 +94,14 @@ it('reads a verified request alongside an unavailable native placeholder', async
   expect((await access.read({ scope, requestId: 'valid' })).id).toBe('valid');
   await expect(access.read({ scope, requestId: 'missing' })).rejects.toMatchObject({ code: 'DTO_UNAVAILABLE' });
 });
+
+it('does not infer an empty wait queue from a resolved request and an unavailable placeholder', async () => {
+  const value = { scope, id: 'done', revision: '0', occurrences: [], content: { kind: 'plan' },
+    state: { kind: 'resolved' }, clock: { kind: 'unavailable' } };
+  const read = async () => ({ scope, cursor: '1', total: '2', nextPage: null, requests: [
+    { ...request('missing'), status: 'unavailable' }, { ...request('done'), status: 'resolved', flowJson: JSON.stringify(value) },
+  ] });
+  expect(await readHumanFacts030(scope, read)).toEqual({ kind: 'unavailable', gap: 'human-flow-projection' });
+  const access = createHumanReadAccess030(scope, { async readExecutionSnapshot030() { return capture; }, readExecutionHumans030: read });
+  expect((await access.read({ scope, requestId: 'done' })).state.kind).toBe('resolved');
+});
