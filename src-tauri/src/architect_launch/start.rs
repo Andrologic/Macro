@@ -46,13 +46,12 @@ pub(crate) async fn launch(
     runtime: Runtime<'_>,
     request: LaunchRequest,
 ) -> Result<RetainedStart030> {
-    launch_occurrence(runtime, request, None, None).await
+    launch_in(runtime, request, None).await
 }
 
-pub(crate) async fn launch_occurrence(
+pub(crate) async fn launch_in(
     runtime: Runtime<'_>,
     request: LaunchRequest,
-    occurrence: Option<schedule::Occurrence>,
     automatic_root: Option<AutomaticFolder<'_>>,
 ) -> Result<RetainedStart030> {
     let input = VersionInput::read(
@@ -199,7 +198,7 @@ pub(crate) async fn launch_occurrence(
     .await?;
     // Argentic needs the private host even for stored tokens. Only a manual
     // launch can defer a missing credential to an interactive prompt.
-    let can_prompt = occurrence.is_none() && runtime.private_access.is_some();
+    let can_prompt = runtime.private_access.is_some();
     if let Some(secret) = secrets
         .iter()
         .find(|secret| !secret.stored && !(secret.request_at_run && can_prompt))
@@ -372,7 +371,6 @@ pub(crate) async fn launch_occurrence(
         summary,
         machine,
         token: request.consent_token,
-        occurrence,
         name: &run_name,
     };
     // Keep the directory before commit so a committed run can always use it.
@@ -497,7 +495,6 @@ struct DesktopAdmission<'a> {
     summary: Permissions,
     machine: String,
     token: Option<String>,
-    occurrence: Option<schedule::Occurrence>,
     name: &'a str,
 }
 
@@ -527,22 +524,11 @@ impl macro_engine::Admission for DesktopAdmission<'_> {
             {
                 return Err(changed());
             }
-            if let Some(occurrence) = &self.occurrence {
-                occurrence.check_folder(&scope)?;
-            }
             if let Some(confirmed) = &self.folder_reuse_token {
                 if *confirmed != folder_reuse_token(&scope)? {
                     return Err(changed());
                 }
-            } else if folder_in_use(
-                db,
-                &scope,
-                self.occurrence
-                    .as_ref()
-                    .and_then(schedule::Occurrence::overlapping_schedule),
-            )
-            .await?
-            {
+            } else if folder_in_use(db, &scope).await? {
                 return Err(launch_failure("WORKING_FOLDER_IN_USE", "workingFolder"));
             }
         }
@@ -560,27 +546,23 @@ impl macro_engine::Admission for DesktopAdmission<'_> {
             .bind(folder).bind(self.owns_folder).bind(&configuration).execute(&mut *db).await?;
         sqlx::query("INSERT INTO architect_version_uses(kind,owner_id,blueprint_id,number) VALUES ('execution',?,?,?)")
             .bind(id).bind(&key.blueprint_id).bind(key.number).execute(&mut *db).await?;
-        if let Some(occurrence) = &self.occurrence {
-            occurrence.link(db, id, key).await?;
-        } else {
-            let mut saved = saved_configuration(db, &key.blueprint_id).await?;
-            if self.remember_working_folder {
-                saved
-                    .working_folder
-                    .clone_from(&self.configuration.working_folder);
-            }
-            for (server, endpoints) in &self.configuration.remote_mcp {
-                let saved = saved.remote_mcp.entry(server.clone()).or_default();
-                for (url, settings) in endpoints {
-                    let saved = saved.entry(url.clone()).or_default();
-                    saved.delivery.extend(settings.delivery.clone());
-                    saved.address_scope = settings.address_scope;
-                }
-            }
-            sqlx::query("INSERT INTO architect_launch_configurations(blueprint_id,configuration_json) VALUES (?,?)
-              ON CONFLICT(blueprint_id) DO UPDATE SET configuration_json=excluded.configuration_json")
-            .bind(&key.blueprint_id).bind(serde_json::to_string(&saved)?).execute(&mut *db).await?;
+        let mut saved = saved_configuration(db, &key.blueprint_id).await?;
+        if self.remember_working_folder {
+            saved
+                .working_folder
+                .clone_from(&self.configuration.working_folder);
         }
+        for (server, endpoints) in &self.configuration.remote_mcp {
+            let saved = saved.remote_mcp.entry(server.clone()).or_default();
+            for (url, settings) in endpoints {
+                let saved = saved.entry(url.clone()).or_default();
+                saved.delivery.extend(settings.delivery.clone());
+                saved.address_scope = settings.address_scope;
+            }
+        }
+        sqlx::query("INSERT INTO architect_launch_configurations(blueprint_id,configuration_json) VALUES (?,?)
+          ON CONFLICT(blueprint_id) DO UPDATE SET configuration_json=excluded.configuration_json")
+        .bind(&key.blueprint_id).bind(serde_json::to_string(&saved)?).execute(&mut *db).await?;
         record_consent(db, key, &self.machine, &self.summary, true).await?;
         Ok(())
     }

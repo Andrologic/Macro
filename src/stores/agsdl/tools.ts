@@ -6,7 +6,6 @@ import { AGSDL_EXAMPLES,createExampleDocument,type AgsdlExample } from "../../se
 import { flowAuthoringGuide } from "../../services/agsdl/guide030";
 import { unassessedHarnessCatalogue,type ReadAgsdlHarnessCatalogue } from "../../services/agsdl/harnessCatalogue";
 import { macroNativeModelEdition } from "../../services/agsdl/nativeModelEdition";
-import { getArchitectPlan } from "../../services/architectPlanService";
 import { paginateTextBytes,TOOL_OUTPUT_LIMITS } from "../../shared/toolOutputLimits";
 import type { AgsdlChange } from "../../types/agsdl";
 import type { MacroSettingsChange } from "../../services/ipc/architectLibrary";
@@ -39,7 +38,6 @@ const legacyGuide = {
   scope:
     "Plan metadata only; no system execution or dependency network retrieval. Examples initialize empty documents with unconfigured engines. Attached annex bytes are preserved separately. Give agents descriptive titles and describe input/output contracts; bindings must identify actual provenance, never infer data transfer from execution order. Preserve migration metadata and report any unmapped legacy behavior.",
 };
-
 
 export function agsdlAuthoringGuide(contract: unknown, empty = false) {
   if (contract === "agsdl-0.1.0") return legacyGuide;
@@ -138,7 +136,6 @@ function addBounded(response: Record<string, unknown>, key: string, value: unkno
     : { section, total_bytes: new TextEncoder().encode(key === "source" ? String(value) : JSON.stringify(value)).byteLength };
 }
 
-
 /** Merge supplied display fields without changing source identities or discarding unknown metadata. */
 export function updateAgsdlDisplayMetadata(source: string, previous: AgsdlDisplayMetadata | undefined, update: unknown): AgsdlDisplayMetadata {
   if (!isFlowDocumentContract(readDocument(source).contract)) throw new Error("display_json requires an AgSDL flow document.");
@@ -176,29 +173,6 @@ export async function handleAgsdlToolCall(params: AgsdlToolCall): Promise<string
     }
     throw error;
   }
-}
-
-async function resolveLegacyDocument(params: AgsdlToolCall, args: Record<string, unknown>) {
-  const target = {
-    planId: text(args.plan_id),
-    branchName: text(args.target_branch),
-  };
-  if (!target.planId || !target.branchName)
-    throw new Error(
-      "Supply plan_id and target_branch (storageTargetBranch) from this conversation.",
-    );
-  const plan = await getArchitectPlan(target.branchName, target.planId);
-  if (!params.isCurrent()) throw new Error("The authoring turn has ended.");
-  if (
-    !plan ||
-    plan.status === "deleted" ||
-    plan.conversationId !== params.conversationId
-  )
-    throw new Error(
-      "The AgSDL document must belong to the calling plan conversation.",
-    );
-  if (!plan.agsdl) throw new AgsdlAuthoringRefusal("Select an AgSDL system in the Architect navigator.");
-  return { target, editable: plan.status === "draft" };
 }
 
 function projectOperations(value: unknown): ProjectOperation[] {
@@ -341,28 +315,25 @@ async function handleAgsdlToolRequest(params: AgsdlToolCall): Promise<string> {
   if (!params.isCurrent()) throw new Error("The authoring turn has ended.");
   const { blueprintId, toolName } = params;
   let { args } = params;
-  if (blueprintId) {
-    // Some providers fill unused optional strings. Keep explicit targets and write preconditions exact.
-    args = { ...args };
-    const optional = toolName === "agsdl_get"
-      ? ["plan_id", "target_branch", "blueprint_id", "expected_revision", "cursor"]
-      : ["plan_id", "target_branch"];
-    for (const key of optional) {
-      if (args[key] === "") delete args[key];
-    }
+  if (!blueprintId) throw new AgsdlAuthoringRefusal("Open the editable blueprint attached to this conversation.");
+  // Some providers fill unused optional strings. Keep explicit targets and write preconditions exact.
+  args = { ...args };
+  const optional = toolName === "agsdl_get"
+    ? ["plan_id", "target_branch", "blueprint_id", "expected_revision", "cursor"]
+    : ["plan_id", "target_branch"];
+  for (const key of optional) {
+    if (args[key] === "") delete args[key];
   }
-  const { target, editable } = blueprintId ? {
-    target: { blueprintId }, editable: true,
-  } : await resolveLegacyDocument(params, args);
-  if (blueprintId && (args.plan_id !== undefined || args.target_branch !== undefined))
+  const target = { blueprintId };
+  if ((args.plan_id !== undefined || args.target_branch !== undefined))
     throw new AgsdlAuthoringRefusal("Omit plan_id and target_branch. The target is the blueprint attached to this conversation.");
-  if (blueprintId && toolName === "agsdl_get" && args.blueprint_id !== undefined && args.blueprint_id !== blueprintId)
+  if (toolName === "agsdl_get" && args.blueprint_id !== undefined && args.blueprint_id !== blueprintId)
     throw new AgsdlAuthoringRefusal("Omit blueprint_id to read the blueprint attached to this conversation.");
-  if (blueprintId && toolName === "agsdl_update" && args.blueprint_id !== blueprintId)
+  if (toolName === "agsdl_update" && args.blueprint_id !== blueprintId)
     throw new AgsdlAuthoringRefusal("Call agsdl_get without a target, then pass its blueprint_id and revision as blueprint_id and expected_revision.");
   const store = useAgsdlStore.getState;
   await store().load(target);
-  if ("blueprintId" in target && store().sessions[agsdlSessionKey(target)]?.project) {
+  if (store().sessions[agsdlSessionKey(target)]?.project) {
     // Pagination and agent writes must see revisions published by other windows.
     await store().load(target, true);
     return handleProjectToolRequest({ ...params, args }, target);
@@ -375,8 +346,6 @@ async function handleAgsdlToolRequest(params: AgsdlToolCall): Promise<string> {
   if (params.toolName === "agsdl_update") {
     if (current().saving)
       throw new Error("Wait for the current save to finish before editing.");
-    if (!editable)
-      throw new Error("AgSDL editing requires a draft plan.");
     if (
       typeof args.expected_revision !== "string" ||
       args.expected_revision !== current().version
@@ -462,7 +431,7 @@ async function handleAgsdlToolRequest(params: AgsdlToolCall): Promise<string> {
   if (params.toolName === "agsdl_get" && args.expected_revision !== undefined && args.expected_revision !== session.version) throw new AgsdlAuthoringRefusal("The document changed. Restart agsdl_get pagination with the current revision.");
   if (args.section !== undefined && !sections.includes(args.section as ReadSection)) throw new AgsdlReadArgumentError("Unknown AgSDL read section.");
   const section = args.section as ReadSection | undefined;
-  const base = { ...("blueprintId" in target ? { blueprint_id: target.blueprintId } : { plan_id: target.planId, target_branch: target.branchName }), revision: session.version,
+  const base = { blueprint_id: target.blueprintId, revision: session.version,
     persisted_revision: session.persistedRevision, dirty: session.dirty, ...(bytes(pointer) <= 1024 ? { path: pointer } : { path_omitted: true }) };
   const entries = inventory(doc, pointer);
   let designContext: unknown;

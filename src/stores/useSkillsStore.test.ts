@@ -108,39 +108,7 @@ const loadSkillsStore = async (skills: SkillManifest[]) => {
     })),
   };
 
-  const appState = {
-    projectGroups: [
-      {
-        id: 'group-1',
-        name: 'Macro',
-        projects: [
-          {
-            id: PROJECT_ROOT.projectId,
-            name: PROJECT_ROOT.projectName,
-            path: PROJECT_ROOT.path,
-          },
-        ],
-      },
-    ],
-    selectedProjectId: PROJECT_ROOT.projectId,
-    getProjectById: (projectId: string) =>
-      projectId === PROJECT_ROOT.projectId
-        ? {
-            id: PROJECT_ROOT.projectId,
-            name: PROJECT_ROOT.projectName,
-            path: PROJECT_ROOT.path,
-          }
-        : null,
-  };
-  const useAppStore = ((selector?: (state: typeof appState) => unknown) =>
-    selector ? selector(appState) : appState) as unknown as {
-    (selector?: (state: typeof appState) => unknown): unknown;
-    getState: () => typeof appState;
-  };
-  useAppStore.getState = () => appState;
-
   mock.module('../services', () => ({ services }));
-  mock.module('./useAppStore', () => ({ useAppStore }));
   mock.module('./useConfigStore', () => ({
     selectEffectiveConfigDocument: (
       snapshot: { effective?: Record<string, unknown> } | null,
@@ -156,18 +124,17 @@ const loadSkillsStore = async (skills: SkillManifest[]) => {
       }),
     },
   }));
-  mock.module('../services/configDocuments', () => ({
-    patchUserConfigTopLevel: mock(async (_kind: string, key: string, value: unknown) => {
-      if (key === 'permissions') {
-        configuredPermissions = value as Record<string, unknown>;
-      }
-      return { status: 'applied' };
-    }),
-  }));
+  const patchUserConfigTopLevel = mock(async (_kind: string, key: string, value: unknown) => {
+    if (key === 'permissions') {
+      configuredPermissions = value as Record<string, unknown>;
+    }
+    return { status: 'applied' };
+  });
+  mock.module('../services/configDocuments', () => ({ patchUserConfigTopLevel }));
 
   importCounter += 1;
   const module = await import(`./useSkillsStore.ts?skills-store-test=${importCounter}`);
-  return { useSkillsStore: module.useSkillsStore, services, appState };
+  return { useSkillsStore: module.useSkillsStore, services, patchUserConfigTopLevel };
 };
 
 describe('useSkillsStore', () => {
@@ -193,7 +160,7 @@ describe('useSkillsStore', () => {
     });
   }
 
-  it('loads persisted settings and sends active project roots to the service', async () => {
+  it('loads persisted settings without naming a project root', async () => {
     const skill = buildSkill('project:project-1:agents:docs:aaa111', { name: 'docs' });
     localStorage.setItem(
       'macro_skill_settings',
@@ -208,9 +175,7 @@ describe('useSkillsStore', () => {
 
     await useSkillsStore.getState().loadSettings();
 
-    expect(services.listSkills.mock.calls[0]?.[0]).toEqual({
-      projectRoots: [PROJECT_ROOT],
-    });
+    expect(services.listSkills.mock.calls[0]?.[0]).toBeUndefined();
     expect(useSkillsStore.getState().getEnabledSkills()).toEqual([skill]);
     expect(useSkillsStore.getState().getSkillSettings(skill.id)).toMatchObject({
       enabled: true,
@@ -224,11 +189,17 @@ describe('useSkillsStore', () => {
     });
   });
 
-  it('imports local skills as enabled with scripts disabled', async () => {
-    const skill = buildSkill('global:agents:formatter:aaa111', { name: 'formatter' });
+  it('enables the discovered skill after import, with scripts disabled', async () => {
+    const skill = buildSkill('global:agents:formatter:aaa111', {
+      name: 'formatter', location: { kind: 'local', uri: '/real/formatter' },
+    });
     const { useSkillsStore, services } = await loadSkillsStore([skill]);
+    const installed = { ...skill, id: 'global:global-default:formatter', rootPath: '/real/formatter' };
+    services.installSkillFromLocalPath.mockImplementationOnce(async () => installed);
 
-    await useSkillsStore.getState().installSkillFromLocalPath('/tmp/formatter');
+    const result = await useSkillsStore.getState().installSkillFromLocalPath('/tmp/formatter');
+    expect(result).toEqual({ status: 'activated', skill });
+    expect(configuredPermissions[installed.id]).toBeUndefined();
 
     expect(services.installSkillFromLocalPath).toHaveBeenCalledWith({
       sourcePath: '/tmp/formatter',
@@ -243,27 +214,71 @@ describe('useSkillsStore', () => {
     });
   });
 
+  it('does not enable a different copy or a changed skill when refreshing after installation', async () => {
+    const installed = buildSkill('global:global-default:formatter', { name: 'formatter' });
+    const copy = { ...installed, rootPath: '/other/formatter', skillFilePath: '/other/formatter/SKILL.md' };
+    const changed = { ...installed, id: 'global:agents:formatter', contentHash: 'changed' };
+    const { useSkillsStore, services } = await loadSkillsStore([copy, changed]);
+    services.installSkillFromLocalPath.mockImplementationOnce(async () => installed);
+
+    expect(await useSkillsStore.getState().installSkillFromLocalPath('/tmp/formatter'))
+      .toEqual({ status: 'installed', reason: 'source' });
+    expect(useSkillsStore.getState().skills).toEqual([copy, changed]);
+    expect(useSkillsStore.getState().lastError).toBeNull();
+    expect(configuredPermissions).toEqual({});
+  });
+
+  it('distinguishes a failed copy from refresh and permission failures after a successful copy', async () => {
+    const skill = buildSkill('global:agents:demo');
+    const { useSkillsStore, services, patchUserConfigTopLevel } = await loadSkillsStore([skill]);
+    const install = () => useSkillsStore.getState().installSkillFromLocalPath('/tmp/demo');
+    const reject = async () => { throw new Error('Failure'); };
+    services.installSkillFromLocalPath.mockImplementationOnce(reject);
+    expect(await install()).toEqual({ status: 'failed', error: 'Failure' });
+    services.listSkills.mockImplementationOnce(reject);
+    expect(await install()).toEqual({ status: 'installed', reason: 'refresh', error: 'Failure' });
+    patchUserConfigTopLevel.mockImplementationOnce(reject);
+    expect(await install()).toEqual({ status: 'installed', reason: 'permission', error: 'Failure' });
+    expect(useSkillsStore.getState().getSkillSettings(skill.id).enabled).toBe(false);
+    expect(useSkillsStore.getState().saving).toBe(false);
+  });
+
+  it('keeps healthy skills available and clears source errors on a successful refresh', async () => {
+    const skill = buildSkill('global:agents:demo');
+    const { useSkillsStore, services } = await loadSkillsStore([skill]);
+    services.listSkills.mockImplementationOnce(async () => ({
+      skills: [skill], sourceErrors: { team: 'Failed to read' }, projectRoots: [],
+    }));
+    await useSkillsStore.getState().loadSettings();
+    expect(useSkillsStore.getState().sourceErrors).toEqual({ team: 'Failed to read' });
+    expect(useSkillsStore.getState().skills).toEqual([skill]);
+    await useSkillsStore.getState().refreshSkills();
+    expect(useSkillsStore.getState().sourceErrors).toEqual({});
+  });
+
   it('creates skill templates with a destination and opens skill locations through the service', async () => {
-    const skill = buildSkill('project:project-1:agents:new-skill:aaa111', {
+    const skill = buildSkill('global:agents:new-skill', {
       name: 'new-skill',
     });
     const { useSkillsStore, services } = await loadSkillsStore([skill]);
+    services.createSkillTemplate.mockImplementationOnce(async () => ({
+      skill: { ...skill, id: 'global:global-default:new-skill' },
+      folderPath: skill.rootPath!,
+      skillFilePath: skill.skillFilePath!,
+    }));
 
     const created = await useSkillsStore.getState().createSkillTemplate({
       name: 'new-skill',
       description: 'Use when Macro needs focused guidance.',
-      destinationKind: 'project',
-      projectId: PROJECT_ROOT.projectId,
+      destinationKind: 'global',
     });
-    const opened = await useSkillsStore.getState().openSkillLocation(skill.id, 'skillFile');
-
-    expect(created).toEqual(skill);
+    expect(created).toEqual({ status: 'activated', skill });
+    if (created.status !== 'activated') throw new Error('Missing created skill');
+    const opened = await useSkillsStore.getState().openSkillLocation(created.skill.id, 'skillFile');
     expect(services.createSkillTemplate).toHaveBeenCalledWith({
       name: 'new-skill',
       description: 'Use when Macro needs focused guidance.',
-      destinationKind: 'project',
-      projectId: PROJECT_ROOT.projectId,
-      projectRoots: [PROJECT_ROOT],
+      destinationKind: 'global',
     });
     expect(useSkillsStore.getState().getSkillSettings(skill.id)).toEqual({
       enabled: true,
@@ -272,9 +287,37 @@ describe('useSkillsStore', () => {
     expect(services.openSkillLocation).toHaveBeenCalledWith({
       skillId: skill.id,
       target: 'skillFile',
-      projectRoots: [PROJECT_ROOT],
     });
     expect(opened).toBe(true);
+  });
+
+  it('removes the previous trust grant when script permission is revoked', async () => {
+    const skill = buildSkill('global:agents:formatter');
+    const { useSkillsStore } = await loadSkillsStore([skill]);
+    const store = useSkillsStore.getState();
+    await store.loadSettings();
+    await store.setSkillScriptsEnabled(skill.id, true);
+    expect(store.getSkillSettings(skill.id).trust?.contentHash).toBe(skill.contentHash);
+    await store.setSkillScriptsEnabled(skill.id, false);
+    expect(configuredPermissions[skill.id]).toEqual({ enabled: false, scriptsEnabled: false });
+  });
+
+  it('restores persisted permissions when saving fails and preserves newer changes', async () => {
+    const skill = buildSkill('global:agents:formatter');
+    const { useSkillsStore, patchUserConfigTopLevel } = await loadSkillsStore([skill]);
+    const store = useSkillsStore.getState();
+    await store.loadSettings();
+    await store.setSkillEnabled(skill.id, true);
+    const reject = async () => { throw new Error('Write failed'); };
+    patchUserConfigTopLevel.mockImplementationOnce(reject);
+    await store.setSkillScriptsEnabled(skill.id, true);
+    expect(store.getSkillSettings(skill.id)).toEqual({ enabled: true, scriptsEnabled: false });
+    expect(useSkillsStore.getState().lastError).toBe('Write failed');
+
+    patchUserConfigTopLevel.mockImplementationOnce(reject);
+    await Promise.all([store.setSkillEnabled(skill.id, true), store.setSkillEnabled(skill.id, false)]);
+    expect(store.getSkillSettings(skill.id).enabled).toBe(false);
+    expect(useSkillsStore.getState().lastError).toBeNull();
   });
 
   it('activates instructions and reads resources only for enabled valid skills', async () => {
@@ -298,12 +341,10 @@ describe('useSkillsStore', () => {
     expect(resource).toBe('Use concise UI copy.');
     expect(services.getSkill).toHaveBeenCalledWith({
       skillId: skill.id,
-      projectRoots: [PROJECT_ROOT],
     });
     expect(services.readSkillResource).toHaveBeenCalledWith({
       skillId: skill.id,
       resourcePath: 'references/style.md',
-      projectRoots: [PROJECT_ROOT],
     });
     expect(useSkillsStore.getState().activationsByConversationId['conversation-1']?.[0])
       .toMatchObject({ skillId: skill.id });
@@ -337,8 +378,7 @@ describe('useSkillsStore', () => {
       skillId: skill.id,
       scriptPath: 'scripts/check.sh',
       args: ['--fix'],
-      allowWorkspace: true,
-      executionContext: { projectId: PROJECT_ROOT.projectId, workspacePath: PROJECT_ROOT.path },
+      allowWorkspace: false,
     });
 
     expect(result).toContain('STDOUT:\nok');
@@ -346,49 +386,11 @@ describe('useSkillsStore', () => {
       skillId: skill.id,
       scriptPath: 'scripts/check.sh',
       args: ['--fix'],
-      allowWorkspace: true,
-      projectRoots: [PROJECT_ROOT],
-      workspacePath: PROJECT_ROOT.path,
-      workspaceRoot: { projectId: PROJECT_ROOT.projectId, path: PROJECT_ROOT.path },
+      allowWorkspace: false,
     });
   });
 
-  it('keeps a captured task worktree across navigation before and during execution', async () => {
-    const skill = buildSkill('project:project-1:agents:runner:aaa111');
-    const { useSkillsStore, services, appState } = await loadSkillsStore([skill]);
-    await useSkillsStore.getState().loadSettings();
-    await useSkillsStore.getState().setSkillEnabled(skill.id, true);
-    await useSkillsStore.getState().setSkillScriptsEnabled(skill.id, true);
-    const executionContext = {
-      projectId: PROJECT_ROOT.projectId,
-      workspacePath: '/worktrees/task-1',
-    };
-    appState.selectedProjectId = 'another-project';
-    let release!: () => void;
-    services.runSkillScript.mockImplementationOnce(async (request) => {
-      await new Promise<void>((resolve) => { release = resolve; });
-      return {
-        skillId: skill.id, scriptPath: request.scriptPath,
-        stdout: request.workspacePath ?? 'temporary', stderr: '', exitCode: 0,
-        timedOut: false, truncated: false,
-      };
-    });
-    const pending = useSkillsStore.getState().runSkillScriptResult({
-      skillId: skill.id, scriptPath: 'scripts/check.sh', allowWorkspace: true,
-      executionContext,
-    });
-    appState.selectedProjectId = 'third-project';
-    release();
-    expect(await pending).toMatchObject({ stdout: '/worktrees/task-1' });
-    expect(services.runSkillScript).toHaveBeenCalledWith({
-      skillId: skill.id, scriptPath: 'scripts/check.sh', allowWorkspace: true,
-      workspacePath: '/worktrees/task-1',
-      projectRoots: [PROJECT_ROOT],
-      workspaceRoot: { projectId: PROJECT_ROOT.projectId, path: '/worktrees/task-1' },
-    });
-  });
-
-  it('rejects missing captured workspaces and removed projects without a selection fallback', async () => {
+  it('rejects workspace access, whatever workspace was captured', async () => {
     const skill = buildSkill('global:agents:runner:aaa111');
     const { useSkillsStore, services } = await loadSkillsStore([skill]);
     await useSkillsStore.getState().loadSettings();
@@ -407,21 +409,6 @@ describe('useSkillsStore', () => {
     expect(services.runSkillScript).not.toHaveBeenCalled();
   });
 
-  it('preserves a backend workspace deletion error without retrying another directory', async () => {
-    const skill = buildSkill('global:agents:runner:aaa111');
-    const { useSkillsStore, services } = await loadSkillsStore([skill]);
-    await useSkillsStore.getState().loadSettings();
-    await useSkillsStore.getState().setSkillEnabled(skill.id, true);
-    await useSkillsStore.getState().setSkillScriptsEnabled(skill.id, true);
-    services.runSkillScript.mockRejectedValueOnce(new Error('Failed to resolve workspace path: missing'));
-    await expect(useSkillsStore.getState().runSkillScriptResult({
-      skillId: skill.id, scriptPath: 'scripts/check.sh', allowWorkspace: true,
-      executionContext: { projectId: PROJECT_ROOT.projectId, workspacePath: '/worktrees/deleted' },
-    })).rejects.toThrow('Failed to resolve workspace path: missing');
-    expect(services.runSkillScript).toHaveBeenCalledTimes(1);
-    expect(services.runSkillScript.mock.calls[0]?.[0].workspacePath).toBe('/worktrees/deleted');
-  });
-
   it('requests the temporary directory when workspace access is disabled', async () => {
     const skill = buildSkill('global:agents:runner:aaa111');
     const { useSkillsStore, services } = await loadSkillsStore([skill]);
@@ -434,7 +421,6 @@ describe('useSkillsStore', () => {
     });
     expect(services.runSkillScript).toHaveBeenCalledWith({
       skillId: skill.id, scriptPath: 'scripts/check.sh', allowWorkspace: false,
-      workspacePath: null, workspaceRoot: null, projectRoots: [PROJECT_ROOT],
     });
   });
 
@@ -560,7 +546,6 @@ describe('useSkillsStore', () => {
 
     expect(services.getSkill).toHaveBeenCalledWith({
       skillId: globalSkill.id,
-      projectRoots: [PROJECT_ROOT],
     });
     expect(preparation.explicitSkillIds).toEqual([globalSkill.id]);
     expect(preparation.systemInstructionBlocks[0]).toContain(`Shadowed by: ${projectSkill.id}`);
@@ -640,7 +625,6 @@ describe('useSkillsStore', () => {
 
     expect(services.getSkill).toHaveBeenCalledWith({
       skillId: skill.id,
-      projectRoots: [PROJECT_ROOT],
     });
     expect(preparation.explicitSkillIds).toEqual([skill.id]);
     expect(preparation.systemInstructionBlocks[0]).toContain('<skill_content');
@@ -694,7 +678,6 @@ describe('useSkillsStore', () => {
 
     expect(services.getSkill).toHaveBeenCalledWith({
       skillId: skill.id,
-      projectRoots: [PROJECT_ROOT],
     });
     expect(preparation.explicitSkillIds).toEqual([skill.id]);
     expect(preparation.systemInstructionBlocks[0]).toContain('location_kind="remote"');

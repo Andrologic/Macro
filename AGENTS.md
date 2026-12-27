@@ -105,11 +105,13 @@ the edited docs affect generated artifacts or commands.
   expose the matching TypeScript wrapper before using it in UI or stores.
 - Keep tool execution policy, approval UI, and backend validation aligned when
   changing agent-visible tools.
-- Plans, tasks, and workspace metadata belong in Macro's metadata workflow. Do
-  not create ad hoc sidecar files for durable product state.
+- Blueprints and executions belong in Macro's local database. Do not create ad
+  hoc sidecar files for durable product state.
+- Data written by former code tasks and plans is user data. Never delete or
+  rewrite it, and never edit an applied migration.
 - Use `docs/technical-architecture.md` for layer boundaries and
   `docs/functional-spec.md` for product workflow intent before changing core
-  Architect, Implement, Chat, Git, metadata, or remote-kernel behavior.
+  Architect, Operate, Chat, metadata, or remote-kernel behavior.
 
 ## Notifications
 

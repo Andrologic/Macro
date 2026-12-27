@@ -6,16 +6,13 @@ pub(crate) mod connect_archive;
 pub mod conversation_catalog;
 pub mod conversation_content;
 pub mod conversation_management;
-mod external_apps;
 pub mod fs;
-pub mod git;
-pub mod goal_audit;
-pub mod goal_auditor_read;
 pub mod http_resources;
 pub mod mcp;
 pub mod mcp_account;
 pub mod pilot_device;
 pub mod pilot_files;
+pub mod pilot_policy;
 pub mod pilot_secrets;
 pub mod pilot_tools;
 pub mod repository_instructions;
@@ -24,38 +21,24 @@ pub mod speech;
 pub mod terminal;
 pub mod tool_invocations;
 pub mod web_fetch;
-pub mod workspace;
 pub mod workspace_tools;
 
-pub use crate::core::command_error::CommandError;
-pub(crate) use crate::core::command_error::{command_error, CommandResult};
-pub use crate::core::db_state::{DbInitializationState, DbPool};
-pub use crate::core::workspace_execution::{
-    execute_workspace_tool, execute_workspace_tool_controlled,
-    execute_workspace_tool_controlled_with_options, validate_workspace_tool_execution,
-    WorkspaceProjectMount, WorkspaceToolExecutionOptions,
-};
 #[doc(hidden)]
-pub use external_apps::{
-    __cmd__list_external_apps, __cmd__open_external_target,
-    __tauri_command_name_list_external_apps, __tauri_command_name_open_external_target,
-};
-pub use external_apps::{
-    list_external_apps, open_external_target, ExternalAppCatalogDto, ExternalAppOptionDto,
-};
-
 use crate::config::{
     ConfigChangeSource, ConfigDocumentKind, ConfigManager, ConfigPatchRequest, ConfigScope,
     JsonPatchOperation,
 };
-use crate::core::tool_policy::{
-    get_mode_policy, validate_tool_execution, ToolModePolicyResult, ToolValidationResult,
+pub use crate::core::command_error::CommandError;
+pub(crate) use crate::core::command_error::{command_error, CommandResult};
+pub use crate::core::db_state::{DbInitializationState, DbPool};
+use crate::core::tool_policy::{get_mode_policy, ToolModePolicyResult};
+pub use crate::core::workspace_execution::{
+    execute_workspace_tool_controlled, WorkspaceProjectMount,
 };
 use crate::db::{models::*, repository};
 use crate::dev_overrides::DevProviderOverridesFile;
-use crate::git::GitState;
 use crate::secrets;
-use crate::{WorkspaceMetadataRoot, WorkspaceRoot};
+use crate::WorkspaceMetadataRoot;
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use serde_json::json;
@@ -145,15 +128,6 @@ pub async fn tool_get_mode_policy(mode: String) -> CommandResult<ToolModePolicyR
 }
 
 #[tauri::command]
-pub async fn tool_validate_execution(
-    mode: String,
-    tool_id: String,
-    path: Option<String>,
-) -> CommandResult<ToolValidationResult> {
-    Ok(validate_tool_execution(&mode, &tool_id, path.as_deref()))
-}
-
-#[tauri::command]
 pub async fn ai_get_dev_provider_overrides(
     workspace_metadata_root: State<'_, WorkspaceMetadataRoot>,
 ) -> CommandResult<Option<DevProviderOverridesFile>> {
@@ -163,81 +137,6 @@ pub async fn ai_get_dev_provider_overrides(
 
     let workspace_root = workspace_metadata_root.0.read().await.clone();
     Ok(crate::dev_overrides::load_dev_provider_overrides_from_workspace(&workspace_root))
-}
-
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn tool_execute_workspace(
-    admission_runtime: State<'_, crate::db::chat_admission::runtime::ChatAdmissionRuntime>,
-    ai_state: State<'_, crate::ai::AiState>,
-    webview: tauri::Webview,
-    chat_admission: Option<crate::db::chat_admission::runtime::ChatToolAdmission>,
-    workspace_root: State<'_, WorkspaceRoot>,
-    workspace_metadata_root: State<'_, WorkspaceMetadataRoot>,
-    git_state: State<'_, GitState>,
-    mode: String,
-    tool_id: String,
-    args: Value,
-    workspace_path: Option<String>,
-    workspace_scope: Option<String>,
-    project_mounts: Option<Vec<WorkspaceProjectMount>>,
-    virtual_root_enabled: Option<bool>,
-    focused_project_id: Option<String>,
-    execution_id: Option<String>,
-) -> CommandResult<String> {
-    let workspace = workspace_root.inner().read().await.clone();
-    let metadata_workspace = workspace_metadata_root.inner().0.read().await.clone();
-    let git_state = git_state.inner().clone();
-    if let Some(admission) = chat_admission {
-        let (reservation, work) = self::chat_admission::admit_tool(
-            &admission_runtime,
-            &ai_state,
-            webview.label(),
-            admission,
-        )
-        .await?;
-        let execution_id = execution_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-        let options = crate::core::workspace_execution::WorkspaceToolExecutionOptions {
-            chat_work: Some(work.clone()),
-            ..Default::default()
-        };
-        let received = reservation.spawn_tool(work, move |cancel| async move {
-            let execution = crate::core::workspace_execution::execute_workspace_tool_controlled_with_options(
-                workspace, metadata_workspace, git_state, mode, tool_id, args, workspace_path,
-                workspace_scope, project_mounts, virtual_root_enabled, focused_project_id,
-                Some(execution_id.clone()), options,
-            );
-            tokio::pin!(execution);
-            tokio::select! {
-                biased;
-                _ = cancel.cancelled() => {
-                    crate::core::workspace_execution::tool_cancel_workspace(execution_id);
-                    execution.await
-                },
-                result = &mut execution => result,
-            }
-        }).map_err(command_error)?;
-        return received.await.map_err(command_error)?;
-    }
-    execute_workspace_tool_controlled(
-        workspace,
-        metadata_workspace,
-        git_state,
-        mode,
-        tool_id,
-        args,
-        workspace_path,
-        workspace_scope,
-        project_mounts,
-        virtual_root_enabled,
-        focused_project_id,
-        execution_id,
-    )
-    .await
-}
-#[tauri::command]
-pub fn tool_cancel_workspace(execution_id: String) -> bool {
-    crate::core::workspace_execution::tool_cancel_workspace(execution_id)
 }
 
 // ============ CONVERSATIONS ============
@@ -364,29 +263,6 @@ pub async fn db_update_conversation_details(
     repository::update_conversation_details(&pool, &id, title.as_deref(), description.as_deref())
         .await
         .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_update_conversation_scope(
-    pool: State<'_, DbPool>,
-    id: String,
-    scope_mode: String,
-    task_id: Option<String>,
-    group_id: Option<String>,
-    project_id: Option<String>,
-) -> CommandResult<()> {
-    let pool = get_pool(&pool).await?;
-
-    repository::update_conversation_scope(
-        &pool,
-        &id,
-        &scope_mode,
-        task_id.as_deref(),
-        group_id.as_deref(),
-        project_id.as_deref(),
-    )
-    .await
-    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -601,26 +477,6 @@ pub async fn db_delete_conversation_turn(
         .map_err(CommandError::from)
 }
 
-#[tauri::command]
-pub async fn db_trim_conversation_replay(
-    pool: State<'_, DbPool>,
-    conversation_id: String,
-    after_message_id: String,
-    code_checkpoints_json: Option<String>,
-    delete_context_compaction_state: bool,
-) -> CommandResult<()> {
-    let pool = get_pool(&pool).await?;
-    repository::trim_conversation_replay(
-        &pool,
-        &conversation_id,
-        &after_message_id,
-        code_checkpoints_json.as_deref(),
-        delete_context_compaction_state,
-    )
-    .await
-    .map_err(CommandError::from)
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[derive(ts_rs::TS)]
@@ -812,55 +668,6 @@ pub async fn db_delete_conversation_toolbox_state(
     let pool = get_pool(&pool).await?;
 
     repository::delete_conversation_toolbox_state(&pool, &conversation_id)
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn db_get_architect_plan_conversation_sync(
-    pool: State<'_, DbPool>,
-    conversation_id: String,
-) -> CommandResult<Option<ArchitectPlanConversationSyncRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::get_architect_plan_conversation_sync(&pool, &conversation_id)
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn db_get_architect_plan_conversation_sync_for_plan(
-    pool: State<'_, DbPool>,
-    plan_id: String,
-    target_branch: String,
-) -> CommandResult<Option<ArchitectPlanConversationSyncRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::get_architect_plan_conversation_sync_for_plan(&pool, &plan_id, &target_branch)
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn db_upsert_architect_plan_conversation_sync(
-    pool: State<'_, DbPool>,
-    input: UpsertArchitectPlanConversationSyncInput,
-) -> CommandResult<ArchitectPlanConversationSyncRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_architect_plan_conversation_sync(&pool, input)
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn db_delete_architect_plan_conversation_sync(
-    pool: State<'_, DbPool>,
-    conversation_id: String,
-) -> CommandResult<()> {
-    let pool = get_pool(&pool).await?;
-
-    repository::delete_architect_plan_conversation_sync(&pool, &conversation_id)
         .await
         .map_err(CommandError::from)
 }
@@ -2508,111 +2315,4 @@ pub async fn db_compare_and_swap_app_setting(
     .map_err(Into::into)
 }
 
-#[tauri::command]
-pub async fn db_get_project_context_state(
-    pool: State<'_, DbPool>,
-    project_id: String,
-) -> CommandResult<Option<ProjectContextStateRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::get_project_context_state(&pool, &project_id)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_upsert_project_context_state(
-    pool: State<'_, DbPool>,
-    input: UpsertProjectContextStateInput,
-) -> CommandResult<ProjectContextStateRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_project_context_state(&pool, input)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_delete_project_context_state(
-    pool: State<'_, DbPool>,
-    project_id: String,
-) -> CommandResult<()> {
-    let pool = get_pool(&pool).await?;
-
-    repository::delete_project_context_state(&pool, &project_id)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_get_session_context_state(
-    pool: State<'_, DbPool>,
-) -> CommandResult<Option<SessionContextStateRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::get_session_context_state(&pool)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_upsert_session_context_state(
-    pool: State<'_, DbPool>,
-    input: UpsertSessionContextStateInput,
-) -> CommandResult<SessionContextStateRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_session_context_state(&pool, input)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_reconcile_project_registry(
-    pool: State<'_, DbPool>,
-    input: ReconcileProjectRegistryInput,
-) -> CommandResult<ProjectRegistryDbRepairReport> {
-    let pool = get_pool(&pool).await?;
-
-    repository::reconcile_project_registry(&pool, input)
-        .await
-        .map_err(Into::into)
-}
-
 // ============ GIT METADATA ============
-
-#[tauri::command]
-pub async fn db_upsert_git_repository(
-    pool: State<'_, DbPool>,
-    input: CreateGitRepositoryInput,
-) -> CommandResult<GitRepositoryRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_git_repository(&pool, input)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_upsert_git_worktree(
-    pool: State<'_, DbPool>,
-    input: CreateGitWorktreeInput,
-) -> CommandResult<GitWorktreeRecord> {
-    let pool = get_pool(&pool).await?;
-
-    repository::upsert_git_worktree(&pool, input)
-        .await
-        .map_err(Into::into)
-}
-
-#[tauri::command]
-pub async fn db_list_git_worktrees(
-    pool: State<'_, DbPool>,
-    project_id: String,
-) -> CommandResult<Vec<GitWorktreeRecord>> {
-    let pool = get_pool(&pool).await?;
-
-    repository::list_git_worktrees_by_project(&pool, &project_id)
-        .await
-        .map_err(Into::into)
-}

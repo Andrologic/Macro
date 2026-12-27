@@ -1,7 +1,6 @@
 import { expect,it } from 'bun:test';
 import { ContentHost } from './contentHost';
 import { ConversationCaptures } from './conversationCaptures';
-import { createReviewCaptureService } from './reviewCapture';
 import { MacroPilotNativeClient } from './nativeClient';
 import type { ContentDelivery } from './contentProtocol';
 import type { TextPolicy } from './conversationText';
@@ -10,7 +9,7 @@ const epoch=Date.parse('2026-01-01T00:00:00Z');
 async function harness() {
   let time=epoch;let text='<think>Visible reflection</think>';let policy:TextPolicy={ revision:'visible-1',secrets:[] };const controller=new AbortController();
   const storage=memory();const captures=new ConversationCaptures({ instanceId:'instance',workspaceId:'workspace',now:()=>time,storage:memory(),policy:()=>policy,source:{ projects:async()=>[],tasks:async()=>[],listConversations:async()=>[],getConversation:async()=>null,activity:()=>({ activity:'idle',generatingMessageId:null }),listMessages:async()=>[] } });
-  const host=new ContentHost({ accountId:'account',instanceId:'instance',signal:controller.signal,now:()=>time,conversations:captures,storage,reviews:createReviewCaptureService(),commitReview:async()=>false,reviewRefs:async()=>[],resolveReview:async()=>{throw Error('not_found');},policy:async()=>structuredClone(policy),reflections:{ available:()=>true,validateTarget:async()=>{},observe:async()=>({content:text,metadata:'[]',blocks:[{ content:text.slice(7,-8),partial:false }],turnId:'turn',source:'history',generationId:null}) } });
+  const host=new ContentHost({ accountId:'account',instanceId:'instance',signal:controller.signal,now:()=>time,conversations:captures,storage,policy:async()=>structuredClone(policy),reflections:{ available:()=>true,validateTarget:async()=>{},observe:async()=>({content:text,metadata:'[]',blocks:[{ content:text.slice(7,-8),partial:false }],turnId:'turn',source:'history',generationId:null}) } });
   await host.initialize();host.enableReflections(true);
   const delivery:ContentDelivery={ transport_version:'2.0',type:'delivery',request_id:'request',account_id:'account',instance_id:'instance',source_session_id:'mobile',authority_binding:'grant',capabilities:['conversations-1','conversation-reflections-1'],expires_at:new Date(epoch+600000).toISOString(),request:{contract_version:'2.0',type:'request',account_id:'account',request_id:'request',operation:'conversation.reflections.read',body:{ref:{instance_id:'instance',kind:'conversation',conversation_id:'conversation'},message_id:'assistant'}} };
   return {host,delivery,controller,authorize:async()=>new Date(time+5000).toISOString(),now:()=>time,rewrite:()=>{text='<think>Changed reflection</think>';},advance:()=>{time+=300001;},changePolicy:()=>{policy={revision:'visible-2',secrets:[]};},journal:()=>storage.load()};

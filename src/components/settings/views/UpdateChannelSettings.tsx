@@ -1,3 +1,4 @@
+import { noticeActionClass, SettingsNotice } from '../SettingsNotice';
 /* Hallmark · component: update channel settings · genre: modern-minimal · theme: Macro
  * states: default · hover · focus · active · disabled · loading · error · success
  * contrast: existing Macro theme tokens · pre-emit critique: P5 H5 E5 S5 R5 V5
@@ -181,12 +182,12 @@ export const UpdateChannelSettings: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       <fieldset className="min-w-0">
-        <legend className="text-sm font-medium text-foreground">
+        <legend className="float-left mr-3 py-2 text-sm font-medium text-foreground">
           {t('settings.updateChannel.label', 'Update channel')}
         </legend>
-        <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup">
+        <div className="settings-segments w-fit" role="radiogroup">
           {channelOptions.map((option) => {
               const selected = channel === option.value;
               return (
@@ -217,19 +218,11 @@ export const UpdateChannelSettings: React.FC = () => {
                     radioButtons?.[nextIndex]?.focus();
                     if (nextOption) requestChannelChange(nextOption.value);
                   }}
-                  className={cn(
-                    'flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg border px-3 text-center transition-[border-color,background-color,color,transform] duration-150',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-card',
-                    'active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50',
-                    selected
-                      ? 'border-primary/50 bg-primary/[0.08] text-foreground'
-                      : 'border-border/60 bg-transparent text-muted-foreground hover:border-border hover:bg-accent/35 hover:text-foreground',
-                  )}
                 >
-                  <span className="truncate text-xs font-semibold">{option.label}</span>
+                  <span>{option.label}</span>
                   {saving && selected
                     ? <Icon name="loader" size={12} className="shrink-0 motion-safe:animate-spin" />
-                    : selected ? <Icon name="check" size={12} className="shrink-0 text-primary" /> : null}
+                    : null}
                 </button>
               );
           })}
@@ -249,24 +242,21 @@ export const UpdateChannelSettings: React.FC = () => {
       )}
 
       {channelRefreshError ? (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="min-w-0 space-y-0.5">
+        <SettingsNotice role="alert" inline>
+          <div className="min-w-0 flex-1 basis-64 space-y-0.5">
             <p className="font-medium">
               {t(
                 'settings.updateChannel.refreshFailed',
                 'Update channel saved, but update information could not be refreshed.',
               )}
             </p>
-            <p className="break-words text-xs text-muted-foreground">{channelRefreshError}</p>
+            <p className="break-words text-xs">{channelRefreshError}</p>
           </div>
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            className="h-8 shrink-0 border border-amber-500/30 px-3 hover:bg-amber-500/10"
+            variant="secondary"
+            className={noticeActionClass}
             disabled={saving}
             isLoading={saving}
             leftIcon={<Icon name="refresh-cw" size={13} />}
@@ -274,13 +264,10 @@ export const UpdateChannelSettings: React.FC = () => {
           >
             {t('common.retry', 'Retry')}
           </Button>
-        </div>
+        </SettingsNotice>
       ) : null}
 
-      <div className={cn(
-        'flex flex-col gap-3 border-t border-border/60 pt-4 lg:flex-row lg:items-center',
-        hasStatus ? 'lg:justify-between' : 'lg:justify-end',
-      )}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
         {hasStatus ? (
           <div className="min-w-0 space-y-0.5">
             {checking ? (
@@ -325,8 +312,8 @@ export const UpdateChannelSettings: React.FC = () => {
               </div>
             ) : null}
           </div>
-        ) : null}
-        <div className="flex shrink-0 items-center gap-2 lg:justify-end">
+        ) : <span className="text-sm font-medium">{t('settings.updates', 'Updates')}</span>}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {(phase === 'ready' || (phase === 'error' && update)) ? (
             <Button
               type="button"
@@ -347,14 +334,14 @@ export const UpdateChannelSettings: React.FC = () => {
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            className="h-9 whitespace-nowrap border border-border/70 bg-transparent px-4 hover:bg-accent/50 active:translate-y-px"
+            variant="secondary"
+            aria-label={t('updates.check', 'Check for updates')}
             disabled={busy || phase === 'ready'}
             isLoading={checking || (checkInProgress && !downloading)}
             leftIcon={<Icon name="refresh-cw" size={13} />}
             onClick={() => void check()}
           >
-            {t('updates.check', 'Check for updates')}
+            {hasStatus ? t('updates.check', 'Check for updates') : t('common.search', 'Search')}
           </Button>
         </div>
       </div>

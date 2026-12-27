@@ -5,7 +5,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from '../src/i18n/locales/en.json';
 import fr from '../src/i18n/locales/fr.json';
-import { ConnectConsumerLauncher } from '../src/components/connect/ConnectConsumerLauncher';
+import { WorkspaceCenter, RemoteCatalogActions, RemoteWorkspaceProvider, RemoteConversationItem, useConnectedWorkspace } from '../src/components/connect/ConnectedWorkspace';
 import { PilotClientError } from '../src/services/macroPilot/clientError';
 import { createConnectConsumerFixture } from './fixtures/connectConsumer';
 import '../src/index.css';
@@ -50,12 +50,22 @@ const shortcut = (event: KeyboardEvent) => {
   else if (key === 'c') { event.preventDefault(); releaseContinuity(); }
 };
 document.addEventListener('keydown', shortcut);
+function Workspace() {
+  const remote = useConnectedWorkspace();
+  return <div className="grid h-[60vh] grid-cols-[16rem_minmax(0,1fr)] overflow-hidden">
+    <aside className="overflow-auto">
+      {remote?.rows.map(row => <RemoteConversationItem key={row.id} row={row} />)}
+      <RemoteCatalogActions />
+    </aside>
+    <WorkspaceCenter>Local Chat</WorkspaceCenter>
+  </div>;
+}
 function Qa() {
   const [transfer, setTransfer] = useState(false), [simulated, setSimulated] = useState(false);
   return <main className="mx-auto max-w-4xl space-y-4 p-6 text-foreground"><h1 className="text-sm font-semibold">Macro Connect · Synthetic QA</h1>
     <p className="text-xs text-muted-foreground">DEV only. No account, vault, provider, native IPC or external requests. Local producer composition is not imported.</p>
     <div className="flex flex-wrap gap-3 text-xs"><button onClick={() => void i18n.changeLanguage(i18n.language === 'en' ? 'fr' : 'en')}>EN / FR</button><button onClick={() => fixture.changeAccount()}>Change synthetic account</button><button onClick={() => { if (fixture.waiting.has('instance:alpha')) fixture.emit('instance:alpha', [], true); }}>Reset Alpha stream</button><button onClick={releaseContinuity}>Release continuity · Alt+Shift+C</button><button onClick={() => { delayed = true; }}>Delay next Alpha reads</button><button onClick={() => { delayed = false; for (const release of [...releases]) release(); }}>Release Alpha reads</button><button onClick={() => { denied = !denied; }}>Toggle Alpha refusal · next read</button><button onClick={toggleOffline}>Toggle synthetic offline · Alt+Shift+O</button></div>
-    <ConnectConsumerLauncher enabled createPorts={() => fixture.ports} />
+    <RemoteWorkspaceProvider ports={fixture.ports}><Workspace /></RemoteWorkspaceProvider>
     <button onClick={() => { setTransfer(true); setSimulated(false); }}>Preview conversation transfer</button>
     {simulated && <p role="status">Simulation only. No native transfer was executed.</p>}
     {transfer && <TransferConversationDialog ports={fixture.ports} source={{ id: 'synthetic-chat', title: 'Synthetic Global Chat', providerId: 'macro-ai', modelId: 'synthetic-macro' }} send={async () => 'synthetic-target-chat'} onClose={() => setTransfer(false)} onTransferred={() => { setTransfer(false); setSimulated(true); }} />}

@@ -7,7 +7,7 @@ const closeDetailsMock = mock(() => undefined);
 const installAndRestartMock = mock(async () => true);
 const resetMock = mock(async () => undefined);
 const checkForUpdatesMock = mock(async () => 'ready' as const);
-const flushMetadataMock = mock(async () => undefined);
+const flushMock = mock(async () => undefined);
 const savePreferenceMock = mock(async () => undefined);
 const notifyErrorMock = mock(() => undefined);
 
@@ -46,10 +46,6 @@ mock.module('../../stores/useChatStore', () => ({
   useChatStore: { getState: () => ({}) },
 }));
 
-mock.module('../../stores/useTaskStore', () => ({
-  useTaskStore: { getState: () => ({}) },
-}));
-
 mock.module('../../services/restartSafety', () => ({
   selectRestartSafetySnapshot: () => restartSafetySnapshot,
   hasUnapprovedRestartSafetyActivity: (
@@ -58,9 +54,9 @@ mock.module('../../services/restartSafety', () => ({
   ) => {
     const approvedKeys = new Set([
       ...approved.activeAgents,
-      ...approved.activeImplementations,
+      ...(approved.activeExecutions ?? []),
     ].map((activity) => `${activity.kind}:${activity.id}`));
-    return [...current.activeAgents, ...current.activeImplementations]
+    return [...current.activeAgents, ...(current.activeExecutions ?? [])]
       .some((activity) => !approvedKeys.has(`${activity.kind}:${activity.id}`));
   },
 }));
@@ -69,11 +65,6 @@ const startPilotMock = mock(async () => { expect(shutdownGateActive).toBe(false)
 mock.module('../../composition/macroPilotDesktop', () => ({
   macroPilotRuntime: { isStarted: () => true, stop: async () => undefined, start: startPilotMock },
 }));
-mock.module('../../services/macroMetadataCoordinator', () => ({
-  flushMacroMetadata: async () => undefined,
-  flushPendingMacroMetadata: flushMetadataMock,
-}));
-
 mock.module('../../services/appShutdownGate', () => ({
   beginAppShutdownGate: () => {
     shutdownGateActive = true;
@@ -85,7 +76,7 @@ mock.module('../../services/appShutdownGate', () => ({
 mock.module('../../services/preferences', () => ({
   PREF_KEYS: { RELEASE_NOTES_PENDING_UPDATE: 'releaseNotesPendingUpdate' },
   savePreference: savePreferenceMock,
-  flushDebouncedPreferenceSaves: async () => undefined,
+  flushDebouncedPreferenceSaves: flushMock,
 }));
 
 mock.module('../chat/MarkdownRenderer', () => ({
@@ -100,9 +91,7 @@ const { default: UpdateModal } = await import('./UpdateModal');
 
 const emptySafetySnapshot = (): RestartSafetySnapshot => ({
   activeAgents: [],
-  activeImplementations: [],
   activeAgentCount: 0,
-  activeImplementationCount: 0,
   activeWorkCount: 0,
   hasActiveWork: false,
 });
@@ -136,8 +125,8 @@ describe('UpdateModal', () => {
     resetMock.mockClear();
     checkForUpdatesMock.mockClear();
     startPilotMock.mockClear();
-    flushMetadataMock.mockClear();
-    flushMetadataMock.mockImplementation(async () => undefined);
+    flushMock.mockClear();
+    flushMock.mockImplementation(async () => undefined);
     savePreferenceMock.mockClear();
     notifyErrorMock.mockClear();
     container = document.createElement('div');
@@ -163,7 +152,7 @@ describe('UpdateModal', () => {
 
     await act(async () => buttonByText('Install now')?.click());
 
-    expect(flushMetadataMock).toHaveBeenCalledTimes(1);
+    expect(flushMock).toHaveBeenCalledTimes(1);
     expect(savePreferenceMock).toHaveBeenCalledWith('releaseNotesPendingUpdate', {
       version: '0.1.1',
       content: '## Changes',
@@ -173,14 +162,14 @@ describe('UpdateModal', () => {
   });
 
   it('blocks new work before preparing the restart', async () => {
-    flushMetadataMock.mockImplementationOnce(async () => {
+    flushMock.mockImplementationOnce(async () => {
       expect(shutdownGateActive).toBe(true);
     });
     await renderModal();
 
     await act(async () => buttonByText('Install now')?.click());
 
-    expect(flushMetadataMock).toHaveBeenCalledTimes(1);
+    expect(flushMock).toHaveBeenCalledTimes(1);
     expect(installAndRestartMock).toHaveBeenCalledTimes(1);
   });
 
@@ -212,13 +201,12 @@ describe('UpdateModal', () => {
   it('allows an explicit forced restart after the warning', async () => {
     restartSafetySnapshot = {
       ...emptySafetySnapshot(),
-      activeImplementations: [{
-        id: 'task-1',
-        kind: 'implement',
+      activeExecutions: [{
+        id: 'run-1',
+        kind: 'execution',
         phase: 'running',
         title: 'Native checks',
       }],
-      activeImplementationCount: 1,
       activeWorkCount: 1,
       hasActiveWork: true,
     };
@@ -226,7 +214,7 @@ describe('UpdateModal', () => {
     await act(async () => buttonByText('Install now')?.click());
     await act(async () => buttonByText('Install anyway')?.click());
 
-    expect(flushMetadataMock).toHaveBeenCalledTimes(1);
+    expect(flushMock).toHaveBeenCalledTimes(1);
     expect(installAndRestartMock).toHaveBeenCalledTimes(1);
   });
 
@@ -264,7 +252,7 @@ describe('UpdateModal', () => {
 
   for (const failure of ['false', 'throw', 'flush'] as const) {
     it(`resumes Pilot and releases the gate after ${failure}`, async () => {
-      if (failure === 'flush') flushMetadataMock.mockImplementationOnce(async () => { throw Error('Flush failed'); });
+      if (failure === 'flush') flushMock.mockImplementationOnce(async () => { throw Error('Flush failed'); });
       else installAndRestartMock.mockImplementationOnce(async () => {
         if (failure === 'throw') throw Error('Install failed');
         return false;

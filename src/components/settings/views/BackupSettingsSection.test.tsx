@@ -31,6 +31,7 @@ it('confirms the chosen destination and captures browser recovery state only on 
   const trigger = button(en.backup.export); trigger.focus();
   await act(async () => trigger.click());
   expect(save).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(en.backup.secrets);
   expect(document.activeElement).toBe(button(en.common.cancel));
   expect(document.querySelector('input')?.value).toBe('/synthetic/new-profile.json');
   expect(schedule).not.toHaveBeenCalled();
@@ -83,8 +84,9 @@ it('keeps confirmation locked until native preparation settles', async () => {
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(schedule).toHaveBeenCalledTimes(1);
 });
-it('describes what a backup holds for a product that runs agentic systems, not code checkpoints', () => {
-  const text = container.textContent ?? '';
+it('describes what a backup holds for a product that runs agentic systems, not code checkpoints', async () => {
+  await act(async () => button(en.backup.export).click());
+  const text = document.querySelector('[role="dialog"]')?.textContent ?? '';
   expect(text).toContain('Architect library');
   expect(text).toContain('runs and their history');
   expect(text).toContain('working folders Macro created');

@@ -13,7 +13,7 @@ use sqlx::{Row, Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod access;
-pub(crate) mod destination;
+pub(crate) use crate::destination;
 pub mod mcp;
 pub mod providers;
 

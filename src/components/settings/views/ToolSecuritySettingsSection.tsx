@@ -1,3 +1,5 @@
+import { SettingsNotice } from '../SettingsNotice';
+import { Dialog } from '../../ui/Dialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../ui/Icon';
@@ -9,7 +11,7 @@ import {
   savePreference,
 } from '../../../services/preferences';
 import { getToolRiskLevelPresentation } from '../../../services/toolApprovalPresentation';
-import { DEFAULT_TOOL_RISK_LEVEL } from '../../../services/toolSecurityPolicy';
+import { DEFAULT_TOOL_RISK_LEVEL, TOOL_RISK_LEVELS } from '../../../services/toolSecurityPolicy';
 import type { ToolRiskLevel } from '../../../types';
 import { notify } from '../../ui/toastService';
 
@@ -21,6 +23,13 @@ export const ToolSecuritySettingsSection: React.FC<
   ToolSecuritySettingsSectionProps
 > = ({ className }) => {
   const { t } = useTranslation();
+  const [comparing, setComparing] = useState(false);
+  const comparisonTitle = t('tools.security.compare', 'Compare permissions');
+  const labels = {
+    strict: t('tools.security.strict', 'Strict'),
+    automatic: t('tools.security.automatic', 'Automatic'),
+    yolo: t('tools.security.yolo', 'YOLO'),
+  };
   const [toolRiskLevel, setToolRiskLevel] =
     useState<ToolRiskLevel>(DEFAULT_TOOL_RISK_LEVEL);
   const riskTouchedRef = useRef(false);
@@ -73,155 +82,100 @@ export const ToolSecuritySettingsSection: React.FC<
 
   return (
     <>
-      <div
-        className={cn(
-          'rounded-xl border border-border bg-card p-4',
-          className
-        )}
-      >
-        <div className="space-y-1">
-          <h4 className="font-medium text-foreground">
-            {t('tools.security.title', 'Security & approvals')}
-          </h4>
-          <p className="text-sm text-muted-foreground">
-            {t(
-              'tools.security.description',
-              'Choose how much freedom Macro has before it pauses for approval.'
-            )}
-          </p>
-        </div>
-
-        <div className="mt-4 grid gap-2 md:grid-cols-3">
-          {([
-            ['strict', t('tools.security.strict', 'Strict')],
-            ['balanced', t('tools.security.balanced', 'Balanced')],
-            ['yolo', t('tools.security.yolo', 'YOLO')],
-          ] as const).map(([level, label]) => {
-            const riskPresentation = getToolRiskLevelPresentation(
-              level,
-              (key, fallback) => t(key, fallback)
-            );
-
-            return (
-              <button
-                key={level}
-                type="button"
-                onClick={() => updateToolRiskLevel(level)}
-                className={cn(
-                  'rounded-xl border px-4 py-3 text-left transition-colors',
-                  toolRiskLevel === level
-                    ? level === 'yolo'
-                      ? 'border-red-500/40 bg-red-500/10 text-foreground'
-                      : 'border-primary bg-primary/10 text-foreground'
-                    : 'border-border bg-background/45 text-muted-foreground hover:bg-accent'
-                )}
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className={cn(
-                      'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
-                      riskPresentation.riskIconContainerClassName
-                    )}
-                    aria-label={riskPresentation.riskIconLabel}
-                    title={riskPresentation.riskIconLabel}
-                  >
-                    <Icon
-                      name={riskPresentation.riskIcon}
-                      size={16}
-                      className={riskPresentation.riskIconClassName}
-                    />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium">{label}</div>
-                    <div className="mt-1 text-xs">
-                      {level === 'strict'
-                        ? t(
-                            'tools.security.strictHint',
-                            'Observe only by default, ask for changes, block escape actions.'
-                          )
-                        : level === 'balanced'
-                          ? t(
-                              'tools.security.balancedHint',
-                              'Allow most work, but ask before web, terminal, or destructive actions.'
-                            )
-                          : t(
-                              'tools.security.yoloHint',
-                              'No extra Macro prompts. Tool-native confirmations still apply.'
-                            )}
-                    </div>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <details className="mt-3">
-          <summary className="cursor-pointer text-xs font-medium text-foreground">
-            {t('tools.security.compare', 'Compare permissions')}
-          </summary>
-          <div className="mt-2 overflow-hidden rounded-xl border border-border/70">
-            <div className="grid grid-cols-4 bg-background/50 text-xs font-medium text-muted-foreground">
-              <div className="px-3 py-2">{t('tools.security.group', 'Group')}</div>
-              <div className="px-3 py-2">{t('tools.security.strict', 'Strict')}</div>
-              <div className="px-3 py-2">{t('tools.security.balanced', 'Balanced')}</div>
-              <div className="px-3 py-2">{t('tools.security.yolo', 'YOLO')}</div>
-            </div>
-            {[
-              {
-                group: t('tools.security.observeGroup', 'Observe'),
-                strict: t('tools.security.observeStrict', 'Auto in workspace'),
-                balanced: t('tools.security.observeBalanced', 'Auto in workspace'),
-                yolo: t('tools.security.observeYolo', 'Auto'),
-              },
-              {
-                group: t('tools.security.changeGroup', 'Change'),
-                strict: t('tools.security.changeStrict', 'Ask every time'),
-                balanced: t(
-                  'tools.security.changeBalanced',
-                  'Auto unless destructive'
-                ),
-                yolo: t('tools.security.changeYolo', 'Auto'),
-              },
-              {
-                group: t('tools.security.escapeGroup', 'Escape'),
-                strict: t('tools.security.escapeStrict', 'Blocked'),
-                balanced: t(
-                  'tools.security.escapeBalanced',
-                  'Ask in workspace, block outside'
-                ),
-                yolo: t('tools.security.escapeYolo', 'Auto'),
-              },
-            ].map((row) => (
-              <div
-                key={row.group}
-                className="grid grid-cols-4 border-t border-border/70 text-xs text-foreground"
-              >
-                <div className="px-3 py-2 font-medium">{row.group}</div>
-                <div className="px-3 py-2 text-muted-foreground">{row.strict}</div>
-                <div className="px-3 py-2 text-muted-foreground">
-                  {row.balanced}
-                </div>
-                <div className="px-3 py-2 text-muted-foreground">{row.yolo}</div>
-              </div>
-            ))}
+      <div className={cn('py-3', className)}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h4 className="text-sm font-medium text-foreground">
+              {t('tools.security.title', 'Security & approvals')}
+            </h4>
+            <button
+              type="button"
+              className="rounded text-xs font-medium text-muted-foreground underline decoration-muted-foreground/40 underline-offset-4 hover:text-foreground"
+              aria-haspopup="dialog"
+              onClick={() => setComparing(true)}
+            >
+              {comparisonTitle}
+            </button>
           </div>
-        </details>
-
-        <p className="mt-3 text-xs text-muted-foreground">
-          {t(
-            'tools.security.sessionOnly',
-            'Approvals remembered from the chat footer last only for the current conversation. This is a UX authorization layer, not an OS sandbox.'
-          )}
-        </p>
+          <div className="settings-segments" role="group" aria-label={t('tools.security.description')}>
+            {TOOL_RISK_LEVELS.map(level => {
+              const { riskIcon } = getToolRiskLevelPresentation(
+                level, (key, fallback) => t(key, fallback)
+              );
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={toolRiskLevel === level}
+                  title={t(`tools.security.${level}Hint`)}
+                  onClick={() => updateToolRiskLevel(level)}
+                >
+                  <Icon name={riskIcon} size={14} />
+                  {labels[level]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {comparing && (
+          <Dialog
+            title={comparisonTitle}
+            onClose={() => setComparing(false)}
+            panelClassName="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-xl border border-border bg-background p-5 shadow-xl"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-sm font-semibold">{comparisonTitle}</h3>
+              <button type="button" className="rounded-md p-1.5 hover:bg-muted" aria-label={t('common.close', 'Close')} onClick={() => setComparing(false)}>
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full min-w-[28rem] text-left text-xs [&_th]:font-medium [&_th]:p-3 [&_td]:p-3">
+                <thead className="bg-muted/40">
+                  <tr>
+                    <th scope="col">{t('tools.security.group', 'Group')}</th>
+                    {TOOL_RISK_LEVELS.map(level => (
+                      <th scope="col" key={level} aria-current={level === toolRiskLevel} className="aria-[current=true]:bg-primary/10">
+                        {labels[level]}
+                        {level === toolRiskLevel && <Icon name="check" size={14} className="ml-1 inline" />}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {([
+                    ['observeGroup', 'allow', 'allow', 'allow'],
+                    ['changeGroup', 'ask', 'allow', 'allow'],
+                    ['escapeGroup', 'deny', 'review', 'allow'],
+                    ['terminalGroup', 'ask', 'ask', 'ask'],
+                  ] as const).map(([group, ...decisions]) => (
+                    <tr key={group} className="border-t border-border">
+                      <th scope="row">{t(`tools.security.${group}`)}</th>
+                      {decisions.map((decision, index) => (
+                        <td key={TOOL_RISK_LEVELS[index]} className={TOOL_RISK_LEVELS[index] === toolRiskLevel ? 'bg-primary/10' : 'text-muted-foreground'}>
+                          {t(`tools.security.${decision}`)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-4 space-y-2 text-xs leading-relaxed text-muted-foreground">
+              <p>{t('tools.security.scope')}</p>
+              <p>{t('tools.security.terminalException')}</p>
+              <p>{t('tools.security.sessionOnly')}</p>
+            </div>
+          </Dialog>
+        )}
 
         {toolRiskLevel === 'yolo' && (
-          <div className="mt-3 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
+          <SettingsNotice className="mt-3">
             {t(
               'tools.security.yoloWarning',
-              'YOLO disables extra Macro approval prompts for tools in chat.'
+              'YOLO allows most tools without an extra Macro approval. Terminal commands still require approval.'
             )}
-          </div>
+          </SettingsNotice>
         )}
       </div>
 
@@ -230,7 +184,7 @@ export const ToolSecuritySettingsSection: React.FC<
         title={t('tools.security.yoloConfirmTitle', 'Enable YOLO mode?')}
         description={t(
           'tools.security.yoloConfirmDescription',
-          'Macro will stop asking for extra tool approvals in chat. Tool-native safeguards still apply when a tool requires them.'
+          'Macro will allow most tools without an extra approval in Chat and Architect. Each terminal command still requires approval; workspace limits and tool safeguards still apply.'
         )}
         confirmLabel={t('tools.security.yoloConfirmCta', 'Enable YOLO')}
         cancelLabel={t('common.cancel', 'Cancel')}

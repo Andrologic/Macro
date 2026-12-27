@@ -1,7 +1,6 @@
 import type { DesktopStorePorts } from './desktopStorePorts';
-import { buildImplementKickoffPrompt } from '../implementKickoff';
+import type { Conversation } from '../../types';
 import { PilotConversationSendPreflightRejection, PilotError, stableJson } from './protocol';
-import { pilotStartRejection, PilotStartPreflightRejection } from './startEligibility';
 import {
   assertPilotReservationCurrent,
   reservePilotAction,
@@ -18,7 +17,6 @@ export interface DesktopActionGuard {
 export interface DesktopDecisionRef {
   conversation_id: string;
   assistant_message_id: string;
-  task_id?: string;
 }
 
 export interface DesktopDecisionAnswer {
@@ -39,17 +37,6 @@ export type DesktopToolApprovalPayload =
 export interface DesktopActions {
   selectModel(conversationId: string, selection: { providerId: string; modelId: string; reasoningEffort: import('../../types').ReasoningEffort | null }, guard: DesktopActionGuard): Promise<void>;
   sendConversation(conversationId: string, content: string, guard: DesktopActionGuard): Promise<void>;
-  start(taskId: string, guard: DesktopActionGuard): Promise<{
-    conversationId: string;
-    startedAt: string;
-    assistantMessageId: string;
-  }>;
-  reply(
-    taskId: string,
-    conversationId: string,
-    answer: string,
-    guard: DesktopActionGuard,
-  ): Promise<void>;
   answerDecision(
     ref: DesktopDecisionRef,
     answers: DesktopDecisionAnswer[],
@@ -97,37 +84,17 @@ const createEffectGate = (
   };
 };
 
-const requireTaskConversation = (ports: DesktopStorePorts, taskId: string, conversationId: string) => {
-  const conversation = ports.chat().conversations.find(
-    (candidate) => candidate.id === conversationId,
-  );
-  if (!conversation || conversation.task_id !== taskId) return invalidReference();
-  return conversation;
-};
-
 const requireConversationProvider = (
-  conversation: ReturnType<typeof requireTaskConversation>,
+  conversation: Conversation,
 ): void => {
   if (!conversation.provider_id || !conversation.model_id) unavailable();
-};
-
-const projectScopeForTask = (ports: DesktopStorePorts, task: ReturnType<DesktopStorePorts['tasks']>['tasks'][number]) => {
-  const app = ports.app();
-  const projectIds = Array.from(new Set([
-    ...(task.execution_targets?.map((target) => target.projectId) ?? []),
-    ...(task.project_ids ?? []),
-    task.project_id,
-  ].filter(Boolean)));
-  return projectIds
-    .map((projectId) => app.getProjectById(projectId)?.name ?? projectId)
-    .join(', ');
 };
 
 export const createDesktopActions = (ports: DesktopStorePorts): DesktopActions => ({
   selectModel: async (conversationId, selection, guard) => {
     const conversation = ports.chat().conversations.find(item => item.id === conversationId);
     if (!conversation) invalidReference();
-    const reservation = reservePilotAction({ conversationId, ...(conversation?.task_id ? { taskId: conversation.task_id } : {}) });
+    const reservation = reservePilotAction({ conversationId });
     const gate = createEffectGate(guard, reservation);
     try {
       await ports.chat().selectConversationAI(conversationId, selection, { pilotActionToken: reservation.token, beforeEffect: gate.beforeEffect });
@@ -141,9 +108,13 @@ export const createDesktopActions = (ports: DesktopStorePorts): DesktopActions =
     let sendInvoked = false;
     try {
       gate.assertPreparing();
+      if (!ports.chat().conversations.some(candidate => candidate.id === conversationId)) {
+        await ports.chat().refreshConversationMetadata();
+        gate.assertPreparing();
+      }
       const chat = ports.chat();
       const conversation = chat.conversations.find(candidate => candidate.id === conversationId);
-      if (!conversation || conversation.scope_mode !== 'Chat' || conversation.task_id) return invalidReference();
+      if (!conversation || (conversation.scope_mode !== 'Chat' && conversation.scope_mode !== 'Architect') || conversation.task_id) return invalidReference();
       requireConversationProvider(conversation);
       const configuration = (value: typeof conversation) => stableJson({
         scope: value.scope_mode, task: value.task_id, project: value.project_id, group: value.group_id,
@@ -166,7 +137,7 @@ export const createDesktopActions = (ports: DesktopStorePorts): DesktopActions =
       sendInvoked = true;
       const result = await ports.chat().sendMessage({
         conversationId, content: content.trim(), contextRefs: [],
-        pilotTarget: { mode: 'Chat', actionToken: reservation.token, beforeEffect: async () => {
+        pilotTarget: { mode: conversation.scope_mode, actionToken: reservation.token, beforeEffect: async () => {
           assertTarget();
           await gate.beforeEffect();
           assertTarget();
@@ -178,95 +149,8 @@ export const createDesktopActions = (ports: DesktopStorePorts): DesktopActions =
       throw error;
     } finally { reservation.release(); }
   },
-  start: async (taskId, guard) => {
-    const reservation = reservePilotAction({ taskId });
-    const gate = createEffectGate(guard, reservation);
-    try {
-      gate.assertPreparing();
-      const task = ports.tasks().getTaskById(taskId);
-      const rejection = pilotStartRejection(task);
-      if (rejection) throw new PilotStartPreflightRejection(rejection);
-
-      await gate.beforeEffect();
-      const conversation = await ports.chat()
-        .ensurePilotTaskConversation(taskId, reservation.token);
-      reservation.reserveConversation(conversation.id);
-      assertPilotReservationCurrent(reservation);
-      requireConversationProvider(conversation);
-
-      await ports.tasks().startTask(taskId, {
-        pilotActionToken: reservation.token,
-        beforeEffect: gate.beforeEffect,
-      });
-      assertPilotReservationCurrent(reservation);
-      const readyTask = ports.tasks().getTaskById(taskId);
-      if (!readyTask || readyTask.status !== 'InProgress' || readyTask.is_blocked) {
-        return unavailable();
-      }
-      const currentConversation = requireTaskConversation(ports, taskId, conversation.id);
-      requireConversationProvider(currentConversation);
-
-      const startedAt = new Date().toISOString();
-      const result = await ports.chat().sendMessage({
-        conversationId: conversation.id,
-        taskId,
-        content: buildImplementKickoffPrompt({
-          title: readyTask.title,
-          description: readyTask.description,
-          projectScope: projectScopeForTask(ports, readyTask),
-          branchName: readyTask.branch_name || readyTask.assigned_branch,
-          dependencies: readyTask.dependencies,
-          estimatedChanges: readyTask.estimated_changes,
-        }),
-        pilotTarget: {
-          taskId,
-          actionToken: reservation.token,
-          beforeEffect: gate.beforeEffect,
-        },
-      });
-      if (result.status !== 'sent' || !result.assistantMessageId) return unavailable();
-      const assistantMessageId = result.assistantMessageId;
-      return {
-        conversationId: conversation.id,
-        startedAt,
-        assistantMessageId,
-      };
-    } finally {
-      reservation.release();
-    }
-  },
-
-  reply: async (taskId, conversationId, answer, guard) => {
-    const normalizedAnswer = answer.trim();
-    if (!normalizedAnswer) invalidReference();
-    const reservation = reservePilotAction({ taskId, conversationId });
-    const gate = createEffectGate(guard, reservation);
-    try {
-      gate.assertPreparing();
-      const conversation = requireTaskConversation(ports, taskId, conversationId);
-      requireConversationProvider(conversation);
-      await gate.beforeEffect();
-      const result = await ports.chat().sendMessage({
-        conversationId,
-        taskId,
-        content: normalizedAnswer,
-        pilotTarget: {
-          taskId,
-          actionToken: reservation.token,
-          beforeEffect: gate.beforeEffect,
-        },
-      });
-      if (result.status !== 'sent') unavailable();
-    } finally {
-      reservation.release();
-    }
-  },
-
   answerDecision: async (ref, answers, guard) => {
-    const reservation = reservePilotAction({
-      taskId: ref.task_id,
-      conversationId: ref.conversation_id,
-    });
+    const reservation = reservePilotAction({ conversationId: ref.conversation_id });
     const gate = createEffectGate(guard, reservation);
     try {
       gate.assertPreparing();
@@ -274,7 +158,6 @@ export const createDesktopActions = (ports: DesktopStorePorts): DesktopActions =
       if (!questionnaire || questionnaire.assistantMessageId !== ref.assistant_message_id) {
         return invalidReference();
       }
-      if (ref.task_id && questionnaire.taskId !== ref.task_id) invalidReference();
       const supplied = new Map(answers.map((answer) => [answer.step_id, answer.answer]));
       if (supplied.size !== answers.length || supplied.size !== questionnaire.totalSteps) {
         invalidReference();
@@ -293,7 +176,6 @@ export const createDesktopActions = (ports: DesktopStorePorts): DesktopActions =
         }
       }
       const result = await chat.submitActiveQuestionnaire(ref.conversation_id, {
-        taskId: ref.task_id ?? questionnaire.taskId,
         pilotActionToken: reservation.token,
         beforeEffect: gate.beforeEffect,
       });

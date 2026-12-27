@@ -369,8 +369,7 @@ async function main() {
       const bootstrap = await fetch(`${baseUrl}/api/v1/workspace/bootstrap`, { headers });
       assert.equal(bootstrap.status, 200, 'Workspace bootstrap must cross the HTTP/backend boundary.');
       const payload = await bootstrap.json();
-      assert.equal(payload.plan, null);
-      for (const key of ['standaloneProjects', 'projectGroups', 'planNodes', 'predictedBranches']) {
+      for (const key of ['standaloneProjects', 'projectGroups']) {
         assert(Array.isArray(payload[key]), `Workspace bootstrap field "${key}" must be an array.`);
       }
 

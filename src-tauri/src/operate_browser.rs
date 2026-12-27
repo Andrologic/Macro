@@ -1,4 +1,3 @@
-pub(crate) mod chrome;
 #[cfg(all(test, target_os = "linux"))]
 mod desktop_test;
 pub(crate) mod detached;
@@ -24,9 +23,6 @@ pub(crate) fn is_browser_view(label: &str) -> bool {
 // registry, unlike a task switch or a collapsed workspace.
 pub(crate) fn on_page_load<R: tauri::Runtime>(view: &Webview<R>, event: PageLoadEvent) {
     if view.label() == "main" && event == PageLoadEvent::Started {
-        if let Some(link) = view.try_state::<chrome::ChromeLink>() {
-            link.disconnect();
-        }
         if let Some(review) = view.try_state::<preview::recording::Review>() {
             review.clear();
         }

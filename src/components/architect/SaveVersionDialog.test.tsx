@@ -64,7 +64,7 @@ it("numbers the version it will create and checks the system without writing, wh
   open(modern, projectViewFixture(modern));
   await mount();
   expect(dialogText()).toContain("Save version 3");
-  expect(document.querySelector('[role="status"]')?.textContent).toContain("Checking the system…");
+  expect(document.querySelector('[role="status"]')?.textContent).toContain("Checking the blueprint…");
   expect(primary().disabled).toBe(true);
   expect(primary().title).toBe("Check in progress…");
   const note = document.querySelector<HTMLTextAreaElement>("textarea")!;
@@ -87,7 +87,7 @@ it("says which agent or step blocks the save, in plain words, with the technical
   let closed = 0;
   await mount(next => shown.push(next), () => { closed++; });
   const alert = document.querySelector('[role="alert"]')!;
-  expect(alert.textContent).toContain("The system contains errors");
+  expect(alert.textContent).toContain("The blueprint contains errors");
   expect(alert.textContent).toContain("2 items to fix.");
   expect(alert.textContent).toContain("Agent “relecteur”");
   expect(alert.textContent).toContain("Step “review”");
@@ -142,7 +142,7 @@ it("names the agents the flow does not reach by the name their author gave them"
 it("tells an older-format system it will be converted, without a dry run for it", async () => {
   open(legacy);
   await mount();
-  expect(dialogText()).toContain("This system is in an older format");
+  expect(dialogText()).toContain("This blueprint is in an older format");
   expect(dialogText()).toContain("Macro will update it to create version 3.");
   expect(dialogText()).toContain("The draft is converted at the same time");
   expect(document.querySelector('[role="dialog"] details')?.textContent).toContain("AgSDL 0.3.0 → 0.4.0.");

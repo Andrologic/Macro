@@ -102,6 +102,7 @@ export function graphDeliveryPolicy(card: ViewerCard): 'queue' | 'steer' | undef
 
 /** Who performs the step, as declared in AgSDL: the agent, the called binding, the approver or the composition. */
 export function graphBlockPerformer(card: ViewerCard, shownTitle: string, declarations: ViewerCard[] = []): string | undefined {
+  if (card.summary) return card.summary.performer;
   if (card.edition030) {
     if (card.kind !== 'agent') return undefined;
     const owner = card.static030?.agent?.agentPath ?? card.edition030.agentPath ?? card.participant?.target;

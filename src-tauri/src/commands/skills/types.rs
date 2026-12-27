@@ -101,6 +101,7 @@ pub struct SkillManifestDto {
 #[derive(ts_rs::TS)]
 pub struct SkillListResponse {
     pub skills: Vec<SkillManifestDto>,
+    pub source_errors: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Serialize)]

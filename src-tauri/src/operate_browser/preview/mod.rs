@@ -1,4 +1,3 @@
-pub(crate) mod access;
 mod capture;
 pub(crate) mod diagnostics;
 pub(crate) mod recording;
@@ -19,7 +18,6 @@ pub(crate) struct Previews(Mutex<HashMap<String, Page>>);
 
 struct Page {
     id: Uuid,
-    grant: Option<access::Grant>,
     recording: Option<recording::Take>,
 }
 
@@ -27,7 +25,6 @@ impl Page {
     fn new() -> Self {
         Self {
             id: Uuid::new_v4(),
-            grant: None,
             recording: None,
         }
     }
@@ -66,8 +63,6 @@ impl Previews {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Element {
-    #[serde(default, skip_serializing)]
-    control: Option<u32>,
     tag: String,
     text: String,
     x: u32,

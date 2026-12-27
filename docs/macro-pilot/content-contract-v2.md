@@ -178,7 +178,7 @@ This proof can govern display of successful, already authorized instance read
 results from the following existing operations. Each operation retains its
 normal permissions, capability, correlation, policy and capture checks:
 
-- `projects.list`, `conversations.list`, `conversation.read`,
+- `workspace.list`, `projects.list`, `conversations.list`, `conversation.read`,
   `conversations.catalog`, `conversations.search`, `conversation.window`;
 - `task.cards.list`, `task.get`, `task.artifacts.list`, `task.artifact.read`,
   `conversation.tools.list`, `conversation.tool.read`;
@@ -192,6 +192,52 @@ are excluded. Sending, retrying an effect, replying to a question, approving,
 changing a model, reviewing, copying/exporting protected content and every other
 action require their existing fresh authorization. Offline display never enables
 an action or changes an idempotency/reconciliation rule.
+
+## Desktop navigation `workspace-navigation-1`
+
+The relay and producer must support this optional capability before a reader
+can issue `workspace.list` for an instance with `supervise` access. The external
+relay must recognize the operation, route its requests and responses, and
+validate the capability on delivery. Chat negotiates independently.
+
+The requested mode is echoed on the result and every row. Architect lists
+blueprints with project labels, archive state and optional conversation IDs.
+Reading a linked conversation still requires a separate authorized
+`conversation.window` request. Operate lists archive-backed runs with system,
+version, state, thread count and optional dates. Legacy Implement tasks, files,
+paths, blueprint contents, agent messages and execution controls are excluded.
+Qualify all opaque project and entry keys by producer instance.
+
+The desktop producer bounds scans to 500 projects and 500 blueprints, or 500
+launch records and 500 examined runs. Pages contain up to 50 entries. The
+five-minute snapshot binds account, reader session, instance, mode, text policy,
+observation time and the ordered projection. On continuation and before
+publication the producer re-reads the source and rejects a changed projection.
+
+### Remote design with `architect-design-1`
+
+A compatible relay and producer negotiate this extension alongside
+`workspace-navigation-1`. Only Architect accepts `architect_entry_id` on
+`workspace.list`. The first page may start at the page containing this
+entry. The cursor binds the selection. Only a matching row may carry the
+associated `result.architect` projection. Legacy requests omit both fields.
+
+The graph contains at most 128 nodes and 384 edges of the main flow. Edges
+and the optional start refer to zero-based node indices. Titles, kinds,
+performers and route labels pass the same export policy as library names.
+Documents, agent instructions, files, raw IDs of blueprints and diagnostics
+stay on the producer. An empty or unavailable graph does not prevent an
+agent from helping with the draft.
+
+For a linked editable draft with a configured model and `conversations-1`,
+the producer can include a conversation ID, attention and opaque numeric
+revision. The authenticated `conversation.send` command requires `respond`
+and sends that revision unchanged. It binds the host blueprint, draft
+revision and conversation revision. The host resolves and checks the
+binding before dispatch and attaches it to the active turn only. Existing
+interaction and tool approval contracts retain their own permission checks.
+An older relay may reject the capability offer. Drop this extension first
+so the remaining conversation controls and workspace reads stay available.
 
 ## Scope and access
 
@@ -296,6 +342,10 @@ or stale_revision. Never reconstruct live content under an old capture ID.
 Offline or failed loading returns an explicit error, not an empty transcript.
 
 ## Review and complete diff
+
+Macro no longer has code tasks, so its desktop producer has no review to offer
+and answers these operations with not_found. The wire contract below still
+applies to a producer that offers reviews.
 
 `review.get` resolves a review_ref to a capture, source, revision, state,
 availability and exact file_count. Missing Git/source/capture or failed

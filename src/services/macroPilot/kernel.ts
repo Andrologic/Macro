@@ -3,7 +3,7 @@ import { PilotStartPreflightRejection } from './startEligibility';
 
 export interface CommandGuard { assertCurrent(): void; authorizeBeforeEffect(options?: { revision: 'expected' | 'consumed' }): Promise<void> }
 export interface KernelStorage { load(): Promise<string | null>; compareAndSwap(previous: string | null, next: string): Promise<boolean> }
-export interface KnownRun { runId: string; taskRef: Record<string, string>; createdAt: string; startedAt?: string; conversationId?: string; cancelledAt?: string; interruptedAt?: string }
+interface KnownRun { runId: string; taskRef: Record<string, string>; createdAt: string; startedAt?: string; conversationId?: string; cancelledAt?: string; interruptedAt?: string }
 export interface KernelDependencies {
   instanceId: string;
   storage: KernelStorage;
@@ -11,6 +11,7 @@ export interface KernelDependencies {
   execute(command: Command, guard: CommandGuard): Promise<{ conversationId?: string; startedAt?: string } | void>;
   authorize(delivery: Delivery): Promise<string>;
   validateReview?(review: Resource): Promise<void>;
+  canApproveTool?(ref: Resource['ref']): boolean;
   validateConversationSend?(command: Command): Promise<void>;
   now?: () => number;
 }
@@ -39,6 +40,9 @@ const keyOf = (resource: { ref: Record<string, string> }) => stableJson(resource
 const directRefMatch = (ref: Record<string, string>, scope: Wire): boolean =>
   Object.entries(scope).every(([key, value]) => key === 'type' || ref[key] === value);
 const inScope = (resource: Resource, scope: Wire, snapshots: Resource[]): boolean => {
+  if (resource.type === 'tool_approval' && scope.kind === 'conversation') {
+    return resource.ref.instance_id === scope.instance_id && resource.ref.conversation_id === scope.conversation_id;
+  }
   if (directRefMatch(resource.ref, scope)) return true;
   // Explicit project references (reviews) never inherit a different task project.
   if (scope.type !== 'project' || resource.ref.project_id || !resource.ref.task_id || resource.ref.workspace_id !== scope.workspace_id) return false;
@@ -186,8 +190,13 @@ export class PilotKernel {
       if (resource.state !== 'pending') throw new PilotError('stale_revision');
       if (!validAnswers(resource.steps, payload.answers)) throw new PilotError('validation_failed');
     } else if (command.kind === 'tool_approval.resolve') {
-      if (resource.state !== 'pending') throw new PilotError('stale_revision');
-      if (payload.verdict === 'approve' && !(resource.allowed_scopes as unknown[]).includes(payload.grant_scope)) throw new PilotError('validation_failed');
+      if (resource.state !== 'pending' || (resource.expires_at && Date.parse(String(resource.expires_at)) <= this.now())) {
+        throw new PilotError('stale_revision');
+      }
+      if (payload.verdict === 'approve') {
+        if (!(resource.allowed_scopes as unknown[]).includes(payload.grant_scope)) throw new PilotError('validation_failed');
+        if (payload.grant_scope !== 'once' || !this.dependencies.canApproveTool?.(resource.ref)) throw new PilotError('forbidden');
+      }
     } else if (command.kind === 'run.start') {
       if (!['queued', 'failed'].includes(String(resource.state))) throw new PilotError('conflict');
     } else if (command.kind === 'run.cancel') {

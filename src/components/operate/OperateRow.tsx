@@ -1,3 +1,4 @@
+import { useConnectedWorkspace } from '../connect/ConnectedWorkspace';
 import { useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { cn } from '../../utils/cn';
 import { Icon, type IconName } from '../ui/Icon';
@@ -13,7 +14,7 @@ type OperateCardStatus = OperatePresentation & { spin?: boolean };
 // Concentric corners: rounded-lg (12px) minus the 1px border and 6px padding.
 export const operateBadgeClass = 'mr-2 grid size-9 shrink-0 place-items-center rounded-[5px]';
 
-export function requestBadgeClass(icon: IconName) {
+function requestBadgeClass(icon: IconName) {
   return icon === 'shield' ? 'bg-amber-500/10 text-amber-500' : 'bg-blue-500/10 text-blue-500';
 }
 
@@ -107,6 +108,7 @@ export function OperateRow({ status, context, title, titleTip, markers, time, me
   renderMenu: (close: () => void, position: SidebarMenuPosition) => ReactNode;
 }) {
   const { t } = useAgsdlTranslation();
+  const workspace = useConnectedWorkspace();
   const [menu, setMenu] = useState<SidebarMenuPosition | null>(null);
   const open = menu !== null;
   const actions = <div className={cn('absolute right-2 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-md',
@@ -123,8 +125,8 @@ export function OperateRow({ status, context, title, titleTip, markers, time, me
       <Icon name="more-vertical" size={14} />
     </button>
   </div>;
-  return <><OperateTaskCard selected={selected} dimmed={dimmed} openLabel={openLabel} openTitle={openTitle}
-    openRef={openRef} onOpen={onOpen} actions={actions} actionsOpen={open} wideActions={!!quickAction}
+  return <><OperateTaskCard selected={!workspace?.active && selected} dimmed={dimmed} openLabel={openLabel} openTitle={openTitle}
+    openRef={openRef} onOpen={onOpen && (() => { workspace?.local(); onOpen(); })} actions={actions} actionsOpen={open} wideActions={!!quickAction}
     onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setMenu(sidebarMenuPosition(event)); }}
     badge={<span data-operate-status aria-hidden="true" className={cn(operateBadgeClass,
       status.icon === 'shield' || status.icon === 'message-circle-question' ? requestBadgeClass(status.icon)
@@ -147,7 +149,6 @@ export const OperateMenuSeparator = () => <div role="separator" className="my-1 
 export function OperateChip({ label, tone, title }: { label: string; tone: OperateTone; title?: string }) {
   return <span title={title ?? label} className={cn('shrink-0 text-[10px]', operateToneClass[tone])}>{label}</span>;
 }
-
 
 /** The written status and its supporting details. */
 export function OperateMeta({ word, tone = 'muted', parts = [] }: {

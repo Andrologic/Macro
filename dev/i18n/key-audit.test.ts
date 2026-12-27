@@ -3,7 +3,7 @@ import { auditTranslationKeys, isUntranslatedEnglish } from './key-audit.mjs';
 
 const keys = new Map([
   ['common.save', 'Save'],
-  ['prompts.editors.promptChat.label', 'Chat'],
+  ['settings.pilot.label', 'Macro Connect'],
   ['tools.mcp.status.online', 'Online'],
   ['agsdl.execution.state.failed', 'Failed'],
 ]);
@@ -20,7 +20,7 @@ describe('translation audit regressions', () => {
   });
 
   it('checks dynamic prefixes as subtrees, including templates with a suffix', () => {
-    expect(audit('t(`prompts.editors.${key}.label`); t(`tools.mcp.status.${status}`)')).toEqual([]);
+    expect(audit('t(`settings.${key}.label`); t(`tools.mcp.status.${status}`)')).toEqual([]);
     expect(audit('t(`missing.${key}`)')).toEqual(['references missing i18n subtree: missing']);
     expect(audit('t(`common.save.${key}`)')).toEqual(['references missing i18n subtree: common.save']);
     expect(audit('// t(`missing.${key}`)\nconst text = "t(`missing.${key}`)"')).toEqual([]);

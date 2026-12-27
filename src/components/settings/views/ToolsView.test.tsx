@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
+import type { MCPServer } from '../../../types';
 import { createRoot, type Root } from 'react-dom/client';
 
-const loadPreferenceMock = mock(async (_key?: string): Promise<unknown> => 'balanced');
+const loadPreferenceMock = mock(async (_key?: string): Promise<unknown> => 'automatic');
 const loadSettingsMock = mock(async () => undefined);
 const refreshMcpRuntimeSnapshotMock = mock(async () => undefined);
-const restoreChatToolDefault = mock(async (_id: string) => undefined);
-const toggleToolMock = mock(async () => undefined);
 const toggleMcpServerMock = mock(() => undefined);
 const upsertMcpServerMock = mock(async () => undefined);
 const removeMcpServerMock = mock(async () => undefined);
@@ -19,57 +18,15 @@ const storeMcpOAuthClientSecretMock = mock(async () =>
 const deleteMcpOAuthClientSecretMock = mock(async () => undefined);
 
 let importCounter = 0;
-let appState = { mode: 'Chat' as const };
 let providerState = {
   selectedSupportsNativeToolCalling: () => true,
 };
 
-const internalTools = {
-  web_fetch: {
-    id: 'web_fetch',
-    name: 'Web Fetch',
-    description: 'Fetch a URL',
-    category: 'web',
-    icon: 'globe',
-    status: 'enabled',
-  },
-};
-
-const mcpServers: Array<{
-  id: string;
-  name: string;
-  status: 'online' | 'offline' | 'unconfigured' | 'degraded';
-  description: string;
-  website?: string;
-  transport?: {
-    type: 'stdio';
-    command: string;
-    args?: string[];
-    env?: Record<string, string>;
-  };
-  tools?: Array<{
-    id: string;
-    serverId: string;
-    name: string;
-    inputSchema: Record<string, unknown>;
-    enabled: boolean;
-  }>;
-  config?: { enabled?: boolean };
-  lastError?: string | null;
-  discoveredAt?: string | null;
-}> = [];
+let settingsError: string | null = null;
+const mcpServers: Array<Omit<MCPServer, 'icon' | 'category'>> = [];
 
 const loadToolsView = async () => {
   mock.restore();
-
-  mock.module('../search/SettingsSearch', () => ({
-    useSettingsSearch: () => ({ query: '', setQuery: () => undefined, matches: () => true }),
-    SettingsCollectionHeader: ({ action }: { action?: React.ReactNode }) => <div>{action}</div>,
-    SettingsSearchEmpty: ({ message }: { message?: React.ReactNode }) => (
-      <div>{message ?? 'No matching tools'}</div>
-    ),
-    matchesSettingsSearch: () => true,
-  }));
 
   mock.module('react-i18next', () => ({
     useTranslation: () => ({
@@ -92,13 +49,11 @@ const loadToolsView = async () => {
 
   mock.module('../../../stores/useToolsStore', () => ({
     useToolsStore: () => ({
-      internalTools,
-      legacyChatDisabledIds: ['web_fetch'],
-      restoreChatToolDefault,
+      internalTools: settingsError ? {} : { web_fetch: { id: 'web_fetch', name: 'Web Fetch' } },
+      lastError: settingsError,
       mcpServers,
       loadSettings: loadSettingsMock,
       refreshMCPRuntimeSnapshot: refreshMcpRuntimeSnapshotMock,
-      toggleTool: toggleToolMock,
       toggleMCPServer: toggleMcpServerMock,
       upsertMCPServer: upsertMcpServerMock,
       removeMCPServer: removeMcpServerMock,
@@ -107,28 +62,12 @@ const loadToolsView = async () => {
       logoutMCPServer: logoutMcpServerMock,
       storeMCPOAuthClientSecret: storeMcpOAuthClientSecretMock,
       deleteMCPOAuthClientSecret: deleteMcpOAuthClientSecretMock,
-      isToolEnabled: () => true,
     }),
-  }));
-
-  mock.module('../../../stores/useAppStore', () => ({
-    useAppStore: (selector?: (state: typeof appState) => unknown) =>
-      selector ? selector(appState) : appState,
   }));
 
   mock.module('../../../stores/useProviderStore', () => ({
     useProviderStore: (selector?: (state: typeof providerState) => unknown) =>
       selector ? selector(providerState) : providerState,
-  }));
-
-  mock.module('../../../services/toolModePolicy', () => ({
-    getToolModePolicy: (mode: 'Chat' | 'Architect' | 'Implement') => ({
-      allowedToolIds:
-        mode === 'Chat'
-          ? ['web_fetch']
-          : ['web_fetch', 'write', 'edit', 'terminal_run'],
-      enforceMacroOnlyWrites: mode === 'Architect',
-    }),
   }));
 
   const actualPreferences = await import(
@@ -155,69 +94,30 @@ const loadToolsView = async () => {
     },
   }));
 
-  mock.module('../../ui/Input', () => ({
-    Input: ({
-      onChange,
-      ...props
-    }: React.InputHTMLAttributes<HTMLInputElement>) => (
-      <input
-        {...props}
-        onChange={onChange}
-        onInput={(event) => onChange?.(event as unknown as React.ChangeEvent<HTMLInputElement>)}
-      />
-    ),
-  }));
-
-  mock.module('../../ui/Switch', () => ({
-    Switch: ({
-      checked,
-      onCheckedChange,
-      disabled,
-      id,
-    }: {
-      checked: boolean;
-      onCheckedChange: (value: boolean) => void;
-      disabled?: boolean;
-      id?: string;
-    }) => (
-      <input
-        id={id}
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onCheckedChange(event.target.checked)}
-      />
-    ),
-  }));
-
-  mock.module('../../ui/Tabs', () => ({
-    Tabs: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    TabsList: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    TabsTrigger: ({
-      children,
-      ...props
-    }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props}>{children}</button>,
-    TabsContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  }));
-
-  mock.module('../../../utils/cn', () => ({
-    cn: (...values: Array<string | false | null | undefined>) =>
-      values.filter(Boolean).join(' '),
-  }));
-
   importCounter += 1;
-  return import(`./ToolsView.tsx?test=${importCounter}`);
+  const { SettingsSearchProvider } = await import('../search/SettingsSearch');
+  const { ToolsView } = await import(`./ToolsView.tsx?test=${importCounter}`);
+  return { ToolsView: () => <SettingsSearchProvider><ToolsView /></SettingsSearchProvider> };
 };
 
 describe('ToolsView', () => {
   let container: HTMLDivElement | null = null;
   let root: Root | null = null;
 
+  const search = async (value: string) => {
+    const input = container!.querySelector<HTMLInputElement>('input[type=text]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+
   beforeEach(() => {
+    settingsError = null;
     loadPreferenceMock.mockClear();
+    loadPreferenceMock.mockImplementation(async () => 'automatic');
     loadSettingsMock.mockClear();
     refreshMcpRuntimeSnapshotMock.mockClear();
-    toggleToolMock.mockClear();
     toggleMcpServerMock.mockClear();
     upsertMcpServerMock.mockClear();
     removeMcpServerMock.mockClear();
@@ -227,7 +127,6 @@ describe('ToolsView', () => {
     storeMcpOAuthClientSecretMock.mockClear();
     deleteMcpOAuthClientSecretMock.mockClear();
     mcpServers.length = 0;
-    appState = { mode: 'Chat' };
     providerState = {
       selectedSupportsNativeToolCalling: () => true,
     };
@@ -248,30 +147,113 @@ describe('ToolsView', () => {
     mock.restore();
   });
 
-  it('renders tool configuration without duplicating the approval selector', async () => {
-    loadPreferenceMock.mockImplementation(async () => 'strict');
-    const { ToolsView } = await loadToolsView();
-
-    await act(async () => {
-      root?.render(<ToolsView />);
-      await Promise.resolve();
-    });
-
-    expect(container?.textContent).toContain('Web Fetch');
-    expect(container?.textContent).toContain('Built-in Tools');
-    expect(container?.textContent).not.toContain('Max agent turns');
-    expect(container?.textContent).not.toContain('Security & approvals');
-    expect(container?.textContent).not.toContain('Architect Tool Autonomy');
-    expect(loadSettingsMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('offers an explicit Chat reset without toggling the global tool', async () => {
+  it('opens MCP servers directly without tabs or global tool switches', async () => {
     const { ToolsView } = await loadToolsView();
     await act(async () => root?.render(<ToolsView />));
-    const reset = Array.from(container!.querySelectorAll('button')).find(button => button.textContent === 'Enable by default in Chat');
-    await act(async () => reset?.click());
-    expect(restoreChatToolDefault).toHaveBeenCalledWith('web_fetch');
-    expect(toggleToolMock).not.toHaveBeenCalled();
+
+    expect(container!.querySelector('[role=tablist], [role=tab], [role=switch]')).toBeNull();
+    expect(container!.textContent).not.toContain('Web Fetch');
+    expect(container!.textContent).toContain('No MCP servers configured');
+    expect(container!.textContent).toContain('Add MCP server');
+    expect(loadSettingsMock).toHaveBeenCalledTimes(1);
+    expect(refreshMcpRuntimeSnapshotMock).not.toHaveBeenCalled();
+  });
+
+  it('offers a retry instead of an empty catalog when settings fail to load', async () => {
+    settingsError = 'Could not load configuration';
+    const { ToolsView } = await loadToolsView();
+    await act(async () => root?.render(<ToolsView />));
+
+    const alert = container!.querySelector('[role=alert]')!;
+    expect(alert.textContent).toContain(settingsError);
+    expect(container!.textContent).not.toContain('Add MCP server');
+    await act(async () => alert.querySelector('button')!.click());
+    expect(loadSettingsMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('finds a server by tool name and shows its catalog without exposing URL parameters', async () => {
+    mcpServers.push({
+      id: 'notes', name: 'Notes', description: 'Notes', status: 'online',
+      transport: { type: 'streamable_http', url: 'https://notes.example.test/mcp?tenant=example' },
+      tools: [{ id: 'lookup', serverId: 'notes', name: 'find_entry', description: 'Find an entry' }],
+      config: { enabled: true },
+    });
+    const { ToolsView } = await loadToolsView();
+    await act(async () => root?.render(<ToolsView />));
+    await search('absent');
+    expect(container!.textContent).toContain('No matching server or tool');
+    await search('find_entry');
+    expect(container!.textContent).toContain('notes.example.test');
+    expect(container!.textContent).not.toContain('tenant=example');
+    await act(async () => container!.querySelector<HTMLButtonElement>('[aria-haspopup=dialog]')!.click());
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('Find an entry');
+    expect(refreshMcpServerToolsMock).not.toHaveBeenCalled();
+  });
+
+  it('filters enabled servers needing attention and can check an offline OAuth server before signing in', async () => {
+    mcpServers.push(
+      { id: 'notes', name: 'Notes', description: 'Notes', status: 'online',
+        transport: { type: 'stdio', command: '/opt/example/bin/node', args: ['private-argument'] },
+        config: { enabled: true } },
+      { id: 'disabled', name: 'Disabled', description: 'Disabled', transport: { type: 'stdio', command: 'npx' },
+        status: 'offline', config: { enabled: false } },
+      { id: 'tasks', name: 'Tasks', status: 'offline', description: 'Tasks',
+        transport: { type: 'streamable_http', url: 'https://tasks.example.test/mcp' },
+        authorization: { type: 'oauth' }, config: { enabled: true } },
+    );
+    const { ToolsView } = await loadToolsView();
+    await act(async () => root?.render(<ToolsView />));
+    expect(container!.textContent).not.toContain('Sign-in required');
+    expect(container!.textContent).not.toContain('/opt/example');
+    await search('private-argument');
+    expect(container!.querySelector('li')).toBeNull();
+    await search('node');
+    expect(container!.querySelector('li')?.getAttribute('aria-label')).toBe('Notes');
+    await search('');
+    const attention = container!.querySelector<HTMLButtonElement>('[aria-pressed=false]')!;
+    expect(attention.textContent).toContain('Needs attention (1)');
+    await act(async () => attention.click());
+    expect(container!.querySelectorAll('li')).toHaveLength(1);
+    const row = container!.querySelector('li')!;
+    expect(row.getAttribute('aria-label')).toBe('Tasks');
+    let release!: () => void;
+    const gate = new Promise<undefined>(resolve => { release = () => resolve(undefined); });
+    refreshMcpServerToolsMock.mockImplementationOnce(() => gate);
+    const check = Array.from(row.querySelectorAll('button')).find(b => b.textContent === 'Check')!;
+    await act(async () => check.click());
+    expect(row.textContent).toContain('Checking…');
+    expect(check.disabled).toBe(true);
+    expect(refreshMcpServerToolsMock).toHaveBeenCalledWith('tasks');
+    expect(authorizeMcpServerMock).not.toHaveBeenCalled();
+    await act(async () => release());
+    expect(check.disabled).toBe(false);
+  });
+
+  it('offers a single sign-in action and waits for confirmation before removing a server', async () => {
+    mcpServers.push({
+      id: 'tasks', name: 'Tasks', status: 'degraded', description: 'Tasks',
+      transport: { type: 'streamable_http', url: 'https://tasks.example.test/mcp' },
+      authorization: { type: 'oauth' }, lastErrorCode: 'MCP_RUNTIME_AUTH_REQUIRED',
+      lastError: 'Sign in', config: { enabled: true },
+    });
+    const { ToolsView } = await loadToolsView();
+    await act(async () => root?.render(<ToolsView />));
+    const buttons = (label: string, scope: ParentNode = container!) =>
+      Array.from(scope.querySelectorAll('button')).filter(button => button.textContent === label);
+    expect(buttons('Connect')).toHaveLength(1);
+    expect(buttons('Check')).toHaveLength(0);
+    await act(async () => buttons('Connect')[0].click());
+    expect(authorizeMcpServerMock).toHaveBeenCalledWith('tasks');
+    await act(async () => buttons('Edit')[0].click());
+    await act(async () => buttons('Delete')[0].click());
+    expect(removeMcpServerMock).not.toHaveBeenCalled();
+    expect(logoutMcpServerMock).not.toHaveBeenCalled();
+    await act(async () => buttons('Cancel', document.querySelector('[role=dialog]')!)[0].click());
+    expect(removeMcpServerMock).not.toHaveBeenCalled();
+    await act(async () => buttons('Delete')[0].click());
+    await act(async () => buttons('Delete', document.querySelector('[role=dialog]')!)[0].click());
+    expect(removeMcpServerMock).toHaveBeenCalledWith('tasks');
+    expect(logoutMcpServerMock).toHaveBeenCalledWith('tasks');
   });
 
   it('shows MCP validation next to the first invalid field', async () => {
@@ -281,7 +263,7 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
-    expect(container?.querySelector('input[placeholder="Server name"]')).toBeNull();
+    expect(container?.querySelector('#mcp-name')).toBeNull();
     await act(async () => {
       Array.from(container!.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Add MCP server')!.click();
     });
@@ -300,16 +282,20 @@ describe('ToolsView', () => {
     );
   });
 
-  it('keeps built-in tools configurable when the selected model lacks native tool calling', async () => {
+  it('keeps server configuration available when MCP calls are blocked', async () => {
     providerState = { selectedSupportsNativeToolCalling: () => false };
-    const { ToolsView } = await loadToolsView();
-    await act(async () => {
-      root?.render(<ToolsView />);
-      await Promise.resolve();
+    loadPreferenceMock.mockImplementation(async () => 'strict');
+    mcpServers.push({
+      id: 'notes', name: 'Notes', description: 'Notes', status: 'online',
+      transport: { type: 'stdio', command: 'notes' }, config: { enabled: true },
     });
+    const { ToolsView } = await loadToolsView();
+    await act(async () => root?.render(<ToolsView />));
 
-    const webFetchSwitch = container?.querySelector<HTMLInputElement>('#web_fetch');
-    expect(webFetchSwitch?.disabled).toBe(false);
+    expect(container!.textContent).toContain('Select a compatible model to use MCP tools.');
+    expect(container!.textContent).toContain('Strict mode blocks MCP tool calls.');
+    expect(container!.querySelector<HTMLButtonElement>('[role=switch]')?.disabled).toBe(false);
+    expect(refreshMcpRuntimeSnapshotMock).not.toHaveBeenCalled();
   });
 
   it('saves stdio MCP server configuration from the settings form', async () => {
@@ -320,7 +306,7 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
-    expect(container?.querySelector('input[placeholder="Server name"]')).toBeNull();
+    expect(container?.querySelector('#mcp-name')).toBeNull();
     await act(async () => {
       Array.from(container!.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Add MCP server')!.click();
     });
@@ -339,17 +325,18 @@ describe('ToolsView', () => {
       });
     };
 
-    await setValue('input[placeholder="Server name"]', 'Filesystem MCP');
-    await setValue('input[placeholder="Command, e.g. npx"]', 'npx');
+    await setValue('#mcp-name', 'Filesystem MCP');
+    await setValue('#mcp-endpoint', 'npx');
     await setValue(
-      'input[placeholder="Args, e.g. -y @modelcontextprotocol/server-filesystem ."]',
+      '#mcp-args',
       '["-y","@modelcontextprotocol/server-filesystem","."]'
     );
-    await setValue('textarea[placeholder="ENV_NAME=value"]', 'API_TOKEN=secret-token');
+    await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label="Add variable"]')!.click());
+    await setValue('#mcp-key-0', 'API_TOKEN');
+    await setValue('#mcp-value-0', 'secret-token');
+    expect(container!.querySelector<HTMLInputElement>('#mcp-value-0')?.type).toBe('password');
 
-    const addButton = Array.from(container?.querySelectorAll('button') ?? []).find((button) =>
-      button.textContent?.includes('Add')
-    );
+    const addButton = container!.querySelector<HTMLButtonElement>('button[type=submit]');
     expect(addButton).toBeTruthy();
 
     await act(async () => {
@@ -404,11 +391,11 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
-    const envInput = container?.querySelector(
-      'textarea[placeholder="ENV_NAME=value"]'
-    ) as HTMLTextAreaElement | null;
-    expect(envInput?.value).toContain('API_TOKEN=********');
-    expect(envInput?.value).toContain('DEBUG=1');
+    expect(container!.querySelector<HTMLInputElement>('#mcp-key-0')?.value).toBe('API_TOKEN');
+    expect(container!.querySelector<HTMLInputElement>('#mcp-value-0')?.value).toBe('');
+    expect(container!.querySelector<HTMLInputElement>('#mcp-value-0')?.type).toBe('password');
+    expect(container!.querySelector<HTMLInputElement>('#mcp-value-1')?.value).toBe('1');
+    expect(container!.innerHTML).not.toContain('macro-secret://');
 
     const saveButton = Array.from(container?.querySelectorAll('button') ?? []).find((button) =>
       button.textContent?.includes('Save')
@@ -433,7 +420,7 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
-    expect(container?.querySelector('input[placeholder="Server name"]')).toBeNull();
+    expect(container?.querySelector('#mcp-name')).toBeNull();
     await act(async () => {
       Array.from(container!.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Add MCP server')!.click();
     });
@@ -444,25 +431,24 @@ describe('ToolsView', () => {
       await act(async () => {
         const prototype = Object.getPrototypeOf(element) as object;
         Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(element, value);
+        element.dispatchEvent(new Event('input', { bubbles: true }));
         element.dispatchEvent(new Event('change', { bubbles: true }));
         await Promise.resolve();
       });
     };
 
     await changeValue(
-      container!.querySelector('input[placeholder="Server name"]') as HTMLInputElement,
+      container!.querySelector('#mcp-name') as HTMLInputElement,
       'Remote MCP'
     );
-    const transport = container!.querySelector('select') as HTMLSelectElement;
-    await changeValue(transport, 'streamable_http');
+    await act(async () => container!.querySelector<HTMLButtonElement>('#mcp-transport button:last-child')!.click());
     await changeValue(
       container!.querySelector('input[placeholder="https://example.com/mcp"]') as HTMLInputElement,
       'https://mcp.example.com/mcp'
     );
-    const headers = Array.from(container!.querySelectorAll('textarea')).find((textarea) =>
-      textarea.placeholder.includes('Authorization=Bearer token')
-    )!;
-    await changeValue(headers, 'Authorization=Bearer test-token');
+    await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label="Add header"]')!.click());
+    await changeValue(container!.querySelector<HTMLInputElement>('#mcp-key-0')!, 'Authorization');
+    await changeValue(container!.querySelector<HTMLInputElement>('#mcp-value-0')!, 'Bearer test-token');
     const protocol = Array.from(container!.querySelectorAll('select')).find((select) =>
       Array.from(select.options).some((option) => option.value === 'modern')
     )!;
@@ -470,31 +456,32 @@ describe('ToolsView', () => {
 
     const oauthSwitch = Array.from(container!.querySelectorAll('label')).find((label) =>
       label.textContent?.includes('Use OAuth')
-    )!.querySelector('input')!;
+    )!.querySelector('[role=switch]')!;
     await act(async () => {
       oauthSwitch.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
     await changeValue(
       container!.querySelector(
-        'input[placeholder="Scopes, separated by spaces"]'
+        '#mcp-scopes'
       ) as HTMLInputElement,
       'tools.read tools.call'
     );
+    expect(container!.querySelector('#mcp-client-id')).toBeNull();
+    expect(container!.querySelector('#mcp-client-metadata')).toBeNull();
+    await changeValue(container!.querySelector<HTMLSelectElement>('#mcp-registration')!, 'client');
     await changeValue(
       container!.querySelector(
-        'input[placeholder="Optional pre-registered client ID"]'
+        '#mcp-client-id'
       ) as HTMLInputElement,
       'macro-desktop'
     );
     await changeValue(
-      container!.querySelector('input[placeholder="Optional client secret"]') as HTMLInputElement,
+      container!.querySelector('#mcp-client-secret') as HTMLInputElement,
       'client-secret'
     );
 
-    const addButton = Array.from(container!.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Add')
-    )!;
+    const addButton = container!.querySelector<HTMLButtonElement>('button[type=submit]')!;
     await act(async () => {
       addButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
@@ -518,6 +505,49 @@ describe('ToolsView', () => {
       'remote_mcp',
       'client-secret'
     );
+  });
+
+  it('validates pasted headers and only saves the selected OAuth registration method', async () => {
+    mcpServers.push({
+      id: 'tasks', name: 'Tasks', status: 'online', description: 'Tasks',
+      transport: { type: 'streamable_http', url: 'https://tasks.example.test/mcp' },
+      authorization: { type: 'oauth', clientId: 'old-client' }, config: { enabled: true },
+    });
+    const { ToolsView } = await loadToolsView();
+    await act(async () => root?.render(<ToolsView />));
+    const click = async (selector: string) => {
+      await act(async () => container!.querySelector<HTMLButtonElement>(selector)!.click());
+    };
+    await click('button[title="Edit"]');
+    await click('button[aria-label="Add header"]');
+    const paste = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), {
+      clipboardData: { getData: () => 'X-Project: Docs\nx-project=Notes' },
+    });
+    await act(async () => { container!.querySelector('#mcp-key-0')!.dispatchEvent(paste); });
+    await click('button[type=submit]');
+    expect(container!.textContent).toContain('This name is already in use.');
+    expect(document.activeElement?.id).toBe('mcp-key-1');
+    expect(upsertMcpServerMock).not.toHaveBeenCalled();
+    await click('button[aria-label="Remove header · x-project"]');
+    const registration = container!.querySelector<HTMLSelectElement>('#mcp-registration')!;
+    await act(async () => {
+      registration.value = 'metadata';
+      registration.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container!.querySelector('#mcp-client-id')).toBeNull();
+    await click('button[type=submit]');
+    expect(document.activeElement?.id).toBe('mcp-client-metadata');
+    expect(upsertMcpServerMock).not.toHaveBeenCalled();
+    const input = container!.querySelector<HTMLInputElement>('#mcp-client-metadata')!;
+    const clientMetadataUrl = 'https://client.example.test/metadata.json';
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, clientMetadataUrl);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('button[type=submit]');
+    const server = (upsertMcpServerMock.mock.calls as unknown as Array<[MCPServer]>)[0][0];
+    expect(server.authorization).toEqual({ type: 'oauth', scopes: [], clientMetadataUrl });
+    expect(server.transport).toMatchObject({ headers: { 'X-Project': 'Docs' } });
   });
 
   it('preserves masked HTTP and OAuth secrets when an existing server is saved unchanged', async () => {
@@ -545,7 +575,7 @@ describe('ToolsView', () => {
       config: { enabled: true },
       lastError: null,
       discoveredAt: null,
-    } as any);
+    });
     const { ToolsView } = await loadToolsView();
     await act(async () => {
       root?.render(<ToolsView />);
@@ -558,16 +588,12 @@ describe('ToolsView', () => {
       await Promise.resolve();
     });
 
-    const headers = Array.from(container!.querySelectorAll('textarea')).find((textarea) =>
-      textarea.placeholder.includes('Authorization=Bearer token')
-    )!;
-    expect(headers.value).toContain('Authorization=********');
-    expect(headers.value).toContain('X-Tenant=tenant-a');
-    expect(
-      container!.querySelector(
-        'input[placeholder="Client secret stored — leave blank to keep it"]'
-      )
-    ).toBeTruthy();
+    expect(container!.querySelector<HTMLInputElement>('#mcp-key-0')?.value).toBe('Authorization');
+    expect(container!.querySelector<HTMLInputElement>('#mcp-value-0')?.value).toBe('');
+    expect(container!.querySelector<HTMLInputElement>('#mcp-value-0')?.type).toBe('password');
+    expect(container!.querySelector<HTMLInputElement>('#mcp-value-1')?.value).toBe('tenant-a');
+    expect(container!.querySelector<HTMLInputElement>('#mcp-client-secret')?.placeholder).toBe('Saved ••••');
+    expect(container!.innerHTML).not.toContain('macro-secret://');
 
     const saveButton = Array.from(container!.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Save')

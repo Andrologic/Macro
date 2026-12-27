@@ -13,7 +13,7 @@ use super::{
     Check, Code, CAPABILITIES_MS, CONTRACT, DEPLOYMENT_BUSY, MANDATE_MS, MESSAGE_BYTES,
     SCHEDULE_END_MS, SEALED_BYTES,
 };
-use crate::connections::destination::declared_local;
+use crate::destination::declared_local;
 use jsonschema::{Registry, Validator};
 use serde_json::{json, Value};
 use std::sync::LazyLock;

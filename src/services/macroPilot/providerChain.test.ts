@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import type { Conversation, ProviderConfig, Project } from '../../types';
-import type { CatalogedImplementTask } from '../implementTaskCatalog';
 
 // Exercise the desktop action, stores, orchestration, serializer and adapter.
 // Only native IPC/events and the HTTP plugin are replaced; no account or disk is read.
@@ -10,8 +9,6 @@ const commands: string[] = [];
 const unexpectedCommands: string[] = [];
 const toolResults: Record<string, unknown>[] = [];
 let allowedTools: string[] = [];
-let persistedTask: CatalogedImplementTask;
-let scopedModels: Record<string, unknown> = {};
 let httpBodyCancelled = false;
 let httpController: ReadableStreamDefaultController<Uint8Array> | null = null;
 let lastHttp: { url: string; init: RequestInit } | null = null;
@@ -20,12 +17,22 @@ const messages: Record<string, unknown>[] = [];
 const settings = new Map<string, string>();
 const recordedToolCalls = new Set<string>();
 const config = () => ({
-  effective: { agents: {}, tools: { riskLevel: 'balanced', builtIn: Object.fromEntries(allowedTools.map((id) => [id, true])), modes: {}, mcpServers: {} }, providers: {} },
-  projectEffective: { 'project-target': { agents: { models: scopedModels }, tools: { riskLevel: 'balanced', builtIn: Object.fromEntries(allowedTools.map((id) => [id, true])), modes: {}, mcpServers: {} } } },
+  effective: { agents: {}, tools: { riskLevel: 'automatic', builtIn: Object.fromEntries(allowedTools.map((id) => [id, true])), modes: {}, mcpServers: {} }, providers: {} },
+  projectEffective: { 'project-target': { agents: { models: {} }, tools: { riskLevel: 'automatic', builtIn: Object.fromEntries(allowedTools.map((id) => [id, true])), modes: {}, mcpServers: {} } } },
 });
 const invoke = mock(async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
   commands.push(command);
   switch (command) {
+    case 'architect_list_projects': return [{ id: 'library', name: 'Library' }];
+    case 'architect_list_blueprints': return [blueprint];
+    case 'architect_save_draft': {
+      if (args!.blueprintId !== blueprint.id || args!.expectedRevision !== blueprint.revision) throw new Error('Wrong draft revision');
+      return { ...blueprint, revision: 2, document: args!.document, history: null };
+    }
+    case 'architect_get_draft': {
+      if (args!.blueprintId !== blueprint.id) throw new Error('Wrong blueprint');
+      return { ...blueprint, document: { source: '', annexes: {} }, history: null };
+    }
     case 'db_record_tool_invocation': {
       const input = args!.input as Record<string, unknown>;
       const key = JSON.stringify([input.conversationId, input.turnId, input.messageId, input.callId]);
@@ -35,6 +42,10 @@ const invoke = mock(async (command: string, args?: Record<string, unknown>): Pro
     }
     case 'db_complete_tool_invocation': return { status: 'completed' };
     case 'db_mark_tool_invocation_unknown': return { status: 'unknown' };
+    case 'chat_admission_begin': {
+      if (args!.conversationId !== conversation.id) throw new Error('Unexpected admission scope');
+      return { kind: 'conversation' };
+    }
     case 'chat_admission_begin_intent': {
       const identity = args!.identity as { conversationId: string };
       if (identity.conversationId !== conversation.id) throw new Error('Unexpected admission scope');
@@ -52,22 +63,14 @@ const invoke = mock(async (command: string, args?: Record<string, unknown>): Pro
     case 'mcp_runtime_get_snapshot': return { generatedAt: '2026-01-01T00:00:00Z', servers: [] };
     case 'fs_list_dir': return [];
     case 'fs_read_file': return { content: '', language: 'text', is_binary: false, size: 0, encoding: 'utf8' };
-    case 'workspace_architect_list_plans': return { activePlanId: null, plans: [] };
     case 'db_get_project_context_state': return null;
     case 'db_delete_messages_after': messages.splice(messages.findIndex((message) => message.id === args!.afterMessageId) + 1); return;
     case 'db_reveal_provider_api_key': return 'synthetic-key';
     case 'ai_submit_tool_result': toolResults.push(args!.request as Record<string, unknown>); return;
     case 'workspace_get_active_root': return project.path;
-    case 'workspace_list_tasks': return { tasks: [persistedTask] };
-    case 'workspace_acquire_task_lifecycle_lock': return 'synthetic-task-lease';
-    case 'workspace_renew_task_lifecycle_lock':
-    case 'workspace_release_task_lifecycle_lock': return;
     case 'ai_sync_provider_models':
     case 'db_list_provider_configs':
     case 'db_list_provider_models': return [];
-    case 'workspace_update_standalone_task_status': persistedTask = { ...persistedTask, status: args!.status as CatalogedImplementTask['status'] }; return;
-    case 'direct_checkpoint_ensure':
-    case 'workspace_set_active_root': return;
     case 'config_get_snapshot': return config();
     case 'tool_get_mode_policy': return { allowed_tool_ids: allowedTools, enforce_macro_only_writes: false };
     case 'db_set_app_setting': {
@@ -85,6 +88,7 @@ const invoke = mock(async (command: string, args?: Record<string, unknown>): Pro
     case 'terminal_run': return { id: 'synthetic-terminal', project_id: null, cwd: '/synthetic/target', status: command === 'terminal_run' ? 'completed' : 'idle', output: 'Synthetic output', project_name: null, mount_name: null, workspace_path: null, last_command: null, exit_code: 0, timed_out: false, output_truncated: false, updated_at: '2026-01-01T00:00:00Z' };
     case 'db_get_app_setting': return settings.has(String(args!.key)) ? { key: args!.key, value_json: settings.get(String(args!.key)) } : null;
     case 'db_get_conversation_compaction_state': return null;
+    case 'secret_request_storable_refs':
     case 'config_list_pending_changes': return [];
     case 'state_get_snapshot': return { schemaVersion: 1, values: {} };
     case 'state_patch': return { schemaVersion: 1, values: {} };
@@ -146,13 +150,11 @@ mock.module('../tauriHttp', () => ({ ...actualTauriHttp, tauriFetch: httpFetch }
 const { desktopActions } = await import('../../composition/macroPilotDesktop');
 const { assistantProvenance } = await import('./assistantProvenance');
 const { useAppStore } = await import('../../stores/useAppStore');
-const { useTaskStore } = await import('../../stores/useTaskStore');
 const { useChatStore } = await import('../../stores/useChatStore');
 const { useProviderStore } = await import('../../stores/useProviderStore');
 const { useToolsStore } = await import('../../stores/useToolsStore');
 const { useConfigStore } = await import('../../stores/useConfigStore');
 const initialChat = useChatStore.getState();
-const initialTask = useTaskStore.getState();
 const initialProvider = useProviderStore.getState();
 const initialApp = useAppStore.getState();
 const initialTools = useToolsStore.getState();
@@ -165,27 +167,21 @@ const project: Project = {
   created_at: '2026-01-01T00:00:00Z', status: 'active', directEdit: true,
   metadata: { description: '', tags: [], team_members: [], api_contracts: [], dependencies: [] },
 };
-const task: CatalogedImplementTask = {
-  id: 'task-target', plan_id: '', project_id: project.id, project_ids: [project.id],
-  title: 'Synthetic task', description: 'Work on the target project', status: 'InProgress',
-  dependencies: [], estimated_changes: [], assigned_branch: '', branch_name: '', branch_id: null,
-  branch_task_index: 0, blocked_by_task_ids: [], blocked_by: [], is_blocked: false, is_ready: true,
-  needs_revalidation: false, sequence_index: 0,
-  execution_targets: [{ projectId: project.id, branchName: '', worktreeKey: 'target', checkpointId: 'synthetic-checkpoint', executionMode: 'direct', repoPath: project.path }],
-  task_source: 'standalone', plan_title: null, plan_status: null, plan_target_branch: null,
-  draft: false, standalone_kind: 'legacy', base_branch: null, feature_slug: null,
-  conversation_id: 'conversation-target', archived_at: null, archive_reason: null, merged_at: null,
-};
 const provider: ProviderConfig = {
   id: 'custom-chatgpt', name: 'Synthetic linked provider', providerType: 'chatgpt', baseUrl: '',
   hasStoredApiKey: false, isEnabled: true, isLocal: false, authStatus: 'authenticated', nativeToolCalling: true,
 };
 const conversation: Conversation = {
-  id: 'conversation-target', title: 'Target conversation', description: '', scope_mode: 'Implement',
-  task_id: task.id, group_id: 'group-target', project_id: project.id, provider_id: provider.id,
+  id: 'conversation-target', title: 'Target conversation', description: '', scope_mode: 'Chat',
+  task_id: null, group_id: null, project_id: null, provider_id: provider.id,
   model_id: 'synthetic-model', reasoning_effort: null, last_message: '', message_count: 1,
   updated_at: '2026-01-01T00:00:00Z', is_unread: false,
 };
+const blueprint = { id: 'design', projectId: 'library', name: 'Design', conversationId: conversation.id, revision: 1, archived: false };
+function targetArchitect() {
+  useChatStore.setState(state => ({ conversations: state.conversations.map(row =>
+    row.id === conversation.id ? { ...row, scope_mode: 'Architect' as const } : row) }));
+}
 const eventually = async (predicate: () => boolean) => {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     if (predicate()) return;
@@ -200,14 +196,12 @@ beforeEach(() => {
   Object.assign(window, { __TAURI_INTERNALS__: { invoke } });
   invoke.mockClear(); httpFetch.mockClear();
   unexpectedCommands.length = 0; toolResults.length = 0; allowedTools = [];
-  persistedTask = { ...task }; scopedModels = {}; lastHttp = null; httpController = null; httpBodyCancelled = false;
+  lastHttp = null; httpController = null; httpBodyCancelled = false;
   settings.clear(); recordedToolCalls.clear();
   commands.length = 0; requests.length = 0; messages.length = 0; listeners.clear();
   messages.push({ id: 'prior-user', conversation_id: conversation.id, role: 'user', content: 'Prior context', created_at: '2026-01-01T00:00:00Z' });
-  useAppStore.setState({ ...initialApp, mode: 'Chat', selectedGroupId: 'group-target', selectedProjectId: 'project-other', selectedTaskId: 'task-other',
-    projectGroups: [{ id: 'group-target', name: 'Synthetic', isOpen: true, projects: [project, { ...project, id: 'project-other', name: 'Other', path: '/synthetic/other' }] }], standaloneProjects: [] }, true);
-  useTaskStore.setState({ ...initialTask, tasks: [persistedTask] }, true);
-  useChatStore.setState({ ...initialChat, conversations: [{ ...conversation }, { ...conversation, id: 'conversation-other', scope_mode: 'Chat', task_id: null, project_id: 'project-other', provider_id: 'provider-other', model_id: 'model-other' }], selectedConversationId: 'conversation-other' }, true);
+  useAppStore.setState({ ...initialApp, mode: 'Chat' }, true);
+  useChatStore.setState({ ...initialChat, conversations: [{ ...conversation }, { ...conversation, id: 'conversation-other', provider_id: 'provider-other', model_id: 'model-other' }], selectedConversationId: 'conversation-other' }, true);
   useProviderStore.setState({ ...initialProvider, isLoading: false, providerConfigs: [{ ...provider }],
     selectedProviderId: 'provider-other', selectedModelId: 'model-other',
     providerSettingsById: { [provider.id]: { providerId: provider.id, filterFreeModels: false, copilotSendTimeoutMs: 45000 } },
@@ -226,7 +220,6 @@ afterEach(async () => {
 });
 afterAll(() => {
   useAppStore.setState(initialApp, true);
-  useTaskStore.setState(initialTask, true);
   useChatStore.setState(initialChat, true);
   useProviderStore.setState(initialProvider, true);
   useToolsStore.setState(initialTools, true);
@@ -262,11 +255,10 @@ const complete = async (native: boolean) => {
 describe('Pilot provider chain', () => {
   it.each(cases)('routes a targeted reply through $name while another conversation is selected', async (entry) => {
     configureProvider(entry);
-    await desktopActions.reply(task.id, conversation.id, 'Continue the target task', guard);
+    await desktopActions.sendConversation(conversation.id, 'Continue the target task', guard);
     await eventually(() => entry.native ? requests.length === 1 : lastHttp !== null);
     if (entry.native) {
-      expect(requests[0]).toMatchObject({ provider_id: provider.id, model_id: 'synthetic-model', conversation_id: conversation.id,
-        workspace_path: project.path, focused_project_id: project.id });
+      expect(requests[0]).toMatchObject({ provider_id: provider.id, model_id: 'synthetic-model', conversation_id: conversation.id });
       expect(lastHttp).toBeNull();
       expect(requests[0]!.copilot_send_timeout_ms).toBe(entry.type === 'copilot' ? 45000 : null);
     } else {
@@ -279,36 +271,10 @@ describe('Pilot provider chain', () => {
       .toMatchObject({ provider_id: provider.id, model_id: 'synthetic-model', reasoning_effort: null });
     await complete(entry.native);
     expect(useChatStore.getState().selectedConversationId).toBe('conversation-other');
-    expect(useAppStore.getState().selectedProjectId).toBe('project-other');
-  });
-  it.each(['Pending', 'Failed'] as const)('starts a %s task through the real task store', async (status) => {
-    persistedTask = { ...task, status };
-    useTaskStore.setState({ tasks: [persistedTask] });
-    const result = await desktopActions.start(task.id, guard);
-    await eventually(() => requests.length === 1);
-    expect(result.conversationId).toBe(conversation.id);
-    expect(useTaskStore.getState().getTaskById(task.id)?.status).toBe('InProgress');
-    await complete(true);
-  });
-  it('resumes an AwaitingResponse task and uses the project model ahead of conversation and UI models', async () => {
-    persistedTask = { ...task, status: 'AwaitingResponse' };
-    useTaskStore.setState({ tasks: [persistedTask] });
-    const projectProvider = { ...provider, id: 'project-http', providerType: 'openai', baseUrl: 'https://project.invalid/v1', hasStoredApiKey: true, authStatus: undefined };
-    scopedModels = { implementBuild: { providerId: projectProvider.id, modelId: 'project-model', reasoningEffort: null } };
-    useProviderStore.setState({ providerConfigs: [provider, projectProvider], modelsByProvider: { [projectProvider.id]: [{
-      ...useProviderStore.getState().modelsByProvider[provider.id]![0]!, id: 'project-model',
-    }] } });
-    await desktopActions.reply(task.id, conversation.id, 'Approved direction', guard);
-    await eventually(() => lastHttp?.url === 'https://project.invalid/v1/chat/completions');
-    expect(requests).toHaveLength(0);
-    expect(lastHttp!.url).toBe('https://project.invalid/v1/chat/completions');
-    expect(JSON.parse(String(lastHttp!.init.body)).model).toBe('project-model');
-    expect(useTaskStore.getState().getTaskById(task.id)?.status).toBe('InProgress');
-    await complete(false);
   });
   it.each(cases)('cancels the targeted $name transport', async (entry) => {
     configureProvider(entry);
-    await desktopActions.reply(task.id, conversation.id, 'Continue', guard);
+    await desktopActions.sendConversation(conversation.id, 'Continue', guard);
     await eventually(() => entry.native ? requests.length === 1 : lastHttp !== null);
     await desktopActions.cancel(conversation.id, guard);
     await eventually(() => useChatStore.getState().getConversationRuntime(conversation.id).phase === 'idle');
@@ -323,9 +289,30 @@ describe('Pilot provider chain', () => {
     expect(useChatStore.getState().selectedConversationId).toBe('conversation-other');
   });
 
-  it('resumes a questionnaire created by a native provider tool request', async () => {
+  it('reads and edits the bound blueprint through the Architect agent while the host stays in Chat', async () => {
+    targetArchitect();
+    allowedTools = ['agsdl_get', 'agsdl_update'];
+    await desktopActions.sendConversation(conversation.id, 'Inspect this draft', guard);
+    await eventually(() => requests.length === 1);
+    emit('ai:tool-request', { request_id: requests[0]!.request_id, tool_call_id: 'read-design', tool_name: 'agsdl_get', args: {} });
+    await eventually(() => toolResults.length === 1);
+    expect(toolResults[0]).toMatchObject({ tool_call_id: 'read-design', is_error: false });
+    const read = JSON.parse(String(toolResults[0].result));
+    expect(read.blueprint_id).toBe(blueprint.id);
+    emit('ai:tool-request', { request_id: requests[0]!.request_id, tool_call_id: 'write-design', tool_name: 'agsdl_update',
+      args: { blueprint_id: read.blueprint_id, expected_revision: read.revision, example: 'release' } });
+    await eventually(() => toolResults.length === 2);
+    expect(toolResults[1]).toMatchObject({ tool_call_id: 'write-design', is_error: false });
+    expect(commands.filter(command => command === 'architect_save_draft')).toHaveLength(1);
+    expect(useAppStore.getState().mode).toBe('Chat');
+    expect(useChatStore.getState().selectedConversationId).toBe('conversation-other');
+    await complete(true);
+  });
+
+  it.each(['Chat', 'Architect'])('resumes a %s questionnaire created by a native provider tool request', async mode => {
+    if (mode === 'Architect') targetArchitect();
     allowedTools = ['question'];
-    await desktopActions.reply(task.id, conversation.id, 'Ask for clarification', guard);
+    await desktopActions.sendConversation(conversation.id, 'Ask for clarification', guard);
     await eventually(() => requests.length === 1);
     emit('ai:tool-request', { request_id: requests[0]!.request_id, tool_call_id: 'question-call', tool_name: 'question',
       args: { questions: [{ id: 'scope', prompt: 'Which scope?', choices: ['Small', 'Medium', 'Large'] }] } });
@@ -334,9 +321,8 @@ describe('Pilot provider chain', () => {
     emit('ai:done', { request_id: requests[0]!.request_id, accepted_submission_ids: [toolResults[0]!.submission_id], output_text: toolResults[0]!.visible_content, hidden_context: toolResults[0]!.hidden_context, tool_calls: [], completion_reason: 'completed' });
     await eventually(() => !useChatStore.getState().conversationRuntimeById[conversation.id]);
     const questionnaire = useChatStore.getState().getActiveQuestionnaire(conversation.id);
-    expect(questionnaire?.taskId).toBe(task.id);
     await desktopActions.answerDecision({ conversation_id: conversation.id,
-      assistant_message_id: questionnaire!.assistantMessageId, task_id: task.id }, [{ step_id: 'scope', answer: 'Small' }], guard);
+      assistant_message_id: questionnaire!.assistantMessageId }, [{ step_id: 'scope', answer: 'Small' }], guard);
     await eventually(() => requests.length === 2);
     expect(requests[1]).toMatchObject({ provider_id: provider.id, model_id: 'synthetic-model', conversation_id: conversation.id });
     expect(JSON.stringify(requests[1]!.messages)).toContain('Small');
@@ -346,7 +332,7 @@ describe('Pilot provider chain', () => {
   it.each([cases[0]!, cases[2]!])('continues $name after Pilot approval', async (entry) => {
     configureProvider(entry);
     allowedTools = ['terminal_run'];
-    await desktopActions.reply(task.id, conversation.id, 'Run the requested command', guard);
+    await desktopActions.sendConversation(conversation.id, 'Run the requested command', guard);
     await eventually(() => entry.native ? requests.length === 1 : lastHttp !== null);
     const toolArgs = { session_id: 'synthetic-terminal', command: 'echo synthetic' };
     if (entry.native) {

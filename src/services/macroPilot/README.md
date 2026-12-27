@@ -97,18 +97,20 @@ page fixture. A participating relay must accept task membership through
 `ref.project_id` never inherit another project from their task.
 
 
-## Sending to an existing Chat
+## Sending to an existing conversation
 
 The additive `conversation.send` command uses the v1 exchange and durable
-command journal. Its target is the v2 Chat reference
+command journal. Its target is the v2 conversation reference
 `{instance_id, kind: "conversation", conversation_id}`, its payload is
 `{content}` with 1 to 4000 characters, and `expected_revision` is the latest
-`conversations.list` item revision. The content host checks that reference and
-catalog revision before authorization can admit an effect.
+`conversations.catalog` card's `revision` for Chat. For Architect use the
+opaque `architect.conversation.revision` returned by `workspace.list`.
+The producer rechecks that reference and revision before authorizing an effect.
+The legacy producer without conversation management uses the global catalog clock.
 
 Clients opt into `commands: ["conversation.send"]` during v2 negotiation and
 show the composer only if the live producer returns that capability. The desktop
-requires an existing idle Chat without a pending question or tool approval.
+requires an idle Chat or editable Architect conversation without a pending question or tool approval.
 Activity `unknown` may be submitted because the desktop checks its actual runtime
 and hydrated transcript. It preserves the conversation's project scope, provider,
 model and reasoning effort. Active desktop selections do not retarget the send.
@@ -150,16 +152,29 @@ polling, UI integration, automatic target discovery or service-provider switch.
 The local producer and desktop service composition keep their existing owners.
 This infrastructure does not complete the desktop multi-PC product workflow.
 
-The closed D1 read set is `projects.list`, `conversations.list`,
-`conversation.read`, `conversations.catalog` and `conversation.window`.
-The only offered capabilities are `network-reliability-1`, `conversations-1`
-and `conversation-history-1`. History requires conversations; catalog and window
-reads require conversations, and backward windows also require history.
-Consistency and conditional project reads require the selected reliability
-capability. The caller opts into consistency in its typed request body.
-Files, reflections, interactions, model selection, telemetry, commands and
-mutations are unavailable through this port. Capability selection never grants
-permission; the relay still checks current authority for every exchange.
+The closed read set and capabilities are defined in `consumerTransport.ts`.
+History requires conversations. Catalog and window reads require conversations,
+and backward windows also require history. Consistency and conditional project
+reads require the selected reliability capability. The caller opts into
+consistency in its typed request body.
+
+The v2 read port cannot submit mutations. A separate session-bound outbox
+uses v1 exchanges for `conversation.send`. The client offers that command
+only for targets with `respond` and requires explicit negotiation. Access
+changes reset the selection. The relay checks authority on every exchange.
+
+Desktop Chat creation uses a separate v2 setup path on the same connection.
+It requires both supervision and response rights, negotiated sending, instance
+model discovery, conversations, interactions and model selection. The setup path
+only permits `conversation.create`, `conversation.interactions` and the
+`select_model`, `answer` and `stop` actions. It never uses automatic read retries for mutations.
+The first submit creates a Chat, checks and applies its model using a fresh
+interaction snapshot, then checks the remote selection and the empty transcript
+before handing the draft to the v1 outbox. A retry in the same reader reuses
+the creation key and checks for an already applied selection. Interaction
+events do not invalidate transcript pages. The desktop currently advertises
+Macro AI and Codex through `instance.models` and no Chat projects. Agent
+permissions remain under the control of the executing desktop.
 
 Create a target with the native transport, await `negotiate()`, then call
 `read(operation, body)` or `events()`. An optional directory access record must
@@ -353,11 +368,58 @@ read authority. Sequenced outbox events and acknowledgement retries are unchange
 
 ### Desktop reader composition
 
-The Connect settings launcher opens a dialog-owned reader for at most two chosen
-computers. It uses only `conversations.catalog` with the server-side Chat mode
-filter and `conversation.window`. It never marks responses read or enables
-conversation mutations. The local producer, service ports and conversation
-stores remain local. Missing negotiated capabilities remain unavailable.
+The active mode owns a session-bound reader for up to two eligible remote
+computers. Switching modes retires the previous reader and its leases. Rows
+are qualified by instance and merged with local results only for display.
+Remote selection replaces the center and hides local tools. Local stores
+retain the previous selection. Search applies to loaded pages.
+
+Chat uses `conversations.catalog` with the Chat filter and `conversation.window`.
+The reader checks the active card, latest window, permissions, availability
+and revision at submission and again after the credential wait. Drafts and
+pending commands stay in memory per instance and conversation within one
+credential scope. HTTP 202 only starts polling. A matching terminal receipt
+clears the draft and refreshes the transcript and catalog. Uncertain delivery
+keeps the original exchange and command for explicit retry. The client never
+automatically sends a new command. A separate local menu action transfers
+ownership after explicit confirmation.
+
+For an active pending assistant message, the desktop can read visible blocks
+through `conversation.reflections.read` when `conversation-reflections-1` is
+negotiated. It refreshes the active capture every two seconds, respects its
+expiry and drops it on navigation or revocation. The transcript still withholds
+unfinished answer text. Host events refresh the final answer. With response
+rights and `conversation-interactions-1`, Stop uses the snapshot, revision
+and generation ID obtained before displaying the action. It needs no model
+selection capability. A lost receipt triggers a refresh without replaying Stop.
+
+When a Chat card requests user input, the same interaction capture can offer
+`answer`. Only a published questionnaire with this action enabled replaces
+the composer. The session outbox keeps partial answers in memory by computer,
+conversation, assistant message and interaction revision. All steps are sent
+together against the displayed snapshot. A lost receipt refreshes the window
+and catalog without resubmitting. A user request alone never exposes a secret
+form or enables ordinary message sending.
+
+For Chat tool requests the reader requires both `supervise` and `approve_tools`.
+It reads A1 `tool_approval` pages scoped to the displayed conversation and
+binds the shared approval panel to a single live request and revision. A
+decision sends one `tool_approval.resolve` through the authenticated exchange
+transport. A missing receipt triggers reads only. A refusal may include a
+reason. Only an exact, non-destructive, argument-free MCP invocation is
+eligible for a one-time grant. The host checks the live request independently
+of its summary before journaling and at the effect boundary. All other grants
+require inspecting the request locally.
+
+Architect and Operate use `workspace.list` when `workspace-navigation-1` is
+negotiated. Architect uses `conversation.window` for the linked conversation.
+With `architect-design-1` the selected page also carries the bounded graph
+and, for an editable linked draft, a conversation send precondition. The
+existing composer, questionnaire, approval and stop controls use the same
+permissions as Chat. The host resolves the blueprint independently of its
+local selection. Older relays retain read-only navigation. Operate exposes
+archive-backed run summaries. Reads never mark messages as read, create
+conversations, edit blueprints or control a run.
 
 The explicit composition in `macroConnectConsumer.ts` admits two targets, four
 leases and two concurrent reading slots. Directory admission is 16 pages, 256
@@ -368,7 +430,7 @@ has a separate 30000 ms UI deadline that retires the whole already-locked owner.
 These are admission choices and serialized sizes, not a process heap budget.
 
 Each panel retains only its current catalog and transcript window, with no
-prefetch. The dialog has at most four rendered page envelopes. Pagination holds
+prefetch. The workspace retains at most one detail and two catalog pages. Pagination holds
 the previous page only while D1 validates its continuation; defensive transport
 copies and React's previous render are transient additional owners. A traversal
 stops at ten pages or 500 IDs and says the catalog is not exhaustive. A backward
@@ -376,15 +438,15 @@ window can explicitly start a new capture at its previous anchor, with overlap
 explained rather than joining different snapshots. Output is passive escaped
 text: no rich Markdown, media requests or local context links.
 
-Hidden/offline state retires the owner and all protected pages. Returning to the
-foreground requires a complete fresh proof. The proposed thirty-second offline
-authority extension is not implemented here, and no local timer grants authority.
+Hiding the window retires the owner and all protected pages. Returning to the
+foreground requires a complete fresh proof. Offline content can only remain
+passive while a negotiated read authority and the capture are both valid.
 Changed scopes, stamps, tombstones, captures or native contexts retire their
 copies; callbacks and pending results cannot reopen a closed selection.
 
 The frontend-only QA entry is `/dev/connect-consumer-qa.html`, served by Vite on
-loopback. It refuses non-DEV and non-loopback execution, mounts the real dialog
-and D2a with in-memory synthetic ports, and imports no App/native singleton or
+loopback. It refuses non-DEV and non-loopback execution, mounts the workspace reader
+and transfer preview with in-memory synthetic ports, and imports no App/native singleton or
 provider. Browser validation must be authorized separately; this entry alone is
 not visual validation, a native installation test or completion of Connect's
 multi-PC action parity.

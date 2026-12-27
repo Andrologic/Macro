@@ -134,17 +134,6 @@ pub async fn fs_write_file<R: tauri::Runtime>(
 }
 
 #[tauri::command]
-pub async fn fs_search_files(
-    roots: Vec<WorkspaceFileSearchRootDto>,
-    query: String,
-    limit: Option<u32>,
-    include_hidden: Option<bool>,
-    virtual_root_enabled: Option<bool>,
-) -> Result<Vec<WorkspaceFileSearchResultDto>, BackendError> {
-    search_files(roots, query, limit, include_hidden, virtual_root_enabled).await
-}
-
-#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn fs_list_dir(
     workspace_root: tauri::State<'_, WorkspaceRoot>,
@@ -204,58 +193,6 @@ pub async fn fs_list_dir(
         allow_outside_workspace,
     )
     .await
-}
-
-#[tauri::command]
-pub async fn fs_stat(
-    workspace_root: tauri::State<'_, WorkspaceRoot>,
-    git_state: tauri::State<'_, GitState>,
-    path: String,
-    workspace_scope: Option<String>,
-    workspace_path: Option<String>,
-) -> Result<FileStatsDto, BackendError> {
-    let effective_path = if is_macro_scoped_path(&path) {
-        map_macro_virtual_path(&path)
-    } else {
-        path.clone()
-    };
-    let workspace = workspace_root.inner().read().await.clone();
-    let workspace = resolve_workspace_for_path(
-        workspace,
-        git_state.inner().clone(),
-        workspace_path.map(PathBuf::from),
-        &path,
-        None,
-        workspace_scope.as_deref(),
-    )
-    .await?;
-    stat_internal(&workspace, effective_path).await
-}
-
-#[tauri::command]
-pub async fn fs_exists(
-    workspace_root: tauri::State<'_, WorkspaceRoot>,
-    git_state: tauri::State<'_, GitState>,
-    path: String,
-    workspace_scope: Option<String>,
-    workspace_path: Option<String>,
-) -> Result<bool, BackendError> {
-    let effective_path = if is_macro_scoped_path(&path) {
-        map_macro_virtual_path(&path)
-    } else {
-        path.clone()
-    };
-    let workspace = workspace_root.inner().read().await.clone();
-    let workspace = resolve_workspace_for_path(
-        workspace,
-        git_state.inner().clone(),
-        workspace_path.map(PathBuf::from),
-        &path,
-        None,
-        workspace_scope.as_deref(),
-    )
-    .await?;
-    exists_internal(&workspace, effective_path).await
 }
 
 #[tauri::command]

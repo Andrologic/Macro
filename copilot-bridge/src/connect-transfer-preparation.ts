@@ -42,7 +42,7 @@ export async function prepareReference(ports: TransferPorts, projection: Portabl
     const budgetPolicy = { ...root.budget_policy, reservedTokens: root.budget_policy.reservedTokens ?? undefined,
       preserveRecentTokens: root.budget_policy.preserveRecentTokens ?? undefined };
     const messagePorts: ChatMessagePreparationPorts = {
-      app: () => ({ mode: 'Chat', agentType: 'build', getProjectById: unavailable, activePlanContext: null, planNodes: [], selectedTaskId: null }),
+      app: () => ({ mode: 'Chat', getProjectById: unavailable }),
       skills: () => ({ prepareSkillsForTurn: async ({ contextRefs }) => {
         ensure(!contextRefs?.length, 5);
         return { activatedSkills: [], systemInstructionBlocks: [], explicitSkillIds: [], warnings: [], toolsAvailable: false, permissionSnapshot: snapshot };
@@ -52,16 +52,15 @@ export async function prepareReference(ports: TransferPorts, projection: Portabl
       contextCitations: () => projection.citations.filter(c => c.scope === 'context'),
       orderedMessages: () => messages, composerContextRefs: unavailable, messageImages: () => projection.images,
       loadModePrompt: async () => target.modePrompt, internalAgentProfilePromptKey: () => null, loadPrompt: unavailable,
-      conversationTaskId: () => null, task: unavailable, previousAssistantContext: () => null,
-      standaloneTaskInstruction: unavailable, taskArtifactContext: unavailable, architectPlanInstructions: unavailable,
+      architectInstructions: [],
     };
     const estimate: ChatRequestPreparationPorts['provider']['estimateSerializedPayloadTokens'] = params => estimateChatCompletionSerializedPayloadTokens({ ...params,
       providerType: params.providerType ?? undefined, providerId: params.providerId ?? undefined, baseUrl: params.baseUrl ?? undefined });
     const requestPorts: ChatRequestPreparationPorts = {
       isCurrent: () => true, // Native policy freshness remains mandatory on every fd boundary.
-      tasks: { find: unavailable }, policy: { resolveInternalAgentProfile: unavailable, filterForInternalAgentProfile: unavailable },
+      policy: { resolveInternalAgentProfile: unavailable, filterForInternalAgentProfile: unavailable },
       tools: { ensureLoaded: unavailable, loadStatus: unavailable, mcpSnapshot: unavailable, allowedForMode: unavailable,
-        filterForImplementTask: unavailable, filterForArchitectPlan: unavailable, resolveScopedMcp: unavailable, reportUnavailableMcpServers: unavailable,
+        resolveScopedMcp: unavailable, reportUnavailableMcpServers: unavailable,
         definitions: ids => { ensure(ids.length === 0); return []; }, guidedRetry: unavailable },
       configuration: { loadScoped: unavailable, restrictTools: unavailable, loadRiskLevel: unavailable, loadMaxTurns: unavailable },
       skills: { createPermissionSnapshot: () => snapshot, publishFeedback: (id, value) => { draft.feedback.push({ id, value }); }, toolIdsForRequest: unavailable },
@@ -85,7 +84,7 @@ export async function prepareReference(ports: TransferPorts, projection: Portabl
       persistence: { providerInputItems: async (id, items) => { draft.providerInputItems.push({ id, items }); } },
     };
     const launch = await prepareAssistantStreamLaunch({ providerAdmission: { kind: 'conversation' }, conversationId: target.conversationId,
-      replyToMessageId: referenceId, userContent: REFERENCE_INSTRUCTION, resolvedTaskId: '', modeAtSend: 'Chat', providerId: target.providerId,
+      replyToMessageId: referenceId, userContent: REFERENCE_INSTRUCTION, modeAtSend: 'Chat', providerId: target.providerId,
       modelId: target.modelId, reasoningEffort: target.reasoningEffort, executionContext: context,
       providerConfig: { id: target.providerId, name: target.providerId, providerType: root.provider_type, baseUrl: target.baseUrl,
         hasStoredApiKey: false, isEnabled: true, isLocal: true },

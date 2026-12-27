@@ -10,6 +10,7 @@ pub mod association;
 #[cfg(target_os = "linux")]
 pub mod association_store;
 pub mod canonical;
+pub mod capabilities;
 #[cfg(target_os = "linux")]
 pub mod connections;
 pub mod control;
@@ -160,7 +161,7 @@ fn ensure(condition: bool, code: &'static str) -> Check {
 }
 
 /// Argentic registers its file helper once per test process, across runtimes.
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 fn initialize_test_file_helper() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {

@@ -289,7 +289,7 @@ fn is_allowlisted_config_string(document: &str, pointer: &str, value: &str) -> b
         ("settings", "/appearance/zoomMode") => &["auto", "override"],
         ("settings", "/code/overflowMode") => &["wrap", "horizontal_scroll"],
         ("agents", "/reviewPresentation") => &["focused", "full"],
-        ("tools", "/riskLevel") => &["strict", "balanced", "yolo"],
+        ("tools", "/riskLevel") => &["strict", "balanced", "automatic", "yolo"],
         ("tools", "/projectSwitchPolicy") => &["resume_per_project", "reset_on_switch"],
         ("git", "/completionMergePolicy") => &["merge_commit", "fast_forward"],
         _ => return false,

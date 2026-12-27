@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   SERVICE_ERROR_CODES,
-  createPlanMetadataMissingError,
-  isPlanMetadataMissingError,
   isGitObjectMissingError,
-  isReviewSuspendingError,
   isResourcePressureError,
   toServiceError,
 } from './errors';
@@ -74,17 +71,6 @@ describe('toServiceError', () => {
     expect(result.message).toBe('Unknown project id: project-123');
   });
 
-  it('creates typed plan metadata missing errors while keeping the legacy message', () => {
-    const error = createPlanMetadataMissingError({
-      branchName: 'develop',
-      planId: 'plan-1',
-    });
-
-    expect(error.code).toBe(SERVICE_ERROR_CODES.PLAN_METADATA_MISSING);
-    expect(error.message).toBe('Plan not found: plan-1');
-    expect(isPlanMetadataMissingError(error)).toBe(true);
-  });
-
   it('classifies resource pressure messages and typed errors', () => {
     expect(isResourcePressureError('Too many open files (os error 24)')).toBe(true);
     expect(
@@ -101,18 +87,5 @@ describe('toServiceError', () => {
       message: 'missing',
     })).toBe(true);
     expect(isGitObjectMissingError('object not found')).toBe(false);
-  });
-
-  it('suspends review for checkpoint and direct-mode errors by stable code', () => {
-    for (const code of [
-      SERVICE_ERROR_CODES.GIT_OBJECT_MISSING,
-      SERVICE_ERROR_CODES.DIRECT_CHECKPOINT_MISSING,
-      SERVICE_ERROR_CODES.DIRECT_CHECKPOINT_CORRUPT,
-      SERVICE_ERROR_CODES.DIRECT_CHECKPOINT_PROJECT_MISMATCH,
-      SERVICE_ERROR_CODES.DIRECT_MODE_CONFIGURATION_REQUIRED,
-    ]) {
-      expect(isReviewSuspendingError({ code, message: 'blocked' })).toBe(true);
-    }
-    expect(isReviewSuspendingError('object not found')).toBe(false);
   });
 });

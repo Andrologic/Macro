@@ -2,7 +2,6 @@ import { expect, it } from 'bun:test';
 import { gzipSync } from 'node:zlib';
 import { ConversationCaptures, type CaptureDependencies, type ConversationRef } from './conversationCaptures';
 import { ContentHost } from './contentHost';
-import { createReviewCaptureService } from './reviewCapture';
 import type { ContentDelivery, ContentDeliveryResult, ContentEvent, ContentRequest } from './contentProtocol';
 import { validateContentMessage, validateContentResponse } from './contentProtocol';
 import type { DbConversation, DbMessage } from '../tauriIpc';
@@ -31,8 +30,7 @@ async function harness(enhanced: boolean) {
       activity: () => ({ activity: 'idle', generatingMessageId: null }), listMessages: async id => { reads++; return structuredClone(messages.filter(m => m.conversation_id === id)); } } };
   const captures = new ConversationCaptures(deps);
   const host = new ContentHost({ accountId: 'account', instanceId: 'instance', now: () => clock, signal: new AbortController().signal,
-    conversations: captures, reviews: createReviewCaptureService(), storage: memory(), policy: async () => deps.policy(),
-    commitReview: async () => false, reviewRefs: async () => [], resolveReview: async () => { throw Error('not_found'); } });
+    conversations: captures, storage: memory(), policy: async () => deps.policy() });
   await host.initialize(); await host.prepare(); if (enhanced) host.enableReliability();
   let sequence = 0; const wire: unknown[] = []; const events: ContentEvent[] = [];
   const request = (operation: string, body: object, requestId = `request:${++sequence}`) => ({ contract_version: '2.0', type: 'request', account_id: 'account', request_id: requestId,

@@ -1,7 +1,6 @@
 import type { MCPServer } from '../../types';
 
 export const MCP_ENV_SECRET_REF_PREFIX = 'macro-secret://mcp-env/';
-export const MCP_SECRET_DISPLAY_VALUE = '********';
 export const SENSITIVE_MCP_ENV_KEY_PATTERN =
   /(TOKEN|SECRET|PASSWORD|PASS|API[_-]?KEY|ACCESS[_-]?KEY|AUTH|CREDENTIAL)/i;
 
@@ -92,37 +91,51 @@ export const parseMCPArgs = (value: string): string[] => {
   return args;
 };
 
-export const formatMCPArgsForEdit = (args: string[] = []): string => JSON.stringify(args);
+export const formatMCPArgsForEdit = (args: string[] = []): string => {
+  const plain = args.join(' ');
+  const parsed = parseMCPArgs(plain);
+  return parsed.length === args.length && parsed.every((value, i) => value === args[i])
+    ? plain
+    : JSON.stringify(args);
+};
 
-export const parseMCPEnv = (
-  value: string,
-  previousEnv: Record<string, string> = {}
-): Record<string, string> =>
-  Object.fromEntries(
-    value
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const separator = line.indexOf('=');
-        if (separator < 0) {
-          return [line, ''];
-        }
-        const key = line.slice(0, separator).trim();
-        const nextValue = line.slice(separator + 1).trim();
-        return [
-          key,
-          nextValue === MCP_SECRET_DISPLAY_VALUE && previousEnv[key]
-            ? previousEnv[key]
-            : nextValue,
-        ];
-      })
-      .filter(([key]) => key.length > 0)
-  );
+export type MCPEntry = { key: string; value: string; stored?: boolean };
 
-export const formatMCPEnvForEdit = (env: Record<string, string> = {}): string =>
-  Object.entries(env)
-    .map(([key, value]) =>
-      `${key}=${shouldMaskMCPEnvValue(key, value) ? MCP_SECRET_DISPLAY_VALUE : value}`
-    )
-    .join('\n');
+export const mcpEntriesForEdit = (values: Record<string, string> = {}): MCPEntry[] =>
+  Object.entries(values).map(([key, value]) => shouldMaskMCPEnvValue(key, value)
+    ? { key, value: '', stored: true }
+    : { key, value });
+
+// Keep bulk paste available without collapsing duplicate keys before validation.
+export const parsePastedMCPEntries = (text: string, headers: boolean): MCPEntry[] | null => {
+  const entries: MCPEntry[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const separator = line.search(headers ? /[:=]/ : /=/);
+    if (separator <= 0) return null;
+    entries.push({ key: line.slice(0, separator).trim(), value: line.slice(separator + 1).trim() });
+  }
+  return entries.length ? entries : null;
+};
+
+export const resolveMCPEntries = (
+  entries: MCPEntry[],
+  headers: boolean,
+  previous: Record<string, string> = {},
+): { values: Record<string, string> } | { index: number; issue: 'duplicate' | 'invalid' } => {
+  const seen = new Set<string>();
+  const pairs: [string, string][] = [];
+  for (const [index, entry] of entries.entries()) {
+    const key = entry.key.trim();
+    if (!key && !entry.value && !entry.stored) continue;
+    const normalized = headers ? key.toLowerCase() : key;
+    if (seen.has(normalized)) return { index, issue: 'duplicate' };
+    if (!key || (headers ? !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(key) : /[=\s]/.test(key))) {
+      return { index, issue: 'invalid' };
+    }
+    seen.add(normalized);
+    if (entry.stored && !entry.value && !Object.hasOwn(previous, key)) return { index, issue: 'invalid' };
+    pairs.push([key, entry.stored && !entry.value ? previous[key] : entry.value]);
+  }
+  return { values: Object.fromEntries(pairs) };
+};

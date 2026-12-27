@@ -190,7 +190,7 @@ pub(crate) async fn architect_launch_start(
     tokio::spawn(async move {
         let state = app.state::<DbPool>();
         let pool = pool(&state).await?;
-        start_archive(&app, &pool, request, None).await
+        start_archive(&app, &pool, request).await
     })
     .await
     .map_err(|_| {
@@ -206,7 +206,6 @@ pub(crate) async fn start_archive(
     app: &tauri::AppHandle,
     pool: &sqlx::SqlitePool,
     request: archive_start::LaunchRequest,
-    occurrence: Option<launch::schedule::Occurrence>,
 ) -> repository::Result<ArchiveLaunchReceipt> {
     let host = app.state::<crate::agsdl_host::HostState>();
     let manager = app.state::<crate::config::ConfigManager>();
@@ -220,61 +219,12 @@ pub(crate) async fn start_archive(
         tasks: ai.stream_tasks.clone(),
         private_access: Some(launch::private_access::ArchivePrivateAccess::for_app(app)),
     };
-    let result = match occurrence {
-        Some(occurrence) => {
-            archive_start::launch_occurrence(runtime, request, Some(occurrence), None).await?
-        }
-        None => {
-            let folder = automatic_folder_setting(app, pool).await?;
-            archive_start::launch_occurrence(runtime, request, None, Some(folder.launch_root()))
-                .await?
-        }
-    };
+    let folder = automatic_folder_setting(app, pool).await?;
+    let result = archive_start::launch_in(runtime, request, Some(folder.launch_root())).await?;
     Ok(ArchiveLaunchReceipt {
         identity: result.receipt.identity,
         source: result.capture.source,
     })
-}
-
-#[tauri::command]
-pub(crate) async fn architect_schedule_list(
-    state: State<'_, DbPool>,
-) -> repository::Result<Vec<launch::schedule::Schedule>> {
-    launch::schedule::list(&pool(&state).await?).await
-}
-
-#[tauri::command]
-pub(crate) async fn architect_schedule_save(
-    app: tauri::AppHandle,
-    state: State<'_, DbPool>,
-    manager: State<'_, crate::config::ConfigManager>,
-    request: launch::schedule::SaveSchedule,
-) -> repository::Result<String> {
-    let guard = state
-        .source_ready(None)
-        .await
-        .map_err(|_| repository::failure("STORAGE", "", "Execution database unavailable"))?;
-    launch::schedule::save(
-        &manager,
-        &guard.ready.pool,
-        &launch_data(&app)?,
-        request,
-        launch::schedule::now,
-    )
-    .await
-}
-
-#[tauri::command]
-pub(crate) async fn architect_schedule_action(
-    state: State<'_, DbPool>,
-    id: String,
-    action: launch::schedule::ScheduleAction,
-) -> repository::Result<()> {
-    let guard = state
-        .source_ready(None)
-        .await
-        .map_err(|_| repository::failure("STORAGE", "", "Execution database unavailable"))?;
-    launch::schedule::act(&guard.ready.pool, &id, action, launch::schedule::now()).await
 }
 
 #[tauri::command]
@@ -330,6 +280,32 @@ pub(crate) async fn architect_launch_open_folder(
             "The run folder could not be opened",
         )
     })
+}
+
+#[tauri::command]
+pub(crate) async fn architect_launch_list_files(
+    state: State<'_, DbPool>,
+    system_start_id: String,
+    path: String,
+) -> Result<Vec<crate::fs::dto::DirEntryDto>, crate::core::error::BackendError> {
+    launch::run_files::list(&run_files_pool(&state).await?, &system_start_id, &path).await
+}
+
+#[tauri::command]
+pub(crate) async fn architect_launch_read_file(
+    state: State<'_, DbPool>,
+    system_start_id: String,
+    path: String,
+) -> Result<crate::fs::dto::FileContentDto, crate::core::error::BackendError> {
+    launch::run_files::read(&run_files_pool(&state).await?, &system_start_id, &path).await
+}
+
+async fn run_files_pool(
+    state: &State<'_, DbPool>,
+) -> Result<sqlx::SqlitePool, crate::core::error::BackendError> {
+    pool(state)
+        .await
+        .map_err(|error| crate::core::error::BackendError::Validation(error.message))
 }
 
 #[tauri::command]
@@ -689,6 +665,40 @@ pub async fn execution_read_run_correlation030(
     .await
 }
 
+/// Runs launched from a project before the blueprint library. Read only: a scope
+/// whose project or plan can no longer be authenticated is left out.
+#[tauri::command]
+pub async fn execution_list_project_scopes030(
+    app: tauri::AppHandle,
+) -> IntentResult<Vec<ExecutionIntentScope>> {
+    let workspace = app
+        .state::<crate::WorkspaceMetadataRoot>()
+        .0
+        .read()
+        .await
+        .clone();
+    list_project_scopes030_scoped(&intent_pool(&app).await?, &workspace).await
+}
+
+pub(crate) async fn list_project_scopes030_scoped(
+    pool: &sqlx::SqlitePool,
+    workspace: &std::path::Path,
+) -> IntentResult<Vec<ExecutionIntentScope>> {
+    let mut scopes = Vec::new();
+    for scope in intents::project_run_scopes030(pool).await? {
+        match crate::workspace::architect::lock_execution_correlation_scope(workspace, &scope).await
+        {
+            Ok(_) => scopes.push(scope),
+            Err(error) => tracing::warn!(
+                code = %error.code,
+                project_id = %scope.owner.project_id,
+                "Runs of an earlier project cannot be read"
+            ),
+        }
+    }
+    Ok(scopes)
+}
+
 pub(crate) async fn read_run_correlation030_scoped(
     pool: &sqlx::SqlitePool,
     workspace: &std::path::Path,
@@ -926,13 +936,21 @@ pub async fn execution_delete030(
     tokio::spawn(async move {
         let state = app.state::<DbPool>();
         let manager = app.state::<crate::config::ConfigManager>();
-        launch::delete_run(
+        let system_start_id = scope.system_start_id.clone();
+        let result = launch::delete_run(
             &pool(&state).await?,
             &launch_data(&app)?,
             manager.root(),
             scope,
         )
-        .await
+        .await;
+        if result
+            .as_ref()
+            .map_or_else(|error| error.code == "DELETE_CLEANUP_PENDING", |()| true)
+        {
+            super::terminal::close_deleted_run_terminals(&app, &system_start_id).await;
+        }
+        result
     })
     .await
     .map_err(|_| repository::failure("UNCERTAIN", "run", "Native deletion did not acknowledge"))?

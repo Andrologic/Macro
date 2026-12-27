@@ -22,7 +22,7 @@ transport, global transcript registry, or change to the producer host.
 ## Presentation and renewal
 
 Each target has one proof, one renewal attempt and one renewal timer, shared by
-its visible readers. Panels start reading when they enter the visible viewport.
+its visible readers. Chat opens the current group of eligible targets while the workspace is visible.
 Leaving the last visible reader cancels its UI requests, renewal and unfinished
 initial preparation. An already established feed keeps receiving invalidations.
 A preparation shared with another visible reader continues. Acquiring a new visible
@@ -66,21 +66,21 @@ reported by the command. This DEV-only, loopback-only fixture uses synthetic
 ports and data. It imports no native producer composition and contacts no
 account, vault, provider, relay or OAuth service.
 
-Open Alpha and Beta, then one conversation in each. Toggle synthetic offline.
+Choose an Alpha conversation, then a Beta conversation from the same sidebar. Toggle synthetic offline.
 The existing text stays passive until its remaining proof expires. Verify that
 copy/cut/drag and copy shortcuts are blocked, directory names are hidden, and
 text/titles disappear at expiration. Toggle online, then press **Alt+Shift+C**
-while the reader modal is open once both pending feeds are waiting. The global
+when both pending feeds are waiting. The global
 shortcut also invokes the DEV **Release continuity · Alt+Shift+C** button's action.
 This emits an empty page on each pending Alpha/Beta feed without resetting its stream. The finite retry and
 cursor continuation can then finish. A stream reset invalidates only its target.
 Changing the synthetic account retires the whole reader. Exercise the layout at
-900×700, 1280×720 and 1440×900, including scrolling, focus and panel closure.
+900×700, 1280×720 and 1440×900, including scrolling, focus and return to the local conversation.
 
 Run the focused tests with:
 
 ```sh
-bun run test -- readAuthority.test targetClient.test consumerDirectory.test consumerConnections.test consumerReader.test ConnectConsumerDialog.test macroConnectReader.test runtimeContent.test syntheticFlows.test
+bun run test -- readAuthority.test targetClient.test consumerDirectory.test consumerConnections.test consumerReader.test ConnectedWorkspace.test macroConnectReader.test runtimeContent.test syntheticFlows.test
 ```
 
 The deadline tests inject monotonic time and renewal timers. The transport tests

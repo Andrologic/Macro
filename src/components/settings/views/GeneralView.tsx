@@ -4,11 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { changeLanguage, resolveSupportedLanguage } from '../../../i18n';
 import { SUPPORTED_LANGUAGE_METADATA } from '../../../i18n/languages';
 import {
-    loadProjectOpenSettings,
-    saveProjectOpenAppPreference,
-    type ProjectOpenAppOption,
-} from '../../../services/projectOpeners';
-import {
     CHAT_MAX_TURNS_DEFAULT,
     CHAT_MAX_TURNS_DISABLED,
     CHAT_MAX_TURNS_MAX,
@@ -21,7 +16,6 @@ import { Select } from '../../ui/Select';
 import { Input } from '../../ui/Input';
 import { Switch } from '../../ui/Switch';
 import { ToolSecuritySettingsSection } from './ToolSecuritySettingsSection';
-import { SettingsSectionHeader } from '../SettingsSectionHeader';
 import { notify } from '../../ui/toastService';
 import { UpdateChannelSettings } from './UpdateChannelSettings';
 import { LaunchFolderSettings } from './LaunchFolderSettings';
@@ -29,18 +23,12 @@ import { LaunchFolderSettings } from './LaunchFolderSettings';
 export const GeneralView: React.FC = () => {
     const { t, i18n } = useTranslation();
     const selectedLanguage = resolveSupportedLanguage(i18n.resolvedLanguage || i18n.language);
-    const [fileExplorerApps, setFileExplorerApps] = useState<ProjectOpenAppOption[]>([]);
-    const [fileExplorerApp, setFileExplorerApp] = useState('none');
-    const [isLoadingProjectOpenApps, setIsLoadingProjectOpenApps] = useState(true);
     const [chatMaxTurns, setChatMaxTurns] = useState(CHAT_MAX_TURNS_DEFAULT);
     const [chatMaxTurnsDraft, setChatMaxTurnsDraft] = useState(
         String(CHAT_MAX_TURNS_DEFAULT)
     );
     const chatMaxTurnsTouchedRef = useRef(false);
     const chatMaxTurnsSaveRevisionRef = useRef(0);
-    const fileExplorerSaveRevisionRef = useRef(0);
-    const savedFileExplorerAppRef = useRef(fileExplorerApp);
-    const fileExplorerSaveQueueRef = useRef(Promise.resolve());
     const [isChatMaxTurnsEnabled, setIsChatMaxTurnsEnabled] = useState(true);
 
     const reportSaveFailure = (error: unknown) => {
@@ -65,49 +53,6 @@ export const GeneralView: React.FC = () => {
             reportSaveFailure(error);
         }
     };
-
-    const changeFileExplorerApp = (nextValue: string) => {
-        const revision = ++fileExplorerSaveRevisionRef.current;
-        setFileExplorerApp(nextValue);
-        fileExplorerSaveQueueRef.current = fileExplorerSaveQueueRef.current.then(async () => {
-            try {
-                await saveProjectOpenAppPreference('files', nextValue);
-                savedFileExplorerAppRef.current = nextValue;
-            } catch (error) {
-                if (fileExplorerSaveRevisionRef.current === revision) {
-                    setFileExplorerApp(savedFileExplorerAppRef.current);
-                }
-                reportSaveFailure(error);
-            }
-        });
-    };
-
-    useEffect(() => {
-        let cancelled = false;
-
-        const loadApps = async () => {
-            try {
-                const settings = await loadProjectOpenSettings();
-                if (cancelled) {
-                    return;
-                }
-
-                setFileExplorerApps(settings.appsByAction.files);
-                savedFileExplorerAppRef.current = settings.selectedAppIdsByAction.files;
-                setFileExplorerApp(settings.selectedAppIdsByAction.files);
-            } finally {
-                if (!cancelled) {
-                    setIsLoadingProjectOpenApps(false);
-                }
-            }
-        };
-
-        void loadApps();
-
-        return () => {
-            cancelled = true;
-        };
-    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -202,46 +147,10 @@ export const GeneralView: React.FC = () => {
         commitChatMaxTurnsDraft();
     };
 
-    const renderProjectOpenOptions = (apps: ProjectOpenAppOption[]) => {
-        const noneOption = apps.find((app) => app.kind === 'none');
-        const builtinOptions = apps.filter((app) => app.kind === 'builtin');
-        const detectedOptions = apps.filter((app) => app.kind === 'detected');
-
-        return (
-            <>
-                {noneOption && (
-                    <option key={noneOption.id} value={noneOption.id}>
-                        {t('settings.projectOpenNone', 'Do nothing')}
-                    </option>
-                )}
-                {detectedOptions.length > 0 && (
-                    <optgroup label={t('settings.projectOpenDetectedGroup', 'Detected apps')}>
-                        {detectedOptions.map((app) => (
-                            <option key={app.id} value={app.id}>
-                                {app.label}
-                            </option>
-                        ))}
-                    </optgroup>
-                )}
-                {builtinOptions.length > 0 && (
-                    <optgroup label={t('settings.projectOpenBuiltinGroup', 'Built-in options')}>
-                        {builtinOptions.map((app) => (
-                            <option key={app.id} value={app.id}>
-                                {app.id === 'xdg-open' ? t('settings.systemFileBrowser', 'System default') : app.label}
-                            </option>
-                        ))}
-                    </optgroup>
-                )}
-            </>
-        );
-    };
-
     return (
-        <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <section className="space-y-4">
-                <SettingsSectionHeader title={t('settings.application', 'Application')} />
-
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/50 bg-card/40 p-4">
+        <div className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <section aria-label={t('settings.application', 'Application')} className="settings-group">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-2">
                     <label htmlFor="settings-language" className="text-sm font-medium text-foreground">{t('settings.language', 'Language')}</label>
                     <div className="w-[220px] max-w-full">
                         <Select
@@ -260,56 +169,21 @@ export const GeneralView: React.FC = () => {
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/50 bg-card/40 p-4">
-                    <label htmlFor="file-explorer-app" className="text-sm font-medium text-foreground">
-                        {t('settings.fileExplorerApp', 'File explorer')}
-                    </label>
-                    <div className="w-[220px] max-w-full">
-                        <Select
-                            id="file-explorer-app"
-                            value={fileExplorerApp}
-                            disabled={isLoadingProjectOpenApps}
-                            onChange={(event) => void changeFileExplorerApp(event.target.value)}
-                        >
-                            {renderProjectOpenOptions(fileExplorerApps)}
-                        </Select>
-                    </div>
-                </div>
-
                 <ToolSecuritySettingsSection />
-            </section>
-            <LaunchFolderSettings />
-            <section className="space-y-4">
-                <SettingsSectionHeader title={t('settings.updates', 'Updates')} />
-                <div className="rounded-xl border border-border/50 bg-card/40 p-4">
+                <LaunchFolderSettings />
+                <section aria-label={t('settings.updates', 'Updates')} className="py-2">
                     <UpdateChannelSettings />
-                </div>
+                </section>
             </section>
 
-            <details className="space-y-3 rounded-lg border border-border bg-card/40 p-4">
-                <summary className="cursor-pointer text-sm font-semibold">{t('settings.advanced', 'Advanced settings')}</summary>
-                <div className="flex flex-col gap-3">
-                    <div className="space-y-1">
-                        <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
-                            {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
-                        </label>
-                        <p className="text-xs text-muted-foreground">
-                            {t(
-                                'settings.agentLoop.limitEnabledDescription',
-                                'Stop long tool loops by forcing a final answer after a configured number of cycles.'
-                            )}
-                        </p>
-                    </div>
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3">
-                            <Switch
-                                id="chat-max-turns-enabled"
-                                checked={isChatMaxTurnsEnabled}
-                                onCheckedChange={updateChatMaxTurnsEnabled}
-                            />
-                        </div>
+            <div className="settings-group">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <label htmlFor="chat-max-turns-enabled" className="text-sm font-medium text-foreground">
+                        {t('settings.agentLoop.limitEnabledLabel', 'Limit agent turns')}
+                    </label>
+                    <div className="ml-auto flex items-center gap-3">
                         <div className={isChatMaxTurnsEnabled ? "flex items-center gap-3" : "hidden"}>
-                            <label htmlFor="chat-max-turns" className="text-sm font-medium text-foreground">
+                            <label htmlFor="chat-max-turns" className="sr-only">
                                 {t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
                             </label>
                             <Input
@@ -326,14 +200,19 @@ export const GeneralView: React.FC = () => {
                                 }}
                                 onBlur={commitChatMaxTurnsDraft}
                                 onKeyDown={handleChatMaxTurnsKeyDown}
-                                className="w-28"
+                                className="w-20"
                                 aria-label={t('settings.agentLoop.maxTurnsLabel', 'Max agent turns')}
                             />
                         </div>
+                        <Switch
+                            id="chat-max-turns-enabled"
+                            checked={isChatMaxTurnsEnabled}
+                            onCheckedChange={updateChatMaxTurnsEnabled}
+                        />
                     </div>
                 </div>
-            </details>
-            <BackupSettingsSection />
+                <BackupSettingsSection />
+            </div>
         </div>
     );
 };

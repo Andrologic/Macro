@@ -2,6 +2,8 @@
 //! root stores. `host` administers the spaces of a machine from outside their
 //! roots. The contract is `docs/macro-server/spaces.md`.
 pub mod connect;
+#[path = "connections/destination.rs"]
+mod destination;
 
 #[cfg(target_os = "linux")]
 pub mod connections;

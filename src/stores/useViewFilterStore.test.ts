@@ -9,7 +9,6 @@ import {
   DEFAULT_ARCHITECT_VIEW_FILTERS,
   DEFAULT_CHAT_VIEW_FILTERS,
   DEFAULT_IMPLEMENT_VIEW_FILTERS,
-  INDEFINITE_TASK_SNOOZE,
   type ArchivedViewFilter,
   type ImplementViewFilters,
   normalizeArchivedViewFilter,
@@ -89,7 +88,6 @@ describe('useViewFilterStore', () => {
         projectId: 'project-2',
         status: 'all',
         showArchived: true,
-        showBlockedTasks: false, showWithoutInteraction: false,
       },
       architect: { version: 1, showArchived: true },
       chat: { version: 1, showArchived: true },
@@ -101,58 +99,31 @@ describe('useViewFilterStore', () => {
     await useViewFilterStore.getState().hydrate();
     useViewFilterStore.getState().setImplementStatusFilter('completed');
     useViewFilterStore.getState().setImplementProjectFilter('project-2');
-    useViewFilterStore.getState().setImplementShowArchived(true);
     await waitForViewFilterPersistence();
     resetInMemoryStore();
     await useViewFilterStore.getState().hydrate();
     expect(useViewFilterStore.getState().implement).toEqual({
-      version: 1, projectId: 'project-2', status: 'completed', showArchived: true, showBlockedTasks: false, showWithoutInteraction: false,
+      version: 1, projectId: 'project-2', status: 'completed',
     });
-    useViewFilterStore.getState().setImplementShowArchived(false);
     expect(useViewFilterStore.getState().implement.status).toBe('completed');
   });
 
-  it('preserves future snoozes across reloads and filter resets', async () => {
-    await useViewFilterStore.getState().hydrate();
-    const until = Date.now() + 60_000;
-    useViewFilterStore.getState().setImplementTaskSnooze('task', until);
-    useViewFilterStore.getState().setImplementTaskSnooze('indefinite', INDEFINITE_TASK_SNOOZE);
-    useViewFilterStore.getState().setImplementTaskSnooze('expired', Date.now() - 1);
-    useViewFilterStore.getState().setImplementSnoozeShortcut(180);
-    useViewFilterStore.getState().resetImplementFilters();
-    await waitForViewFilterPersistence();
+  it('keeps the stored settings of the former task list when filters change', async () => {
+    const formerTaskList = {
+      showArchived: true, showBlockedTasks: true, showWithoutInteraction: true,
+      snoozedUntilByTaskId: { 'old-task': 4_102_444_800_000 }, snoozeShortcutMinutes: 180,
+    };
+    await savePreference(PREF_KEYS.IMPLEMENT_VIEW_FILTERS, { version: 1, projectId: 'project-2', status: 'all', ...formerTaskList });
     resetInMemoryStore();
     await useViewFilterStore.getState().hydrate();
-    expect(useViewFilterStore.getState().implement.snoozedUntilByTaskId).toEqual({ task: until, indefinite: INDEFINITE_TASK_SNOOZE });
-    expect(useViewFilterStore.getState().implement.snoozeShortcutMinutes).toBe(180);
-  });
-
-  it('remembers independent visibility filters and resets them with the other filters', async () => {
-    await useViewFilterStore.getState().hydrate();
-    expect(useViewFilterStore.getState().implement.showBlockedTasks).toBe(false);
-    useViewFilterStore.getState().setImplementShowBlockedTasks(true);
-    useViewFilterStore.getState().setImplementShowWithoutInteraction(true);
     useViewFilterStore.getState().setImplementStatusFilter('completed');
     await waitForViewFilterPersistence();
-    resetInMemoryStore();
-    await useViewFilterStore.getState().hydrate();
-    expect(useViewFilterStore.getState().implement).toMatchObject({ showBlockedTasks: true, showWithoutInteraction: true, status: 'completed' });
+    expect(await loadPersistedPreference<unknown>(PREF_KEYS.IMPLEMENT_VIEW_FILTERS))
+      .toEqual({ version: 1, projectId: 'project-2', status: 'completed', ...formerTaskList });
     useViewFilterStore.getState().resetImplementFilters();
     await waitForViewFilterPersistence();
-    expect(useViewFilterStore.getState().implement).toEqual(DEFAULT_IMPLEMENT_VIEW_FILTERS);
-  });
-
-  it('migrates the previous all-tasks option without overwriting explicit new filters', () => {
-    expect(normalizeImplementViewFilters({ version: 1, showAllTasks: true })).toMatchObject({ showBlockedTasks: true, showWithoutInteraction: false });
-    expect(normalizeImplementViewFilters({ version: 1, showAllTasks: true, showBlockedTasks: false, showWithoutInteraction: false })).toMatchObject({ showBlockedTasks: false, showWithoutInteraction: false });
-  });
-
-  it('starts with actionable tasks and preserves an explicit choice to show background activity', () => {
-    expect(DEFAULT_IMPLEMENT_VIEW_FILTERS.showWithoutInteraction).toBe(false);
-    for (const value of [undefined, { version: 1 }, { version: 1, showWithoutInteraction: 'yes' }]) {
-      expect(normalizeImplementViewFilters(value).showWithoutInteraction).toBe(false);
-    }
-    expect(normalizeImplementViewFilters({ version: 1, showWithoutInteraction: true }).showWithoutInteraction).toBe(true);
+    expect(await loadPersistedPreference<unknown>(PREF_KEYS.IMPLEMENT_VIEW_FILTERS))
+      .toEqual({ ...DEFAULT_IMPLEMENT_VIEW_FILTERS, ...formerTaskList });
   });
 
   it('sanitizes invalid current values and safely rejects an old version', () => {
@@ -160,14 +131,12 @@ describe('useViewFilterStore', () => {
       version: 1,
       projectId: '',
       status: 'unknown',
-      showArchived: 'yes',
     })).toEqual(DEFAULT_IMPLEMENT_VIEW_FILTERS);
     expect(normalizeImplementViewFilters({
       version: 0,
       projectId: 'project-2',
       status: 'completed',
       showArchived: true,
-      showBlockedTasks: false, showWithoutInteraction: false,
     })).toEqual(DEFAULT_IMPLEMENT_VIEW_FILTERS);
     expect(normalizeArchivedViewFilter(
       { version: 0, showArchived: true },
@@ -180,7 +149,6 @@ describe('useViewFilterStore', () => {
       version: 1,
       projectId: '',
       status: 'unknown',
-      showArchived: 'yes',
     });
     await savePreference(PREF_KEYS.ARCHITECT_VIEW_FILTERS, {
       version: 0,
@@ -233,8 +201,6 @@ describe('useViewFilterStore', () => {
     const hydration = useViewFilterStore.getState().hydrate();
     await Promise.resolve();
     useViewFilterStore.getState().setImplementStatusFilter('completed');
-    useViewFilterStore.getState().setImplementShowBlockedTasks(true);
-    useViewFilterStore.getState().setImplementShowWithoutInteraction(true);
     resolveSnapshot({
       schemaVersion: 1,
       values: {
@@ -254,8 +220,7 @@ describe('useViewFilterStore', () => {
       projectId: 'project-2',
       status: 'completed',
       showArchived: true,
-      showBlockedTasks: true, showWithoutInteraction: true,
-    });
+    } as ImplementViewFilters);
     expect(writes.at(-1)).toEqual({
       key: PREF_KEYS.IMPLEMENT_VIEW_FILTERS,
       value: {
@@ -263,7 +228,6 @@ describe('useViewFilterStore', () => {
         projectId: 'project-2',
         status: 'completed',
         showArchived: true,
-        showBlockedTasks: true, showWithoutInteraction: true,
       },
     });
   });
@@ -296,8 +260,7 @@ describe('useViewFilterStore', () => {
         projectId: 'project-2',
         status: 'completed',
         showArchived: true,
-        showBlockedTasks: false, showWithoutInteraction: false,
-      },
+      } as ImplementViewFilters,
       isHydrated: true,
     });
 
@@ -309,8 +272,7 @@ describe('useViewFilterStore', () => {
       projectId: 'project-2',
       status: 'snoozed',
       showArchived: true,
-      showBlockedTasks: false, showWithoutInteraction: false,
-    });
+    } as ImplementViewFilters);
     resolveWrite({
       schemaVersion: 1,
       values: {
@@ -365,7 +327,6 @@ describe('useViewFilterStore', () => {
   it('persists reset values for every mode', async () => {
     useViewFilterStore.getState().setImplementProjectFilter('project-2');
     useViewFilterStore.getState().setImplementStatusFilter('completed');
-    useViewFilterStore.getState().setImplementShowArchived(true);
     useViewFilterStore.getState().setArchitectShowArchived(true);
     useViewFilterStore.getState().setChatShowArchived(true);
 
@@ -393,8 +354,6 @@ describe('useViewFilterStore', () => {
         version: 1,
         projectId: DEFAULT_IMPLEMENT_VIEW_FILTERS.projectId,
         status: 'in_progress',
-        showArchived: false,
-        showBlockedTasks: false, showWithoutInteraction: false,
       });
   });
 });

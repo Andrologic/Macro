@@ -1,34 +1,11 @@
 import type {
-  Plan,
-  ProjectGroup,
-  ProjectRegistry,
-  PlanNode,
-  PredictedBranch,
   Conversation,
   ChatMessage,
-  PredictedGitTree,
-  GitCommit,
   AIProvider,
   AIModel,
-  Project,
   MCPServer,
   SkillManifest,
 } from '../../types';
-import type {
-  CatalogedImplementTask,
-  ImplementTaskCatalogSource,
-  ImplementTaskPlanSummary,
-} from '../implementTaskCatalog';
-
-export interface AppBootstrapDto {
-  plan: Plan | null;
-  standaloneProjects?: ProjectRegistry['standaloneProjects'];
-  projectGroups: ProjectGroup[];
-  planNodes?: PlanNode[];
-  predictedBranches?: PredictedBranch[];
-  runtimeCapabilities?: Record<string, boolean>;
-  capabilities?: Record<string, boolean>;
-}
 
 export interface ConversationsDto {
   conversations: Conversation[];
@@ -38,43 +15,12 @@ export interface MessagesDto {
   messages: ChatMessage[];
 }
 
-export interface TaskCatalogDto {
-  tasks: CatalogedImplementTask[];
-  plans: ImplementTaskPlanSummary[];
-  hasStandaloneTasks: boolean;
-  source: ImplementTaskCatalogSource;
-}
-
-export type TasksDto = TaskCatalogDto;
-
-export interface GitTreeDto {
-  tree: PredictedGitTree | null;
-}
-
-export interface CommitsDto {
-  commits: GitCommit[];
-}
-
 export interface ProvidersDto {
   providers: AIProvider[];
 }
 
 export interface ModelsDto {
   models: AIModel[];
-}
-
-export interface ProjectDto {
-  project: Project;
-}
-
-export interface DebugResetProjectReportDto {
-  projectId: string;
-  projectName: string;
-  removedRegistryEntry: boolean;
-  removedTaskWorktrees: number;
-  removedMetadataWorktree: boolean;
-  removedMacroBranch: boolean;
-  warnings: string[];
 }
 
 export interface FileContentDto {
@@ -93,6 +39,7 @@ export interface MCPServerSettingsDto {
 
 export interface SkillListDto {
   skills: SkillManifest[];
+  sourceErrors?: Partial<Record<string, string>>;
 }
 
 export interface SkillDetailDto {

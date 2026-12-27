@@ -1,24 +1,4 @@
 {
-  "title": "Diagnostic d’incident",
-  "description": "Rechercher la cause d’une latence anormale, puis vérifier une hypothèse avant de conclure.",
-  "projectId": "demo-helio",
-  "planKind": "feature",
-  "icon": "zap",
-  "design": {
-    "version": 1,
-    "kind": "blueprint",
-    "purpose": "Rechercher la cause d’une latence anormale, puis vérifier une hypothèse avant de conclure.",
-    "context": "Projet fictif : les services, données et résultats sont simulés.",
-    "rules": [],
-    "requirements": [
-      {
-        "id": "model",
-        "label": "Modèle des agents",
-        "description": "Choix pour cette utilisation simulée",
-        "value": "Macro AI · Démo"
-      }
-    ]
-  },
   "display": {
     "title": "Diagnostic d’incident",
     "cards": {

@@ -583,6 +583,7 @@
       "enum": [
         "strict",
         "balanced",
+        "automatic",
         "yolo"
       ]
     }

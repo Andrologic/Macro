@@ -1,3 +1,4 @@
+import { sanitizeNotificationChannelModes } from './notificationChannels';
 import { createLifecycleScope, type LifecycleContext } from './lifecycleScope';
 import i18n, { applyConfiguredLanguage, resolveSupportedLanguage } from '../i18n';
 import { notify } from '../components/ui/toastService';
@@ -50,7 +51,7 @@ const applySettings = (snapshot: ConfigSnapshot, context: LifecycleContext): Pro
     uiZoomLevel,
     codeOverflowMode,
     inAppNotificationsEnabled,
-    notificationChannelModes,
+    notificationChannelModes: sanitizeNotificationChannelModes(notificationChannelModes),
   });
 
   const configuredLanguage = selectConfigValue(snapshot, 'settings', ['language'], 'en');

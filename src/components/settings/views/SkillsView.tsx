@@ -1,18 +1,22 @@
+import { SettingsNotice } from '../SettingsNotice';
 import React, { useEffect, useMemo, useState } from 'react';
 import { open } from '../../../services/tauriDialog';
 import { useTranslation } from 'react-i18next';
-import { useSkillsStore } from '../../../stores/useSkillsStore';
+import { useSkillsStore, type SkillInstallResult } from '../../../stores/useSkillsStore';
 import { useProviderStore } from '../../../stores/useProviderStore';
-import { useAppStore } from '../../../stores/useAppStore';
 import { useConfigStore } from '../../../stores/useConfigStore';
 import { getServiceRuntimeCapabilities } from '../../../services';
 import { loadPreference, PREF_KEYS } from '../../../services/preferences';
 import { DEFAULT_TOOL_RISK_LEVEL } from '../../../services/toolSecurityPolicy';
-import { isSkillTrustCurrent } from '../../../services/skills/settings';
-import type { Project, SkillManifest, SkillSettings, ToolRiskLevel } from '../../../types';
+import { Folder, Library, Plus, RefreshCw, Upload } from 'lucide-react';
+import { Button } from '../../ui/Button';
+import { SettingsEmptyState } from '../../shared/SettingsEmptyState';
+import { Tabs, TabsContent } from '../../ui/Tabs';
+import { SettingsTabsList } from '../SettingsTabsList';
+import type { SkillManifest, ToolRiskLevel } from '../../../types';
 import { SkillCard } from './SkillCard';
 import { SkillSourcesPanel } from './SkillSourcesPanel';
-import { Icon } from '../../ui/Icon';
+import { displaySkillFolder, userDestinations, validUserSkillFolder, type SkillsConfig } from './skillFolders';
 import { Input } from '../../ui/Input';
 import { Dialog } from '../../ui/Dialog';
 import { Textarea } from '../../ui/Textarea';
@@ -26,25 +30,11 @@ import {
   useSettingsSearch,
 } from '../search/SettingsSearch';
 
-type SkillCreateLocation = {
-  id: string;
-  destinationKind: 'global' | 'project';
-  label: string;
-  description: string;
-  projectId?: string;
-  destinationId?: string;
-};
-
-type SkillsConfig = {
-  installDestinations?: Record<string, { scope: 'user' | 'project'; path: string }>;
-  defaultGlobalDestination?: string | null;
-  defaultProjectDestination?: string | null;
-};
-
 export const SkillsView: React.FC = () => {
   const { t } = useTranslation();
   const {
     skills,
+    sourceErrors = {},
     isLoading,
     saving,
     lastError,
@@ -57,70 +47,30 @@ export const SkillsView: React.FC = () => {
     setSkillEnabled,
     setSkillScriptsEnabled,
   } = useSkillsStore();
-  const projectGroups = useAppStore((state) => state.projectGroups);
-  const standaloneProjects = useAppStore((state) => state.standaloneProjects);
   const configSnapshot = useConfigStore((state) => state.snapshot);
   const nativeToolsSupported = useProviderStore((state) =>
     state.selectedSupportsNativeToolCalling()
   );
   const runtimeCapabilities = useMemo(() => getServiceRuntimeCapabilities(), []);
-  const { matches, query } = useSettingsSearch();
-  const [expandedSkillIds, setExpandedSkillIds] = useState<Set<string>>(() => new Set());
+  const { matches, query, setQuery } = useSettingsSearch();
+  const [tab, setTab] = useState('library');
+  const [enabledOnly, setEnabledOnly] = useState(false);
   const [toolRiskLevel, setToolRiskLevel] =
     useState<ToolRiskLevel>(DEFAULT_TOOL_RISK_LEVEL);
-  const listRef = React.useRef<HTMLDivElement>(null);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [createName, setCreateName] = useState('');
   const [createDescription, setCreateDescription] = useState('');
-  const [createLocationId, setCreateLocationId] = useState('global');
-
-  const projectsWithPaths = useMemo<Project[]>(
-    () => [
-      ...(standaloneProjects ?? []),
-      ...projectGroups.flatMap((group) => group.projects),
-    ]
-      .filter((project) => project.path.trim().length > 0),
-    [projectGroups, standaloneProjects],
-  );
-
-  const createLocations = useMemo<SkillCreateLocation[]>(() => {
-    const globalConfig = (configSnapshot?.effective.skills ?? {}) as SkillsConfig;
-    const globalDestinations = Object.entries(globalConfig.installDestinations ?? {})
-      .filter(([, destination]) => destination.scope === 'user');
-    const globalDefault = globalConfig.defaultGlobalDestination;
-    const locations: SkillCreateLocation[] = globalDestinations.map(([id, destination]) => ({
-      id: id === globalDefault ? 'global' : `global:${id}`,
-      destinationKind: 'global',
-      destinationId: id,
-      label: id === globalDefault
-        ? t('skills.createGlobalLocation', 'Global skills')
-        : `${t('skills.createGlobalLocation', 'Global skills')} · ${id}`,
-      description: destination.path,
-    }));
-    for (const project of projectsWithPaths) {
-      const projectConfig = (configSnapshot?.projectEffective[project.id]?.skills ?? globalConfig) as SkillsConfig;
-      const projectDefault = projectConfig.defaultProjectDestination;
-      for (const [id, destination] of Object.entries(projectConfig.installDestinations ?? {})) {
-        if (destination.scope !== 'project') continue;
-        locations.push({
-          id: id === projectDefault ? `project:${project.id}` : `project:${project.id}:${id}`,
-          destinationKind: 'project',
-          destinationId: id,
-          projectId: project.id,
-          label: id === projectDefault ? project.name : `${project.name} · ${id}`,
-          description: destination.path,
-        });
-      }
-    }
-    return locations;
-  }, [configSnapshot, projectsWithPaths, t]);
-  const selectedLocation = createLocations.find(location => location.id === createLocationId);
+  const [createLocationId, setCreateLocationId] = useState<string | null>(null);
+  const config = (configSnapshot?.effective.skills ?? {}) as SkillsConfig;
+  const createLocations = userDestinations(config).filter(([, value]) => validUserSkillFolder(value.path));
+  const selectedLocation = createLocations.find(([id]) => id === (createLocationId ?? config.defaultGlobalDestination))
+    ?? (createLocations.length === 1 ? createLocations[0] : undefined);
+  const canImport = createLocations.some(([id]) => id === config.defaultGlobalDestination);
   const skillCreationSupported = runtimeCapabilities.skills && runtimeCapabilities.skillCreation !== false;
 
   useEffect(() => {
-    void loadSettings();
-  }, [loadSettings]);
+    if (runtimeCapabilities.skills) void loadSettings();
+  }, [loadSettings, runtimeCapabilities.skills]);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,7 +90,8 @@ export const SkillsView: React.FC = () => {
         skill.name,
         skill.description,
         skill.id,
-        skill.source.namespace ?? '',
+        skill.source.namespace,
+        skill.source.rootId,
         skill.source.projectName ?? '',
         skill.rootPath,
         skill.skillFilePath,
@@ -163,9 +114,24 @@ export const SkillsView: React.FC = () => {
       case 'claude':
         return t('skills.source.claude', 'Claude');
       case 'agents':
-      default:
         return t('skills.source.agents', 'Agents');
+      default:
+        return skill.source.namespace || skill.source.rootId || t('skills.source.agents', 'Agents');
     }
+  };
+
+  const showInstallationWarning = (result: Extract<SkillInstallResult, { status: 'installed' }>) => {
+    if (result.reason !== 'source') {
+      notify.warning(result.reason === 'refresh'
+        ? t('skills.refreshFailed', 'Skill installed. Could not refresh the library.')
+        : t('skills.activationFailed', 'Skill installed. Could not save activation.'),
+      { description: result.error });
+      return;
+    }
+    notify.actionRequired(t('skills.notDiscovered', 'Skill saved. Check its source folder before enabling it.'), {
+      tone: 'warning',
+      actions: [{ label: t('skills.sources.title', 'Folders'), onClick: () => setTab('folders') }],
+    });
   };
 
   const handleImport = async () => {
@@ -173,13 +139,20 @@ export const SkillsView: React.FC = () => {
       directory: true,
       multiple: false,
       title: t('skills.importDialogTitle', 'Select a skill folder'),
+    }).catch(error => {
+      notify.error(t('skills.importFailed', 'Could not import skill'), {
+        description: error instanceof Error ? error.message : String(error),
+      });
+      return null;
     });
     if (typeof selectedPath !== 'string') return;
-    await installSkillFromLocalPath(selectedPath);
-    const error = useSkillsStore.getState().lastError;
-    if (error) {
-      notify.error(t('skills.importFailed', 'Could not import skill'), { description: error });
+    const result = await installSkillFromLocalPath(selectedPath);
+    if (result.status === 'failed') {
+      notify.error(t('skills.importFailed', 'Could not import skill'), { description: result.error });
+    } else if (result.status === 'installed') {
+      showInstallationWarning(result);
     } else {
+      setQuery('');
       notify.success(t('skills.imported', 'Skill imported'));
     }
   };
@@ -187,7 +160,7 @@ export const SkillsView: React.FC = () => {
   const resetCreateDialog = () => {
     setCreateName('');
     setCreateDescription('');
-    setCreateLocationId('global');
+    setCreateLocationId(null);
   };
 
   const handleCreateSkill = async () => {
@@ -195,23 +168,28 @@ export const SkillsView: React.FC = () => {
       notify.error(t('skills.createLocationRequired', 'Choose where to create the skill.'));
       return;
     }
-    const skill = await createSkillTemplate({
+    const result = await createSkillTemplate({
       name: createName,
       description: createDescription,
-      destinationKind: selectedLocation.destinationKind,
-      destinationId: selectedLocation.destinationId ?? null,
-      projectId: selectedLocation.projectId ?? null,
+      destinationKind: 'global',
+      destinationId: selectedLocation[0],
+      projectId: null,
     });
-    const error = useSkillsStore.getState().lastError;
-    if (!skill || error) {
+    if (result.status === 'failed') {
       notify.error(t('skills.createFailed', 'Could not create skill'), {
-        description: error ?? undefined,
+        description: result.error,
       });
       return;
     }
-    notify.success(t('skills.created', 'Skill template created'));
     setCreateDialogOpen(false);
     resetCreateDialog();
+    if (result.status === 'installed') {
+      showInstallationWarning(result);
+      return;
+    }
+    const { skill } = result;
+    setQuery('');
+    notify.success(t('skills.created', 'Skill template created'));
     const opened = await openSkillLocation(skill.id, 'skillFile');
     const openError = useSkillsStore.getState().lastError;
     if (!opened) {
@@ -250,287 +228,152 @@ export const SkillsView: React.FC = () => {
     }
   };
 
-  const toggleSkillDetails = (skillId: string) => {
-    setExpandedSkillIds((current) => {
-      const next = new Set(current);
-      if (next.has(skillId)) {
-        next.delete(skillId);
-      } else {
-        next.add(skillId);
-      }
-      return next;
-    });
-  };
+  if (!runtimeCapabilities.skills) {
+    return <SettingsNotice>{t('skills.remoteUnsupportedWarning', 'Skills are not supported in remote mode yet.')}</SettingsNotice>;
+  }
 
-  const getSkillAvailabilityReasons = (
-    skill: SkillManifest,
-    settings: SkillSettings,
-  ): string[] => {
-    const reasons: string[] = [];
-    if (!runtimeCapabilities.skills) {
-      reasons.push(t('skills.unavailable.remoteUnsupported', 'Remote mode does not support skills yet.'));
-    }
-    if (!skill.isValid) {
-      reasons.push(t('skills.unavailable.invalid', 'Invalid skill.'));
-    }
-    if (skill.shadowedBySkillId) {
-      reasons.push(t(
-        'skills.unavailable.shadowed',
-        'Shadowed by a higher-priority skill. Select this exact source to use it.'
-      ));
-    }
-    if (!nativeToolsSupported) {
-      reasons.push(t(
-        'skills.unavailable.providerUnsupported',
-        'Implicit skill loading and skill tools require native tool calling.'
-      ));
-    }
-    if (skill.scripts.length > 0 && toolRiskLevel === 'strict') {
-      reasons.push(t('skills.unavailable.strictScripts', 'Strict risk mode blocks skill scripts.'));
-    }
-    if (skill.scripts.length > 0 && settings.scriptsEnabled && !isSkillTrustCurrent(settings, skill.contentHash)) {
-      reasons.push(t(
-        'skills.unavailable.trustChanged',
-        'The skill content changed. Approve the current version before running scripts.',
-      ));
-    }
-    return Array.from(new Set(reasons));
+  const isActive = (skill: SkillManifest) => skill.isValid && getSkillSettings(skill.id).enabled;
+  const enabledCount = skills.filter(isActive).length;
+  const visible = enabledOnly ? filteredSkills.filter(isActive) : filteredSkills;
+  const hasSourceErrors = Object.keys(sourceErrors).length > 0;
+  const closeCreate = () => {
+    if (saving) return;
+    setCreateDialogOpen(false);
+    resetCreateDialog();
   };
+  const directories = t('skills.sources.title', 'Folders');
+  const createLabel = t('skills.newSkill', 'New skill');
+  const importLabel = t('skills.import', 'Import');
+  const actions = (
+    <>
+      <Button size="sm" variant="ghost" className="h-9" disabled={saving || !canImport}
+        aria-label={importLabel} title={canImport ? importLabel : t('skills.noDestination', 'Choose an installation folder in Folders.')}
+        onClick={() => void handleImport()}>
+        <Upload size={15} aria-hidden="true" />{importLabel}
+      </Button>
+      <Button size="sm" className="h-9" disabled={saving || !skillCreationSupported}
+        aria-label={createLabel} title={skillCreationSupported ? createLabel : t('skills.createUnavailable', 'Local skill creation is only available in desktop mode.')}
+        onClick={() => setCreateDialogOpen(true)}>
+        <Plus size={15} aria-hidden="true" />{t('skills.createAction', 'Create')}
+      </Button>
+    </>
+  );
 
+  const emptyActions = (
+    <div className="flex flex-wrap justify-center gap-2">
+      <Button size="sm" variant="ghost" className="h-9" disabled={saving} onClick={() => void refreshSkills()}>
+        <RefreshCw size={14} aria-hidden="true" />{t('common.refresh', 'Refresh')}
+      </Button>
+      {actions}
+    </div>
+  );
   return (
-    <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300">
-      {!runtimeCapabilities.skills && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-          <Icon name="triangle-alert" size={14} className="mt-0.5 shrink-0" />
-          <span>
-            {t(
-              'skills.remoteUnsupportedWarning',
-              'Skills are not supported in remote mode yet.'
-            )}
-          </span>
-        </div>
-      )}
-
-      {runtimeCapabilities.skills && !nativeToolsSupported && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-          <Icon name="triangle-alert" size={14} className="mt-0.5 shrink-0" />
-          <span>
-            {t(
-              'skills.nativeToolSupportWarning',
-              'The selected provider or model does not support native tool calling. Explicitly selected skills still load as instructions; implicit skill loading, resources and scripts require a compatible model.'
-            )}
-          </span>
-        </div>
-      )}
-
-      <SettingsCollectionHeader
-        searchPlaceholder={skills.length > 0
-          ? t('skills.searchPlaceholder', 'Search skills...')
-          : undefined}
-        className="mb-4"
-        action={(
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                if (listRef.current) listRef.current.scrollTop = 0;
-                setSourcesOpen(open => !open);
-              }}
-              aria-expanded={sourcesOpen}
-              aria-label={t('skills.sources.title', 'Skill folders')}
-              title={t('skills.sources.title', 'Skill folders')}
-              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-primary/10 aria-expanded:text-primary"
-            >
-              <Icon name="folder" size={16} />
-            </button>
-            <button
-              onClick={() => void refreshSkills()}
-              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              disabled={isLoading}
-              aria-label={t('common.refresh', 'Refresh')}
-              title={t('common.refresh', 'Refresh')}
-            >
-              <Icon name={isLoading ? 'loader' : 'refresh-cw'} size={16} className={cn(isLoading && 'animate-spin')} />
-            </button>
-            <button
-              onClick={() => setCreateDialogOpen(true)}
-              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-60"
-              disabled={saving || !skillCreationSupported}
-              aria-label={t('skills.newSkill', 'New skill')}
-              title={
-                skillCreationSupported
-                  ? t('skills.newSkill', 'New skill')
-                  : t('skills.createUnavailable', 'Local skill creation is only available in desktop mode.')
-              }
-            >
-              <Icon name="plus" size={16} />
-            </button>
-            <button
-              onClick={() => void handleImport()}
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
-              disabled={saving}
-              aria-label={t('skills.import', 'Import')}
-              title={t('skills.import', 'Import')}
-            >
-              <Icon name={saving ? 'loader' : 'upload'} size={14} className={cn(saving && 'animate-spin')} />
-              {t('skills.import', 'Import')}
-            </button>
-          </div>
+    <Tabs defaultValue="library" value={tab} onValueChange={setTab} className="[container-type:inline-size]">
+      <SettingsTabsList label={t('settings.skills', 'Skills')} tabs={[
+        { value: 'library', label: t('skills.library', 'Library'), icon: Library },
+        { value: 'folders', label: directories, icon: Folder },
+      ]} />
+      {lastError && <ActionableErrorCallout className="mt-4" compact
+        presentation={presentServiceError(lastError, {
+          fallbackBody: t('skills.loadFailed', 'Macro could not load the skills configuration.'),
+        })} />}
+      <TabsContent value="library" className="space-y-4">
+        {hasSourceErrors && <SettingsNotice inline role="status">
+          <span>{t('skills.sources.incomplete', 'Some sources could not be read.')}</span>
+          <Button size="sm" variant="secondary" onClick={() => setTab('folders')}>{directories}</Button>
+        </SettingsNotice>}
+        {!nativeToolsSupported && <SettingsNotice>
+          {t('skills.nativeToolSupportWarning', 'Select skills manually with this model. Automatic loading, resources and scripts require a compatible model.')}
+        </SettingsNotice>}
+        {!canImport && configSnapshot && <SettingsNotice inline>
+          <span>{t('skills.noDestination', 'Choose an installation folder in Folders.')}</span>
+          <Button size="sm" variant="secondary" onClick={() => setTab('folders')}>{directories}</Button>
+        </SettingsNotice>}
+        {skills.length > 0 && (
+          <SettingsCollectionHeader searchPlaceholder={t('skills.searchPlaceholder', 'Search skills…')}
+            action={<div className="ml-auto flex flex-wrap items-center justify-end gap-1 [@container(max-width:32rem)]:w-full">
+              <Button size="sm" variant={enabledOnly ? 'secondary' : 'ghost'} aria-pressed={enabledOnly}
+                className="mr-auto h-9 px-2 aria-pressed:bg-primary/15 aria-pressed:text-foreground"
+                onClick={() => setEnabledOnly(value => !value)}>
+                {t('skills.enabledOnly', 'Enabled')} ({enabledCount})
+              </Button>
+              <Button size="sm" variant="ghost" className="h-9 w-9 p-0" disabled={isLoading || saving}
+                aria-label={t('common.refresh', 'Refresh')} title={t('common.refresh', 'Refresh')}
+                onClick={() => void refreshSkills()}>
+                <RefreshCw size={15} className={cn(isLoading && 'motion-safe:animate-spin')} aria-hidden="true" />
+              </Button>
+              {actions}
+            </div>} />
         )}
-      />
-
-      {lastError && (
-        <ActionableErrorCallout
-          className="mb-4"
-          compact
-          presentation={presentServiceError(lastError, {
-            fallbackBody: t('skills.loadFailed', 'Macro could not load the skills configuration.'),
-          })}
-        />
-      )}
-
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
-        <div hidden={!sourcesOpen}>
-          <SkillSourcesPanel projects={projectsWithPaths} onChanged={refreshSkills} />
-        </div>
-        {filteredSkills.map((skill) => {
-          const settings = getSkillSettings(skill.id);
-          const sourceLabel = skill.source.kind === 'project'
-            ? skill.source.projectName || t('skills.projectSource', 'Project')
-            : t('skills.globalSource', 'Global');
-          return (
-            <SkillCard
-              key={skill.id}
-              skill={skill}
-              settings={settings}
-              availabilityReasons={getSkillAvailabilityReasons(skill, settings)}
-              sourceLabel={sourceLabel}
-              namespaceLabel={getNamespaceLabel(skill)}
-              rootPath={skill.source.skillRootPath ?? skill.rootPath ?? skill.location?.uri ?? skill.id}
-              skillPath={skill.skillFilePath ?? skill.location?.uri ?? skill.id}
-              expanded={expandedSkillIds.has(skill.id)}
-              onToggleExpanded={() => toggleSkillDetails(skill.id)}
-              onEnabledChange={(enabled) => setSkillEnabled(skill.id, enabled)}
-              onScriptsEnabledChange={(enabled) => setSkillScriptsEnabled(skill.id, enabled)}
+        {visible.length > 0 ? (
+          <ul className="settings-group">
+            {visible.map(skill => <SkillCard key={skill.id}
+              skill={skill} settings={getSkillSettings(skill.id)}
+              strict={toolRiskLevel === 'strict'} namespaceLabel={getNamespaceLabel(skill)}
+              onEnabledChange={enabled => void setSkillEnabled(skill.id, enabled)}
+              onScriptsEnabledChange={enabled => void setSkillScriptsEnabled(skill.id, enabled)}
+              onOpenFile={() => void handleOpenSkillLocation(skill, 'skillFile')}
               onOpenFolder={() => void handleOpenSkillLocation(skill, 'folder')}
-              onCopySkillPath={() => void handleCopySkillPath(skill.skillFilePath ?? skill.id)}
-            />
-          );
-        })}
-
-        {filteredSkills.length === 0 && (isLoading
-          ? <p className="py-8 text-center text-sm text-muted-foreground">{t('skills.loading', 'Loading skills...')}</p>
-          : query.trim()
-            ? <SettingsSearchEmpty message={t('skills.noneFound', 'No skills found.')} />
-            : (
-              <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-                {t('skills.empty', 'No skills discovered')}
-              </div>
-            ))}
-      </div>
-
+              onCopySkillPath={path => void handleCopySkillPath(path)}
+            />)}
+          </ul>
+        ) : isLoading ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">{t('skills.loading', 'Loading skills…')}</p>
+          : skills.length > 0 ? <SettingsSearchEmpty message={enabledOnly && !query.trim()
+            ? t('skills.noEnabledSkills', 'No skills enabled') : t('skills.noneFound', 'No skills found.')} />
+          : lastError || hasSourceErrors ? emptyActions
+          : <SettingsEmptyState icon="sparkles" title={t('skills.empty', 'No skills discovered')}
+            description={t('skills.emptyHint', 'Import a folder containing SKILL.md or create a skill.')}
+            action={emptyActions} />}
+      </TabsContent>
+      <TabsContent value="folders">
+        <SkillSourcesPanel onChanged={refreshSkills} sourceErrors={sourceErrors} />
+      </TabsContent>
       {createDialogOpen && (
-        <Dialog
-          title={t('skills.createTitle', 'Create skill')}
-          onClose={() => {
-            setCreateDialogOpen(false);
-            resetCreateDialog();
-          }}
-          backdropClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          panelClassName="flex w-full justify-center"
-        >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-card p-4 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold text-foreground">
-                {t('skills.createTitle', 'Create skill')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setCreateDialogOpen(false);
-                  resetCreateDialog();
-                }}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                title={t('common.cancel', 'Cancel')}
-              >
-                <Icon name="x" size={16} />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <label className="block">
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">
-                  {t('skills.createNameLabel', 'Name')}
-                </span>
-                <Input
-                  value={createName}
-                  onChange={(event) => setCreateName(event.target.value)}
-                  placeholder="release-review"
-                />
-              </label>
-
-              <label className="block">
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">
-                  {t('skills.createDescriptionLabel', 'Description')}
-                </span>
-                <Textarea
-                  value={createDescription}
-                  onChange={(event) => setCreateDescription(event.target.value)}
-                  rows={3}
-                  className="resize-none"
-                  placeholder={t('skills.createDescriptionPlaceholder', 'When should Macro use this skill?')}
-                />
-              </label>
-
-              <label className="block">
-                <span className="mb-1 block text-xs font-medium text-muted-foreground">
-                  {t('skills.createLocationLabel', 'Location')}
-                </span>
-                <select
-                  aria-label={t('skills.createLocationLabel', 'Location')}
-                  value={selectedLocation?.id ?? ''}
-                  disabled={!createLocations.length}
-                  onChange={(event) => setCreateLocationId(event.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  {!selectedLocation && <option value="" disabled>
-                    {createLocations.length
-                      ? t('skills.createLocationRequired', 'Choose where to create the skill.')
-                      : t('skills.noDestination', 'Add an installation folder in Skill folders.')}
-                  </option>}
-                  {createLocations.map((location) => (
-                    <option key={location.id} value={location.id}>
-                      {location.label} - {location.description}
-                    </option>
-                  ))}
+        <Dialog title={t('skills.createTitle', 'Create skill')} onClose={closeCreate}
+          panelClassName="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-xl border border-border bg-card p-5 text-sm shadow-xl">
+          <form className="space-y-4" onSubmit={event => {
+            event.preventDefault();
+            if (!saving && createName.trim() && createDescription.trim() && selectedLocation) void handleCreateSkill();
+          }}>
+            <h3 className="font-semibold">{t('skills.createTitle', 'Create skill')}</h3>
+            <label className="block space-y-1.5">
+              <span>{t('skills.createNameLabel', 'Name')}</span>
+              <Input value={createName} disabled={saving} className="rounded-lg border-border shadow-none"
+                onChange={event => setCreateName(event.target.value)} placeholder="release-review" />
+            </label>
+            <label className="block space-y-1.5">
+              <span>{t('skills.createDescriptionLabel', 'Description')}</span>
+              <Textarea value={createDescription} disabled={saving} onChange={event => setCreateDescription(event.target.value)}
+                rows={3} className="block resize-none border-border shadow-none"
+                placeholder={t('skills.createDescriptionPlaceholder', 'When should Macro use this skill?')} />
+            </label>
+            {createLocations.length > 0 ? (
+              <label className="block space-y-1.5">
+                <span>{t('skills.createLocationLabel', 'Location')}</span>
+                <select aria-label={t('skills.createLocationLabel', 'Location')} value={selectedLocation?.[0] ?? ''}
+                  disabled={saving || createLocations.length === 1} onChange={event => setCreateLocationId(event.target.value)}
+                  className="block h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground">
+                  {!selectedLocation && <option value="" disabled>{t('skills.createLocationRequired', 'Choose where to create the skill.')}</option>}
+                  {createLocations.map(([id, location]) => <option key={id} value={id}>
+                    {displaySkillFolder(location.path)}
+                  </option>)}
                 </select>
               </label>
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setCreateDialogOpen(false);
-                  resetCreateDialog();
-                }}
-                className="inline-flex h-9 items-center justify-center rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
+            ) : <SettingsNotice inline>
+              <span>{t('skills.noDestination', 'Choose an installation folder in Folders.')}</span>
+              <Button size="sm" type="button" variant="secondary" onClick={() => { closeCreate(); setTab('folders'); }}>{directories}</Button>
+            </SettingsNotice>}
+            <div className="flex justify-end gap-2">
+              <Button size="sm" type="button" variant="secondary" disabled={saving} onClick={closeCreate}>
                 {t('common.cancel', 'Cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCreateSkill()}
-                className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
-                disabled={saving || !createName.trim() || !createDescription.trim() || !selectedLocation}
-              >
-                <Icon name={saving ? 'loader' : 'plus'} size={14} className={cn(saving && 'animate-spin')} />
+              </Button>
+              <Button size="sm" type="submit" isLoading={saving} disabled={!createName.trim() || !createDescription.trim() || !selectedLocation}>
                 {t('skills.createAction', 'Create')}
-              </button>
+              </Button>
             </div>
-          </div>
+          </form>
         </Dialog>
       )}
-    </div>
+    </Tabs>
   );
 };

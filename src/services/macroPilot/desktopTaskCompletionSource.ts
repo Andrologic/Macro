@@ -1,37 +1,16 @@
-import { configurationGetLoadedSnapshot } from '../configurationClient';
-import type { DesktopStorePorts } from './desktopStorePorts';
-import { getServiceRuntimeCapabilities } from '../index';
-import { readArchitectPlanSnapshot, getGitFlowBaseBranch, resolveTargetBranch } from '../architectPlanService';
-import { listVisibleTaskArtifacts, readVisibleTaskArtifactContent, taskArtifactContentHash } from '../architectPlanArtifactService';
-import { getTaskProjectCommand, loadTaskProjectCommandRegistry } from '../taskProjectCommands';
 import { pilotToolTracesList, pilotToolTraceRead } from '../tauriIpc';
-import { desktopPilotTasks } from './desktopTaskCatalog';
-import { findPilotTask, pilotTaskId } from './taskIdentity';
-import { assertPilotReservationCurrent, reservePilotAction } from './actionReservations';
+import { pilotTaskId } from './taskIdentity';
 import type { ConversationCaptures } from './conversationCaptures';
-import type { ContentTaskRef, ContentTool } from './contentProtocol';
-import { exportDetailText, type TaskCompletionSource, type DetailRef, type TaskAction } from './taskCompletionHost';
+import type { ContentTool } from './contentProtocol';
+import { exportDetailText, type TaskCompletionSource } from './taskCompletionHost';
 import { stableJson } from './protocol';
-import { getTaskBusinessId, toTaskRuntimeId } from '../durableIdentity';
 const fail = (code: string): never => { throw new Error(code); };
 
-export function desktopTaskCompletionSource(instanceId: string, workspaceId: string, conversations: ConversationCaptures, ports: DesktopStorePorts, signal?: AbortSignal): TaskCompletionSource {
-  const taskFor = (ref: DetailRef) => {
-    if (ref.instance_id !== instanceId || !('workspace_id' in ref) || ref.workspace_id !== workspaceId || !('task_id' in ref)) return fail('not_found');
-    const task = findPilotTask(desktopPilotTasks(ports), ref.task_id);
-    if (!task || !ports.app().getProjectById(task.project_id)) return fail('not_found');
-    return task;
-  };
+/** Tool details of Chat conversations. Operate has no code tasks any more, so the
+ * task side of the contract answers with an empty list and `not_found`. */
+export function desktopTaskCompletionSource(instanceId: string, conversations: ConversationCaptures): TaskCompletionSource {
   return {
-    cards: async policy => desktopPilotTasks(ports).map(task => ({
-      ref: { instance_id: instanceId, workspace_id: workspaceId, task_id: pilotTaskId(task.id) },
-      title: exportDetailText(task.title, policy), description: exportDetailText(task.description, policy),
-      source: task.task_source, status: task.status, draft: task.draft,
-      plan_title: task.plan_title ? exportDetailText(task.plan_title, policy) : null,
-      feature: task.feature_slug ? exportDetailText(task.feature_slug, policy) : null,
-      task_kind: task.task_kind ?? null, archived: Boolean(task.archived_at), merged: Boolean(task.merged_at),
-      finalization: task.task_source === 'plan_finalization', merge_state: task.merge_workflow_summary?.phase ?? null,
-    })),
+    cards: async () => [],
     load: async (kind, ref, policy, selection) => {
       const text = (value: string) => exportDetailText(value, policy);
       if (kind === 'tools') {
@@ -57,93 +36,8 @@ export function desktopTaskCompletionSource(instanceId: string, workspaceId: str
           return result.detail;
         } };
       }
-      const task = taskFor(ref);
-      if (kind === 'artifacts') {
-        if (!task.plan_id || !['architect', 'plan_finalization'].includes(task.task_source)) return { fingerprint: task, items: [], read: async () => null };
-        const branchName = resolveTargetBranch(task.plan_storage_branch || task.plan_target_branch || getGitFlowBaseBranch());
-        const plan = await readArchitectPlanSnapshot(branchName, task.plan_id);
-        if (!plan || plan.status === 'deleted') return fail('content_unavailable');
-        const nodeIds = new Map(plan.nodes.map(node => [toTaskRuntimeId({ branchName, planId: plan.id, nodeId: node.id }), node.id]));
-        const artifactTask = { ...task, id: getTaskBusinessId(task), dependencies: task.dependencies.map(id => nodeIds.get(id) ?? id) };
-        const target = { branchName, plan, task: artifactTask, existingMetadataOnly: true };
-        const artifacts = await listVisibleTaskArtifacts({ ...target, includeOwn: true, includeInherited: true });
-        if (artifacts.length > 2000) return fail('resource_limit');
-        const ids = new Map(artifacts.map(artifact => [pilotTaskId(`artifact/${artifact.id}`), artifact.id]));
-        return { fingerprint: [task, artifacts], items: artifacts.map((artifact, position) => ({
-          artifact_id: pilotTaskId(`artifact/${artifact.id}`), position, title: text(artifact.title), summary: text(artifact.summary),
-          visibility: artifact.visibility, content_type: artifact.contentType,
-        })), read: async id => {
-          const artifactId = ids.get(id); if (!artifactId) return null;
-          if (stableJson(taskFor(ref)) !== stableJson(task)) return fail('stale_revision');
-          const result = await readVisibleTaskArtifactContent({ ...target, artifactId });
-          if (taskArtifactContentHash(result.content) !== result.artifact.contentHash) return fail('stale_revision');
-          return result.content;
-        } };
-      }
-      const store = ports.tasks();
-      const capabilities = getServiceRuntimeCapabilities();
-      const lifecycle = ports.taskLifecycle(task, store.publishedStandaloneTasks[task.id] ?? false);
-      const commandTargets = ports.taskCommandTargets(task);
-      const projectIds = commandTargets.map(target => target.projectId);
-      const projects = projectIds.map(id => ports.app().getProjectById(id));
-      if (projects.length > 32) return fail('resource_limit');
-      const registry = await loadTaskProjectCommandRegistry(projectIds, configurationGetLoadedSnapshot);
-      const configured = projects.map(project => project ? { project, settings: getTaskProjectCommand(registry, project.path) } : null);
-      const setupCommands = configured.flatMap((entry, index) => {
-        if (!entry?.settings) return [];
-        const target = commandTargets[index];
-        const setup = target?.executionMode === 'direct' ? '' : entry.settings.worktreeSetupCommand?.trim();
-        return [
-          ...(setup ? [{ project_id: entry.project.id, project_name: text(`${entry.project.name} (setup)`), command: text(setup) }] : []),
-        ];
-      });
-      const commands = [...setupCommands, ...configured.flatMap(entry => entry?.settings?.command ? [{ project_id: entry.project.id, project_name: text(entry.project.name), command: text(entry.settings.command) }] : [])];
-      if (commands.length > 32) return fail('resource_limit');
-      const conversation = ports.chat().conversations.find(c => c.task_id === task.id || c.id === task.conversation_id);
-      const runtime = conversation ? ports.chat().getConversationRuntime(conversation.id) : null;
-      const busy = runtime && !['idle', 'error'].includes(runtime.phase);
-      const actions: TaskAction[] = [];
-      if (!busy && capabilities.taskMutation) {
-        if (lifecycle.canRename) actions.push('rename');
-        if (lifecycle.canArchive) actions.push('archive');
-        if (lifecycle.canDelete) actions.push('delete');
-      }
-      if (!busy && capabilities.taskProjectCommands && !task.draft && !task.archived_at && task.task_source !== 'plan_finalization' &&
-        configured.length && configured.every(entry => entry?.settings?.command.trim()) && commands.every(command => command.command.content_state === 'complete')) actions.push('run_commands');
-      return { fingerprint: [task, configured, busy, capabilities, lifecycle], task: {
-        title: text(task.title), description: text(task.description), source: task.task_source, status: task.status,
-        draft: task.draft, plan_title: task.plan_title ? text(task.plan_title) : null, feature: task.feature_slug ? text(task.feature_slug) : null,
-        task_kind: task.task_kind ?? null, archived: Boolean(task.archived_at), merged: Boolean(task.merged_at),
-        finalization: task.task_source === 'plan_finalization', merge_state: task.merge_workflow_summary?.phase ?? null, actions, commands,
-      } };
+      return fail('not_found');
     },
-    execute: async (ref: ContentTaskRef, action, title, beforeEffect) => {
-      const task = taskFor(ref);
-      const reservation = reservePilotAction({ taskId: task.id, conversationId: task.conversation_id ?? undefined });
-      try {
-        if (action === 'delete' && task.conversation_id) ports.chat().assertPilotConversationDeletionReady(task.conversation_id, reservation.token);
-        const projectIds = [...new Set([task.project_id, ...(task.project_ids ?? []), ...(task.execution_targets ?? []).map(target => target.projectId)])];
-        const projectScope = () => stableJson(projectIds.map(id => { const project = ports.app().getProjectById(id); return project ? { id, path: project.path, directEdit: project.directEdit, gitSetupState: project.gitSetupState } : { id }; }));
-        const expectedProjectScope = projectScope();
-        const assertProjectScope = () => { if (projectScope() !== expectedProjectScope) fail('stale_revision'); };
-        const commandProjectIds = ports.taskCommandTargets(task).map(target => target.projectId);
-        const commandRegistry = action === 'run_commands' ? stableJson(await loadTaskProjectCommandRegistry(commandProjectIds, configurationGetLoadedSnapshot)) : null;
-        const options = { signal, pilotActionToken: reservation.token, beforeEffect: async () => {
-          if (signal?.aborted) return fail('unavailable');
-          assertPilotReservationCurrent(reservation); assertProjectScope();
-          if (commandRegistry !== null && stableJson(await loadTaskProjectCommandRegistry(commandProjectIds, configurationGetLoadedSnapshot)) !== commandRegistry) return fail('stale_revision');
-          await beforeEffect(); assertPilotReservationCurrent(reservation); assertProjectScope();
-        } };
-        const store = ports.tasks();
-        if (action === 'rename') await store.renameTask(task.id, title!, options);
-        else if (action === 'archive') await store.archiveTask(task.id, options);
-        else if (action === 'delete') await store.deleteTask(task.id, options);
-        else {
-          const result = await store.runTaskCommands(task.id, options);
-          if (!result || result.status !== 'completed') return fail('content_unavailable');
-        }
-        if (ports.tasks().lastError) return fail('content_unavailable');
-      } finally { reservation.release(); }
-    },
+    execute: async () => fail('not_found'),
   };
 }

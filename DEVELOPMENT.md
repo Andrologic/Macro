@@ -125,9 +125,8 @@ If port 1422 is occupied, set `build.devUrl` in the merged QA config to another
 `http://127.0.0.1:<port>` origin. The launcher uses that port for Vite and the
 bridge origin check. Set `MACRO_TAURI_BROWSER_BRIDGE_PORT` to choose a separate
 authenticated WebSocket port; it defaults to `1430`.
-Before creating fixtures, inspect the native process's open SQLite files and call
-`workspace_get_bootstrap`; continue only when both point to the intended isolated
-profile and synthetic workspace.
+Before creating fixtures, inspect the native process's open SQLite files;
+continue only when they belong to the intended isolated profile.
 
 A QA identifier isolates the database and app data, not the workspace. In debug
 builds the default workspace is the launch directory: from a Macro checkout or
@@ -224,6 +223,21 @@ replacement, database migration, and interrupted profile restoration. Linux stil
 runs the complete native validation profile. These smoke jobs compile and test
 native code, but they do not build or publish installers.
 
+## Settings and themes
+
+Use `SettingsSectionHeader`, `Button` and the shared `settings-group`,
+`settings-row` and `settings-segments` styles for settings screens. Pair each
+surface with its theme foreground, for example `bg-secondary text-secondary-foreground`.
+Use `readable-controls` for dense labels and captions. Keep meaning visible
+through text or an icon when a theme changes the color of a status.
+
+Check the same screen in Macro Dark, Macro Light and a tinted theme such as
+Dracula. Include a selected control and an error state. Run
+`bun run test src/utils/themeUtils.test.ts` to check contrast across the full
+theme catalog. ESLint checks literal Tailwind palette classes in settings components, their
+local helpers and MCP status styles. Check dynamic styles and imported UI
+components visually as well.
+
 ## Validation
 
 Run the smallest check that proves the change during development. The focused
@@ -305,15 +319,12 @@ xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml 
 
 The test serves a synthetic page on a temporary loopback port and uses private
 webviews. It checks GTK layout, commands from the main view with a child present,
-an approved interaction and its revocation, binary recording playback, and
+binary recording playback, and
 detaching and reattaching the live page. It also checks that a hidden or
 detached page cannot be captured. It uses no Chrome profile or model provider.
 To repeat the check at 200% scale, replace `xvfb-run -a` with
 `GDK_SCALE=2 xvfb-run -a --server-args='-screen 0 2400x1600x24'`. The DOM
 geometry stays in CSS pixels while the recording uses physical pixels.
-
-Run `bun run test operate-chrome-extension operateChrome` for the Chrome worker,
-picker and pairing checks. These use simulated tabs and local fixtures.
 
 ## Project Map
 

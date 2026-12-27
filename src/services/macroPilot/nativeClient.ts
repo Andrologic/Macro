@@ -13,6 +13,7 @@ export type { PilotAccountCatalog, PilotAccountConfirmation } from './accountCli
 import { SERVER_BODY_BYTES, SERVER_EXCHANGE_MS, SERVER_PATHS, SERVER_PREFIX, type ServerIdentity, type ServerTransport } from './serverTransport';
 import { tauriFetch } from '../tauriHttp';
 import { validateA1 } from './protocol';
+import { RemoteChatOutbox } from './remoteChat';
 import { validDirectoryRequest, type ConsumerDirectoryTransport } from './consumerDirectory';
 import { consumerWire, validConsumerResponse, type ConsumerTransport, type ConsumerIdentity, type ConsumerDispatch } from './consumerTransport';
 import {
@@ -128,6 +129,8 @@ export interface PilotAuthAttempt {
 }
 
 export interface PilotPublicState {
+  /** Local to this desktop. Independent of account and reader access. */
+  allowRemoteAccess?: boolean;
   /** Native access state, separate from relay connectivity; never contains credentials. */
   vaultStatus?: PilotVaultStatus;
   /** Fresh /me check, independent of unrelated read errors and store activity. */
@@ -149,6 +152,7 @@ export interface PilotPublicState {
 }
 
 interface PersistedPilotState {
+  allowRemoteAccess: boolean;
   configurationId: string;
   relayOrigin: string | null;
   account: PilotAccount | null;
@@ -356,6 +360,7 @@ const emptyPublicState = (): PilotPublicState => ({
 
 const emptyPersistedState = (configurationId: string): PersistedPilotState => ({
   configurationId,
+  allowRemoteAccess: true,
   relayOrigin: null,
   account: null,
   deviceSession: null,
@@ -431,7 +436,7 @@ export class MacroPilotNativeClient {
   /** Intent only. The native command independently verifies /me and preflight. */
   transferConnection(capabilities: readonly string[]): ConnectTransferConnection {
     const state = this.persisted, lease = this.vaultLease;
-    if (this.publicState.status !== 'connected' || this.sessionVerification || lease?.status !== 'ready' ||
+    if (!state?.allowRemoteAccess || this.publicState.status !== 'connected' || this.sessionVerification || lease?.status !== 'ready' ||
         !state?.relayOrigin || !state.account || !state.deviceSession || !state.instance || !state.instanceCreationId) throw new PilotClientError('unavailable');
     return { context: { configuration_id: state.configurationId, relay_origin: state.relayOrigin, owner_id: state.deviceSession.ref.session_id },
       generation: lease.generation, instanceCreationId: state.instanceCreationId, accountId: state.account.account_id,
@@ -692,9 +697,11 @@ export class MacroPilotNativeClient {
     const epoch = this.epoch;
     await this.persistenceTail;
     if (epoch !== this.epoch) throw new PilotClientError('context_changed');
+    const beforeRead = this.persisted;
     const snapshot = await this.dependencies.getStateSnapshot();
     if (epoch !== this.epoch) throw new PilotClientError('context_changed');
-    const raw = snapshot.values[STATE_KEY];
+    // A settings change can finish while a refresh reads an older snapshot.
+    const raw = this.persisted === beforeRead ? snapshot.values[STATE_KEY] : this.persisted;
     const configurationId = isRecord(raw) && typeof raw.configurationId === 'string'
       ? raw.configurationId
       : createOpaqueId('config', this.dependencies);
@@ -713,6 +720,7 @@ export class MacroPilotNativeClient {
     const configured = Boolean(this.persisted.relayOrigin);
     this.publish({
       configurationId,
+      allowRemoteAccess: this.persisted.allowRemoteAccess === true,
       relayOrigin: this.persisted.relayOrigin,
       account: this.persisted.account,
       deviceSession: this.persisted.deviceSession,
@@ -748,7 +756,7 @@ export class MacroPilotNativeClient {
       if (!verificationIsCurrent()) return this.publicState;
       this.sessionVerification = null;
       this.publish({ account: response.data!.account, deviceSession: response.data!.device_session, status: 'connected' });
-      if (this.dependencies.deviceName) await this.ensureDesktopInstance();
+      if (this.persisted?.allowRemoteAccess && this.dependencies.deviceName) await this.ensureDesktopInstance();
     } catch (error) {
       if (epoch !== this.epoch) throw new PilotClientError('context_changed');
       if (error instanceof PilotClientError && error.code === 'context_changed') throw error;
@@ -778,11 +786,33 @@ export class MacroPilotNativeClient {
   /** D1 client port. Credentials never leave this owner or become target keys. */
   consumerTransport(): ConsumerTransport {
     return {
+      chatOutbox: context => {
+        this.checkConsumerContext(context);
+        const { accountId, sessionId } = this.consumerIdentity();
+        const actor = { account_id: accountId, session_id: sessionId, device_id: this.publicState.deviceSession!.device_id };
+        return new RemoteChatOutbox({
+          actor, id: prefix => createOpaqueId(prefix, this.dependencies), now: () => this.dependencies.now().getTime(),
+          request: async (exchange, poll, signal, guard, onDispatch) => {
+            this.checkConsumerContext(context);
+            const id = exchange.message.type === 'page_request'
+              ? exchange.message.scope.instance_id : exchange.message.target.instance_id;
+            const base = `/instances/${encodeURIComponent(id)}/exchanges`;
+            const result = await this.sendRequest(poll ? 'GET' : 'POST',
+              poll ? `${base}/${encodeURIComponent(exchange.exchange_id)}` : base, poll ? undefined : exchange,
+              { authenticated: true, signal, onDispatch, beforeSend: async () => {
+                this.checkConsumerContext(context);
+                if (!poll) guard();
+              } }, 'consumer-exchange');
+            this.checkConsumerContext(context);
+            return result;
+          },
+        });
+      },
       context: () => this.consumerIdentity(),
       subscribe: listener => this.subscribe(listener),
       id: () => createOpaqueId('request', this.dependencies),
       now: () => this.dependencies.now().getTime(),
-      send: async (context, instanceId, dispatch, signal) => {
+      send: async (context, instanceId, dispatch, signal, guard) => {
         this.checkConsumerContext(context);
         const current = this.consumerIdentity();
         if (current.key !== context.key || dispatch.request.type !== 'negotiate' && dispatch.request.account_id !== current.accountId) {
@@ -791,9 +821,10 @@ export class MacroPilotNativeClient {
         // Clone before the first await so the saved correlation cannot be retargeted.
         const saved = structuredClone(dispatch);
         const wire = consumerWire(instanceId, saved);
+        if ((saved.kind === 'setup' || saved.kind === 'setup-poll') && !guard) throw new PilotClientError('invalid_configuration');
         try {
           const result = await this.sendRequest(wire.method, wire.path, wire.body,
-            { authenticated: true, signal, beforeSend: async () => { this.checkConsumerContext(context); } },
+            { authenticated: true, signal, beforeSend: async () => { this.checkConsumerContext(context); guard?.(); } },
             'consumer', saved.request.request_id, saved);
           this.checkConsumerContext(context); return result;
         } catch (error) {
@@ -1028,7 +1059,7 @@ export class MacroPilotNativeClient {
 
   private async sendRequest<T = unknown>(
     method: string, path: string, body: unknown, options: PilotRequestOptions,
-    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'transfer' | 'server' = false, requestId = createOpaqueId('request', this.dependencies), consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
+    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'consumer-exchange' | 'transfer' | 'server' = false, requestId = createOpaqueId('request', this.dependencies), consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
   ): Promise<PilotResponse<T>> {
     const readController = method === 'GET' ? new AbortController() : null;
     if (readController) this.pendingReads.add(readController);
@@ -1041,16 +1072,19 @@ export class MacroPilotNativeClient {
 
   private async sendRequestOnce<T = unknown>(
     method: string, path: string, body: unknown, options: PilotRequestOptions,
-    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'transfer' | 'server', requestId: string, consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
+    extension: boolean | 'producer' | 'consumer' | 'session-check' | 'consumer-directory' | 'consumer-exchange' | 'transfer' | 'server', requestId: string, consumer?: ConsumerDispatch, transfer?: { codec: Awaited<ReturnType<typeof validateMetadataRequest>>['codec']; sent: MetadataRequest; reception: TransferReception },
   ): Promise<PilotResponse<T>> {
     if (!this.persisted?.relayOrigin) throw new PilotClientError('invalid_configuration');
     const context = this.contextKey();
-    const targetOnly = extension === 'consumer' || extension === 'session-check' || extension === 'consumer-directory' || extension === 'server';
-    const v2 = Boolean(extension) && extension !== 'session-check' && extension !== 'consumer-directory';
+    const targetOnly = extension === 'consumer' || extension === 'session-check' || extension === 'consumer-directory' || extension === 'consumer-exchange' || extension === 'server';
+    const v2 = Boolean(extension) && extension !== 'session-check' && extension !== 'consumer-directory' && extension !== 'consumer-exchange';
     const signals = [this.scopeController.signal];
     if (options.signal) signals.push(options.signal);
     let signal = AbortSignal.any(signals);
+    // Stopping presence is the only producer request allowed after opt-out.
+    const sharing = (options.producer && !path.endsWith('/disconnect')) || (method === 'POST' && path === '/instances');
     const check = () => {
+      if (sharing && !this.persisted?.allowRemoteAccess) throw new PilotClientError('unavailable');
       this.checkContext(context);
       if (options.producer && this.sessionVerification) throw new PilotClientError('vault_suspended');
       if (options.signal?.aborted) throw new PilotClientError('context_changed');
@@ -1060,7 +1094,7 @@ export class MacroPilotNativeClient {
         throw new PilotClientError('offline');
       }
     };
-    if (options.producer && this.sessionVerification) throw new PilotClientError('vault_suspended');
+    check();
     const url = `${normalizeOrigin(this.persisted.relayOrigin)}${v2 ? '' : '/pilot/v1'}${safePath(path)}`;
     const headers = new Headers({ Accept: 'application/json', 'X-Request-Id': requestId });
     if (body !== undefined) headers.set('Content-Type', 'application/json; charset=utf-8');
@@ -1172,12 +1206,16 @@ export class MacroPilotNativeClient {
       if (failure) throw new PilotClientError(failure.code as PilotClientErrorCode, response.status, failure.retryable ?? false, requestId);
       return { status: response.status, data: data as T, requestId };
     }
-    if (extension === 'consumer-directory') {
+    if (extension === 'consumer-exchange' && responseHeader !== requestId) {
+      throw new PilotClientError('invalid_response', response.status);
+    }
+    if (extension === 'consumer-directory' || (extension === 'consumer-exchange' && !response.ok)) {
       if (responseHeader !== requestId || !validateA1(data) || !isRecord(data)) throw new PilotClientError('invalid_response', response.status);
       if (data.type === 'error') {
         if (response.ok || data.request_id !== requestId || !isRecord(data.error)) throw new PilotClientError('invalid_response', response.status);
         const authenticationError = data.error.code === 'unauthorized' || data.error.code === 'session_revoked';
         if ((response.status === 401) !== authenticationError) throw new PilotClientError('invalid_response', response.status);
+        if (extension === 'consumer-exchange') return { status: response.status, data: data as T, requestId };
       } else if (!response.ok) throw new PilotClientError('invalid_response', response.status);
     }
     if (extension === 'session-check') {
@@ -1379,7 +1417,7 @@ export class MacroPilotNativeClient {
       status: 'connected',
       lastError: null,
     });
-    if (this.dependencies.deviceName) await this.ensureDesktopInstance();
+    if (this.persisted?.allowRemoteAccess && this.dependencies.deviceName) await this.ensureDesktopInstance();
     return data.device_session;
   }
 
@@ -1390,9 +1428,23 @@ export class MacroPilotNativeClient {
     return name?.trim().slice(0, 120) || 'Macro desktop';
   }
 
+  async setRemoteAccess(enabled: boolean): Promise<void> {
+    try {
+      await this.persist({ allowRemoteAccess: enabled });
+    } catch (error) {
+      if (error instanceof PilotClientError) throw error;
+      throw new PilotClientError('access_not_saved');
+    }
+    this.publish({ allowRemoteAccess: enabled });
+    if (enabled && this.publicState.status === 'connected' && this.dependencies.deviceName) {
+      await this.ensureDesktopInstance();
+    }
+  }
+
   /** One idempotent creation per local profile. Existing or revoked grants are never upgraded here. */
   ensureDesktopInstance(): Promise<PilotInstance> {
-    if (this.persisted?.instance) return Promise.resolve(this.persisted.instance);
+    if (!this.persisted?.allowRemoteAccess) return Promise.reject(new PilotClientError('unavailable'));
+    if (this.persisted.instance) return Promise.resolve(this.persisted.instance);
     const context = this.contextKey();
     if (this.provisioning?.context === context) return this.provisioning.promise;
     const work = (async () => {
@@ -1408,6 +1460,7 @@ export class MacroPilotNativeClient {
   async createOrAttachInstance(input: { label?: string; instanceId?: string } = {}): Promise<PilotInstance> {
     const context = this.contextKey();
     if (!this.persisted?.deviceSession) throw new PilotClientError('unauthorized');
+    if (!this.persisted.allowRemoteAccess) throw new PilotClientError('unavailable');
     const existingId = input.instanceId || this.persisted.instance?.ref.instance_id;
     if (existingId && this.persisted.instanceCreationId) {
       const response = await this.request<{ instance: PilotInstance; instance_access: PilotInstanceAccess }>(

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { inspectionFixture030 } from './services/agsdl/runInspection030.testSupport';
-import { openClassicTasks, openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
+import { openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
 import { useArchitectLibraryStore } from './stores/useArchitectLibraryStore';
 import { useConversationArchiveStore } from './stores/useConversationArchiveStore';
 
@@ -19,9 +19,6 @@ type AppStoreState = {
   setLeftPanelWidth: (width: number) => void;
   setArchitectLeftPanelWidth: (width: number) => void;
   setRightPanelWidth: (width: number) => void;
-  metadataRecoveryReport: null;
-  projectNavigatorOpen: boolean;
-  closeProjectNavigator: () => void;
 };
 
 type AppBootstrapSnapshot = {
@@ -44,6 +41,7 @@ let appState: AppStoreState;
 let appBootstrapSnapshot: AppBootstrapSnapshot;
 let importCounter = 0;
 let browserRuntimeEnabled = false;
+let setupState: { status: 'pending' | 'done' } | { status: 'open'; lastStepId: string | null } = { status: 'done' };
 const restartBootstrapMock = mock(async () => undefined);
 const retryArchitectLibraryMock = mock(async () => undefined);
 const actualRuntimeBridge = await import("./services/tauriRuntimeBridge");
@@ -141,22 +139,19 @@ const registerAppMocks = () => {
     },
   }));
 
+  mock.module('./components/onboarding/useFirstRunSetup', () => ({
+    useFirstRunSetup: () => ({ setup: setupState, finish: () => undefined }),
+  }));
+
+  mock.module('./components/onboarding/SetupPage', () => ({
+    SetupPage: ({ initialStepId }: { initialStepId?: string | null }) => <main data-testid="mock-setup">{initialStepId}</main>,
+  }));
+
   mock.module('./components/settings/SettingsModal', () => ({
     default: () => null,
   }));
 
-  mock.module('./components/modals/ProjectModal', () => ({
-    default: () => null,
-  }));
 
-  mock.module('./components/modals/ProjectNavigator', () => ({
-    ProjectNavigator: ({ isOpen }: { isOpen: boolean }) =>
-      isOpen ? <div data-testid="mock-project-navigator" /> : null,
-  }));
-
-  mock.module('./components/modals/ProjectAccessModal', () => ({
-    default: () => null,
-  }));
 
   mock.module('./components/modals/CodeFileViewerModal', () => ({
     default: () => null,
@@ -184,6 +179,7 @@ describe('App layout containment', () => {
 
   beforeEach(() => {
     browserRuntimeEnabled = false;
+    setupState = { status: 'done' };
     restartBootstrapMock.mockClear();
     retryArchitectLibraryMock.mockClear();
     hydrateArchivedConversationIdsMock.mockClear();
@@ -203,9 +199,6 @@ describe('App layout containment', () => {
       setLeftPanelWidth: () => undefined,
       setArchitectLeftPanelWidth: () => undefined,
       setRightPanelWidth: () => undefined,
-      metadataRecoveryReport: null,
-      projectNavigatorOpen: false,
-      closeProjectNavigator: () => undefined,
     };
 
     appBootstrapSnapshot = {
@@ -279,6 +272,30 @@ describe('App layout containment', () => {
     expect(rightPanelWrapper?.className).toContain('overflow-hidden');
   });
 
+  it('shows the first-run setup in place of the workspace, and nothing before it is decided', async () => {
+    setupState = { status: 'pending' };
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const render = () => act(async () => {
+      root?.render(<App />);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await render();
+    expect(container.querySelector('.macro-app-shell')).toBeNull();
+    expect(container.querySelector('[data-testid="mock-setup"]')).toBeNull();
+
+    act(() => root?.unmount());
+    root = createRoot(container);
+    setupState = { status: 'open', lastStepId: 'ai' };
+    await render();
+    expect(container.querySelector('[data-testid="mock-setup"]')?.textContent).toBe('ai');
+    expect(container.querySelector('[data-testid="mock-header"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid^="panel-"]')).toBeNull();
+  });
+
   it('hydrates archived conversations even when the left panel starts closed', async () => {
     appState.isLeftPanelOpen = false;
     const { default: App } = await loadApp();
@@ -317,8 +334,7 @@ describe('App layout containment', () => {
     expect(appState.isRightPanelOpen).toBe(true);
   });
 
-  it('only reserves space for the Operate task panel while a classic task is selected', async () => {
-    openClassicTasks();
+  it('only reserves space for the Operate panel while an execution is open', async () => {
     appState.mode = 'Implement';
     const { default: App } = await loadApp();
     container = document.createElement('div');
@@ -329,8 +345,10 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-tour-id="right-panel"]')).toBeNull();
     expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(1);
 
-    appState.selectedTaskId = 'task-a';
-    await act(async () => { root?.render(<App />); });
+    await act(async () => {
+      openWorkflowRun030({ scope: { systemStartId: 'run-1' } } as Parameters<typeof openWorkflowRun030>[0]);
+      setOperateGraphOpen(true);
+    });
     expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
     expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(2);
   });
@@ -376,22 +394,6 @@ describe('App layout containment', () => {
     } finally {
       await act(async () => { useArchitectLibraryStore.setState({ versionNumber: null }); });
     }
-  });
-
-  it('hosts the project navigator outside the header when it is open', async () => {
-    appState.projectNavigatorOpen = true;
-    const { default: App } = await loadApp();
-
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-
-    await act(async () => {
-      root?.render(<App />);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    expect(container.querySelector('[data-testid="mock-project-navigator"]')).not.toBeNull();
   });
 
   it('keeps Architect import diagnostics in an on-demand dialog and retries without replacing the shell', async () => {

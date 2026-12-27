@@ -15,9 +15,9 @@ Les outils appliquent les permissions de l’agent, celles du projet et le
 plafond de l’hôte. Après une modification de ce plafond, lancez une nouvelle
 exécution pour utiliser la nouvelle configuration. [Exemples de configuration Argentic](https://github.com/Andrologic/argentic/blob/v0.2.0/crates/argentic-harness/README.md#try-it)
 
-La branche locale d’intégration du [coffre des fournisseurs](macro-server/providers.md)
-utilise la révision Argentic `30bdfa2`, dérivée d’[Argentic 0.2.0 avec les extensions de Macro](https://github.com/Andrologic/argentic/commit/ed2ee6f035bcfcad2731a770f6e59637e3efa13b)
-pour les demandes privées de jeton MCP et les politiques de projet.
+Macro Desktop et Macro Server partagent la révision `fbe97291` d’Argentic 0.3.0.
+Elle inclut les permissions automatiques, les demandes privées de jeton MCP
+et les contrôles de lancement de commandes sur Linux.
 Avant de passer à Argentic 0.2.0, terminez les exécutions démarrées avec
 la version 0.1.x, y compris celles qui attendent une approbation. Lors de
 la reprise, Argentic vérifie la version du harnais enregistrée au démarrage.

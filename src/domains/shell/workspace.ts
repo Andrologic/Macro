@@ -1,8 +1,8 @@
-import type { AgentType, AppMode } from '../../types';
+import type { AppMode } from '../../types';
 
 export type WorkspaceId = `workspace.${string}`;
 export type WorkspaceViewId = `view.${string}`;
-export type SessionKind = 'plan' | 'task' | 'conversation';
+export type SessionKind = 'plan' | 'run' | 'conversation';
 
 /** Static product definition. View contributions cannot introduce agent modes. */
 export interface WorkspaceDefinition {
@@ -14,7 +14,6 @@ export interface WorkspaceDefinition {
 
 export interface WorkspaceAgentProfile {
   readonly mode: AppMode;
-  readonly agentType: AgentType;
 }
 
 /** References are resolved by their domain; the shell does not choose repository paths. */
@@ -24,7 +23,7 @@ export type WorkspaceExecutionTarget =
 
 export type WorkspaceSessionScope =
   | { readonly kind: SessionKind; readonly id: string }
-  | { readonly kind: 'selection'; readonly groupId: string | null; readonly projectId: string | null };
+  | { readonly kind: 'selection' };
 
 export interface WorkspaceSession {
   readonly id: string;
@@ -34,13 +33,18 @@ export interface WorkspaceSession {
   readonly executionTarget: WorkspaceExecutionTarget;
 }
 
+export interface RemoteWorkspaceSelection {
+  readonly mode: AppMode;
+  readonly targetId: string;
+  /** Absent while drafting or while the protected selection is being revalidated. */
+  readonly entityId?: string;
+}
+
 export interface WorkspaceSessionInput {
-  readonly agentType: AgentType;
+  readonly remote?: RemoteWorkspaceSelection;
   readonly planId: string | null;
-  readonly taskId: string | null;
+  readonly runId: string | null;
   readonly conversationId: string | null;
-  readonly groupId: string | null;
-  readonly projectId: string | null;
 }
 
 export const createWorkspaceSession = (
@@ -48,26 +52,25 @@ export const createWorkspaceSession = (
   input: WorkspaceSessionInput,
 ): WorkspaceSession => {
   const identities: Record<SessionKind, string | null> = {
-    plan: input.planId, task: input.taskId, conversation: input.conversationId,
+    plan: input.planId, run: input.runId, conversation: input.conversationId,
   };
-  const entityId = identities[definition.sessionKind];
-  // A free Chat session never acquires the selected project implicitly.
+  const remote = input.remote?.mode === definition.semanticMode ? input.remote : undefined;
+  const entityId = remote ? remote.entityId : identities[definition.sessionKind];
   const scope: WorkspaceSessionScope = entityId
     ? { kind: definition.sessionKind, id: entityId }
-    : { kind: 'selection', groupId: definition.sessionKind === 'conversation' ? null : input.groupId,
-      projectId: definition.sessionKind === 'conversation' ? null : input.projectId };
+    : { kind: 'selection' };
   return {
-    id: JSON.stringify([definition.id, scope]),
+    id: JSON.stringify(remote ? [definition.id, scope, remote.targetId] : [definition.id, scope]),
     workspaceId: definition.id,
     scope,
-    agentProfile: { mode: definition.semanticMode, agentType: input.agentType },
-    executionTarget: { kind: 'local', scope },
+    agentProfile: { mode: definition.semanticMode },
+    executionTarget: remote ? { kind: 'remote-reference', targetId: remote.targetId } : { kind: 'local', scope },
   };
 };
 
 export const workspaceDefinitions: Readonly<Record<AppMode, WorkspaceDefinition>> = {
   Architect: { id: 'workspace.architect', semanticMode: 'Architect', defaultViewId: 'view.architect', sessionKind: 'plan' },
-  Implement: { id: 'workspace.implement', semanticMode: 'Implement', defaultViewId: 'view.implement', sessionKind: 'task' },
+  Implement: { id: 'workspace.implement', semanticMode: 'Implement', defaultViewId: 'view.implement', sessionKind: 'run' },
   Chat: { id: 'workspace.chat', semanticMode: 'Chat', defaultViewId: 'view.chat', sessionKind: 'conversation' },
 };
 

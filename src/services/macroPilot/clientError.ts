@@ -10,6 +10,7 @@ export type PilotClientErrorCode =
   | 'snapshot_expired'
   | 'resource_limit'
   | 'context_changed'
+  | 'access_not_saved'
   | 'invalid_configuration'
   | 'invalid_response'
   | 'validation_failed'

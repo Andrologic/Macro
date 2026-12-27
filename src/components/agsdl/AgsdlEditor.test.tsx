@@ -2,15 +2,16 @@ import { afterEach,describe,expect,it,mock,spyOn } from "bun:test";
 import { act } from "react";
 import { createRoot,type Root } from "react-dom/client";
 import { createExample,createLegacyExample } from "../../services/agsdl/examples";
-import type { SourceRevision } from "../../services/agsdlExecution/contracts";
 import * as chatContext from "../../stores/agsdl/chatContext";
-import { useAgsdlExecutionStore } from "../../stores/useAgsdlExecutionStore";
 import { agsdlSessionKey,useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useChatStore } from "../../stores/useChatStore";
 import { AgsdlEditor } from "./AgsdlEditor";
 
-const target = { branchName: "develop", planId: "viewer-test" };
+const target = { blueprintId: "viewer-test" };
 const key = agsdlSessionKey(target);
+const attachToChat = async (selection: Parameters<typeof chatContext.prepareAgsdlChatContext>[1]) => {
+  await chatContext.prepareAgsdlChatContext(target, selection);
+};
 let root: Root | undefined;
 let container: HTMLDivElement | undefined;
 const inspectNode = async (node: HTMLButtonElement) => act(async () => {
@@ -21,7 +22,6 @@ afterEach(() => {
   mock.restore();
   container?.remove();
   useAgsdlStore.setState({ sessions: {} });
-  useAgsdlExecutionStore.setState({ owner: undefined, snapshot030: undefined, preflight: undefined });
   useChatStore.setState({ selectedConversationId: null, conversations: [] });
 });
 
@@ -37,13 +37,13 @@ describe("AgSDL viewer", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root!.render(<AgsdlEditor target={target} />));
+    await act(async () => root!.render(<AgsdlEditor target={target} onAttachContext={attachToChat} />));
   };
 
   it("refuses a 0.2 document clearly without editing or execution controls", async () => {
     const source = '{"contract":"agsdl-0.2.0","id":"old","agents":{}}';
     await mount(source);
-    expect(container!.textContent).toContain('AgSDL 0.2 is no longer supported');
+    expect(container!.textContent).toContain('old format (AgSDL 0.2) that is no longer supported');
     expect(container!.querySelector('.agsdl-graph-node')).toBeNull();
     expect(useAgsdlStore.getState().sessions[key].source).toBe(source);
   });
@@ -109,20 +109,13 @@ describe("AgSDL viewer", () => {
     expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 
-  it("keeps Architect on the authored document even when an execution capture is selected", async () => {
+  it("shows the authored document in the component inspector", async () => {
     const authoredSource = createExample("feature");
     const currentDocument = JSON.parse(authoredSource);
     const agent = Object.keys(currentDocument.agents)[0];
     currentDocument.agents[agent].instructions = [{ value: "Current draft prompt" }];
     const currentSource = JSON.stringify(currentDocument);
     await mount(currentSource);
-    const owner = { projectId: "viewer-project", planId: target.planId, branch: target.branchName };
-    const source = { owner, revision: "1", sourceSha256: "a".repeat(64) } as SourceRevision;
-    const snapshot = { source, authoredSource, systemStartId: "viewer-run" } as unknown as import("../../services/ipc/agsdlExecution030").PublicSnapshot030;
-    act(() => {
-      useChatStore.setState({ selectedConversationId: "viewer-conversation", conversations: [{ id: "viewer-conversation", project_id: owner.projectId } as ReturnType<typeof useChatStore.getState>["conversations"][number]] });
-      useAgsdlExecutionStore.setState({ owner, conversationId: "viewer-conversation", snapshot030: snapshot });
-    });
     expect(container!.querySelector(".agsdl-native-dot, .agsdl-graph-caption")).toBeNull();
     await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
     await act(async () => {
@@ -138,7 +131,7 @@ describe("AgSDL viewer", () => {
     await mount();
     const closeExpanded = mock(() => undefined);
     const attach = spyOn(chatContext, "prepareAgsdlChatContext").mockRejectedValueOnce(new Error("Storage unavailable"));
-    await act(async () => root!.render(<AgsdlEditor target={target} expanded onExpand={closeExpanded} />));
+    await act(async () => root!.render(<AgsdlEditor target={target} expanded onExpand={closeExpanded} onAttachContext={attachToChat} />));
     await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
     const button = document.body.querySelector<HTMLButtonElement>('[aria-label="Attach to chat"]')!;
     await act(async () => button.click());
@@ -159,13 +152,13 @@ describe("AgSDL viewer", () => {
       { rule: "resource-rule", outcome: "fail", details: "Check this resource", location: { pointer: "/graphs/0/steps/0/resources/0" } },
       { rule: "unknown-rule", outcome: "fail", details: "Unknown location", location: { pointer: "/missing" } },
     ] }] }] } } })));
-    await act(async () => root!.render(<AgsdlEditor target={target} expanded onExpand={closeExpanded} />));
+    await act(async () => root!.render(<AgsdlEditor target={target} expanded onExpand={closeExpanded} onAttachContext={attachToChat} />));
     await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
     const button = [...document.body.querySelectorAll<HTMLButtonElement>(".agsdl-inspector button")].find(button => button.textContent === "Prepare correction in chat")!;
     await act(async () => button.click());
     expect(attach).toHaveBeenCalledWith(target, { path: "/graphs/0/steps/0/resources/0", title: "Specification", diagnostic: "resource-rule: Check this resource" });
     expect(closeExpanded).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Open this plan");
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("Open this blueprint");
     attach.mockResolvedValueOnce(undefined);
     await act(async () => button.click());
     expect(closeExpanded).toHaveBeenCalledTimes(1);
@@ -181,7 +174,7 @@ describe("AgSDL viewer", () => {
     await inspectNode(nodes[0]);
     const agentDetails = globalThis.document.body.querySelector(".agsdl-inspector")!;
     expect(agentDetails.querySelector(".agsdl-prompt")?.textContent).toBe("Clarify the request and produce acceptance criteria.");
-    expect(agentDetails.querySelector(".agsdl-agent-io")?.textContent).toContain("System input");
+    expect(agentDetails.querySelector(".agsdl-agent-io")?.textContent).toContain("Blueprint input");
     expect(agentDetails.querySelector(".agsdl-agent-io")?.textContent).toContain("Implementation");
     expect(agentDetails.querySelector(".agsdl-properties")).toBeNull();
   });
@@ -216,13 +209,13 @@ describe("AgSDL viewer", () => {
       ] }] }],
     } } })));
     expect(container!.querySelector('[role="status"]')).not.toBeNull();
-    expect(container!.querySelector('[aria-label="System details"]')).toBeNull();
+    expect(container!.querySelector('[aria-label="Blueprint details"]')).toBeNull();
   });
 
   it("keeps an unreadable document recoverable through chat with technical details collapsed", async () => {
     await mount("{broken");
     const alert = container!.querySelector("[role=alert]")!;
-    expect(alert.querySelector("p")!.textContent).toContain("AgSDL");
+    expect(alert.querySelector("p")!.textContent).toContain("This blueprint cannot be displayed.");
     expect(alert.querySelector("details")!.open).toBe(false);
     expect(alert.querySelector("details")!.textContent).toContain("Invalid JSON");
     expect(alert.querySelector("button")).toBeNull();
@@ -318,7 +311,7 @@ describe("AgSDL viewer", () => {
     const headerButtons = [...container.querySelectorAll<HTMLButtonElement>(".agsdl-viewer-header button")];
     expect(headerButtons.find(button => button.getAttribute("aria-label") === "Save and export")).toBeUndefined();
     expect(headerButtons).toContain(expand);
-    expect(container.querySelector('[aria-label="Executions"], [aria-label="System details"], [aria-label="Save as blueprint"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Executions"], [aria-label="Blueprint details"], [aria-label="Save as template"]')).toBeNull();
     const firstCard = container.querySelector<HTMLButtonElement>(
       ".agsdl-graph-node:not(.is-boundary)",
     )!;

@@ -79,6 +79,45 @@ const createHarness = (responses: Array<Response | Error>) => {
 };
 
 describe('MacroPilotNativeClient', () => {
+  it('keeps the reader signed in across a local opt-out and blocks automatic provisioning after restart', async () => {
+    const h = createHarness([jsonResponse({ account, device_session: session }), jsonResponse({ account, device_session: session })]);
+    await h.client.initialize();
+    await h.client.setRemoteAccess(false);
+    Object.assign(h.values.macro_pilot_native_v1 as object, { relayOrigin: 'https://pilot.example.com', account, deviceSession: session });
+    h.secrets.set(`session_token:${session.ref.session_id}`, validSecret(8));
+    h.dependencies.deviceName = async () => 'Studio device';
+    const restored = new MacroPilotNativeClient(h.dependencies);
+    await restored.initialize();
+    expect(restored.getState()).toMatchObject({ status: 'connected', allowRemoteAccess: false });
+    expect(restored.consumerTransport().context().sessionId).toBe(session.ref.session_id);
+    await expect(restored.ensureDesktopInstance()).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(restored.request('POST', '/instances/test/deliveries/poll', {}, { producer: true })).rejects.toMatchObject({ code: 'unavailable' });
+    await restored.initialize();
+    expect(h.requests.map(r => new URL(r.url).pathname)).toEqual(['/pilot/v1/me', '/pilot/v1/me']);
+    await restored.logout();
+    expect((h.values.macro_pilot_native_v1 as Record<string, unknown>).allowRemoteAccess).toBe(false);
+  });
+
+  it('keeps a saved opt-out when an older settings snapshot arrives late and reports failed writes', async () => {
+    const h = createHarness([]);
+    await h.client.initialize();
+    const values = structuredClone(h.values);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    h.dependencies.getStateSnapshot = async () => { started(); await pending; return { schemaVersion: 1, values }; };
+    const refreshing = h.client.initialize();
+    await reading;
+    await h.client.setRemoteAccess(false);
+    release();
+    await refreshing;
+    expect(h.client.getState().allowRemoteAccess).toBe(false);
+    h.dependencies.setStateValue = async () => { throw new Error('Storage unavailable'); };
+    await expect(h.client.setRemoteAccess(true)).rejects.toMatchObject({ code: 'access_not_saved' });
+    expect(h.client.getState().allowRemoteAccess).toBe(false);
+  });
+
   it('provisions the restored desktop once using its system name and preserves an existing revoked grant', async () => {
     const instance = { contract_version: '1.0', type: 'instance', ref: { type: 'instance', instance_id: 'instance:auto' }, label: 'Studio device', connection_state: 'unreachable', supported_contract_versions: ['1.0'], revision: 1 };
     const access = { contract_version: '1.0', type: 'instance_access', ref: { type: 'instance_access', account_id: account.account_id, session_id: session.ref.session_id, instance_id: 'instance:auto' }, state: 'granted', permissions: ['supervise', 'respond', 'approve_tools', 'review'], granted_at: '2026-09-06T10:00:00Z', revision: 1 };

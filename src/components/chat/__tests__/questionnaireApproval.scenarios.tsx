@@ -71,7 +71,7 @@ export const registerQuestionnaireApprovalScenarios = (
           toolCallId: 'tool-call-1',
           toolId: 'terminal_run',
           actionGroup: 'escape',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
           isDestructive: true,
           summary: 'Run a terminal command',
           detail: 'npm test',
@@ -85,12 +85,14 @@ export const registerQuestionnaireApprovalScenarios = (
     });
 
     const footer = requireContainer().querySelector('[data-testid="tool-approval-footer"]');
+    expect(footer?.querySelector('[data-tour-id="chat-control-row"]')).toBeNull();
+    expect(requireContainer().querySelector('[data-testid="model-dropdown"]')).toBeNull();
     expect(footer?.textContent).toContain('Tool approval');
     expect(footer?.textContent).toContain('Run a terminal command');
     expect(footer?.textContent).toContain('System');
     expect(footer?.textContent).not.toContain('terminal_run');
     expect(footer?.textContent).toContain('Allow once');
-    expect(footer?.textContent).toContain('Allow for this conversation');
+    expect(footer?.textContent).toContain('Allow similar requests in this conversation');
     expect(requireContainer().querySelector('[data-testid="composer-editor"]')).toBeNull();
   });
 
@@ -107,7 +109,7 @@ export const registerQuestionnaireApprovalScenarios = (
     const footer = requireContainer().querySelector('[data-testid="tool-approval-footer"]');
     expect(footer?.textContent).toContain('interrupted');
     expect(footer?.textContent).not.toContain('Allow once');
-    expect(footer?.textContent).not.toContain('Allow for this conversation');
+    expect(footer?.textContent).not.toContain('Allow similar requests in this conversation');
     const buttons = Array.from(footer?.querySelectorAll('button') ?? []);
     await act(async () => {
       buttons.find((button) => button.textContent?.includes('Resume with a new turn'))?.click();
@@ -156,7 +158,7 @@ export const registerQuestionnaireApprovalScenarios = (
           toolCallId: 'tool-call-1',
           toolId: 'web_fetch',
           actionGroup: 'escape',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
           isDestructive: false,
           summary: 'Fetch a web page',
           detail: 'example.com',
@@ -173,7 +175,7 @@ export const registerQuestionnaireApprovalScenarios = (
       candidate.textContent?.includes('Allow once')
     );
     const allowConversationButton = Array.from(requireContainer().querySelectorAll('button')).find((candidate) =>
-      candidate.textContent?.includes('Allow for this conversation')
+      candidate.textContent?.includes('Allow similar requests in this conversation')
     );
     const denyButton = Array.from(requireContainer().querySelectorAll('button')).find((candidate) =>
       candidate.textContent?.includes('Refuse')
@@ -200,7 +202,7 @@ export const registerQuestionnaireApprovalScenarios = (
           toolCallId: 'tool-call-1',
           toolId: 'web_fetch',
           actionGroup: 'escape',
-          riskLevel: 'balanced',
+          riskLevel: 'automatic',
           isDestructive: false,
           summary: 'Fetch a web page',
           detail: 'example.com',
@@ -719,10 +721,10 @@ export const registerQuestionnaireApprovalScenarios = (
     expect(requireContainer().querySelector('textarea')).toBeNull();
     expect(requireContainer().querySelector('[data-testid="composer-editor"]')).toBeNull();
 
-    const balancedButton = Array.from(requireContainer().querySelectorAll('button')).find(
+    const automaticButton = Array.from(requireContainer().querySelectorAll('button')).find(
       (button) => button.textContent?.trim() === 'Balanced'
     );
-    expect(balancedButton?.className).toContain('border-primary/50');
+    expect(automaticButton?.className).toContain('border-primary/50');
   });
 
   it('reopens questionnaire responses from conversation-indexed messages after reload', async () => {

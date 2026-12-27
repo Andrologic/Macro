@@ -36,6 +36,8 @@ export interface ViewerFlowInput {
   projection: string;
 }
 export interface ViewerCard {
+  /** A projected card intentionally omits the underlying instructions and bindings. */
+  summary?: { performer?: string };
   static030?: StaticOccurrence030;
   edition030?: { maxVisitsJson?: string; ownerPath?: string; sourceJson: string; definitionJson?: string; agentPath?: string; routes: ViewerRoute030[] };
   path: string;

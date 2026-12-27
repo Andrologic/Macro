@@ -17,7 +17,7 @@ import { prepareAgsdlChatContext } from "../../stores/agsdl/chatContext";
 import {
 agsdlSessionKey,
 useAgsdlStore,
-type AgsdlDocumentTarget,
+type BlueprintDocumentTarget,
 } from "../../stores/useAgsdlStore";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -25,7 +25,6 @@ import { PanelEmptyState } from "../shared/PanelEmptyState";
 import { AgentDetails } from "./AgentDetails";
 import { ComponentDetailsDialog } from "./ComponentDetailsDialog";
 import { DesignChangesDialog } from "./DesignChangesDialog";
-import { DesignLibraryDialog,DesignStart } from "./DesignLibraryDialog";
 import { Diagnostics030 } from "./Diagnostics030";
 import { DisclosureSummary } from "./DisclosureSummary";
 import { WorkflowEdgeSummary } from "./WorkflowEdge";
@@ -44,25 +43,22 @@ export type AgsdlEditorView = "flow" | "agents" | "skills" | "tools" | "launch";
 
 // Chat and focused component edits share the same versioned document store.
 export const AgsdlEditor: React.FC<{
-  target: AgsdlDocumentTarget;
+  target: BlueprintDocumentTarget;
   onAttachContext?: (selection: Parameters<typeof prepareAgsdlChatContext>[1]) => Promise<void>;
-  planStatus?: string;
   expanded?: boolean;
   onExpand?: () => void;
   canvasActions?: React.ReactNode;
   view?: AgsdlEditorView;
   readOnly?: boolean;
-}> = ({ target, planStatus, expanded, onExpand, canvasActions, onAttachContext, view = "flow", readOnly = false }) => {
+}> = ({ target, expanded, onExpand, canvasActions, onAttachContext, view = "flow", readOnly = false }) => {
   const { t } = useAgsdlTranslation();
-  const legacyTarget = "planId" in target ? target : undefined;
-  const canAttach = !readOnly && (!!legacyTarget || !!onAttachContext);
+  const canAttach = !readOnly && !!onAttachContext;
   const showDocumentDiagnostics = !readOnly || view === "flow";
   const key = agsdlSessionKey(target);
   const session = useAgsdlStore((state) => state.sessions[key]);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [error, setError] = useState("");
   const [discardMigrationFile, setDiscardMigrationFile] = useState<string>();
-  const [library, setLibrary] = useState<"start" | "blueprint" | "system">();
   const [changesOpen, setChangesOpen] = useState(false);
   const [dismissedVersion, setDismissedVersion] = useState("");
   const [attaching, setAttaching] = useState(false);
@@ -85,7 +81,7 @@ export const AgsdlEditor: React.FC<{
     };
   }, [target]);
   const project = session?.project;
-  const projectTarget = "blueprintId" in target && project ? target : undefined;
+  const projectTarget = project ? target : undefined;
   const source = session?.source;
   const agentNames = project ? projectSettings(project).agentNames : undefined;
   const displayMetadata = useMemo(() => displayWithAgentNames(agentNames, session?.display), [session?.display, agentNames]);
@@ -109,7 +105,6 @@ export const AgsdlEditor: React.FC<{
   const document = parsed.document;
   const listView: ComponentListKind | undefined = view === "agents" || view === "skills" || view === "tools" ? view : undefined;
   const inventory = useMemo(() => listView && source ? projectInventory(source) : null, [listView, source]);
-  const blueprintTarget = "blueprintId" in target ? target : undefined;
   const hiddenAgents = useMemo(() => project ? projectSettings(project).hiddenAgentIds : [], [project]);
   const edition030 = isFlowDocumentContract(document?.contract);
   const legacyGraphOverview = !edition030 && (document?.graphs.length ?? 0) > 1;
@@ -173,8 +168,7 @@ export const AgsdlEditor: React.FC<{
     setDiagnosticError("");
   };
   const attachContext = async (selection: Parameters<typeof prepareAgsdlChatContext>[1]) => {
-    if (legacyTarget) await prepareAgsdlChatContext(legacyTarget, selection);
-    else await onAttachContext?.(selection);
+    await onAttachContext?.(selection);
     setSelection(undefined);
     if (expanded) onExpand?.();
   };
@@ -313,7 +307,7 @@ export const AgsdlEditor: React.FC<{
     </>
   );
   const conflict = session?.draftConflict;
-  const conflictTarget = "blueprintId" in target && target.number === undefined ? target : undefined;
+  const conflictTarget = target.number === undefined ? target : undefined;
   const savedDraft = conflict?.saved;
   const canvasError = error || (session?.error && agsdlErrorText(session.error, t));
   const resolveConflict = async (choice: "saved" | "local") => {
@@ -326,8 +320,8 @@ export const AgsdlEditor: React.FC<{
     }
   };
   // Adding by hand is offered on the draft only. A document that cannot be saved right now says why instead of hiding the action.
-  const adding: ComponentAdding | undefined = !readOnly && blueprintTarget && blueprintTarget.number === undefined && session?.status === "draft" && !planStatus ? {
-    target: blueprintTarget, projectFiles: !!project,
+  const adding: ComponentAdding | undefined = !readOnly && target.number === undefined && session?.status === "draft" ? {
+    target, projectFiles: !!project,
     blockedReason: session.saving ? t("agsdl.architect.add.blocked.saving") : conflict ? t("agsdl.library.revisionConflict")
       : project && !project.saved.projection ? t("agsdl.architect.add.blocked.invalid")
         : project && session.dirty ? t("agsdl.architect.add.blocked.unsaved") : undefined,
@@ -353,7 +347,7 @@ export const AgsdlEditor: React.FC<{
   </div>;
 
   return (
-    <div className="agsdl-viewer" data-agsdl-plan={legacyTarget?.planId} data-agsdl-blueprint={"blueprintId" in target ? target.blueprintId : undefined} aria-label={t("agsdl.editor")} onKeyDown={event => { if (event.key === "Escape" && !selectedCard && !selectedEdge) { setSelection(undefined); } }}>
+    <div className="agsdl-viewer" data-agsdl-blueprint={target.blueprintId} aria-label={t("agsdl.editor")} onKeyDown={event => { if (event.key === "Escape" && !selectedCard && !selectedEdge) { setSelection(undefined); } }}>
       <header className="agsdl-viewer-header">
         {view === "flow" && graph && graph !== defaultGraph && <Button type="button" size="sm" variant="ghost"
           leftIcon={<ArrowLeft size={14} />} onClick={() => openGraph()}>{t("agsdl.graphInteraction.backToOverview")}</Button>}
@@ -424,9 +418,9 @@ export const AgsdlEditor: React.FC<{
         </div>
       )}
       {!session ? <div className="agsdl-empty">{t("agsdl.loading")}</div>
-        : !source ? !readOnly && legacyTarget && session.status === "draft" && (!planStatus || planStatus === "draft") ? <DesignStart onChoose={setLibrary} /> : <div className="agsdl-empty">{t("agsdl.emptyTitle")}</div>
+        : !source ? <div className="agsdl-empty">{t("agsdl.emptyTitle")}</div>
         : document && <>
-          {view === "launch" && blueprintTarget ? <ArchitectLaunchPreview target={blueprintTarget} />
+          {view === "launch" ? <ArchitectLaunchPreview target={target} />
           : listView ? <ArchitectComponentList kind={listView} cards={document.declarations} inventory={inventory}
             hiddenAgents={hiddenAgents} adding={adding} onSelect={select} />
           : legacyGraphOverview && !graph ? <div role="group" aria-label={t("agsdl.graph")} className="flex flex-col items-start gap-2 overflow-auto p-3 pt-12">
@@ -461,7 +455,7 @@ export const AgsdlEditor: React.FC<{
               const title = nodeTitle(item);
               return { title, performer: graphBlockPerformer(item, title, document.declarations), kind: item.kind, open: () => select(path) };
             }}
-            card={selectedCard ?? routeCard} canEdit={!readOnly && (!project || !session.dirty && !!project.saved.projection) && !attaching && (selectedCard === currentCard || !!routeCard || selectedCard?.kind === "Route") && (!planStatus || planStatus === "draft")} target={target}
+            card={selectedCard ?? routeCard} canEdit={!readOnly && (!project || !session.dirty && !!project.saved.projection) && !attaching && (selectedCard === currentCard || !!routeCard || selectedCard?.kind === "Route")} target={target}
             onBack={previousSelection ? goBack : undefined}
             onAttach={canAttach && !attaching && ((selectedCard && selectedCard === currentCard) || selectedEdge) ? () => attachContext(selectedEdge
               ? { path: selectedEdge.route030?.path ?? selectedEdge.source, relatedPaths: [selectedEdge.source, selectedEdge.target], title: `${selectedEdge.label}: ${nodeTitle(cards.find(card => card.path === selectedEdge.source)!)} → ${nodeTitle(cards.find(card => card.path === selectedEdge.target)!)}` }
@@ -480,7 +474,6 @@ export const AgsdlEditor: React.FC<{
       {!document && selectedCard && <ComponentDetailsDialog title={t("agsdl.authoring030.document")} target={target} card={selectedCard} canEdit={false} onClose={() => setSelection(undefined)}>
         <Diagnostics030 issues={diagnostics} onSelect={openDiagnostic} onAttach={canAttach ? attachDiagnostic : undefined} busy={attaching} error={diagnosticError} />
       </ComponentDetailsDialog>}
-      {!readOnly && library && session && legacyTarget && <DesignLibraryDialog key={`${key}:${library}`} target={legacyTarget} mode={library} onClose={() => setLibrary(undefined)} />}
       {changesOpen && review && <DesignChangesDialog review={review} onClose={() => setChangesOpen(false)} onSelect={path => {
         setFocusedGraph(graphForStep(path)?.path);
         select(path);

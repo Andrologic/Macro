@@ -28,7 +28,7 @@ Macro garde trois modes :
 | Mode | Rôle |
 | --- | --- |
 | Architect | Concevoir un système, enregistrer ses versions, préparer un lancement ponctuel ou déployer une version. |
-| Operate | Lancer des versions, programmer des départs, administrer les déploiements, suivre et déboguer les exécutions, répondre aux agents. |
+| Operate | Lancer des versions, programmer des départs sur le serveur, administrer les déploiements, suivre et déboguer les exécutions, répondre aux agents. |
 | Chat | Conversations indépendantes, inchangées par ce chantier. |
 
 Le mode Implement disparaît : Operate le remplace.
@@ -37,7 +37,7 @@ Le mode Implement disparaît : Operate le remplace.
 
 | Terme | Sens |
 | --- | --- |
-| Projet | Dossier d'Architect qui range des blueprints et leurs versions. Il n'est lié ni à un dépôt de code ni à un dossier choisi par l'utilisateur. |
+| Projet | Classeur d'Architect qui range des blueprints, leurs versions et leurs exécutions. Une exécution suit le projet de son blueprint : le lancement ne demande pas de projet. Il n'est lié ni à un dépôt de code ni à un dossier choisi par l'utilisateur. |
 | Blueprint | Un système agentique en cours de conception : un brouillon modifiable et la liste de ses versions. |
 | Brouillon | Un dossier de projet AgSDL contenant le manifeste `agsdl.json` et les fichiers des agents, du flow, des skills et des serveurs MCP. |
 | Version | Un état figé et numéroté d'un blueprint (v1, v2…), avec une note facultative. Elle prend la forme d'une archive. |
@@ -57,7 +57,7 @@ Le mode Implement disparaît : Operate le remplace.
 
 - Macro stocke lui-même les blueprints et leurs versions dans ses données
   locales, sans Git. Une base locale indexe les blueprints, leurs versions et
-  les exécutions et programmations qui les utilisent. Elle ne contient pas le
+  les exécutions qui les utilisent. Elle ne contient pas le
   système lui-même.
 - Le brouillon est un dossier de projet AgSDL. C'est le seul format qui contient
   des skills complètes et les fichiers des serveurs MCP locaux.
@@ -96,8 +96,11 @@ On retire tout ce qui relève du développement logiciel :
 - l'éditeur de code et les diagnostics LSP ;
 - les plans de développement non AgSDL d'Architect ;
 - le registre de projets en tant que dépôts de code ;
-- le terminal intégré, retiré de l'interface ;
 - le panneau d’exécution d’Architect, puisque le suivi reste dans Operate.
+
+Le terminal intégré reste dans Operate. Il s’ouvre dans le dossier de travail
+d’une exécution lancée sur l’ordinateur, à côté du suivi. « Fichiers » montre
+en lecture seule ce que les agents ont produit dans ce dossier.
 
 On garde le Chat, le moteur AgSDL et Argentic, les fournisseurs, les réglages,
 MCP, les skills, les notifications, Macro Connect, la dictée, les mises à jour
@@ -108,6 +111,10 @@ réutilisée pour Operate.
 Les blueprints AgSDL 0.3 existants sont importés une fois dans le nouveau
 stockage. Architect crée les nouveaux documents en AgSDL 0.5.0. Les
 versions existantes conservent leur édition.
+
+Les données déjà écrites par les tâches et les plans ne sont ni supprimées ni
+modifiées. Les conversations des anciennes tâches se lisent depuis Chat, dans
+« Archives ».
 
 Si AgSDL définit plus tard des mécanismes comparables aux worktrees, ils seront
 traités dans ce cadre.
@@ -179,17 +186,15 @@ cette destination. Pour un déploiement, l’utilisateur [connecte ses services]
 
 Ces réglages forment la configuration de lancement du blueprint. Elle est
 réutilisée par défaut. Chaque exécution conserve une copie de ce qu'elle a
-utilisé, et les programmations s'appuient sur elle.
+utilisé.
 
 ### 3.5 La fenêtre de lancement
 
 Dans Architect, « Lancer » ouvre la préparation sur la version choisie.
 L’éditeur reste visible pendant la préparation. Annuler laisse le système
-ouvert. Le projet d’exécution est facultatif et se choisit indépendamment
-du projet de la bibliothèque.
-Dans Operate, « Lancer un système » propose la dernière version du système
-sélectionné. La préparation regroupe sur un écran le projet d’exécution éventuel,
-le message ou les champs requis et les problèmes à régler. Le récapitulatif
+ouvert. L’exécution rejoint le projet de son blueprint.
+Dans Operate, « Lancer un blueprint » propose la dernière version du système
+sélectionné. La préparation regroupe sur un écran le message ou les champs requis et les problèmes à régler. Le récapitulatif
 dépliable donne accès à la version, au nom de l’exécution, au dossier et aux
 autres réglages disponibles. Les permissions demandent un accord explicite
 lorsqu’il est nécessaire.
@@ -213,7 +218,7 @@ aucun fournisseur, ne demande aucun jeton et ne crée aucun fichier sur disque.
 
 #### Créer un plan du jour depuis le chat de démo
 
-Dans **Projet vierge**, choisissez **Nouveau système** et nommez-le « Plan du jour ».
+Dans **Projet vierge**, choisissez **Nouveau blueprint** et nommez-le « Plan du jour ».
 Dans le chat d’Architect, essayez cette consigne sur le brouillon vide.
 
 > Crée deux agents. Je donne mes tâches au lancement. Le premier repère les urgences marquées ! et le second prépare le plan du jour. Je veux le valider dans Operate.
@@ -228,7 +233,7 @@ commencent par `!` passent en tête. La décision reste dans le fil d’Operate.
 Les tâches de tous les systèmes et de toutes les machines partagent une
 liste. Chaque instance d’agent apparaît une seule fois. La carte porte le
 titre de la tâche ou, à défaut, le nom de l’agent. Une tâche ouvre son fil
-au centre. Sans sélection, le centre propose « Lancer un système ».
+au centre. Sans sélection, le centre propose « Lancer un blueprint ».
 
 - Les décisions urgentes passent avant les erreurs et les résultats à lire.
   Une question perd sa priorité dès qu’on y répond.
@@ -260,7 +265,6 @@ Chaque geste a un nom distinct :
 | --- | --- | --- |
 | Interrompre | Un agent | L'agent s'arrête en plein travail. Le travail reste ouvert. La tâche reste prioritaire avec le motif « Interrompu ». On le relance par un message ou par « Reprendre ». |
 | Mettre en pause | Une exécution, depuis le menu du graphe | Plus aucun travail ne démarre, les travaux en cours sont interrompus. « Reprendre » relance l'exécution là où elle s'était arrêtée. |
-| Suspendre | Une programmation locale | Les échéances de cette règle ne déclenchent plus de lancement. La programmation est conservée. |
 | Suspendre le déploiement | Un déploiement | Tous ses nouveaux départs sont bloqués. Les exécutions déjà admises continuent. |
 | Reporter | Un thread | La tâche passe dans « Reportées » jusqu'au moment choisi. L'exécution n'est pas affectée. |
 | Terminer | Une exécution | Arrêt définitif, avec confirmation, par le Stop du moteur. |
@@ -303,25 +307,12 @@ Chaque geste a un nom distinct :
 
 ### 3.9 Lancements différés et périodiques
 
-- En local, les lancements se programment depuis Operate une fois à une date ou
-  périodiquement avec des formules simples (chaque jour, certains jours de la
-  semaine, un jour du mois, toutes les N heures).
-- La programmation enregistre le message de départ et utilise la configuration
-  de lancement. Chaque échéance admise crée une exécution nommée par sa date.
-- Par défaut, une programmation locale garde sa version. Operate signale une
-  version plus récente et propose « Mettre à jour ». L’option « Toujours la
-  dernière version » existe en local. Sur le serveur, la première livraison
-  prévoit une mise à jour manuelle par déploiement.
-- Sur une machine locale, une programmation ne part que si Macro est ouvert. Les
-  échéances manquées donnent un seul lancement au démarrage suivant, sauf si la
-  programmation demande de les ignorer.
-- Si l’exécution précédente tourne encore, Macro signale l’échéance ignorée.
-  Seules les programmations locales permettent d’autoriser le chevauchement
-  dans la première livraison.
-- Un lancement qui échoue faute de prérequis remonte dans « À traiter ». La
-  création d'une programmation vérifie que la configuration est complète.
-- Les attentes à l'intérieur d'un flow sont hors périmètre. Elles dépendent de
-  [AgSDL#22](https://github.com/Andrologic/AgSDL/issues/22).
+Les lancements locaux sont manuels. Les anciennes tables de programmation
+restent en place pour que les bases et les sauvegardes continuent à s’ouvrir.
+Sur un serveur personnel, un déploiement peut démarrer chaque jour à heure fixe.
+
+Les attentes à l'intérieur d'un flow sont hors périmètre. Elles dépendent de
+[AgSDL#22](https://github.com/Andrologic/AgSDL/issues/22).
 
 ### 3.10 Serveur Macro
 
@@ -383,7 +374,7 @@ lancement. Le manifeste `agsdl.json` utilise le marqueur de projet
 pour l’expérience [AgSDL #23](https://github.com/Andrologic/AgSDL/issues/23).
 
 En local, Operate affiche un champ de saisie JSON pour ces versions. La même
-validation s’applique au lancement direct, à la planification et au déploiement
+validation s’applique au lancement direct, au déploiement et à la programmation
 sur le serveur. La valeur validée est transmise comme ressource `input` au
 moteur, qui la conserve dans le plan du run. Le formulaire de champs propre
 à Macro reste disponible pour les versions ordinaires.
@@ -400,19 +391,19 @@ les ouvrir. Le paquet maison prévu à l'origine disparaît.
 
 | Étape | Contenu | Sections | État |
 | --- | --- | --- | --- |
-| 0. Retrait | Tout ce qui relève du code, sauf le stockage : tâches de code, fichiers modifiés, Git dans l'interface, éditeur, LSP, worktrees, terminal. Le mode Implement disparaît au profit d'Operate. | 3.2 | Réalisée |
+| 0. Retrait | Tout ce qui relève du code, sauf le stockage : tâches de code, fichiers modifiés, Git dans l'interface, éditeur, LSP, worktrees. Le mode Implement disparaît au profit d'Operate. | 3.2 | Réalisée |
 | 1. Blueprints et versions | Stockage local, projets d'Architect, « Enregistrer une version », import unique des blueprints de `@macro`. Les versions sont encore des documents JSON. | 3.1, 3.2 | Réalisée |
 | A. Intégration | Pull requests des étapes 0 et 1, après correction des tests qui échouent en parallèle et du budget de taille de `ChatZone`. | | |
 | B. AgSDL 0.4.0 | Argentic à la révision `826170f`. L'éditeur et l'agent d'Architect produisent et valident des documents 0.4.0. Un brouillon 0.3.0 passe en 0.4.0 à l’enregistrement d’une version. Les versions déjà figées conservent leur édition. Vérification sous macOS de l'ouverture d'un dossier et d'une archive, puis d'une exécution Codex réelle. | 3.1 | |
 | C. Projet et archive | Le brouillon devient un dossier de projet, la version une archive `.agsdl` accompagnée des réglages Macro. Conversion des versions existantes. Import et export de dossiers et d'archives. Retrait de `@macro`, de `.macro` et du panneau d'exécution d'Architect. | 3.1 à 3.3 | |
 | D. Lancement | Lancement d'une version depuis son archive. Configuration de lancement, fenêtre compacte, raccourci depuis Architect, secrets filtrés, serveurs MCP locaux lancés depuis la copie d'Argentic, accord sur les permissions. | 3.4, 3.5 | |
 | E. Operate | Colonne de gauche, ligne « système · exécution », lien vers le graphe, filtre, threads masqués, Reporter, Terminer, Supprimer avec le nettoyage des copies d'Argentic, Interrompre avec son travail dans Argentic. | 3.6 à 3.8 | |
-| F. Programmations | Planificateur local, section « Programmés », Suspendre, rattrapage et chevauchement, alerte de nouvelle version. | 3.7, 3.9 | |
+| F. Programmations | Retirées : trop complexes pour l'instant. | 3.9 | Retirée |
 | G. Pause d'exécution | « Mettre en pause » depuis le menu du graphe, avec son travail dans Argentic. | 3.7 | |
 | H. Champs de lancement | Prototype de formulaire déclaré par l'auteur. | 3.11 | |
 
-Le serveur s’appuie sur le lancement, la supervision et les programmations
-locales. Son [ordre de réalisation et ses critères de recette](macro-server.md#ordre-de-réalisation-et-critères-de-recette)
+Le serveur partage le moteur de lancement et de supervision avec le poste local.
+Il gère lui-même les programmations. Son [ordre de réalisation et ses critères de recette](macro-server.md#ordre-de-réalisation-et-critères-de-recette)
 sont définis séparément.
 
 ## 5. Plus tard

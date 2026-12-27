@@ -1,3 +1,4 @@
+import reflections from '../../../contracts/macro-pilot/v2/fixtures/valid/response-conversation.reflections.read.json';
 import { describe, expect, it } from 'bun:test';
 import { MacroPilotNativeClient, PilotClientError, type PilotClientDependencies, type PilotInstanceAccess } from './nativeClient';
 import { ConsumerConnections } from './consumerConnections';
@@ -33,9 +34,12 @@ const json = (data: unknown, requestId: string, status = 200) => new Response(JS
 });
 function terminal(request: Record<string, unknown>, instanceId: string) {
   const operation = request.operation as ConsumerOperation;
+  if (operation === 'workspace.list') return { contract_version: '2.0', type: 'response', operation,
+    request_id: request.request_id, account_id: account.account_id, result: { instance_id: instanceId,
+      mode: (request.body as {mode: string}).mode, items: [], page: { ...catalogFixture.result.page, total: 0, offset: 0, next_cursor: null } } };
   if (operation === 'instance.models') return { contract_version: '2.0', type: 'response', operation, request_id: String(request.request_id), account_id: account.account_id, result: { instance_id: instanceId, observed_at: new Date(time).toISOString(), expires_at: new Date(time + 30000).toISOString(), models: [] } };
   const fixtures = { 'conversation.read': conversationFixture, 'conversations.list': conversationsFixture,
-    'conversations.catalog': catalogFixture, 'conversation.window': windowFixture, 'projects.list': projectsFixture };
+    'conversations.catalog': catalogFixture, 'conversation.reflections.read': reflections, 'conversation.window': windowFixture, 'projects.list': projectsFixture };
   const result = JSON.parse(JSON.stringify(fixtures[operation]).replaceAll('instance-demo', instanceId)) as typeof conversationFixture;
   result.request_id = String(request.request_id); result.account_id = account.account_id;
   if (operation === 'conversation.read') result.result.items[0].text = `From ${instanceId}`;
@@ -113,6 +117,8 @@ describe('D1 desktop target reads', () => {
       expect(await a.negotiate()).toEqual(CONSUMER_CAPABILITIES.filter(value => value !== 'read-authority-1'));
       const read = await a.read('conversation.read', { ref: ref(a.instanceId) });
       expect(read.response.result.items[0]).toMatchObject({ text: 'From instance:a' });
+      const workspace = await a.read('workspace.list', { instance_id: a.instanceId, mode: 'Operate' });
+      expect(workspace.response.result.mode).toBe('Operate');
       await a.read('projects.list', { instance_id: a.instanceId });
       await a.read('conversations.list', { instance_id: a.instanceId, kind: 'conversation' });
       await a.read('conversations.catalog', { instance_id: a.instanceId, kind: 'conversation' });
@@ -134,7 +140,7 @@ describe('D1 desktop target reads', () => {
     try {
       expect(() => new PilotTargetClient(h.transport, 'instance:a', { capabilities: ['conversation-history-1'] })).toThrow('invalid_configuration');
       const a = h.target();
-      for (const capabilities of [['conversation-history-1'], ['conversation-interactions-1'], ['conversation-files-1']]) {
+      for (const capabilities of [['architect-design-1'], ['conversation-history-1'], ['conversation-reflections-1'], ['conversation-interactions-1'], ['conversation-files-1']]) {
         h.intercept(async w => w.request.type === 'negotiate' ? json({ negotiation_version: '1.0', type: 'negotiated',
           request_id: w.requestId, instance_id: a.instanceId, selected_version: '2.0', capabilities }, w.requestId) : undefined);
         await expect(a.negotiate()).rejects.toMatchObject({ code: 'invalid_response' });
@@ -292,6 +298,26 @@ describe('D1 desktop target reads', () => {
     } finally { h.dispose(); }
   });
 
+  it('allows transit before relay admission without extending the local exchange deadline', async () => {
+    for (const late of [false, true]) {
+      const h = await harness(); const a = h.target();
+      try {
+        await a.negotiate();
+        h.intercept(async w => {
+          if (w.request.type !== 'request') return;
+          if (w.init.method === 'POST') {
+            h.advance(200);
+            return accepted(w, time + 60_100);
+          }
+          if (late) h.advance(59_850);
+        });
+        const read = a.read('conversation.read', { ref: ref(a.instanceId) });
+        if (late) await expect(read).rejects.toMatchObject({ code: 'snapshot_expired' });
+        else expect((await read).response.operation).toBe('conversation.read');
+      } finally { h.dispose(); }
+    }
+  });
+
   it('correlates GET to the original request and refuses a renewed accepted expiry', async () => {
     const h = await harness(); const a = h.target();
     try {
@@ -345,7 +371,7 @@ describe('D1 desktop target reads', () => {
         if (w.request.type !== 'request') return;
         const response = terminal(w.request, w.instanceId);
         const continuing = Boolean((w.request.body as { continuation?: unknown }).continuation);
-        if (!('page' in response.result)) throw Error('expected transcript');
+        if (!response.result.page) throw Error('expected transcript');
         response.result.page.total = 2;
         if (continuing) {
           response.result.page.offset = 1; response.result.items[0].position = 1; response.result.items[0].message_id = 'message:second';
@@ -362,7 +388,6 @@ describe('D1 desktop target reads', () => {
     } finally { h.dispose(); }
   });
 });
-
 
 describe('D1 target event lifecycle', () => {
   it('acknowledges only after application and never adopts a caller-edited cursor', async () => {
@@ -455,8 +480,8 @@ it('keeps a real PilotRuntime publishing locally while two clients read and one 
   const h = await harness(); const a = h.target(), b = h.target('instance:b');
   let polls = 0, readsA = 0, stored: string | null = null, portReads = 0;
   const gates: Array<ReturnType<typeof deferred<Response>>> = [];
-  const localTasks = { tasks: [] }, localChat = { marker: 'local-chat' }, localApp = { marker: 'local-app' };
-  const ports = { tasks: () => { portReads++; return localTasks; }, chat: () => localChat, app: () => localApp,
+  const localChat = { marker: 'local-chat' }, localApp = { marker: 'local-app' };
+  const ports = { chat: () => { portReads++; return localChat; }, app: () => localApp,
     taskLifecycle: () => ({}), taskCommandTargets: () => [] } as unknown as DesktopStorePorts;
   // D1 does not prepare or change the producer content composition. Its existing
   // v2 preparation and unsupported-platform paths remain in runtimeContent.test.
@@ -464,7 +489,7 @@ it('keeps a real PilotRuntime publishing locally while two clients read and one 
     initialize: () => h.client.initialize(), request: h.client.request.bind(h.client) };
   const runtime = new PilotRuntime(producer, dependencies => new PilotKernel({ ...dependencies,
     storage: { load: async () => stored, compareAndSwap: async (previous, next) => { if (previous !== stored) return false; stored = next; return true; } },
-    project: () => { ports.tasks(); return { snapshots: [], state: null }; },
+    project: () => { ports.chat(); return { snapshots: [], state: null }; },
   }), ports);
   const untilPolls = async (count: number) => {
     for (let attempt = 0; polls < count && attempt < 100; attempt++) await new Promise(resolve => setTimeout(resolve, 1));
@@ -488,7 +513,7 @@ it('keeps a real PilotRuntime publishing locally while two clients read and one 
     gates[1].resolve(new Response(null, { status: 204 })); await untilPolls(3);
     expect(runtime.isStarted()).toBe(true); expect(runtime.getStatus()).toBe('running');
     expect(h.client.getState().status).toBe('connected');
-    expect(ports.app()).toBe(localApp as never); expect(ports.chat()).toBe(localChat as never); expect(ports.tasks()).toBe(localTasks as never);
+    expect(ports.app()).toBe(localApp as never); expect(ports.chat()).toBe(localChat as never);
     expect(portReads).toBeGreaterThanOrEqual(3);
     for (const w of h.requests.filter(w => w.instanceId !== 'instance:local')) expect(new Headers(w.init.headers).has('x-instance-key')).toBe(false);
   } finally {
@@ -514,7 +539,6 @@ for (const field of ['configurationId', 'relayOrigin', 'accountId', 'sessionId',
     } finally { target.dispose(); h.dispose(); }
   });
 }
-
 
 it('requires complete-capture identity tracking from the caller for pagination', async () => {
   const h = await harness(); const a = h.target();
@@ -566,7 +590,6 @@ it('does not extend an exchange deadline when its terminal GET arrives after exp
   } finally { h.dispose(); }
 });
 
-
 it('uses only selected reliability semantics for conditional projects and conversation reads', async () => {
   const h = await harness(); const a = h.target();
   try {
@@ -614,7 +637,6 @@ it('implements backward window continuity only with both history and conversatio
   } finally { limited.dispose(); h.dispose(); }
 });
 
-
 it('does not readmit a disposed handle page through a new handle with the same target and counter', async () => {
   const h = await harness(); const first = h.target();
   try {
@@ -629,7 +651,6 @@ it('does not readmit a disposed handle page through a new handle with the same t
       { previous: page, seenIdentities: new Set(['message-demo']) })).rejects.toMatchObject({ code: 'context_changed' });
   } finally { h.dispose(); }
 });
-
 
 it('accepts canonical revision zero, advances to one and preserves revocation fences', async () => {
   const h = await harness();
@@ -708,13 +729,13 @@ it('keeps the real local producer and service ports active while a shared consum
   let polls = 0, readsA = 0, stored: string | null = null, portReads = 0;
   const gates: Array<ReturnType<typeof deferred<Response>>> = [];
   const eventGates: Array<ReturnType<typeof deferred<Response>>> = [];
-  const localTasks = { tasks: [] }, localChat = { marker: 'local-chat' }, localApp = { marker: 'local-app' };
-  const ports = { tasks: () => { portReads++; return localTasks; }, chat: () => localChat, app: () => localApp,
+  const localChat = { marker: 'local-chat' }, localApp = { marker: 'local-app' };
+  const ports = { chat: () => { portReads++; return localChat; }, app: () => localApp,
     taskLifecycle: () => ({}), taskCommandTargets: () => [] } as unknown as DesktopStorePorts;
   const producer = { getState: h.client.getState, subscribe: h.client.subscribe, initialize: () => h.client.initialize(), request: h.client.request.bind(h.client) };
   const runtime = new PilotRuntime(producer, dependencies => new PilotKernel({ ...dependencies,
     storage: { load: async () => stored, compareAndSwap: async (previous, next) => { if (previous !== stored) return false; stored = next; return true; } },
-    project: () => { ports.tasks(); return { snapshots: [], state: null }; },
+    project: () => { ports.chat(); return { snapshots: [], state: null }; },
   }), ports);
   const until = async (predicate: () => boolean) => {
     for (let n = 0; !predicate() && n < 100; n++) await new Promise(resolve => setTimeout(resolve, 1));
@@ -738,7 +759,7 @@ it('keeps the real local producer and service ports active while a shared consum
     await b.read('conversation.read', { ref: ref('instance:b') });
     gates[1].resolve(new Response(null, { status: 204 })); await until(() => polls === 3);
     expect(runtime.isStarted()).toBe(true); expect(runtime.getStatus()).toBe('running'); expect(h.client.getState().status).toBe('connected');
-    expect(ports.app()).toBe(localApp as never); expect(ports.chat()).toBe(localChat as never); expect(ports.tasks()).toBe(localTasks as never); expect(portReads).toBeGreaterThanOrEqual(3);
+    expect(ports.app()).toBe(localApp as never); expect(ports.chat()).toBe(localChat as never); expect(portReads).toBeGreaterThanOrEqual(3);
     for (const w of h.requests.filter(w => w.instanceId !== 'instance:local')) {
       expect(new Headers(w.init.headers).has('x-instance-key')).toBe(false);
       expect(w.url.pathname.includes('/instances/instance%3Alocal/')).toBe(false);
@@ -773,8 +794,12 @@ for(const issue of ['canonical','malformed','header','401','403'] as const) it(`
     });
     if(issue==='canonical') {
       expect(await target.negotiate()).not.toContain('read-authority-1');
-      const calls=h.requests.filter(w=>w.request.type==='negotiate'); expect(calls).toHaveLength(2);
-      expect(calls[0].requestId).not.toBe(calls[1].requestId); expect(calls[1].request.capabilities).toEqual((calls[0].request.capabilities as string[]).filter(c=>c!=='read-authority-1'));
+      const calls = h.requests.filter(w => w.request.type === 'negotiate');
+      expect(calls).toHaveLength(5);
+      expect(new Set(calls.map(c => c.requestId)).size).toBe(5);
+      ['architect-design-1', 'conversation-reflections-1', 'workspace-navigation-1', 'read-authority-1'].forEach((capability, i) => {
+        expect(calls[i + 1].request.capabilities).toEqual((calls[i].request.capabilities as string[]).filter(c => c !== capability));
+      });
     } else {
       await expect(target.negotiate()).rejects.toBeInstanceOf(PilotClientError);
       expect(h.requests.filter(w=>w.request.type==='negotiate')).toHaveLength(1);
@@ -809,4 +834,247 @@ it('reads target models without creating a conversation and refuses missing nego
     await a.negotiate();
     await expect(a.read('instance.models', { instance_id: a.instanceId })).rejects.toMatchObject({ code: 'extension_unavailable' });
   } finally { h.dispose(); }
+});
+
+describe('remote Chat exchange', () => {
+  it('binds Stop to the selected generation after credential reads without requiring model selection', async () => {
+    const h = await harness();
+    const remote = h.target('instance:a', { ...access(), permissions: ['supervise', 'respond'] });
+    const body = { ref: ref(remote.instanceId), snapshot_id: 'capture', expected_revision: 3,
+      action: 'stop' as const, generation_id: 'generating', idempotency_key: 'intent:stop' };
+    const signal = new AbortController().signal;
+    const writes: WireRequest[] = [];
+    let current = true;
+    const guard = () => { if (!current) throw new PilotClientError('context_changed'); };
+    h.intercept(async w => {
+      if (w.request.type === 'negotiate') return json({
+        negotiation_version: '1.0', type: 'negotiated', request_id: w.requestId,
+        instance_id: remote.instanceId, selected_version: '2.0', capabilities: ['conversations-1', 'conversation-interactions-1'],
+        commands: w.request.commands,
+      }, w.requestId);
+      writes.push(w);
+      return json({ contract_version: '2.0', type: 'response', operation: 'conversation.interact',
+        request_id: w.requestId, account_id: account.account_id, result: { outcome: 'applied', revision: 4 } }, w.requestId);
+    });
+    try {
+      await remote.negotiate();
+      h.secretWait(async () => { current = false; });
+      await expect(remote.setupChat('conversation.interact', body, signal, guard)).rejects.toMatchObject({ code: 'context_changed' });
+      expect(writes).toHaveLength(0);
+      h.secretWait(undefined);
+      current = true;
+      await remote.setupChat('conversation.interact', body, signal, guard);
+      expect(writes.map(w => w.request.body)).toEqual([body]);
+      await expect(remote.setupChat('conversation.create', { instance_id: remote.instanceId, idempotency_key: 'intent' },
+        signal, guard)).rejects.toMatchObject({ code: 'forbidden' });
+    } finally { h.dispose(); }
+  });
+
+  it('checks creation authority after credential reads and accepts only a matching target after polling', async () => {
+    const h = await harness();
+    const remote = h.target('instance:a', { ...access(), permissions: ['supervise', 'respond'] });
+    const body = { instance_id: remote.instanceId, idempotency_key: 'intent:first' };
+    const signal = new AbortController().signal;
+    const writes: WireRequest[] = [];
+    let current = true;
+    const guard = () => { if (!current) throw new PilotClientError('context_changed'); };
+    h.intercept(async w => {
+      if (w.request.type === 'negotiate') return json({
+        negotiation_version: '1.0', type: 'negotiated', request_id: w.requestId,
+        instance_id: remote.instanceId, selected_version: '2.0', capabilities: w.request.capabilities,
+        commands: w.request.commands,
+      }, w.requestId);
+      writes.push(w);
+      if (w.init.method === 'POST') return accepted(w);
+      return json({ contract_version: '2.0', type: 'response', operation: 'conversation.create',
+        request_id: w.requestId, account_id: account.account_id, result: { outcome: 'applied',
+          ref: ref(writes.length === 2 ? 'instance:b' : remote.instanceId), revision: 1 } }, w.requestId);
+    });
+    try {
+      await remote.negotiate();
+      h.secretWait(async () => { current = false; });
+      await expect(remote.setupChat('conversation.create', body, signal, guard)).rejects.toMatchObject({ code: 'context_changed' });
+      expect(writes).toHaveLength(0);
+      h.secretWait(undefined);
+      current = true;
+      await expect(remote.setupChat('conversation.create', body, signal, guard)).rejects.toMatchObject({ code: 'invalid_response' });
+      expect(await remote.setupChat('conversation.create', body, signal, guard)).toMatchObject({ ref: ref(remote.instanceId) });
+      expect(writes[1].url.pathname).toBe('/pilot/v2/instances/instance:a/requests/' + writes[0].requestId);
+      expect(writes[0].request.body).toEqual(writes[2].request.body);
+      remote.setAccess(access('instance:a', 2));
+      await expect(remote.setupChat('conversation.create', body, signal, guard)).rejects.toMatchObject({ code: 'forbidden' });
+      expect(writes).toHaveLength(4);
+    } finally { h.dispose(); }
+  });
+
+  it('preserves workspace navigation if the relay rejects the commands field', async () => {
+    const h = await harness();
+    const remote = h.target('instance:a', { ...access(), permissions: ['supervise', 'respond'] });
+    h.intercept(async w => w.request.commands ? json({
+      contract_version: '1.0', type: 'error', request_id: w.requestId,
+      error: { code: 'validation_failed', message: 'Unknown field', retryable: false },
+    }, w.requestId, 400) : undefined);
+    try {
+      expect(await remote.negotiate()).toContain('workspace-navigation-1');
+      expect(remote.canSendChat()).toBe(false);
+      const calls = h.requests.filter(w => w.request.type === 'negotiate');
+      expect(calls.map(w => w.request.commands)).toEqual([['conversation.send'], ['conversation.send'], ['conversation.send'], ['conversation.send'], undefined]);
+      expect(calls[4].request.capabilities).toEqual(calls[3].request.capabilities);
+    } finally { h.dispose(); }
+  });
+
+  it('binds a native tool decision to the displayed revision, host policy and capture deadline', async () => {
+    const h = await harness();
+    const chat = ref('instance:a');
+    const outbox = h.transport.chatOutbox!(h.transport.context());
+    const target = { type: 'tool_approval', instance_id: chat.instance_id, conversation_id: chat.conversation_id,
+      assistant_message_id: 'message:alpha', tool_call_id: 'call:alpha' };
+    const pending = { contract_version: '1.0', type: 'tool_approval', ref: target, state: 'pending', revision: 3,
+      tool_id: 'mcp__studio__status', summary: 'MCP · studio / status ()', is_destructive: false,
+      action_group: 'escape', risk_level: 'strict', allowed_scopes: ['once'], observed_at: new Date(time).toISOString() };
+    let stored: string | null = null, permitted = false;
+    const effects: unknown[] = [];
+    const kernel = new PilotKernel({
+      instanceId: chat.instance_id, now: () => time,
+      storage: { load: async () => stored, compareAndSwap: async (_, next) => { stored = next; return true; } },
+      authorize: async () => new Date(time + 5000).toISOString(),
+      project: () => ({ snapshots: [structuredClone(pending)], state: null }),
+      canApproveTool: () => permitted,
+      execute: async (command, guard) => { await guard.authorizeBeforeEffect(); effects.push(command.payload); },
+    });
+    await kernel.initialize();
+    const commands: unknown[] = [];
+    h.intercept(async w => {
+      if (w.request.type !== 'exchange') return;
+      expect(w.url.pathname).toBe('/pilot/v1/instances/instance:a/exchanges');
+      const message = w.request.message as Record<string, unknown>;
+      if (message.type === 'command') commands.push(message);
+      else expect(message.scope).toEqual(chat);
+      return json(await kernel.handle({ ...w.request, type: 'delivery', delivery_id: 'delivery:test',
+        actor: { account_id: account.account_id, session_id: session.ref.session_id, device_id: session.device_id } }), w.requestId);
+    });
+    const read = () => outbox.pendingApproval(chat, new AbortController().signal, () => {});
+    try {
+      const first = await read();
+      expect(first?.canApprove).toBe(true);
+      await expect(first!.resolve('once')).rejects.toMatchObject({ code: 'unavailable' });
+      permitted = true;
+      const stale = await read();
+      pending.revision++;
+      await expect(stale!.resolve('once')).rejects.toMatchObject({ code: 'stale_revision' });
+      expect(effects).toHaveLength(0);
+      await (await read())!.resolve('once');
+      expect(effects).toEqual([{ verdict: 'approve', grant_scope: 'once' }]);
+      pending.summary = 'Call MCP tool status on studio';
+      pending.revision++;
+      const incomplete = await read();
+      expect(incomplete?.canApprove).toBe(false);
+      await expect(incomplete!.resolve('once')).rejects.toMatchObject({ code: 'forbidden' });
+      await incomplete!.resolve('deny');
+      expect(effects.at(-1)).toEqual({ verdict: 'deny' });
+      const late = await read();
+      h.secretWait(async () => { h.advance(61000); });
+      await expect(late!.resolve('deny')).rejects.toMatchObject({ code: 'snapshot_expired' });
+      expect(commands).toHaveLength(4);
+    } finally { kernel.close(); h.dispose(); }
+  });
+
+  it('keeps a refused message editable but protects an admitted exchange when polling fails', async () => {
+    const h = await harness();
+    const target = ref('instance:a');
+    const outbox = h.transport.chatOutbox!(h.transport.context());
+    let allow = false;
+    h.intercept(async w => allow && w.init.method === 'POST'
+      ? json({ transport_version: '1.0', exchange_id: w.request.exchange_id,
+        expires_at: new Date(time + 60000).toISOString() }, w.requestId, 202)
+      : json({ contract_version: '1.0', type: 'error', request_id: w.requestId,
+        error: { code: 'forbidden', message: 'Forbidden', retryable: false } }, w.requestId, 403));
+    try {
+      outbox.edit(target, 'Bonjour');
+      expect(await outbox.send(target, 5, () => {})).toBe('failed');
+      expect(outbox.get(target).text).toBe('Bonjour');
+      allow = true;
+      outbox.edit(target, 'Bonjour à tous');
+      expect(await outbox.send(target, 5, () => {})).toBe('uncertain');
+      outbox.edit(target, 'Autre texte');
+      expect(outbox.get(target).text).toBe('Bonjour à tous');
+    } finally { h.dispose(); }
+  });
+
+  it('negotiates respond, polls a pending exchange and accepts only its correlated receipt', async () => {
+    const h = await harness();
+    const target = ref('instance:a');
+    const remote = h.target(target.instance_id, { ...access(), permissions: ['supervise', 'respond'] });
+    const outbox = h.transport.chatOutbox!(h.transport.context());
+    const exchangeRequests: WireRequest[] = [];
+    h.intercept(async w => {
+      if (w.request.type === 'negotiate') return json({
+        negotiation_version: '1.0', type: 'negotiated', request_id: w.requestId,
+        instance_id: target.instance_id, selected_version: '2.0', capabilities: w.request.capabilities,
+        commands: w.request.commands,
+      }, w.requestId);
+      exchangeRequests.push(w);
+      const exchange = exchangeRequests[0].request;
+      if (w.init.method === 'POST') return json({ transport_version: '1.0', exchange_id: exchange.exchange_id,
+        expires_at: new Date(time + 60000).toISOString() }, w.requestId, 202);
+      const command = exchange.message as Record<string, unknown>;
+      return json({ transport_version: '1.0', type: 'delivery_result', exchange_id: exchange.exchange_id,
+        delivery_id: 'delivery:test', message: { contract_version: '1.0', type: 'command_result', outcome: 'accepted',
+          command_id: command.command_id, idempotency_key: command.idempotency_key, target,
+          previous_revision: 23, resulting_revision: 24 } }, w.requestId);
+    });
+    try {
+      await remote.negotiate();
+      expect(remote.canSendChat()).toBe(true);
+      outbox.edit(target, 'Continue le résumé.');
+      const result = outbox.send(target, 23, () => {});
+      expect(await outbox.send(target, 23, () => {})).toBe('pending');
+      expect(await result).toBe('accepted');
+      expect(outbox.get(target).text).toBe('');
+      expect(exchangeRequests).toHaveLength(2);
+      const [post, poll] = exchangeRequests;
+      expect(post.url.pathname).toBe('/pilot/v1/instances/instance:a/exchanges');
+      expect(poll.url.pathname).toBe(post.url.pathname + '/' + post.request.exchange_id);
+      expect(poll.init.method).toBe('GET');
+      expect(post.request.message).toMatchObject({ kind: 'conversation.send', expected_revision: 23, target,
+        issued_by: { account_id: account.account_id, session_id: session.ref.session_id, device_id: session.device_id },
+        payload: { content: 'Continue le résumé.' } });
+      for (const w of exchangeRequests) {
+        expect(new Headers(w.init.headers).get('authorization')).toBe('Bearer ' + h.secret);
+        expect(new Headers(w.init.headers).has('x-instance-key')).toBe(false);
+      }
+      remote.setAccess(access('instance:a', 2));
+      expect(remote.canSendChat()).toBe(false);
+    } finally { h.dispose(); }
+  });
+
+  it('rechecks the selected chat after the credential wait and preserves an uncertain intent on explicit retry', async () => {
+    const h = await harness();
+    const outbox = h.transport.chatOutbox!(h.transport.context());
+    const target = ref('instance:b');
+    const requests: Record<string, unknown>[] = [];
+    h.intercept(async w => {
+      const command = w.request.message as Record<string, unknown>;
+      requests.push(w.request);
+      return json({ transport_version: '1.0', type: 'delivery_result', exchange_id: w.request.exchange_id,
+        delivery_id: 'delivery:test', message: { contract_version: '1.0', type: 'command_result', outcome: 'duplicate',
+          command_id: command.command_id, idempotency_key: command.idempotency_key,
+          target: requests.length === 1 ? ref('instance:a') : target, previous_revision: 5, resulting_revision: 6 } }, w.requestId);
+    });
+    try {
+      outbox.edit(target, '/tmp/example.txt');
+      expect(await outbox.send(target, 5, () => {})).toBe('invalid');
+      outbox.edit(target, 'Bonjour');
+      let current = true;
+      h.secretWait(async () => { current = false; });
+      expect(await outbox.send(target, 5, () => { if (!current) throw new PilotClientError('stale_revision'); })).toBe('stale');
+      expect(requests).toHaveLength(0);
+      expect(await outbox.send(target, 5, () => {})).toBe('uncertain');
+      outbox.edit(target, 'Autre message');
+      expect(outbox.get(target).text).toBe('Bonjour');
+      expect(await outbox.send(target, 6, () => {})).toBe('accepted');
+      expect(requests).toHaveLength(2);
+      expect(requests[1]).toEqual(requests[0]);
+    } finally { h.dispose(); }
+  });
 });

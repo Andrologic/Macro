@@ -1,5 +1,6 @@
 import { inspectionFixture030 } from '../services/agsdl/runInspection030.testSupport';
 import { openWorkflowRun030, operateSelectionSnapshot } from '../services/operateWorkspace';
+import { WorkspaceNavigationContext, type RemoteWorkspaceNavigation } from '../composition/workspaceNavigation';
 import { commandRegistry } from '../shortcuts/runtime';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import React from 'react';
@@ -9,7 +10,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { shortcutDefinitions, type ShortcutId } from '../shortcuts/catalog';
 import { shortcutHandlers, shortcutRuntimeDefinitions } from '../shortcuts/runtime';
-import { useConversationGoalStore } from '../stores/useConversationGoalStore';
 
 type StoreHook<T extends object> = ((selector?: (state: T) => unknown) => unknown) & {
   emit: () => void;
@@ -95,13 +95,13 @@ describe('useGlobalShortcuts', () => {
   let promptHistoryDirections: string[];
   let cleanupPromptHistoryListener: (() => void) | null;
 
-  const renderHook = async (children: React.ReactNode = null) => {
+  const renderHook = async (children: React.ReactNode = null, navigation: RemoteWorkspaceNavigation | null = null) => {
     const TestComponent = () => {
       useGlobalShortcuts();
       return <>{children}</>;
     };
     await act(async () => {
-      root?.render(<TestComponent />);
+      root?.render(<WorkspaceNavigationContext.Provider value={navigation}><TestComponent /></WorkspaceNavigationContext.Provider>);
     });
   };
 
@@ -202,7 +202,6 @@ describe('useGlobalShortcuts', () => {
       cycleProvider: mock(() => undefined),
       cycleModel: mock(() => undefined),
     };
-    useConversationGoalStore.setState({ goalsByConversationId: {} });
     promptHistoryDirections = [];
     const handlePromptHistory = (event: Event) => {
       const customEvent = event as CustomEvent<{ direction?: string }>;
@@ -346,6 +345,29 @@ describe('useGlobalShortcuts', () => {
     expect(chatState.createConversation).toHaveBeenCalledWith('Nouvelle conversation', null, null);
   });
 
+  it('never sends remote shortcuts to the local conversation, even when it is generating', async () => {
+    chatState.getConversationRuntime = mock(() => ({ phase: 'streaming' }));
+    const selection = { mode: 'Chat' as const, targetId: 'other', entityId: chatState.selectedConversationId! };
+    const stop = mock(() => {}), newConversation = mock(() => {});
+    await renderHook(null, { selection, stop, newConversation });
+    await dispatchShortcut('chat.stopStreaming');
+    await dispatchShortcut('chat.newConversation');
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(newConversation).toHaveBeenCalledTimes(1);
+    await renderHook(null, { selection });
+    for (const id of ['chat.stopStreaming', 'chat.newConversation', 'ai.cycleProvider', 'ai.cycleModel', 'app.toggleRightPanel'] as const) {
+      await dispatchShortcut(id);
+    }
+    expect(chatState.stopStreaming).not.toHaveBeenCalled();
+    expect(chatState.createConversation).not.toHaveBeenCalled();
+    expect(providerState.cycleProvider).not.toHaveBeenCalled();
+    expect(providerState.cycleModel).not.toHaveBeenCalled();
+    expect(appState.setRightPanelOpen).not.toHaveBeenCalled();
+    await renderHook();
+    await dispatchShortcut('chat.stopStreaming');
+    expect(chatState.stopStreaming).toHaveBeenCalledTimes(1);
+  });
+
   it('creates a new chat conversation in Chat mode', async () => {
     await renderHook();
 
@@ -446,24 +468,6 @@ describe('useGlobalShortcuts', () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(chatState.stopStreaming.mock.calls).toHaveLength(1);
-  });
-
-  it('pauses a running goal when its stream is stopped by shortcut', async () => {
-    chatState.getConversationRuntime = mock(() => ({ phase: 'streaming' }));
-    useConversationGoalStore.getState().activateGoal({
-      conversationId: 'conv-1',
-      objective: 'Finish the migration',
-    });
-    useConversationGoalStore
-      .getState()
-      .setOperationalStatus('conv-1', 'executor_running');
-    await renderHook();
-
-    await dispatchShortcut('chat.stopStreaming');
-
-    expect(
-      useConversationGoalStore.getState().goalsByConversationId['conv-1']?.status,
-    ).toBe('paused');
   });
 
   it('focuses the chat composer input', async () => {

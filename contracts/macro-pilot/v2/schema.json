@@ -2392,6 +2392,9 @@
         },
         {
           "$ref": "#/$defs/request_instance.models"
+        },
+        {
+          "$ref": "#/$defs/request_workspace.list"
         }
       ]
     },
@@ -2522,6 +2525,9 @@
         },
         {
           "$ref": "#/$defs/response_instance.models"
+        },
+        {
+          "$ref": "#/$defs/response_workspace.list"
         }
       ]
     },
@@ -2600,7 +2606,8 @@
             "conversation.file.capture",
             "conversation.file.read",
             "conversation.reflections.read",
-            "instance.models"
+            "instance.models",
+            "workspace.list"
           ]
         },
         "code": {
@@ -2678,7 +2685,7 @@
         },
         "capabilities": {
           "type": "array",
-          "maxItems": 15,
+          "maxItems": 17,
           "uniqueItems": true,
           "items": {
             "enum": [
@@ -2696,7 +2703,9 @@
               "conversation-files-1",
               "conversation-reflections-1",
               "read-authority-1",
-              "instance-models-1"
+              "instance-models-1",
+              "workspace-navigation-1",
+              "architect-design-1"
             ]
           }
         }
@@ -2750,7 +2759,7 @@
         },
         "capabilities": {
           "type": "array",
-          "maxItems": 15,
+          "maxItems": 17,
           "uniqueItems": true,
           "items": {
             "enum": [
@@ -2768,7 +2777,9 @@
               "conversation-files-1",
               "conversation-reflections-1",
               "read-authority-1",
-              "instance-models-1"
+              "instance-models-1",
+              "workspace-navigation-1",
+              "architect-design-1"
             ]
           }
         },
@@ -3310,7 +3321,7 @@
         },
         "capabilities": {
           "type": "array",
-          "maxItems": 15,
+          "maxItems": 17,
           "uniqueItems": true,
           "items": {
             "enum": [
@@ -3328,7 +3339,9 @@
               "conversation-files-1",
               "conversation-reflections-1",
               "read-authority-1",
-              "instance-models-1"
+              "instance-models-1",
+              "workspace-navigation-1",
+              "architect-design-1"
             ]
           }
         },
@@ -3364,7 +3377,7 @@
         },
         "capabilities": {
           "type": "array",
-          "maxItems": 15,
+          "maxItems": 17,
           "uniqueItems": true,
           "items": {
             "enum": [
@@ -3382,7 +3395,9 @@
               "conversation-files-1",
               "conversation-reflections-1",
               "read-authority-1",
-              "instance-models-1"
+              "instance-models-1",
+              "workspace-navigation-1",
+              "architect-design-1"
             ]
           }
         },
@@ -8720,6 +8735,434 @@
           }
         }
       }
+    },
+    "workspaceEntry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "entry_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            },
+            "project_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            },
+            "project": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "mode": {
+              "const": "Architect"
+            },
+            "archived": {
+              "type": "boolean"
+            },
+            "conversation_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "entry_id",
+            "project_key",
+            "project",
+            "name",
+            "mode",
+            "archived",
+            "conversation_id"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "entry_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            },
+            "project_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            },
+            "project": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "mode": {
+              "const": "Operate"
+            },
+            "system": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "status": {
+              "enum": [
+                "active",
+                "paused",
+                "stopping",
+                "succeeded",
+                "terminated",
+                "failed",
+                "interrupted"
+              ]
+            },
+            "started_at": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "finished_at": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "thread_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "entry_id",
+            "project_key",
+            "project",
+            "name",
+            "mode",
+            "system",
+            "version",
+            "status",
+            "started_at",
+            "finished_at",
+            "thread_count"
+          ]
+        }
+      ]
+    },
+    "request_workspace.list": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "request_id",
+        "account_id",
+        "type",
+        "operation",
+        "body"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "2.0"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+        },
+        "account_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+        },
+        "type": {
+          "const": "request"
+        },
+        "operation": {
+          "const": "workspace.list"
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "instance_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            },
+            "mode": {
+              "enum": [
+                "Architect",
+                "Operate"
+              ]
+            },
+            "continuation": {
+              "$ref": "#/$defs/continuation"
+            },
+            "architect_entry_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            }
+          },
+          "required": [
+            "instance_id",
+            "mode"
+          ]
+        }
+      }
+    },
+    "response_workspace.list": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "request_id",
+        "account_id",
+        "type",
+        "operation",
+        "result"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "2.0"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+        },
+        "account_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+        },
+        "type": {
+          "const": "response"
+        },
+        "operation": {
+          "const": "workspace.list"
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "instance_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            },
+            "mode": {
+              "enum": [
+                "Architect",
+                "Operate"
+              ]
+            },
+            "page": {
+              "$ref": "#/$defs/page"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/workspaceEntry"
+              }
+            },
+            "architect": {
+              "$ref": "#/$defs/architectDesign"
+            }
+          },
+          "required": [
+            "instance_id",
+            "mode",
+            "page",
+            "items"
+          ]
+        }
+      }
+    },
+    "architectDesign": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entry_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "enum": [
+            "ready",
+            "empty",
+            "unavailable"
+          ]
+        },
+        "nodes": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "unresolved": {
+                "type": "boolean"
+              },
+              "performer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "title",
+              "kind",
+              "unresolved"
+            ]
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 384,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "target": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "dependency": {
+                "type": "boolean"
+              },
+              "exchange": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "source",
+              "target",
+              "label",
+              "dependency",
+              "exchange"
+            ]
+          }
+        },
+        "entry": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "conversation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "attention": {
+              "enum": [
+                "none",
+                "generating",
+                "tool_approval",
+                "user_request",
+                "error",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "revision",
+            "attention"
+          ]
+        }
+      },
+      "required": [
+        "entry_id",
+        "revision",
+        "state",
+        "nodes",
+        "edges"
+      ]
     }
   }
 }

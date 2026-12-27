@@ -14,6 +14,7 @@ interface PilotStore extends PilotPublicState {
   accountCatalog: PilotAccountCatalog | null;
   accessRequests: PilotAccessRequest[];
   accessRequestsLoaded: boolean;
+  setRemoteAccess: (enabled: boolean) => Promise<void>;
   initialize: () => Promise<void>;
   connect: (relayOrigin: string, deviceLabel?: string) => Promise<void>;
   pollAuth: () => Promise<boolean>;
@@ -58,7 +59,7 @@ export const usePilotStore = create<PilotStore>((set, get) => {
   };
   client.subscribe(sync);
 
-  // Logout may cancel a read, but cannot overlap any mutation.
+  // Logout and access changes may cancel a read, but cannot overlap any mutation.
   const action = async <T,>(
     work: (signal: AbortSignal) => Promise<T>,
     kind: 'read' | 'mutation' = 'mutation',
@@ -105,6 +106,7 @@ export const usePilotStore = create<PilotStore>((set, get) => {
       if (get().busy) return;
       await action(async () => { await client.initialize(); sync(); }, 'read').catch(() => undefined);
     },
+    setRemoteAccess: enabled => action(() => client.setRemoteAccess(enabled), 'mutation', true),
     connect: (origin, label) => action(async () => { await client.connect(origin, label); sync(); }),
     pollAuth: () => action(async () => {
       const identified = client.getState().attempt?.identifiedAccount ?? await client.pollAuth();

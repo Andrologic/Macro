@@ -62,7 +62,7 @@ export function registerPortableNormalizationScenarios(c: UseChatStoreScenarioCo
     const populate = (store: Awaited<ReturnType<typeof c.loadChatStore>>['useChatStore'], id: string, messages: ChatMessage[], images = {}) => {
       store.setState(c.createIdleChatStoreState({ ...buildMessageState(messages.map(message => ({ ...message, conversation_id: id }))), conversations: [{ ...c.createConversation(id), scope_mode: 'Chat', provider_id: c.providerState.selectedProviderId, model_id: 'synthetic-model' }], selectedConversationId: id, selectedConversationIdsByMode: { Chat: id }, messageImagesByMessageId: images, conversationCompactionStatusById: {} }));
     };
-    c.tauriAvailable = true; c.appState.mode = 'Chat'; c.appState.selectedGroupId = null; c.appState.selectedProjectId = null;
+    c.tauriAvailable = true; c.appState.mode = 'Chat';
     const readCheckpoint = c.dbGetConversationCompactionStateMock.getMockImplementation()!;
     try {
       if (phase === 'prepare') {

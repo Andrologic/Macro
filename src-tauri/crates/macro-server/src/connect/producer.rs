@@ -11,6 +11,7 @@
 use super::{
     association::{Associated, PendingOffer},
     canonical::{date, decode_key, integer, items, millis, text, timestamp, typed, untyped},
+    capabilities::{AgentCapability, Qualified},
     control::is_control,
     ensure,
     identity::{Binding, Usage},
@@ -30,7 +31,6 @@ use super::{
     },
     Check, Code, CAPABILITIES_MS, CONTRACT,
 };
-use crate::deployment::{AgentCapability, Qualified};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::{

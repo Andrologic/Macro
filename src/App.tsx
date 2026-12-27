@@ -1,3 +1,5 @@
+import { ConnectedWorkspace } from './components/connect/WorkspaceConnection';
+import { WorkspaceCenter } from './components/connect/ConnectedWorkspace';
 import { isTauri as isNativeWebView } from '@tauri-apps/api/core';
 import { createLifecycleScope, type LifecycleScope } from './services/lifecycleScope';
 import React, { useEffect, useRef, Suspense, lazy, useState } from "react";
@@ -10,6 +12,7 @@ import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
 import { Toaster } from "./components/ui/Toaster";
+import { useFirstRunSetup } from "./components/onboarding/useFirstRunSetup";
 import { Button } from "./components/ui/Button";
 import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
@@ -44,15 +47,6 @@ import { BROWSER_RUNTIME_SESSION_REPLACED_EVENT } from "./services/browserRuntim
 
 const ArchitectLaunchDialog = lazy(() => import("./components/operate/ArchitectLaunchDialog"));
 const SettingsModal = lazy(() => import("./composition/settings/ServerSettingsModal"));
-const ProjectModal = lazy(() => import("./components/modals/ProjectModal"));
-const ProjectNavigator = lazy(() =>
-  import("./components/modals/ProjectNavigator").then((module) => ({
-    default: module.ProjectNavigator,
-  })),
-);
-const ProjectAccessModal = lazy(
-  () => import("./components/modals/ProjectAccessModal"),
-);
 const CodeFileViewerModal = lazy(
   () => import("./components/modals/CodeFileViewerModal"),
 );
@@ -62,14 +56,20 @@ const ReleaseNotesModal = lazy(
 const AppUpdateController = lazy(
   () => import("./components/updates/AppUpdateController"),
 );
-const OnboardingGuide = lazy(() =>
-  import("./components/onboarding/OnboardingGuide").then((module) => ({
-    default: module.OnboardingGuide,
+const SetupPage = lazy(() =>
+  import("./components/onboarding/SetupPage").then((module) => ({
+    default: module.SetupPage,
   })),
 );
 const WorkflowAttentionNotifications = lazy(() =>
   import("./components/notifications/WorkflowAttentionNotifications").then(
     (module) => ({ default: module.WorkflowAttentionNotifications }),
+  ),
+);
+
+const RunAttentionNotifications = lazy(() =>
+  import("./components/notifications/RunAttentionNotifications").then(
+    (module) => ({ default: module.RunAttentionNotifications }),
   ),
 );
 
@@ -165,42 +165,8 @@ const StartupErrorScreen: React.FC<{
 // APP COMPONENT
 // =============================================================================
 
-const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
-  const { t } = useTranslation();
-  const platformChrome = getPlatformChromeState();
-  const titleBarLayout = getTitleBarLayout(platformChrome);
-
-  // Restore window size/position from preferences
-  useWindowRestoration();
-  useUiZoom();
-
+function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
   useGlobalShortcuts();
-
-  const [initStatus, setInitStatus] = useState<AppBootstrapSnapshot>(
-    INITIAL_BOOTSTRAP_SNAPSHOT,
-  );
-  const [bootstrapImportError, setBootstrapImportError] = useState<{
-    message: string;
-    details?: string;
-  } | null>(null);
-  const [bootstrapRetryKey, setBootstrapRetryKey] = useState(0);
-  const [showArchitectImportDetails, setShowArchitectImportDetails] = useState(false);
-  const [browserRuntimeSessionReplaced, setBrowserRuntimeSessionReplaced] = useState(false);
-  const appBootstrapRef = useRef<AppBootstrapController | null>(null);
-  const viewOwnerRef = useRef<LifecycleScope | null>(null);
-  const retryPendingRef = useRef(false);
-  useEffect(() => {
-    const owner = createLifecycleScope();
-    viewOwnerRef.current = owner;
-    const stop = () => owner.stop();
-    application?.signal.addEventListener('abort', stop, { once: true });
-    if (application?.isActive() === false) stop();
-    return () => {
-      stop();
-      application?.signal.removeEventListener('abort', stop);
-    };
-  }, [application]);
-
   const [
     leftPanelOpen,
     panelOpen,
@@ -212,9 +178,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     setLeftPanelWidth,
     setArchitectLeftPanelWidth,
     setRightPanelWidth,
-    metadataRecoveryReport,
-    projectNavigatorOpen,
-    closeProjectNavigator,
   ] = useAppStore(
     useShallow((state) => [
       state.isLeftPanelOpen,
@@ -227,17 +190,13 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       state.setLeftPanelWidth,
       state.setArchitectLeftPanelWidth,
       state.setRightPanelWidth,
-      state.metadataRecoveryReport,
-      state.projectNavigatorOpen,
-      state.closeProjectNavigator,
     ]),
   );
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
   const operating = useAppStore(state => isOperateWorkspace(state.mode));
   const selection = useOperateSelection();
-  const launch = useArchitectLaunchStore(state => state.window);
-  const agentView = operating && selection.kind === 'agents';
-  const isRightOpen = agentView ? !!selection.graphOpen : panelOpen;
+  const agentView = operating;
+  const isRightOpen = hasRightPanel && (agentView ? !!selection.graphOpen : panelOpen);
   const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
   const dualPanelWidth = operating ? operatePanelBreakpoint(leftPanelWidth, rightPanelWidth) : 1024;
   const [narrow, setNarrow] = useState(() => window.innerWidth < dualPanelWidth);
@@ -249,71 +208,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
   const activeLeftPanelWidth = workspaceView?.leftWidthPreference === "architect" ? architectLeftPanelWidth : leftPanelWidth;
   const resizeActiveLeftPanel = workspaceView?.leftWidthPreference === "architect" ? setArchitectLeftPanelWidth : setLeftPanelWidth;
-
-  useEffect(() => {
-    const archiveHydration = useConversationArchiveStore.getState().hydrateArchivedConversationIds(application);
-    void (application?.track(archiveHydration) ?? archiveHydration);
-    const owner = viewOwnerRef.current;
-    const filters = import("./stores/useViewFilterStore").then(({ useViewFilterStore, waitForViewFilterPersistence }) => {
-      if (application ? !application.isActive() : !owner?.isActive()) return;
-      application?.own(() => { void application.track(waitForViewFilterPersistence()); });
-      return useViewFilterStore.getState().hydrate(application);
-    });
-    void (application?.track(filters) ?? filters);
-  }, [bootstrapRetryKey, application]);
-
-  useEffect(() => {
-    let active = true;
-    let unsubscribe: (() => void) | undefined;
-    void import("./composition/taskSnoozeWake").then(({ subscribeToTaskSnoozeWake }) => {
-      if (active && application?.isActive() !== false) unsubscribe = subscribeToTaskSnoozeWake();
-    });
-    const stop = () => { active = false; unsubscribe?.(); unsubscribe = undefined; };
-    return application?.own(stop) ?? stop;
-  }, [application]);
-
-  useEffect(() => {
-    let active = true;
-    let stopSession: (() => void) | undefined;
-    void import("./composition/macroServerSession").then(({ startMacroServerSession }) => {
-      if (active && application?.isActive() !== false) stopSession = startMacroServerSession();
-    }).catch((error) => console.error("Personal server session unavailable:", error));
-    const stop = () => { active = false; stopSession?.(); stopSession = undefined; };
-    return application?.own(stop) ?? stop;
-  }, [application]);
-
-  useEffect(() => {
-    if (!isBrowserRuntimeBridgeEnabled()) return;
-
-    const handleSessionReplaced = () => {
-      setBrowserRuntimeSessionReplaced(true);
-      if (!initStatus.critical) return;
-      notify.actionRequired(
-        t(
-          "startup.browserRuntimeSessionReplacedTitle",
-          "This browser session is no longer connected to Macro.",
-        ),
-        {
-          description: t(
-            "startup.browserRuntimeSessionReplacedDescription",
-            "Another browser tab took control of the desktop runtime. Reload this tab to continue.",
-          ),
-          tone: "warning",
-          notificationKey: BROWSER_RUNTIME_SESSION_REPLACED_EVENT,
-          actions: [
-            {
-              label: t("startup.browserRuntimeSessionReplacedReload", "Reload tab"),
-              onClick: () => window.location.reload(),
-            },
-          ],
-        },
-      );
-    };
-
-    window.addEventListener(BROWSER_RUNTIME_SESSION_REPLACED_EVENT, handleSessionReplaced);
-    return () =>
-      window.removeEventListener(BROWSER_RUNTIME_SESSION_REPLACED_EVENT, handleSessionReplaced);
-  }, [initStatus.critical, t]);
 
   // Ref to track panels that were auto-collapsed during resize
   const autoCollapseRef = useRef<{ left: boolean; right: boolean }>({
@@ -410,6 +304,158 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       setLeftOpen(false);
     }
   };
+
+  return (
+    <>
+      <Header
+        setup={!!children}
+        isLeftOpen={isLeftOpen}
+        isRightOpen={isRightOpen}
+        onToggleLeft={handleToggleLeft}
+        onToggleRight={handleToggleRight}
+      />
+
+      {/* Main Content Area: the first-run setup takes the place of the workspace */}
+      {children ?? (
+        <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
+          {/* Left Panel - Mode-specific content */}
+          {hasLeftPanel && isLeftOpen && (
+            <>
+              <div
+                className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
+                data-tour-id="left-panel"
+                style={{ width: activeLeftPanelWidth }}
+              >
+                <ModeRouter panel="left" />
+              </div>
+              <PanelResizer
+                onResize={(delta) => resizeActiveLeftPanel(activeLeftPanelWidth + delta)}
+                className="hidden sm:flex"
+                ariaLabel="Resize left panel"
+              />
+            </>
+          )}
+
+          {/* Center - Chat Zone (all modes use chat in center) */}
+          <WorkspaceCenter compact={showCompactVersion}><ModeRouter panel="center" /></WorkspaceCenter>
+
+          {/* Right Panel - Mode-specific content */}
+          {hasRightPanel && (isRightOpen || showCompactVersion) && (
+            <>
+              {isRightOpen && <PanelResizer
+                onResize={(delta) => setRightPanelWidth(rightPanelWidth - delta)}
+                className="hidden sm:flex"
+                ariaLabel="Resize right panel"
+              />}
+              <div
+                className={`h-full min-h-0 shrink-0 overflow-hidden ${
+                  showCompactVersion
+                    ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
+                    : "hidden min-w-0 sm:flex sm:flex-col"
+                }`}
+                data-tour-id="right-panel"
+                style={{ width: rightPanelWidth }}
+              >
+                <ModeRouter panel="right" />
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
+  const { t } = useTranslation();
+  const platformChrome = getPlatformChromeState();
+  const titleBarLayout = getTitleBarLayout(platformChrome);
+
+  // Restore window size/position from preferences
+  useWindowRestoration();
+  useUiZoom();
+
+  const [initStatus, setInitStatus] = useState<AppBootstrapSnapshot>(
+    INITIAL_BOOTSTRAP_SNAPSHOT,
+  );
+  const [bootstrapImportError, setBootstrapImportError] = useState<{
+    message: string;
+    details?: string;
+  } | null>(null);
+  const [bootstrapRetryKey, setBootstrapRetryKey] = useState(0);
+  const [showArchitectImportDetails, setShowArchitectImportDetails] = useState(false);
+  const [browserRuntimeSessionReplaced, setBrowserRuntimeSessionReplaced] = useState(false);
+  const appBootstrapRef = useRef<AppBootstrapController | null>(null);
+  const viewOwnerRef = useRef<LifecycleScope | null>(null);
+  const retryPendingRef = useRef(false);
+  useEffect(() => {
+    const owner = createLifecycleScope();
+    viewOwnerRef.current = owner;
+    const stop = () => owner.stop();
+    application?.signal.addEventListener('abort', stop, { once: true });
+    if (application?.isActive() === false) stop();
+    return () => {
+      stop();
+      application?.signal.removeEventListener('abort', stop);
+    };
+  }, [application]);
+
+  const launch = useArchitectLaunchStore(state => state.window);
+
+  useEffect(() => {
+    const archiveHydration = useConversationArchiveStore.getState().hydrateArchivedConversationIds(application);
+    void (application?.track(archiveHydration) ?? archiveHydration);
+    const owner = viewOwnerRef.current;
+    const filters = import("./stores/useViewFilterStore").then(({ useViewFilterStore, waitForViewFilterPersistence }) => {
+      if (application ? !application.isActive() : !owner?.isActive()) return;
+      application?.own(() => { void application.track(waitForViewFilterPersistence()); });
+      return useViewFilterStore.getState().hydrate(application);
+    });
+    void (application?.track(filters) ?? filters);
+  }, [bootstrapRetryKey, application]);
+
+  useEffect(() => {
+    if (!isBrowserRuntimeBridgeEnabled()) return;
+
+    const handleSessionReplaced = () => {
+      setBrowserRuntimeSessionReplaced(true);
+      if (!initStatus.critical) return;
+      notify.actionRequired(
+        t(
+          "startup.browserRuntimeSessionReplacedTitle",
+          "This browser session is no longer connected to Macro.",
+        ),
+        {
+          description: t(
+            "startup.browserRuntimeSessionReplacedDescription",
+            "Another browser tab took control of the desktop runtime. Reload this tab to continue.",
+          ),
+          tone: "warning",
+          notificationKey: BROWSER_RUNTIME_SESSION_REPLACED_EVENT,
+          actions: [
+            {
+              label: t("startup.browserRuntimeSessionReplacedReload", "Reload tab"),
+              onClick: () => window.location.reload(),
+            },
+          ],
+        },
+      );
+    };
+
+    window.addEventListener(BROWSER_RUNTIME_SESSION_REPLACED_EVENT, handleSessionReplaced);
+    return () =>
+      window.removeEventListener(BROWSER_RUNTIME_SESSION_REPLACED_EVENT, handleSessionReplaced);
+  }, [initStatus.critical, t]);
+
+  useEffect(() => {
+    let active = true;
+    let stopSession: (() => void) | undefined;
+    void import("./composition/macroServerSession").then(({ startMacroServerSession }) => {
+      if (active && application?.isActive() !== false) stopSession = startMacroServerSession();
+    }).catch((error) => console.error("Personal server session unavailable:", error));
+    const stop = () => { active = false; stopSession?.(); stopSession = undefined; };
+    return application?.own(stop) ?? stop;
+  }, [application]);
 
   useEffect(() => {
     if (!initStatus.ready) return;
@@ -513,6 +559,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     void (application?.track(retry) ?? retry);
   };
 
+  const { setup, finish: finishSetup } = useFirstRunSetup(initStatus.critical);
+
   const architectImportWarning = initStatus.warnings[ARCHITECT_LIBRARY_IMPORT_STEP];
   const architectImportTitle = t("startup.architectImportIncomplete", "Architect library import is incomplete.");
   useEffect(() => {
@@ -549,83 +597,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     });
   }, [initStatus.critical, architectImportWarning, architectImportTitle, t]);
 
-  const lastRecoveryToastKeyRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (
-      !initStatus.critical ||
-      !metadataRecoveryReport ||
-      metadataRecoveryReport.status === "none"
-    ) {
-      return;
-    }
-
-    const toastKey = [
-      metadataRecoveryReport.status,
-      metadataRecoveryReport.restoredCommit || "",
-      metadataRecoveryReport.message || "",
-    ].join(":");
-    if (lastRecoveryToastKeyRef.current === toastKey) {
-      return;
-    }
-    lastRecoveryToastKeyRef.current = toastKey;
-
-    if (metadataRecoveryReport.status === "restored_from_history") {
-      notify.success(
-        metadataRecoveryReport.restoredCommit
-          ? t(
-              "startup.metadataRecovery.restoredWithCommit",
-              "Metadata @macro restored from history ({{commit}})",
-              { commit: metadataRecoveryReport.restoredCommit },
-            )
-          : t(
-              "startup.metadataRecovery.restored",
-              "Metadata @macro restored from history",
-            ),
-        {
-          description: t(
-            "startup.metadataRecovery.restoredDescription",
-            "Macro restored the latest valid metadata snapshot before loading the workspace.",
-          ),
-        },
-      );
-      return;
-    }
-
-    if (metadataRecoveryReport.status === "reconstructed_from_hints") {
-      notify.info(t(
-        "startup.metadataRecovery.reconstructed",
-        "Metadata @macro reconfigured from local projects",
-      ), {
-        description: t(
-          "startup.metadataRecovery.reconstructedDescription",
-          "Macro rebuilt a minimal metadata state from locally known projects.",
-        ),
-      });
-      return;
-    }
-
-    if (
-      metadataRecoveryReport.status === "blocked_dirty" ||
-      metadataRecoveryReport.status === "blocked_conflict"
-    ) {
-      notify.warning(t(
-        "startup.metadataRecovery.skipped",
-        "Automatic @macro recovery skipped",
-      ), {
-        description:
-          metadataRecoveryReport.status === "blocked_conflict"
-            ? t(
-                "startup.metadataRecovery.blockedConflictDescription",
-                "Macro found unresolved conflicts in the metadata worktree and did not apply recovery automatically.",
-              )
-            : t(
-                "startup.metadataRecovery.blockedDirtyDescription",
-                "Macro found local changes in the metadata worktree and did not apply recovery automatically.",
-              ),
-      });
-    }
-  }, [initStatus.critical, metadataRecoveryReport, t]);
-
   // ==========================================================================
   // RENDER
   // ==========================================================================
@@ -660,6 +631,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
 
     return <StartupScreen />;
   }
+  if (setup.status === "pending") return <StartupScreen />;
 
   return (
     <div
@@ -669,60 +641,15 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         gridTemplateRows: `${titleBarLayout.titleBarHeightPx}px minmax(0, 1fr)`,
       }}
     >
-      <Header
-        isLeftOpen={isLeftOpen}
-        isRightOpen={isRightOpen}
-        onToggleLeft={handleToggleLeft}
-        onToggleRight={handleToggleRight}
-      />
-
-      {/* Main Content Area */}
-      <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
-        {/* Left Panel - Mode-specific content */}
-        {hasLeftPanel && isLeftOpen && (
-          <>
-            <div
-              className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
-              data-tour-id="left-panel"
-              style={{ width: activeLeftPanelWidth }}
-            >
-              <ModeRouter panel="left" />
-            </div>
-            <PanelResizer
-              onResize={(delta) => resizeActiveLeftPanel(activeLeftPanelWidth + delta)}
-              className="hidden sm:flex"
-              ariaLabel="Resize left panel"
-            />
-          </>
-        )}
-
-        {/* Center - Chat Zone (all modes use chat in center) */}
-        <div className={`flex-1 h-full min-h-0 min-w-0 overflow-hidden ${showCompactVersion ? "max-sm:hidden" : ""}`} data-tour-id="center-panel">
-          <ModeRouter panel="center" />
-        </div>
-
-        {/* Right Panel - Mode-specific content */}
-        {hasRightPanel && (isRightOpen || showCompactVersion) && (
-          <>
-            {isRightOpen && <PanelResizer
-              onResize={(delta) => setRightPanelWidth(rightPanelWidth - delta)}
-              className="hidden sm:flex"
-              ariaLabel="Resize right panel"
-            />}
-            <div
-              className={`h-full min-h-0 shrink-0 overflow-hidden ${
-                showCompactVersion
-                  ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
-                  : "hidden min-w-0 sm:flex sm:flex-col"
-              }`}
-              data-tour-id="right-panel"
-              style={{ width: rightPanelWidth }}
-            >
-              <ModeRouter panel="right" />
-            </div>
-          </>
-        )}
-      </div>
+      <ConnectedWorkspace enabled={setup.status !== "open"}>
+        <WorkspaceLayout>
+          {setup.status === "open" ? (
+            <Suspense fallback={null}>
+              <SetupPage initialStepId={setup.lastStepId} onFinish={finishSetup} />
+            </Suspense>
+          ) : null}
+        </WorkspaceLayout>
+      </ConnectedWorkspace>
 
       {/* Keep the current workspace visible until the manual launch succeeds. */}
       {launch && <Suspense fallback={null}>
@@ -732,11 +659,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       {/* Modals - Lazy Loaded with Suspense */}
       <Suspense fallback={null}>
         <SettingsModal />
-        <ProjectModal />
-        {projectNavigatorOpen ? (
-          <ProjectNavigator isOpen onClose={closeProjectNavigator} />
-        ) : null}
-        <ProjectAccessModal />
         <CodeFileViewerModal />
         <AppUpdateController enabled={initStatus.ready} />
         <ReleaseNotesModal enabled={initStatus.ready} />
@@ -763,11 +685,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       {isTauriAvailable() && <McpFormHostView />}
       <Suspense fallback={null}>
         <WorkflowAttentionNotifications />
+        <RunAttentionNotifications />
         <ConnectAttentionNotifications />
-      </Suspense>
-
-      <Suspense fallback={null}>
-        <OnboardingGuide />
       </Suspense>
     </div>
   );

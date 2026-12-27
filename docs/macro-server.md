@@ -42,8 +42,7 @@ Ce parcours doit fonctionner dans deux situations dès la première livraison.
 
 Dans les deux cas, je complète les éventuelles entrées obligatoires et confirme
 le déploiement. Je peux lancer le système à la demande. Pour un passage
-quotidien, le seul réglage est **l’heure**. Les programmations locales restent
-inchangées.
+quotidien, le seul réglage est **l’heure**. Les lancements locaux restent manuels.
 
 | Livraison | Périmètre |
 | --- | --- |
@@ -158,8 +157,7 @@ indépendant du transfert de fichiers vers le poste de l’utilisateur.
 | Exécution | Une demande admise crée un travail identifié avec sa version, sa configuration effective, ses entrées, ses fils de discussion, ses résultats et son dossier. |
 
 **Lancer** crée une exécution ponctuelle. **Déployer** installe une version pour
-des usages répétés. En local, le lancement et les programmations restent
-utilisables sans compte Connect et sans déploiement préalable.
+des usages répétés. En local, le lancement reste possible sans compte Connect et sans déploiement préalable.
 
 La première livraison prévoit un serveur de déploiement par utilisateur.
 Si un serveur est déjà associé, Macro le signale avant l’acceptation d’une
@@ -425,8 +423,8 @@ Les budgets en monnaie, les seuils d’alerte et les tableaux de coûts sont dif
 | Argentic | Vérifier les sources AgSDL, exécuter les systèmes, gérer les agents, les appels d’outils, les décisions et les mécanismes de reprise admissibles. |
 
 Le service Rust `macro-server` embarque le moteur Argentic et partage avec le
-desktop les services Rust de lancement, de programmation et de réponse aux
-agents. Les adaptateurs Tauri et Connect fournissent le contexte d’autorisation
+desktop les services Rust de lancement et de réponse aux agents. Le serveur
+gère les départs programmés. Les adaptateurs Tauri et Connect fournissent le contexte d’autorisation
 et distribuent les événements. Le service fonctionne sans Tauri, WebView,
 interface graphique ni bibliothèque Architect ouverte.
 
@@ -698,8 +696,8 @@ une possibilité de retour sans double lancement.
 | [Moteur embarqué](../src-tauri/src/agsdl_host.rs), [lancement](../src-tauri/src/architect_launch/start.rs) et [adaptateur Tauri](../src-tauri/src/commands/agsdl_execution.rs) | Extraire les services communs et fournir sur la cible un catalogue de versions vérifiées, indépendant de la bibliothèque de l’auteur. |
 | [Activation desktop de Macro AI](../src-tauri/src/ai/macro_ai.rs) et [validation des modèles Argentic](../src-tauri/src/architect_launch.rs) | Réserver l’accès de service pour les invités aux serveurs autorisés. Valider les modèles dans le catalogue propre à chaque espace. |
 | [Autorisations MCP](../src-tauri/src/architect_launch/mcp.rs) et [saisie privée locale](../src-tauri/src/architect_launch/private_access.rs) | Permettre à l’utilisateur de connecter ses services à son espace depuis Macro Desktop. Appliquer les permissions sur la machine d’exécution, y compris pour les lancements programmés. |
-| [Planificateur local](../src-tauri/src/architect_launch/schedule.rs) et [reprise](../src-tauri/src/architect_launch/recovery.rs) | Détacher le démarrage de Tauri, mémoriser le fuseau du poste à la programmation et rapprocher les reçus. La reprise des agents actifs reste limitée. |
-| [Catalogue Pilot](../src/services/macroPilot/desktopTaskCatalog.ts), [client Connect](../src/services/macroPilot/consumerTransport.ts) et [Operate](../src/services/operateInboxModel.ts) | Les tâches AgSDL sont exclues du catalogue actuel. Définir les lectures et commandes distantes, les négocier avec le relais et fournir un producteur Rust indépendant de l’interface. |
+| [Planificateur du moteur](../src-tauri/crates/macro-engine/src/schedule/mod.rs) et [reprise](../src-tauri/src/architect_launch/recovery.rs) | Détacher le démarrage de Tauri, mémoriser le fuseau du poste à la programmation et rapprocher les reçus. La reprise des agents actifs reste limitée. |
+| [Navigation entre postes](../src/services/macroPilot/desktopWorkspaceNavigation.ts), [client Connect](../src/services/macroPilot/consumerTransport.ts) et [Operate](../src/services/operateInboxModel.ts) | La lecture des résumés d’exécution entre postes requiert `workspace-navigation-1`. Les déploiements et commandes du serveur personnel utilisent le contrat `macro-server-1`. |
 | [Transfert de conversations](../contracts/macro-pilot/v2/transfer-transit/contract.md) et [réception native](../src-tauri/src/db/connect_transfer/staging.rs) | Réutiliser les mécanismes de segmentation et de reprise adaptés aux archives avec un contrat de publication propre. |
 | [Sauvegarde du profil](local-profile-backup.md) | La restauration desktop détache les accès et l’association. Qualifier la restauration autonome du serveur et des mandats. |
 

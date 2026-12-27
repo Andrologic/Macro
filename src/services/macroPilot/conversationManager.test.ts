@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { ConversationManager, type ConversationManagementSource } from './conversationManager';
 import { ConversationCaptures, type CapturePage, type MessageItem, type ConversationActivity } from './conversationCaptures';
 import { ContentHost } from './contentHost';
-import { createReviewCaptureService } from './reviewCapture';
 import { validateMessage, validateExchange, type ContentConversationCard, type ContentConversationSearchHit, type ContentDelivery, type ContentRequest } from './contentProtocol';
 import type { DbConversation, DbMessage, ConversationMetadata } from '../tauriIpc';
 import type { KernelStorage } from './kernel';
@@ -11,7 +10,7 @@ const policy = { revision: 'visible-1', secrets: ['synthetic-secret'] };
 const memory = (): KernelStorage => { let value: string | null = null; return { load: async () => value, compareAndSwap: async (before,after) => { if (before !== value) return false; value = after; return true; } }; };
 const conversation = (id: string): DbConversation => ({ id, title: `Chat ${id}`, description: 'Résumé utile', scope_mode: 'Chat', task_id: null, project_id: 'project', group_id: null, provider_id: null, model_id: null, reasoning_effort: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', last_message: 'synthetic-secret', message_count: 0, is_pinned: false });
 const message = (id: string, c: string, content = 'Café déjà prêt'): DbMessage => ({ id, conversation_id:c,role:'assistant',content,created_at:'2026-01-01T00:00:00Z',token_count:null,hidden_context:'synthetic-secret',tool_traces_json:null,provider_input_items_json:null,provider_turn_state_json:null,completion_reason:'completed' });
-function setup(count = 1) {
+function setup(count = 1, architectRevision?: (id: string, revision: number) => Promise<number>) {
   let clock = Date.parse('2026-01-01T00:00:00Z');
   const conversations = Array.from({length:count},(_,i) => conversation(`chat-${String(i).padStart(3,'0')}`));
   const metadata: ConversationMetadata[] = conversations.map(c => ({ conversation_id:c.id,revision:1,archived:false,response_revision:0,read_revision:0,pending_tool:false,provider_failed:false,question_message_id:null,preview_message_id:null }));
@@ -46,7 +45,7 @@ function setup(count = 1) {
     },
   };
   const captures = new ConversationCaptures({instanceId:'instance',workspaceId:'workspace',source,storage:memory(),policy:()=>policy,now:()=>clock});
-  const manager = new ConversationManager({instanceId:'instance',source,captures,storage:memory(),now:()=>clock});
+  const manager = new ConversationManager({instanceId:'instance',source,captures,storage:memory(),now:()=>clock,architectRevision});
   let req = 0;
   const delivery = (operation: string, body: unknown, session = 'session', account = 'account'): ContentDelivery => ({transport_version:'2.0',type:'delivery',request_id:`request-${++req}`,instance_id:'instance',account_id:account,source_session_id:session,expires_at:new Date(clock+300000).toISOString(),capabilities:['conversations-1',...((body as {direction?:string}).direction==='backward'?['conversation-history-1' as const]:[])],request:{contract_version:'2.0',type:'request',request_id:`request-${req}`,account_id:account,operation,body} as ContentRequest});
   const read = async (operation:string,body:unknown,session?:string,account?:string) => {const input=delivery(operation,body,session,account);expect(validateMessage(input).valid).toBe(true);const result=await manager.handle(input,policy,async()=>new Date(clock+10000).toISOString());expect(validateExchange(input.request,{contract_version:'2.0',type:'response',request_id:input.request_id,account_id:input.account_id,operation,result})).toEqual({valid:true,errors:[]});return result;};
@@ -137,7 +136,7 @@ test('Chat management checks revisions, scope and idempotent replay and creates 
   s.conversations[0].scope_mode='Architect';await expect(s.read('conversation.action',{ref:s.ref,expected_revision:3,idempotency_key:'arch',action:'archive'})).rejects.toThrow('not_found');
 });
 test('host gates new operations on capability and current account authorization, and purges tickets on disposal',async()=>{
-  const s=setup();s.add(message('answer',s.ref.conversation_id));const controller=new AbortController();const host=new ContentHost({accountId:'account',instanceId:'instance',signal:controller.signal,conversations:s.captures,conversationManagement:s.manager,storage:memory(),reviews:createReviewCaptureService(),reviewRefs:async()=>[],resolveReview:async()=>{throw new Error('not_found');},commitReview:async()=>false,policy:async()=>policy,now:s.clock});await host.initialize();
+  const s=setup();s.add(message('answer',s.ref.conversation_id));const controller=new AbortController();const host=new ContentHost({accountId:'account',instanceId:'instance',signal:controller.signal,conversations:s.captures,conversationManagement:s.manager,storage:memory(),policy:async()=>policy,now:s.clock});await host.initialize();
   const denied=s.delivery('conversation.create',{instance_id:'instance',idempotency_key:'denied'});await expect(host.handle(denied,async()=>{throw new Error('forbidden');})).rejects.toThrow('forbidden');expect(s.counts().mutations).toBe(0);
   const foreign=s.delivery('conversations.catalog',{instance_id:'instance',kind:'conversation'},'session','other');await expect(host.handle(foreign,async()=>new Date(s.clock()+10000).toISOString())).rejects.toThrow('validation_failed');
   const unattested=s.delivery('conversation.create',{instance_id:'instance',idempotency_key:'denied'});unattested.capabilities=[];await expect(host.handle(unattested,async()=>new Date(s.clock()+10000).toISOString())).rejects.toThrow('validation_failed');
@@ -190,9 +189,7 @@ test('send validates the selected conversation revision rather than the catalog 
   s.metadata[0].revision = 7;
   const controller = new AbortController();
   const host = new ContentHost({accountId:'account', instanceId:'instance', signal:controller.signal,
-    conversations:s.captures, conversationManagement:s.manager, storage:memory(),
-    reviews:createReviewCaptureService(), reviewRefs:async()=>[], resolveReview:async()=>{throw new Error('not_found');},
-    commitReview:async()=>false, policy:async()=>policy, now:s.clock});
+    conversations:s.captures, conversationManagement:s.manager, storage:memory(), policy:async()=>policy, now:s.clock});
   await host.initialize();
   await host.validateConversationSendTarget(s.ref, 7);
   s.metadata[1].revision = 12;
@@ -239,4 +236,24 @@ for (const change of ['edit', 'delete', 'provenance'] as const) test(`invalidate
   if (change === 'delete') s.messages.length = 0;
   if (change === 'provenance') s.withhold();
   await expect(s.manager.validateEmission(delivery, result, policy)).rejects.toThrow('stale_revision');
+});
+
+test('requires the current blueprint and conversation revision to send to an editable Architect conversation', async () => {
+  let draftRevision = 4;
+  const s = setup(1, async (id, revision) => {
+    expect(id).toBe(s.ref.conversation_id);
+    return draftRevision * 100 + revision;
+  });
+  const conversation = s.conversations[0];
+  conversation.scope_mode = 'Architect';
+  expect(await s.manager.architectCard(conversation.id, policy)).toBeUndefined();
+  conversation.provider_id = 'host';
+  conversation.model_id = 'configured';
+  expect(await s.manager.architectCard(conversation.id, policy)).toMatchObject({ mode: 'Architect', revision: 1 });
+  await s.manager.validateSendTarget(s.ref, 401, policy);
+  await expect(s.manager.validateSendTarget(s.ref, 1, policy)).rejects.toThrow('stale_revision');
+  draftRevision++;
+  await expect(s.manager.validateSendTarget(s.ref, 401, policy)).rejects.toThrow('stale_revision');
+  s.metadata[0].archived = true;
+  await expect(s.manager.validateSendTarget(s.ref, 501, policy)).rejects.toThrow('not_found');
 });

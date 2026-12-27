@@ -1035,9 +1035,12 @@ async fn broken_registered_checkout_does_not_block_cutover_or_a_later_import() {
     .unwrap()
     .summary
     .id;
+    let owner = crate::core::db_state::DbPool::default();
+    owner.set_ready(pool.clone()).await.unwrap();
+    let ready = owner.wait_until_ready_context().await.unwrap();
     let run = || {
         bootstrap_profile(
-            &pool,
+            &ready,
             &storage,
             Ok(vec![workspace.clone()]),
             None,
@@ -1048,6 +1051,16 @@ async fn broken_registered_checkout_does_not_block_cutover_or_a_later_import() {
 
     let pending = run().await.unwrap();
     assert_eq!(pending.status, LegacyImportStatus::DiscoveryIncomplete);
+    // Chat must work immediately, even when discovery needs a later retry.
+    let admission = crate::db::chat_admission::runtime::ChatAdmissionRuntime::default();
+    admission
+        .open_browser(owner.clone(), "main", "after-cutover")
+        .await
+        .unwrap();
+    ready
+        .check_source_schema(&mut *pool.acquire().await.unwrap())
+        .await
+        .unwrap();
     assert!(
         pending
             .issues
@@ -1101,6 +1114,16 @@ async fn broken_registered_checkout_does_not_block_cutover_or_a_later_import() {
         assert_eq!(envelope["source"], EXACT_SOURCE);
     }
     assert_eq!(run().await.unwrap().already_imported, 1);
+    // An unrelated schema change still invalidates admission, even after retry.
+    sqlx::query("CREATE TABLE unexpected_change(id INTEGER)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    run().await.unwrap();
+    assert!(ready
+        .check_source_schema(&mut *pool.acquire().await.unwrap())
+        .await
+        .is_err());
 }
 
 #[test]

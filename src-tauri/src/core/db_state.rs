@@ -21,7 +21,7 @@ pub enum DbInitializationState {
 pub struct DbReady {
     pub pool: SqlitePool,
     pub(crate) catalog_generation: String,
-    source_opening: crate::db::ValidatedSourceOpening,
+    source_opening: Arc<RwLock<crate::db::ValidatedSourceOpening>>,
     chat_work: Arc<AtomicUsize>,
 }
 
@@ -43,7 +43,21 @@ impl DbReady {
         &self,
         db: &mut sqlx::SqliteConnection,
     ) -> crate::db::DbResult<()> {
-        self.source_opening.check(db).await
+        self.source_opening.read().await.check(db).await
+    }
+
+    // Architect upgrades the library after Ready on first launch. Validate
+    // inside its writer transaction, then publish only a committed schema to
+    // all existing handles of this generation.
+    pub(crate) async fn commit_architect_cutover(
+        &self,
+        mut tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+    ) -> crate::db::DbResult<()> {
+        let validated = crate::db::validate_source_schema(&mut tx).await?;
+        let mut opening = self.source_opening.write().await;
+        tx.commit().await?;
+        *opening = validated;
+        Ok(())
     }
 }
 
@@ -113,7 +127,7 @@ impl DbPool {
         let ready = DbReady {
             pool,
             catalog_generation: uuid::Uuid::new_v4().simple().to_string(),
-            source_opening,
+            source_opening: Arc::new(RwLock::new(source_opening)),
             chat_work: Arc::new(AtomicUsize::new(0)),
         };
         *self.last_published.write().await = Some(ready.clone());

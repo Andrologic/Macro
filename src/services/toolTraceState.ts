@@ -77,6 +77,9 @@ export const mergeToolTracesPreservingDeniedStatus = (
   return incoming.map((trace) => {
     const existingTrace = existingByToolCallId.get(trace.tool_call_id);
     if (!existingTrace) return trace;
+    if (existingTrace.automatic_review && !trace.automatic_review) {
+      trace = { ...trace, automatic_review: existingTrace.automatic_review };
+    }
 
     const status = mergeToolTraceStatus(existingTrace.status, trace.status);
     if (existingTrace.status === 'done' && existingTrace.recovery_state === 'unknown') {

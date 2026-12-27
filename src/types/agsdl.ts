@@ -13,7 +13,7 @@ export interface AgsdlDisplayMetadata {
   title?: string;
   cards?: Record<string, { title?: string; description?: string; macroGroup?: string; macroTaskId?: string; macroLegacyNodeId?: string; macroStatus?: string; macroRole?: 'relay' }>;
 }
-export interface AgsdlMigrationMetadata {
+interface AgsdlMigrationMetadata {
   version: 1;
   from: 'macro-legacy-plan' | 'agsdl-0.1.0';
   issues: string[];

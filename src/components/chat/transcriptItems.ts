@@ -183,7 +183,7 @@ export const buildTranscriptMessageIndex = (items: ChatTranscriptItem[]): Map<st
 export const CHAT_TRANSCRIPT_BOOTSTRAP_LIMIT = 20;
 export const buildTranscriptBootstrapWindow = (
   items: ChatTranscriptItem[],
-  estimateSize: (item: ChatTranscriptItem) => number,
+  estimateSize: (item: ChatTranscriptItem, index: number) => number,
   gap: number,
 ) => {
   const firstIndex = Math.max(0, items.length - CHAT_TRANSCRIPT_BOOTSTRAP_LIMIT);
@@ -196,7 +196,7 @@ export const buildTranscriptBootstrapWindow = (
   }> = [];
   let start = 0;
   items.forEach((item, index) => {
-    const size = estimateSize(item);
+    const size = estimateSize(item, index);
     if (index >= firstIndex) rows.push({ index, key: item.key, size, start, item });
     start += size + gap;
   });

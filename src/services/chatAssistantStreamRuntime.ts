@@ -1,10 +1,11 @@
+import { createToolReviewer, type ReviewVerdict } from "./automaticToolReview";
 import type { PreparedAssistantStreamLaunch } from "./chatRequestPreparation";
 import type { ChatAdmissionContext, ProviderAdmission } from './ipc/chatAdmission';
 import { safeProviderFailure } from './chatErrorPresentation';
 import { snapshotScopedMcpServers } from "./mcp/runtimeSnapshot";
 import { createChatToolDispatch, type ChatToolDispatchPorts } from "./chatToolDispatch";
 import type { ConversationCompactionStatus } from "./contextCompactionSession";
-import type { AppMode, ChatMessage, ToolTrace } from "../types";
+import type { ChatMessage, PendingToolApproval, ToolTrace } from "../types";
 import type { AssistantStreamLaunch, FrozenToolCallContext, PrepareAssistantStreamParams, StreamContextDiagnosticsBaseline } from "./chatStreamContracts";
 import { getMessageTurnId } from "../domains/chat/runtimeState";
 import type { ChatTurnRuntime, ChatTurnIdentity } from "./chatTurnRuntime";
@@ -15,7 +16,6 @@ import { createChatStreamLifecycleRuntime, type ChatStreamLifecycleRuntimeAdapte
 import { deleteMessagesAfter as deletePersistedMessagesAfter, type ChatPersistenceAdapters } from "./chatPersistenceService";
 import { extractContextLimitTokensFromErrorLike, isContextOverflowErrorLike as isProviderContextOverflowError } from "./contextOverflow";
 import { toServiceError } from "./contracts/errors";
-import { assistantTurnRequiresUserReply } from "./chatDbMappers";
 import type { LiveStreamContextSnapshot, StreamMessage } from "./streamingChat";
 import { devLogger } from "../utils/devLogger";
 const OVERFLOW_RECOVERY_FAILURE_MESSAGE = "The selected model still rejected this conversation after an aggressive compaction pass. Macro kept your message; continue with a larger-context model or compact manually before retrying.";
@@ -43,9 +43,7 @@ export interface ChatAssistantStreamPorts {
   complete: Lifecycle["persistAssistantStreamResult"];
   partial: Lifecycle["persistAssistantPartialStreamResult"];
   failed(params: {assistantMessage: ChatMessage; message: string; sessionId: string; turnId: string | null; providerAdmission: ProviderAdmission}): void;
-  sync(mode: AppMode, conversationId: string, plan?: {planId: string; targetBranch: string}): Promise<void>;
  };
- tasks: { status: Lifecycle["getTaskStatus"]; failed(id: string, pilotActionToken?: symbol): Promise<void>; awaitingResponse(id: string, pilotActionToken?: symbol): Promise<void> | void };
  provider: { reachable: Lifecycle["markProviderReachable"]; recordOverflowLimit(providerId: string, modelId: string, limit: number): Promise<void>; copilotTimeout(id: string): number | null };
  diagnostics: {
   record(params: {conversationId: string; sessionId: string; assistantMessageId: string; snapshot: LiveStreamContextSnapshot; baseline?: StreamContextDiagnosticsBaseline; leading?: boolean}): void;
@@ -87,8 +85,6 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
     const params: AssistantStreamLaunch = {
       ...input,
       providerConfig: { ...input.providerConfig },
-      architectPlanAtSend: input.architectPlanAtSend ? { ...input.architectPlanAtSend } : undefined,
-      architectPlanContext: structuredClone(input.architectPlanContext),
       executionContext: structuredClone(input.executionContext),
       scopedTurnConfiguration: structuredClone(input.scopedTurnConfiguration),
       allowedToolIds: [...input.allowedToolIds],
@@ -109,7 +105,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
     if (params.providerAdmission.kind === 'globalChat') {
       await ports.admission.reserveResponse(params.providerAdmission.context, params.conversationId, params.assistantMessage.id);
     }
-    const shouldAcceptStreamUpdate = ports.owner.claimStream(identity, abortController);
+    const shouldAcceptStreamUpdate = ports.owner.claimStream(identity, abortController, params.riskLevel);
     if (!shouldAcceptStreamUpdate) throw new Error("Assistant preparation no longer owns this turn.");
     const admissionHandle = params.providerAdmission.kind === 'globalChat' ? params.providerAdmission.context.handle : null;
     let group = admissionHandle ? admittedStreams.get(admissionHandle) : undefined;
@@ -129,17 +125,28 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
     const drainEffects = async () => {
       while (pendingEffects.size) await Promise.allSettled([...pendingEffects]);
     };
+    let redirected = false;
+    const trackDirections = (messages: StreamMessage[]) => {
+      if (messages.length) redirected = true;
+      return messages;
+    };
+    const reviews = new Map<string, ReviewVerdict>();
+    const reviewer = params.riskLevel === "automatic" ? createToolReviewer(params, abortController.signal) : undefined;
     const operation: FrozenToolCallContext = Object.freeze({
-          previewGrantId: params.pilotActionToken || params.replayRecovery ? undefined : params.previewGrantId,
+          reviewTool: reviewer && (async (action: PendingToolApproval) => {
+            // A later direction can supersede the request captured at launch.
+            const changed = () => redirected || ports.owner.hasPendingSteers(identity);
+            const result = changed() ? "ESCALATE" : await reviewer(action);
+            const verdict = result === "APPROVE" && changed() ? "ESCALATE" : result;
+            reviews.set(action.toolCallId, verdict);
+            return verdict;
+          }),
           providerAdmission: params.providerAdmission,
-          architectPlanAtSend: params.architectPlanAtSend,
           conversationId: params.conversationId,
           sessionId: params.sessionId,
           turnId: streamTurnId,
           assistantMessageId: params.assistantMessage.id,
           mode: params.modeAtSend,
-          agentType: params.agentTypeAtSend ?? null,
-          taskId: params.resolvedTaskId,
           executionContext: params.executionContext,
           scopedTurnConfiguration: params.scopedTurnConfiguration,
           allowedToolIds: params.allowedToolIds,
@@ -208,27 +215,6 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
       });
     };
 
-    const maybeMarkImplementTaskFailedAfterStreamError = async () => {
-      if (
-        abortController.signal.aborted ||
-        params.modeAtSend !== "Implement" ||
-        !params.resolvedTaskId
-      ) {
-        return;
-      }
-
-      const status = ports.tasks.status(params.resolvedTaskId);
-      if (!status || status === "Completed") {
-        return;
-      }
-
-      try {
-        await ports.tasks.failed(params.resolvedTaskId, params.pilotActionToken);
-      } catch (error) {
-        console.warn("Failed to mark task as failed after stream error:", error);
-      }
-    };
-
     let providerOverflowLimitRecorded = false;
     const recordProviderContextOverflowLimit = async (error: Error) => {
       if (providerOverflowLimitRecorded || !isProviderContextOverflowError(error)) {
@@ -295,6 +281,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
         params.sessionId,
         () => ({
           phase: "overflow_recovery",
+          turnRiskLevel: params.riskLevel,
           sessionId: params.sessionId,
           turnId: streamTurnId,
           assistantMessageId: params.assistantMessage.id,
@@ -310,9 +297,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
           conversationId: params.conversationId,
           replyToMessageId: params.replyToMessageId,
           userContent: params.userContent,
-          resolvedTaskId: params.resolvedTaskId,
           modeAtSend: params.modeAtSend,
-          agentTypeAtSend: params.agentTypeAtSend,
           providerId: params.selectedProviderId,
           modelId: params.selectedModelId,
           reasoningEffort: params.selectedReasoningEffort,
@@ -360,6 +345,7 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
             runtime.assistantMessageId === params.assistantMessage.id
               ? {
                   phase: "preparing",
+                  turnRiskLevel: params.riskLevel,
                   sessionId: params.sessionId,
                   turnId: streamTurnId,
                   assistantMessageId: params.assistantMessage.id,
@@ -378,7 +364,6 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
           providerSupportsNativeToolCalling:
             params.providerSupportsNativeToolCalling,
           fileToolContext: streamLaunch.fileToolContext,
-          previewGrantId: streamLaunch.previewGrantId,
           allowedToolIds: streamLaunch.allowedToolIds,
           riskLevel: streamLaunch.riskLevel,
           scopedTurnConfiguration: streamLaunch.scopedTurnConfiguration,
@@ -407,7 +392,6 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
           kind: "stream_overflow",
           recoveredFromOverflow: true,
         });
-        await maybeMarkImplementTaskFailedAfterStreamError();
         if (ports.owner.matches(identity, "overflow_recovery")) {
           const recordedMessage = ports.messages.get(params.assistantMessage.id);
           const hasRecordedAttempt = Boolean(recordedMessage?.generation_attempts?.length);
@@ -446,7 +430,6 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
         turnId: streamTurnId,
         assistantMessageId: params.assistantMessage.id,
         modeAtSend: params.modeAtSend,
-        resolvedTaskId: params.resolvedTaskId,
         providerContext: {
           providerId: params.selectedProviderId,
           providerType: params.providerConfig.providerType,
@@ -471,9 +454,6 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
           ports.messages.content(messageId, content);
         },
         markProviderReachable: ports.provider.reachable,
-        getTaskStatus: ports.tasks.status,
-        markTaskAwaitingResponse: id => ports.tasks.awaitingResponse(id, params.pilotActionToken),
-        assistantTurnRequiresUserReply,
         updateConversationAfterCompletion: (conversationId, visibleContent) => {
           if (ports.owner.beginCompletion(identity)) ports.messages.completed(conversationId, visibleContent);
         },
@@ -483,7 +463,6 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
         onAssistantPersisted: () => ports.owner.confirmSteers(identity),
         persistAssistantPartialStreamResult: (...args) => trackEffect(ports.persistence.partial(...args)),
         consolidatePendingToolBoundaryCompactionAfterPersistence,
-        syncMacroMetadataAfterStream: (mode, conversationId) => trackEffect(ports.persistence.sync(mode, conversationId, params.architectPlanAtSend)),
         setCompletionPersistenceError: ({ message }) => {
           ports.owner.failCompletion(identity, () => {
             const assistantMessage = ports.messages.get(identity.assistantMessageId);
@@ -495,7 +474,6 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
         clearCompletionPersistenceOwnership: () => {
           if (params.providerAdmission.kind !== 'globalChat') ports.owner.releaseCompletion(identity);
         },
-        maybeMarkImplementTaskFailedAfterStreamError,
         tryRecoverFromOverflow,
         removeEmptyAssistantPlaceholder: ports.messages.removeEmpty,
         deleteEmptyAssistantMessageFromDb,
@@ -614,7 +592,10 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
           finalizeReplayRecoveryAfterProgress();
         }
         ports.messages.fields(params.assistantMessage.id, {
-          tool_traces: toolTraces,
+          tool_traces: reviews.size ? toolTraces.map(trace => {
+            const verdict = reviews.get(trace.tool_call_id);
+            return verdict ? { ...trace, automatic_review: verdict } : trace;
+          }) : toolTraces,
         });
       },
       onGenerationAttemptsUpdate: async (generationAttempts) => {
@@ -646,10 +627,10 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
         if (!shouldAcceptStreamUpdate()) return request.messages;
         return compactedMessages;
       },
-      consumePendingSteers: () => shouldAcceptStreamUpdate() ? ports.owner.consumeSteers(identity) : [],
+      consumePendingSteers: () => shouldAcceptStreamUpdate() ? trackDirections(ports.owner.consumeSteers(identity)) : [],
       hasPendingSteers: () => shouldAcceptStreamUpdate() && ports.owner.hasPendingSteers(identity),
       previewPendingSteers: () => ports.owner.previewSteers(identity),
-      preparePendingSteers: (requestId, preview) => ports.owner.deliverSteers(identity, requestId, shouldAcceptStreamUpdate, preview),
+      preparePendingSteers: (requestId, preview) => ports.owner.deliverSteers(identity, requestId, shouldAcceptStreamUpdate, preview).then(trackDirections),
       onSteerRequestEnded: async requestId => { if (shouldAcceptStreamUpdate()) await ports.owner.steerRequestEnded(identity, requestId); },
       isRequestCurrent: shouldAcceptStreamUpdate,
       providerSteerReceipts: () => ports.owner.providerSteerReceipts(identity),

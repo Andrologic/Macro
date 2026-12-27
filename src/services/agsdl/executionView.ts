@@ -1,9 +1,8 @@
 import { isFlowDocumentContract } from "./contract";
 import type { PublicApproval,PublicExecutionDiagnostic,PublicRunSummary } from "../../types/generated/ipc";
 import type { ExactJsonText,PublicActivation,PublicProjection,PublicSnapshot,SourceRevision } from "../agsdlExecution/contracts";
-import { object,pointerPart,readDocument } from "./document";
+import { object,readDocument } from "./document";
 import { sameSource } from "./runtimeSelection";
-import type { ViewerCard } from "./viewer";
 
 /** Profile is determined by the captured contract, never by the current default. */
 export function executionProfileForContract(contract: unknown): 'macro-agsdl-030-v1' | undefined {
@@ -36,18 +35,6 @@ export function nativeActivationState(item: PublicActivation, approvals: readonl
   if (item.stopState.kind === "requested") return "stopRequested";
   return item.workState === "active" ? "active" : "queued";
 }
-export function nativeCardActivations(cards: readonly ViewerCard[], projection: PublicProjection, approvals: readonly PublicApproval[]): Record<string, NativeCardActivation> {
-  const result: Record<string, NativeCardActivation> = {};
-  for (const card of cards) {
-    const activations = projection.activations.filter(item => item.work.step
-      ? card.path === `/flow/steps/${item.work.step.map(pointerPart).join("/steps/")}`
-      : projection.agents.some(agent => agent.agentInstanceId === item.work.agentInstanceId && card.path === `/agents/${pointerPart(agent.agentName)}`));
-    if (!activations.length) continue;
-    const states = activations.map(item => nativeActivationState(item, approvals));
-    result[card.path] = { activations, partial: projection.nextPage !== null, state: states.reduce((a, b) => priority.indexOf(a) <= priority.indexOf(b) ? a : b) };
-  }
-  return result;
-}
 export function groupNativeState(items: NativeCardActivation[], members: number): NativeCardActivation | undefined {
   if (!items.length) return;
   const state = items.map(item => item.state).reduce((a, b) => priority.indexOf(a) <= priority.indexOf(b) ? a : b);
@@ -66,7 +53,6 @@ export function executionPrompt(prompt: string): ExactJsonText {
   if (!prompt.trim() || new TextEncoder().encode(prompt).length > 65536) throw new Error("agsdl.execution.promptRequired");
   return JSON.stringify({ prompt: [{ value: prompt, mediaType: "text/plain" }] }) as ExactJsonText;
 }
-
 
 /** Use native totals, never a partial projection or the number of successful steps. */
 export function nativeRunState(run: PublicRunSummary): NativeCardState | undefined {

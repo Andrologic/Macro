@@ -81,10 +81,11 @@ export const getArchiveViewConversations = (
 
 export const filterConversationsByQuery = (
   conversations: Conversation[],
-  searchQuery: string
+  searchQuery: string,
+  messageMatches?: ReadonlyMap<string, unknown>,
 ): Conversation[] => {
   return conversations.filter((conversation) =>
-    matchesLocalSearchQuery(searchQuery, [
+    messageMatches?.has(conversation.id) || matchesLocalSearchQuery(searchQuery, [
       conversation.title,
       conversation.description,
     ])
@@ -101,43 +102,6 @@ export const partitionPinnedConversations = (
   pinnedConversations: conversations.filter((conversation) => pinnedIds.has(conversation.id)),
   regularConversations: conversations.filter((conversation) => !pinnedIds.has(conversation.id)),
 });
-
-export const toggleConversationIdInSet = (
-  current: ReadonlySet<string>,
-  conversationId: string
-): Set<string> => {
-  const next = new Set(current);
-  if (next.has(conversationId)) {
-    next.delete(conversationId);
-  } else {
-    next.add(conversationId);
-  }
-  return next;
-};
-
-export const toggleAllConversationIds = (
-  current: ReadonlySet<string>,
-  visibleConversationIds: string[]
-): Set<string> => {
-  const next = new Set(current);
-  if (visibleConversationIds.length === 0) {
-    return next;
-  }
-
-  const allVisibleSelected = visibleConversationIds.every((conversationId) =>
-    next.has(conversationId)
-  );
-
-  visibleConversationIds.forEach((conversationId) => {
-    if (allVisibleSelected) {
-      next.delete(conversationId);
-      return;
-    }
-    next.add(conversationId);
-  });
-
-  return next;
-};
 
 export const pruneConversationIdSet = (
   current: ReadonlySet<string>,

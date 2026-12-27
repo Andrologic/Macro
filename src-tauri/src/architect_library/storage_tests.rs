@@ -1145,7 +1145,7 @@ async fn architect_cutover_releases_the_writer_during_publication() {
     seed(&pool, &envelope(&editor("Draft"))).await;
     let runtime = tokio::runtime::Handle::current();
     let storage = Storage::new(temp.path());
-    migration::migrate_with_progress(&pool, &storage, |progress| {
+    migration::migrate_with_progress(&pool, None, &storage, |progress| {
         if progress.completed == 0 {
             return;
         }

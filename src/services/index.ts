@@ -1,14 +1,12 @@
 import type { ServiceProvider } from './contracts/serviceProvider';
 import {
   getServiceRuntime,
-  setRemoteRuntimeCapabilityOverrides as applyRemoteRuntimeCapabilityOverrides,
   type ServiceProviderName,
 } from './serviceRuntime';
 
 export {
   createRemoteUnsupportedInRemoteModeError,
   REMOTE_UNSUPPORTED_IN_REMOTE_MODE,
-  REMOTE_UNSUPPORTED_IN_REMOTE_MODE_MESSAGE,
   getServiceRuntime,
   getServiceRuntimeCapabilities,
   isRemoteServiceRuntime,
@@ -65,90 +63,12 @@ const callProviderMethod = async <MethodName extends keyof ServiceProvider>(
 };
 
 export const services = {
-  getAppBootstrap: async () => {
-    const bootstrap = await callProviderMethod('getAppBootstrap');
-    applyRemoteRuntimeCapabilityOverrides(
-      bootstrap.runtimeCapabilities ?? bootstrap.capabilities ?? null
-    );
-    return bootstrap;
-  },
   listConversations: () => callProviderMethod('listConversations'),
   listMessages: (conversationId?: string) => callProviderMethod('listMessages', conversationId),
-  listTasks: (options?: { persistedOnly?: boolean }) => callProviderMethod('listTasks', options),
-  getGitTreeForProject: (projectId: string) => callProviderMethod('getGitTreeForProject', projectId),
-  gitWorktreeCreate: (
-    projectId: string,
-    taskId: string,
-    branchName: string,
-    fromRef?: string | null,
-    preferredCommitBranch?: string | null,
-    fallbackBranches?: string[] | null
-  ) =>
-    callProviderMethod(
-      'gitWorktreeCreate',
-      projectId,
-      taskId,
-      branchName,
-      fromRef,
-      preferredCommitBranch,
-      fallbackBranches
-    ),
-  gitWorktreeRemove: (projectId: string, taskId: string) =>
-    callProviderMethod('gitWorktreeRemove', projectId, taskId),
-  getFileContent: (path: string) => callProviderMethod('getFileContent', path),
-  listCommits: (projectId?: string) => callProviderMethod('listCommits', projectId),
   listProviders: () => callProviderMethod('listProviders'),
   listModels: (providerId?: string) => callProviderMethod('listModels', providerId),
   sendChat: (request: Parameters<ServiceProvider['sendChat']>[0]) =>
     callProviderMethod('sendChat', request),
-  createProject: (data: Parameters<ServiceProvider['createProject']>[0]) =>
-    callProviderMethod('createProject', data),
-  previewProjectGitSetup: (data: Parameters<ServiceProvider['previewProjectGitSetup']>[0]) =>
-    callProviderMethod('previewProjectGitSetup', data),
-  importGitRepo: (data: Parameters<ServiceProvider['importGitRepo']>[0]) =>
-    callProviderMethod('importGitRepo', data),
-  createProjectWithGitSetup: (
-    data: Parameters<ServiceProvider['createProjectWithGitSetup']>[0]
-  ) => callProviderMethod('createProjectWithGitSetup', data),
-  createNewProjectRepo: (
-    data: Parameters<ServiceProvider['createNewProjectRepo']>[0]
-  ) => callProviderMethod('createNewProjectRepo', data),
-  cancelProjectOperation: (requestId: string) =>
-    callProviderMethod('cancelProjectOperation', requestId),
-  renameProjectGroup: (data: Parameters<ServiceProvider['renameProjectGroup']>[0]) =>
-    callProviderMethod('renameProjectGroup', data),
-  createProjectGroup: (data: Parameters<ServiceProvider['createProjectGroup']>[0]) =>
-    callProviderMethod('createProjectGroup', data),
-  moveProjectToGroup: (data: Parameters<ServiceProvider['moveProjectToGroup']>[0]) =>
-    callProviderMethod('moveProjectToGroup', data),
-  renameProject: (data: Parameters<ServiceProvider['renameProject']>[0]) =>
-    callProviderMethod('renameProject', data),
-  updateProjectGitFlow: (data: Parameters<ServiceProvider['updateProjectGitFlow']>[0]) =>
-    callProviderMethod('updateProjectGitFlow', data),
-  updateProjectGitFlowWithSetup: (
-    data: Parameters<ServiceProvider['updateProjectGitFlowWithSetup']>[0]
-  ) => callProviderMethod('updateProjectGitFlowWithSetup', data),
-  updateProjectAccess: (data: Parameters<ServiceProvider['updateProjectAccess']>[0]) =>
-    callProviderMethod('updateProjectAccess', data),
-  previewProjectAccessChange: (
-    data: Parameters<ServiceProvider['previewProjectAccessChange']>[0]
-  ) => callProviderMethod('previewProjectAccessChange', data),
-  archiveProjectGroup: (data: Parameters<ServiceProvider['archiveProjectGroup']>[0]) =>
-    callProviderMethod('archiveProjectGroup', data),
-  archiveProject: (data: Parameters<ServiceProvider['archiveProject']>[0]) =>
-    callProviderMethod('archiveProject', data),
-  restoreProjectGroup: (data: Parameters<ServiceProvider['restoreProjectGroup']>[0]) =>
-    callProviderMethod('restoreProjectGroup', data),
-  restoreProject: (data: Parameters<ServiceProvider['restoreProject']>[0]) =>
-    callProviderMethod('restoreProject', data),
-  removeProjectGroup: (data: Parameters<ServiceProvider['removeProjectGroup']>[0]) =>
-    callProviderMethod('removeProjectGroup', data),
-  removeProject: (data: Parameters<ServiceProvider['removeProject']>[0]) =>
-    callProviderMethod('removeProject', data),
-  debugResetProject: (data: Parameters<ServiceProvider['debugResetProject']>[0]) =>
-    callProviderMethod('debugResetProject', data),
-  closeProject: (data: Parameters<ServiceProvider['closeProject']>[0]) =>
-    callProviderMethod('closeProject', data),
   getToolSettings: () => callProviderMethod('getToolSettings'),
   updateToolSettings: (settings: Parameters<ServiceProvider['updateToolSettings']>[0]) =>
     callProviderMethod('updateToolSettings', settings),
