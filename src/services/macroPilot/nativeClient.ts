@@ -1355,13 +1355,15 @@ export class MacroPilotNativeClient {
       this.publish({ status: 'vault_unavailable', lastError: 'vault_unavailable' });
       throw new PilotClientError('vault_unavailable');
     }
+    // Cleanup activates the session vault. Finish invalidating the attempt
+    // lease first so cleanup cannot advance its generation while IPC settles.
+    await this.invalidateVault();
+    if (epoch !== this.epoch) throw new PilotClientError('context_changed');
     // The durable session is already usable. Keep the attempt for later cleanup
     // if its separate metadata update fails.
     await this.finishClaimCleanup().catch(error => {
       if (error instanceof PilotClientError && error.code === 'context_changed') throw error;
     });
-    if (epoch !== this.epoch) throw new PilotClientError('context_changed');
-    await this.invalidateVault();
     if (epoch !== this.epoch) throw new PilotClientError('context_changed');
     this.publish({
       account: data.account,

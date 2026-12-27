@@ -187,6 +187,16 @@ describe('MacroPilotNativeClient', () => {
       jsonResponse({ transport_version: '1.0', account, device_session: session, session_token: sessionSecret }),
     ]);
 
+    // Native invalidation can yield after advancing the generation. A cleanup
+    // activation in that window supersedes the lease before IPC returns.
+    let generation = 0;
+    harness.dependencies.vaultActivate = async () => ({ generation: String(++generation), status: 'ready' });
+    harness.dependencies.vaultInvalidate = async () => {
+      const current = ++generation;
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (current !== generation) throw new PilotClientError('context_changed');
+      return { generation: String(current), status: 'ready' };
+    };
     await harness.client.initialize();
     await harness.client.connect('https://pilot.example.com', 'Studio Mac');
     expect(await harness.client.pollAuth()).toEqual(account);
