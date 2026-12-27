@@ -247,7 +247,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       return;
     }
     // An inbox row can be actionable before its first inspection.
-    const summary = retainedSummaries.get(id);
+    const summary = !Object.hasOwn(snapshot.excludedRuns, id) && retainedSummaries.get(id);
     if (summary && !Object.hasOwn(snapshot.runFailures, id) && read?.kind !== 'stale') {
       const failure = readFailure(error, summary.revision);
       publish({ ...snapshot, runFailures: { ...snapshot.runFailures, [id]: failure } });
@@ -294,7 +294,8 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     for (const run of runs) {
       const read = Object.hasOwn(retainedRuns, run.systemStartId) ? retainedRuns[run.systemStartId] : undefined;
       const retained = read && retainedRunValue030(read);
-      const previous = !retained && retainedSummaries.get(run.systemStartId);
+      // Excluded summaries still guard against revision regressions, but have no inbox row.
+      const previous = !retained && !Object.hasOwn(snapshot.excludedRuns, run.systemStartId) && retainedSummaries.get(run.systemStartId);
       if (previous && discoveryKey(previous) !== discoveryKey(run)) {
         runFailures[run.systemStartId] = readFailure(new MacroServiceError('REVISION_CONFLICT', 'Run changed'), run.revision);
         changed = true;
@@ -453,7 +454,10 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       const previous = Object.hasOwn(snapshot.runs, systemStartId) ? snapshot.runs[systemStartId] : { kind: 'loading' as const, retained: null };
       let admissionError: RunInspectionReadError030 | undefined;
       let revision: string | null = null;
-      publish({ ...snapshot, runs: { ...snapshot.runs, [systemStartId]: { kind: 'loading', retained: retainedRunValue030(previous) } } });
+      let exclusion: RunRefusal030<'consult'> | undefined;
+      if (previous.kind !== 'stale') {
+        publish({ ...snapshot, runs: { ...snapshot.runs, [systemStartId]: { kind: 'loading', retained: retainedRunValue030(previous) } } });
+      }
       try {
         const runs = await summaries();
         invalidateRetained(runs);
@@ -469,29 +473,46 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         requireFact(summary, 'NOT_FOUND');
         revision = summary.revision;
         const result = await correlation(summary);
-        const excludedRuns = { ...snapshot.excludedRuns }, runFailures = { ...snapshot.runFailures };
-        delete excludedRuns[systemStartId]; delete runFailures[systemStartId];
-        if (result.kind === 'excluded') excludedRuns[systemStartId] = result.refusal;
-        const known = new Set([...snapshot.historyOrder, systemStartId]);
-        const historyOrder = runs.filter(run => known.has(run.systemStartId) && !Object.hasOwn(excludedRuns, run.systemStartId))
-          .map(run => run.systemStartId);
-        publish({ ...snapshot, historyOrder, excludedRuns, runFailures });
         if (result.kind === 'failed') throw result.error;
-        if (result.kind === 'excluded') throw new MacroServiceError(result.refusal.code, result.refusal.message);
+        if (result.kind === 'excluded') {
+          exclusion = result.refusal;
+          throw new MacroServiceError(exclusion.code, exclusion.message);
+        }
         const capture = await captureFor(summary, result.value);
         const history = retainedRunValue030(snapshot.history)?.find(item => item.scope.systemStartId === systemStartId);
         verifyRetained(summary, history);
         const value = await inspect(summary, capture);
+        // Attestation alone cannot clear a failed inspection while capture is pending.
+        const excludedRuns = { ...snapshot.excludedRuns }, runFailures = { ...snapshot.runFailures };
+        delete excludedRuns[systemStartId]; delete runFailures[systemStartId];
+        const known = new Set([...snapshot.historyOrder, systemStartId]);
+        const historyOrder = runs.filter(run => known.has(run.systemStartId) && !Object.hasOwn(excludedRuns, run.systemStartId))
+          .map(run => run.systemStartId);
         retainedSummaries.set(systemStartId, structuredClone(summary));
-        publish({ ...snapshot, runs: { ...snapshot.runs, [systemStartId]: { kind: 'ready', revision: value.state.revision, value } } });
+        publish({ ...snapshot, historyOrder, excludedRuns, runFailures,
+          runs: { ...snapshot.runs, [systemStartId]: { kind: 'ready', revision: value.state.revision, value } } });
       } catch (error) {
         const failure = new RunInspectionReadError030(error);
         const runFailures = { ...snapshot.runFailures }, excludedRuns = { ...snapshot.excludedRuns };
+        const runs = { ...snapshot.runs };
+        if (exclusion) {
+          correlationCache.delete(systemStartId);
+          delete runs[systemStartId];
+          delete runFailures[systemStartId];
+          excludedRuns[systemStartId] = exclusion;
+          const historyOrder = snapshot.historyOrder.filter(id => id !== systemStartId);
+          const history = snapshot.history;
+          const remaining = retainedRunValue030(history)?.filter(entry => entry.scope.systemStartId !== systemStartId);
+          publish({ ...snapshot, historyOrder, excludedRuns, runFailures, runs,
+            history: history.kind === 'ready' ? { ...history, value: remaining ?? [] }
+              : history.kind === 'stale' ? { ...history, retained: remaining ?? [] } : history });
+          throw failure;
+        }
         if (failure.code !== 'SCOPE_INVALID') {
           runFailures[systemStartId] = readFailure(failure, revision);
           delete excludedRuns[systemStartId];
         }
-        const runs = { ...snapshot.runs }, retained = retainedRunValue030(previous);
+        const retained = retainedRunValue030(previous);
         if (retained) runs[systemStartId] = { kind: 'stale', revision: retained.state.revision, retained, refusal: refusal(error) };
         else delete runs[systemStartId];
         publish({ ...snapshot, runFailures, excludedRuns, runs });

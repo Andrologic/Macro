@@ -894,3 +894,58 @@ it('does not join an observation that already skipped the requested projection',
   expect(calls.filter(call => call === 'list')).toHaveLength(2);
   expect(access.getSnapshot().runs.a.kind).toBe('ready');
 });
+
+it('keeps an uninspected inbox conflict visible until a direct retry succeeds', async () => {
+  const a = await fixture('a'), b = await fixture('b');
+  const { transport, scope } = transportFor(a, b);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistoryAndRuns(['b']);
+  a.runtime.revision = '1';
+  await access.refreshHistoryAndRuns(['a']);
+  expect(access.getSnapshot().runFailures.a.code).toBe('REVISION_CONFLICT');
+  a.runtime.revision = a.summary.revision;
+  const capture = transport.readExecutionSnapshot030;
+  const duringCapture: (string | undefined)[] = [];
+  transport.readExecutionSnapshot030 = async (...args) => {
+    duringCapture.push(access.getSnapshot().runFailures.a?.code);
+    return capture(...args);
+  };
+  await access.refreshRun('a');
+  expect(duringCapture).toEqual(['REVISION_CONFLICT']);
+  expect(access.getSnapshot().runFailures.a).toBeUndefined();
+  expect(access.getSnapshot().runs.a.kind).toBe('ready');
+});
+
+it('does not publish an excluded run as a conflict during unrelated reads', async () => {
+  const a = await fixture('a'), b = await fixture('b');
+  const { transport, scope, retainedIntents } = transportFor(a, b);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistoryAndRuns(['b']);
+  a.summary.revision = '9007199254740994';
+  retainedIntents.delete('a');
+  await access.refreshHistory();
+  expect(access.getSnapshot().excludedRuns.a.code).toBe('SCOPE_INVALID');
+  const failures: string[] = [];
+  access.subscribe(() => {
+    const failure = access.getSnapshot().runFailures.a;
+    if (failure) failures.push(failure.code);
+  });
+  await access.refreshRun('b');
+  await access.refreshHistory();
+  expect(failures).toEqual([]);
+});
+
+it('withdraws a previously inspected run when a direct read loses its attachment', async () => {
+  const a = await fixture('a'), b = await fixture('b');
+  const { transport, scope, retainedIntents } = transportFor(a, b);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistoryAndRuns(['a']);
+  a.summary.revision = '9007199254740994';
+  retainedIntents.delete('a');
+  await expect(access.refreshRun('a')).rejects.toMatchObject({ code: 'SCOPE_INVALID' });
+  const result = access.getSnapshot();
+  expect(result.excludedRuns.a.code).toBe('SCOPE_INVALID');
+  expect(result.runs.a).toBeUndefined();
+  expect(result.runFailures.a).toBeUndefined();
+  expect(retainedRunValue030(result.history)?.map(row => row.scope.systemStartId)).toEqual(['b']);
+});
