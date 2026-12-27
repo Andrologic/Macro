@@ -1,10 +1,42 @@
 # Serveur personnel · recette du parcours
 
-**26 décembre 2026 · essai local accompagné.**
+**28 décembre 2026 · essais accompagnés.**
 Le propriétaire peut désormais passer du brouillon à la bonne fiche dans
 Operate, vérifier les effets d’un lancement et retrouver le rapport au centre.
 Pour ouvrir le libre-service, il reste à distribuer les paquets par un canal
 officiel et à valider [Macro Connect avec des comptes réels](cahier-des-charges-connect.md#recette-de-mise-à-disposition).
+
+## Fermeture du client macOS pendant une exécution sur le DGX
+
+Le 28 décembre, le client natif issu de `919bad328` a utilisé un profil
+isolé, une autorisation GitHub réelle et un relais de recette en HTTPS
+via un tunnel privé. L’association a nécessité une intervention sur le
+serveur de recette. Les actions dans Architect et Operate ont été effectuées
+dans la fenêtre Tauri, sans pilote de test intégré.
+
+1. **Architect.** Créer un projet, importer douze lots fictifs et une étape
+   de synthèse, enregistrer la version 1 et vérifier le modèle local avant
+   de déployer. Le sélecteur macOS a laissé « Ouvrir » grisé pour l’archive
+   `.agsdl`. L’import du dossier contenant les mêmes fichiers a fonctionné.
+2. **Operate.** Lancer une fois, attendre « En cours », fermer le client et
+   vérifier la sortie du processus. Comparer les heures de début et de fin
+   côté serveur à celle de la fermeture. Rouvrir le même profil et lire
+   le rapport de la bonne exécution, identifiée par son heure de départ.
+
+Le premier essai a donné le total attendu malgré un premier lot sans
+résultat exploitable. Le message de départ fourni à l’agent d’entrée
+remplaçait sa consigne, et la synthèse disposait déjà des douze valeurs.
+Le contrôle a donc porté sur chaque résultat intermédiaire.
+
+Après correction du message de départ sur le même déploiement, le client a
+quitté après la sixième étape. Le DGX a terminé les sept suivantes, dont
+la synthèse, en 8,3 secondes après la fermeture. Les douze résultats
+correspondaient aux lots et le rapport affichait 50 commandes. Une seule
+exécution a été enregistrée par révision, sans horaire. À chaque réouverture,
+le rapport était accessible sans nouvelle autorisation GitHub.
+
+Le Mac est resté allumé et le tunnel est resté ouvert. La coupure réseau,
+la planification et le renouvellement des droits restent à vérifier séparément.
 
 ## Préproduction locale de Macro `abb53ccb4`
 
