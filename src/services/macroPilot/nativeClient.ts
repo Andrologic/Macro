@@ -774,7 +774,8 @@ export class MacroPilotNativeClient {
           actor, id: prefix => createOpaqueId(prefix, this.dependencies), now: () => this.dependencies.now().getTime(),
           request: async (exchange, poll, signal, guard, onDispatch) => {
             this.checkConsumerContext(context);
-            const id = exchange.message.target.instance_id;
+            const id = exchange.message.type === 'page_request'
+              ? exchange.message.scope.instance_id : exchange.message.target.instance_id;
             const base = `/instances/${encodeURIComponent(id)}/exchanges`;
             const result = await this.sendRequest(poll ? 'GET' : 'POST',
               poll ? `${base}/${encodeURIComponent(exchange.exchange_id)}` : base, poll ? undefined : exchange,

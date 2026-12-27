@@ -903,6 +903,62 @@ describe('remote Chat exchange', () => {
     } finally { h.dispose(); }
   });
 
+  it('binds a native tool decision to the displayed revision, host policy and capture deadline', async () => {
+    const h = await harness();
+    const chat = ref('instance:a');
+    const outbox = h.transport.chatOutbox!(h.transport.context());
+    const target = { type: 'tool_approval', instance_id: chat.instance_id, conversation_id: chat.conversation_id,
+      assistant_message_id: 'message:alpha', tool_call_id: 'call:alpha' };
+    const pending = { contract_version: '1.0', type: 'tool_approval', ref: target, state: 'pending', revision: 3,
+      tool_id: 'mcp__studio__status', summary: 'MCP · studio / status ()', is_destructive: false,
+      action_group: 'escape', risk_level: 'strict', allowed_scopes: ['once'], observed_at: new Date(time).toISOString() };
+    let stored: string | null = null, permitted = false;
+    const effects: unknown[] = [];
+    const kernel = new PilotKernel({
+      instanceId: chat.instance_id, now: () => time,
+      storage: { load: async () => stored, compareAndSwap: async (_, next) => { stored = next; return true; } },
+      authorize: async () => new Date(time + 5000).toISOString(),
+      project: () => ({ snapshots: [structuredClone(pending)], state: null }),
+      canApproveTool: () => permitted,
+      execute: async (command, guard) => { await guard.authorizeBeforeEffect(); effects.push(command.payload); },
+    });
+    await kernel.initialize();
+    const commands: unknown[] = [];
+    h.intercept(async w => {
+      if (w.request.type !== 'exchange') return;
+      expect(w.url.pathname).toBe('/pilot/v1/instances/instance:a/exchanges');
+      const message = w.request.message as Record<string, unknown>;
+      if (message.type === 'command') commands.push(message);
+      else expect(message.scope).toEqual(chat);
+      return json(await kernel.handle({ ...w.request, type: 'delivery', delivery_id: 'delivery:test',
+        actor: { account_id: account.account_id, session_id: session.ref.session_id, device_id: session.device_id } }), w.requestId);
+    });
+    const read = () => outbox.pendingApproval(chat, new AbortController().signal, () => {});
+    try {
+      const first = await read();
+      expect(first?.canApprove).toBe(true);
+      await expect(first!.resolve('once')).rejects.toMatchObject({ code: 'unavailable' });
+      permitted = true;
+      const stale = await read();
+      pending.revision++;
+      await expect(stale!.resolve('once')).rejects.toMatchObject({ code: 'stale_revision' });
+      expect(effects).toHaveLength(0);
+      await (await read())!.resolve('once');
+      expect(effects).toEqual([{ verdict: 'approve', grant_scope: 'once' }]);
+      pending.summary = 'Call MCP tool status on studio';
+      pending.revision++;
+      const incomplete = await read();
+      expect(incomplete?.canApprove).toBe(false);
+      await expect(incomplete!.resolve('once')).rejects.toMatchObject({ code: 'forbidden' });
+      await incomplete!.resolve('deny');
+      expect(effects.at(-1)).toEqual({ verdict: 'deny' });
+      const late = await read();
+      h.secretWait(async () => { h.advance(61000); });
+      await expect(late!.resolve('deny')).rejects.toMatchObject({ code: 'snapshot_expired' });
+      expect(commands).toHaveLength(4);
+    } finally { kernel.close(); h.dispose(); }
+  });
+
   it('keeps a refused message editable but protects an admitted exchange when polling fails', async () => {
     const h = await harness();
     const target = ref('instance:a');

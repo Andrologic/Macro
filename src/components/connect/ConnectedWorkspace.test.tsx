@@ -61,7 +61,7 @@ async function open(name: string) {
 }
 
 function enableSending(fixture: ReturnType<typeof createConnectConsumerFixture>, delivered: ChatExchange[],
-  beforeReceipt?: () => Promise<boolean>) {
+  beforeReceipt?: () => Promise<boolean>, approvalPage?: () => unknown[]) {
   const { accountId, sessionId } = fixture.ports.context();
   const outbox = new RemoteChatOutbox({
     actor: { account_id: accountId, session_id: sessionId, device_id: 'device:fixture' },
@@ -69,7 +69,13 @@ function enableSending(fixture: ReturnType<typeof createConnectConsumerFixture>,
     request: async (exchange, _, __, guard, dispatched) => {
       guard();
       dispatched();
-      delivered.push(exchange);
+      if (exchange.message.type === 'page_request') {
+        if (!approvalPage) throw new Error('Unexpected page request');
+        return { status: 200, data: { transport_version: '1.0', type: 'delivery_result',
+          exchange_id: exchange.exchange_id, delivery_id: 'delivery:example', message: { contract_version: '1.0',
+            type: 'page', item_type: 'tool_approval', items: approvalPage(), has_more: false } } };
+      }
+      delivered.push({ ...exchange, message: exchange.message });
       if (beforeReceipt && !await beforeReceipt()) return { status: 403, data: { type: 'error' } };
       const command = exchange.message;
       return { status: 200, data: { transport_version: '1.0', type: 'delivery_result',
@@ -242,6 +248,83 @@ describe('Connected workspace', () => {
       expect(input().readOnly).toBe(false);
     }
     expect(delivered).toHaveLength(1);
+  });
+
+  it.each(['once', 'refuse', 'no permission', 'lost receipt', 'switch'] as const)('handles a connected tool request (%s)', async scenario => {
+    const target = { type: 'tool_approval', instance_id: 'instance:alpha', conversation_id: 'conversation:same',
+      assistant_message_id: 'message:alpha', tool_call_id: 'tool:alpha' };
+    const delivered: ChatExchange[] = [];
+    const opaque = scenario === 'refuse';
+    let pages = 0;
+    await mount({}, f => {
+      enableSending(f, delivered, async () => scenario !== 'lost receipt', () => {
+        pages++;
+        return [{ contract_version: '1.0', type: 'tool_approval', ref: target, state: 'pending', revision: 17,
+          tool_id: opaque ? 'terminal_run' : 'mcp__studio__status', action_group: 'escape', risk_level: 'strict',
+          summary: opaque ? 'Run a command' : 'MCP · studio / status ()', is_destructive: opaque,
+          allowed_scopes: ['once', 'conversation'], observed_at: new Date().toISOString() }];
+      });
+      f.directoryRead(async request => {
+        const page = f.directory(request);
+        for (const item of page.items) if (item.type === 'instance_access') {
+          Object.assign(item, { permissions: ['supervise', scenario === 'no permission' ? 'respond' : 'approve_tools'] });
+        }
+        return page;
+      });
+      f.read(async (id, dispatch) => {
+        const data = f.terminal(id, dispatch);
+        if (id === target.instance_id && data.operation === 'conversations.catalog' && !delivered.length) {
+          Object.assign(data.result.items[0], { attention: 'tool_approval' });
+        }
+        return data;
+      });
+    });
+    const footer = () => container.querySelector('[data-testid="tool-approval-footer"]');
+    const button = (text: string) => [...(footer()?.querySelectorAll('button') ?? [])].find(b => b.textContent === text);
+    await open('Alpha');
+    if (scenario === 'no permission') {
+      expect(footer()).toBeNull();
+      expect(pages).toBe(0);
+      expect(container.textContent).toContain(en.settings.connectReader.attention.tool_approval);
+      return;
+    }
+    await settle(() => Boolean(footer()));
+    expect(button(en.chat.toolApprovalAllowConversation)).toBeUndefined();
+    expect(container.querySelector('textarea')).toBeNull();
+    if (!opaque) {
+      expect(footer()?.textContent).toContain('studio / status');
+      expect(footer()?.textContent).not.toContain(en.chat.toolApprovalCategoryModify);
+    }
+    if (scenario === 'switch') {
+      const allow = button(en.chat.toolApprovalAllowOnce)!;
+      await open('Beta');
+      await act(async () => allow.click());
+      expect(footer()).toBeNull();
+      expect(delivered).toHaveLength(0);
+      return;
+    }
+    if (opaque) {
+      expect(button(en.chat.toolApprovalAllowOnce)).toBeUndefined();
+      expect(footer()?.textContent).toContain('Alpha');
+      await act(async () => button(en.chat.toolApprovalDeny)!.click());
+      const reason = footer()!.querySelector('textarea')!;
+      const fill = (value: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reason, value);
+        reason.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await fill('Check /tmp/private');
+      await act(async () => button(en.chat.toolApprovalConfirmDeny)!.click());
+      expect(delivered).toHaveLength(0);
+      expect(reason.value).toBe('Check /tmp/private');
+      await fill('Skip this step');
+    }
+    const submit = button(opaque ? en.chat.toolApprovalConfirmDeny : en.chat.toolApprovalAllowOnce)!;
+    await act(async () => { submit.click(); submit.click(); });
+    await settle(() => !footer());
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0].message).toMatchObject({ kind: 'tool_approval.resolve', target, expected_revision: 17,
+      payload: opaque ? { verdict: 'deny', reason: 'Skip this step' } : { verdict: 'approve', grant_scope: 'once' } });
+    if (scenario === 'lost receipt') expect(actionError).toHaveBeenCalledWith(en.settings.connectReader.approvalUnconfirmed);
   });
 
   it.each(['answer', 'replaced', 'withheld', 'lost receipt', 'retry'] as const)('handles a connected questionnaire in Chat (%s)', async scenario => {

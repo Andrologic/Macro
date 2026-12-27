@@ -1,3 +1,4 @@
+import { isMCPToolId } from "./mcp/identifiers";
 import type {
   PendingToolApproval,
   ToolApprovalCategory,
@@ -58,6 +59,8 @@ const getApprovalCategory = (
     return "delete";
   }
 
+  if (isMCPToolId(pendingApproval.toolId)) return "mcp";
+
   if (WEB_TOOL_IDS.has(pendingApproval.toolId)) {
     return "web";
   }
@@ -114,6 +117,8 @@ export const getToolApprovalPresentation = (
   );
 
   switch (category) {
+    case "mcp":
+      return { ...riskPresentation, category, categoryLabel: "MCP", categoryTone: "neutral" };
     case "delete":
       return {
         ...riskPresentation,

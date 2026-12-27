@@ -1019,6 +1019,9 @@
       "createFailed": "Erstellung nicht bestätigt. Versuche es erneut, um denselben Chat fortzusetzen.",
       "write": "Nachricht schreiben…",
       "limitMessage": "Maximal {{count}} Zeichen.",
+      "approvalLocal": "Prüfe die Details auf {{computer}}, um diese Aktion zu erlauben.",
+      "approvalOnce": "Aufruf ohne Argumente auf {{computer}}.",
+      "approvalUnconfirmed": "Entscheidung nicht bestätigt. Prüfe den Chat.",
       "answerUnconfirmed": "Übermittlung der Antworten nicht bestätigt. Prüfe den Chat.",
       "stopUnconfirmed": "Stopp nicht bestätigt. Prüfe den Chat.",
       "sendState": {

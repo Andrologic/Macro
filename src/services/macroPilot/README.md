@@ -400,6 +400,16 @@ together against the displayed snapshot. A lost receipt refreshes the window
 and catalog without resubmitting. A user request alone never exposes a secret
 form or enables ordinary message sending.
 
+For Chat tool requests the reader requires both `supervise` and `approve_tools`.
+It reads A1 `tool_approval` pages scoped to the displayed conversation and
+binds the shared approval panel to a single live request and revision. A
+decision sends one `tool_approval.resolve` through the authenticated exchange
+transport. A missing receipt triggers reads only. A refusal may include a
+reason. Only an exact, non-destructive, argument-free MCP invocation is
+eligible for a one-time grant. The host checks the live request independently
+of its summary before journaling and at the effect boundary. All other grants
+require inspecting the request locally.
+
 Architect and Operate use `workspace.list` when `workspace-navigation-1` is
 negotiated. Architect may also use `conversation.window` for the linked design
 conversation. Operate exposes archive-backed run summaries. These reads

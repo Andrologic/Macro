@@ -9,7 +9,7 @@ import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspac
 import { TranscriptPositionContext, type TranscriptPosition } from '../chat/transcriptPosition';
 import { ConversationRow } from '../chat/ConversationRow';
 import { NewRemoteConversation } from './NewRemoteConversation';
-import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, RemoteQuestionnaire, SendingFooter, useRemoteInteraction } from './RemoteChatComposer';
+import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, RemoteQuestionnaire, RemoteToolApproval, SendingFooter, useRemoteInteraction } from './RemoteChatComposer';
 import { ChatAssistantActivity, ChatConversationPanel, ChatSurface, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass } from '../chat/ChatLayout';
 import { ChatPlainText, ChatTurn, useMessageCopyFeedback } from '../chat/ChatTurn';
 import { ThinkingBlock } from '../chat/ThinkingBlock';
@@ -249,20 +249,20 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
   const showOutgoing = outgoing && !messages?.some(m => m.role === 'user' && m.position >= outgoing.previousTotal);
   const { copiedMessageId, copy } = useMessageCopyFeedback();
   const { scrollContainerRef, separatorState } = useScrollMagnet(generating, [messages, showOutgoing]);
-  // The questionnaire changes the transcript height. Wait for the refreshed
+  // The interaction panel changes the transcript height. Wait for the refreshed
   // window before positioning the answer, even when no generation follows.
   const firstMessage = messages?.[0]?.message_id;
-  const questionKey = remote?.question?.key;
+  const interactionKey = remote?.question?.key ?? remote?.approval?.key;
   const awaitingAnswer = useRef(false);
   useLayoutEffect(() => {
     const el = scrollContainerRef.current;
     if (!el || !firstMessage) return;
-    if (questionKey) awaitingAnswer.current = true;
-    el.scrollTop = panel.history || questionKey ? el.scrollHeight : 0;
-  }, [firstMessage, panel.history, questionKey, scrollContainerRef]);
+    if (interactionKey) awaitingAnswer.current = true;
+    el.scrollTop = panel.history || interactionKey ? el.scrollHeight : 0;
+  }, [firstMessage, panel.history, interactionKey, scrollContainerRef]);
   useLayoutEffect(() => {
     const el = scrollContainerRef.current;
-    if (el && awaitingAnswer.current && panel.reply && panel.reply.blocked !== 'user_request') {
+    if (el && awaitingAnswer.current && panel.reply && panel.reply.blocked !== 'user_request' && panel.reply.blocked !== 'tool_approval') {
       awaitingAnswer.current = false;
       el.scrollTop = el.scrollHeight;
     }
@@ -318,7 +318,9 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
       </ChatTranscript>
       {!outgoing && <PageActions panel={panel} kind="detail" />}
       {(outgoing || panel.reply) && <ScrollSeparator state={separatorState} />}
-      {outgoing ? <SendingFooter /> : remote?.question ? <RemoteQuestionnaire key={remote.question.key} question={remote.question} />
+      {outgoing ? <SendingFooter />
+        : remote?.approval ? <RemoteToolApproval key={remote.approval.key} control={remote.approval} computer={panel.label} />
+        : remote?.question ? <RemoteQuestionnaire key={remote.question.key} question={remote.question} />
         : panel.reply && remote?.reader?.outbox && <RemoteChatComposer reader={remote.reader}
         outbox={remote.reader.outbox} stopAction={remote.stopAction} panelKey={panel.key} reply={panel.reply} />}
     </ChatConversationPanel>

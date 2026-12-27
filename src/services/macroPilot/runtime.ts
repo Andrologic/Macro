@@ -1,3 +1,4 @@
+import { completeInvocation } from './approvalPolicy';
 import { connectTransferSend, connectTransferReceive, connectTransferInterruptIdle, connectTransferReconcile, type ConnectTransferReceiveInput, type ConnectTransferSendInput } from '../ipc/pilot';
 import { CapabilityCompatibilityError, type ReadAuthoritySupport } from './readAuthority';
 import { REFLECTION_CAPABILITY, REFLECTION_OPERATION } from './conversationReflections';
@@ -186,6 +187,12 @@ export class PilotRuntime {
       },
       project:(previous,now)=> { initializationStage = 'projection'; return this.project(previous,now,instanceId,state.configurationId!); },
       authorize,
+      // Check the live call before journaling and again at the effect boundary.
+      canApproveTool: ref => {
+        const pending = this.ports.chat().getPendingToolApproval(ref.conversation_id);
+        return Boolean(pending && pending.assistantMessageId === ref.assistant_message_id &&
+          pending.toolCallId === ref.tool_call_id && completeInvocation(pending));
+      },
       validateReview: async () => { throw new PilotError('stale_revision'); },
       validateConversationSend: async command => {
         if (!this.content?.isAvailable()) throw new PilotError('unavailable');

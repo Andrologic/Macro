@@ -1,3 +1,6 @@
+import { ToolApprovalFooter } from '../chat/ToolApprovalFooter';
+import type { ApprovalControl } from '../../services/macroPilot/remoteApprovals';
+import { PilotClientError } from '../../services/macroPilot/clientError';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { recordQuestionnaireAnswer } from '../../services/chatQuestionnaires';
 import { QuestionnaireFooter } from '../chat/QuestionnaireFooter';
@@ -61,6 +64,9 @@ export function RemoteChatComposer({ reader, outbox, panelKey, reply, stopAction
   const notice = tooLong ? t('settings.connectReader.limitMessage', { count: remoteMessageLimit })
     : status !== 'idle' ? t(`settings.connectReader.sendState.${status}`)
     : reply.blocked && reply.blocked !== 'generating' ? t(`settings.connectReader.attention.${reply.blocked}`) : null;
+  if (reply.blocked === 'tool_approval') return <ChatComposerNoticeStack>
+    <ChatComposerNotice tone="neutral" icon="alert-circle">{t('settings.connectReader.attention.tool_approval')}</ChatComposerNotice>
+  </ChatComposerNoticeStack>;
   return <>
     {notice && <ChatComposerNoticeStack>
       <ChatComposerNotice tone="neutral" icon="alert-circle">{notice}</ChatComposerNotice>
@@ -80,7 +86,7 @@ export function RemoteChatComposer({ reader, outbox, panelKey, reply, stopAction
 export function useRemoteInteraction(reader: ConsumerReader | null, panel?: ReaderPanel) {
   const { t } = useTranslation();
   const key = panel?.key;
-  const revision = !panel?.outgoing && panel?.reply?.interactionRevision !== undefined
+  const revision = !panel?.outgoing && (panel?.reply?.interactionRevision !== undefined || panel?.reply?.approvalRevision !== undefined)
     ? JSON.stringify(panel.reply) : undefined;
   const [capture, setCapture] = useState<{ reader: ConsumerReader; revision: string; control: ChatInteraction }>();
   const [pending, setPending] = useState<ChatInteraction>();
@@ -96,6 +102,7 @@ export function useRemoteInteraction(reader: ConsumerReader | null, panel?: Read
   }, [reader, key, revision]);
   if (!capture || capture.reader !== reader || capture.revision !== revision) return {};
   const { control } = capture;
+  if (control.kind === 'approval') return { approval: control.approval };
   if (control.kind === 'answer') return { question: control.question };
   const stop = async () => {
     setPending(control);
@@ -136,6 +143,28 @@ export function RemoteQuestionnaire({ question }: { question: QuestionControl })
         answerLimit={remoteMessageLimit} isBusySending={pending} onAnswer={answer}
         onStepChange={currentStepIndex => save({ ...draft, currentStepIndex })}
         onDraftTextChange={value => save({ ...draft, draftTextByStepId: { ...draft.draftTextByStepId, [currentStep.id]: value } })} />
+    </div>
+  </ChatFooter>;
+}
+
+export function RemoteToolApproval({ control, computer }: { control: ApprovalControl; computer: string }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const decide = async (decision: 'once' | 'deny', reason?: string) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    try { await control.resolve(decision, reason); }
+    catch (error) {
+      notify.error(error instanceof PilotClientError && error.code === 'validation_failed'
+        ? t('settings.connectReader.sendState.invalid') : t('settings.connectReader.approvalUnconfirmed'));
+    } finally { submitting.current = false; setBusy(false); }
+  };
+  return <ChatFooter className="shrink-0 px-3">
+    <div className={chatInteractionWidthClass}>
+      <ToolApprovalFooter pendingApproval={control.approval} remote={{ computer, canApprove: control.canApprove, busy }}
+        onAllowOnce={() => decide('once')} onDeny={reason => decide('deny', reason)} />
     </div>
   </ChatFooter>;
 }

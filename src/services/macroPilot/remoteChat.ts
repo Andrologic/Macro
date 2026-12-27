@@ -1,3 +1,4 @@
+import { readApproval, type ApprovalPageRequest } from './remoteApprovals';
 import type { NewRemoteChat } from './newRemoteChat';
 import type { ConversationQuestionnaireDraft } from '../../types';
 import type { ContentConversation, ContentConversationQuestion } from './contentProtocol';
@@ -6,6 +7,7 @@ import { assertDeliveryResult, object, same, stableJson, validAnswers, validateA
 
 export type ChatTarget = ContentConversation;
 export type ChatExchange = { transport_version: '1.0'; type: 'exchange'; exchange_id: string; message: Command };
+type ConsumerExchange = Omit<ChatExchange, 'message'> & { message: ApprovalPageRequest | Command };
 type Status = 'idle' | 'pending' | 'invalid' | 'failed' | 'stale' | 'uncertain';
 export type ChatDraft = { text: string; status: Status };
 const empty: ChatDraft = { text: '', status: 'idle' };
@@ -23,7 +25,7 @@ interface ChatPort {
   actor: Actor;
   id(prefix: string): string;
   now(): number;
-  request(exchange: ChatExchange, poll: boolean, signal: AbortSignal, guard: () => void, dispatched: () => void):
+  request(exchange: ConsumerExchange, poll: boolean, signal: AbortSignal, guard: () => void, dispatched: () => void):
     Promise<{ status: number; data: unknown }>;
 }
 
@@ -112,6 +114,60 @@ export class RemoteChatOutbox {
       instance_id: instanceId, kind: 'conversation', conversation_id: 'pending',
     }, 1, text));
   }
+  private async poll(exchange: ConsumerExchange, result: Awaited<ReturnType<ChatPort['request']>>,
+    signal: AbortSignal, next: () => ReturnType<ChatPort['request']>) {
+    let expiry: number | undefined;
+    for (let count = 0; result.status === 202; count++) {
+      const ack = object(result.data);
+      const expires = Date.parse(String(ack.expires_at));
+      if (ack.transport_version !== '1.0' || ack.exchange_id !== exchange.exchange_id ||
+        Object.keys(ack).length !== 3 || typeof ack.expires_at !== 'string' || !Number.isFinite(expires) || expires <= this.port.now() ||
+        expiry !== undefined && expires !== expiry || count >= 64) throw new PilotClientError('invalid_response');
+      expiry = expires;
+      await new Promise(resolve => setTimeout(resolve, count < 3 ? 350 : 1000));
+      signal.throwIfAborted();
+      result = await next();
+    }
+    if (result.status !== 200) throw new PilotClientError('invalid_response');
+    return result;
+  }
+
+  async pendingApproval(ref: ChatTarget, signal: AbortSignal, guard: () => void) {
+    const exchange = async (message: ApprovalPageRequest | Command, expires: number) => {
+      guard();
+      if (!validateA1(message)) throw new PilotClientError('validation_failed');
+      const base = { type: 'exchange' as const, transport_version: '1.0' as const, exchange_id: this.port.id('exchange') };
+      const packet: ConsumerExchange = { ...base, message };
+      const timeout = AbortSignal.any([signal, AbortSignal.timeout(60_000)]);
+      const request = (poll: boolean) => {
+        guard();
+        const beforeSend = () => {
+          guard();
+          if (this.port.now() >= expires) throw new PilotClientError('snapshot_expired');
+        };
+        return this.port.request(packet, poll, timeout, beforeSend, () => {});
+      };
+      const result = await this.poll(packet, await request(false), timeout, () => request(true));
+      guard();
+      if (packet.message.type === 'command') {
+        const status = receipt({ ...base, message: packet.message }, result.data);
+        if (status !== 'accepted') throw new PilotClientError(status === 'stale' ? 'stale_revision' : 'unavailable');
+      } else {
+        assertDeliveryResult(result.data);
+        if (object(result.data).exchange_id !== packet.exchange_id) throw new PilotClientError('invalid_response');
+      }
+      return object(object(result.data).message);
+    };
+    return readApproval(ref, () => this.port.now(), exchange, async (target, revision, payload, expires) => {
+      await exchange({
+        contract_version: '1.0', type: 'command', kind: 'tool_approval.resolve',
+        command_id: this.port.id('command'), idempotency_key: this.port.id('intent'),
+        issued_at: new Date(this.port.now()).toISOString(), issued_by: { ...this.port.actor },
+        target, expected_revision: revision, payload,
+      }, expires);
+    });
+  }
+
   async send(ref: ChatTarget, revision: number, guard: () => void): Promise<Status | 'accepted'> {
     const key = stableJson(ref);
     const { text, status } = this.get(ref);
@@ -140,19 +196,7 @@ export class RemoteChatOutbox {
         sent = false;
         throw new PilotClientError('unavailable');
       }
-      let expiry: number | undefined;
-      for (let count = 0; result.status === 202; count++) {
-        const ack = object(result.data);
-        const expires = Date.parse(String(ack.expires_at));
-        if (ack.transport_version !== '1.0' || ack.exchange_id !== exchange.exchange_id ||
-          Object.keys(ack).length !== 3 || typeof ack.expires_at !== 'string' || !Number.isFinite(expires) || expires <= this.port.now() ||
-          expiry !== undefined && expires !== expiry || count >= 64) throw new PilotClientError('invalid_response');
-        expiry = expires;
-        await new Promise(resolve => setTimeout(resolve, count < 3 ? 350 : 1000));
-        signal.throwIfAborted();
-        result = await request(true);
-      }
-      if (result.status !== 200) throw new PilotClientError('invalid_response');
+      result = await this.poll(exchange, result, signal, () => request(true));
       outcome = receipt(exchange, result.data);
     } catch (error) {
       outcome = sent ? 'uncertain' : error instanceof PilotClientError && error.code === 'stale_revision' ? 'stale' : 'failed';

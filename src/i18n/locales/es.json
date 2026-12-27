@@ -1019,6 +1019,9 @@
       "createFailed": "No se confirmó la creación. Vuelve a intentarlo para continuar el mismo chat.",
       "write": "Escribe un mensaje…",
       "limitMessage": "Límite de {{count}} caracteres.",
+      "approvalLocal": "Revisa los detalles en {{computer}} para autorizar esta acción.",
+      "approvalOnce": "Llamada sin argumentos en {{computer}}.",
+      "approvalUnconfirmed": "Decisión sin confirmar. Revisa la conversación.",
       "answerUnconfirmed": "No se confirmó el envío de las respuestas. Revisa la conversación.",
       "stopUnconfirmed": "No se confirmó la detención. Revisa la conversación.",
       "sendState": {

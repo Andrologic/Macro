@@ -1019,6 +1019,9 @@
       "createFailed": "作成を確認できませんでした。再試行すると同じチャットを再開します。",
       "write": "メッセージを入力…",
       "limitMessage": "上限は{{count}}文字です。",
+      "approvalLocal": "許可するには、{{computer}} で詳細を確認してください。",
+      "approvalOnce": "{{computer}} での引数なしの呼び出しです。",
+      "approvalUnconfirmed": "決定を確認できませんでした。会話を確認してください。",
       "answerUnconfirmed": "回答の送信を確認できませんでした。会話を確認してください。",
       "stopUnconfirmed": "停止を確認できませんでした。会話を確認してください。",
       "sendState": {

@@ -222,6 +222,18 @@ describe('Pilot durable desktop dispatch', () => {
     expect((response(fresh).items as Resource[]).map(item => item.ref.task_id)).toEqual([env.task.ref.task_id]);
     expect(object(response(await kernel.handle(oldPage)).error).code).toBe('cursor_expired');
   });
+  it('returns only tool approvals for the requested Chat conversation', async () => {
+    const env = setup();
+    const approval = structuredClone(toolApprovalFixture) as Resource;
+    env.setExtraSnapshots([approval, { ...approval, ref: { ...approval.ref, conversation_id: 'other' } }]);
+    const kernel = new PilotKernel(env.deps);
+    await kernel.initialize();
+    const page = pageDelivery(env.delivery, { kind: 'conversation', instance_id: env.deps.instanceId,
+      conversation_id: approval.ref.conversation_id });
+    page.message.item_type = 'tool_approval';
+    expect(response(await kernel.handle(page)).items).toEqual([approval]);
+  });
+
   it('expires scoped streams when decisions or tool approvals disappear', async () => {
     const env = setup(); const decision = structuredClone(decisionFixture) as Resource; const approval = structuredClone(toolApprovalFixture) as Resource;
     env.setExtraSnapshots([decision, approval]);

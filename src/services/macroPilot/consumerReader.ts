@@ -1,3 +1,4 @@
+import type { ApprovalControl } from './remoteApprovals';
 import { watchLiveReflection } from './liveReflection';
 import { chatOptions, type NewRemoteChat } from './newRemoteChat';
 import type { ChatTarget, QuestionControl, RemoteChatOutbox } from './remoteChat';
@@ -25,9 +26,11 @@ export type ReaderMode = 'Chat' | WorkspaceMode;
 type Operation = 'workspace.list' | 'conversations.catalog' | 'conversation.window';
 type Page = SharedConsumerReadPage<Operation>;
 export interface ReaderRow { page: Page | null; busy: boolean; error: PilotClientErrorCode | null; limited: boolean }
-export type ChatInteraction = { kind: 'stop'; stop(): Promise<void> } | { kind: 'answer'; question: QuestionControl };
+export type ChatInteraction = { kind: 'approval'; approval: ApprovalControl } | { kind: 'stop'; stop(): Promise<void> } | { kind: 'answer'; question: QuestionControl };
 export interface ReaderReply {
   interactionRevision?: number;
+  approvalRevision?: number;
+  approvalCapture?: number;
   ref: ChatTarget;
   revision: number;
   blocked?: 'generating' | 'tool_approval' | 'user_request';
@@ -44,7 +47,7 @@ export interface ReaderPanel {
   archived: boolean; history: boolean; retryable: boolean; selected: { ref: ContentConversationRef; title: string } | null;
   catalog: ReaderRow; detail: ReaderRow; freshAnchor: boolean;
 }
-export interface ReaderChoice { id: string; label: string; available: boolean; local: boolean; respond: boolean }
+export interface ReaderChoice { id: string; label: string; available: boolean; local: boolean; respond: boolean; approvalRevision?: number }
 export interface ReaderSnapshot {
   drafting?: string;
   phase: 'loading' | 'ready' | 'locked' | 'error' | 'ended'; error: PilotClientErrorCode | null;
@@ -155,8 +158,9 @@ export class ConsumerReader {
         !this.canAct(p) || p.error || p.catalog.error || p.detail.error || p.catalog.busy || p.detail.busy) return;
     const catalog = p.catalog.page, detail = p.detail.page;
     if (catalog?.response.operation !== 'conversations.catalog' || detail?.response.operation !== 'conversation.window' ||
-        !this.valid(p.catalog, catalog) || !this.valid(p.detail, detail) || !p.catalog.lease?.state().canSendChat ||
-        !this.snapshot.choices.some(c => c.id === p.id && c.available && c.respond && !c.local)) return;
+        !this.valid(p.catalog, catalog) || !this.valid(p.detail, detail)) return;
+    const choice = this.snapshot.choices.find(c => c.id === p.id && c.available && !c.local);
+    if (!choice) return;
     const { ref } = p.selected;
     const card = catalog.response.result.items.find(item => stableJson(item.ref) === stableJson(ref));
     if (!card || card.mode !== 'Chat' || card.archived || ref.instance_id !== p.id ||
@@ -166,6 +170,10 @@ export class ConsumerReader {
     const blocked = card.attention === 'generating' || card.attention === 'user_request' || card.attention === 'tool_approval'
       ? card.attention : items.at(-1)?.content_state === 'pending' ? 'generating' : undefined;
     const reply: ReaderReply = { ref: { ...ref }, revision: card.revision, blocked };
+    if (blocked === 'tool_approval' && choice.approvalRevision !== undefined) {
+      return { ...reply, approvalRevision: choice.approvalRevision, approvalCapture: p.detail.seq };
+    }
+    if (!choice.respond || !p.catalog.lease?.state().canSendChat) return;
     const state = p.detail.lease?.state();
     if ((blocked === 'generating' || blocked === 'user_request') && state?.capabilities.includes('conversation-interactions-1')) {
       reply.interactionRevision = state.resources[detail.resourceKey]?.interactionRevision ?? 0;
@@ -186,11 +194,11 @@ export class ConsumerReader {
     return watchLiveReflection(lease, page.request.body.ref, message.message_id, current, update, this.now, this.timer);
   }
 
-  // Bind both actions to what was displayed. Never resolve a newer question or generation on click.
+  // Bind actions to what was displayed. Never resolve a newer request on click.
   watchInteraction(key: string, reply: ReaderReply, update: (control?: ChatInteraction) => void): () => void {
     const panel = this.panels.get(key), lease = panel?.detail.lease, outbox = this.outbox;
     const revision = reply.interactionRevision;
-    if (!panel || !lease || !outbox || revision === undefined) return () => {};
+    if (!panel || !lease || !outbox || (revision === undefined && reply.approvalRevision === undefined)) return () => {};
     const controller = new AbortController();
     const { signal } = controller;
     const current = () => !signal.aborted && !this.closed && this.panels.get(key) === panel &&
@@ -199,33 +207,58 @@ export class ConsumerReader {
     const guard = () => { if (!current()) throw new PilotClientError('context_changed'); };
     let cancelTimer: (() => void) | undefined;
     const capture = async () => {
+      let used = false;
+      const run = async (send: () => Promise<unknown>) => {
+        if (used || !current()) return false;
+        used = true;
+        try {
+          await send();
+          return true;
+        } catch (error) {
+          if (current()) {
+            if (reply.approvalRevision !== undefined && error instanceof PilotClientError && error.code === 'validation_failed') used = false;
+            throw error;
+          }
+          return false;
+        } finally {
+          // A lost receipt may still mean the action was applied. Only repeat reads.
+          if (used && current()) {
+            cancelTimer?.();
+            await Promise.all([this.load(panel, 'detail', 'refresh'), this.load(panel, 'catalog', 'refresh')]);
+          }
+        }
+      };
+      const renew = (expires: number) => {
+        cancelTimer = this.timer(() => {
+          if (used || !current()) return;
+          used = true;
+          update();
+          void capture();
+        }, expires - Date.now());
+      };
       try {
+        if (reply.approvalRevision !== undefined) {
+          const approval = await outbox.pendingApproval(reply.ref, signal, guard);
+          guard();
+          if (!approval) return;
+          update({ kind: 'approval', approval: { ...approval, resolve: async (decision, reason) => {
+            await run(() => approval.resolve(decision, reason));
+          } } });
+          renew(approval.expires);
+          return;
+        }
+        if (revision === undefined) return;
         const state = await lease.setupChat('conversation.interactions', { ref: reply.ref }, signal, guard);
         guard();
         const expires = Date.parse(state.expires_at);
         if (state.revision < revision || expires <= Date.now()) return;
-        let used = false;
-        const apply = async (action: { action: 'stop'; generation_id: string } |
-          { action: 'answer'; assistant_message_id: string; answers: { step_id: string; answer: string }[] }) => {
-          if (used || !current()) return false;
-          used = true;
-          cancelTimer?.();
-          const check = () => {
+        const apply = (action: { action: 'stop'; generation_id: string } |
+          { action: 'answer'; assistant_message_id: string; answers: { step_id: string; answer: string }[] }) =>
+          run(() => lease.setupChat('conversation.interact', { ref: reply.ref, ...action,
+            expected_revision: state.revision, snapshot_id: state.snapshot_id, idempotency_key: crypto.randomUUID() }, signal, () => {
             guard();
             if (Date.now() >= expires) throw new PilotClientError('snapshot_expired');
-          };
-          try {
-            await lease.setupChat('conversation.interact', { ref: reply.ref, ...action,
-              expected_revision: state.revision, snapshot_id: state.snapshot_id, idempotency_key: crypto.randomUUID() }, signal, check);
-            return true;
-          } catch (error) {
-            if (current()) throw error;
-            return false;
-          } finally {
-            // A lost receipt may still mean the action was applied. Only repeat reads.
-            if (current()) await Promise.all([this.load(panel, 'detail', 'refresh'), this.load(panel, 'catalog', 'refresh')]);
-          }
-        };
+          }));
         const { generation_id, question } = state;
         if (reply.blocked === 'generating' && generation_id && state.actions.includes('stop')) {
           update({ kind: 'stop', stop: async () => { await apply({ action: 'stop', generation_id }); } });
@@ -234,7 +267,7 @@ export class ConsumerReader {
           update({ kind: 'answer', question: outbox.question(reply.ref, state.revision, question,
             answers => apply({ action: 'answer', assistant_message_id: question.assistant_message_id, answers })) });
         } else return;
-        cancelTimer = this.timer(() => { used = true; update(); if (current()) void capture(); }, expires - Date.now());
+        renew(expires);
       } catch {
         // The transcript remains available when the optional control is unavailable.
         if (current()) update();
@@ -405,6 +438,7 @@ export class ConsumerReader {
       const access = directory.accesses.find(item => item.ref.instance_id === instance.ref.instance_id);
       return { id: instance.ref.instance_id, label: instance.label, local: instance.ref.instance_id === this.ports.localInstanceId,
         respond: access?.permissions.includes('respond') ?? false,
+        approvalRevision: access?.permissions.includes('approve_tools') ? access.revision : undefined,
         available: instance.connection_state === 'reachable' && access?.state === 'granted' && access.permissions.includes('supervise') };
     }) ?? [] };
   }

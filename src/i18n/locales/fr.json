@@ -1019,6 +1019,9 @@
       "createFailed": "Création non confirmée. Réessaie pour reprendre le même fil.",
       "write": "Écrire un message…",
       "limitMessage": "Limite de {{count}} caractères.",
+      "approvalLocal": "Vérifie les détails sur {{computer}} pour autoriser cette action.",
+      "approvalOnce": "Appel sans argument sur {{computer}}.",
+      "approvalUnconfirmed": "Décision non confirmée. Vérifie la conversation.",
       "answerUnconfirmed": "Envoi des réponses non confirmé. Vérifie la conversation.",
       "stopUnconfirmed": "Arrêt non confirmé. Vérifie la conversation.",
       "sendState": {
