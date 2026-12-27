@@ -16,11 +16,12 @@ export function useWorkspaceShell() {
   const conversationId = useChatStore((state) => state.selectedConversationIdsByMode.Chat ?? null);
   const sessions = useWorkspaceSessionsStore((state) => state.sessions);
   const operate = useOperateSelection();
-  const remote = useContext(WorkspaceNavigationContext)?.selection;
+  const connection = useContext(WorkspaceNavigationContext);
+  const remote = connection?.selection;
   const input: WorkspaceSessionInput = { remote, planId: blueprintId, runId: operate.target?.scope.systemStartId ?? null, conversationId };
   const session = createWorkspaceSession(workspaceDefinitions[mode], input);
   const view = resolveWorkspaceView(session, sessions[session.id]?.selectedViewId);
-  const hasRightPanel = session.executionTarget.kind === 'local' && Boolean(view?.panels.right)
+  const hasRightPanel = (session.executionTarget.kind === 'local' || (mode === 'Architect' && !!connection?.hasArchitectGraph)) && Boolean(view?.panels.right)
     && (mode !== 'Implement' || !!operate.target);
   const navigation = Object.values(workspaceDefinitions).flatMap((definition) => {
     const candidateSession = createWorkspaceSession(definition, input);

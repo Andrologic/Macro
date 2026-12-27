@@ -12,7 +12,7 @@ export const CONSUMER_READ_OPERATIONS = [
   'conversations.catalog', 'conversation.window', 'conversation.reflections.read',
 ] as const;
 export const CONSUMER_CAPABILITIES = [
-  'workspace-navigation-1', 'instance-models-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1', 'conversation-reflections-1', 'read-authority-1',
+  'workspace-navigation-1', 'architect-design-1', 'instance-models-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1', 'conversation-reflections-1', 'read-authority-1',
 ] as const;
 export type ConsumerOperation = typeof CONSUMER_READ_OPERATIONS[number];
 export const CHAT_SETUP_CAPABILITIES = ['conversation-interactions-1', 'conversation-models-1'] as const;
@@ -51,6 +51,7 @@ export interface ConsumerTransport {
 export function checkConsumerCapabilities(capabilities: readonly string[]): asserts capabilities is readonly ConsumerCapability[] {
   if (new Set(capabilities).size !== capabilities.length ||
     capabilities.some(capability => ![...CONSUMER_CAPABILITIES, ...CHAT_SETUP_CAPABILITIES].includes(capability as ConsumerCapability)) ||
+    (capabilities.includes('architect-design-1') && !capabilities.includes('workspace-navigation-1')) ||
     (capabilities.includes('conversation-models-1') && !capabilities.includes('conversation-interactions-1')) ||
     (capabilities.includes('conversation-interactions-1') && !capabilities.includes('conversations-1')) ||
     ((capabilities.includes('conversation-history-1') || capabilities.includes('conversation-reflections-1')) && !capabilities.includes('conversations-1'))) {

@@ -29,7 +29,10 @@ test('reads the actual active message and owner after confirming durable identit
 test('rejects foreign references and an active message belonging to another conversation',async () => {
   const h=harness();await expect(h.source.observe({ ...h.ref,instance_id: 'foreign' },h.message.id)).rejects.toThrow('not_found');expect(h.reads()).toBe(0);
   h.live();h.message.conversation_id='foreign';expect((await h.source.observe(h.ref,h.message.id)).state).toBe('unavailable');expect(h.reads()).toBe(1);
-  h.conversation.scope_mode='Architect';await expect(h.source.validateTarget(h.ref)).rejects.toThrow('not_found');
+  h.conversation.scope_mode='Architect';
+  await h.source.validateTarget(h.ref);
+  await expect(h.source.observe(h.ref,h.message.id)).rejects.toThrow('not_found');
+  h.conversation.scope_mode='Implement';await expect(h.source.validateTarget(h.ref)).rejects.toThrow('not_found');
 });
 test('keeps withheld native sources text-free and never reconstructs reflections from hidden JSON',async () => {
   const h=harness();h.native({ state: 'withheld',message: null });const result=await h.source.observe(h.ref,h.message.id);

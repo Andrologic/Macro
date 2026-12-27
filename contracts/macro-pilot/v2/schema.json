@@ -2685,7 +2685,7 @@
         },
         "capabilities": {
           "type": "array",
-          "maxItems": 16,
+          "maxItems": 17,
           "uniqueItems": true,
           "items": {
             "enum": [
@@ -2704,7 +2704,8 @@
               "conversation-reflections-1",
               "read-authority-1",
               "instance-models-1",
-              "workspace-navigation-1"
+              "workspace-navigation-1",
+              "architect-design-1"
             ]
           }
         }
@@ -2758,7 +2759,7 @@
         },
         "capabilities": {
           "type": "array",
-          "maxItems": 16,
+          "maxItems": 17,
           "uniqueItems": true,
           "items": {
             "enum": [
@@ -2777,7 +2778,8 @@
               "conversation-reflections-1",
               "read-authority-1",
               "instance-models-1",
-              "workspace-navigation-1"
+              "workspace-navigation-1",
+              "architect-design-1"
             ]
           }
         },
@@ -3319,7 +3321,7 @@
         },
         "capabilities": {
           "type": "array",
-          "maxItems": 16,
+          "maxItems": 17,
           "uniqueItems": true,
           "items": {
             "enum": [
@@ -3338,7 +3340,8 @@
               "conversation-reflections-1",
               "read-authority-1",
               "instance-models-1",
-              "workspace-navigation-1"
+              "workspace-navigation-1",
+              "architect-design-1"
             ]
           }
         },
@@ -3374,7 +3377,7 @@
         },
         "capabilities": {
           "type": "array",
-          "maxItems": 16,
+          "maxItems": 17,
           "uniqueItems": true,
           "items": {
             "enum": [
@@ -3393,7 +3396,8 @@
               "conversation-reflections-1",
               "read-authority-1",
               "instance-models-1",
-              "workspace-navigation-1"
+              "workspace-navigation-1",
+              "architect-design-1"
             ]
           }
         },
@@ -8935,6 +8939,12 @@
             },
             "continuation": {
               "$ref": "#/$defs/continuation"
+            },
+            "architect_entry_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
             }
           },
           "required": [
@@ -9002,6 +9012,9 @@
               "items": {
                 "$ref": "#/$defs/workspaceEntry"
               }
+            },
+            "architect": {
+              "$ref": "#/$defs/architectDesign"
             }
           },
           "required": [
@@ -9012,6 +9025,144 @@
           ]
         }
       }
+    },
+    "architectDesign": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entry_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "enum": [
+            "ready",
+            "empty",
+            "unavailable"
+          ]
+        },
+        "nodes": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "unresolved": {
+                "type": "boolean"
+              },
+              "performer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "title",
+              "kind",
+              "unresolved"
+            ]
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 384,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "target": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "dependency": {
+                "type": "boolean"
+              },
+              "exchange": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "source",
+              "target",
+              "label",
+              "dependency",
+              "exchange"
+            ]
+          }
+        },
+        "entry": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "conversation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "attention": {
+              "enum": [
+                "none",
+                "generating",
+                "tool_approval",
+                "user_request",
+                "error",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "revision",
+            "attention"
+          ]
+        }
+      },
+      "required": [
+        "entry_id",
+        "revision",
+        "state",
+        "nodes",
+        "edges"
+      ]
     }
   }
 }

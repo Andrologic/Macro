@@ -201,6 +201,9 @@ export class PilotTargetClient {
         try { response = await this.send({ kind: 'negotiate', request }, generation, signal); }
         catch (error) {
           if (renewal || !(error instanceof CapabilityCompatibilityError) || error.requestId !== request.request_id) throw error;
+          if (offered.includes('architect-design-1')) {
+            offered = offered.filter(value => value !== 'architect-design-1'); continue;
+          }
           if (offered.includes('conversation-reflections-1')) {
             offered = offered.filter(c => c !== 'conversation-reflections-1'); continue;
           }
@@ -299,6 +302,7 @@ export class PilotTargetClient {
         account_id: this.identity.accountId, operation, body }) as ConsumerReadRequest;
       if (!validateContentMessage(request)) throw new PilotClientError('invalid_configuration');
       const input = request.body as { consistency?: string; continuation?: { snapshot_id: string; cursor: string }; direction?: string };
+      if (request.operation === 'workspace.list' && request.body.architect_entry_id && !this.selected.includes('architect-design-1')) throw new PilotClientError('extension_unavailable');
       if (operation === 'workspace.list' && !this.selected.includes('workspace-navigation-1')) throw new PilotClientError('extension_unavailable');
       if (operation === 'conversation.reflections.read' && !this.selected.includes('conversation-reflections-1')) throw new PilotClientError('extension_unavailable');
       if (operation === 'instance.models' && !this.selected.includes('instance-models-1')) throw new PilotClientError('extension_unavailable');

@@ -21,11 +21,11 @@ export function desktopConversationReflections(options: ReflectionOptions): Refl
     check();
     if (ref.instance_id !== instanceId || ref.kind !== 'conversation') return fail('not_found');
     const conversation=ports.chat().conversations.find(item => item.id === ref.conversation_id);
-    if (!conversation || conversation.scope_mode !== 'Chat' || conversation.task_id) return fail('not_found');
+    if (!conversation || (conversation.scope_mode !== 'Chat' && conversation.scope_mode !== 'Architect') || conversation.task_id) return fail('not_found');
   };
   const validateNativeTarget = (ref: ContentConversationRef,message: Extract<PilotReflectionMessageRead,{ state: 'ready' }>['message']) => {
     const conversation=ports.chat().conversations.find(item => item.id === ref.conversation_id);
-    if (!conversation || message.conversation_scope_mode !== 'Chat' || message.conversation_task_id !== conversation.task_id) return fail('not_found');
+    if (!conversation || message.conversation_scope_mode !== conversation.scope_mode || message.conversation_task_id !== conversation.task_id) return fail('not_found');
   };
   const runtimeIdentity = (ref: ContentConversationRef,messageId: string) => {
     const runtime=ports.chat().conversationRuntimeById[ref.conversation_id];

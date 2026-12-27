@@ -20,10 +20,12 @@ function Workspace() {
   return <>
     <aside>
       {remote?.destinations.map(p => <button key={p.key} onClick={() => remote.startChat(p.key)}>New on {p.label}</button>)}
+      {remote?.entries.map(row => <button key={row.id} onClick={event => remote.selectEntry(row, event.currentTarget)}>{row.entry.name}</button>)}
       {remote?.rows.map(row => <RemoteConversationItem key={row.id} row={row} />)}
       <RemoteCatalogActions />
     </aside>
     <WorkspaceCenter>Local Chat</WorkspaceCenter>
+    {navigation?.hasArchitectGraph && <strong>{remote?.active?.design?.nodes[0]?.title}</strong>}
     {navigation ? <output data-host={navigation.selection.targetId} data-entity={navigation.selection.entityId}>
       <button onClick={navigation.newConversation}>New on current computer</button>
     </output> : 'Local tools'}
@@ -105,6 +107,43 @@ function enableSending(fixture: ReturnType<typeof createConnectConsumerFixture>,
 }
 
 describe('Connected workspace', () => {
+  it('sends from Architect to the selected host, refreshes the graph and keeps archived designs read-only', async () => {
+    const delivered: ChatExchange[] = [];
+    const { fixture, render } = await mount({}, f => enableSending(f, delivered));
+    fixture.read(async (id, dispatch) => {
+      if (dispatch.kind !== 'submit' || dispatch.request.operation !== 'workspace.list') return fixture.terminal(id, dispatch);
+      const { request } = dispatch;
+      const archived = id === 'instance:beta';
+      const node = { title: archived ? 'Archive' : delivered.length ? 'Edited' : 'Original', kind: 'invoke', unresolved: false };
+      const entry = { entry_id: 'same', mode: 'Architect', name: 'Design ' + id, project: 'Demo', project_key: 'project',
+        archived, conversation_id: 'conversation:same' };
+      return { contract_version: '2.0', type: 'response', operation: request.operation, request_id: request.request_id,
+        account_id: request.account_id, result: { instance_id: id, mode: 'Architect', items: [entry],
+          ...(request.body.architect_entry_id && { architect: { entry_id: 'same', revision: 1 + delivered.length,
+            nodes: [node], edges: [], state: 'ready', ...(!archived && { conversation: { id: entry.conversation_id, revision: 81, attention: 'none' } }) } }),
+          page: { snapshot_id: 'snapshot:a', revision: 0, observed_at: new Date().toISOString(),
+            expires_at: new Date(Date.now() + 60000).toISOString(), export_policy_revision: 'visible-1', total: 1, offset: 0, next_cursor: null } } };
+    });
+    await render(true, false, 'local', 'Architect');
+    await settle(() => Boolean(card('Design instance:alpha') && card('Design instance:beta')));
+    await act(async () => card('Design instance:alpha').click());
+    await settle(() => Boolean(document.querySelector('textarea')) && container.textContent!.includes('Original'));
+    const field = document.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Add a review');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await settle(() => container.textContent!.includes('Edited'));
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0].message).toMatchObject({ kind: 'conversation.send', expected_revision: 81,
+      target: { instance_id: 'instance:alpha', conversation_id: 'conversation:same' }, payload: { content: 'Add a review' } });
+    await act(async () => card('Design instance:beta').click());
+    await settle(() => Boolean(container.querySelector('strong')?.textContent === 'Archive'));
+    expect(container.textContent).not.toContain('Edited');
+    expect(container.querySelector('textarea')).toBeNull();
+  });
+
   it.each(['lost receipt', 'switch during creation', 'nonempty chat'] as const)('resumes creation and sends only to the intended empty chat (%s)', async scenario => {
     let finish!: () => void;
     const delayed = new Promise<void>(resolve => { finish = resolve; });

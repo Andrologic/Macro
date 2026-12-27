@@ -1,3 +1,5 @@
+import { useConnectedWorkspace } from "../connect/ConnectedWorkspace";
+import { RemoteArchitectViewer } from "./RemoteArchitectViewer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { architectLibrary, type BlueprintDraft, type VersionKey } from "../../services/ipc/architectLibrary";
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
@@ -27,6 +29,13 @@ const detailViews = [
 ] as const satisfies readonly { view: ArchitectView; icon: IconName }[];
 
 export function ArchitectBlueprintPanel() {
+  const panel = useConnectedWorkspace()?.active;
+  if (panel) return panel.design && panel.entry?.mode === "Architect"
+    ? <RemoteArchitectViewer key={JSON.stringify([panel.key, panel.entry.entry_id])} design={panel.design} /> : null;
+  return <LocalArchitectBlueprintPanel />;
+}
+
+function LocalArchitectBlueprintPanel() {
   const { t } = useAgsdlTranslation();
   const { projectId, blueprintId, draft, draftStatus, version, versionNumber } = useArchitectLibraryStore();
   const selectBlueprint = useArchitectLibraryStore(state => state.selectBlueprint);

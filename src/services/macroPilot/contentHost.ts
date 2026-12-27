@@ -1,4 +1,4 @@
-import { workspacePage, type WorkspaceSource } from './workspaceNavigation';
+import { workspacePage, type ArchitectSource, type WorkspaceSource } from './workspaceNavigation';
 import type { ContentResponseWorkspaceList } from './contentProtocol';
 import { ConversationReflections, REFLECTION_OPERATION, type ReflectionSource } from './conversationReflections';
 import { AttachmentFilesHost, FILE_OPERATIONS, type AttachmentFileSource } from './attachmentFilesHost';
@@ -33,6 +33,7 @@ export interface ContentHostDependencies {
   interactions?: { source: InteractionSource; storage: KernelStorage };
   taskCompletion?: { source: TaskCompletionSource; storage: KernelStorage };
   workspace?: WorkspaceSource;
+  architect?: ArchitectSource;
   models?(policy: TextPolicy): ContentModelCatalog['models'];
   machines?: MachineResourceSource;
   files?: AttachmentFileSource;
@@ -60,6 +61,7 @@ export class ContentHost {
   private reliability = false;
   private machinesAdvertised = false;
   enableMachines(enabled: boolean): void { this.machinesAdvertised = enabled; if (!enabled) this.machines?.clear(); }
+  architectAvailable(): boolean { return Boolean(this.deps.workspace && this.deps.architect); }
   workspaceAvailable(): boolean { return Boolean(this.deps.workspace); }
   reflectionsAvailable(): boolean { return this.reflections?.available() ?? false; }
   enableReflections(enabled: boolean): void { this.reflections?.enable(enabled); }
@@ -259,7 +261,7 @@ export class ContentHost {
         if (request.operation === 'workspace.list') {
           if (!this.deps.workspace) failure('content_unavailable');
           await authorizeNow();
-          result = await workspacePage(this.deps.workspace!, delivery, await this.policy(), this.deps.signal, this.now());
+          result = await workspacePage(this.deps.workspace!, delivery, await this.policy(), this.deps.signal, this.now(), undefined, this.deps.architect);
         } else if (request.operation === 'instance.models') {
           if (!this.deps.models || !delivery.capabilities?.includes('instance-models-1')) failure('content_unavailable');
           await authorizeNow();
@@ -400,7 +402,7 @@ export class ContentHost {
       if (!this.deps.workspace) failure('content_unavailable');
       try {
         await workspacePage(this.deps.workspace!, delivery, await this.policy(), this.deps.signal, this.now(),
-          result as ContentResponseWorkspaceList['result']);
+          result as ContentResponseWorkspaceList['result'], this.deps.architect);
       } catch { failure('stale_revision'); }
       return;
     }

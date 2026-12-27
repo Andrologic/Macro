@@ -6,7 +6,7 @@ import type { WorkspaceMode } from './workspaceNavigation';
 import type { ConsumerConnections, ConsumerLease, SharedConsumerReadPage } from './consumerConnections';
 import type { ConsumerDirectorySnapshot } from './consumerDirectory';
 import type { ConsumerIdentity } from './consumerTransport';
-import type { ContentConversationCard, ContentConversationRef, ContentWorkspaceEntry } from './contentProtocol';
+import type { ContentArchitectDesign, ContentConversationCard, ContentConversationRef, ContentWorkspaceEntry } from './contentProtocol';
 import { PilotClientError, type PilotClientErrorCode } from './clientError';
 import { consumerTimer } from './consumerPolicy';
 import { stableJson } from './protocol';
@@ -44,6 +44,7 @@ export interface ReaderPanel {
   /** Keep local actions hidden while a remote selection is temporarily redacted. */
   viewing: boolean;
   entry?: ContentWorkspaceEntry;
+  design?: ContentArchitectDesign;
   archived: boolean; history: boolean; retryable: boolean; selected: { ref: ContentConversationRef; title: string } | null;
   catalog: ReaderRow; detail: ReaderRow; freshAnchor: boolean;
 }
@@ -154,16 +155,26 @@ export class ConsumerReader {
   }
 
   private replyFor(p: Panel): ReaderReply | undefined {
-    if (!this.outbox || this.mode !== 'Chat' || p.archived || p.selected?.ref.kind !== 'conversation' ||
+    if (!this.outbox || this.mode === 'Operate' || p.archived || p.selected?.ref.kind !== 'conversation' ||
         !this.canAct(p) || p.error || p.catalog.error || p.detail.error || p.catalog.busy || p.detail.busy) return;
     const catalog = p.catalog.page, detail = p.detail.page;
-    if (catalog?.response.operation !== 'conversations.catalog' || detail?.response.operation !== 'conversation.window' ||
+    if (!catalog || detail?.response.operation !== 'conversation.window' ||
         !this.valid(p.catalog, catalog) || !this.valid(p.detail, detail)) return;
     const choice = this.snapshot.choices.find(c => c.id === p.id && c.available && !c.local);
     if (!choice) return;
     const { ref } = p.selected;
-    const card = catalog.response.result.items.find(item => stableJson(item.ref) === stableJson(ref));
-    if (!card || card.mode !== 'Chat' || card.archived || ref.instance_id !== p.id ||
+    const { response } = catalog;
+    let card: Pick<ContentConversationCard, 'revision' | 'attention'> | undefined;
+    if (response.operation === 'conversations.catalog' && this.mode === 'Chat') {
+      card = response.result.items.find(item => item.mode === 'Chat' && !item.archived && stableJson(item.ref) === stableJson(ref));
+    } else if (response.operation === 'workspace.list' && this.mode === 'Architect' &&
+        p.catalog.lease?.state().capabilities.includes('architect-design-1')) {
+      const design = response.result.architect;
+      const entry = response.result.items.find(item => item.entry_id === p.entryId);
+      if (entry?.mode === 'Architect' && !entry.archived && entry.conversation_id === ref.conversation_id &&
+          design?.entry_id === entry.entry_id && design.conversation?.id === ref.conversation_id) card = design.conversation;
+    }
+    if (!card || ref.instance_id !== p.id ||
         detail.request.operation !== 'conversation.window' || stableJson(detail.request.body.ref) !== stableJson(ref)) return;
     const { page, items } = detail.response.result;
     if (page.offset + items.length !== page.total) return;
@@ -183,7 +194,7 @@ export class ConsumerReader {
 
   watchReflection(key: string, page: Page, update: (text: string) => void): () => void {
     const panel = this.panels.get(key), lease = panel?.detail.lease;
-    if (this.mode !== 'Chat' || !panel || !lease || page.response.operation !== 'conversation.window' ||
+    if (this.mode === 'Operate' || !panel || !lease || page.response.operation !== 'conversation.window' ||
         page.request.operation !== 'conversation.window' || !lease.state().capabilities.includes('conversation-reflections-1')) return () => {};
     const { items, page: meta } = page.response.result;
     const message = items.at(-1);
@@ -302,7 +313,7 @@ export class ConsumerReader {
 
   refreshChat(key: string): void {
     const panel = this.panels.get(key);
-    if (this.mode !== 'Chat' || !panel?.selected || !this.canAct(panel)) return;
+    if (this.mode === 'Operate' || !panel?.selected || !this.canAct(panel)) return;
     this.restart(key, 'detail');
     this.restart(key, 'catalog');
   }
@@ -337,6 +348,8 @@ export class ConsumerReader {
         phase: !p.visible ? 'revalidating' : locked ? 'authority_expired' : p.phase, error: p.error, archived: p.archived,
         history: p.history, passive, retryable: Boolean(p.catalog.lease) && this.online && phase === 'ready',
         viewing: Boolean(p.selected || p.entryId),
+        design: !locked && !passive && catalog.page?.response.operation === 'workspace.list' &&
+          catalog.page.response.result.architect?.entry_id === p.entryId ? catalog.page.response.result.architect : undefined,
         entry: catalog.page?.response.operation === 'workspace.list'
           ? catalog.page.response.result.items.find(item => item.entry_id === p.entryId) : undefined,
         selected: p.selected && (detail.page || catalog.page) ? { ...p.selected, title: catalog.page ? p.selected.title : '' } : null,
@@ -492,6 +505,8 @@ export class ConsumerReader {
       if (state.phase === 'error' && ['unauthorized', 'session_revoked', 'forbidden'].includes(state.error ?? '')) p.label = '';
 
       p.history = state.capabilities.includes('conversation-history-1');
+      const refreshDesign = p.entryId && state.capabilities.includes('architect-design-1') && p.detail.page &&
+        !this.captureValid(p.detail, p.detail.page) && this.mode === 'Architect';
       for (const row of [p.catalog, p.detail]) if (row.page && !this.captureValid(row, row.page)) {
         const expired = Date.parse(row.page.response.result.page.expires_at) <= Date.now() || row.page.captureDeadline !== undefined && this.now() >= row.page.captureDeadline;
         this.clear(row); if (expired) row.error = 'snapshot_expired'; if (row === p.detail) p.freshAnchor = false; if (row === p.catalog && p.selected) p.selected = { ...p.selected, title: '' };
@@ -504,6 +519,7 @@ export class ConsumerReader {
         p.error = 'extension_unavailable'; this.clear(p.catalog); this.clear(p.detail, true); p.selected = null; p.entryId = undefined;
       } else if (this.canAct(p)) {
         if (!p.catalog.page && !p.catalog.busy && !p.catalog.error) void this.load(p, 'catalog');
+        else if (refreshDesign && p.entryId && !p.catalog.busy) void this.load(p, 'catalog', 'refresh');
         if (p.selected && !p.detail.page && !p.detail.busy && !p.detail.error) void this.load(p, 'detail');
       }
       for (const row of [p.catalog, p.detail]) if (row.page) this.arm(row);
@@ -549,6 +565,9 @@ export class ConsumerReader {
     p.entryId = id;
     p.selected = null;
     p.freshAnchor = false;
+    if (entry.mode === 'Architect' && p.catalog.lease?.state().capabilities.includes('architect-design-1')) {
+      void this.load(p, 'catalog', 'refresh');
+    }
     if (entry.mode === 'Architect' && entry.conversation_id && p.catalog.lease?.state().capabilities.includes('conversations-1')) {
       p.selected = { ref: { kind: 'conversation', instance_id: p.id, conversation_id: entry.conversation_id }, title: entry.name };
       p.detail.lease = this.owner!.acquire(p.id, () => this.sync(p));
@@ -634,8 +653,10 @@ export class ConsumerReader {
     const continuation = previous ? { snapshot_id: previous.response.result.page.snapshot_id, cursor: previous.response.result.page.next_cursor! } : undefined;
     this.publish();
     try {
+      const designId = previous?.request.operation === 'workspace.list' ? previous.request.body.architect_entry_id
+        : this.mode === 'Architect' && lease.state().capabilities.includes('architect-design-1') ? p.entryId : undefined;
       const page: Page = kind === 'catalog' && this.mode !== 'Chat'
-        ? await row.lease.read('workspace.list', { instance_id: p.id, mode: this.mode, ...(continuation ? { continuation } : {}) },
+        ? await row.lease.read('workspace.list', { instance_id: p.id, mode: this.mode, ...(designId ? { architect_entry_id: designId } : {}), ...(continuation ? { continuation } : {}) },
             { signal: abort.signal, previous, seenIdentities: row.ids })
         : kind === 'catalog'
         ? await row.lease.read('conversations.catalog', { instance_id: p.id, kind: 'conversation', filter: { mode: 'Chat', archived: p.archived ? 'archived' : 'active' }, ...(continuation ? { continuation } : {}) }, { signal: abort.signal, previous, seenIdentities: row.ids })
@@ -644,7 +665,8 @@ export class ConsumerReader {
       if (!this.valid(row, page)) throw new PilotClientError('snapshot_expired');
       const items = page.response.result.items;
       if (items.length > 50 || new TextEncoder().encode(JSON.stringify(page.response)).byteLength > 256 * 1024 ||
-          page.response.operation === 'workspace.list' && (page.response.result.mode !== this.mode || page.response.result.instance_id !== p.id) ||
+          page.response.operation === 'workspace.list' && (page.response.result.mode !== this.mode || page.response.result.instance_id !== p.id ||
+            page.response.result.architect && page.response.result.architect.entry_id !== designId) ||
           page.response.operation === 'conversations.catalog' && (items as ContentConversationCard[]).some(item => item.mode !== 'Chat' || item.ref.instance_id !== p.id || item.ref.kind !== 'conversation' || item.archived !== p.archived)) throw new PilotClientError('invalid_response');
       // D1 expects canonical raw IDs; the set itself belongs to this fully qualified channel.
       const rawIds = items.map(item => 'entry_id' in item ? item.entry_id : 'ref' in item ? item.ref.conversation_id : item.message_id);

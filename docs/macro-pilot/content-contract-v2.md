@@ -214,6 +214,31 @@ five-minute snapshot binds account, reader session, instance, mode, text policy,
 observation time and the ordered projection. On continuation and before
 publication the producer re-reads the source and rejects a changed projection.
 
+### Remote design with `architect-design-1`
+
+A compatible relay and producer negotiate this extension alongside
+`workspace-navigation-1`. Only Architect accepts `architect_entry_id` on
+`workspace.list`. The first page may start at the page containing this
+entry. The cursor binds the selection. Only a matching row may carry the
+associated `result.architect` projection. Legacy requests omit both fields.
+
+The graph contains at most 128 nodes and 384 edges of the main flow. Edges
+and the optional start refer to zero-based node indices. Titles, kinds,
+performers and route labels pass the same export policy as library names.
+Documents, agent instructions, files, raw IDs of blueprints and diagnostics
+stay on the producer. An empty or unavailable graph does not prevent an
+agent from helping with the draft.
+
+For a linked editable draft with a configured model and `conversations-1`,
+the producer can include a conversation ID, attention and opaque numeric
+revision. The authenticated `conversation.send` command requires `respond`
+and sends that revision unchanged. It binds the host blueprint, draft
+revision and conversation revision. The host resolves and checks the
+binding before dispatch and attaches it to the active turn only. Existing
+interaction and tool approval contracts retain their own permission checks.
+An older relay may reject the capability offer. Drop this extension first
+so the remaining conversation controls and workspace reads stay available.
+
 ## Scope and access
 
 An authenticated, associated mobile session can browse every project in the

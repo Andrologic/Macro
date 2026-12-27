@@ -23,6 +23,16 @@ const config = () => ({
 const invoke = mock(async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
   commands.push(command);
   switch (command) {
+    case 'architect_list_projects': return [{ id: 'library', name: 'Library' }];
+    case 'architect_list_blueprints': return [blueprint];
+    case 'architect_save_draft': {
+      if (args!.blueprintId !== blueprint.id || args!.expectedRevision !== blueprint.revision) throw new Error('Wrong draft revision');
+      return { ...blueprint, revision: 2, document: args!.document, history: null };
+    }
+    case 'architect_get_draft': {
+      if (args!.blueprintId !== blueprint.id) throw new Error('Wrong blueprint');
+      return { ...blueprint, document: { source: '', annexes: {} }, history: null };
+    }
     case 'db_record_tool_invocation': {
       const input = args!.input as Record<string, unknown>;
       const key = JSON.stringify([input.conversationId, input.turnId, input.messageId, input.callId]);
@@ -167,6 +177,11 @@ const conversation: Conversation = {
   model_id: 'synthetic-model', reasoning_effort: null, last_message: '', message_count: 1,
   updated_at: '2026-01-01T00:00:00Z', is_unread: false,
 };
+const blueprint = { id: 'design', projectId: 'library', name: 'Design', conversationId: conversation.id, revision: 1, archived: false };
+function targetArchitect() {
+  useChatStore.setState(state => ({ conversations: state.conversations.map(row =>
+    row.id === conversation.id ? { ...row, scope_mode: 'Architect' as const } : row) }));
+}
 const eventually = async (predicate: () => boolean) => {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     if (predicate()) return;
@@ -274,7 +289,28 @@ describe('Pilot provider chain', () => {
     expect(useChatStore.getState().selectedConversationId).toBe('conversation-other');
   });
 
-  it('resumes a questionnaire created by a native provider tool request', async () => {
+  it('reads and edits the bound blueprint through the Architect agent while the host stays in Chat', async () => {
+    targetArchitect();
+    allowedTools = ['agsdl_get', 'agsdl_update'];
+    await desktopActions.sendConversation(conversation.id, 'Inspect this draft', guard);
+    await eventually(() => requests.length === 1);
+    emit('ai:tool-request', { request_id: requests[0]!.request_id, tool_call_id: 'read-design', tool_name: 'agsdl_get', args: {} });
+    await eventually(() => toolResults.length === 1);
+    expect(toolResults[0]).toMatchObject({ tool_call_id: 'read-design', is_error: false });
+    const read = JSON.parse(String(toolResults[0].result));
+    expect(read.blueprint_id).toBe(blueprint.id);
+    emit('ai:tool-request', { request_id: requests[0]!.request_id, tool_call_id: 'write-design', tool_name: 'agsdl_update',
+      args: { blueprint_id: read.blueprint_id, expected_revision: read.revision, example: 'release' } });
+    await eventually(() => toolResults.length === 2);
+    expect(toolResults[1]).toMatchObject({ tool_call_id: 'write-design', is_error: false });
+    expect(commands.filter(command => command === 'architect_save_draft')).toHaveLength(1);
+    expect(useAppStore.getState().mode).toBe('Chat');
+    expect(useChatStore.getState().selectedConversationId).toBe('conversation-other');
+    await complete(true);
+  });
+
+  it.each(['Chat', 'Architect'])('resumes a %s questionnaire created by a native provider tool request', async mode => {
+    if (mode === 'Architect') targetArchitect();
     allowedTools = ['question'];
     await desktopActions.sendConversation(conversation.id, 'Ask for clarification', guard);
     await eventually(() => requests.length === 1);

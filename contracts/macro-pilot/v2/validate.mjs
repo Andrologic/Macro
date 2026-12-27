@@ -71,8 +71,21 @@ export function validateMessage(message) {
     }
     if (r.question) reject(new Set(r.question.steps.map(s => s.step_id)).size !== r.question.steps.length, 'duplicate questions');
   }
+  if (['negotiate','negotiated','poll','delivery'].includes(message.type)) reject(message.capabilities?.includes('architect-design-1') && !message.capabilities.includes('workspace-navigation-1'), 'architect design requires workspace navigation');
   if (message.type === 'delivery') reject(message.request.operation === 'workspace.list' && !(message.capabilities ?? []).includes('workspace-navigation-1'), 'workspace navigation not negotiated');
+  const workspaceRequest = message.type === 'delivery' ? message.request : message;
+  if (workspaceRequest.operation === 'workspace.list' && workspaceRequest.body?.architect_entry_id) {
+    reject(workspaceRequest.body.mode !== 'Architect', 'invalid architect selection');
+    if (message.type === 'delivery') reject(!message.capabilities?.includes('architect-design-1'), 'architect design not negotiated');
+  }
   if (message.type === 'response' && message.operation === 'workspace.list') {
+    const design = message.result.architect;
+    if (design) {
+      const row = message.result.items.find(item => item.entry_id === design.entry_id);
+      reject(row?.mode !== 'Architect' || (design.conversation && (row?.archived || row?.conversation_id !== design.conversation.id)), 'architect entry mismatch');
+      reject((design.state === 'ready') !== !!design.nodes.length || design.entry >= design.nodes.length ||
+        design.edges.some(edge => edge.source >= design.nodes.length || edge.target >= design.nodes.length), 'invalid architect graph');
+    }
     reject(message.result.items.some(item => item.mode !== message.result.mode), 'workspace item mode mismatch');
   }
   if (message.type === 'delivery') reject(message.request.operation === 'instance.models' && !(message.capabilities ?? []).includes('instance-models-1'), 'unattested instance models capability');
@@ -289,7 +302,7 @@ export function validateExchange(request, response) {
         reject((body.direction ?? null) !== (result.page.direction ?? null), 'window direction mismatch');
         if (body.direction === 'backward' && !body.continuation && !body.message_id) reject(result.page.offset + result.items.length !== result.page.total, 'initial window must end at latest message');
       }
-      if (result.page && !body.continuation && !(request.operation === 'conversation.window' && (body.message_id || body.direction === 'backward'))) reject(result.page.offset !== 0, 'initial page starts after zero');
+      if (result.page && !body.continuation && !(request.operation === 'workspace.list' && body.architect_entry_id && result.architect) && !(request.operation === 'conversation.window' && (body.message_id || body.direction === 'backward'))) reject(result.page.offset !== 0, 'initial page starts after zero');
       if (['conversations.catalog', 'conversations.search'].includes(request.operation)) {
         for (const item of result.items) reject(item.ref.instance_id !== body.instance_id || item.ref.kind !== body.kind, 'conversation catalog scope mismatch');
       }
@@ -314,7 +327,7 @@ export function validateExchange(request, response) {
       if (['task.artifact.read', 'conversation.tool.read', 'conversations.catalog', 'conversations.search', 'conversation.window'].includes(request.operation)) reject(body.item_id !== result.item_id || body.offset_bytes !== result.offset_bytes, 'item or offset mismatch');
       if ('expected_revision' in body && request.operation !== 'conversation.send.attachments') reject(result.revision !== body.expected_revision + 1, 'mutation revision mismatch');
       if (request.operation === 'sessions.list') reject(body.include_last_seen !== true && result.items.some(item => 'last_seen_at' in item), 'unrequested activity projection');
-      if (request.operation === 'workspace.list') reject(result.instance_id !== body.instance_id || result.mode !== body.mode, 'workspace scope mismatch');
+      if (request.operation === 'workspace.list') reject(result.instance_id !== body.instance_id || result.mode !== body.mode || result.architect && result.architect.entry_id !== body.architect_entry_id, 'workspace scope mismatch');
       if (['instance.telemetry', 'instance.models'].includes(request.operation)) reject(result.instance_id !== body.instance_id, 'instance mismatch');
       if (request.operation === 'project.icon') reject(Object.keys(body.ref).some(key => body.ref[key] !== result.ref[key]), 'icon project mismatch');
       if (fileCapability(request.operation) && request.operation !== 'conversation.files.list') {

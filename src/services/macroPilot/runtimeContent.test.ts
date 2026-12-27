@@ -1,3 +1,4 @@
+import { createExampleDocument } from '../agsdl/examples';
 import type { ReadAuthoritySupport } from './readAuthority';
 import { afterAll, beforeEach, expect, it, mock } from 'bun:test';
 import { Buffer } from 'node:buffer';
@@ -63,7 +64,11 @@ const core = await import('@tauri-apps/api/core');
 mock.module('@tauri-apps/api/core', () => ({ ...core, invoke: async (command: string, args: Record<string, unknown> = {}) => {
   nativeCalls.push(command);
   if (command === 'architect_list_projects') return [{ id: 'p1', name: 'Demo' }];
-  if (command === 'architect_list_blueprints') return [{ id: 's1', projectId: 'p1', name: 'Daily report', conversationId: null, archived: false }];
+  const blueprint = { id: 's1', projectId: 'p1', name: 'Daily report', revision: 3,
+    conversationId: conversations.find(c => c.scope_mode === 'Architect')?.id ?? null, archived: false };
+  if (command === 'architect_list_blueprints') return [blueprint];
+  if (command === 'architect_get_draft' && args.blueprintId === blueprint.id) return { ...blueprint,
+    document: { ...createExampleDocument('release'), annexes: { private: 'configured-password' } } };
   if (command === 'architect_launch_run_systems') return [{ owner: { projectId: 'archive', planId: 'p1', branch: 'main' }, systemLabel: 'Daily report',
     systemStartId: 'run1', version: { blueprintId: 's1', number: 2 }, runName: 'Monday', projectId: 'p1', projectName: 'Demo' }];
   if (command === 'execution_list_runs030') return { nextCursor: null, runs: [{ systemStartId: 'run1',
@@ -222,7 +227,7 @@ function harness(readAuthoritySupport?: ReadAuthoritySupport, transfers?: Constr
   if (transfers) client.transferConnection = capabilities => ({ context: { configuration_id: 'config:test', relay_origin: 'https://pilot.example.test', owner_id: 'session:desktop' }, generation: 'synthetic', instanceCreationId: 'creation:test', accountId, deviceId: 'device:desktop', instanceId, capabilities: [...capabilities] });
   const runtime = new PilotRuntime(client, undefined, transfers ? { ...desktopStorePorts, chat: () => ({ ...desktopStorePorts.chat(), reconcileConversationAdmission: async () => ({ runtime: 'synthetic-browser', handle: 'synthetic-inspection' }) }) } : desktopStorePorts, readAuthoritySupport, transfers);
   function enqueue(input: ContentRequest, source = 'session:mobile') {
-    const delivery: ContentDelivery = { transport_version: '2.0', type: 'delivery', request_id: input.request_id, instance_id: instanceId, account_id: accountId, source_session_id: source, expires_at: deliveredRequests.get(input.request_id)?.expires_at ?? new Date(Date.now() + 60_000).toISOString(), request: input, ...(input.operation === 'workspace.list' ? { capabilities: ['workspace-navigation-1'] } : input.operation === 'conversations.search' ? { capabilities: ['conversations-1'] } : input.operation === 'conversation.files.list' ? { authority_binding: 'grant:files', capabilities: ['conversation-files-1'] } : input.operation === 'conversation.reflections.read' ? { authority_binding: 'grant:reflections',capabilities: ['conversations-1','conversation-reflections-1'] } : input.operation === 'instance.telemetry' || input.operation === 'project.icon' ? { capabilities: ['host-telemetry-1', 'project-icons-1'] } : 'consistency' in input.body ? { capabilities: ['task-details-1', 'network-reliability-1'] } : {}) };
+    const delivery: ContentDelivery = { transport_version: '2.0', type: 'delivery', request_id: input.request_id, instance_id: instanceId, account_id: accountId, source_session_id: source, expires_at: deliveredRequests.get(input.request_id)?.expires_at ?? new Date(Date.now() + 60_000).toISOString(), request: input, ...(input.operation === 'workspace.list' ? { capabilities: input.body.architect_entry_id ? ['workspace-navigation-1', 'architect-design-1', 'conversations-1'] : ['workspace-navigation-1'] } : input.operation === 'conversations.search' ? { capabilities: ['conversations-1'] } : input.operation === 'conversation.files.list' ? { authority_binding: 'grant:files', capabilities: ['conversation-files-1'] } : input.operation === 'conversation.reflections.read' ? { authority_binding: 'grant:reflections',capabilities: ['conversations-1','conversation-reflections-1'] } : input.operation === 'instance.telemetry' || input.operation === 'project.icon' ? { capabilities: ['host-telemetry-1', 'project-icons-1'] } : 'consistency' in input.body ? { capabilities: ['task-details-1', 'network-reliability-1'] } : {}) };
     expect(validateContentMessage(delivery)).toBe(true);
     if (delivery.authority_binding) authorityBindings.set(input.request_id, delivery.authority_binding);
     deliveredRequests.set(input.request_id, delivery); queue.push(delivery); wake?.();
@@ -448,8 +453,10 @@ it('falls back from the reliability offer while retaining negotiated task capabi
   const h = harness(); h.legacyRelay();
   try {
     await h.runtime.start();
-    await until(() => h.requests.filter(r => r.path.includes('/v2/') && r.path.endsWith('/poll')).length >= 8);
-    const polls = h.requests.filter(r => r.path.includes('/v2/') && r.path.endsWith('/poll'));
+    await until(() => h.requests.filter(r => r.path.includes('/v2/') && r.path.endsWith('/poll')).length >= 9);
+    const [initial, ...polls] = h.requests.filter(r => r.path.includes('/v2/') && r.path.endsWith('/poll'));
+    expect(initial.body.capabilities).toContain('architect-design-1');
+    expect(polls[0].body.capabilities).toEqual((initial.body.capabilities as string[]).filter(c => c !== 'architect-design-1'));
     expect(polls[0].body.capabilities).toContain('workspace-navigation-1');
     expect(polls[1].body.capabilities).toEqual((polls[0].body.capabilities as string[]).filter(c => c !== 'workspace-navigation-1'));
     expect(polls[0].body.capabilities).toContain('network-reliability-1');
@@ -787,8 +794,9 @@ it('keeps the producer B7 offer absent without an independently demonstrated lif
 it('drops workspace navigation before B7 after a closed correlated old-relay error while keeping the local producer alive', async () => {
   const h=harness({suspensionBarrierVerified:true}); h.rejectAuthority('canonical');
   try {
-    await h.runtime.start(); await until(()=>h.requests.filter(r=>r.path.includes('/v2/') && r.path.endsWith('/poll')).length>=3);
-    const polls=h.requests.filter(r=>r.path.includes('/v2/') && r.path.endsWith('/poll'));
+    await h.runtime.start(); await until(()=>h.requests.filter(r=>r.path.includes('/v2/') && r.path.endsWith('/poll')).length>=4);
+    const [initial, ...polls]=h.requests.filter(r=>r.path.includes('/v2/') && r.path.endsWith('/poll'));
+    expect(polls[0].body.capabilities).toEqual((initial.body.capabilities as string[]).filter(c => c !== 'architect-design-1'));
     expect(polls[0].body.capabilities).toContain('read-authority-1');
     expect(polls[1].body.capabilities).toEqual((polls[0].body.capabilities as string[]).filter(c => c !== 'workspace-navigation-1'));
     expect(polls[2].body.capabilities).toEqual((polls[1].body.capabilities as string[]).filter(c => c !== 'read-authority-1'));
@@ -880,5 +888,29 @@ it('publishes the library and real archive run summaries through supervised read
       expect(h.requests.find(r => r.path.endsWith('/authorize') && r.body.request_id === input.request_id)?.body.required_permissions).toEqual(['supervise']);
       expect(JSON.stringify(reply)).not.toContain('planId');
     }
+  } finally { await h.runtime.stop(); }
+});
+
+it('publishes the selected Architect graph and send revision without exporting its document', async () => {
+  conversations[0] = { ...conversations[0], scope_mode: 'Architect', provider_id: 'configured', model_id: 'model' };
+  const h = harness();
+  try {
+    await h.runtime.start();
+    const body = { instance_id: instanceId, mode: 'Architect' };
+    const catalog = await h.deliver(request('workspace.list', body));
+    if (catalog.type !== 'response' || catalog.operation !== 'workspace.list') throw Error('Missing catalog');
+    expect(catalog.result.architect).toBeUndefined();
+    const entry = catalog.result.items[0].entry_id;
+    const input = request('workspace.list', { ...body, architect_entry_id: entry });
+    const reply = await h.deliver(input);
+    if (reply.type !== 'response' || reply.operation !== 'workspace.list') throw Error(JSON.stringify(reply));
+    const design = reply.result.architect!;
+    expect(design).toMatchObject({ entry_id: entry, state: 'ready', revision: 3, conversation: { id: conversations[0].id, attention: 'none' } });
+    expect(design.conversation!.revision).toBeGreaterThan(1);
+    expect(design.nodes.length).toBeGreaterThan(1);
+    expect(design.edges.length).toBeGreaterThan(0);
+    expect(JSON.stringify(design)).not.toMatch(/configured-password|annexes|promptSources|sourceJson|"mission"|blueprint_id/);
+    expect(nativeCalls).not.toContain('architect_ensure_conversation');
+    expect(h.requests.find(r => r.path.endsWith('/authorize') && r.body.request_id === input.request_id)?.body.required_permissions).toEqual(['supervise']);
   } finally { await h.runtime.stop(); }
 });

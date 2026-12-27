@@ -97,19 +97,20 @@ page fixture. A participating relay must accept task membership through
 `ref.project_id` never inherit another project from their task.
 
 
-## Sending to an existing Chat
+## Sending to an existing conversation
 
 The additive `conversation.send` command uses the v1 exchange and durable
-command journal. Its target is the v2 Chat reference
+command journal. Its target is the v2 conversation reference
 `{instance_id, kind: "conversation", conversation_id}`, its payload is
 `{content}` with 1 to 4000 characters, and `expected_revision` is the latest
-`conversations.catalog` card's `revision` on a desktop with conversation management.
+`conversations.catalog` card's `revision` for Chat. For Architect use the
+opaque `architect.conversation.revision` returned by `workspace.list`.
 The producer rechecks that reference and revision before authorizing an effect.
 The legacy producer without conversation management uses the global catalog clock.
 
 Clients opt into `commands: ["conversation.send"]` during v2 negotiation and
 show the composer only if the live producer returns that capability. The desktop
-requires an existing idle Chat without a pending question or tool approval.
+requires an idle Chat or editable Architect conversation without a pending question or tool approval.
 Activity `unknown` may be submitted because the desktop checks its actual runtime
 and hydrated transcript. It preserves the conversation's project scope, provider,
 model and reasoning effort. Active desktop selections do not retarget the send.
@@ -411,9 +412,14 @@ of its summary before journaling and at the effect boundary. All other grants
 require inspecting the request locally.
 
 Architect and Operate use `workspace.list` when `workspace-navigation-1` is
-negotiated. Architect may also use `conversation.window` for the linked design
-conversation. Operate exposes archive-backed run summaries. These reads
-never mark messages as read, edit blueprints or control a run.
+negotiated. Architect uses `conversation.window` for the linked conversation.
+With `architect-design-1` the selected page also carries the bounded graph
+and, for an editable linked draft, a conversation send precondition. The
+existing composer, questionnaire, approval and stop controls use the same
+permissions as Chat. The host resolves the blueprint independently of its
+local selection. Older relays retain read-only navigation. Operate exposes
+archive-backed run summaries. Reads never mark messages as read, create
+conversations, edit blueprints or control a run.
 
 The explicit composition in `macroConnectConsumer.ts` admits two targets, four
 leases and two concurrent reading slots. Directory admission is 16 pages, 256

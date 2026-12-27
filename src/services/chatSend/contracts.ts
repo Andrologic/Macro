@@ -34,7 +34,7 @@ export interface ChatSendInput {
   /** Captured local questionnaire receipt; never persisted or sent to a provider. */
   questionIntent?: ChatIntentReceipt;
   pilotTarget?: {
-    mode: 'Chat';
+    mode: 'Chat' | 'Architect';
     actionToken: symbol;
     beforeEffect?: () => Promise<void>;
     expectedModel?: { providerId: string; modelId: string; reasoningEffort: ReasoningEffort | null };

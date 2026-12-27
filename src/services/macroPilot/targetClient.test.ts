@@ -140,7 +140,7 @@ describe('D1 desktop target reads', () => {
     try {
       expect(() => new PilotTargetClient(h.transport, 'instance:a', { capabilities: ['conversation-history-1'] })).toThrow('invalid_configuration');
       const a = h.target();
-      for (const capabilities of [['conversation-history-1'], ['conversation-reflections-1'], ['conversation-interactions-1'], ['conversation-files-1']]) {
+      for (const capabilities of [['architect-design-1'], ['conversation-history-1'], ['conversation-reflections-1'], ['conversation-interactions-1'], ['conversation-files-1']]) {
         h.intercept(async w => w.request.type === 'negotiate' ? json({ negotiation_version: '1.0', type: 'negotiated',
           request_id: w.requestId, instance_id: a.instanceId, selected_version: '2.0', capabilities }, w.requestId) : undefined);
         await expect(a.negotiate()).rejects.toMatchObject({ code: 'invalid_response' });
@@ -775,11 +775,11 @@ for(const issue of ['canonical','malformed','header','401','403'] as const) it(`
     if(issue==='canonical') {
       expect(await target.negotiate()).not.toContain('read-authority-1');
       const calls = h.requests.filter(w => w.request.type === 'negotiate');
-      expect(calls).toHaveLength(4);
-      expect(new Set(calls.map(c => c.requestId)).size).toBe(4);
-      expect(calls[1].request.capabilities).toEqual((calls[0].request.capabilities as string[]).filter(c => c !== 'conversation-reflections-1'));
-      expect(calls[2].request.capabilities).toEqual((calls[1].request.capabilities as string[]).filter(c => c !== 'workspace-navigation-1'));
-      expect(calls[3].request.capabilities).toEqual((calls[2].request.capabilities as string[]).filter(c => c !== 'read-authority-1'));
+      expect(calls).toHaveLength(5);
+      expect(new Set(calls.map(c => c.requestId)).size).toBe(5);
+      ['architect-design-1', 'conversation-reflections-1', 'workspace-navigation-1', 'read-authority-1'].forEach((capability, i) => {
+        expect(calls[i + 1].request.capabilities).toEqual((calls[i].request.capabilities as string[]).filter(c => c !== capability));
+      });
     } else {
       await expect(target.negotiate()).rejects.toBeInstanceOf(PilotClientError);
       expect(h.requests.filter(w=>w.request.type==='negotiate')).toHaveLength(1);
@@ -898,8 +898,8 @@ describe('remote Chat exchange', () => {
       expect(await remote.negotiate()).toContain('workspace-navigation-1');
       expect(remote.canSendChat()).toBe(false);
       const calls = h.requests.filter(w => w.request.type === 'negotiate');
-      expect(calls.map(w => w.request.commands)).toEqual([['conversation.send'], ['conversation.send'], ['conversation.send'], undefined]);
-      expect(calls[3].request.capabilities).toEqual(calls[2].request.capabilities);
+      expect(calls.map(w => w.request.commands)).toEqual([['conversation.send'], ['conversation.send'], ['conversation.send'], ['conversation.send'], undefined]);
+      expect(calls[4].request.capabilities).toEqual(calls[3].request.capabilities);
     } finally { h.dispose(); }
   });
 

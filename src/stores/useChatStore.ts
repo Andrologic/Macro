@@ -691,7 +691,7 @@ interface ChatStore {
     contextRefs?: ChatMessage["context_refs"];
     onUserMessagePublished?: (messageId: string) => void;
     pilotTarget?: {
-      mode: "Chat";
+      mode: "Chat" | "Architect";
       actionToken: symbol;
       beforeEffect?: () => Promise<void>;
       expectedModel?: { providerId: string; modelId: string; reasoningEffort: ReasoningEffort | null };
@@ -1035,7 +1035,17 @@ export const useChatStore = create<ChatStore>((set, get) => {
       pending: id => queueRuntime?.hasDirections(id) ?? false,
     },
   });
-  const activeTurnIntents = new Map<string, QueuedSubmission & { ownerSessionId?: string; ownerTurnId?: string }>();
+  type PilotBlueprint = { id: string; revision: number; project: boolean };
+  const activeTurnIntents = new Map<string, QueuedSubmission & { ownerSessionId?: string; ownerTurnId?: string; pilotBlueprint?: PilotBlueprint }>();
+  const remoteBlueprintForTurn = (conversationId: string) => {
+    const turn = activeTurnIntents.get(conversationId);
+    if (!turn?.pilotBlueprint) return;
+    const runtime = turnRuntime.read(conversationId);
+    if (runtime.sessionId && runtime.sessionId === turn.ownerSessionId && runtime.turnId === turn.ownerTurnId &&
+        !runtime.abortController?.signal.aborted && isConversationRuntimeActive(runtime)) return turn.pilotBlueprint;
+  };
+  const authoringBlueprint = (id: string) => remoteBlueprintForTurn(id) ??
+    (useAppStore.getState().mode === "Architect" ? selectedBlueprintForConversation(id) : null);
   const notifiedQueuedSubmissionErrors = new Map<string, string>();
   const queuedAdmissionStops = new Map<string, symbol>();
   let queueRuntime: QueuedSubmissionRuntime | undefined;
@@ -1169,8 +1179,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
       ?? await loadToolRiskLevelPreference();
 
   const resolveConversationExecutionContext = (conversationId: string) => {
-    const appState = useAppStore.getState();
-    if (appState.mode === "Architect")
+    const conversation = get().conversations.find(item => item.id === conversationId);
+    if ((conversation?.scope_mode ?? useAppStore.getState().mode) === "Architect")
       return resolveProjectExecutionContext({ mode: "Architect", projects: [] });
     return resolveProjectExecutionContext({
       mode: "Chat",
@@ -1188,9 +1198,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
       throw buildSendError(i18n.t("agsdl.staleChatSelection", { ns: "agsdl" }));
   };
 
-  const assertConversationCanSend = (conversationId: string) => {
+  const assertConversationCanSend = (conversationId: string, remote?: PilotBlueprint) => {
     const conversation = get().conversations.find(conversation => conversation.id === conversationId);
-    if (conversation?.scope_mode === "Architect" &&
+    if (conversation?.scope_mode === "Architect" && !remote &&
         (useAppStore.getState().mode !== "Architect" || !selectedBlueprintForConversation(conversationId)))
       throw buildSendError("Open the editable blueprint before sending to its conversation.");
     if (conversation?.scope_mode === "Implement" || conversation?.task_id) {
@@ -4065,22 +4075,23 @@ export const useChatStore = create<ChatStore>((set, get) => {
       architect: async (params) => {
         const { handleAgsdlToolCall, AgsdlAuthoringRefusal } = await import("./agsdl/tools");
         try {
+          const blueprint = authoringBlueprint(params.conversationId);
+          if (!blueprint) throw new AgsdlAuthoringRefusal("Select the system draft in Architect.");
+          const isCurrent = () => params.isCurrent() && authoringBlueprint(params.conversationId) === blueprint;
+          if (remoteBlueprintForTurn(params.conversationId)) {
+            const draft = await architectLibrary.getDraft(blueprint.id);
+            const session = useAgsdlStore.getState().sessions[agsdlSessionKey({ blueprintId: blueprint.id })];
+            if (session?.dirty || session?.saving || session?.draftConflict)
+              throw new AgsdlAuthoringRefusal("Resolve the pending draft edits on the host before continuing.");
+            if (!isCurrent() || draft.id !== blueprint.id || draft.conversationId !== params.conversationId ||
+                draft.archived || draft.storageState === "recovery")
+              throw new AgsdlAuthoringRefusal("The editable blueprint is no longer available.");
+          }
           if (params.toolName === "agsdl_save_version" || params.toolName === "agsdl_download") {
             const { runSystemVersionAction } = await import("./agsdl/versionActions");
-            const toolName = params.toolName;
-            const blueprint = selectedBlueprintForConversation(params.conversationId);
-            if (!blueprint) throw new AgsdlAuthoringRefusal("Select the system draft in Architect.");
-            return await runSystemVersionAction({ ...params, toolName, blueprintId: blueprint.id,
-              isCurrent: () => params.isCurrent() && useAppStore.getState().mode === "Architect" &&
-                selectedBlueprintForConversation(params.conversationId) === blueprint,
-            });
+            return await runSystemVersionAction({ ...params, toolName: params.toolName, blueprintId: blueprint.id, isCurrent });
           }
-          const blueprint = selectedBlueprintForConversation(params.conversationId);
-          if (!blueprint || useAppStore.getState().mode !== "Architect") throw new AgsdlAuthoringRefusal("The blueprint is no longer selected.");
-          return await handleAgsdlToolCall({ ...params, blueprintId: blueprint.id,
-            isCurrent: () => params.isCurrent() && useAppStore.getState().mode === "Architect" &&
-              selectedBlueprintForConversation(params.conversationId) === blueprint });
-
+          return await handleAgsdlToolCall({ ...params, blueprintId: blueprint.id, isCurrent });
         } catch (error) {
           if (error instanceof AgsdlAuthoringRefusal) return {
             kind: "result" as const, result: error.message, isError: true, errorKind: "validation" as const,
@@ -5673,7 +5684,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
   const prepareAssistantStreamLaunch = async (params: PrepareAssistantStreamParams, beforePilotEffect?: () => Promise<void>) => {
     const capturedRuntime = turnRuntime.read(params.conversationId);
-    assertConversationCanSend(params.conversationId);
+    assertConversationCanSend(params.conversationId, remoteBlueprintForTurn(params.conversationId));
     const isCurrent = () => (capturedRuntime.phase === "preparing" || capturedRuntime.phase === "overflow_recovery") &&
       turnRuntime.read(params.conversationId) === capturedRuntime &&
       !capturedRuntime.abortController?.signal.aborted && !deletedConversationIds.has(params.conversationId);
@@ -6826,7 +6837,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
     owner: turnRuntime,
     transport: options => streamChat({ ...options, architectProject: Boolean(
-      options.mode === "Architect" && options.conversationId && selectedBlueprintForConversation(options.conversationId)?.project,
+      options.mode === "Architect" && options.conversationId && authoringBlueprint(options.conversationId)?.project,
     ) }),
     isDeleted: (id) => deletedConversationIds.has(id),
     messages: {
@@ -9066,7 +9077,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         providerInputItems,
         pilotTarget: options?.pilotActionToken
           ? {
-              mode: "Chat",
+              mode: get().conversations.find(item => item.id === conversationId)?.scope_mode === "Architect" ? "Architect" : "Chat",
               actionToken: options.pilotActionToken,
               beforeEffect: options.beforeEffect,
             }
@@ -9249,6 +9260,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
       const pilotConversation = pilotTarget
         ? get().conversations.find(conversation => conversation.id === payload.conversationId)
         : undefined;
+      let pilotBlueprint: PilotBlueprint | undefined;
+      if (pilotTarget?.mode === 'Architect') {
+        if (pilotConversation?.scope_mode !== 'Architect' || pilotConversation.task_id) throw buildSendError('Invalid Architect conversation.');
+        const { architectDraft } = await import('../services/macroPilot/architectDesign');
+        const draft = await architectDraft(payload.conversationId);
+        pilotBlueprint = { id: draft.id, revision: draft.revision, project: !!draft.project };
+        assertPilotConversationActionAllowed(payload.conversationId, pilotTarget.actionToken);
+      } else if (pilotTarget && pilotConversation?.scope_mode === 'Architect') {
+        throw buildSendError('Invalid Architect target.');
+      }
       const queuedExecutionContext = queuedSubmission
         ? await revalidateQueuedExecutionContext(queuedSubmission) : undefined;
       const provider = useProviderStore.getState();
@@ -9261,7 +9282,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
               providerConfigs: provider.providerConfigs.map(config => ({ ...config })) } }
         : captureSendSnapshot(payload.conversationId);
       if (pilotTarget) {
-        snapshot.mode = 'Chat';
+        snapshot.mode = pilotTarget.mode;
+        snapshot.blueprintId = pilotBlueprint?.id;
+        snapshot.composerContextRefs = [];
         snapshot.executionContext = resolveConversationExecutionContext(payload.conversationId);
         snapshot.composerRevision = -1;
         snapshot.modelSelectionCaptured = true;
@@ -9323,6 +9346,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
         preparation: {
           authorizePilotEffect: async (conversationId) => {
             assertPilotConversationActionAllowed(conversationId, pilotTarget?.actionToken);
+            if (pilotBlueprint) {
+              const draft = await architectLibrary.getDraft(pilotBlueprint.id);
+              if (draft.id !== pilotBlueprint.id || draft.revision !== pilotBlueprint.revision ||
+                  draft.conversationId !== conversationId || draft.archived || draft.storageState === "recovery")
+                throw buildSendError("The editable blueprint is no longer available.");
+            }
             await pilotTarget?.beforeEffect?.();
             assertPilotConversationActionAllowed(conversationId, pilotTarget?.actionToken);
             if (pilotTarget && (deletedConversationIds.has(conversationId) ||
@@ -9335,7 +9364,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
             if ((queuedSubmission || pilotTarget) && useConversationArchiveStore.getState().archivedConversationIds.has(id)) {
               throw buildSendError(i18n.t('chat.queueUnavailable', 'This conversation can no longer accept queued messages.'));
             }
-            assertConversationCanSend(id);
+            assertConversationCanSend(id, pilotBlueprint);
             assertConversationRuntimeAvailableForSend(id);
           },
           isDeleted: (id) => deletedConversationIds.has(id) || Boolean(queuedSubmission?.direction && !queueRuntime?.hasEntry(queuedSubmission.id)) || Boolean((queuedSubmission || pilotTarget) &&
@@ -9344,9 +9373,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
           createTurnId: createConversationTurnId,
           onTurnCaptured: (id, lease) => {
             activeTurnIntents.set(id, { ...captureQueuedSubmission(lease.turnId, payload, snapshot),
-              ownerSessionId: lease.sessionId, ownerTurnId: lease.turnId });
+              pilotBlueprint, ownerSessionId: lease.sessionId, ownerTurnId: lease.turnId });
           },
-          isBlueprintCurrent: (id, conversationId) => useAppStore.getState().mode === "Architect" && selectedBlueprintForConversation(conversationId)?.id === id,
+          isBlueprintCurrent: (id, conversationId) => authoringBlueprint(conversationId)?.id === id,
           generateMetadata: maybeGenerateConversationMetadata,
         },
         configuration: {
@@ -9415,7 +9444,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
                 executionContext: request.executionContext ?? snapshot.executionContext,
                 provider: { ...snapshot.provider, selectedProviderId: request.providerId,
                   selectedModelId: request.modelId, selectedReasoningEffort: request.reasoningEffort ?? null } },
-            ), ownerSessionId: current.sessionId ?? undefined, ownerTurnId: current.turnId ?? undefined });
+            ), pilotBlueprint, ownerSessionId: current.sessionId ?? undefined, ownerTurnId: current.turnId ?? undefined });
             const captured = activeTurnIntents.get(request.conversationId)!;
             if (captured) await queueRuntime?.bindDirectionIntent(request.conversationId, captured.ownerSessionId!, captured.ownerTurnId!, captured.intent);
             return prepareAssistantStreamLaunch(request, pilotTarget?.beforeEffect);

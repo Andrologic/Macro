@@ -130,6 +130,7 @@ export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archiv
       targetId: target.instanceId,
       entityId: mode === 'Chat' ? active?.selected?.ref.conversation_id : active?.entry?.entry_id,
     },
+    hasArchitectGraph: mode === 'Architect' && Boolean(active?.design),
     newConversation: target.canCreate && !target.archived ? () => startChat(target.key) : undefined,
     stop: interaction.stopAction?.stopping ? undefined : interaction.stopAction?.stop,
   } : null;
@@ -273,7 +274,7 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
         computer={panel.label} close={close}>
         {!panel.reply && !outgoing && !panel.catalog.busy && !panel.detail.busy && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole size={13}/>{t('settings.connectReader.readOnly')}</span>}
         {(entry || panel.reply) && !outgoing && !panel.passive && <Button size="sm" variant="ghost" disabled={panel.catalog.busy || panel.phase !== 'ready'}
-          aria-label={t('common.refresh')} onClick={() => entry ? remote?.reader?.restart(panel.key, 'catalog') : remote?.reader?.refreshChat(panel.key)}><RefreshCw size={14} /></Button>}
+          aria-label={t('common.refresh')} onClick={() => panel.selected ? remote?.reader?.refreshChat(panel.key) : remote?.reader?.restart(panel.key, 'catalog')}><RefreshCw size={14} /></Button>}
       </RemoteChatHeader>
       {!outgoing && !entry && !panel.selected && !panel.detail.error && !panel.catalog.error && <p role="status" className="p-3 text-xs text-muted-foreground">
         {t(panel.passive ? 'settings.connectReader.phase.locked' : 'settings.connectReader.phase.revalidating')}
@@ -282,7 +283,7 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
       <ChatTranscript ref={scrollContainerRef} className={cn('flex-1', chatTranscriptPaddingClass)}
         style={{ overflowAnchor: separatorState === 'detached' ? 'none' : undefined }}>
         <ChatTranscriptContent className="space-y-6">
-          {entry && <WorkspaceDetails entry={entry} />}
+          {entry && !panel.design && <WorkspaceDetails entry={entry} />}
           {panel.catalog.error && !entry && !panel.selected && <PageActions panel={panel} kind="catalog" />}
           {!outgoing && !messages && panel.detail.busy && <p role="status" className="text-sm text-muted-foreground">{t('common.loading')}</p>}
           {panel.freshAnchor && <p className="text-xs text-muted-foreground">{t('settings.connectReader.newCapture')}</p>}
