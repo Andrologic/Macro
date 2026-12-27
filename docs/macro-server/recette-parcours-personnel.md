@@ -35,8 +35,38 @@ correspondaient aux lots et le rapport affichait 50 commandes. Une seule
 exécution a été enregistrée par révision, sans horaire. À chaque réouverture,
 le rapport était accessible sans nouvelle autorisation GitHub.
 
-Le Mac est resté allumé et le tunnel est resté ouvert. La coupure réseau,
-la planification et le renouvellement des droits restent à vérifier séparément.
+Le Mac est resté allumé et le tunnel est resté ouvert.
+
+## Départ planifié sur le DGX avec le client macOS fermé
+
+Le 28 décembre, la sélection directe de la même archive `.agsdl` dans le
+sélecteur macOS a permis de créer un second blueprint. Après recompilation,
+« Rétablir la connexion » a relu dans le trousseau les quatre éléments de la
+session et de l’association au serveur, avec l’accord du propriétaire et
+sans nouvelle connexion GitHub.
+
+Dans Architect, vérifier que le plan affiche la consigne du premier lot
+suivie du complément saisi, sans répéter la consigne dans ce complément.
+Cette composition concerne les consignes littérales des agents d’entrée
+avec un message libre. Les formulaires et les entrées JSON conservent
+leur format. Déployer la version 1 sur le serveur de recette, puis utiliser
+« Planifier chaque jour » dans Operate. Vérifier la première échéance sur
+le serveur et horodater la sortie du client avant cette échéance.
+
+Le client a quitté 128 secondes avant l’échéance. Le serveur a démarré
+une seule exécution 2,037 secondes après l’heure prévue et l’a terminée
+en 16,967 secondes. Le premier agent a reçu une seule fois la consigne et
+le complément. Les douze lots ont chacun produit le résultat attendu.
+À la réouverture du même binaire, le trousseau a autorisé les lectures
+sans nouvelle intervention. Operate affichait le rapport de cette exécution
+avec 12 lots et 50 commandes.
+
+Le serveur avait calculé le prochain départ pour le lendemain à la même
+heure locale. « Effacer l’horaire » a retiré la récurrence tout en conservant
+le rapport. Le serveur ne contenait ensuite aucun horaire de recette.
+Le Mac et le tunnel sont restés actifs. Cet essai ne couvre ni un deuxième
+départ le lendemain, ni une coupure réseau, ni le renouvellement des droits
+après 24 heures.
 
 ## Préproduction locale de Macro `abb53ccb4`
 
