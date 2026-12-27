@@ -6,6 +6,7 @@ import type { ArchitectPublication, PublicationState } from "../../services/arch
 import type { VersionKey } from "../../services/ipc/architectLibrary";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { McpConnections } from "../settings/views/ServerAccessPanels";
+import { EntryPrompt } from "../agsdl/EntryPrompt";
 import { Input } from "../ui/Input";
 import { ArchitectDialogShell } from "./ArchitectDialogShell";
 
@@ -20,7 +21,7 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
   const [values, setValues] = useState(new Map<string, string>());
   const [approvals, setApprovals] = useState<string[]>([]);
   const { server, space_id } = service.transport;
-  const [{ missing, target, requiresMessage }] = useState(() => state ? { missing: [], target: null, requiresMessage: false } : service.transport.describe(version));
+  const [{ missing, target, requiresMessage, entryPrompt }] = useState(() => state ? { missing: [], target: null, requiresMessage: false, entryPrompt: undefined } : service.transport.describe(version));
   const review = state?.kind === "ready" ? state.review : null;
   const plan = review?.plan;
   const fieldLabel = (key: string) => missing.find(field => field.key === key)?.label?.trim() || key;
@@ -72,6 +73,7 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
     <strong className="block break-all">{server} · {space_id}</strong>
     <p>{t("agsdl.deploy.notice")}</p>
     {unavailable && <p role="alert">{t("agsdl.deploy.unavailable")}</p>}
+    {!state && entryPrompt && <EntryPrompt prompt={entryPrompt} />}
     {!state && requiresMessage && <label className="block">{t("agsdl.launch.message")}
       <Input required disabled={busy} value={message} onChange={event => setMessage(event.target.value)} />
     </label>}

@@ -42,3 +42,11 @@ test('command review uses the assembled step and preserves every space', () => {
     { component, command },
   ]);
 });
+
+test('never prefixes structured JSON or form values with free text', () => {
+  const source = { startMessageRequired: true, entryPrompt: 'Count the orders.' };
+  expect(describeVersion({ ...source, runInputSchema: { type: 'object' } }).entryPrompt).toBeUndefined();
+  expect(describeVersion({ ...source, launchFields: { version: 'macro-launch-fields/1', fields: [
+    { key: 'orders', type: 'number', label: 'Orders', required: true },
+  ] } }).entryPrompt).toBeUndefined();
+});

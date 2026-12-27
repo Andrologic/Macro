@@ -267,6 +267,7 @@
       "review": "Review"
     },
     "step2": "Step 2 of 2",
+    "entryPrompt": "First step instructions. Your message will be added below them.",
     "messagePlaceholder": "Describe the work to do…",
     "authorHint": "Author’s hint: {{hint}}",
     "messageRequired": "Write a start message.",

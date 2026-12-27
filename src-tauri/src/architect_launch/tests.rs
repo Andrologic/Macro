@@ -502,8 +502,10 @@ async fn launch_fields_are_versioned_and_validated_at_archive_admission() {
     observe_fixture(&manager);
     let old = preview(&manager, &pool, data.path(), previous, None).await;
     assert!(old.start_message_required && old.launch_fields.is_none());
+    assert_eq!(old.entry_prompt.as_deref(), Some("Respond with OK."));
     let plan = preview(&manager, &pool, data.path(), version.clone(), None).await;
     assert!(!plan.start_message_required);
+    assert!(plan.entry_prompt.is_none());
     assert_eq!(serde_json::to_value(&plan.launch_fields).unwrap(), schema);
     let adapted = storage
         .adapt_version(&pool, version.clone(), "demo".into(), "Adapted".into())

@@ -4,7 +4,7 @@ import type { VersionKey } from './ipc/architectLibrary';
 import type { LaunchPreview } from './ipc/architectLaunch';
 import { identifier, persistScopedJournal, type RevocationStorage } from './operateRevocationJournal';
 
-export type PublicationPreview = Pick<LaunchPreview, 'startMessageRequired' | 'launchFields'> & Partial<Pick<LaunchPreview, 'permissions'>>;
+export type PublicationPreview = Pick<LaunchPreview, 'startMessageRequired' | 'launchFields' | 'entryPrompt' | 'runInputSchema'> & Partial<Pick<LaunchPreview, 'permissions'>>;
 type Description = ReturnType<PublicationTransport['describe']>;
 type Deployed = { deployment_id: string; revision: number };
 
@@ -49,6 +49,8 @@ export function describeVersion(preview: PublicationPreview): Omit<Description, 
     // The dialog requires each field it shows, so leave optional ones out.
     missing: (fields ?? []).filter(field => field.required).map(({ key, type, label }) => ({ key, type, label })),
     requiresMessage: !fields && preview.startMessageRequired,
+    ...(!fields && preview.startMessageRequired && !preview.runInputSchema && preview.entryPrompt
+      ? { entryPrompt: preview.entryPrompt } : {}),
   };
 }
 

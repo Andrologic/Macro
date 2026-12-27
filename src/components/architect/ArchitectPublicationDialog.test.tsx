@@ -355,3 +355,15 @@ it("offers the guest's own MCP authorization for a missing connection without pu
   expect(byText("button", "Confirm deployment")).toBeUndefined();
   expect(calls).toEqual([prepare]);
 });
+
+it("shows the frozen entry instruction and appends the deployment message to it", async () => {
+  const { calls, transport } = bind(blocked);
+  const entryPrompt = "Count the first batch.\nReport all orders.";
+  transport.describe = () => ({ ...describeVersion({ startMessageRequired: true, entryPrompt }), target: null });
+  await open();
+  expect(document.body.textContent).toContain(entryPrompt);
+  expect(byText("button", "Prepare plan")?.disabled).toBe(true);
+  await fillField(document.querySelector('[role="dialog"] input')!, "Use today's data.");
+  await click(byText("button", "Prepare plan"));
+  expect(calls[0].body.configuration.start_message).toEqual(entryPrompt + "\n\nUse today's data.");
+});

@@ -177,6 +177,8 @@ pub(crate) struct LaunchPreview {
     pub(crate) start_message_required: bool,
     start_message_hint: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    entry_prompt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) launch_fields: Option<LaunchFields>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) run_input_schema: Option<Value>,
@@ -1321,10 +1323,24 @@ async fn prepare_with_consent(
     } else {
         None
     };
+    let free_message = run_input_schema.is_none()
+        && launch_fields.is_none()
+        && input.requires_start_message(&permissions_preview);
+    // Read only literal text from the frozen version. Resolving resources and
+    // dynamic references belongs to the runtime, never to the preview.
+    let entry_prompt = permissions_preview
+        .entry_point
+        .as_deref()
+        .filter(|_| free_message)
+        .and_then(|entry| document["flow"]["steps"].get(entry))
+        .filter(|step| step["type"] == "agent")
+        .and_then(|step| step["prompt"].as_str())
+        .filter(|prompt| !prompt.trim().is_empty())
+        .map(str::to_owned);
     Ok((
         LaunchPreview {
-            start_message_required: run_input_schema.is_some()
-                || launch_fields.is_none() && input.requires_start_message(&permissions_preview),
+            start_message_required: run_input_schema.is_some() || free_message,
+            entry_prompt,
             launch_fields,
             run_input_schema,
             note: input.note,

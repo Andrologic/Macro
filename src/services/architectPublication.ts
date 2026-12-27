@@ -1,3 +1,4 @@
+import { composeStartMessage } from "./agsdl/startMessage";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { hasCapability, publicationRequest } from "./architectPublicationTransfer";
@@ -72,6 +73,7 @@ export interface PublicationTransport {
     configuration: Configuration;
     missing: (Field & { label?: string })[];
     requiresMessage: boolean;
+    entryPrompt?: string;
     target: { deployment_id: string; revision: number } | null;
   };
   /** Read what `describe` needs before a publication opens. */
@@ -152,10 +154,10 @@ export class ArchitectPublication {
   async prepare(key: VersionKey, values: Map<string, string>, message = ""): Promise<PublicationState> {
     const t = this.transport;
     if (!this.available() || this.pendingVersion(key) !== undefined) return { kind: "rejected", code: "capability_unavailable" };
-    const { configuration, missing, target, requiresMessage, scripts } = structuredClone(t.describe(key));
+    const { configuration, missing, target, requiresMessage, entryPrompt, scripts } = structuredClone(t.describe(key));
     if (requiresMessage) {
       if (!message.trim()) return { kind: "rejected", code: "validation_failed" };
-      configuration.start_message = message;
+      configuration.start_message = composeStartMessage(entryPrompt, message);
     }
     for (const field of missing) {
       const value = values.get(field.key);

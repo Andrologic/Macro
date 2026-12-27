@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { composeStartMessage } from "../../services/agsdl/startMessage";
+import { EntryPrompt } from "../agsdl/EntryPrompt";
 import { parseLaunchValues } from "../../services/agsdl/launchFields";
 import { openExternalUrl } from "../../services/externalUrlOpener";
 import { architectLaunch, type LaunchConfiguration, type LaunchModelOverrides, type LaunchPreview, type RemoteMcpSettings } from "../../services/ipc/architectLaunch";
@@ -187,6 +189,7 @@ function LocalLaunchDialog({ initialVersion }: LaunchDialogProps) {
   const date = openedAt.toLocaleString(i18n.resolvedLanguage, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const suggestedName = selected && `${selected.name.slice(0, 76)} · ${(release || date).slice(0, 40)}`;
   const runName = name ?? suggestedName ?? "";
+  const entryPrompt = current?.runInputSchema ? undefined : current?.entryPrompt;
   const messageMissing = !fields && !!current?.startMessageRequired && !message.trim();
   const settled = !!current && !checking && !pending;
   const ready = settled && !busy && !messageMissing && launchValues !== null;
@@ -272,7 +275,7 @@ function LocalLaunchDialog({ initialVersion }: LaunchDialogProps) {
       const launch = {
         version: current.version,
         configuration: current.configuration,
-        startMessage: !fields && current.startMessageRequired ? message : null,
+        startMessage: !fields && current.startMessageRequired ? composeStartMessage(entryPrompt, message) : null,
         ...(launchValues ? { launchValues } : {}),
         name: runName.trim() || suggestedName || null,
         consentToken: consent ? current.consentToken : null,
@@ -410,6 +413,7 @@ function LocalLaunchDialog({ initialVersion }: LaunchDialogProps) {
       {fields && current && <LaunchFieldsForm schema={fields} hint={current.startMessageHint} values={fieldInputs} disabled={busy}
         onChange={(key, value) => setFieldInputs(previous => new Map(previous).set(key, value))} />}
       {!fields && current?.startMessageRequired && <div className="space-y-1">
+        {entryPrompt && <EntryPrompt prompt={entryPrompt} />}
         <label htmlFor="launch-start-message" className="block font-medium">{t(current.runInputSchema ? "agsdl.launch.jsonInput" : "agsdl.launch.message")}</label>
         {current.startMessageHint && <p className="!m-0 whitespace-pre-wrap break-words text-[11px] text-muted-foreground">
           {t("agsdl.launch.authorHint", { hint: current.startMessageHint })}</p>}

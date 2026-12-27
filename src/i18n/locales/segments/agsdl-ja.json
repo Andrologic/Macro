@@ -267,6 +267,7 @@
       "review": "確認"
     },
     "step2": "ステップ 2 / 2",
+    "entryPrompt": "最初のステップの指示です。この後にメッセージが追加されます。",
     "messagePlaceholder": "依頼したい作業を入力してください…",
     "authorHint": "作成者からのヒント：{{hint}}",
     "messageRequired": "開始メッセージを入力してください。",

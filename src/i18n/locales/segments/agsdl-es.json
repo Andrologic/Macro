@@ -267,6 +267,7 @@
       "review": "Revisión"
     },
     "step2": "Paso 2 de 2",
+    "entryPrompt": "Instrucciones del primer paso. Su mensaje se añadirá a continuación.",
     "messagePlaceholder": "Describa el trabajo que hay que hacer…",
     "authorHint": "Indicación del autor: {{hint}}",
     "messageRequired": "Escriba un mensaje de inicio.",

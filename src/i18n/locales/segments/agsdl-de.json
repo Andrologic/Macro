@@ -267,6 +267,7 @@
       "review": "Prüfung"
     },
     "step2": "Schritt 2 von 2",
+    "entryPrompt": "Anweisung für den ersten Schritt. Ihre Nachricht wird darunter angefügt.",
     "messagePlaceholder": "Beschreiben Sie die Aufgabe …",
     "authorHint": "Hinweis des Autors: {{hint}}",
     "messageRequired": "Schreiben Sie eine Startnachricht.",
