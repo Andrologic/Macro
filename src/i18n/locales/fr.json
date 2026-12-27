@@ -1019,6 +1019,7 @@
       "createFailed": "Création non confirmée. Réessaie pour reprendre le même fil.",
       "write": "Écrire un message…",
       "limitMessage": "Limite de {{count}} caractères.",
+      "stopUnconfirmed": "Arrêt non confirmé. Vérifie la conversation.",
       "sendState": {
         "pending": "Envoi en cours…",
         "invalid": "Retire les chemins locaux ou les données sensibles avant l’envoi.",

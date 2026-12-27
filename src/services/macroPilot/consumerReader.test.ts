@@ -18,6 +18,28 @@ async function setup(two = false) {
   return { h, reader };
 }
 describe('workspace Connect reader', () => {
+  it('follows a newer answer that invalidates the first window before it arrives', async () => {
+    const { h, reader } = await setup();
+    const first = deferred<void>();
+    try {
+      const panel = reader.getSnapshot().panels[0];
+      const ref = card(reader).ref;
+      let reads = 0;
+      h.read(async (id, dispatch) => {
+        if (dispatch.request.type === 'request' && dispatch.request.operation === 'conversation.window' && ++reads === 1) {
+          await first.promise;
+        }
+        return h.terminal(id, dispatch);
+      });
+      reader.select(panel.key, ref);
+      await until(() => reads === 1 && h.waiting.has(panel.instanceId));
+      h.emit(panel.instanceId, [{ kind: 'conversation.resource_changed', scope: ref, revision: 2 }]);
+      await until(() => Boolean(reader.getSnapshot().panels[0].detail.page));
+      expect(reads).toBe(2);
+      expect(reader.getSnapshot().panels[0].detail.error).toBeNull();
+    } finally { first.resolve(); reader.dispose(); }
+  });
+
   it('opens only chosen PCs, filters Chat before pagination and qualifies equal IDs', async () => {
     const { h, reader } = await setup(true);
     try {

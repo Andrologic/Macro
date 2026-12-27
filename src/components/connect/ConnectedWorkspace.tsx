@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { LockKeyhole, Monitor, Pin, RefreshCw } from 'lucide-react';
 import { connectReaderLimits } from '../../composition/macroConnectConsumer';
 import { useConsumerReader } from '../../hooks/useConsumerReader';
-import type { ConsumerReaderPorts, ReaderMode, ReaderPanel } from '../../services/macroPilot/consumerReader';
+import type { ConsumerReader, ConsumerReaderPorts, ReaderMode, ReaderPanel } from '../../services/macroPilot/consumerReader';
 import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspaceEntry } from '../../services/macroPilot/contentProtocol';
 import { TranscriptPositionContext, type TranscriptPosition } from '../chat/transcriptPosition';
 import { NewRemoteConversation } from './NewRemoteConversation';
 import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, remoteUserBubble, SendingFooter } from './RemoteChatComposer';
+import { SpinnerIcon } from '../ui/SpinnerIcon';
 import { Button } from '../ui/Button';
 import { cn } from '../../utils/cn';
 import { formatDate } from '../../i18n/format';
@@ -225,12 +226,29 @@ export function WorkspaceCenter({ children, compact }: { children: ReactNode; co
   </div>;
 }
 
+function LiveReflection({ reader, panelKey, page }: {
+  reader: ConsumerReader; panelKey: string; page: NonNullable<ReaderPanel['detail']['page']>;
+}) {
+  const [text, setText] = useState('');
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => reader.watchReflection(panelKey, page, setText), [reader, panelKey, page]);
+  useEffect(() => {
+    const el = content.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [text]);
+  return text ? <div ref={content} className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap break-words border-l-2 border-border pl-3 leading-relaxed">
+    {text}
+  </div> : null;
+}
+
 function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): void }) {
   const { t } = useTranslation();
   const guard = useProtectedText(panel);
   const { entry, outgoing } = panel;
   const remote = useConnectedWorkspace();
   const messages = panel.detail.page?.response.result.items as ContentTranscriptMessage[] | undefined;
+  const pending = messages?.at(-1)?.content_state === 'pending';
+  const generating = !panel.passive && (pending || panel.reply?.blocked === 'generating');
   const showOutgoing = outgoing && !messages?.some(m => m.role === 'user' && m.position >= outgoing.previousTotal);
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -240,7 +258,7 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
   return <div {...guard} className={cn('flex h-full min-w-0 flex-col bg-background', panel.passive && 'select-none')}>
     <RemoteChatHeader title={entry?.name || panel.selected?.title || t(outgoing ? 'chat.newConversation' : 'settings.connectReader.conversation')}
       computer={panel.label} close={close}>
-      {!panel.reply && !outgoing && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole size={13}/>{t('settings.connectReader.readOnly')}</span>}
+      {!panel.reply && !outgoing && !panel.catalog.busy && !panel.detail.busy && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole size={13}/>{t('settings.connectReader.readOnly')}</span>}
       {(entry || panel.reply) && !outgoing && !panel.passive && <Button size="sm" variant="ghost" disabled={panel.catalog.busy || panel.phase !== 'ready'}
         aria-label={t('common.refresh')} onClick={() => entry ? remote?.reader?.restart(panel.key, 'catalog') : remote?.reader?.refreshChat(panel.key)}><RefreshCw size={14} /></Button>}
     </RemoteChatHeader>
@@ -252,16 +270,24 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
       <div className="mx-auto max-w-4xl space-y-6 p-5">
         {entry && <WorkspaceDetails entry={entry} />}
         {panel.catalog.error && !entry && !panel.selected && <PageActions panel={panel} kind="catalog" />}
-        {!outgoing && panel.detail.busy && <p role="status" className="text-sm text-muted-foreground">{t('common.loading')}</p>}
+        {!outgoing && !messages && panel.detail.busy && <p role="status" className="text-sm text-muted-foreground">{t('common.loading')}</p>}
         {panel.freshAnchor && <p className="text-xs text-muted-foreground">{t('settings.connectReader.newCapture')}</p>}
         {!outgoing && messages?.length === 0 && !panel.reply && <p className="text-sm text-muted-foreground">{t('settings.connectReader.emptyWindow')}</p>}
-        {messages?.map(m => <article key={m.message_id} aria-label={t(`settings.connectReader.role.${m.role}`)}
+        {messages?.map((m, index) => generating && pending && index === messages.length - 1 ? null : <article key={m.message_id} aria-label={t(`settings.connectReader.role.${m.role}`)}
           className={cn('whitespace-pre-wrap break-words text-sm leading-relaxed', m.role === 'user' && remoteUserBubble)}>
           {'text' in m ? m.text : t(`settings.connectReader.content.${m.content_state}`)}
           {m.content_state === 'excerpt' && <p className="mt-1 text-xs text-muted-foreground">{t('settings.connectReader.content.excerpt')}</p>}
           {m.completion !== 'complete' && <p className="mt-1 text-xs text-muted-foreground">{t(`settings.connectReader.completion.${m.completion}`)}</p>}
         </article>)}
         {showOutgoing && <OutgoingMessage text={outgoing.text} />}
+        {generating && <div className="text-sm text-muted-foreground">
+          <div role="status" className="flex items-center gap-2">
+            <SpinnerIcon size={14} />{t('settings.connectReader.attention.generating')}
+          </div>
+          {pending && remote?.reader && panel.detail.page && !panel.detail.busy && panel.phase === 'ready' &&
+            <LiveReflection key={JSON.stringify([panel.detail.page.response.result.page.snapshot_id, panel.reply?.interactionRevision])}
+              reader={remote.reader} panelKey={panel.key} page={panel.detail.page} />}
+        </div>}
       </div>
     </div>
     {!outgoing && <PageActions panel={panel} kind="detail" />}

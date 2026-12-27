@@ -873,7 +873,9 @@ Si un autre ordinateur autorise la création et la réponse, le bouton « Nouvel
 
 La première tentative d’envoi crée le fil sur le poste choisi. Macro vérifie le modèle, recharge la conversation et n’envoie le message que si le fil est toujours vide et disponible. En cas de confirmation perdue, une nouvelle tentative reprend la même création tant que le brouillon est conservé. Si la création a réussi mais que la configuration ou l’envoi échoue, un fil vide peut rester sur le poste distant.
 
-Le champ accepte du texte seul, jusqu’à 4 000 caractères. Entrée envoie le message et Maj + Entrée ajoute une ligne. Le poste distant conserve le projet, le fournisseur et le modèle du fil. Les brouillons distants sont conservés en mémoire par session, ordinateur et conversation. Une confirmation manquante conserve la demande initiale pour une nouvelle tentative explicite. L’acceptation confirme la prise en charge du message par le poste distant. La réponse de l’agent apparaît au fil des mises à jour du poste.
+Le champ accepte du texte seul, jusqu’à 4 000 caractères. Entrée envoie le message et Maj + Entrée ajoute une ligne. Le poste distant conserve le projet, le fournisseur et le modèle du fil. Les brouillons distants sont conservés en mémoire par session, ordinateur et conversation. Une confirmation manquante conserve la demande initiale pour une nouvelle tentative explicite. L’acceptation confirme la prise en charge du message par le poste distant.
+
+Pendant la génération, le fil affiche l’activité de l’agent et les blocs de réflexion visibles que le poste distant autorise à partager. La réponse apparaît automatiquement après vérification par le poste distant. Si le poste autorise l’interruption, « Arrêter » cible uniquement la génération affichée. Le brouillon du message suivant est conservé.
 
 Le menu d’une conversation locale éligible propose séparément de la transférer si les deux ordinateurs autorisent l’accès et si la destination accepte les réponses. Le modèle d’origine est conservé quand il est disponible. Après transfert, la copie locale reste en lecture seule.
 

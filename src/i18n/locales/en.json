@@ -1019,6 +1019,7 @@
       "createFailed": "Creation not confirmed. Retry to resume the same chat.",
       "write": "Write a message…",
       "limitMessage": "Limit of {{count}} characters.",
+      "stopUnconfirmed": "Stop not confirmed. Check the conversation.",
       "sendState": {
         "pending": "Sending…",
         "invalid": "Remove local paths or sensitive data before sending.",

@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { Monitor, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Monitor, Square, X } from 'lucide-react';
 import { SpinnerIcon } from '../ui/SpinnerIcon';
+import { notify } from '../ui/toastService';
 import { Button } from '../ui/Button';
 import { useTranslation } from 'react-i18next';
-import type { ConsumerReader, ReaderReply } from '../../services/macroPilot/consumerReader';
+import type { ConsumerReader, GenerationControl, ReaderReply } from '../../services/macroPilot/consumerReader';
 import { remoteMessageLimit, type RemoteChatOutbox } from '../../services/macroPilot/remoteChat';
 import { ChatComposerFrame, ChatFooter, ChatSendButton, chatComposerWidthClass } from '../chat/ChatLayout';
 
@@ -60,19 +61,44 @@ export function RemoteChatComposer({ reader, outbox, panelKey, reply }: {
   const send = () => { if (!disabled) void reader.sendMessage(panelKey, reply); };
   const notice = tooLong ? t('settings.connectReader.limitMessage', { count: remoteMessageLimit })
     : status !== 'idle' ? t(`settings.connectReader.sendState.${status}`)
-    : reply.blocked ? t(`settings.connectReader.attention.${reply.blocked}`) : null;
+    : reply.blocked && reply.blocked !== 'generating' ? t(`settings.connectReader.attention.${reply.blocked}`) : null;
   return <ChatFooter className="shrink-0 px-3">
     <div className={chatComposerWidthClass}>
       {notice && <p role="status" className="mb-2 px-1 text-xs text-muted-foreground">{notice}</p>}
       <ChatComposerFrame className="border-border bg-card/80 focus-within:border-primary/50">
         <RemoteMessageField text={text} readOnly={pending || uncertain} disabled={disabled} send={send}
+          action={reply.interactionRevision !== undefined && !uncertain
+            ? <StopAction key={JSON.stringify(reply)} reader={reader} panelKey={panelKey} reply={reply} /> : undefined}
           edit={value => outbox.edit(reply.ref, value)} retry={uncertain} />
       </ChatComposerFrame>
     </div>
   </ChatFooter>;
 }
 
-export function RemoteMessageField({ text, readOnly, disabled, edit, send, retry, focus }: {
+function StopAction({ reader, panelKey, reply }: { reader: ConsumerReader; panelKey: string; reply: ReaderReply }) {
+  const { t } = useTranslation();
+  // Parent keys this action to the displayed revision. Draft edits must not
+  // request a new interaction snapshot or replace an in-flight stop.
+  const [displayed] = useState(reply);
+  const [control, setControl] = useState<GenerationControl>();
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => reader.watchGeneration(panelKey, displayed, setControl), [reader, panelKey, displayed]);
+  if (!control) return <ChatSendButton aria-label={t('chat.send')} disabled onClick={() => {}} />;
+  const stop = async () => {
+    setStopping(true);
+    try { await control.stop(); }
+    catch { notify.error(t('settings.connectReader.stopUnconfirmed')); }
+    finally { setStopping(false); }
+  };
+  return <button type="button" data-tour-id="chat-stop-button" aria-label={t('chat.stop')} disabled={stopping}
+    onClick={stop} className="flex h-9 shrink-0 items-center gap-2 rounded-lg bg-red-500 px-3 text-xs text-white hover:bg-red-600 disabled:opacity-70">
+    {stopping ? <SpinnerIcon size={14} /> : <Square size={14} aria-hidden />}
+    {t('chat.stop')}
+  </button>;
+}
+
+export function RemoteMessageField({ text, readOnly, disabled, edit, send, retry, focus, action }: {
+  action?: React.ReactNode;
   text: string; readOnly: boolean; disabled: boolean; edit(value: string): void; send(): void; retry?: boolean; focus?: boolean;
 }) {
   const { t } = useTranslation();
@@ -95,7 +121,7 @@ export function RemoteMessageField({ text, readOnly, disabled, edit, send, retry
         event.preventDefault();
         if (!event.repeat && !retry) send();
       }} />
-    <ChatSendButton aria-label={label} title={label} disabled={disabled} onClick={send}
-      label={retry ? label : undefined} />
+    {action ?? <ChatSendButton aria-label={label} title={label} disabled={disabled} onClick={send}
+      label={retry ? label : undefined} />}
   </>;
 }

@@ -1,3 +1,4 @@
+import reflections from '../../../contracts/macro-pilot/v2/fixtures/valid/response-conversation.reflections.read.json';
 import { describe, expect, it } from 'bun:test';
 import { MacroPilotNativeClient, PilotClientError, type PilotClientDependencies, type PilotInstanceAccess } from './nativeClient';
 import { ConsumerConnections } from './consumerConnections';
@@ -38,7 +39,7 @@ function terminal(request: Record<string, unknown>, instanceId: string) {
       mode: (request.body as {mode: string}).mode, items: [], page: { ...catalogFixture.result.page, total: 0, offset: 0, next_cursor: null } } };
   if (operation === 'instance.models') return { contract_version: '2.0', type: 'response', operation, request_id: String(request.request_id), account_id: account.account_id, result: { instance_id: instanceId, observed_at: new Date(time).toISOString(), expires_at: new Date(time + 30000).toISOString(), models: [] } };
   const fixtures = { 'conversation.read': conversationFixture, 'conversations.list': conversationsFixture,
-    'conversations.catalog': catalogFixture, 'conversation.window': windowFixture, 'projects.list': projectsFixture };
+    'conversations.catalog': catalogFixture, 'conversation.reflections.read': reflections, 'conversation.window': windowFixture, 'projects.list': projectsFixture };
   const result = JSON.parse(JSON.stringify(fixtures[operation]).replaceAll('instance-demo', instanceId)) as typeof conversationFixture;
   result.request_id = String(request.request_id); result.account_id = account.account_id;
   if (operation === 'conversation.read') result.result.items[0].text = `From ${instanceId}`;
@@ -139,7 +140,7 @@ describe('D1 desktop target reads', () => {
     try {
       expect(() => new PilotTargetClient(h.transport, 'instance:a', { capabilities: ['conversation-history-1'] })).toThrow('invalid_configuration');
       const a = h.target();
-      for (const capabilities of [['conversation-history-1'], ['conversation-interactions-1'], ['conversation-files-1']]) {
+      for (const capabilities of [['conversation-history-1'], ['conversation-reflections-1'], ['conversation-interactions-1'], ['conversation-files-1']]) {
         h.intercept(async w => w.request.type === 'negotiate' ? json({ negotiation_version: '1.0', type: 'negotiated',
           request_id: w.requestId, instance_id: a.instanceId, selected_version: '2.0', capabilities }, w.requestId) : undefined);
         await expect(a.negotiate()).rejects.toMatchObject({ code: 'invalid_response' });
@@ -774,10 +775,11 @@ for(const issue of ['canonical','malformed','header','401','403'] as const) it(`
     if(issue==='canonical') {
       expect(await target.negotiate()).not.toContain('read-authority-1');
       const calls = h.requests.filter(w => w.request.type === 'negotiate');
-      expect(calls).toHaveLength(3);
-      expect(new Set(calls.map(c => c.requestId)).size).toBe(3);
-      expect(calls[1].request.capabilities).toEqual((calls[0].request.capabilities as string[]).filter(c => c !== 'workspace-navigation-1'));
-      expect(calls[2].request.capabilities).toEqual((calls[1].request.capabilities as string[]).filter(c => c !== 'read-authority-1'));
+      expect(calls).toHaveLength(4);
+      expect(new Set(calls.map(c => c.requestId)).size).toBe(4);
+      expect(calls[1].request.capabilities).toEqual((calls[0].request.capabilities as string[]).filter(c => c !== 'conversation-reflections-1'));
+      expect(calls[2].request.capabilities).toEqual((calls[1].request.capabilities as string[]).filter(c => c !== 'workspace-navigation-1'));
+      expect(calls[3].request.capabilities).toEqual((calls[2].request.capabilities as string[]).filter(c => c !== 'read-authority-1'));
     } else {
       await expect(target.negotiate()).rejects.toBeInstanceOf(PilotClientError);
       expect(h.requests.filter(w=>w.request.type==='negotiate')).toHaveLength(1);
@@ -815,6 +817,39 @@ it('reads target models without creating a conversation and refuses missing nego
 });
 
 describe('remote Chat exchange', () => {
+  it('binds Stop to the selected generation after credential reads without requiring model selection', async () => {
+    const h = await harness();
+    const remote = h.target('instance:a', { ...access(), permissions: ['supervise', 'respond'] });
+    const body = { ref: ref(remote.instanceId), snapshot_id: 'capture', expected_revision: 3,
+      action: 'stop' as const, generation_id: 'generating', idempotency_key: 'intent:stop' };
+    const signal = new AbortController().signal;
+    const writes: WireRequest[] = [];
+    let current = true;
+    const guard = () => { if (!current) throw new PilotClientError('context_changed'); };
+    h.intercept(async w => {
+      if (w.request.type === 'negotiate') return json({
+        negotiation_version: '1.0', type: 'negotiated', request_id: w.requestId,
+        instance_id: remote.instanceId, selected_version: '2.0', capabilities: ['conversations-1', 'conversation-interactions-1'],
+        commands: w.request.commands,
+      }, w.requestId);
+      writes.push(w);
+      return json({ contract_version: '2.0', type: 'response', operation: 'conversation.interact',
+        request_id: w.requestId, account_id: account.account_id, result: { outcome: 'applied', revision: 4 } }, w.requestId);
+    });
+    try {
+      await remote.negotiate();
+      h.secretWait(async () => { current = false; });
+      await expect(remote.setupChat('conversation.interact', body, signal, guard)).rejects.toMatchObject({ code: 'context_changed' });
+      expect(writes).toHaveLength(0);
+      h.secretWait(undefined);
+      current = true;
+      await remote.setupChat('conversation.interact', body, signal, guard);
+      expect(writes.map(w => w.request.body)).toEqual([body]);
+      await expect(remote.setupChat('conversation.create', { instance_id: remote.instanceId, idempotency_key: 'intent' },
+        signal, guard)).rejects.toMatchObject({ code: 'forbidden' });
+    } finally { h.dispose(); }
+  });
+
   it('checks creation authority after credential reads and accepts only a matching target after polling', async () => {
     const h = await harness();
     const remote = h.target('instance:a', { ...access(), permissions: ['supervise', 'respond'] });
@@ -863,8 +898,8 @@ describe('remote Chat exchange', () => {
       expect(await remote.negotiate()).toContain('workspace-navigation-1');
       expect(remote.canSendChat()).toBe(false);
       const calls = h.requests.filter(w => w.request.type === 'negotiate');
-      expect(calls.map(w => w.request.commands)).toEqual([['conversation.send'], ['conversation.send'], undefined]);
-      expect(calls[2].request.capabilities).toEqual(calls[1].request.capabilities);
+      expect(calls.map(w => w.request.commands)).toEqual([['conversation.send'], ['conversation.send'], ['conversation.send'], undefined]);
+      expect(calls[3].request.capabilities).toEqual(calls[2].request.capabilities);
     } finally { h.dispose(); }
   });
 

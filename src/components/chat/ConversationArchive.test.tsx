@@ -60,6 +60,8 @@ describe('ConversationArchive', () => {
       command?: string,
       payload?: Record<string, unknown>,
     ): Promise<unknown> => {
+      // A host search can also reach the debounced local message index.
+      if (command === 'db_search_messages') return { results: [], nextOffset: null };
       if (command === 'db_conversation_import_archives') return;
       if (command === 'db_conversation_metadata') return (stateValues.chatArchivedConversationIds as string[] ?? []).map(id => ({ conversation_id: id, archived: true }));
       if (command === 'state_get_snapshot') {

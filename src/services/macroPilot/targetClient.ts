@@ -155,6 +155,8 @@ export class PilotTargetClient {
     if (response.data.type === 'error') {
       // Synthetic ports have the same closed errors as the native transport.
       const code = response.data.code;
+      if (code === 'content_unavailable' && dispatch.request.type === 'request' &&
+          dispatch.request.operation === 'conversation.reflections.read') throw new PilotClientError('snapshot_expired');
       throw new PilotClientError(code === 'unsupported_version' ? 'extension_unavailable' :
         code === 'instance_offline' || code === 'content_unavailable' ? 'unavailable' :
           ['unauthorized', 'session_revoked', 'forbidden', 'not_found', 'stale_revision', 'snapshot_expired', 'resource_limit', 'conflict', 'validation_failed', 'unavailable'].includes(code)
@@ -185,8 +187,10 @@ export class PilotTargetClient {
       let commands = renewal ? this.chatSelected : Boolean(this.transport.chatOutbox && this.access?.permissions.includes('respond'));
       if (renewal) {
         offered.push(...CHAT_SETUP_CAPABILITIES.filter(c => this.selected?.includes(c) && !offered.includes(c)));
-      } else if (commands && offered.includes('conversations-1') && offered.includes('instance-models-1')) {
-        offered = [...new Set([...offered, ...CHAT_SETUP_CAPABILITIES])];
+      } else if (commands && offered.includes('conversations-1')) {
+        offered.push('conversation-interactions-1');
+        if (offered.includes('instance-models-1')) offered.push('conversation-models-1');
+        offered = [...new Set(offered)];
       }
       for (;;) {
         const request = { negotiation_version: '1.0' as const, type: 'negotiate' as const,
@@ -197,7 +201,10 @@ export class PilotTargetClient {
         try { response = await this.send({ kind: 'negotiate', request }, generation, signal); }
         catch (error) {
           if (renewal || !(error instanceof CapabilityCompatibilityError) || error.requestId !== request.request_id) throw error;
-          if (offered.includes('conversation-models-1')) {
+          if (offered.includes('conversation-reflections-1')) {
+            offered = offered.filter(c => c !== 'conversation-reflections-1'); continue;
+          }
+          if (offered.includes('conversation-interactions-1')) {
             offered = offered.filter(c => c !== 'conversation-interactions-1' && c !== 'conversation-models-1'); continue;
           }
           // An older relay may reject the commands field. Preserve existing read capabilities first.
@@ -263,7 +270,9 @@ export class PilotTargetClient {
     const check = () => {
       this.check(generation, signal);
       this.authority();
-      if (!this.canSendChat() || !this.selected?.includes('conversation-models-1')) throw new PilotClientError('forbidden');
+      const needsModels = operation === 'conversation.create' || 'action' in body && body.action === 'select_model';
+      if (!this.canSendChat() || !this.selected?.includes('conversation-interactions-1') ||
+          needsModels && !this.selected.includes('conversation-models-1')) throw new PilotClientError('forbidden');
       guard();
     };
     check();
@@ -291,6 +300,7 @@ export class PilotTargetClient {
       if (!validateContentMessage(request)) throw new PilotClientError('invalid_configuration');
       const input = request.body as { consistency?: string; continuation?: { snapshot_id: string; cursor: string }; direction?: string };
       if (operation === 'workspace.list' && !this.selected.includes('workspace-navigation-1')) throw new PilotClientError('extension_unavailable');
+      if (operation === 'conversation.reflections.read' && !this.selected.includes('conversation-reflections-1')) throw new PilotClientError('extension_unavailable');
       if (operation === 'instance.models' && !this.selected.includes('instance-models-1')) throw new PilotClientError('extension_unavailable');
       if (['conversations.catalog', 'conversation.window'].includes(operation) && !this.selected.includes('conversations-1') ||
         input.direction === 'backward' && !this.selected.includes('conversation-history-1') ||

@@ -166,7 +166,7 @@ Desktop Chat creation uses a separate v2 setup path on the same connection.
 It requires both supervision and response rights, negotiated sending, instance
 model discovery, conversations, interactions and model selection. The setup path
 only permits `conversation.create`, `conversation.interactions` and the
-`select_model` action. It never uses automatic read retries for mutations.
+`select_model` and `stop` actions. It never uses automatic read retries for mutations.
 The first submit creates a Chat, checks and applies its model using a fresh
 interaction snapshot, then checks the remote selection and the empty transcript
 before handing the draft to the v1 outbox. A retry in the same reader reuses
@@ -382,6 +382,16 @@ clears the draft and refreshes the transcript and catalog. Uncertain delivery
 keeps the original exchange and command for explicit retry. The client never
 automatically sends a new command. A separate local menu action transfers
 ownership after explicit confirmation.
+
+For an active pending assistant message, the desktop can read visible blocks
+through `conversation.reflections.read` when `conversation-reflections-1` is
+negotiated. It refreshes the active capture every two seconds, respects its
+expiry and drops it on navigation or revocation. The transcript still withholds
+unfinished answer text. Host events refresh the final answer. With response
+rights and `conversation-interactions-1`, Stop uses the snapshot, revision
+and generation ID obtained before displaying the action. It needs no model
+selection capability. A lost receipt triggers a refresh without replaying Stop.
+
 Architect and Operate use `workspace.list` when `workspace-navigation-1` is
 negotiated. Architect may also use `conversation.window` for the linked design
 conversation. Operate exposes archive-backed run summaries. These reads

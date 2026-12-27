@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { RemoteChatOutbox, type ChatExchange } from '../../services/macroPilot/remoteChat';
 import en from '../../i18n/locales/en.json';
 import { createConnectConsumerFixture } from '../../../dev/fixtures/connectConsumer';
+const stopError = mock(() => {});
+mock.module('../ui/toastService', () => ({ notify: { error: stopError } }));
 mock.module('../../i18n/format', () => ({ formatDate: (date: string) => date }));
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: Record<string, string>) => {
   const value = key.split('.').reduce((v: unknown, k) => v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined, en);
@@ -234,6 +236,94 @@ describe('Connected workspace', () => {
       expect(input().readOnly).toBe(false);
     }
     expect(delivered).toHaveLength(1);
+  });
+
+  it.each(['stop', 'finish', 'withheld', 'lost stop receipt'] as const)('follows the displayed generation and preserves the next draft (%s)', async scenario => {
+    const id = 'instance:alpha';
+    const ref = { instance_id: id, kind: 'conversation' as const, conversation_id: 'conversation:same' };
+    const stops: unknown[] = [], sends: ChatExchange[] = [];
+    let running = true, revision = 4;
+    const { fixture } = await mount({}, f => {
+      enableSending(f, sends);
+      f.read(async (target, dispatch) => {
+        if (dispatch.kind === 'events' || dispatch.kind === 'negotiate') throw new Error('Unexpected request');
+        const { operation, request_id, account_id, body } = dispatch.request;
+        const response = (result: unknown) => ({ contract_version: '2.0', type: 'response', operation, request_id, account_id, result });
+        const observed_at = new Date().toISOString(), expires_at = new Date(Date.now() + 15000).toISOString();
+        const generation_id = 'generation-' + revision;
+        if (operation === 'conversation.interactions') return response({ ref, snapshot_id: 'capture-' + revision,
+          revision, expires_at, question: null, generation_id, actions: scenario === 'withheld' ? [] : ['stop'] });
+        if (operation === 'conversation.interact') {
+          stops.push(body);
+          running = false;
+          if (scenario === 'lost stop receipt') throw new Error('Lost stop receipt');
+          return response({ outcome: 'applied', revision: revision + 1 });
+        }
+        if (operation === 'conversation.reflections.read') {
+          const text = 'Progress ' + revision;
+          const items = scenario === 'withheld' ? [] : [{ fragment_id: 'fragment', block_id: 'block', block_index: 0,
+            offset_bytes: 0, total_bytes: text.length, state: 'partial', text }];
+          return response({ ref, message_id: 'message:000649', turn_id: 'turn', source: 'active', generation_id,
+            content_state: items.length ? 'available' : 'withheld', items, page: { observed_at, expires_at, revision,
+              snapshot_id: 'reflection', offset: 0, total: items.length, next_cursor: null, export_policy_revision: 'visible-1' } });
+        }
+        const data = f.terminal(target, dispatch);
+        if (target === id && operation === 'conversations.catalog' && running) Object.assign(data.result.items[0], { attention: 'generating' });
+        if (target === id && operation === 'conversation.window') {
+          const last = data.result.items.at(-1)!;
+          if (running) {
+            Reflect.deleteProperty(last, 'text');
+            Object.assign(last, { content_state: 'pending', completion: 'unknown', reason: 'generating' });
+          } else Object.assign(last, { text: 'Validated reply', completion: stops.length ? 'incomplete' : 'complete' });
+        }
+        return data;
+      });
+    });
+    const center = () => document.querySelector('[data-tour-id="center-panel"]')!;
+    const stop = () => document.querySelector<HTMLButtonElement>('[data-tour-id="chat-stop-button"]');
+    await open('Alpha');
+    await settle(() => center().textContent!.includes(en.settings.connectReader.attention.generating));
+    expect(center().textContent).not.toContain(en.settings.connectReader.completion.unknown);
+    if (scenario === 'withheld') {
+      expect(stop()).toBeNull();
+      expect(center().textContent).not.toContain('Progress');
+      return;
+    }
+    await settle(() => Boolean(stop()) && center().textContent!.includes('Progress 4'));
+    const field = document.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Next message');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(stops).toHaveLength(0);
+    if (scenario === 'lost stop receipt') {
+      stopError.mockClear();
+      await act(async () => stop()!.click());
+      await settle(() => stopError.mock.calls.length === 1);
+      expect(stops).toHaveLength(1);
+    } else if (scenario === 'stop') {
+      const first = stop()!;
+      revision++;
+      await act(async () => fixture.emit(id, [{ kind: 'conversation.interactions_changed', scope: ref, revision }]));
+      await settle(() => Boolean(stop()) && stop() !== first && center().textContent!.includes('Progress 5'));
+      expect(center().textContent).not.toContain('Progress 4');
+      const current = stop()!;
+      await act(async () => { first.click(); current.click(); current.click(); });
+      expect(stops).toEqual([expect.objectContaining({ action: 'stop', ref, snapshot_id: 'capture-5', expected_revision: 5, generation_id: 'generation-5' })]);
+    } else {
+      running = false;
+      await act(async () => fixture.emit(id, [
+        { kind: 'conversations.changed', scope: { instance_id: id }, revision: 6 },
+        { kind: 'conversation.resource_changed', scope: ref, revision: 6 },
+      ]));
+      expect(stops).toHaveLength(0);
+    }
+    await settle(() => center().textContent!.includes('Validated reply') && Boolean(document.querySelector('textarea')));
+    expect(center().textContent).not.toContain('Progress');
+    expect(stop()).toBeNull();
+    expect(document.querySelector('textarea')?.value).toBe('Next message');
+    expect(sends).toHaveLength(0);
   });
 
   it('isolates drafts and sends to the displayed machine using the card revision, then refreshes the transcript', async () => {

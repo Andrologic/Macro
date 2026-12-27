@@ -1,3 +1,4 @@
+import { watchLiveReflection } from './liveReflection';
 import { chatOptions, type NewRemoteChat } from './newRemoteChat';
 import type { ChatTarget, RemoteChatOutbox } from './remoteChat';
 import type { WorkspaceMode } from './workspaceNavigation';
@@ -24,7 +25,9 @@ export type ReaderMode = 'Chat' | WorkspaceMode;
 type Operation = 'workspace.list' | 'conversations.catalog' | 'conversation.window';
 type Page = SharedConsumerReadPage<Operation>;
 export interface ReaderRow { page: Page | null; busy: boolean; error: PilotClientErrorCode | null; limited: boolean }
+export interface GenerationControl { stop(): Promise<void> }
 export interface ReaderReply {
+  interactionRevision?: number;
   ref: ChatTarget;
   revision: number;
   blocked?: 'generating' | 'tool_approval' | 'user_request';
@@ -160,8 +163,76 @@ export class ConsumerReader {
     if (page.offset + items.length !== page.total) return;
     const blocked = card.attention === 'generating' || card.attention === 'user_request' || card.attention === 'tool_approval'
       ? card.attention : items.at(-1)?.content_state === 'pending' ? 'generating' : undefined;
-    return { ref: { ...ref }, revision: card.revision, blocked };
+    const reply: ReaderReply = { ref: { ...ref }, revision: card.revision, blocked };
+    const state = p.detail.lease?.state();
+    if (blocked === 'generating' && state?.capabilities.includes('conversation-interactions-1')) {
+      reply.interactionRevision = state.resources[detail.resourceKey]?.interactionRevision ?? 0;
+    }
+    return reply;
   }
+
+  watchReflection(key: string, page: Page, update: (text: string) => void): () => void {
+    const panel = this.panels.get(key), lease = panel?.detail.lease;
+    if (this.mode !== 'Chat' || !panel || !lease || page.response.operation !== 'conversation.window' ||
+        page.request.operation !== 'conversation.window' || !lease.state().capabilities.includes('conversation-reflections-1')) return () => {};
+    const { items, page: meta } = page.response.result;
+    const message = items.at(-1);
+    if (message?.content_state !== 'pending' || meta.offset + items.length !== meta.total) return () => {};
+    const current = () => !this.closed && this.panels.get(key) === panel && panel.detail.lease === lease &&
+      panel.detail.page === page && !panel.detail.busy && this.snapshot.phase === 'ready' && this.canAct(panel) &&
+      this.valid(panel.detail, page);
+    return watchLiveReflection(lease, page.request.body.ref, message.message_id, current, update, this.now, this.timer);
+  }
+
+  // Capture the exact generation before offering Stop. Never look up a new
+  // generation on click, even when the conversation itself has not changed.
+  watchGeneration(key: string, reply: ReaderReply, update: (control?: GenerationControl) => void): () => void {
+    const panel = this.panels.get(key), lease = panel?.detail.lease;
+    const revision = reply.interactionRevision;
+    if (!panel || !lease || reply.blocked !== 'generating' || revision === undefined) return () => {};
+    const controller = new AbortController();
+    const { signal } = controller;
+    const current = () => !signal.aborted && !this.closed && this.panels.get(key) === panel &&
+      panel.detail.lease === lease && this.snapshot.phase === 'ready' &&
+      stableJson(this.replyFor(panel)) === stableJson(reply);
+    const guard = () => { if (!current()) throw new PilotClientError('context_changed'); };
+    let cancelTimer: (() => void) | undefined;
+    const capture = async () => {
+      try {
+        const state = await lease.setupChat('conversation.interactions', { ref: reply.ref }, signal, guard);
+        guard();
+        const generation = state.generation_id;
+        const expires = Date.parse(state.expires_at);
+        if (!generation || !state.actions.includes('stop') || state.revision < revision || expires <= Date.now()) return;
+        let used = false;
+        cancelTimer = this.timer(() => { used = true; update(); if (current()) void capture(); }, expires - Date.now());
+        update({ stop: async () => {
+          if (used || !current()) return;
+          used = true;
+          cancelTimer?.();
+          const check = () => {
+            guard();
+            if (Date.now() >= expires) throw new PilotClientError('snapshot_expired');
+          };
+          try {
+            await lease.setupChat('conversation.interact', { ref: reply.ref, action: 'stop', generation_id: generation,
+              expected_revision: state.revision, snapshot_id: state.snapshot_id, idempotency_key: crypto.randomUUID() }, signal, check);
+          } catch (error) {
+            if (current()) throw error;
+          } finally {
+            // A lost receipt may still mean the stop was applied. Only repeat reads.
+            if (current()) await Promise.all([this.load(panel, 'detail', 'refresh'), this.load(panel, 'catalog', 'refresh')]);
+          }
+        } });
+      } catch {
+        // The transcript remains available when the optional control is unavailable.
+        if (current()) update();
+      }
+    };
+    void capture();
+    return () => { cancelTimer?.(); controller.abort(); };
+  }
+
   async sendMessage(key: string, reply: ReaderReply): Promise<void> {
     const panel = this.panels.get(key);
     if (!panel || !this.outbox || reply.blocked) return;
@@ -466,6 +537,15 @@ export class ConsumerReader {
       row.anchor = undefined;
       if (kind === 'detail') p.freshAnchor = false;
     }
+    // A feed event can supersede an initial read before it has a page for sync() to invalidate.
+    const lease = row.lease;
+    const sourceRevision = () => {
+      const state = lease.state();
+      if (kind === 'catalog') return state.catalogRevision;
+      const resource = p.selected && state.resources[stableJson(p.selected.ref)];
+      return stableJson([resource?.revision ?? null, resource?.legacyRevision ?? null]);
+    };
+    const revision = sourceRevision();
     const previous = next ? row.page ?? undefined : undefined;
     if (next && (!previous || !this.valid(row, previous))) return;
     row.abort?.abort();
@@ -512,6 +592,11 @@ export class ConsumerReader {
       this.arm(row);
     } catch (error) {
       if (this.current(owner, generation) && this.panels.get(p.key) === p && row.seq === seq && !abort.signal.aborted) {
+        if (!next && !row.anchor && code(error) === 'context_changed' && this.canAct(p) &&
+            row.lease === lease && sourceRevision() !== revision) {
+          row.busy = false;
+          return this.load(p, kind, mode, previousCatalog);
+        }
         if (retainPage) { row.timer?.(); row.page = null; }
         row.error = code(error);
       }

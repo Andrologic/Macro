@@ -9,10 +9,10 @@ import type { ReadAuthoritySupport } from './readAuthority';
 // The read transport never submits commands. Sending uses the separate v1 exchange port.
 export const CONSUMER_READ_OPERATIONS = [
   'workspace.list', 'instance.models', 'projects.list', 'conversations.list', 'conversation.read',
-  'conversations.catalog', 'conversation.window',
+  'conversations.catalog', 'conversation.window', 'conversation.reflections.read',
 ] as const;
 export const CONSUMER_CAPABILITIES = [
-  'workspace-navigation-1', 'instance-models-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1', 'read-authority-1',
+  'workspace-navigation-1', 'instance-models-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1', 'conversation-reflections-1', 'read-authority-1',
 ] as const;
 export type ConsumerOperation = typeof CONSUMER_READ_OPERATIONS[number];
 export const CHAT_SETUP_CAPABILITIES = ['conversation-interactions-1', 'conversation-models-1'] as const;
@@ -53,7 +53,7 @@ export function checkConsumerCapabilities(capabilities: readonly string[]): asse
     capabilities.some(capability => ![...CONSUMER_CAPABILITIES, ...CHAT_SETUP_CAPABILITIES].includes(capability as ConsumerCapability)) ||
     (capabilities.includes('conversation-models-1') && !capabilities.includes('conversation-interactions-1')) ||
     (capabilities.includes('conversation-interactions-1') && !capabilities.includes('conversations-1')) ||
-    (capabilities.includes('conversation-history-1') && !capabilities.includes('conversations-1'))) {
+    ((capabilities.includes('conversation-history-1') || capabilities.includes('conversation-reflections-1')) && !capabilities.includes('conversations-1'))) {
     throw new PilotClientError('invalid_configuration');
   }
 }
@@ -86,7 +86,7 @@ export function consumerWire(instanceId: string, dispatch: ConsumerDispatch) {
   const setup = dispatch.kind === 'setup' || dispatch.kind === 'setup-poll';
   if (request.type !== 'request' || !(setup
     ? request.operation === 'conversation.create' || request.operation === 'conversation.interactions' ||
-      request.operation === 'conversation.interact' && request.body.action === 'select_model'
+      request.operation === 'conversation.interact' && (request.body.action === 'select_model' || request.body.action === 'stop')
     : CONSUMER_READ_OPERATIONS.includes(request.operation as ConsumerOperation))) throw new PilotClientError('invalid_configuration');
   const body = request.body as { instance_id?: string; ref?: { instance_id: string } };
   if ((body.ref?.instance_id ?? body.instance_id) !== instanceId) throw new PilotClientError('invalid_configuration');

@@ -1019,6 +1019,7 @@
       "createFailed": "Erstellung nicht bestätigt. Versuche es erneut, um denselben Chat fortzusetzen.",
       "write": "Nachricht schreiben…",
       "limitMessage": "Maximal {{count}} Zeichen.",
+      "stopUnconfirmed": "Stopp nicht bestätigt. Prüfe den Chat.",
       "sendState": {
         "pending": "Wird gesendet…",
         "invalid": "Entferne vor dem Senden lokale Pfade oder sensible Daten.",
