@@ -8,8 +8,12 @@ import type { ConsumerReader, ConsumerReaderPorts, ReaderMode, ReaderPanel } fro
 import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspaceEntry } from '../../services/macroPilot/contentProtocol';
 import { TranscriptPositionContext, type TranscriptPosition } from '../chat/transcriptPosition';
 import { NewRemoteConversation } from './NewRemoteConversation';
-import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, remoteUserBubble, SendingFooter, useRemoteStop } from './RemoteChatComposer';
-import { SpinnerIcon } from '../ui/SpinnerIcon';
+import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, SendingFooter, useRemoteStop } from './RemoteChatComposer';
+import { ChatAssistantActivity, ChatConversationPanel, ChatSurface, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass } from '../chat/ChatLayout';
+import { ChatPlainText, ChatTurn, useMessageCopyFeedback } from '../chat/ChatTurn';
+import { ThinkingBlock } from '../chat/ThinkingBlock';
+import { ScrollSeparator } from '../chat/ScrollSeparator';
+import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { Button } from '../ui/Button';
 import { cn } from '../../utils/cn';
 import { formatDate } from '../../i18n/format';
@@ -238,15 +242,8 @@ function LiveReflection({ reader, panelKey, page }: {
   reader: ConsumerReader; panelKey: string; page: NonNullable<ReaderPanel['detail']['page']>;
 }) {
   const [text, setText] = useState('');
-  const content = useRef<HTMLDivElement>(null);
   useEffect(() => reader.watchReflection(panelKey, page, setText), [reader, panelKey, page]);
-  useEffect(() => {
-    const el = content.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [text]);
-  return text ? <div ref={content} className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap break-words border-l-2 border-border pl-3 leading-relaxed">
-    {text}
-  </div> : null;
+  return text ? <ThinkingBlock content={text} /> : null;
 }
 
 function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): void }) {
@@ -258,50 +255,69 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
   const pending = messages?.at(-1)?.content_state === 'pending';
   const generating = !panel.passive && (pending || panel.reply?.blocked === 'generating');
   const showOutgoing = outgoing && !messages?.some(m => m.role === 'user' && m.position >= outgoing.previousTotal);
-  const scroll = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = scroll.current;
-    if (el) el.scrollTop = panel.history || showOutgoing ? el.scrollHeight : 0;
-  }, [messages, panel.history, showOutgoing]);
-  return <div {...guard} className={cn('flex h-full min-w-0 flex-col bg-background', panel.passive && 'select-none')}>
-    <RemoteChatHeader title={entry?.name || panel.selected?.title || t(outgoing ? 'chat.newConversation' : 'settings.connectReader.conversation')}
-      computer={panel.label} close={close}>
-      {!panel.reply && !outgoing && !panel.catalog.busy && !panel.detail.busy && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole size={13}/>{t('settings.connectReader.readOnly')}</span>}
-      {(entry || panel.reply) && !outgoing && !panel.passive && <Button size="sm" variant="ghost" disabled={panel.catalog.busy || panel.phase !== 'ready'}
-        aria-label={t('common.refresh')} onClick={() => entry ? remote?.reader?.restart(panel.key, 'catalog') : remote?.reader?.refreshChat(panel.key)}><RefreshCw size={14} /></Button>}
-    </RemoteChatHeader>
-    {!outgoing && !entry && !panel.selected && !panel.detail.error && !panel.catalog.error && <p role="status" className="p-3 text-xs text-muted-foreground">
-      {t(panel.passive ? 'settings.connectReader.phase.locked' : 'settings.connectReader.phase.revalidating')}
-    </p>}
-    {panel.passive && (panel.selected || entry) && <p role="status" className="p-3 text-xs text-muted-foreground">{t('settings.connectReader.passive')}</p>}
-    <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-4xl space-y-6 p-5">
-        {entry && <WorkspaceDetails entry={entry} />}
-        {panel.catalog.error && !entry && !panel.selected && <PageActions panel={panel} kind="catalog" />}
-        {!outgoing && !messages && panel.detail.busy && <p role="status" className="text-sm text-muted-foreground">{t('common.loading')}</p>}
-        {panel.freshAnchor && <p className="text-xs text-muted-foreground">{t('settings.connectReader.newCapture')}</p>}
-        {!outgoing && messages?.length === 0 && !panel.reply && <p className="text-sm text-muted-foreground">{t('settings.connectReader.emptyWindow')}</p>}
-        {messages?.map((m, index) => generating && pending && index === messages.length - 1 ? null : <article key={m.message_id} aria-label={t(`settings.connectReader.role.${m.role}`)}
-          className={cn('whitespace-pre-wrap break-words text-sm leading-relaxed', m.role === 'user' && remoteUserBubble)}>
-          {'text' in m ? m.text : t(`settings.connectReader.content.${m.content_state}`)}
-          {m.content_state === 'excerpt' && <p className="mt-1 text-xs text-muted-foreground">{t('settings.connectReader.content.excerpt')}</p>}
-          {m.completion !== 'complete' && <p className="mt-1 text-xs text-muted-foreground">{t(`settings.connectReader.completion.${m.completion}`)}</p>}
-        </article>)}
-        {showOutgoing && <OutgoingMessage text={outgoing.text} />}
-        {generating && <div className="text-sm text-muted-foreground">
-          <div role="status" className="flex items-center gap-2">
-            <SpinnerIcon size={14} />{t('settings.connectReader.attention.generating')}
-          </div>
-          {pending && remote?.reader && panel.detail.page && !panel.detail.busy && panel.phase === 'ready' &&
-            <LiveReflection key={JSON.stringify([panel.detail.page.response.result.page.snapshot_id, panel.reply?.interactionRevision])}
-              reader={remote.reader} panelKey={panel.key} page={panel.detail.page} />}
-        </div>}
-      </div>
-    </div>
-    {!outgoing && <PageActions panel={panel} kind="detail" />}
-    {outgoing ? <SendingFooter /> : panel.reply && remote?.reader?.outbox && <RemoteChatComposer reader={remote.reader}
-      outbox={remote.reader.outbox} stopAction={remote.stopAction} panelKey={panel.key} reply={panel.reply} />}
-  </div>;
+  const { copiedMessageId, copy } = useMessageCopyFeedback();
+  const { scrollContainerRef, separatorState } = useScrollMagnet(generating, [messages, showOutgoing]);
+  // Position a newly loaded window once. The shared magnet owns updates within it.
+  const firstMessage = messages?.[0]?.message_id;
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (el && firstMessage) el.scrollTop = panel.history ? el.scrollHeight : 0;
+  }, [firstMessage, panel.history, scrollContainerRef]);
+  return <ChatSurface>
+    <ChatConversationPanel {...guard} className={panel.passive ? 'select-none' : undefined}>
+      <RemoteChatHeader title={entry?.name || panel.selected?.title || t(outgoing ? 'chat.newConversation' : 'settings.connectReader.conversation')}
+        computer={panel.label} close={close}>
+        {!panel.reply && !outgoing && !panel.catalog.busy && !panel.detail.busy && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole size={13}/>{t('settings.connectReader.readOnly')}</span>}
+        {(entry || panel.reply) && !outgoing && !panel.passive && <Button size="sm" variant="ghost" disabled={panel.catalog.busy || panel.phase !== 'ready'}
+          aria-label={t('common.refresh')} onClick={() => entry ? remote?.reader?.restart(panel.key, 'catalog') : remote?.reader?.refreshChat(panel.key)}><RefreshCw size={14} /></Button>}
+      </RemoteChatHeader>
+      {!outgoing && !entry && !panel.selected && !panel.detail.error && !panel.catalog.error && <p role="status" className="p-3 text-xs text-muted-foreground">
+        {t(panel.passive ? 'settings.connectReader.phase.locked' : 'settings.connectReader.phase.revalidating')}
+      </p>}
+      {panel.passive && (panel.selected || entry) && <p role="status" className="p-3 text-xs text-muted-foreground">{t('settings.connectReader.passive')}</p>}
+      <ChatTranscript ref={scrollContainerRef} className={cn('flex-1', chatTranscriptPaddingClass)}
+        style={{ overflowAnchor: separatorState === 'detached' ? 'none' : undefined }}>
+        <ChatTranscriptContent className="space-y-6">
+          {entry && <WorkspaceDetails entry={entry} />}
+          {panel.catalog.error && !entry && !panel.selected && <PageActions panel={panel} kind="catalog" />}
+          {!outgoing && !messages && panel.detail.busy && <p role="status" className="text-sm text-muted-foreground">{t('common.loading')}</p>}
+          {panel.freshAnchor && <p className="text-xs text-muted-foreground">{t('settings.connectReader.newCapture')}</p>}
+          {!outgoing && messages?.length === 0 && !panel.reply && <p className="text-sm text-muted-foreground">{t('settings.connectReader.emptyWindow')}</p>}
+          {messages?.map((message, index) => {
+            if (generating && pending && index === messages.length - 1) return null;
+            // Remote text must stay inert, including Markdown, tool markup and local references.
+            const text = 'text' in message ? message.text : undefined;
+            const canCopy = text && !panel.passive && panel.phase === 'ready';
+            return <article key={message.message_id} aria-label={t(`settings.connectReader.role.${message.role}`)}
+              data-chat-message-role={message.role} data-scroll-magnet-anchor={message.message_id}>
+              <ChatTurn role={message.role} padding={canCopy ? undefined : 'p-2'} copied={copiedMessageId === message.message_id}
+                onCopy={canCopy ? () => void copy(text, message.message_id) : undefined}>
+                <ChatPlainText role={message.role}>
+                  {text ?? t(`settings.connectReader.content.${message.content_state}`)}
+                </ChatPlainText>
+                {message.content_state === 'excerpt' && <p className="mt-1 text-xs text-muted-foreground">{t('settings.connectReader.content.excerpt')}</p>}
+                {message.completion !== 'complete' && <p className="mt-1 text-xs text-muted-foreground">{t(`settings.connectReader.completion.${message.completion}`)}</p>}
+              </ChatTurn>
+            </article>;
+          })}
+          {showOutgoing && <OutgoingMessage text={outgoing.text} />}
+          {generating && <ChatTurn role="assistant" padding="p-2">
+            {pending && remote?.reader && panel.detail.page && !panel.detail.busy && panel.phase === 'ready' &&
+              <LiveReflection key={JSON.stringify([panel.detail.page.response.result.page.snapshot_id, panel.reply?.interactionRevision])}
+                reader={remote.reader} panelKey={panel.key} page={panel.detail.page} />}
+            <div role="status" className="flex items-center text-sm text-muted-foreground">
+              <span className="sr-only">{t('settings.connectReader.attention.generating')}</span>
+              <ChatAssistantActivity />
+            </div>
+          </ChatTurn>}
+        </ChatTranscriptContent>
+      </ChatTranscript>
+      {!outgoing && <PageActions panel={panel} kind="detail" />}
+      {(outgoing || panel.reply) && <ScrollSeparator state={separatorState} />}
+      {outgoing ? <SendingFooter /> : panel.reply && remote?.reader?.outbox && <RemoteChatComposer reader={remote.reader}
+        outbox={remote.reader.outbox} stopAction={remote.stopAction} panelKey={panel.key} reply={panel.reply} />}
+    </ChatConversationPanel>
+  </ChatSurface>;
 }
 
 function WorkspaceDetails({ entry }: { entry: ContentWorkspaceEntry }) {

@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChatTextTurn } from '../chat/ChatTurn';
+import { ChatTextTurn } from '../chat/ChatTextTurn';
 import { ChatTextComposer } from '../chat/ChatTextComposer';
 import type { ConversationRequestEntry030 } from './HumanRequests030';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';

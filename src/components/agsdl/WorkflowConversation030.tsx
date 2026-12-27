@@ -4,7 +4,7 @@ import { Icon } from '../ui/Icon';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
-import { ChatTextTurn } from '../chat/ChatTurn';
+import { ChatTextTurn } from '../chat/ChatTextTurn';
 import { messageTargets030, runMessages030 } from '../../services/agsdl/messages030';
 import { operateMachine, openWorkflowRun030, setOperateGraphOpen, useOperateSelection, type WorkflowRunTarget030 } from '../../services/operateWorkspace';
 import { surfacedRequest } from '../../services/operateInboxModel';

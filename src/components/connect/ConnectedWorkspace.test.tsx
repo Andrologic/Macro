@@ -172,6 +172,8 @@ describe('Connected workspace', () => {
     expect(input().value).toBe('Premier message');
     expect(document.querySelector('article')).toBeNull();
     expect(delivered).toHaveLength(0);
+    await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(creations).toHaveLength(1);
     await send();
     await settle(() => !!card('Created remotely') && !!input() &&
       (scenario === 'nonempty chat' ? !!document.querySelector('article') : delivered.length === 1));
@@ -294,6 +296,10 @@ describe('Connected workspace', () => {
       return;
     }
     await settle(() => Boolean(stop()) && center().textContent!.includes('Progress 4'));
+    const reflection = center().querySelector<HTMLButtonElement>('[data-tour-id="chat-transcript"] button[aria-expanded="false"]')!;
+    await act(async () => reflection.click());
+    expect(reflection.getAttribute('aria-expanded')).toBe('true');
+    expect(center().textContent).toContain('Progress 4');
     const field = document.querySelector('textarea')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Next message');
@@ -344,7 +350,9 @@ describe('Connected workspace', () => {
     expect(input().value).toBe('');
     await open('Alpha');
     expect(input().value).toBe('Bonjour Alpha');
-    await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); });
+    for (const modifiers of [{ shiftKey: true }, { ctrlKey: true }, { isComposing: true }, { repeat: true }]) {
+      await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ...modifiers, bubbles: true })); });
+    }
     expect(exchanges).toHaveLength(0);
     await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     await settle(() => [...document.querySelectorAll('article')].some(article => article.textContent === 'Bonjour Alpha'));
@@ -410,6 +418,28 @@ describe('Connected workspace', () => {
     expect(field().value).toBe('Draft on Beta');
   });
 
+  it('copies only the displayed text without activating remote links or local message actions', async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = mock(async (_text: string) => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      await mount();
+      await open('Beta');
+      for (const role of ['user', 'assistant']) {
+        const row = document.querySelector(`article[data-chat-message-role="${role}"]`)!;
+        const buttons = row.querySelectorAll('button');
+        expect(buttons).toHaveLength(1);
+        expect(buttons[0].getAttribute('aria-label')).toBe(en.common.copy);
+        expect(row.textContent).toContain('[local](macro:synthetic)');
+        await act(async () => buttons[0].click());
+        expect(writeText).toHaveBeenLastCalledWith(row.textContent);
+      }
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('switches between equal IDs without local actions or a dialog and releases subscriptions', async () => {
     const { fixture, render } = await mount();
     expect(fixture.owner()!.diagnostics().targets).toBe(2);
@@ -471,6 +501,7 @@ it('keeps B7 RAM passive offline, removes selection/copy paths, and strips prote
   await act(async () => { Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }); window.dispatchEvent(new Event('offline')); });
   expect(document.body.textContent).toContain('instance:alpha message'); expect(document.body.textContent).not.toContain('Alpha PC');
   expect(window.getSelection()!.toString()).toBe('');
+  expect(document.querySelector('article button')).toBeNull();
   for (const event of ['copy','cut','dragstart']) expect(text.dispatchEvent(new Event(event, { bubbles:true, cancelable:true }))).toBe(false);
   expect(text.dispatchEvent(new KeyboardEvent('keydown', { key:'c', ctrlKey:true, bubbles:true, cancelable:true }))).toBe(false);
   expect([...panel.querySelectorAll<HTMLButtonElement>('button')].filter(b => b.textContent !== 'Close').every(b => b.disabled)).toBe(true);

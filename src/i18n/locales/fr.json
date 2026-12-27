@@ -584,7 +584,7 @@
     "toolTurnLimitFallbackDescription": "Le dernier passage sans outils n'a pas produit de réponse exploitable, donc Macro a affiché un résumé de secours.",
     "providerCompletionNoticeTitle": "Réponse interrompue",
     "providerCompletionNoticeDescription": "Le fournisseur a interrompu cette réponse pour la raison suivante : {{reason}}. Vous pouvez reformuler votre demande et réessayer.",
-    "thinking": "En pensant...",
+    "thinking": "Réflexion",
     "tool": "Outil",
     "runningTools": "Outils en cours",
     "toolActivity": "Activité des outils",

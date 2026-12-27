@@ -60,7 +60,7 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 import { SecretRequestCard } from '../ui/SecretRequestCard';
 import { chatPrivateCallCard, replyToChatPrivateCall, type ChatSecretRequestCard } from '../../services/chatPrivateCall';
 import { ChatTurn, useMessageCopyFeedback } from './ChatTurn';
-import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatFooter, ChatHeader, ChatSendButton, ChatTranscript, ChatTranscriptContent, chatHeaderIconClass, chatTranscriptPaddingClass, chatComposerWidthClass } from './ChatLayout';
+import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatFooter, ChatConversationHeader, ChatSendButton, ChatStopButton, ChatAssistantActivity, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass, chatComposerWidthClass } from './ChatLayout';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -958,12 +958,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
                   <ArchiveReaderDialog key={`${message.conversation_id}:${message.id}`} conversationId={message.conversation_id} messageId={message.id} onClose={() => setArchiveOpen(false)} />
                 </Suspense>
               )}
-              {hasAssistantActivity && (
-                <span
-                  data-chat-assistant-activity="true"
-                  className="inline-block w-2 h-4 bg-primary/60 animate-pulse ml-1"
-                />
-              )}
+              {hasAssistantActivity && <ChatAssistantActivity />}
             </div>
           )}
       </ChatTurn>
@@ -2986,49 +2981,34 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     <ChatSurface>
       <ChatConversationPanel>
         {/* Header */}
-        <ChatHeader className={libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50"}>
-          <div className="flex items-center gap-3 min-w-0">
-            <div className={chatHeaderIconClass}>
-                <Icon name={modeHeader.icon} size={14} className="text-primary" />
-              </div>
-
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                <h1 className="truncate text-sm font-medium text-foreground">{modeHeader.title}</h1>
-
-              </div>
-              {modeHeader.subtitle ? (
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-muted-foreground text-xs truncate">{modeHeader.subtitle}</span>
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && (
-              <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.archive.title')} aria-label={t('chat.archive.title')} onClick={() => setArchiveReaderOpen(true)}><Icon name="archive" size={14} /></button>
-            )}
-            {shouldShowContextIndicator && selectedConversationId && (
-              <Suspense fallback={null}>
-                <ContextWindowIndicator
-                  diagnostics={contextDiagnostics}
-                  compactionStatus={activeCompactionStatus}
-                  isCompacting={isActiveContextCompacting}
-                  activityLabel={manualCompactionActivityLabel}
-                  canCompactNow={!isConversationMutationPending && !isManualCompacting}
-                  manualCompactionDisabledReason={manualCompactionDisabledReason}
-                  manualCompactionFeedback={manualCompactionFeedback}
-                  onRefresh={() => {
-                    void runContextDiagnosticsRefresh();
-                  }}
-                  onCompactNow={handleManualCompaction}
-                />
-              </Suspense>
-            )}
-            {headerActions}
-          </div>
-        </ChatHeader>
+        <ChatConversationHeader
+          className={libraryMode ? "architect-panel-heading" : undefined}
+          icon={<Icon name={modeHeader.icon} size={14} className="text-primary" />}
+          title={modeHeader.title}
+          subtitle={modeHeader.subtitle}
+        >
+          {selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && (
+            <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.archive.title')} aria-label={t('chat.archive.title')} onClick={() => setArchiveReaderOpen(true)}><Icon name="archive" size={14} /></button>
+          )}
+          {shouldShowContextIndicator && selectedConversationId && (
+            <Suspense fallback={null}>
+              <ContextWindowIndicator
+                diagnostics={contextDiagnostics}
+                compactionStatus={activeCompactionStatus}
+                isCompacting={isActiveContextCompacting}
+                activityLabel={manualCompactionActivityLabel}
+                canCompactNow={!isConversationMutationPending && !isManualCompacting}
+                manualCompactionDisabledReason={manualCompactionDisabledReason}
+                manualCompactionFeedback={manualCompactionFeedback}
+                onRefresh={() => {
+                  void runContextDiagnosticsRefresh();
+                }}
+                onCompactNow={handleManualCompaction}
+              />
+            </Suspense>
+          )}
+          {headerActions}
+        </ChatConversationHeader>
 
         {/* Conversation Content */}
         <ChatTranscript
@@ -3490,17 +3470,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     </button>
                   )}
                   {isStreaming && !showSpeechRecordingBar && (
-                    <button
-                      type="button"
+                    <ChatStopButton
                       onClick={handleStopStreaming}
-                      data-tour-id="chat-stop-button"
-                      aria-label={t('chat.stop', 'Stop')}
                       title={t('chat.stopQueueDescription', 'Stops the current response and pauses queued messages. Queued messages are retained.')}
-                      className="rounded-lg bg-red-500 hover:bg-red-600 text-white px-3 h-9 flex items-center gap-2"
-                    >
-                      <Icon name="square" size={14} />
-                      <span className="text-xs">{t('chat.stop')}</span>
-                    </button>
+                    />
                   )}
                   {!showSpeechRecordingBar ? (
                     <>

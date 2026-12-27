@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Cpu, Folder, Monitor, X, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, Cpu, Folder, Monitor, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ConsumerReader, ReaderPanel } from '../../services/macroPilot/consumerReader';
 import { NewRemoteChat, type ChatOptions } from '../../services/macroPilot/newRemoteChat';
 import { remoteMessageLimit } from '../../services/macroPilot/remoteChat';
-import { ChatComposerFrame, ChatHeader, chatComposerWidthClass } from '../chat/ChatLayout';
+import { ChatConversationPanel, ChatFooter, ChatSurface, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass, chatComposerWidthClass } from '../chat/ChatLayout';
+import { ChatTextComposer } from '../chat/ChatTextComposer';
+import { ChatComposerNotice, ChatComposerNoticeStack } from '../chat/ChatComposerNotices';
+import { ScrollSeparator } from '../chat/ScrollSeparator';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { Button } from '../ui/Button';
-import { OutgoingMessage, RemoteChatHeader, RemoteMessageField, SendingFooter } from './RemoteChatComposer';
+import { OutgoingMessage, RemoteChatHeader, SendingFooter } from './RemoteChatComposer';
 
 function Choice({ icon: Icon, label, value, items, disabled, onChange }: {
   icon: LucideIcon; label: string; value: string; disabled: boolean;
@@ -93,14 +96,6 @@ export function NewRemoteConversation({ reader, panelKey, destinations, choose, 
     catch { if (!controller.signal.aborted) setStatus('failed'); }
     finally { attempt.current = null; }
   };
-  if (pending && panel) return <div className="flex h-full min-w-0 flex-col bg-background">
-    <RemoteChatHeader title={t('chat.newConversation')} computer={panel.label} close={close} />
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-4xl p-5"><OutgoingMessage text={draft.text} /></div>
-    </div>
-    <SendingFooter />
-  </div>;
-
   const notice = !available ? t('settings.connectReader.phase.error')
     : loadError ? t('settings.connectReader.loadFailed')
     : !options ? t('common.loading')
@@ -110,19 +105,24 @@ export function NewRemoteConversation({ reader, panelKey, destinations, choose, 
     : status === 'invalid' ? t('settings.connectReader.sendState.invalid')
     : draft.intent ? t('settings.connectReader.createFailed') : null;
 
-  return <div className="flex h-full min-h-0 flex-col bg-background">
-    <ChatHeader className="h-14 shrink-0 border-b border-border/50">
-      <h1 className="text-sm font-medium">{t('chat.newConversation')}</h1>
-      <Button size="sm" variant="ghost" aria-label={t('common.close')} onClick={close}><X size={15} /></Button>
-    </ChatHeader>
-    <div className="flex min-h-0 flex-1 items-center overflow-y-auto p-5">
-      <div className={chatComposerWidthClass}>
-        <div className="rounded-xl border border-border bg-card/80 p-1 focus-within:border-primary/50">
-          <ChatComposerFrame className="border-transparent">
-            <RemoteMessageField focus text={draft.text} readOnly={pending} disabled={disabled}
-              edit={text => update({ text })} send={() => void send()} retry={!!draft.intent && !pending} />
-          </ChatComposerFrame>
-          <div className="flex flex-wrap items-center gap-1 px-1 pb-1">
+  const sending = pending && !!panel;
+  return <ChatSurface>
+    <ChatConversationPanel>
+      <RemoteChatHeader title={t('chat.newConversation')} computer={sending ? panel.label : ''} close={close} />
+      <ChatTranscript className={`flex-1 ${chatTranscriptPaddingClass}`}>
+        {sending && <ChatTranscriptContent><OutgoingMessage text={draft.text} /></ChatTranscriptContent>}
+      </ChatTranscript>
+      {!sending && notice && <ChatComposerNoticeStack>
+        <ChatComposerNotice tone="neutral" icon="alert-circle">
+          {notice}
+          {draft.intent && !pending && <Button variant="ghost" size="sm" onClick={() => update({ model: '', project: '', intent: undefined })}>{t('common.reset')}</Button>}
+          {loadError && available && <Button variant="ghost" size="sm" onClick={() => setReload(value => value + 1)}>{t('common.retry')}</Button>}
+        </ChatComposerNotice>
+      </ChatComposerNoticeStack>}
+      <ScrollSeparator state="idle" />
+      {sending ? <SendingFooter /> : <ChatFooter className="shrink-0 px-3">
+        <div className={chatComposerWidthClass}>
+          <div className="mb-2 flex flex-wrap items-center gap-1">
             <Choice icon={Monitor} label={t('chat.transfer.computer')} value={panelKey} disabled={pending}
               items={destinations.map(p => ({ id: p.key, label: p.label }))} onChange={choose} />
             {available && !!options?.projects.length && <Choice icon={Folder} label={t('settings.connectReader.project')}
@@ -132,12 +132,11 @@ export function NewRemoteConversation({ reader, panelKey, destinations, choose, 
               value={model ? modelKey(model) : ''} onChange={value => update({ model: value })}
               items={models.map(m => ({ id: modelKey(m), label: m.provider_name + ' · ' + m.model_name }))} />}
           </div>
+          <ChatTextComposer autoFocus value={draft.text} readOnly={pending} sendDisabled={disabled}
+            placeholder={t('settings.connectReader.write')} onChange={text => update({ text })} onSend={() => void send()}
+            submitOnEnter={!draft.intent} submitLabel={draft.intent ? t('common.retry') : undefined} />
         </div>
-        {notice && <div role="status" className="mt-2 flex items-center gap-2 px-2 text-xs text-muted-foreground">{notice}
-          {draft.intent && !pending && <Button variant="ghost" size="sm" onClick={() => update({ model: '', project: '', intent: undefined })}>{t('common.reset')}</Button>}
-          {loadError && available && <Button variant="ghost" size="sm" onClick={() => setReload(value => value + 1)}>{t('common.retry')}</Button>}
-        </div>}
-      </div>
-    </div>
-  </div>;
+      </ChatFooter>}
+    </ChatConversationPanel>
+  </ChatSurface>;
 }
