@@ -1,6 +1,6 @@
 import { watchLiveReflection } from './liveReflection';
 import { chatOptions, type NewRemoteChat } from './newRemoteChat';
-import type { ChatTarget, RemoteChatOutbox } from './remoteChat';
+import type { ChatTarget, QuestionControl, RemoteChatOutbox } from './remoteChat';
 import type { WorkspaceMode } from './workspaceNavigation';
 import type { ConsumerConnections, ConsumerLease, SharedConsumerReadPage } from './consumerConnections';
 import type { ConsumerDirectorySnapshot } from './consumerDirectory';
@@ -25,7 +25,7 @@ export type ReaderMode = 'Chat' | WorkspaceMode;
 type Operation = 'workspace.list' | 'conversations.catalog' | 'conversation.window';
 type Page = SharedConsumerReadPage<Operation>;
 export interface ReaderRow { page: Page | null; busy: boolean; error: PilotClientErrorCode | null; limited: boolean }
-export interface GenerationControl { stop(): Promise<void> }
+export type ChatInteraction = { kind: 'stop'; stop(): Promise<void> } | { kind: 'answer'; question: QuestionControl };
 export interface ReaderReply {
   interactionRevision?: number;
   ref: ChatTarget;
@@ -167,7 +167,7 @@ export class ConsumerReader {
       ? card.attention : items.at(-1)?.content_state === 'pending' ? 'generating' : undefined;
     const reply: ReaderReply = { ref: { ...ref }, revision: card.revision, blocked };
     const state = p.detail.lease?.state();
-    if (blocked === 'generating' && state?.capabilities.includes('conversation-interactions-1')) {
+    if ((blocked === 'generating' || blocked === 'user_request') && state?.capabilities.includes('conversation-interactions-1')) {
       reply.interactionRevision = state.resources[detail.resourceKey]?.interactionRevision ?? 0;
     }
     return reply;
@@ -186,12 +186,11 @@ export class ConsumerReader {
     return watchLiveReflection(lease, page.request.body.ref, message.message_id, current, update, this.now, this.timer);
   }
 
-  // Capture the exact generation before offering Stop. Never look up a new
-  // generation on click, even when the conversation itself has not changed.
-  watchGeneration(key: string, reply: ReaderReply, update: (control?: GenerationControl) => void): () => void {
-    const panel = this.panels.get(key), lease = panel?.detail.lease;
+  // Bind both actions to what was displayed. Never resolve a newer question or generation on click.
+  watchInteraction(key: string, reply: ReaderReply, update: (control?: ChatInteraction) => void): () => void {
+    const panel = this.panels.get(key), lease = panel?.detail.lease, outbox = this.outbox;
     const revision = reply.interactionRevision;
-    if (!panel || !lease || reply.blocked !== 'generating' || revision === undefined) return () => {};
+    if (!panel || !lease || !outbox || revision === undefined) return () => {};
     const controller = new AbortController();
     const { signal } = controller;
     const current = () => !signal.aborted && !this.closed && this.panels.get(key) === panel &&
@@ -203,13 +202,12 @@ export class ConsumerReader {
       try {
         const state = await lease.setupChat('conversation.interactions', { ref: reply.ref }, signal, guard);
         guard();
-        const generation = state.generation_id;
         const expires = Date.parse(state.expires_at);
-        if (!generation || !state.actions.includes('stop') || state.revision < revision || expires <= Date.now()) return;
+        if (state.revision < revision || expires <= Date.now()) return;
         let used = false;
-        cancelTimer = this.timer(() => { used = true; update(); if (current()) void capture(); }, expires - Date.now());
-        update({ stop: async () => {
-          if (used || !current()) return;
+        const apply = async (action: { action: 'stop'; generation_id: string } |
+          { action: 'answer'; assistant_message_id: string; answers: { step_id: string; answer: string }[] }) => {
+          if (used || !current()) return false;
           used = true;
           cancelTimer?.();
           const check = () => {
@@ -217,15 +215,26 @@ export class ConsumerReader {
             if (Date.now() >= expires) throw new PilotClientError('snapshot_expired');
           };
           try {
-            await lease.setupChat('conversation.interact', { ref: reply.ref, action: 'stop', generation_id: generation,
+            await lease.setupChat('conversation.interact', { ref: reply.ref, ...action,
               expected_revision: state.revision, snapshot_id: state.snapshot_id, idempotency_key: crypto.randomUUID() }, signal, check);
+            return true;
           } catch (error) {
             if (current()) throw error;
+            return false;
           } finally {
-            // A lost receipt may still mean the stop was applied. Only repeat reads.
+            // A lost receipt may still mean the action was applied. Only repeat reads.
             if (current()) await Promise.all([this.load(panel, 'detail', 'refresh'), this.load(panel, 'catalog', 'refresh')]);
           }
-        } });
+        };
+        const { generation_id, question } = state;
+        if (reply.blocked === 'generating' && generation_id && state.actions.includes('stop')) {
+          update({ kind: 'stop', stop: async () => { await apply({ action: 'stop', generation_id }); } });
+        } else if (reply.blocked === 'user_request' && question && state.actions.includes('answer') &&
+            question.steps.every(step => step.free_text_allowed || step.choices.length)) {
+          update({ kind: 'answer', question: outbox.question(reply.ref, state.revision, question,
+            answers => apply({ action: 'answer', assistant_message_id: question.assistant_message_id, answers })) });
+        } else return;
+        cancelTimer = this.timer(() => { used = true; update(); if (current()) void capture(); }, expires - Date.now());
       } catch {
         // The transcript remains available when the optional control is unavailable.
         if (current()) update();

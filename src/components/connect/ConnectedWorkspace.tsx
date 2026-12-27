@@ -9,7 +9,7 @@ import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspac
 import { TranscriptPositionContext, type TranscriptPosition } from '../chat/transcriptPosition';
 import { ConversationRow } from '../chat/ConversationRow';
 import { NewRemoteConversation } from './NewRemoteConversation';
-import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, SendingFooter, useRemoteStop } from './RemoteChatComposer';
+import { OutgoingMessage, RemoteChatComposer, RemoteChatHeader, RemoteQuestionnaire, SendingFooter, useRemoteInteraction } from './RemoteChatComposer';
 import { ChatAssistantActivity, ChatConversationPanel, ChatSurface, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass } from '../chat/ChatLayout';
 import { ChatPlainText, ChatTurn, useMessageCopyFeedback } from '../chat/ChatTurn';
 import { ThinkingBlock } from '../chat/ThinkingBlock';
@@ -21,9 +21,8 @@ import { formatDate } from '../../i18n/format';
 
 export type RemoteRow = { kind: 'remote'; id: string; card: ContentConversationCard; panel: ReaderPanel };
 export type WorkspaceRow = { id: string; entry: ContentWorkspaceEntry; panel: ReaderPanel };
-type Workspace = ReturnType<typeof useConsumerReader> & {
+type Workspace = ReturnType<typeof useConsumerReader> & ReturnType<typeof useRemoteInteraction> & {
   active?: ReaderPanel;
-  stopAction?: ReturnType<typeof useRemoteStop>;
   creating?: string;
   destinations: ReaderPanel[];
   startChat(key: string): void;
@@ -99,14 +98,14 @@ export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archiv
       kind: 'remote' as const, id: JSON.stringify([panel.instanceId, card.ref.conversation_id]), card, panel,
     }));
   }), [archived, state]);
-  const stopAction = useRemoteStop(reader, active);
+  const interaction = useRemoteInteraction(reader, active);
   const startChat = (key: string) => {
     if (!destinations.some(p => p.key === key)) return;
     trigger.current = null;
     reader?.navigate({ kind: 'draft', key });
   };
   const value = reader ? {
-    state, reader, active, rows, entries, local, creating, destinations, startChat, stopAction,
+    state, reader, active, rows, entries, local, creating, destinations, startChat, ...interaction,
     selectEntry: ({ panel, entry }: WorkspaceRow, button: HTMLButtonElement) => {
       trigger.current = new WeakRef(button);
       reader.navigate({ kind: 'entry', key: panel.key, id: entry.entry_id });
@@ -132,7 +131,7 @@ export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archiv
       entityId: mode === 'Chat' ? active?.selected?.ref.conversation_id : active?.entry?.entry_id,
     },
     newConversation: target.canCreate && !target.archived ? () => startChat(target.key) : undefined,
-    stop: stopAction?.stopping ? undefined : stopAction?.stop,
+    stop: interaction.stopAction?.stopping ? undefined : interaction.stopAction?.stop,
   } : null;
   return <WorkspaceNavigationContext.Provider value={navigation}>
     <Context.Provider value={value}>{children}</Context.Provider>
@@ -250,12 +249,24 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
   const showOutgoing = outgoing && !messages?.some(m => m.role === 'user' && m.position >= outgoing.previousTotal);
   const { copiedMessageId, copy } = useMessageCopyFeedback();
   const { scrollContainerRef, separatorState } = useScrollMagnet(generating, [messages, showOutgoing]);
-  // Position a newly loaded window once. The shared magnet owns updates within it.
+  // The questionnaire changes the transcript height. Wait for the refreshed
+  // window before positioning the answer, even when no generation follows.
   const firstMessage = messages?.[0]?.message_id;
+  const questionKey = remote?.question?.key;
+  const awaitingAnswer = useRef(false);
   useLayoutEffect(() => {
     const el = scrollContainerRef.current;
-    if (el && firstMessage) el.scrollTop = panel.history ? el.scrollHeight : 0;
-  }, [firstMessage, panel.history, scrollContainerRef]);
+    if (!el || !firstMessage) return;
+    if (questionKey) awaitingAnswer.current = true;
+    el.scrollTop = panel.history || questionKey ? el.scrollHeight : 0;
+  }, [firstMessage, panel.history, questionKey, scrollContainerRef]);
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (el && awaitingAnswer.current && panel.reply && panel.reply.blocked !== 'user_request') {
+      awaitingAnswer.current = false;
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [panel.reply, scrollContainerRef]);
   return <ChatSurface>
     <ChatConversationPanel {...guard} className={panel.passive ? 'select-none' : undefined}>
       <RemoteChatHeader title={entry?.name || panel.selected?.title || t(outgoing ? 'chat.newConversation' : 'settings.connectReader.conversation')}
@@ -307,7 +318,8 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
       </ChatTranscript>
       {!outgoing && <PageActions panel={panel} kind="detail" />}
       {(outgoing || panel.reply) && <ScrollSeparator state={separatorState} />}
-      {outgoing ? <SendingFooter /> : panel.reply && remote?.reader?.outbox && <RemoteChatComposer reader={remote.reader}
+      {outgoing ? <SendingFooter /> : remote?.question ? <RemoteQuestionnaire key={remote.question.key} question={remote.question} />
+        : panel.reply && remote?.reader?.outbox && <RemoteChatComposer reader={remote.reader}
         outbox={remote.reader.outbox} stopAction={remote.stopAction} panelKey={panel.key} reply={panel.reply} />}
     </ChatConversationPanel>
   </ChatSurface>;

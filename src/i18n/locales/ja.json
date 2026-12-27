@@ -1019,6 +1019,7 @@
       "createFailed": "作成を確認できませんでした。再試行すると同じチャットを再開します。",
       "write": "メッセージを入力…",
       "limitMessage": "上限は{{count}}文字です。",
+      "answerUnconfirmed": "回答の送信を確認できませんでした。会話を確認してください。",
       "stopUnconfirmed": "停止を確認できませんでした。会話を確認してください。",
       "sendState": {
         "pending": "送信中…",

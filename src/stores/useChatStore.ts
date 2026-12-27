@@ -176,7 +176,7 @@ import {
   loadRepositoryInstructionContext,
   resolveRepositoryInstructionProjects,
 } from "../services/repositoryInstructions";
-import { buildQuestionnaireResponseArtifacts, buildQuestionnaireResponseProviderInputItems, findFirstUnansweredQuestionStepIndex, resolveActiveConversationQuestionnaire } from "../services/chatQuestionnaires";
+import { buildQuestionnaireResponseArtifacts, buildQuestionnaireResponseProviderInputItems, findFirstUnansweredQuestionStepIndex, recordQuestionnaireAnswer, resolveActiveConversationQuestionnaire } from "../services/chatQuestionnaires";
 import { buildCompactedMessagesForRequest, COMPACTED_CONVERSATION_STATE_MARKER, estimateConversationFootprint, isBlockableContextOverUsableBudget, type ContextBudgetPolicy, type ManualCompactionSkipReason, type MaybeCompactConversationResult, type SummaryGenerationInput } from "../services/contextCompaction";
 import {
   buildAppliedCompactionAuditDetails,
@@ -8943,11 +8943,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
       }),
 
     recordActiveQuestionnaireAnswer: (conversationId, answer) => {
-      const normalizedAnswer = answer.trim();
-      if (!normalizedAnswer) {
-        return null;
-      }
-
       let result:
         | { completed: boolean; state: ConversationQuestionnaireState | null }
         | null = null;
@@ -8962,37 +8957,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
           return state;
         }
 
-        const nextAnswersByStepId = {
-          ...activeQuestionnaire.answersByStepId,
-          [activeQuestionnaire.currentStep.id]: normalizedAnswer,
-        };
-        const nextDraftTextByStepId = Object.fromEntries(
-          Object.entries(activeQuestionnaire.draftTextByStepId).filter(
-            ([stepId]) => stepId !== activeQuestionnaire.currentStep.id,
-          ),
+        const recorded = recordQuestionnaireAnswer(
+          activeQuestionnaire,
+          activeQuestionnaire.questionnaire.questions,
+          answer,
         );
-        const nextUnansweredStepIndex = findFirstUnansweredQuestionStepIndex(
-          activeQuestionnaire.questionnaire,
-          nextAnswersByStepId,
-        );
-        const nextStepIndex =
-          nextUnansweredStepIndex === null
-            ? activeQuestionnaire.currentStepIndex
-            : activeQuestionnaire.isLastStep
-              ? nextUnansweredStepIndex
-              : activeQuestionnaire.currentStepIndex + 1;
-
+        if (!recorded) return state;
         const nextDrafts = setQuestionnaireDraftForConversation(
           state.questionnaireDraftsByConversationId,
           conversationId,
-          {
-            mode: activeQuestionnaire.mode,
-            assistantMessageId: activeQuestionnaire.assistantMessageId,
-            responseMessageId: activeQuestionnaire.responseMessageId,
-            currentStepIndex: nextStepIndex,
-            answersByStepId: nextAnswersByStepId,
-            draftTextByStepId: nextDraftTextByStepId,
-          },
+          recorded.draft,
         );
         saveQuestionnaireDraftsToStorage(nextDrafts);
 
@@ -9002,8 +8976,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           nextDrafts[conversationId],
         );
         result = {
-          completed:
-            activeQuestionnaire.isLastStep && nextUnansweredStepIndex === null,
+          completed: recorded.completed,
           state: nextState,
         };
 

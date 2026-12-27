@@ -86,7 +86,7 @@ export function consumerWire(instanceId: string, dispatch: ConsumerDispatch) {
   const setup = dispatch.kind === 'setup' || dispatch.kind === 'setup-poll';
   if (request.type !== 'request' || !(setup
     ? request.operation === 'conversation.create' || request.operation === 'conversation.interactions' ||
-      request.operation === 'conversation.interact' && (request.body.action === 'select_model' || request.body.action === 'stop')
+      request.operation === 'conversation.interact' && (request.body.action === 'select_model' || request.body.action === 'stop' || request.body.action === 'answer')
     : CONSUMER_READ_OPERATIONS.includes(request.operation as ConsumerOperation))) throw new PilotClientError('invalid_configuration');
   const body = request.body as { instance_id?: string; ref?: { instance_id: string } };
   if ((body.ref?.instance_id ?? body.instance_id) !== instanceId) throw new PilotClientError('invalid_configuration');

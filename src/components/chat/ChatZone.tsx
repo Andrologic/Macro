@@ -60,7 +60,7 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 import { SecretRequestCard } from '../ui/SecretRequestCard';
 import { chatPrivateCallCard, replyToChatPrivateCall, type ChatSecretRequestCard } from '../../services/chatPrivateCall';
 import { ChatTurn, useMessageCopyFeedback } from './ChatTurn';
-import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatFooter, ChatConversationHeader, ChatSendButton, ChatStopButton, ChatAssistantActivity, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass, chatComposerWidthClass } from './ChatLayout';
+import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatFooter, ChatConversationHeader, ChatSendButton, ChatStopButton, ChatAssistantActivity, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass, chatComposerWidthClass, chatQuestionnaireWidthClass } from './ChatLayout';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -1507,27 +1507,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         : null,
     [activeQuestionnaireDraft, currentMessages, selectedConversationId]
   );
-  const activeQuestionnaireDraftText = activeQuestionnaire
-    ? activeQuestionnaire.draftTextByStepId[activeQuestionnaire.currentStep.id] ?? ''
-    : '';
-  const activeQuestionnaireCurrentAnswer = activeQuestionnaire
-    ? activeQuestionnaire.answersByStepId[activeQuestionnaire.currentStep.id] ?? ''
-    : '';
-  const activeQuestionnaireSelectedChoice =
-    activeQuestionnaire && activeQuestionnaireDraftText.trim().length === 0
-      ? activeQuestionnaireCurrentAnswer
-      : '';
-  const activeQuestionnaireSubmitValue = activeQuestionnaireDraftText.trim().length > 0
-    ? activeQuestionnaireDraftText
-    : activeQuestionnaireCurrentAnswer;
-  const activeQuestionnaireHasPreviousStep = Boolean(
-    activeQuestionnaire && activeQuestionnaire.currentStepIndex > 0
-  );
-  const activeQuestionnaireHasNextStep = Boolean(
-    activeQuestionnaire &&
-      activeQuestionnaire.currentStepIndex < activeQuestionnaire.totalSteps - 1
-  );
-
   const isConversationPending =
     (libraryMode && !libraryDraft && libraryDraftStatus === "loading") ||
     hydrationStatus === 'idle' ||
@@ -2709,10 +2688,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
   };
 
-  const handleQuestionnaireSubmit = async () => {
-    await handleQuestionnaireAnswer(activeQuestionnaireSubmitValue);
-  };
-
   const handleQuestionnaireStepChange = (stepIndex: number) => {
     if (
       !activeQuestionnaire ||
@@ -3218,7 +3193,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
         <ChatFooter className={activeQuestionnaire ? "px-12" : "px-3"}>
-          <div className={cn("flex flex-col gap-3", activeQuestionnaire ? "mx-auto w-full max-w-4xl px-2" : chatComposerWidthClass)}>
+          <div className={cn("flex flex-col gap-3", activeQuestionnaire ? chatQuestionnaireWidthClass : chatComposerWidthClass)}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -3322,14 +3297,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 <QuestionnaireFooter
                   activeQuestionnaire={activeQuestionnaire}
                   modelControls={modelControls}
-                  draftText={activeQuestionnaireDraftText}
-                  selectedChoice={activeQuestionnaireSelectedChoice}
-                  submitValue={activeQuestionnaireSubmitValue}
-                  hasPreviousStep={activeQuestionnaireHasPreviousStep}
-                  hasNextStep={activeQuestionnaireHasNextStep}
                   isBusySending={isBusySending}
                   onAnswer={handleQuestionnaireAnswer}
-                  onSubmit={handleQuestionnaireSubmit}
                   onStepChange={handleQuestionnaireStepChange}
                   onDraftTextChange={(value) =>
                     setActiveQuestionnaireDraftText(

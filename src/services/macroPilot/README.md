@@ -166,7 +166,7 @@ Desktop Chat creation uses a separate v2 setup path on the same connection.
 It requires both supervision and response rights, negotiated sending, instance
 model discovery, conversations, interactions and model selection. The setup path
 only permits `conversation.create`, `conversation.interactions` and the
-`select_model` and `stop` actions. It never uses automatic read retries for mutations.
+`select_model`, `answer` and `stop` actions. It never uses automatic read retries for mutations.
 The first submit creates a Chat, checks and applies its model using a fresh
 interaction snapshot, then checks the remote selection and the empty transcript
 before handing the draft to the v1 outbox. A retry in the same reader reuses
@@ -391,6 +391,14 @@ unfinished answer text. Host events refresh the final answer. With response
 rights and `conversation-interactions-1`, Stop uses the snapshot, revision
 and generation ID obtained before displaying the action. It needs no model
 selection capability. A lost receipt triggers a refresh without replaying Stop.
+
+When a Chat card requests user input, the same interaction capture can offer
+`answer`. Only a published questionnaire with this action enabled replaces
+the composer. The session outbox keeps partial answers in memory by computer,
+conversation, assistant message and interaction revision. All steps are sent
+together against the displayed snapshot. A lost receipt refreshes the window
+and catalog without resubmitting. A user request alone never exposes a secret
+form or enables ordinary message sending.
 
 Architect and Operate use `workspace.list` when `workspace-navigation-1` is
 negotiated. Architect may also use `conversation.window` for the linked design

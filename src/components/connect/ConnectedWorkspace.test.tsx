@@ -5,8 +5,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { RemoteChatOutbox, type ChatExchange } from '../../services/macroPilot/remoteChat';
 import en from '../../i18n/locales/en.json';
 import { createConnectConsumerFixture } from '../../../dev/fixtures/connectConsumer';
-const stopError = mock(() => {});
-mock.module('../ui/toastService', () => ({ notify: { error: stopError } }));
+const actionError = mock(() => {});
+mock.module('../ui/toastService', () => ({ notify: { error: actionError } }));
 mock.module('../../i18n/format', () => ({ formatDate: (date: Date | string | number) => String(date) }));
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: Record<string, string>) => {
   const value = key.split('.').reduce((v: unknown, k) => v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined, en);
@@ -244,6 +244,101 @@ describe('Connected workspace', () => {
     expect(delivered).toHaveLength(1);
   });
 
+  it.each(['answer', 'replaced', 'withheld', 'lost receipt', 'retry'] as const)('handles a connected questionnaire in Chat (%s)', async scenario => {
+    const id = 'instance:alpha';
+    const ref = { instance_id: id, kind: 'conversation' as const, conversation_id: 'conversation:same' };
+    const answers: unknown[] = [], sends: ChatExchange[] = [];
+    let revision = 4, pending = true, reads = 0;
+    const { fixture } = await mount({}, f => {
+      enableSending(f, sends);
+      f.ports.outbox!.edit(ref, 'Next message');
+      f.read(async (target, dispatch) => {
+        if (dispatch.kind === 'events' || dispatch.kind === 'negotiate') throw new Error('Unexpected request');
+        const { operation, request_id, account_id, body } = dispatch.request;
+        const response = (result: unknown) => ({ contract_version: '2.0', type: 'response', operation, request_id, account_id, result });
+        if (operation === 'conversation.interactions') {
+          reads++;
+          return response({ ref, snapshot_id: 'snapshot-' + revision, revision, generation_id: null,
+            expires_at: new Date(Date.now() + 30000).toISOString(),
+            actions: scenario === 'withheld' ? [] : ['answer'],
+            question: { assistant_message_id: 'question-' + revision, steps: [
+              { step_id: 'format', prompt: 'Format ' + revision, choices: ['PDF', 'CSV'], free_text_allowed: false },
+              { step_id: 'name', prompt: 'Report title', choices: [], free_text_allowed: true, free_text_placeholder: 'Title' },
+            ] } });
+        }
+        if (operation === 'conversation.interact') {
+          answers.push(body);
+          if (scenario === 'retry' && answers.length === 1) throw new Error('Offline');
+          pending = false;
+          if (scenario === 'lost receipt') throw new Error('Lost receipt');
+          return response({ outcome: 'applied', revision: revision + 1 });
+        }
+        const data = f.terminal(target, dispatch);
+        if (target === id && operation === 'conversations.catalog' && pending) Object.assign(data.result.items[0], { attention: 'user_request' });
+        return data;
+      });
+    });
+    const footer = () => document.querySelector<HTMLElement>('[data-testid="questionnaire-footer"]');
+    const title = () => footer()?.querySelector('input');
+    const choice = () => footer()?.querySelector<HTMLButtonElement>('[data-testid="questionnaire-choice-list"] button');
+    await open('Alpha');
+    await settle(() => reads > 0);
+    if (scenario === 'withheld') {
+      expect(footer()).toBeNull();
+      expect(document.body.textContent).not.toContain('Format 4');
+      expect(document.body.textContent).toContain(en.settings.connectReader.attention.user_request);
+      expect(answers).toHaveLength(0);
+      return;
+    }
+    await settle(() => Boolean(choice()));
+    expect(document.querySelector('textarea')).toBeNull();
+    expect(title()).toBeNull();
+    await act(async () => choice()!.click());
+    expect(title()?.placeholder).toBe('Title');
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title(), value);
+      title()!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await type('Annual report');
+    expect(answers).toHaveLength(0);
+    if (scenario === 'replaced') {
+      const old = title()!;
+      revision++;
+      await act(async () => fixture.emit(id, [{ kind: 'conversation.interactions_changed', scope: ref, revision }]));
+      await settle(() => Boolean(footer()?.textContent?.includes('Format 5')));
+      await act(async () => old.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      await act(async () => choice()!.click());
+      expect(title()?.value).toBe('');
+      expect(answers).toHaveLength(0);
+      return;
+    }
+    await open('Beta');
+    expect(footer()).toBeNull();
+    expect(document.querySelector('textarea')?.value).toBe('');
+    await open('Alpha');
+    await settle(() => title()?.value === 'Annual report');
+    const enter = () => { title()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
+    await type('x'.repeat(4001));
+    await act(async () => enter());
+    expect(answers).toHaveLength(0);
+    await type('Annual report');
+    actionError.mockClear();
+    await act(async () => { enter(); enter(); });
+    if (scenario === 'retry') {
+      await settle(() => actionError.mock.calls.length === 1 && title()?.value === 'Annual report');
+      expect(answers).toHaveLength(1);
+      actionError.mockClear();
+      await act(async () => enter());
+    }
+    await settle(() => document.querySelector('textarea')?.value === 'Next message');
+    expect(answers).toHaveLength(scenario === 'retry' ? 2 : 1);
+    expect(answers.at(-1)).toMatchObject({ action: 'answer', ref, expected_revision: 4, snapshot_id: 'snapshot-4',
+      assistant_message_id: 'question-4', answers: [{ step_id: 'format', answer: 'PDF' }, { step_id: 'name', answer: 'Annual report' }] });
+    expect(actionError.mock.calls.length).toBe(scenario === 'lost receipt' ? 1 : 0);
+    expect(sends).toHaveLength(0);
+    expect(footer()).toBeNull();
+  });
+
   it.each(['stop', 'finish', 'withheld', 'lost stop receipt'] as const)('follows the displayed generation and preserves the next draft (%s)', async scenario => {
     const id = 'instance:alpha';
     const ref = { instance_id: id, kind: 'conversation' as const, conversation_id: 'conversation:same' };
@@ -308,9 +403,9 @@ describe('Connected workspace', () => {
     });
     expect(stops).toHaveLength(0);
     if (scenario === 'lost stop receipt') {
-      stopError.mockClear();
+      actionError.mockClear();
       await act(async () => stop()!.click());
-      await settle(() => stopError.mock.calls.length === 1);
+      await settle(() => actionError.mock.calls.length === 1);
       expect(stops).toHaveLength(1);
     } else if (scenario === 'stop') {
       const first = stop()!;

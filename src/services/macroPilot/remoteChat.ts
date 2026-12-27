@@ -1,7 +1,8 @@
 import type { NewRemoteChat } from './newRemoteChat';
-import type { ContentConversation } from './contentProtocol';
+import type { ConversationQuestionnaireDraft } from '../../types';
+import type { ContentConversation, ContentConversationQuestion } from './contentProtocol';
 import { PilotClientError } from './clientError';
-import { assertDeliveryResult, object, same, stableJson, validateA1, type Actor, type Command } from './protocol';
+import { assertDeliveryResult, object, same, stableJson, validAnswers, validateA1, type Actor, type Command } from './protocol';
 
 export type ChatTarget = ContentConversation;
 export type ChatExchange = { transport_version: '1.0'; type: 'exchange'; exchange_id: string; message: Command };
@@ -9,6 +10,14 @@ type Status = 'idle' | 'pending' | 'invalid' | 'failed' | 'stale' | 'uncertain';
 export type ChatDraft = { text: string; status: Status };
 const empty: ChatDraft = { text: '', status: 'idle' };
 export const remoteMessageLimit = 4000;
+
+export interface QuestionControl {
+  key: string;
+  steps: { id: string; prompt: string; choices: string[]; freeTextAllowed: boolean; free_text_placeholder?: string }[];
+  draft: ConversationQuestionnaireDraft;
+  save(draft: ConversationQuestionnaireDraft): void;
+  submit(draft: ConversationQuestionnaireDraft): Promise<void>;
+}
 
 interface ChatPort {
   actor: Actor;
@@ -43,6 +52,7 @@ function receipt(exchange: ChatExchange, data: unknown): Status | 'accepted' {
 export class RemoteChatOutbox {
   // The outbox survives mode switches and is replaced when the authenticated scope changes.
   readonly newDrafts = new Map<string, { text: string; project: string; model: string; intent?: NewRemoteChat }>();
+  private questionDrafts = new Map<string, { revision: number; draft: ConversationQuestionnaireDraft }>();
   private drafts = new Map<string, ChatDraft>();
   private attempts = new Map<string, ChatExchange>();
   private listeners = new Set<() => void>();
@@ -60,6 +70,34 @@ export class RemoteChatOutbox {
   edit(ref: ChatTarget, text: string) {
     const key = stableJson(ref);
     if (!this.attempts.has(key)) this.update(key, text ? { text, status: 'idle' } : empty);
+  }
+  question(ref: ChatTarget, revision: number, question: ContentConversationQuestion,
+    send: (answers: { step_id: string; answer: string }[]) => Promise<boolean>): QuestionControl {
+    const target = stableJson(ref);
+    const previous = this.questionDrafts.get(target);
+    const assistantMessageId = question.assistant_message_id;
+    const draft: ConversationQuestionnaireDraft = previous?.revision === revision &&
+      previous.draft.assistantMessageId === assistantMessageId ? previous.draft : {
+        mode: 'pending_reply', assistantMessageId, currentStepIndex: 0, answersByStepId: {}, draftTextByStepId: {},
+      };
+    if (previous && previous.draft !== draft) this.questionDrafts.delete(target);
+    return {
+      key: stableJson([ref, assistantMessageId, revision]),
+      draft,
+      steps: question.steps.map(step => ({
+        id: step.step_id, prompt: step.prompt, choices: step.choices,
+        freeTextAllowed: step.free_text_allowed, free_text_placeholder: step.free_text_placeholder,
+      })),
+      save: value => this.questionDrafts.set(target, { revision, draft: value }),
+      submit: async value => {
+        const answers = question.steps.map(({ step_id }) => ({ step_id, answer: value.answersByStepId[step_id] }));
+        if (value.assistantMessageId !== assistantMessageId || !validAnswers(question.steps, answers) ||
+            answers.some(({ answer }) => typeof answer !== 'string' || !answer.trim() || Array.from(answer).length > remoteMessageLimit)) {
+          throw new PilotClientError('validation_failed');
+        }
+        if (await send(answers) && this.questionDrafts.get(target)?.draft === value) this.questionDrafts.delete(target);
+      },
+    };
   }
   private command(ref: ChatTarget, revision: number, text: string): Command {
     return {

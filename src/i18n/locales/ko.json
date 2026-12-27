@@ -1019,6 +1019,7 @@
       "createFailed": "생성이 확인되지 않았습니다. 다시 시도하면 같은 대화가 이어집니다.",
       "write": "메시지 입력…",
       "limitMessage": "최대 {{count}}자입니다.",
+      "answerUnconfirmed": "답변 전송을 확인할 수 없습니다. 대화를 확인하세요.",
       "stopUnconfirmed": "중지 여부를 확인할 수 없습니다. 대화를 확인하세요.",
       "sendState": {
         "pending": "전송 중…",

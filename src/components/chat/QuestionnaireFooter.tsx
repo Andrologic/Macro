@@ -1,44 +1,49 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ConversationQuestionnaireState } from '../../types';
+import type { ConversationQuestionnaireDraft, QuestionStep } from '../../types';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Input } from '../ui/Input';
 
 interface QuestionnaireFooterProps {
-  activeQuestionnaire: ConversationQuestionnaireState;
-  modelControls: React.ReactNode;
-  draftText: string;
-  selectedChoice: string;
-  submitValue: string;
-  hasPreviousStep: boolean;
-  hasNextStep: boolean;
+  activeQuestionnaire: ConversationQuestionnaireDraft & {
+    currentStep: Omit<QuestionStep, 'choices'> & { choices: string[]; freeTextAllowed?: boolean };
+    totalSteps: number;
+    isLastStep: boolean;
+  };
+  modelControls?: React.ReactNode;
+  answerLimit?: number;
   isBusySending: boolean;
   onAnswer: (answer: string) => Promise<void>;
-  onSubmit: () => Promise<void>;
   onStepChange: (stepIndex: number) => void;
   onDraftTextChange: (value: string) => void;
-  onCancel: () => void;
+  onCancel?: () => void;
 }
 
 export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
   activeQuestionnaire,
   modelControls,
-  draftText,
-  selectedChoice,
-  submitValue,
-  hasPreviousStep,
-  hasNextStep,
+  answerLimit,
   isBusySending,
   onAnswer,
-  onSubmit,
   onStepChange,
   onDraftTextChange,
   onCancel,
 }) => {
   const { t } = useTranslation();
-  const [prompt, ...contextLines] = activeQuestionnaire.currentStep.prompt.split('\n');
+  const { currentStep, currentStepIndex, totalSteps, draftTextByStepId, answersByStepId } = activeQuestionnaire;
+  const answer = Object.hasOwn(answersByStepId, currentStep.id) ? answersByStepId[currentStep.id]! : '';
+  const draftText = Object.hasOwn(draftTextByStepId, currentStep.id)
+    ? draftTextByStepId[currentStep.id]!
+    : currentStep.choices.includes(answer) ? '' : answer;
+  const selectedChoice = draftText.trim() || !currentStep.choices.includes(answer) ? '' : answer;
+  const submitValue = draftText.trim() || selectedChoice;
+  const tooLong = answerLimit !== undefined && Array.from(submitValue).length > answerLimit;
+  const canSubmit = !isBusySending && Boolean(submitValue) && !tooLong;
+  const onSubmit = () => { if (canSubmit) void onAnswer(submitValue); };
+  const placeholder = currentStep.free_text_placeholder || t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer');
+  const [prompt, ...contextLines] = currentStep.prompt.split('\n');
 
   return (
     <div
@@ -63,7 +68,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
                   type="button"
                   data-testid="questionnaire-step-nav-prev"
                   onClick={() => onStepChange(activeQuestionnaire.currentStepIndex - 1)}
-                  disabled={isBusySending || !hasPreviousStep}
+                  disabled={isBusySending || currentStepIndex === 0}
                   title={t('chat.questionnairePreviousStep', 'Question précédente')}
                   aria-label={t('chat.questionnairePreviousStep', 'Question précédente')}
                   className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground/75 transition-colors hover:bg-accent/45 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-25"
@@ -82,7 +87,7 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
                   type="button"
                   data-testid="questionnaire-step-nav-next"
                   onClick={() => onStepChange(activeQuestionnaire.currentStepIndex + 1)}
-                  disabled={isBusySending || !hasNextStep}
+                  disabled={isBusySending || currentStepIndex >= totalSteps - 1}
                   title={t('chat.questionnairePeekNextStep', 'Question suivante')}
                   aria-label={t('chat.questionnairePeekNextStep', 'Question suivante')}
                   className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground/75 transition-colors hover:bg-accent/45 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-25"
@@ -104,18 +109,15 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
       <div
         key={`${activeQuestionnaire.assistantMessageId}-${activeQuestionnaire.currentStepIndex}-${activeQuestionnaire.currentStep.id}`}
         data-testid="questionnaire-step-panel"
-        className="questionnaire-step-enter space-y-2.5"
+        className="questionnaire-step-enter space-y-2.5 [overflow-wrap:anywhere]"
       >
         <p className="max-w-prose whitespace-pre-line text-sm font-semibold leading-5 text-foreground">
           {prompt}
         </p>
         {contextLines.length > 0 && <p className="whitespace-pre-line text-sm leading-5 text-muted-foreground">{contextLines.join('\n')}</p>}
 
-        <div
-          data-testid="questionnaire-choice-list"
-          className={cn('gap-2', 'flex flex-wrap')}
-        >
-          {activeQuestionnaire.currentStep.choices.map((choice) => {
+        {currentStep.choices.length > 0 && <div data-testid="questionnaire-choice-list" className="flex flex-wrap gap-2">
+          {currentStep.choices.map((choice) => {
             const isSelected = selectedChoice === choice;
             return (
               <Button
@@ -128,7 +130,6 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
                 aria-pressed={isSelected}
                 className={cn(
                   'min-h-10 min-w-24 justify-start rounded-md border px-3 py-1.5 text-left text-sm whitespace-normal',
-                  undefined,
                   isBusySending
                     ? 'border-border bg-muted/40 text-muted-foreground'
                     : isSelected
@@ -136,38 +137,32 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
                       : 'border-border/70 bg-background/45 text-foreground hover:border-primary/40 hover:bg-accent/60'
                 )}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block">{choice}</span>
-
-                </span>
-
+                <span className="min-w-0 flex-1">{choice}</span>
               </Button>
             );
           })}
-        </div>
+        </div>}
 
-        <div className={cn('flex gap-2', 'flex-col items-start')}>
+        {currentStep.freeTextAllowed !== false && <div className="flex flex-col items-start gap-2">
           <Input
-            id={undefined}
             type="text"
             value={draftText}
             onChange={(event) => onDraftTextChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                void onSubmit();
+                onSubmit();
               }
             }}
-            placeholder={
-              activeQuestionnaire.currentStep.free_text_placeholder ||
-              t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')
-            }
-            aria-label={activeQuestionnaire.currentStep.free_text_placeholder || t('chat.questionnaireFreeTextPlaceholder', 'Or type your own answer')}
+            placeholder={placeholder}
+            aria-label={placeholder}
             disabled={isBusySending}
-            className={cn('h-9 w-full border-border/70 bg-background/60', undefined)}
+            className="h-9 w-full border-border/70 bg-background/60"
           />
-
-        </div>
+          {tooLong && <p role="alert" className="text-xs text-destructive">
+            {t('settings.connectReader.limitMessage', { count: answerLimit })}
+          </p>}
+        </div>}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
         {modelControls}
@@ -183,17 +178,17 @@ export const QuestionnaireFooter: React.FC<QuestionnaireFooterProps> = ({
               {t('common.cancel', 'Annuler')}
             </Button>
           )}
-          {<Button
+          <Button
             type="button"
             size="sm"
-            onClick={() => void onSubmit()}
-            disabled={isBusySending || submitValue.trim().length === 0}
+            onClick={onSubmit}
+            disabled={!canSubmit}
             className="h-9 shrink-0 rounded-md disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
           >
             {activeQuestionnaire.isLastStep
               ? t('chat.questionnaireSubmit', 'Envoyer')
               : t('chat.questionnaireNext', 'Suivant')}
-          </Button>}
+          </Button>
         </div>
       </div>
     </div>

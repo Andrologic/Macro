@@ -1019,6 +1019,7 @@
       "createFailed": "Creation not confirmed. Retry to resume the same chat.",
       "write": "Write a message…",
       "limitMessage": "Limit of {{count}} characters.",
+      "answerUnconfirmed": "Answers not confirmed. Check the conversation.",
       "stopUnconfirmed": "Stop not confirmed. Check the conversation.",
       "sendState": {
         "pending": "Sending…",

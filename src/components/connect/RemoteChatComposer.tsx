@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { recordQuestionnaireAnswer } from '../../services/chatQuestionnaires';
+import { QuestionnaireFooter } from '../chat/QuestionnaireFooter';
 import { ChatTextComposer } from '../chat/ChatTextComposer';
 import { ChatPlainText, ChatTurn } from '../chat/ChatTurn';
 import { ChatComposerNotice, ChatComposerNoticeStack } from '../chat/ChatComposerNotices';
@@ -7,9 +9,9 @@ import { SpinnerIcon } from '../ui/SpinnerIcon';
 import { notify } from '../ui/toastService';
 import { Button } from '../ui/Button';
 import { useTranslation } from 'react-i18next';
-import type { ConsumerReader, GenerationControl, ReaderPanel, ReaderReply } from '../../services/macroPilot/consumerReader';
-import { remoteMessageLimit, type RemoteChatOutbox } from '../../services/macroPilot/remoteChat';
-import { ChatConversationHeader, ChatFooter, chatComposerWidthClass } from '../chat/ChatLayout';
+import type { ChatInteraction, ConsumerReader, ReaderPanel, ReaderReply } from '../../services/macroPilot/consumerReader';
+import { remoteMessageLimit, type QuestionControl, type RemoteChatOutbox } from '../../services/macroPilot/remoteChat';
+import { ChatConversationHeader, ChatFooter, chatComposerWidthClass, chatQuestionnaireWidthClass } from '../chat/ChatLayout';
 
 export function RemoteChatHeader({ title, computer, close, children }: {
   title: string; computer: string; close(): void; children?: React.ReactNode;
@@ -46,7 +48,7 @@ export function SendingFooter() {
 }
 
 export function RemoteChatComposer({ reader, outbox, panelKey, reply, stopAction }: {
-  stopAction?: ReturnType<typeof useRemoteStop>; reader: ConsumerReader; outbox: RemoteChatOutbox; panelKey: string; reply: ReaderReply;
+  stopAction?: ReturnType<typeof useRemoteInteraction>['stopAction']; reader: ConsumerReader; outbox: RemoteChatOutbox; panelKey: string; reply: ReaderReply;
 }) {
   const { t } = useTranslation();
   const { text, status } = useSyncExternalStore(outbox.subscribe, () => outbox.get(reply.ref));
@@ -74,31 +76,66 @@ export function RemoteChatComposer({ reader, outbox, panelKey, reply, stopAction
   </>;
 }
 
-// The visible button and the global shortcut share one generation-bound operation.
-export function useRemoteStop(reader: ConsumerReader | null, panel?: ReaderPanel) {
+// One capture per displayed conversation serves both the footer and the Stop shortcut.
+export function useRemoteInteraction(reader: ConsumerReader | null, panel?: ReaderPanel) {
   const { t } = useTranslation();
   const key = panel?.key;
   const revision = !panel?.outgoing && panel?.reply?.interactionRevision !== undefined
     ? JSON.stringify(panel.reply) : undefined;
-  const [capture, setCapture] = useState<{ reader: ConsumerReader; revision: string; control: GenerationControl }>();
-  const [pending, setPending] = useState<GenerationControl>();
+  const [capture, setCapture] = useState<{ reader: ConsumerReader; revision: string; control: ChatInteraction }>();
+  const [pending, setPending] = useState<ChatInteraction>();
   useEffect(() => {
     if (!reader || !key || !revision) return;
     const displayed = reader.getSnapshot().panels.find(p => p.key === key)?.reply;
     if (!displayed || JSON.stringify(displayed) !== revision) return;
-    const unsubscribe = reader.watchGeneration(key, displayed, control => setCapture(control ? { reader, revision, control } : undefined));
+    const unsubscribe = reader.watchInteraction(key, displayed, control => setCapture(control ? { reader, revision, control } : undefined));
     return () => {
       unsubscribe();
       setCapture(undefined);
     };
   }, [reader, key, revision]);
-  if (!capture || capture.reader !== reader || capture.revision !== revision) return;
+  if (!capture || capture.reader !== reader || capture.revision !== revision) return {};
   const { control } = capture;
+  if (control.kind === 'answer') return { question: control.question };
   const stop = async () => {
     setPending(control);
     try { await control.stop(); }
     catch { notify.error(t('settings.connectReader.stopUnconfirmed')); }
     finally { setPending(current => current === control ? undefined : current); }
   };
-  return { stop, stopping: pending === control };
+  return { stopAction: { stop, stopping: pending === control } };
+}
+
+export function RemoteQuestionnaire({ question }: { question: QuestionControl }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(question.draft);
+  const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
+  const { steps } = question;
+  const currentStep = steps[draft.currentStepIndex]!;
+  const save = (next: typeof draft) => {
+    question.save(next);
+    setDraft(next);
+  };
+  const answer = async (value: string) => {
+    if (submitting.current) return;
+    const recorded = recordQuestionnaireAnswer(draft, steps, value);
+    if (!recorded) return;
+    save(recorded.draft);
+    if (!recorded.completed) return;
+    submitting.current = true;
+    setPending(true);
+    try { await question.submit(recorded.draft); }
+    catch { notify.error(t('settings.connectReader.answerUnconfirmed')); }
+    finally { submitting.current = false; setPending(false); }
+  };
+  return <ChatFooter className="shrink-0 px-12">
+    <div className={chatQuestionnaireWidthClass + " max-h-[60vh] overflow-y-auto"}>
+      <QuestionnaireFooter activeQuestionnaire={{ ...draft, currentStep, totalSteps: steps.length,
+        isLastStep: draft.currentStepIndex === steps.length - 1 }}
+        answerLimit={remoteMessageLimit} isBusySending={pending} onAnswer={answer}
+        onStepChange={currentStepIndex => save({ ...draft, currentStepIndex })}
+        onDraftTextChange={value => save({ ...draft, draftTextByStepId: { ...draft.draftTextByStepId, [currentStep.id]: value } })} />
+    </div>
+  </ChatFooter>;
 }
