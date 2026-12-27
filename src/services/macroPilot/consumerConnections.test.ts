@@ -212,6 +212,9 @@ describe('shared consumer ownership', () => {
       await until(() => h.waiting.has('instance:a'));
       expect(a.state().catalogRevision).toBe(3); expect(a.state().resources[key].version).toBe(before);
       expect(h.waiting.get('instance:a')!.request.after_sequence).toBe(1);
+      h.emit('instance:a', [{ kind: 'conversation.interactions_changed', scope: ref('instance:a'), revision: 1 }]);
+      await until(() => h.waiting.has('instance:a'));
+      expect(a.state().resources[key].version).toBe(before);
       h.emit('instance:a', [{ kind: 'conversation.resource_changed', scope: ref('instance:a'), revision: 2 }, { kind: 'projects.changed', scope: { instance_id: 'instance:a' }, revision: 7 }]);
       await until(() => h.waiting.has('instance:a'));
       expect(a.state().resources[key]).toMatchObject({ revision: 2, invalidated: true }); expect(a.state().projectsRevision).toBe(7);

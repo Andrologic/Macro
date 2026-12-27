@@ -1012,6 +1012,11 @@
   },
   "settings": {
     "connectReader": {
+      "localComputer": "このコンピューター",
+      "project": "プロジェクト",
+      "noProject": "プロジェクトなし",
+      "loadFailed": "このコンピューターの設定を読み込めませんでした。",
+      "createFailed": "作成を確認できませんでした。再試行すると同じチャットを再開します。",
       "write": "メッセージを入力…",
       "limitMessage": "上限は{{count}}文字です。",
       "sendState": {

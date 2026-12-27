@@ -27,6 +27,7 @@ export interface ConsumerConnectionState {
 }
 export type SharedConsumerReadPage<O extends ConsumerOperation = ConsumerOperation> = ConsumerReadPage<O> & { resourceKey: string; ownerVersion: number };
 export interface ConsumerLease {
+  setupChat: PilotTargetClient['setupChat'];
   state(): ConsumerConnectionState;
   read<O extends ConsumerOperation>(operation: O, body: ContentRequest<O>['body'], options?: SharedConsumerReadOptions): Promise<SharedConsumerReadPage<O>>;
   setVisible(visible: boolean): void;
@@ -228,6 +229,13 @@ export class ConsumerConnections {
     target.subscribers.add(subscriber); this.subscriberCount++;
     this.updateDemand(target, demanded);
     return {
+      setupChat: (operation, body, signal, guard) => target.client.setupChat(operation, body,
+        AbortSignal.any([signal, target.controller.signal]), () => {
+          this.current(target, signal);
+          if (!subscriber.visible || subscriber.released || target.state.phase !== 'ready' ||
+              this.presentationAuthority(target)?.valid === false) throw changed();
+          guard();
+        }),
       state: () => { this.current(target); if (subscriber.released) throw changed(); return { ...target.state, scope: target.client.scope(), canSendChat: target.client.canSendChat(), capabilities: target.client.capabilities(), authority: this.presentationAuthority(target), resources: Object.fromEntries([...target.resources].map(([key, value]) => [key, { ...value }])) }; },
       read: async (operation, body, options = {}) => this.request(target, subscriber, operation, body, options) as unknown as Promise<SharedConsumerReadPage<typeof operation>>,
       setVisible: visible => {
@@ -510,6 +518,9 @@ export class ConsumerConnections {
       else if (change.kind === 'conversations.changed') {
         if (change.revision > (entry.state.catalogRevision ?? -1)) { entry.state.catalogRevision = change.revision; entry.state.catalogVersion = ++entry.stamp; this.cancelDesired(entry, desired => desired.operation.startsWith('conversations.')); }
       }
+      // Model selection invalidates the interaction snapshot, not the transcript
+      // we are about to open. Setup always fetches a fresh interaction snapshot.
+      else if (change.kind === 'conversation.interactions_changed') continue;
       else if ('conversation_id' in change.scope) {
         if (change.kind === 'conversation.removed') {
           entry.state.catalogRevision = Math.max(entry.state.catalogRevision ?? -1, change.revision);

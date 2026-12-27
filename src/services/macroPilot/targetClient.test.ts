@@ -815,6 +815,43 @@ it('reads target models without creating a conversation and refuses missing nego
 });
 
 describe('remote Chat exchange', () => {
+  it('checks creation authority after credential reads and accepts only a matching target after polling', async () => {
+    const h = await harness();
+    const remote = h.target('instance:a', { ...access(), permissions: ['supervise', 'respond'] });
+    const body = { instance_id: remote.instanceId, idempotency_key: 'intent:first' };
+    const signal = new AbortController().signal;
+    const writes: WireRequest[] = [];
+    let current = true;
+    const guard = () => { if (!current) throw new PilotClientError('context_changed'); };
+    h.intercept(async w => {
+      if (w.request.type === 'negotiate') return json({
+        negotiation_version: '1.0', type: 'negotiated', request_id: w.requestId,
+        instance_id: remote.instanceId, selected_version: '2.0', capabilities: w.request.capabilities,
+        commands: w.request.commands,
+      }, w.requestId);
+      writes.push(w);
+      if (w.init.method === 'POST') return accepted(w);
+      return json({ contract_version: '2.0', type: 'response', operation: 'conversation.create',
+        request_id: w.requestId, account_id: account.account_id, result: { outcome: 'applied',
+          ref: ref(writes.length === 2 ? 'instance:b' : remote.instanceId), revision: 1 } }, w.requestId);
+    });
+    try {
+      await remote.negotiate();
+      h.secretWait(async () => { current = false; });
+      await expect(remote.setupChat('conversation.create', body, signal, guard)).rejects.toMatchObject({ code: 'context_changed' });
+      expect(writes).toHaveLength(0);
+      h.secretWait(undefined);
+      current = true;
+      await expect(remote.setupChat('conversation.create', body, signal, guard)).rejects.toMatchObject({ code: 'invalid_response' });
+      expect(await remote.setupChat('conversation.create', body, signal, guard)).toMatchObject({ ref: ref(remote.instanceId) });
+      expect(writes[1].url.pathname).toBe('/pilot/v2/instances/instance:a/requests/' + writes[0].requestId);
+      expect(writes[0].request.body).toEqual(writes[2].request.body);
+      remote.setAccess(access('instance:a', 2));
+      await expect(remote.setupChat('conversation.create', body, signal, guard)).rejects.toMatchObject({ code: 'forbidden' });
+      expect(writes).toHaveLength(4);
+    } finally { h.dispose(); }
+  });
+
   it('preserves workspace navigation if the relay rejects the commands field', async () => {
     const h = await harness();
     const remote = h.target('instance:a', { ...access(), permissions: ['supervise', 'respond'] });
@@ -826,8 +863,8 @@ describe('remote Chat exchange', () => {
       expect(await remote.negotiate()).toContain('workspace-navigation-1');
       expect(remote.canSendChat()).toBe(false);
       const calls = h.requests.filter(w => w.request.type === 'negotiate');
-      expect(calls.map(w => w.request.commands)).toEqual([['conversation.send'], undefined]);
-      expect(calls[1].request.capabilities).toEqual(calls[0].request.capabilities);
+      expect(calls.map(w => w.request.commands)).toEqual([['conversation.send'], ['conversation.send'], undefined]);
+      expect(calls[2].request.capabilities).toEqual(calls[1].request.capabilities);
     } finally { h.dispose(); }
   });
 

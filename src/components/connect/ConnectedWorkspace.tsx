@@ -6,6 +6,7 @@ import { useConsumerReader } from '../../hooks/useConsumerReader';
 import type { ConsumerReaderPorts, ReaderMode, ReaderPanel } from '../../services/macroPilot/consumerReader';
 import type { ContentConversationCard, ContentTranscriptMessage, ContentWorkspaceEntry } from '../../services/macroPilot/contentProtocol';
 import { TranscriptPositionContext, type TranscriptPosition } from '../chat/transcriptPosition';
+import { NewRemoteConversation } from './NewRemoteConversation';
 import { RemoteChatComposer } from './RemoteChatComposer';
 import { Button } from '../ui/Button';
 import { cn } from '../../utils/cn';
@@ -15,6 +16,9 @@ export type RemoteRow = { kind: 'remote'; id: string; card: ContentConversationC
 export type WorkspaceRow = { id: string; entry: ContentWorkspaceEntry; panel: ReaderPanel };
 type Workspace = ReturnType<typeof useConsumerReader> & {
   active?: ReaderPanel;
+  creating?: string;
+  destinations: ReaderPanel[];
+  startChat(key: string): void;
   transferPorts: ConsumerReaderPorts | null;
   rows: RemoteRow[];
   entries: WorkspaceRow[];
@@ -42,16 +46,21 @@ export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archiv
   const limit = connectReaderLimits.targets;
   const start = offset < available.length ? offset : 0;
   const active = state.panels.find(p => p.viewing && p.archived === archived);
+  const [draft, setDraft] = useState<{ reader: typeof reader; key: string }>();
+  const creating = draft && draft.reader === reader && !active && !archived ? draft.key : undefined;
+  const destinations = state.panels.filter(p => p.canCreate);
   const trigger = useRef<WeakRef<HTMLButtonElement> | null>(null);
   const local = () => {
+    setDraft(undefined);
     if (active) reader?.back(active.key);
     trigger.current = null;
   };
   const lastLocal = useRef(localId);
   useEffect(() => {
     if (lastLocal.current !== localId && active) reader?.back(active.key);
+    if (lastLocal.current !== localId || archived || active || draft?.reader !== reader) setDraft(undefined);
     lastLocal.current = localId;
-  }, [reader, localId, active]);
+  }, [reader, localId, active, archived, draft]);
 
   useEffect(() => {
     if (!reader || reader.getSnapshot() !== state || state.phase !== 'ready' || !state.choices.length) return;
@@ -82,7 +91,12 @@ export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archiv
     }));
   }), [archived, state]);
   const value = reader ? {
-    state, reader, active, rows, entries, local,
+    state, reader, active, rows, entries, local, creating, destinations,
+    startChat: (key: string) => {
+      if (!destinations.some(p => p.key === key)) return;
+      local();
+      setDraft({ reader, key });
+    },
     selectEntry: ({ panel, entry }: WorkspaceRow, button: HTMLButtonElement) => {
       trigger.current = new WeakRef(button);
       if (active && active.key !== panel.key) reader.back(active.key);
@@ -97,6 +111,7 @@ export function RemoteWorkspaceProvider({ ports, children, mode = 'Chat', archiv
     select: ({ panel, card }: RemoteRow, button: HTMLButtonElement) => {
       trigger.current = new WeakRef(button);
       if (active && active.key !== panel.key) reader.back(active.key);
+      setDraft(undefined);
       reader.select(panel.key, card.ref);
     },
     more: available.length > limit,
@@ -192,7 +207,8 @@ export function RemoteCatalogActions() {
 }
 
 export function LocalTools({ children }: { children: ReactNode }) {
-  return useConnectedWorkspace()?.active ? null : children;
+  const remote = useConnectedWorkspace();
+  return remote?.active || remote?.creating ? null : children;
 }
 
 export function WorkspaceCenter({ children, compact }: { children: ReactNode; compact?: boolean }) {
@@ -200,8 +216,10 @@ export function WorkspaceCenter({ children, compact }: { children: ReactNode; co
   const panel = remote?.active;
   const [position, save] = useState<TranscriptPosition | null>(null);
   const localPosition = useMemo(() => ({ position, save }), [position]);
-  return <div data-tour-id="center-panel" className={cn('flex-1 h-full min-h-0 min-w-0 overflow-hidden', compact && !panel && 'max-sm:hidden')}>
-    {panel ? <RemoteConversation key={JSON.stringify([panel.key, panel.entry?.entry_id, panel.selected?.ref])} panel={panel} close={remote.close} /> : (
+  return <div data-tour-id="center-panel" className={cn('flex-1 h-full min-h-0 min-w-0 overflow-hidden', compact && !panel && !remote?.creating && 'max-sm:hidden')}>
+    {remote?.creating && remote.reader ? <NewRemoteConversation key={remote.creating} reader={remote.reader}
+      panelKey={remote.creating} destinations={remote.destinations} choose={remote.startChat} close={remote.close} />
+      : panel ? <RemoteConversation key={JSON.stringify([panel.key, panel.entry?.entry_id, panel.selected?.ref])} panel={panel} close={remote.close} /> : (
       <TranscriptPositionContext.Provider value={localPosition}>{children}</TranscriptPositionContext.Provider>
     )}
   </div>;
@@ -240,7 +258,7 @@ function RemoteConversation({ panel, close }: { panel: ReaderPanel; close(): voi
         {panel.catalog.error && !entry && !panel.selected && <PageActions panel={panel} kind="catalog" />}
         {panel.detail.busy && <p role="status" className="text-sm text-muted-foreground">{t('common.loading')}</p>}
         {panel.freshAnchor && <p className="text-xs text-muted-foreground">{t('settings.connectReader.newCapture')}</p>}
-        {messages?.length === 0 && <p className="text-sm text-muted-foreground">{t('settings.connectReader.emptyWindow')}</p>}
+        {messages?.length === 0 && !panel.reply && <p className="text-sm text-muted-foreground">{t('settings.connectReader.emptyWindow')}</p>}
         {messages?.map(m => <article key={m.message_id} aria-label={t(`settings.connectReader.role.${m.role}`)}
           className={cn('whitespace-pre-wrap break-words text-sm leading-relaxed', m.role === 'user' && 'ml-auto w-fit max-w-[82%] rounded-xl bg-muted/80 px-3 py-2')}>
           {'text' in m ? m.text : t(`settings.connectReader.content.${m.content_state}`)}

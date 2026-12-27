@@ -1,5 +1,5 @@
 import type { ConsumerReaderPorts } from '../../services/macroPilot/consumerReader';
-import { ArrowRightLeft } from 'lucide-react';
+import { ArrowRightLeft, Laptop, Monitor } from 'lucide-react';
 import { useConnectedWorkspace, RemoteConversationItem, RemoteCatalogActions, type RemoteRow } from '../connect/ConnectedWorkspace';
 import { matchesLocalSearchQuery } from '../../services/localModeSearch';
 import { persistConversationArchives } from '../../services/conversationManagementService';
@@ -483,6 +483,9 @@ const OldConversationsDialog = React.lazy(() => import('./OldConversationsDialog
 export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ className }) => {
   const remote = useConnectedWorkspace();
   const returnLocal = remote?.local;
+  const inRemoteChat = Boolean(remote?.active || remote?.creating);
+  const [destinationMenu, setDestinationMenu] = useState<SidebarMenuPosition | null>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
   const [panelMenuPosition, setPanelMenuPosition] = useState<SidebarMenuPosition | null>(null);
   const [showOldConversations, setShowOldConversations] = useState(false);
   const { t } = useTranslation();
@@ -959,13 +962,19 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     }
   }, [persistArchivedConversationIds, replaceSharedArchivedConversationIds]);
 
-  const handleNewChat = useCallback(() => {
+  const createLocalChat = useCallback(() => {
     returnLocal?.();
     if (showArchived) {
       setChatShowArchived(false);
     }
     void createConversation(t('chat.newConversation', 'New Conversation'), null, null);
   }, [createConversation, returnLocal, setChatShowArchived, showArchived, t]);
+
+  const handleNewChat = () => {
+    const rect = newButton.current?.getBoundingClientRect();
+    if (!remote?.destinations?.length || !rect) return createLocalChat();
+    setDestinationMenu({ top: rect.bottom + 5, left: rect.right, alignRight: true });
+  };
 
   const handleToggleArchivedView = useCallback(async () => {
     if (isArchiveViewSwitching || archiveSelectionPendingRef.current > 0) {
@@ -1091,11 +1100,26 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
               data-tour-id="chat-archive-toggle"
             />
             <PanelHeaderIconButton
+              ref={newButton}
+              aria-haspopup={remote?.destinations?.length ? 'menu' : undefined}
+              aria-expanded={remote?.destinations?.length ? Boolean(destinationMenu) : undefined}
               icon="plus"
               label={t('chat.newChat', 'New Chat')}
               onClick={handleNewChat}
               data-tour-id="chat-new-conversation"
             />
+            {destinationMenu && <SidebarMenu position={destinationMenu} triggerRef={newButton}
+              aria-label={t('chat.transfer.chooseComputer')} onClose={() => setDestinationMenu(null)}>
+              <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded px-2 py-2 hover:bg-accent"
+                onClick={() => { setDestinationMenu(null); createLocalChat(); }}>
+                <Laptop size={14} />{t('settings.connectReader.localComputer')}
+              </button>
+              {remote?.destinations?.map(panel => <button key={panel.key} type="button" role="menuitem"
+                className="flex w-full items-center gap-2 rounded px-2 py-2 hover:bg-accent"
+                onClick={() => { setDestinationMenu(null); setChatShowArchived(false); remote.startChat(panel.key); }}>
+                <Monitor size={14} className="shrink-0" /><span className="truncate">{panel.label}</span>
+              </button>)}
+            </SidebarMenu>}
               </>
             )}
           </div>
@@ -1112,13 +1136,13 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
                 <button
                   type="button"
                   onClick={() => { returnLocal?.(); void selectConversation(group.id); }}
-                  aria-current={!remote?.active && selectedConversationId === group.id ? 'true' : undefined}
+                  aria-current={!inRemoteChat && selectedConversationId === group.id ? 'true' : undefined}
                   className={cn(
                     'group flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset',
-                    !remote?.active && selectedConversationId === group.id ? 'border-primary/30 bg-primary/10' : 'border-transparent hover:bg-accent',
+                    !inRemoteChat && selectedConversationId === group.id ? 'border-primary/30 bg-primary/10' : 'border-transparent hover:bg-accent',
                   )}
                 >
-                  <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', !remote?.active && selectedConversationId === group.id ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground')}>
+                  <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', !inRemoteChat && selectedConversationId === group.id ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground')}>
                     <Icon name="message-circle" size={14} />
                   </span>
                   <span className="min-w-0 flex-1 self-center">
@@ -1131,7 +1155,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
                 {group.results.length > 0 && (
                   <div className="ml-7 mt-1 space-y-0.5 border-l border-border pl-2">
                     {group.results.map((result) => {
-                      const isFocused = focusedSearchMessageId === result.messageId && !remote?.active && selectedConversationId === group.id;
+                      const isFocused = focusedSearchMessageId === result.messageId && !inRemoteChat && selectedConversationId === group.id;
                       return (
                         <button
                           key={result.messageId}
@@ -1215,7 +1239,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
                       ) : (
                         <ConversationItem
                           conversation={row.conversation}
-                          isCurrentConversation={!remote?.active && selectedConversationId === row.conversation.id}
+                          isCurrentConversation={!inRemoteChat && selectedConversationId === row.conversation.id}
                           isRunning={runningConversationIds.has(row.conversation.id)}
                           isPinned={row.isPinned}
                           isArchivedView={showArchived}

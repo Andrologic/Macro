@@ -791,7 +791,7 @@ export class MacroPilotNativeClient {
       subscribe: listener => this.subscribe(listener),
       id: () => createOpaqueId('request', this.dependencies),
       now: () => this.dependencies.now().getTime(),
-      send: async (context, instanceId, dispatch, signal) => {
+      send: async (context, instanceId, dispatch, signal, guard) => {
         this.checkConsumerContext(context);
         const current = this.consumerIdentity();
         if (current.key !== context.key || dispatch.request.type !== 'negotiate' && dispatch.request.account_id !== current.accountId) {
@@ -800,9 +800,10 @@ export class MacroPilotNativeClient {
         // Clone before the first await so the saved correlation cannot be retargeted.
         const saved = structuredClone(dispatch);
         const wire = consumerWire(instanceId, saved);
+        if ((saved.kind === 'setup' || saved.kind === 'setup-poll') && !guard) throw new PilotClientError('invalid_configuration');
         try {
           const result = await this.sendRequest(wire.method, wire.path, wire.body,
-            { authenticated: true, signal, beforeSend: async () => { this.checkConsumerContext(context); } },
+            { authenticated: true, signal, beforeSend: async () => { this.checkConsumerContext(context); guard?.(); } },
             'consumer', saved.request.request_id, saved);
           this.checkConsumerContext(context); return result;
         } catch (error) {

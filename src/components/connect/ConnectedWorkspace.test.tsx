@@ -15,6 +15,7 @@ function Workspace() {
   const remote = useConnectedWorkspace();
   return <>
     <aside>
+      {remote?.destinations.map(p => <button key={p.key} onClick={() => remote.startChat(p.key)}>New on {p.label}</button>)}
       {remote?.rows.map(row => <RemoteConversationItem key={row.id} row={row} />)}
       <RemoteCatalogActions />
     </aside>
@@ -89,6 +90,86 @@ function enableSending(fixture: ReturnType<typeof createConnectConsumerFixture>,
 }
 
 describe('Connected workspace', () => {
+  it.each(['lost receipt', 'switch during creation', 'nonempty chat'] as const)('resumes creation and sends only to the intended empty chat (%s)', async scenario => {
+    let finish!: () => void;
+    const delayed = new Promise<void>(resolve => { finish = resolve; });
+    const delivered: ChatExchange[] = [];
+    const creations: unknown[] = [];
+    const ref = { instance_id: 'instance:alpha', kind: 'conversation', conversation_id: 'chat-created' };
+    const models = [{ provider_id: 'provider', provider_name: 'Example', model_id: 'model', model_name: 'Remote model', reasoning_efforts: [] }];
+    let selection: unknown = null;
+    const { fixture } = await mount({}, f => {
+      enableSending(f, delivered);
+      f.read(async (id, dispatch) => {
+        if (dispatch.kind === 'events' || dispatch.kind === 'negotiate') throw new Error('unexpected dispatch');
+        const { operation, request_id, account_id, body } = dispatch.request;
+        const response = (result: unknown) => ({ contract_version: '2.0', type: 'response', operation, request_id, account_id, result });
+        const observed_at = new Date().toISOString(), expires_at = new Date(Date.now() + 30000).toISOString();
+        if (operation === 'projects.list') return response({ items: [], page: { observed_at, expires_at,
+          snapshot_id: 'projects', revision: 1, total: 0, offset: 0, next_cursor: null, export_policy_revision: 'visible-1' } });
+        if (operation === 'instance.models') return response({ instance_id: id, observed_at, expires_at, models });
+        if (operation === 'conversation.create') {
+          creations.push(body);
+          if (creations.length === 1) {
+            if (scenario === 'switch during creation') await delayed;
+            else throw new Error('Lost receipt');
+          }
+          return response({ ref, outcome: 'duplicate', revision: 1 });
+        }
+        if (operation === 'conversation.interactions') return response({ ref, snapshot_id: 'snapshot:chat',
+          expires_at, revision: selection ? 2 : 1, question: null, generation_id: null,
+          actions: ['select_model'], model_catalog: { models, selection } });
+        if (operation === 'conversation.interact') {
+          selection = body.selection;
+          return response({ outcome: 'applied', revision: 2 });
+        }
+        const data = f.terminal(id, dispatch);
+        if (id === ref.instance_id && operation === 'conversations.catalog' && selection) {
+          Object.assign(data.result.items[0], { ref, title: 'Created remotely', revision: 8 });
+        } else if (operation === 'conversation.window' && id === ref.instance_id && scenario !== 'nonempty chat') {
+          data.result.items = [];
+          Object.assign(data.result.page, { total: 0, offset: 0, next_cursor: null });
+        }
+        return data;
+      });
+    });
+    const input = () => document.querySelector('textarea')!;
+    await act(async () => card('New on Alpha').click());
+    await settle(() => document.body.textContent!.includes('Remote model'));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input(), 'Premier message');
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => card('New on Beta').click());
+    expect(input().value).toBe('');
+    await act(async () => card('New on Alpha').click());
+    await settle(() => document.body.textContent!.includes('Remote model'));
+    expect(input().value).toBe('Premier message');
+    const send = () => act(async () => document.querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')!.click());
+    await send();
+    if (scenario === 'switch during creation') {
+      await settle(() => creations.length === 1);
+      await open('Beta');
+      await act(async () => { finish(); });
+      expect(selection).toBeNull();
+      expect(input().value).toBe('');
+      await act(async () => card('New on Alpha').click());
+    }
+    await settle(() => document.body.textContent!.includes(en.settings.connectReader.createFailed));
+    expect(delivered).toHaveLength(0);
+    await send();
+    await settle(() => !!card('Created remotely') && !!input() &&
+      (scenario === 'nonempty chat' ? !!document.querySelector('article') : delivered.length === 1));
+    expect(creations).toHaveLength(2);
+    expect(creations[1]).toEqual(creations[0]);
+    expect(selection).toEqual({ provider_id: 'provider', model_id: 'model', reasoning_effort: null });
+    if (scenario === 'nonempty chat') {
+      expect(delivered).toHaveLength(0);
+      expect(input().value).toBe('Premier message');
+    } else expect(delivered[0].message).toMatchObject({ target: ref, expected_revision: 8, payload: { content: 'Premier message' } });
+    expect(fixture.calls.filter(c => c.dispatch.kind === 'setup').every(c => c.id === ref.instance_id)).toBe(true);
+  });
+
   it('isolates drafts and sends to the displayed machine using the card revision, then refreshes the transcript', async () => {
     const exchanges: ChatExchange[] = [];
     const { fixture } = await mount({}, f => enableSending(f, exchanges));
@@ -122,6 +203,7 @@ describe('Connected workspace', () => {
       if (scenario === 'supervise only') f.directoryRead(async request => f.directory(request));
     });
     if (scenario === 'archived') await render(true, true);
+    else expect(card('New on Alpha')).toBeUndefined();
     await open('Alpha');
     expect(document.querySelector('textarea')).toBeNull();
   });

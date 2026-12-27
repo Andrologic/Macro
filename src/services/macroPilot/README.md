@@ -162,6 +162,19 @@ uses v1 exchanges for `conversation.send`. The client offers that command
 only for targets with `respond` and requires explicit negotiation. Access
 changes reset the selection. The relay checks authority on every exchange.
 
+Desktop Chat creation uses a separate v2 setup path on the same connection.
+It requires both supervision and response rights, negotiated sending, instance
+model discovery, conversations, interactions and model selection. The setup path
+only permits `conversation.create`, `conversation.interactions` and the
+`select_model` action. It never uses automatic read retries for mutations.
+The first submit creates a Chat, checks and applies its model using a fresh
+interaction snapshot, then checks the remote selection and the empty transcript
+before handing the draft to the v1 outbox. A retry in the same reader reuses
+the creation key and checks for an already applied selection. Interaction
+events do not invalidate transcript pages. The desktop currently advertises
+Macro AI and Codex through `instance.models` and no Chat projects. Agent
+permissions remain under the control of the executing desktop.
+
 Create a target with the native transport, await `negotiate()`, then call
 `read(operation, body)` or `events()`. An optional directory access record must
 match the native account/session and the target instance. `setAccess()` fences

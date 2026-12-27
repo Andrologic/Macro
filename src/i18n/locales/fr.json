@@ -1012,6 +1012,11 @@
   },
   "settings": {
     "connectReader": {
+      "localComputer": "Cet ordinateur",
+      "project": "Projet",
+      "noProject": "Sans projet",
+      "loadFailed": "Impossible de charger les options de cet ordinateur.",
+      "createFailed": "Création non confirmée. Réessaie pour reprendre le même fil.",
       "write": "Écrire un message…",
       "limitMessage": "Limite de {{count}} caractères.",
       "sendState": {

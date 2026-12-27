@@ -1,3 +1,4 @@
+import { chatOptions, type NewRemoteChat } from './newRemoteChat';
 import type { ChatTarget, RemoteChatOutbox } from './remoteChat';
 import type { WorkspaceMode } from './workspaceNavigation';
 import type { ConsumerConnections, ConsumerLease, SharedConsumerReadPage } from './consumerConnections';
@@ -30,6 +31,7 @@ export interface ReaderReply {
 }
 export interface ReaderPanel {
   reply?: ReaderReply;
+  canCreate?: boolean;
   key: string; instanceId: string; label: string; phase: string; error: PilotClientErrorCode | null;
   passive?: boolean;
   /** Keep local actions hidden while a remote selection is temporarily redacted. */
@@ -74,7 +76,69 @@ export class ConsumerReader {
   private readonly listeners = new Set<() => void>();
   private snapshot: ReaderSnapshot = { phase: 'loading', error: null, choices: [], panels: [] };
   constructor(private readonly ports: ConsumerReaderPorts, readonly mode: ReaderMode = 'Chat') { this.now = ports.monotonicNow ?? (() => performance.now()); this.timer = ports.timer ?? consumerTimer; }
+  readonly newDrafts = new Map<string, { text: string; project: string; model: string; intent?: NewRemoteChat }>();
   get outbox() { return this.ports.outbox; }
+  private canCreate(p: Panel): boolean {
+    if (!this.outbox || this.mode !== 'Chat' || !this.canAct(p) || p.error ||
+        !this.snapshot.choices.some(c => c.id === p.id && c.available && c.respond && !c.local)) return false;
+    const state = p.catalog.lease?.state();
+    return Boolean(state?.canSendChat && state.capabilities.includes('instance-models-1') &&
+      state.capabilities.includes('conversation-models-1'));
+  }
+
+  async newChatOptions(key: string, signal: AbortSignal) {
+    const p = this.panels.get(key);
+    if (!p || !this.owner || !this.canCreate(p)) throw new PilotClientError('unavailable');
+    const lease = this.owner.acquire(p.id);
+    try {
+      const options = await chatOptions(lease, p.id, signal);
+      if (this.panels.get(key) !== p || !this.canCreate(p)) throw new PilotClientError('context_changed');
+      return options;
+    } finally { lease.release(); }
+  }
+
+  async createChat(key: string, draft: NewRemoteChat, text: string, signal: AbortSignal): Promise<void> {
+    const p = this.panels.get(key);
+    const outbox = this.outbox;
+    if (!p?.catalog.lease || !outbox || !outbox.validFirstMessage(p.id, text)) throw new PilotClientError('validation_failed');
+    const lease = p.catalog.lease;
+    const scope = stableJson(lease.state().scope);
+    const guard = () => {
+      if (signal.aborted || this.closed || this.panels.get(key) !== p || p.archived || p.selected ||
+          this.snapshot.phase !== 'ready' || p.catalog.lease !== lease || scope !== stableJson(lease.state().scope) ||
+          p.id !== draft.instanceId || !this.canCreate(p)) throw new PilotClientError('context_changed');
+    };
+    const ref = await draft.prepare(lease, signal, guard);
+    guard();
+    // Pinned conversations may push the new card beyond the first page.
+    this.clear(p.catalog);
+    for (let i = 0; i < READER_PAGE_LIMIT; i++) {
+      await this.load(p, 'catalog', i > 0);
+      guard();
+      const page = p.catalog.page;
+      if (page?.response.operation !== 'conversations.catalog' || !this.valid(p.catalog, page)) break;
+      const card = page.response.result.items.find(item => stableJson(item.ref) === stableJson(ref));
+      if (card) {
+        if ((card.project?.project_id ?? '') !== draft.projectId || outbox.get(ref).text) throw new PilotClientError('conflict');
+        this.newDrafts.delete(key);
+        outbox.edit(ref, text);
+        this.clear(p.detail, true);
+        p.selected = { ref, title: card.title };
+        p.freshAnchor = false;
+        p.detail.lease = this.owner!.acquire(p.id, () => this.sync(p));
+        await this.load(p, 'detail');
+        const reply = this.replyFor(p);
+        if (reply && !reply.blocked && stableJson(reply.ref) === stableJson(ref) &&
+            p.detail.page?.response.result.page.total === 0 && outbox.get(ref).text === text) {
+          await this.sendMessage(key, reply);
+        }
+        return;
+      }
+      if (!page.response.result.page.next_cursor) break;
+    }
+    throw new PilotClientError('stale_revision');
+  }
+
   private replyFor(p: Panel): ReaderReply | undefined {
     if (!this.outbox || this.mode !== 'Chat' || p.archived || p.selected?.ref.kind !== 'conversation' ||
         !this.canAct(p) || p.error || p.catalog.error || p.detail.error || p.catalog.busy || p.detail.busy) return;
@@ -130,7 +194,8 @@ export class ConsumerReader {
       const catalog = row(p.catalog, p.visible), detail = row(p.detail, p.visible);
       const passive = !this.online || p.phase === 'offline';
       const locked = Boolean(p.catalog.page && !catalog.page || p.detail.page && !detail.page);
-      return { reply: phase === 'ready' && !passive && !locked ? this.replyFor(p) : undefined,
+      return { canCreate: phase === 'ready' && !passive && !locked && this.canCreate(p),
+        reply: phase === 'ready' && !passive && !locked ? this.replyFor(p) : undefined,
         key: p.key, instanceId: p.id, label: passive || locked ? '' : p.label,
         phase: !p.visible ? 'revalidating' : locked ? 'authority_expired' : p.phase, error: p.error, archived: p.archived,
         history: p.history, passive, retryable: Boolean(p.catalog.lease) && this.online && phase === 'ready',
@@ -420,6 +485,7 @@ export class ConsumerReader {
   dispose(): void {
     if (this.closed) return;
     this.retire('locked', 'context_changed'); this.unsubscribe?.(); this.unsubscribe = undefined;
+    this.newDrafts.clear();
     this.panels.clear(); this.snapshot = { phase: 'ended', error: 'context_changed', choices: [], panels: [] };
     this.closed = true;
     for (const listener of [...this.listeners]) listener(); this.listeners.clear();

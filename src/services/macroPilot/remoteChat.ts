@@ -58,17 +58,25 @@ export class RemoteChatOutbox {
     const key = stableJson(ref);
     if (!this.attempts.has(key)) this.update(key, text ? { text, status: 'idle' } : empty);
   }
-  async send(ref: ChatTarget, revision: number, guard: () => void): Promise<Status | 'accepted'> {
-    const key = stableJson(ref);
-    const { text, status } = this.get(ref);
-    if (status === 'pending' || !text.trim()) return status;
-    const previous = this.attempts.get(key);
-    const command: Command = previous?.message ?? {
+  private command(ref: ChatTarget, revision: number, text: string): Command {
+    return {
       contract_version: '1.0', type: 'command', kind: 'conversation.send',
       command_id: this.port.id('command'), idempotency_key: this.port.id('intent'),
       issued_at: new Date(this.port.now()).toISOString(), issued_by: { ...this.port.actor },
       target: { ...ref }, expected_revision: revision, payload: { content: text },
     };
+  }
+  validFirstMessage(instanceId: string, text: string): boolean {
+    return Boolean(text.trim()) && validateA1(this.command({
+      instance_id: instanceId, kind: 'conversation', conversation_id: 'pending',
+    }, 1, text));
+  }
+  async send(ref: ChatTarget, revision: number, guard: () => void): Promise<Status | 'accepted'> {
+    const key = stableJson(ref);
+    const { text, status } = this.get(ref);
+    if (status === 'pending' || !text.trim()) return status;
+    const previous = this.attempts.get(key);
+    const command = previous?.message ?? this.command(ref, revision, text);
     if (!validateA1(command) || !Number.isSafeInteger(command.expected_revision)) {
       this.update(key, { text, status: 'invalid' });
       return 'invalid';

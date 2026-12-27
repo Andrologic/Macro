@@ -1,6 +1,6 @@
 import {
   validateContentMessage, validateContentResponse, validateContentPageContinuation,
-  type ContentEventsPage, type ContentPage, type ContentRequest,
+  type ContentEventsPage, type ContentPage, type ContentRequest, type ContentResponse,
 } from './contentProtocol';
 import { PilotClientError } from './clientError';
 import { admitReadAuthority, captureDeadline, CapabilityCompatibilityError, type AdmittedReadAuthority, type ConsumerSessionObservation, type ReadStart } from './readAuthority';
@@ -8,11 +8,11 @@ import { consumerAbortable } from './consumerPolicy';
 import type { PilotInstanceAccess } from './nativeClient';
 import { stableJson } from './protocol';
 import {
-  CONSUMER_CAPABILITIES, CONSUMER_READ_OPERATIONS, checkConsumerCapabilities, checkConsumerTarget,
-  selectedConsumerCapabilities, validConsumerResponse,
+  CHAT_SETUP_CAPABILITIES, CONSUMER_CAPABILITIES, CONSUMER_READ_OPERATIONS, checkConsumerCapabilities, checkConsumerTarget,
+  consumerWire, selectedConsumerCapabilities, validConsumerResponse,
   type ConsumerCapability, type ConsumerIdentity, type ConsumerOperation,
   type ConsumerReadRequest, type ConsumerReadRequestFor, type ConsumerReadResponse, type ConsumerTransport,
-  type ConsumerDispatch,
+  type ConsumerDispatch, type ChatSetupOperation,
 } from './consumerTransport';
 
 export interface ConsumerTargetScope extends ConsumerIdentity {
@@ -145,9 +145,9 @@ export class PilotTargetClient {
     } finally { if (this[kind] === slot) this[kind] = null; }
   }
 
-  private async send(dispatch: ConsumerDispatch, generation: number, signal: AbortSignal) {
+  private async send(dispatch: ConsumerDispatch, generation: number, signal: AbortSignal, guard?: () => void) {
     this.check(generation, signal); this.authority();
-    const sending = this.transport.send(this.identity, this.instanceId, dispatch, signal);
+    const sending = this.transport.send(this.identity, this.instanceId, dispatch, signal, guard);
     const response = await (dispatch.kind === 'negotiate' ? consumerAbortable(sending, signal) : sending);
     this.check(generation, signal); this.authority();
     if (!validConsumerResponse(dispatch, response.status, response.data)) return invalid();
@@ -183,6 +183,11 @@ export class PilotTargetClient {
     return this.exclusive(renewal ? 'renewing' : 'reading', signal, async (generation, signal) => {
       let offered = [...this.offered];
       let commands = renewal ? this.chatSelected : Boolean(this.transport.chatOutbox && this.access?.permissions.includes('respond'));
+      if (renewal) {
+        offered.push(...CHAT_SETUP_CAPABILITIES.filter(c => this.selected?.includes(c) && !offered.includes(c)));
+      } else if (commands && offered.includes('conversations-1') && offered.includes('instance-models-1')) {
+        offered = [...new Set([...offered, ...CHAT_SETUP_CAPABILITIES])];
+      }
       for (;;) {
         const request = { negotiation_version: '1.0' as const, type: 'negotiate' as const,
           request_id: this.transport.id(), instance_id: this.instanceId, supported_versions: ['2.0'], capabilities: offered,
@@ -192,6 +197,9 @@ export class PilotTargetClient {
         try { response = await this.send({ kind: 'negotiate', request }, generation, signal); }
         catch (error) {
           if (renewal || !(error instanceof CapabilityCompatibilityError) || error.requestId !== request.request_id) throw error;
+          if (offered.includes('conversation-models-1')) {
+            offered = offered.filter(c => c !== 'conversation-interactions-1' && c !== 'conversation-models-1'); continue;
+          }
           // An older relay may reject the commands field. Preserve existing read capabilities first.
           if (commands) { commands = false; continue; }
           if (offered.includes('workspace-navigation-1')) {
@@ -218,6 +226,54 @@ export class PilotTargetClient {
         this.selected = selected; return this.capabilities();
       }
     });
+  }
+
+  private async exchange(initial: { kind: 'submit'; request: ConsumerReadRequest } | { kind: 'setup'; request: ContentRequest<ChatSetupOperation> },
+    generation: number, outerSignal: AbortSignal, guard?: () => void) {
+    const { request } = initial;
+    const dispatch = (poll: boolean) => {
+      guard?.();
+      return this.send(initial.kind === 'setup'
+        ? { kind: poll ? 'setup-poll' : 'setup', request: initial.request }
+        : { kind: poll ? 'poll' : 'submit', request: initial.request }, generation, signal, guard);
+    };
+    const deadline = this.transport.now() + 60_000;
+    const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(60_000)]);
+    let response = await dispatch(false);
+    let expiry: number | undefined;
+    let polls = 0;
+    while (response.type === 'accepted') {
+      const expires = Date.parse(response.expires_at);
+      if (expires <= this.transport.now() || expires > deadline || expiry !== undefined && expires !== expiry) return invalid();
+      expiry = expires;
+      await pause(polls++ === 0 ? 100 : 500, signal);
+      this.check(generation, signal);
+      if (this.transport.now() >= Math.min(expiry, deadline)) throw new PilotClientError('snapshot_expired');
+      response = await dispatch(true);
+    }
+    if (this.transport.now() >= Math.min(expiry ?? deadline, deadline)) throw new PilotClientError('snapshot_expired');
+    if (response.type !== 'response' || !validateContentResponse(request, response)) return invalid();
+    return response;
+  }
+
+  /** Explicit writes never enter the coalescing or automatic retry loop for reads. */
+  async setupChat<O extends ChatSetupOperation>(operation: O, body: ContentRequest<O>['body'],
+    signal: AbortSignal, guard: () => void): Promise<ContentResponse<O>['result']> {
+    const generation = this.generation;
+    const check = () => {
+      this.check(generation, signal);
+      this.authority();
+      if (!this.canSendChat() || !this.selected?.includes('conversation-models-1')) throw new PilotClientError('forbidden');
+      guard();
+    };
+    check();
+    const request = structuredClone({ contract_version: '2.0', type: 'request', request_id: this.transport.id(),
+      account_id: this.identity.accountId, operation, body }) as ContentRequest<ChatSetupOperation>;
+    consumerWire(this.instanceId, { kind: 'setup', request });
+    const response = await this.exchange({ kind: 'setup', request }, generation, signal, check);
+    check();
+    if (response.operation !== operation) return invalid();
+    return response.result as ContentResponse<O>['result'];
   }
 
   read<O extends ConsumerOperation>(operation: O, body: ContentRequest<O>['body'],
@@ -249,28 +305,13 @@ export class PilotTargetClient {
         if (!before.page || options.previous!.captureDeadline !== undefined && this.tick() >= options.previous!.captureDeadline! || Date.parse(before.page.expires_at) <= this.transport.now() ||
           input.continuation.snapshot_id !== before.page.snapshot_id || input.continuation.cursor !== before.page.next_cursor) throw new PilotClientError('snapshot_expired');
       }
-      const deadline = this.transport.now() + 60_000;
-      const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(60_000)]);
-      let response = await this.send({ kind: 'submit', request }, generation, signal);
-      let expiry: number | undefined;
-      let polls = 0;
-      while (response.type === 'accepted') {
-        const expires = Date.parse(response.expires_at);
-        if (expires <= this.transport.now() || expires > deadline || expiry !== undefined && expires !== expiry) return invalid();
-        expiry = expires;
-        await pause(polls++ === 0 ? 100 : 500, signal);
-        this.check(generation, signal);
-        if (this.transport.now() >= Math.min(expiry, deadline)) throw new PilotClientError('snapshot_expired');
-        response = await this.send({ kind: 'poll', request }, generation, signal);
-      }
-      if (this.transport.now() >= Math.min(expiry ?? deadline, deadline)) throw new PilotClientError('snapshot_expired');
-      if (response.type !== 'response' || !validateContentResponse(request, response)) return invalid();
+      const response = await this.exchange({ kind: 'submit', request }, generation, outerSignal);
       const result = response.result as { page?: ContentPage; observed_at?: string; expires_at?: string };
       if (operation === 'instance.models' && (Date.parse(result.expires_at!) <= this.transport.now() || Date.parse(result.observed_at!) > this.transport.now())) throw new PilotClientError('snapshot_expired');
       if (result.page && Date.parse(result.page.expires_at) <= this.transport.now()) throw new PilotClientError('snapshot_expired');
       if (input.continuation && !validateContentPageContinuation(options.previous!.response, response,
         { request, seenIdentities: options.seenIdentities })) return invalid();
-      this.check(generation, signal);
+      this.check(generation, outerSignal);
       const capture = result.page ? captureDeadline(result.page, started, authority, options.previous?.captureDeadline) : undefined;
       if (capture !== undefined && this.tick() >= capture) throw new PilotClientError('snapshot_expired');
       return { scope: this.scope(), request, response, ...(capture !== undefined ? { captureDeadline: capture } : {}) } as ConsumerReadPage<O>;

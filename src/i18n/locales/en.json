@@ -1012,6 +1012,11 @@
   },
   "settings": {
     "connectReader": {
+      "localComputer": "This computer",
+      "project": "Project",
+      "noProject": "No project",
+      "loadFailed": "Could not load options for this computer.",
+      "createFailed": "Creation not confirmed. Retry to resume the same chat.",
       "write": "Write a message…",
       "limitMessage": "Limit of {{count}} characters.",
       "sendState": {

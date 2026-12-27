@@ -1012,6 +1012,11 @@
   },
   "settings": {
     "connectReader": {
+      "localComputer": "Este ordenador",
+      "project": "Proyecto",
+      "noProject": "Sin proyecto",
+      "loadFailed": "No se pudieron cargar las opciones de este ordenador.",
+      "createFailed": "No se confirmó la creación. Vuelve a intentarlo para continuar el mismo chat.",
       "write": "Escribe un mensaje…",
       "limitMessage": "Límite de {{count}} caracteres.",
       "sendState": {
