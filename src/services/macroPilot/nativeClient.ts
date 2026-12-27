@@ -617,6 +617,12 @@ export class MacroPilotNativeClient {
       const scopes: PilotSecretScope[] = [];
       if (this.persisted?.deviceSession) scopes.push(this.secretScope('session_token', this.persisted.deviceSession.ref.session_id));
       if (this.persisted?.instanceCreationId) scopes.push(this.secretScope('instance_key', this.persisted.instanceCreationId));
+      // Reconnecting immediately reads the server binding and uses the device
+      // key. Resume both in the same native batch without exposing either value.
+      const serverSession = this.persisted?.serverSessionId;
+      if (serverSession && serverSession === this.persisted?.deviceSession?.ref.session_id) {
+        scopes.push(this.secretScope('server_binding', serverSession), this.secretScope('server_device_key', serverSession));
+      }
       if (this.persisted?.attempt && !this.persisted.deviceSession) {
         scopes.push(this.secretScope('poll_secret', this.persisted.attempt.attemptKey), this.secretScope('claim_secret', this.persisted.attempt.attemptKey));
       }

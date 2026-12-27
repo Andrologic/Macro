@@ -162,6 +162,24 @@ describe('account session activity', () => {
 });
 
 describe('native account v2 over the HTTP boundary', () => {
+  it.each([identity.session_id, 'former-session'])('recovers only server credentials owned by the active session (%s)', async owner => {
+    const h = harness();
+    (h.values.macro_pilot_native_v1 as Record<string, unknown>).serverSessionId = owner;
+    h.deps.vaultActivate = async () => ({ generation: '1', status: 'intervention_required' });
+    const recovered: string[][] = [];
+    h.deps.vaultResume = async scopes => {
+      recovered.push(scopes.map(scope => scope.kind + ':' + scope.resource_id));
+      return { generation: '2', status: 'ready' };
+    };
+    await h.client.initialize();
+    expect(recovered).toHaveLength(0);
+    await h.client.resumeVaultAccess();
+    expect(recovered).toEqual([[
+      'session_token:session-demo', 'instance_key:creation-demo',
+      ...(owner === identity.session_id ? ['server_binding:session-demo', 'server_device_key:session-demo'] : []),
+    ]]);
+  });
+
   it('requires explicit vault recovery and never turns refresh into an interactive retry', async () => {
     const h = harness();
     let blocked = true;
