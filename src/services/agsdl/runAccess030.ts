@@ -190,11 +190,11 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
     }
     if (previous) requireFact(BigInt(run.revision) >= BigInt(previous.state.revision), 'REVISION_CONFLICT');
   }
-  async function historyEntry(run: PublicRunSummary030, capture: RunCapture030): Promise<RunHistoryEntry030> {
-    const humans = await readHumanFacts030({ systemStartId: run.systemStartId, source: run.source }, transport.readExecutionHumans030);
+  async function historyEntry(run: PublicRunSummary030, capture: RunCapture030, inspection?: RunInspection030): Promise<RunHistoryEntry030> {
+    const humans = inspection?.state.humans ?? await readHumanFacts030({ systemStartId: run.systemStartId, source: run.source }, transport.readExecutionHumans030);
     return { capture, scope: { systemStartId: run.systemStartId, snapshotId: run.snapshotId, source: run.source },
       verdict: verdict(run.verdict), physicalPending: run.physicalPending, interruptedAt: run.interruptedAt, inbox: run.inbox,
-      humans, observation: observe(), stopping: run.stopping, paused: run.paused,
+      humans, observation: inspection?.observation ?? observe(), stopping: run.stopping, paused: run.paused,
       chronology: unavailable('chronology') };
   }
   async function admission(runs: readonly PublicRunSummary030[]): Promise<NativeFact030<string | null>> {
@@ -455,6 +455,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
       let admissionError: RunInspectionReadError030 | undefined;
       let revision: string | null = null;
       let exclusion: RunRefusal030<'consult'> | undefined;
+      let historyOrder = snapshot.historyOrder;
       if (previous.kind !== 'stale') {
         publish({ ...snapshot, runs: { ...snapshot.runs, [systemStartId]: { kind: 'loading', retained: retainedRunValue030(previous) } } });
       }
@@ -472,6 +473,10 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         const summary = runs.find(run => run.systemStartId === systemStartId);
         requireFact(summary, 'NOT_FOUND');
         revision = summary.revision;
+        const known = new Set([...snapshot.historyOrder, systemStartId]);
+        historyOrder = runs.filter(run => known.has(run.systemStartId) &&
+          (run.systemStartId === systemStartId || !Object.hasOwn(snapshot.excludedRuns, run.systemStartId)))
+          .map(run => run.systemStartId);
         const result = await correlation(summary);
         if (result.kind === 'failed') throw result.error;
         if (result.kind === 'excluded') {
@@ -485,11 +490,17 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         // Attestation alone cannot clear a failed inspection while capture is pending.
         const excludedRuns = { ...snapshot.excludedRuns }, runFailures = { ...snapshot.runFailures };
         delete excludedRuns[systemStartId]; delete runFailures[systemStartId];
-        const known = new Set([...snapshot.historyOrder, systemStartId]);
-        const historyOrder = runs.filter(run => known.has(run.systemStartId) && !Object.hasOwn(excludedRuns, run.systemStartId))
-          .map(run => run.systemStartId);
+        // Restore a missing row from the same verified inspection, without another native read.
+        let nextHistory = snapshot.history;
+        if (!history && (nextHistory.kind === 'ready' || nextHistory.kind === 'stale')) {
+          const rows = [...(retainedRunValue030(nextHistory) ?? [])];
+          const following = new Set(historyOrder.slice(historyOrder.indexOf(systemStartId) + 1));
+          const index = rows.findIndex(row => following.has(row.scope.systemStartId));
+          rows.splice(index < 0 ? rows.length : index, 0, await historyEntry(summary, capture, value));
+          nextHistory = nextHistory.kind === 'ready' ? { ...nextHistory, value: rows } : { ...nextHistory, retained: rows };
+        }
         retainedSummaries.set(systemStartId, structuredClone(summary));
-        publish({ ...snapshot, historyOrder, excludedRuns, runFailures,
+        publish({ ...snapshot, history: nextHistory, historyOrder, excludedRuns, runFailures,
           runs: { ...snapshot.runs, [systemStartId]: { kind: 'ready', revision: value.state.revision, value } } });
       } catch (error) {
         const failure = new RunInspectionReadError030(error);
@@ -500,7 +511,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
           delete runs[systemStartId];
           delete runFailures[systemStartId];
           excludedRuns[systemStartId] = exclusion;
-          const historyOrder = snapshot.historyOrder.filter(id => id !== systemStartId);
+          historyOrder = historyOrder.filter(id => id !== systemStartId);
           const history = snapshot.history;
           const remaining = retainedRunValue030(history)?.filter(entry => entry.scope.systemStartId !== systemStartId);
           publish({ ...snapshot, historyOrder, excludedRuns, runFailures, runs,
@@ -515,7 +526,7 @@ export function createRunInspectionAccess030(scope: ExecutionIntentScope,
         const retained = retainedRunValue030(previous);
         if (retained) runs[systemStartId] = { kind: 'stale', revision: retained.state.revision, retained, refusal: refusal(error) };
         else delete runs[systemStartId];
-        publish({ ...snapshot, runFailures, excludedRuns, runs });
+        publish({ ...snapshot, historyOrder, runFailures, excludedRuns, runs });
         throw new RunInspectionReadError030(error);
       }
       // The run remains inspectable through durable native attestation, while

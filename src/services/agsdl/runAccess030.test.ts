@@ -949,3 +949,35 @@ it('withdraws a previously inspected run when a direct read loses its attachment
   expect(result.runFailures.a).toBeUndefined();
   expect(retainedRunValue030(result.history)?.map(row => row.scope.systemStartId)).toEqual(['b']);
 });
+
+it('restores explicit selection in native order when a direct retry recovers an attachment', async () => {
+  const a = await fixture('a'), b = await fixture('b');
+  const { transport, scope, retainedIntents, calls } = transportFor(a, b);
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistoryAndRuns(['a', 'b']);
+  const attachment = retainedIntents.get('a')!;
+  retainedIntents.delete('a');
+  a.summary.revision = a.runtime.revision = '9007199254740994';
+  await expect(access.refreshRun('a')).rejects.toMatchObject({ code: 'SCOPE_INVALID' });
+  retainedIntents.set('a', attachment);
+  calls.length = 0;
+  await access.refreshRun('a');
+  const result = access.getSnapshot();
+  expect(initialRunSelection030(result, 'a')).toBe('a');
+  expect(retainedRunValue030(result.history)?.map(row => row.scope.systemStartId)).toEqual(['a', 'b']);
+  expect(calls.filter(call => call === 'humans')).toHaveLength(1);
+});
+
+it('keeps new direct failures in discovery order ahead of older history rows', async () => {
+  const a = await fixture('a'), b = await fixture('b');
+  const { transport, scope } = transportFor(a, b);
+  const list = transport.listExecutionRuns030;
+  transport.readExecutionIntentsVersioned = async () => [];
+  transport.listExecutionRuns030 = async () => ({ runs: [b.summary], nextCursor: null });
+  const access = createRunInspectionAccess030(scope, transport);
+  await access.refreshHistory();
+  transport.listExecutionRuns030 = list;
+  a.runtime.revision = '1';
+  await expect(access.refreshRun('a')).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+  expect(access.getSnapshot().historyOrder).toEqual(['a', 'b']);
+});
