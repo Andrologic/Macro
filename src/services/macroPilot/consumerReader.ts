@@ -30,6 +30,7 @@ export interface ReaderReply {
   blocked?: 'generating' | 'tool_approval' | 'user_request';
 }
 export interface ReaderPanel {
+  outgoing?: { text: string; previousTotal: number };
   reply?: ReaderReply;
   canCreate?: boolean;
   key: string; instanceId: string; label: string; phase: string; error: PilotClientErrorCode | null;
@@ -51,6 +52,7 @@ interface Channel {
   anchor?: string;
 }
 interface Panel {
+  outgoing?: ReaderPanel['outgoing'] & { ref: ChatTarget };
   visible: boolean;
   entryId?: string;
   key: string; id: string; label: string; archived: boolean; phase: string; error: PilotClientErrorCode | null;
@@ -111,9 +113,8 @@ export class ConsumerReader {
     const ref = await draft.prepare(lease, signal, guard);
     guard();
     // Pinned conversations may push the new card beyond the first page.
-    this.clear(p.catalog);
     for (let i = 0; i < READER_PAGE_LIMIT; i++) {
-      await this.load(p, 'catalog', i > 0);
+      await this.load(p, 'catalog', i === 0 ? 'refresh' : 'next');
       guard();
       const page = p.catalog.page;
       if (page?.response.operation !== 'conversations.catalog' || !this.valid(p.catalog, page)) break;
@@ -126,11 +127,16 @@ export class ConsumerReader {
         p.selected = { ref, title: card.title };
         p.freshAnchor = false;
         p.detail.lease = this.owner!.acquire(p.id, () => this.sync(p));
-        await this.load(p, 'detail');
-        const reply = this.replyFor(p);
-        if (reply && !reply.blocked && stableJson(reply.ref) === stableJson(ref) &&
-            p.detail.page?.response.result.page.total === 0 && outbox.get(ref).text === text) {
-          await this.sendMessage(key, reply);
+        const preview = p.outgoing = { ref, text, previousTotal: 0 };
+        try {
+          await this.load(p, 'detail');
+          const reply = this.replyFor(p);
+          if (p.outgoing === preview && reply && !reply.blocked && stableJson(reply.ref) === stableJson(ref) &&
+              p.detail.page?.response.result.page.total === 0 && outbox.get(ref).text === text) {
+            await this.sendMessage(key, reply);
+          }
+        } finally {
+          if (p.outgoing === preview) { p.outgoing = undefined; this.publish(); }
         }
         return;
       }
@@ -163,10 +169,22 @@ export class ConsumerReader {
       if (this.closed || this.panels.get(key) !== panel || this.snapshot.phase !== 'ready' ||
           stableJson(this.replyFor(panel)) !== stableJson(reply)) throw new PilotClientError('stale_revision');
     };
-    const outcome = await this.outbox.send(reply.ref, reply.revision, guard);
-    if (this.panels.get(key) !== panel || stableJson(panel.selected?.ref) !== stableJson(reply.ref)) return;
-    if (outcome === 'accepted' || outcome === 'stale') this.refreshChat(key);
+    const draft = this.outbox.get(reply.ref);
+    if (draft.status === 'pending' || !draft.text.trim() || stableJson(this.replyFor(panel)) !== stableJson(reply)) return;
+    const outgoing = panel.outgoing = { ref: reply.ref, text: draft.text,
+      previousTotal: panel.detail.page!.response.result.page.total };
+    this.publish();
+    try {
+      const outcome = await this.outbox.send(reply.ref, reply.revision, guard);
+      if (panel.outgoing !== outgoing || this.panels.get(key) !== panel) return;
+      if (outcome === 'accepted') {
+        await Promise.all([this.load(panel, 'detail', 'refresh'), this.load(panel, 'catalog', 'refresh')]);
+      } else if (outcome === 'stale') this.refreshChat(key);
+    } finally {
+      if (panel.outgoing === outgoing) { panel.outgoing = undefined; this.publish(); }
+    }
   }
+
   refreshChat(key: string): void {
     const panel = this.panels.get(key);
     if (this.mode !== 'Chat' || !panel?.selected || !this.canAct(panel)) return;
@@ -194,7 +212,11 @@ export class ConsumerReader {
       const catalog = row(p.catalog, p.visible), detail = row(p.detail, p.visible);
       const passive = !this.online || p.phase === 'offline';
       const locked = Boolean(p.catalog.page && !catalog.page || p.detail.page && !detail.page);
-      return { canCreate: phase === 'ready' && !passive && !locked && this.canCreate(p),
+      const outgoing = p.outgoing;
+      return { outgoing: outgoing && phase === 'ready' && !passive && !locked && this.canAct(p) &&
+          p.catalog.lease?.state().canSendChat && stableJson(outgoing.ref) === stableJson(p.selected?.ref)
+          ? { text: outgoing.text, previousTotal: outgoing.previousTotal } : undefined,
+        canCreate: phase === 'ready' && !passive && !locked && this.canCreate(p),
         reply: phase === 'ready' && !passive && !locked ? this.replyFor(p) : undefined,
         key: p.key, instanceId: p.id, label: passive || locked ? '' : p.label,
         phase: !p.visible ? 'revalidating' : locked ? 'authority_expired' : p.phase, error: p.error, archived: p.archived,
@@ -245,7 +267,10 @@ export class ConsumerReader {
     row.seq++; row.page = null; row.abort?.abort(); row.abort = undefined; row.timer?.(); row.timer = undefined;
     for (const p of this.panels.values()) if (p.catalog === row && p.selected) p.selected = { ...p.selected, title: '' };
     row.page = null; row.busy = false; row.error = null; row.ids.clear(); row.pages = 0; row.anchor = undefined;
-    if (release) { row.lease?.release(); row.lease = undefined; }
+    if (release) {
+      for (const p of this.panels.values()) if (p.detail === row) p.outgoing = undefined;
+      row.lease?.release(); row.lease = undefined;
+    }
   }
   private retire(phase: 'locked' | 'error', error: PilotClientErrorCode): void {
     this.generation++; this.proofTimer?.(); this.proofTimer = undefined;
@@ -402,7 +427,7 @@ export class ConsumerReader {
   next(key: string, kind: 'catalog' | 'detail'): void {
     const p = this.panels.get(key); if (!p || !this.canAct(p) || !p[kind].page || p[kind].busy) return;
     const row = p[kind]; if (row.pages >= READER_PAGE_LIMIT || row.ids.size >= READER_ID_LIMIT || !row.page!.response.result.page.next_cursor) return;
-    void this.load(p, kind, true);
+    void this.load(p, kind, 'next');
   }
   restart(key: string, kind: 'catalog' | 'detail', anchored = false): void {
     const p = this.panels.get(key); if (!p || !this.canAct(p)) return;
@@ -413,7 +438,7 @@ export class ConsumerReader {
       ? { page: row.page, selected: p.selected }
       : undefined;
     this.clear(row); row.anchor = anchor; if (kind === 'detail') p.freshAnchor = Boolean(anchor);
-    void this.load(p, kind, false, previousCatalog);
+    void this.load(p, kind, 'initial', previousCatalog);
   }
   async retry(key: string): Promise<void> {
     const p = this.panels.get(key), owner = this.owner, generation = this.generation;
@@ -428,17 +453,26 @@ export class ConsumerReader {
   private async load(
     p: Panel,
     kind: 'catalog' | 'detail',
-    next = false,
+    mode: 'initial' | 'next' | 'refresh' = 'initial',
     previousCatalog?: { page: Page; selected: NonNullable<Panel['selected']> },
   ): Promise<void> {
     const row = p[kind], owner = this.owner, generation = this.generation;
-    if (!owner || !this.canAct(p) || !row.lease || row.busy || this.closed) return;
+    const next = mode === 'next';
+    // During submission keep valid pages on screen until replaced. Normal
+    // expiry and authority checks still apply to every published snapshot.
+    const retainPage = mode === 'refresh';
+    if (!owner || !this.canAct(p) || !row.lease || (row.busy && !retainPage) || this.closed) return;
+    if (retainPage) {
+      row.anchor = undefined;
+      if (kind === 'detail') p.freshAnchor = false;
+    }
     const previous = next ? row.page ?? undefined : undefined;
     if (next && (!previous || !this.valid(row, previous))) return;
     row.abort?.abort();
     const abort = new AbortController(), seq = ++row.seq; row.abort = abort; row.busy = true; row.error = null;
     if (!next) {
-      row.timer?.(); row.page = null; row.ids.clear(); row.pages = 0;
+      if (!retainPage) { row.timer?.(); row.page = null; }
+      row.ids.clear(); row.pages = 0;
     }
     const continuation = previous ? { snapshot_id: previous.response.result.page.snapshot_id, cursor: previous.response.result.page.next_cursor! } : undefined;
     this.publish();
@@ -477,7 +511,10 @@ export class ConsumerReader {
       row.pages++; row.page = page;
       this.arm(row);
     } catch (error) {
-      if (this.current(owner, generation) && this.panels.get(p.key) === p && row.seq === seq && !abort.signal.aborted) row.error = code(error);
+      if (this.current(owner, generation) && this.panels.get(p.key) === p && row.seq === seq && !abort.signal.aborted) {
+        if (retainPage) { row.timer?.(); row.page = null; }
+        row.error = code(error);
+      }
     } finally {
       if (row.seq === seq) { row.busy = false; row.abort = undefined; if (!this.closed) this.publish(); }
     }

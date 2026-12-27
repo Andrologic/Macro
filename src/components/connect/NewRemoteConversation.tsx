@@ -7,7 +7,7 @@ import { remoteMessageLimit } from '../../services/macroPilot/remoteChat';
 import { ChatComposerFrame, ChatHeader, chatComposerWidthClass } from '../chat/ChatLayout';
 import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { Button } from '../ui/Button';
-import { RemoteMessageField } from './RemoteChatComposer';
+import { OutgoingMessage, RemoteChatHeader, RemoteMessageField, SendingFooter } from './RemoteChatComposer';
 
 function Choice({ icon: Icon, label, value, items, disabled, onChange }: {
   icon: LucideIcon; label: string; value: string; disabled: boolean;
@@ -93,8 +93,15 @@ export function NewRemoteConversation({ reader, panelKey, destinations, choose, 
     catch { if (!controller.signal.aborted) setStatus('failed'); }
     finally { attempt.current = null; }
   };
+  if (pending && panel) return <div className="flex h-full min-w-0 flex-col bg-background">
+    <RemoteChatHeader title={t('chat.newConversation')} computer={panel.label} close={close} />
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-4xl p-5"><OutgoingMessage text={draft.text} /></div>
+    </div>
+    <SendingFooter />
+  </div>;
+
   const notice = !available ? t('settings.connectReader.phase.error')
-    : pending ? t('settings.connectReader.sendState.pending')
     : loadError ? t('settings.connectReader.loadFailed')
     : !options ? t('common.loading')
     : !models.length ? t('chat.transfer.errors.noModels')

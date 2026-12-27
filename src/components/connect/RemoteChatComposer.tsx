@@ -1,8 +1,51 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { Monitor, X } from 'lucide-react';
+import { SpinnerIcon } from '../ui/SpinnerIcon';
+import { Button } from '../ui/Button';
 import { useTranslation } from 'react-i18next';
 import type { ConsumerReader, ReaderReply } from '../../services/macroPilot/consumerReader';
 import { remoteMessageLimit, type RemoteChatOutbox } from '../../services/macroPilot/remoteChat';
 import { ChatComposerFrame, ChatFooter, ChatSendButton, chatComposerWidthClass } from '../chat/ChatLayout';
+
+export function RemoteChatHeader({ title, computer, close, children }: {
+  title: string; computer: string; close(): void; children?: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  return <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border/50 px-4">
+    <Monitor className="shrink-0 text-primary" size={16} aria-hidden />
+    <div className="min-w-0 flex-1">
+      <h1 className="truncate text-sm font-medium">{title}</h1>
+      {computer && <p className="truncate text-xs text-muted-foreground">{computer}</p>}
+    </div>
+    {children}
+    <Button size="sm" variant="ghost" aria-label={t('common.close')} onClick={close}><X size={15}/></Button>
+  </header>;
+}
+
+export const remoteUserBubble = 'ml-auto w-fit max-w-[82%] rounded-xl bg-muted/80 px-3 py-2';
+
+export function OutgoingMessage({ text }: { text: string }) {
+  const { t } = useTranslation();
+  const bubble = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { bubble.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
+  return <article ref={bubble} aria-label={t('settings.connectReader.role.user')}
+    className={remoteUserBubble + ' relative whitespace-pre-wrap break-words text-sm leading-relaxed'}>
+    {text.trim()}
+    <span className="absolute right-full top-3 mr-2 flex text-muted-foreground">
+      <SpinnerIcon size={13} label={t('settings.connectReader.sendState.pending')} />
+    </span>
+  </article>;
+}
+
+export function SendingFooter() {
+  return <ChatFooter className="shrink-0 px-3">
+    <div className={chatComposerWidthClass}>
+      <ChatComposerFrame className="border-border bg-card/80">
+        <RemoteMessageField text="" readOnly disabled edit={() => {}} send={() => {}} />
+      </ChatComposerFrame>
+    </div>
+  </ChatFooter>;
+}
 
 export function RemoteChatComposer({ reader, outbox, panelKey, reply }: {
   reader: ConsumerReader; outbox: RemoteChatOutbox; panelKey: string; reply: ReaderReply;

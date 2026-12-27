@@ -54,7 +54,8 @@ async function open(name: string) {
   await settle(() => document.body.textContent!.includes('instance:' + name.toLowerCase() + ' message'));
 }
 
-function enableSending(fixture: ReturnType<typeof createConnectConsumerFixture>, delivered: ChatExchange[]) {
+function enableSending(fixture: ReturnType<typeof createConnectConsumerFixture>, delivered: ChatExchange[],
+  beforeReceipt?: () => Promise<boolean>) {
   const { accountId, sessionId } = fixture.ports.context();
   const outbox = new RemoteChatOutbox({
     actor: { account_id: accountId, session_id: sessionId, device_id: 'device:fixture' },
@@ -63,11 +64,13 @@ function enableSending(fixture: ReturnType<typeof createConnectConsumerFixture>,
       guard();
       dispatched();
       delivered.push(exchange);
+      if (beforeReceipt && !await beforeReceipt()) return { status: 403, data: { type: 'error' } };
       const command = exchange.message;
       return { status: 200, data: { transport_version: '1.0', type: 'delivery_result',
         exchange_id: exchange.exchange_id, delivery_id: 'delivery:example', message: { contract_version: '1.0',
           type: 'command_result', outcome: 'accepted', command_id: command.command_id,
-          idempotency_key: command.idempotency_key, target: command.target, previous_revision: 8, resulting_revision: 9 } } };
+          idempotency_key: command.idempotency_key, target: command.target,
+          previous_revision: command.expected_revision, resulting_revision: command.expected_revision + 1 } } };
     },
   });
   fixture.ports.outbox = outbox;
@@ -149,6 +152,10 @@ describe('Connected workspace', () => {
     await send();
     if (scenario === 'switch during creation') {
       await settle(() => creations.length === 1);
+      expect(document.querySelector('article')?.textContent).toBe('Premier message');
+      expect(input().value).toBe('');
+      expect(input().readOnly).toBe(true);
+      expect(document.body.textContent).not.toContain(en.settings.connectReader.readOnly);
       await open('Beta');
       await act(async () => { finish(); });
       expect(selection).toBeNull();
@@ -156,6 +163,8 @@ describe('Connected workspace', () => {
       await act(async () => card('New on Alpha').click());
     }
     await settle(() => document.body.textContent!.includes(en.settings.connectReader.createFailed));
+    expect(input().value).toBe('Premier message');
+    expect(document.querySelector('article')).toBeNull();
     expect(delivered).toHaveLength(0);
     await send();
     await settle(() => !!card('Created remotely') && !!input() &&
@@ -168,6 +177,63 @@ describe('Connected workspace', () => {
       expect(input().value).toBe('Premier message');
     } else expect(delivered[0].message).toMatchObject({ target: ref, expected_revision: 8, payload: { content: 'Premier message' } });
     expect(fixture.calls.filter(c => c.dispatch.kind === 'setup').every(c => c.id === ref.instance_id)).toBe(true);
+  });
+
+  it.each(['accepted', 'refused'])('keeps a single outgoing bubble until the remote receipt is %s', async outcome => {
+    const delivered: ChatExchange[] = [];
+    let finish!: (ok: boolean) => void;
+    const receipt = new Promise<boolean>(resolve => { finish = resolve; });
+    let refresh!: () => void;
+    const refreshed = new Promise<void>(resolve => { refresh = resolve; });
+    let reading = false;
+    await mount({}, f => {
+      enableSending(f, delivered, () => receipt);
+      f.read(async (id, dispatch) => {
+        const data = f.terminal(id, dispatch);
+        if (data.operation === 'conversation.window' && delivered.length) {
+          reading = true;
+          await refreshed;
+          const { items, page } = data.result;
+          items.shift();
+          items.push({ message_id: 'message:echo', role: 'user', text: 'Bonjour', position: page.total,
+            content_state: 'complete', completion: 'complete', created_at: page.observed_at });
+          page.total++;
+          page.offset++;
+        }
+        return data;
+      });
+    });
+    await open('Alpha');
+    const input = () => document.querySelector('textarea')!;
+    const matches = () => [...document.querySelectorAll('article')].filter(el => el.textContent === 'Bonjour');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input(), 'Bonjour');
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    const checkPending = () => {
+      expect(matches()).toHaveLength(1);
+      expect(matches()[0].querySelector('[role=status]')).toBeTruthy();
+      expect(input().value).toBe('');
+      expect(input().readOnly).toBe(true);
+      expect(document.body.textContent).toContain('instance:alpha message');
+      expect(document.body.textContent).not.toContain(en.settings.connectReader.readOnly);
+    };
+    checkPending();
+    await act(async () => { finish(outcome === 'accepted'); });
+    if (outcome === 'accepted') {
+      await settle(() => reading);
+      checkPending();
+      await act(async () => { refresh(); });
+      await settle(() => !!input() && !input().readOnly);
+      expect(matches()).toHaveLength(1);
+      expect(matches()[0].querySelector('[role=status]')).toBeNull();
+    } else {
+      expect(matches()).toHaveLength(0);
+      expect(input().value).toBe('Bonjour');
+      expect(input().readOnly).toBe(false);
+    }
+    expect(delivered).toHaveLength(1);
   });
 
   it('isolates drafts and sends to the displayed machine using the card revision, then refreshes the transcript', async () => {
