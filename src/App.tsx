@@ -7,12 +7,11 @@ import { useTranslation } from "react-i18next";
 import { Header } from "./components/layout/Header";
 import { useWindowRestoration } from "./hooks/useWindowRestoration";
 import { useUiZoom } from "./hooks/useUiZoom";
-import { isOperateWorkspace, operatePanelBreakpoint, setOperateGraphOpen, useOperateSelection } from "./services/operateWorkspace";
+import { CENTER_PANEL_RESERVE, isOperateWorkspace, workspacePanelBreakpoint, setOperateGraphOpen, useOperateSelection } from "./services/operateWorkspace";
 import { PanelResizer } from "./components/layout/PanelResizer";
 import { ModeRouter } from "./components/layout/ModeRouter";
 import { useWorkspaceShell } from "./composition/useWorkspaceShell";
 import { Toaster } from "./components/ui/Toaster";
-import { useFirstRunSetup } from "./components/onboarding/useFirstRunSetup";
 import { Button } from "./components/ui/Button";
 import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
@@ -55,11 +54,6 @@ const ReleaseNotesModal = lazy(
 );
 const AppUpdateController = lazy(
   () => import("./components/updates/AppUpdateController"),
-);
-const SetupPage = lazy(() =>
-  import("./components/onboarding/SetupPage").then((module) => ({
-    default: module.SetupPage,
-  })),
 );
 const WorkflowAttentionNotifications = lazy(() =>
   import("./components/notifications/WorkflowAttentionNotifications").then(
@@ -165,8 +159,7 @@ const StartupErrorScreen: React.FC<{
 // APP COMPONENT
 // =============================================================================
 
-function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
-  useGlobalShortcuts();
+function WorkspaceLayout() {
   const [
     leftPanelOpen,
     panelOpen,
@@ -195,20 +188,27 @@ function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
   const operating = useAppStore(state => isOperateWorkspace(state.mode));
   const selection = useOperateSelection();
-  const showServerItem = operating && selection.kind === "server";
   const agentView = operating;
   const isRightOpen = hasRightPanel && (agentView ? !!selection.graphOpen : panelOpen);
   const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
-  const dualPanelWidth = operating ? operatePanelBreakpoint(leftPanelWidth, rightPanelWidth) : 1024;
-  const [narrow, setNarrow] = useState(() => window.innerWidth < dualPanelWidth);
-  // A requested graph temporarily takes the navigator's place on smaller screens.
-  // Leave the stored left-panel preference untouched so closing it brings the agents back.
-  const isLeftOpen = leftPanelOpen && !(agentView && hasRightPanel && isRightOpen && narrow);
+  const architect = workspaceView?.leftWidthPreference === "architect";
+  const activeLeftPanelWidth = architect ? architectLeftPanelWidth : leftPanelWidth;
+  const resizeActiveLeftPanel = architect ? setArchitectLeftPanelWidth : setLeftPanelWidth;
+  const graphLayout = operating || architect;
+  const dualPanelWidth = graphLayout ? workspacePanelBreakpoint(activeLeftPanelWidth, rightPanelWidth) : 1024;
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  // Temporarily hide the navigator without overwriting the user's preference.
+  const isLeftOpen = leftPanelOpen && !(graphLayout && hasRightPanel && isRightOpen && viewportWidth < dualPanelWidth);
   const hasLeftPanel = Boolean(workspaceView?.panels.left);
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
-  const showCompactVersion = workspaceView?.leftWidthPreference === "architect" && architectVersionNumber !== null;
-  const activeLeftPanelWidth = workspaceView?.leftWidthPreference === "architect" ? architectLeftPanelWidth : leftPanelWidth;
-  const resizeActiveLeftPanel = workspaceView?.leftWidthPreference === "architect" ? setArchitectLeftPanelWidth : setLeftPanelWidth;
+  const showCompactVersion = architect && architectVersionNumber !== null;
+  // Stop a drag at the available space instead of removing the handle mid-drag.
+  const panelLimit = (oppositeWidth: number) => !architect ? Infinity
+    : oppositeWidth ? viewportWidth - CENTER_PANEL_RESERVE - oppositeWidth : Math.floor(viewportWidth / 2);
+  const leftLimit = panelLimit(isRightOpen && hasRightPanel ? rightPanelWidth : 0);
+  const rightLimit = panelLimit(isLeftOpen ? activeLeftPanelWidth : 0);
+  const visibleLeftWidth = Math.min(activeLeftPanelWidth, leftLimit);
+  const visibleRightWidth = Math.min(rightPanelWidth, rightLimit);
 
   // Ref to track panels that were auto-collapsed during resize
   const autoCollapseRef = useRef<{ left: boolean; right: boolean }>({
@@ -226,7 +226,7 @@ function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
       const width = window.innerWidth;
       const lastWidth = lastWidthRef.current;
       lastWidthRef.current = width;
-      setNarrow(width < dualPanelWidth);
+      setViewportWidth(width);
 
       // 1. COLLAPSE LOGIC (Window shrinking)
       if (width < 640 && lastWidth >= 640) {
@@ -239,17 +239,10 @@ function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
           autoCollapseRef.current.right = true;
           setRightOpen(false);
         }
-      } else if (!agentView && width < dualPanelWidth && (operating || lastWidth >= dualPanelWidth)) {
-        if (isLeftOpen && hasRightPanel && isRightOpen) {
-          // Keep the agent list when opening a conversation in a narrow window.
-          if (operating) {
-            autoCollapseRef.current.right = true;
-            setRightOpen(false);
-          } else {
-            autoCollapseRef.current.left = true;
-            setLeftOpen(false);
-          }
-        }
+      } else if (!graphLayout && width < dualPanelWidth && lastWidth >= dualPanelWidth
+        && isLeftOpen && hasRightPanel && isRightOpen) {
+        autoCollapseRef.current.left = true;
+        setLeftOpen(false);
       }
 
       // 2. RESTORE LOGIC (Window growing)
@@ -279,20 +272,22 @@ function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
     if (operating) handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [operating, agentView, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+  }, [operating, graphLayout, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   // Handle manual toggles: clear/update auto-collapse memory
-  const handleToggleLeft = () => {
+  const handleToggleLeft = React.useCallback(() => {
     const nextState = !isLeftOpen;
     setLeftOpen(nextState);
     autoCollapseRef.current.left = false; // Manually toggled, clear memory
 
     // If opening left in tablet mode, toggle right to auto-collapse
     if (nextState && window.innerWidth < dualPanelWidth && hasRightPanel && isRightOpen) {
-      autoCollapseRef.current.right = !agentView;
+      autoCollapseRef.current.right = !operating;
       setRightOpen(false);
     }
-  };
+  }, [operating, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+
+  useGlobalShortcuts(handleToggleLeft);
 
   const handleToggleRight = () => {
     const nextState = !isRightOpen;
@@ -300,7 +295,7 @@ function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
     autoCollapseRef.current.right = false; // Manually toggled, clear memory
 
     // If opening right in tablet mode, toggle left to auto-collapse
-    if (nextState && !agentView && window.innerWidth < dualPanelWidth && isLeftOpen) {
+    if (nextState && !graphLayout && window.innerWidth < dualPanelWidth && isLeftOpen) {
       autoCollapseRef.current.left = true;
       setLeftOpen(false);
     }
@@ -309,66 +304,56 @@ function WorkspaceLayout({ children }: { children?: React.ReactNode }) {
   return (
     <>
       <Header
-        setup={!!children}
         isLeftOpen={isLeftOpen}
         isRightOpen={isRightOpen}
         onToggleLeft={handleToggleLeft}
         onToggleRight={handleToggleRight}
       />
 
-      {/* An explicit "View in Operate" can come from a dialog above setup.
-          Keep the current step mounted until the person returns from the item. */}
-      {children ? (
-        <>
-          <div className="min-h-0" hidden={showServerItem}>{children}</div>
-          {showServerItem && <ModeRouter panel="center" />}
-        </>
-      ) : (
-        <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
-          {/* Left Panel - Mode-specific content */}
-          {hasLeftPanel && isLeftOpen && (
-            <>
-              <div
-                className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
-                data-tour-id="left-panel"
-                style={{ width: activeLeftPanelWidth }}
-              >
-                <ModeRouter panel="left" />
-              </div>
-              <PanelResizer
-                onResize={(delta) => resizeActiveLeftPanel(activeLeftPanelWidth + delta)}
-                className="hidden sm:flex"
-                ariaLabel="Resize left panel"
-              />
-            </>
-          )}
+      <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
+        {/* Left Panel - Mode-specific content */}
+        {hasLeftPanel && isLeftOpen && (
+          <>
+            <div
+              className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
+              data-tour-id="left-panel"
+              style={{ width: visibleLeftWidth }}
+            >
+              <ModeRouter panel="left" />
+            </div>
+            <PanelResizer
+              onResize={(delta) => resizeActiveLeftPanel(Math.min(leftLimit, visibleLeftWidth + delta))}
+              className="hidden sm:flex"
+              ariaLabel="Resize left panel"
+            />
+          </>
+        )}
 
-          {/* Center - Chat Zone (all modes use chat in center) */}
-          <WorkspaceCenter compact={showCompactVersion}><ModeRouter panel="center" /></WorkspaceCenter>
+        {/* Center - Chat Zone (all modes use chat in center) */}
+        <WorkspaceCenter compact={showCompactVersion}><ModeRouter panel="center" /></WorkspaceCenter>
 
-          {/* Right Panel - Mode-specific content */}
-          {hasRightPanel && (isRightOpen || showCompactVersion) && (
-            <>
-              {isRightOpen && <PanelResizer
-                onResize={(delta) => setRightPanelWidth(rightPanelWidth - delta)}
-                className="hidden sm:flex"
-                ariaLabel="Resize right panel"
-              />}
-              <div
-                className={`h-full min-h-0 shrink-0 overflow-hidden ${
-                  showCompactVersion
-                    ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
-                    : "hidden min-w-0 sm:flex sm:flex-col"
-                }`}
-                data-tour-id="right-panel"
-                style={{ width: rightPanelWidth }}
-              >
-                <ModeRouter panel="right" />
-              </div>
-            </>
-          )}
-        </div>
-      )}
+        {/* Right Panel - Mode-specific content */}
+        {hasRightPanel && (isRightOpen || showCompactVersion) && (
+          <>
+            {isRightOpen && <PanelResizer
+              onResize={(delta) => setRightPanelWidth(Math.min(rightLimit, visibleRightWidth - delta))}
+              className="hidden sm:flex"
+              ariaLabel="Resize right panel"
+            />}
+            <div
+              className={`h-full min-h-0 shrink-0 overflow-hidden ${
+                showCompactVersion
+                  ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
+                  : "hidden min-w-0 sm:flex sm:flex-col"
+              }`}
+              data-tour-id="right-panel"
+              style={{ width: visibleRightWidth }}
+            >
+              <ModeRouter panel="right" />
+            </div>
+          </>
+        )}
+      </div>
     </>
   );
 }
@@ -566,8 +551,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     void (application?.track(retry) ?? retry);
   };
 
-  const { setup, finish: finishSetup } = useFirstRunSetup(initStatus.critical);
-
   const architectImportWarning = initStatus.warnings[ARCHITECT_LIBRARY_IMPORT_STEP];
   const architectImportTitle = t("startup.architectImportIncomplete", "Architect library import is incomplete.");
   useEffect(() => {
@@ -638,7 +621,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
 
     return <StartupScreen />;
   }
-  if (setup.status === "pending") return <StartupScreen />;
 
   return (
     <div
@@ -648,14 +630,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         gridTemplateRows: `${titleBarLayout.titleBarHeightPx}px minmax(0, 1fr)`,
       }}
     >
-      <ConnectedWorkspace enabled={setup.status !== "open"}>
-        <WorkspaceLayout>
-          {setup.status === "open" ? (
-            <Suspense fallback={null}>
-              <SetupPage initialStepId={setup.lastStepId} onFinish={finishSetup} />
-            </Suspense>
-          ) : null}
-        </WorkspaceLayout>
+      <ConnectedWorkspace enabled>
+        <WorkspaceLayout />
       </ConnectedWorkspace>
 
       {/* Keep the current workspace visible until the manual launch succeeds. */}

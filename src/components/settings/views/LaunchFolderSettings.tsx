@@ -10,7 +10,7 @@ export function LaunchFolderSettings() {
 
   return <section className="flex flex-wrap items-center justify-between gap-3 py-3">
     <div className="min-w-0 flex-1 basis-64 space-y-1">
-      <h4 className="text-sm font-medium">{translate("onboarding.preferences.folder.title")}</h4>
+      <h4 className="text-sm font-medium">{t("agsdl.launch.automaticFolderSettings")}</h4>
       {folder && <p className="truncate font-mono text-xs text-muted-foreground" title={folder.path}>{folder.path}</p>}
       {failed && <p role="alert" className="text-xs text-destructive">{t("agsdl.launch.automaticFolderError")}</p>}
     </div>

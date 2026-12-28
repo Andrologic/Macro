@@ -159,12 +159,12 @@ mod diagnostics;
 pub mod host_telemetry;
 pub mod ipc_contracts;
 pub mod legacy_agsdl_import;
-mod local_backup;
 #[cfg(target_os = "macos")]
 mod macos_traffic_lights;
 #[cfg(target_os = "macos")]
 mod macos_window_menu;
 mod operate_browser;
+mod profile_startup;
 mod secrets;
 mod speech;
 mod state_manager;
@@ -561,7 +561,7 @@ pub async fn run_agsdl_content_cases(selection: &str) -> Result<String, String> 
 
 macro_rules! profile_handler {
     ($($commands:tt)*) => {
-        local_backup::guard_profile_commands(tauri::generate_handler![$($commands)*])
+        profile_startup::guard_profile_commands(tauri::generate_handler![$($commands)*])
     };
 }
 
@@ -569,8 +569,8 @@ fn start_desktop_config_watcher<R: tauri::Runtime>(
     config_root: std::path::PathBuf,
     manager: config::ConfigManager,
     app: tauri::AppHandle<R>,
-) -> Result<config::ConfigWatcherState, local_backup::ProfileRecovery> {
-    local_backup::ProfileRecovery::startup_step(
+) -> Result<config::ConfigWatcherState, profile_startup::ProfileRecovery> {
+    profile_startup::ProfileRecovery::startup_step(
         "Failed to initialize Macro configuration watcher",
         config::ConfigWatcher::start(config_root, manager, app),
     )
@@ -579,8 +579,6 @@ fn start_desktop_config_watcher<R: tauri::Runtime>(
 #[cfg(test)]
 #[tokio::test]
 async fn missing_config_watch_root_reports_startup_recovery() {
-    use local_backup::ProfileRecoveryKind;
-
     let root = tempfile::tempdir().unwrap();
     let manager = config::ConfigManager::initialize(root.path().to_path_buf())
         .await
@@ -591,14 +589,13 @@ async fn missing_config_watch_root_reports_startup_recovery() {
             .err()
             .expect("missing watch root should block profile startup");
 
-    assert_eq!(failure.kind, ProfileRecoveryKind::Startup);
     assert!(failure
         .diagnostics
         .starts_with("Failed to initialize Macro configuration watcher"));
 }
 
-fn initialize_desktop_profile(app: &tauri::App) -> Result<(), local_backup::ProfileRecovery> {
-    use local_backup::ProfileRecovery;
+fn initialize_desktop_profile(app: &tauri::App) -> Result<(), profile_startup::ProfileRecovery> {
+    use profile_startup::ProfileRecovery;
 
     #[cfg(target_os = "macos")]
     {
@@ -662,9 +659,16 @@ fn initialize_desktop_profile(app: &tauri::App) -> Result<(), local_backup::Prof
         "Failed to protect the Macro profile from generic filesystem access",
         fs::private_profile::install(&app_data_dir, &private_locations),
     )?;
-    tauri::async_runtime::block_on(local_backup::process_startup(&app_data_dir, &config_root))?;
+    let profile = app_data_dir.clone();
+    ProfileRecovery::startup_step(
+        "Failed to open Macro profile",
+        tauri::async_runtime::block_on(secrets::blocking::run(move || {
+            profile_startup::prepare(&profile)
+        }))
+        .map_err(|error| error.to_string())
+        .and_then(|result| result),
+    )?;
 
-    // Prepared recovery must run before parsing potentially damaged runtime.json.
     let mut config =
         ProfileRecovery::startup_step("Failed to load Macro configuration", load_config())?;
     tracing::info!("Configured workspace path: {:?}", config.workspace_path);
@@ -886,7 +890,7 @@ pub fn run() {
             if recovery.is_some() {
                 setup_pending_downgrade_activation.store(false, Ordering::Release);
             }
-            app.manage(local_backup::StartupRecovery(recovery));
+            app.manage(profile_startup::StartupRecovery(recovery));
             Ok(())
         })
         .invoke_handler(profile_handler![
@@ -919,12 +923,8 @@ pub fn run() {
             config::config_reject_pending_change,
             config::config_list_pending_changes,
             config::config_list_orphan_secrets,
-            local_backup::profile_startup_recovery,
-            local_backup::profile_recovery_retry,
-            local_backup::profile_recovery_reveal,
-            local_backup::local_backup_schedule,
-            local_backup::local_backup_status,
-            local_backup::local_backup_acknowledge,
+            profile_startup::profile_startup_recovery,
+            profile_startup::profile_recovery_retry,
             config::config_delete_orphan_secret,
             config::config_list,
             config::config_get,
@@ -1070,6 +1070,7 @@ pub fn run() {
             commands::architect_library::architect_list_uses,
             commands::architect_library::architect_import_blueprint,
             commands::pilot_files::pilot_files_inspect_attachments,
+            commands::pilot_files::db_pilot_image_message_ids,
             commands::pilot_files::db_pilot_message_images,
             commands::pilot_secrets::connect_transfer_send,
             commands::pilot_secrets::connect_transfer_receive,
@@ -1272,7 +1273,7 @@ pub fn run() {
         tauri::RunEvent::ExitRequested { api, code, .. }
             if code.is_none()
                 && app_handle
-                    .state::<local_backup::StartupRecovery>()
+                    .state::<profile_startup::StartupRecovery>()
                     .0
                     .is_none() =>
         {

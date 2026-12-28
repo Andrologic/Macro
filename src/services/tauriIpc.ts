@@ -183,15 +183,6 @@ export {isTauriAvailable,safeInvoke
 } from "./ipc/runtime";
 
 export type {
-LocalBackupStatus
-} from "./ipc/backup.types";
-
-export {
-localBackupAcknowledge,localBackupSchedule,
-localBackupStatus,getProfileStartupRecovery
-} from "./ipc/backup";
-
-export type {
 MCPCatalogDto,
 MCPProtocolEra,
 MCPProtocolMode,

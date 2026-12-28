@@ -260,6 +260,21 @@ describe('MarkdownRichContent context references', () => {
 
 
 describe('MarkdownRichContent clipboard', () => {
+  it('makes the code copy button visible on keyboard focus without hover', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => { root.render(<MarkdownRichContent content={'```text\nexample\n```'} />); });
+      const button = container.querySelector('button')!;
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      expect(button.className).toContain('focus-visible:opacity-100');
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
   it('announces copying only after success and permits retry after rejection', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

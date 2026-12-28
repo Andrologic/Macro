@@ -32,7 +32,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/90',
       ghost: 'text-muted-foreground hover:text-foreground hover:bg-accent',
       success: 'bg-emerald-500 text-white hover:bg-emerald-500/90',
-      error: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+      error: 'bg-destructive text-destructive-foreground hover:ring-2 hover:ring-destructive/40',
     };
 
     const sizes = {

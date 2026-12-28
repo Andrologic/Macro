@@ -77,7 +77,7 @@ const defaultTheme: Theme = {
     accent: '#27272a',
     accentForeground: '#fafafa',
     destructive: '#ef4444',
-    destructiveForeground: '#fafafa',
+    destructiveForeground: '#09090b',
     border: '#27272a',
     input: '#27272a',
     ring: '#6366f1',

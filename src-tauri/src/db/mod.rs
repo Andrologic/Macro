@@ -304,18 +304,6 @@ pub(crate) async fn create_pool(db_path: &Path) -> DbResult<SqlitePool> {
     Ok(pool)
 }
 
-/// Startup restore changes schema/ownership only, not provider defaults or auth.
-pub(crate) async fn restore_admission_hold(db_path: &Path) -> DbResult<()> {
-    #[cfg(unix)]
-    if let Some(app_dir) = db_path.parent() {
-        harden_profile_database(app_dir)?;
-    }
-    let pool = open_pool(db_path).await?;
-    let result = chat_admission::hold_restored_profile(&pool).await;
-    pool.close().await;
-    result
-}
-
 async fn open_pool(db_path: &Path) -> DbResult<SqlitePool> {
     let db_url = format!("sqlite:{}?mode=rwc", db_path.display());
 

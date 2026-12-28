@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useStore } from 'zustand';
 import { createPortal } from 'react-dom';
 import { ChatTextTurn } from '../chat/ChatTextTurn';
 import { ChatTextComposer } from '../chat/ChatTextComposer';
@@ -6,11 +7,11 @@ import type { ConversationRequestEntry030 } from './HumanRequests030';
 import { runCaptureKey030 } from '../../services/agsdl/runGraphProjection030';
 import { useAgsdlTranslation } from './useAgsdlTranslation';
 import type { RunInspection030 } from '../../services/agsdl/runtimeProjection030';
-import { messagePrompt030, messageTargets030, runMessages030, sendRunMessage030 } from '../../services/agsdl/messages030';
+import { createMessageComposerState030, type MessageComposerState030, messagePrompt030, messageTargets030, runMessages030, sendRunMessage030 } from '../../services/agsdl/messages030';
 
-export function Messages030({ run, stale, refresh, instanceId, agentName, conversation, reading, inspectOnly, requests = [], notice, composer, replying }: {
+export function Messages030({ run, stale, refresh, instanceId, agentName, conversation, messageComposer, inspectOnly, requests = [], notice, composer, replying }: {
   instanceId?: string; agentName?: string; run: RunInspection030; stale: boolean; refresh: () => void; conversation?: boolean; inspectOnly?: boolean;
-  reading?: { getDraft: () => string; setDraft: (value: string) => void };
+  messageComposer?: MessageComposerState030;
   requests?: readonly ConversationRequestEntry030[]; notice?: ReactNode;
   composer?: HTMLDivElement | null; replying?: boolean;
 }) {
@@ -18,15 +19,10 @@ export function Messages030({ run, stale, refresh, instanceId, agentName, conver
   const tr = (key: string) => t(`agsdl.messages030.${key}`);
   const targets = messageTargets030(run, instanceId);
   const [agent, setAgent] = useState('');
-  const [mode, setMode] = useState<'queue' | 'steer'>('steer');
-  const [prompt, updatePrompt] = useState(reading?.getDraft() ?? '');
-  const setPrompt = (text: string) => {
-    reading?.setDraft(text);
-    updatePrompt(text);
-  };
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const pending = useRef<{ key: string; id: string }>(null);
+  const [localComposer] = useState(createMessageComposerState030);
+  const composerState = messageComposer ?? localComposer;
+  const { draft: prompt, mode, busy, error } = useStore(composerState.state);
+  const { setDraft: setPrompt, setMode } = composerState;
   const messages = conversation && !instanceId ? [] : runMessages030(run, instanceId, conversation);
   const instanceView = instanceId !== undefined || agentName !== undefined;
   const readOnly = instanceView && stale;
@@ -40,16 +36,14 @@ export function Messages030({ run, stale, refresh, instanceId, agentName, conver
   const sendDisabled = stale || busy || !prompt.trim();
   const send = async () => {
     if (!canSend || sendDisabled) return;
-    setBusy(true); setError(false);
     const key = JSON.stringify([target, mode, prompt]);
-    if (pending.current?.key !== key) pending.current = { key, id: crypto.randomUUID() };
+    const deliveryId = composerState.begin(key);
+    if (!deliveryId) return;
     try {
-      await sendRunMessage030(run, target, mode, prompt, instanceId, pending.current.id);
-      pending.current = null;
-      if (!reading || reading.getDraft() === prompt) setPrompt('');
-      refresh();
-    } catch { setError(true); refresh(); }
-    finally { setBusy(false); }
+      await sendRunMessage030(run, target, mode, prompt, instanceId, deliveryId);
+      composerState.resolve(prompt);
+    } catch { composerState.reject(); }
+    finally { refresh(); }
   };
   if (conversation) {
     const activationIds = new Set(messages.map(row => row.id));

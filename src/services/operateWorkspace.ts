@@ -9,7 +9,8 @@ import type { AppMode } from '../types';
 export const isOperateWorkspace = (mode: AppMode) => mode === 'Implement';
 
 // Keep room for the conversation and the two panel dividers.
-export const operatePanelBreakpoint = (left: number, right: number) => Math.max(1024, left + right + 480);
+export const CENTER_PANEL_RESERVE = 480;
+export const workspacePanelBreakpoint = (left: number, right: number) => Math.max(1024, left + right + CENTER_PANEL_RESERVE);
 
 export type WorkflowRunTarget030 = Pick<RunHumanRequest030, 'scope'> & {
   requestId?: string;

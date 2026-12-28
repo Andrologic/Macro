@@ -1,21 +1,20 @@
 import i18n from 'i18next';
+import { useViewFilterStore } from '../stores/useViewFilterStore';
 import { isOperateWorkspace, operateSelectionSnapshot, setOperateGraphOpen } from '../services/operateWorkspace';
 import { ContributionRegistry, type Contribution } from '../domains/shell/contributionRegistry';
 import { shortcutDefinitions, shortcutDefinitionsById, type ShortcutDefinition, type ShortcutId } from './catalog';
 import type { PromptHistoryNavigationMode } from '../stores/useShortcutsStore';
-import type { AppMode } from '../types';
+import type { AppMode, ConversationExecutionPhase } from '../types';
+import { isStoppableChatPhase } from '../domains/chat/runtimeState';
 
 export const CHAT_INPUT_SELECTOR = '[data-shortcut-chat-input="true"]';
-
-interface ConversationRuntime {
-  phase: string;
-}
 
 export interface ShortcutAvailabilityContext {
   remote?: boolean;
   editable: boolean;
   isChatInputFocused: boolean;
   isStreaming: boolean;
+  isStoppable?: boolean;
   mode: AppMode;
   promptHistoryNavigationMode: PromptHistoryNavigationMode;
   settingsOpen: boolean;
@@ -41,8 +40,16 @@ export interface ShortcutChatState {
     projectId: string | null
   ) => Promise<unknown>;
   stopStreaming: () => void;
-  getConversationRuntime: (conversationId: string) => ConversationRuntime;
+  getConversationRuntime: (conversationId: string) => { phase: ConversationExecutionPhase };
 }
+
+export const selectedChatPhase = (state: Pick<ShortcutChatState, 'selectedConversationId' | 'getConversationRuntime'>) =>
+  state.selectedConversationId ? state.getConversationRuntime(state.selectedConversationId).phase : 'idle';
+
+export const chatShortcutAvailability = (phase: ConversationExecutionPhase) => ({
+  isStreaming: phase === 'streaming',
+  isStoppable: isStoppableChatPhase(phase),
+});
 
 export interface ShortcutProviderState {
   cycleProvider: () => void;
@@ -57,6 +64,7 @@ export interface ShortcutHandlerContext {
   document: Document;
   window: Window;
   availability?: ShortcutAvailabilityContext;
+  onToggleLeftPanel?: () => void;
 }
 
 export type ShortcutUnavailableReason =
@@ -87,6 +95,7 @@ export interface ShortcutActivationConstraints {
   editable?: boolean;
   isChatInputFocused?: boolean;
   isStreaming?: boolean;
+  isStoppable?: boolean;
   mode?: AppMode;
   promptHistoryNavigationMode?: PromptHistoryNavigationMode;
   settingsOpen?: boolean;
@@ -148,6 +157,8 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
         remote.newConversation();
         return true;
       }
+      const filters = useViewFilterStore.getState();
+      if (filters.chat.showArchived) filters.setChatShowArchived(false);
       void chatState.createConversation(i18n.t('chat.newConversation', 'New Conversation'), null, null);
       return true;
     },
@@ -179,8 +190,9 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
   'app.toggleLeftPanel': createRuntimeDefinition('app.toggleLeftPanel', {
     constraints: {},
     contextHints: [],
-    handler: ({ appState }) => {
-      appState.setLeftPanelOpen(!appState.isLeftPanelOpen);
+    handler: ({ appState, onToggleLeftPanel }) => {
+      if (onToggleLeftPanel) onToggleLeftPanel();
+      else appState.setLeftPanelOpen(!appState.isLeftPanelOpen);
       return true;
     },
   }),
@@ -218,7 +230,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
     },
   }),
   'chat.stopStreaming': createRuntimeDefinition('chat.stopStreaming', {
-    constraints: { isStreaming: true },
+    constraints: { isStoppable: true },
     contextHints: ['streaming'],
     handler: ({ chatState, remote }) => {
       if (remote) {
@@ -227,7 +239,7 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
         return true;
       }
       if (!chatState.selectedConversationId) return false;
-      if (chatState.getConversationRuntime(chatState.selectedConversationId).phase !== 'streaming') {
+      if (!isStoppableChatPhase(chatState.getConversationRuntime(chatState.selectedConversationId).phase)) {
         return false;
       }
       chatState.stopStreaming();
@@ -307,10 +319,11 @@ export const shortcutHandlers: Record<ShortcutId, ShortcutHandler> = Object.from
 
 const getEffectiveShortcutConstraints = (
   runtime: Pick<CommandContribution, 'definition' | 'constraints'>,
-  options: { includeImpliedEditable?: boolean } = {}
+  options: { includeImpliedEditable?: boolean; isChatInputFocused?: boolean } = {}
 ): ShortcutActivationConstraints => {
   const constraints = { ...runtime.constraints };
-  if (!runtime.definition.allowInEditable) {
+  const { allowInEditable } = runtime.definition;
+  if (!allowInEditable || (allowInEditable === 'chatInput' && options.isChatInputFocused === false)) {
     constraints.editable = false;
   } else if (options.includeImpliedEditable && constraints.isChatInputFocused === true) {
     constraints.editable = true;
@@ -333,6 +346,7 @@ const getConstraintMismatchReason = (
     case 'mode':
       return 'wrongMode';
     case 'isStreaming':
+    case 'isStoppable':
       return 'notStreaming';
     case 'promptHistoryNavigationMode':
       return 'promptHistoryContextualMode';
@@ -348,6 +362,7 @@ const availabilityConstraintOrder: Array<keyof ShortcutActivationConstraints> = 
   'settingsOpen',
   'mode',
   'isStreaming',
+  'isStoppable',
   'promptHistoryNavigationMode',
   'isChatInputFocused',
 ];
@@ -358,10 +373,11 @@ export const getShortcutAvailability = (
 ): ShortcutAvailabilityResult => {
   const runtime = commandRegistry.get(shortcutId, context);
   if (!runtime) return unavailableResult('unavailableContribution');
-  const constraints = getEffectiveShortcutConstraints(runtime);
+  const constraints = getEffectiveShortcutConstraints(runtime, { isChatInputFocused: context.isChatInputFocused });
 
   for (const key of availabilityConstraintOrder) {
-    const reason = getConstraintMismatchReason(key, constraints[key], context[key]);
+    const actual = key === 'isStoppable' ? context.isStoppable ?? context.isStreaming : context[key];
+    const reason = getConstraintMismatchReason(key, constraints[key], actual);
     if (reason) return unavailableResult(reason);
   }
 
@@ -404,7 +420,7 @@ export const executeShortcut = (
     remote: Boolean(context.remote),
     editable: focused instanceof HTMLElement && (focused.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(focused.tagName)),
     isChatInputFocused: focused instanceof HTMLElement && focused.matches(CHAT_INPUT_SELECTOR),
-    isStreaming: context.remote ? Boolean(context.remote.stop) : Boolean(context.chatState.selectedConversationId && context.chatState.getConversationRuntime(context.chatState.selectedConversationId).phase === 'streaming'),
+    ...chatShortcutAvailability(context.remote ? (context.remote.stop ? 'streaming' : 'idle') : selectedChatPhase(context.chatState)),
     mode: context.appState.mode,
     settingsOpen: context.appState.settingsOpen,
     promptHistoryNavigationMode: 'contextual_arrows',

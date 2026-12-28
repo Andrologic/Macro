@@ -309,93 +309,6 @@
     "account": "Account",
     "operate": "Operate"
   },
-  "onboarding": {
-    "pageLabel": "Macro setup",
-    "progress": "Step {{current}} of {{total}}",
-    "start": "Get started",
-    "steps": {
-      "welcome": {
-        "title": "Welcome to Macro.",
-        "body": "Choose your language and theme."
-      },
-      "ai": {
-        "title": "Connect an AI.",
-        "body": "Click the one you already use."
-      },
-      "preferences": {
-        "title": "A few last settings.",
-        "body": "You can change them at any time."
-      }
-    },
-    "welcome": {
-      "language": "Language",
-      "theme": "Theme"
-    },
-    "ai": {
-      "connect": "Connect",
-      "connectName": "Connect {{name}}",
-      "withAccount": "With your account",
-      "withKey": "With an API key",
-      "connecting": "Connecting…",
-      "inBrowser": "Continue in your browser.",
-      "installing": "Installing… {{progress}}",
-      "enterCode": "Enter this code on GitHub:",
-      "openGitHub": "Copy and open GitHub",
-      "keyPlaceholder": "Paste your key",
-      "getKey": "Get a key",
-      "more": "Other AIs and local AI",
-      "connected": "Connected",
-      "keyLabel": "{{name}} API key",
-      "keyUnverified": "The key is saved, but {{name}} could not confirm it. Check it in the settings."
-    },
-    "preferences": {
-      "notifications": {
-        "title": "Notify me",
-        "hint": "When an agent is waiting for your answer or a run ends.",
-        "denied": "Your computer blocks notifications from Macro. Allow them in its settings. Meanwhile, requests appear in Macro."
-      },
-      "autonomy": {
-        "title": "Assistant permissions",
-        "hint": "The default for Chat and Architect. Blueprint agents have their own permissions."
-      },
-      "folder": {
-        "title": "Run folder",
-        "hint": "Each launch keeps its files there, in its own folder.",
-        "change": "Change",
-        "error": "This folder could not be loaded or changed."
-      }
-    },
-    "scene": {
-      "request": {
-        "title": "New request",
-        "sub": "A customer message"
-      },
-      "research": {
-        "title": "Research",
-        "sub": "Gathers the facts"
-      },
-      "write": {
-        "title": "Write",
-        "sub": "Drafts the text"
-      },
-      "illustrate": {
-        "title": "Illustrate",
-        "sub": "Creates visuals"
-      },
-      "review": {
-        "title": "Review",
-        "sub": "Checks the work"
-      },
-      "approve": {
-        "title": "Your approval",
-        "sub": "You have the last word"
-      },
-      "result": {
-        "title": "Delivered",
-        "sub": "Sent to the customer"
-      }
-    }
-  },
   "footer": {
     "sync": {
       "resolve": "Resolve"
@@ -1421,7 +1334,7 @@
       "deviceCodeHelp": "Copy this code, then enter it on GitHub to connect.",
       "copyAndOpenGitHub": "Copy code and open GitHub",
       "copyCodeFailed": "Could not copy the code. Copy it manually before opening GitHub.",
-      "openGitHubFailed": "The code was copied. Open github.com/login/device in your browser.",
+      "openGitHubFailed": "Open github.com/login/device in your browser.",
       "finishingConnection": "Finishing connection…",
       "openGitHub": "Open GitHub",
       "check": "Check now",
@@ -2514,52 +2427,23 @@
     "noSlashContext": "No context available.",
     "slashMenuLabel": "Insert context"
   },
-  "backup": {
-    "confirmReplace": "Prepare replacement",
-    "destination": "New archive destination",
-    "source": "Archive to restore",
-    "scheduledTitle": "Operation prepared",
-    "desktopRequired": "Open Macro on the desktop to back up or restore its local data.",
-    "restoreHelp": "Replace the local data with an archive. Keep the previous profile for recovery.",
-    "exportHelp": "Save the local data to a new archive at the next startup.",
-    "limits": "The backup manifest can be up to 256 MiB. Architect files are stored separately inside the archive. Restore with the same Macro version. Restoration keeps the recorded project paths and replaces the entire profile.",
-    "limitsTitle": "Compatibility, limits and private data",
-    "exclusions": "Not included: folders you chose yourself, such as your projects and their Git history. Keep your own copy of them. Credentials never travel to another computer: after a restore, reconnect your providers and tools.",
-    "scheduled": "Operation prepared. Quit Macro completely, then reopen it. Keep this session unchanged until you quit.",
-    "resultExported": "Backup saved.",
-    "resultRestored": "Profile restored. The previous profile is retained at the path below.",
-    "resultRolledBack": "Interrupted restoration rolled back. The previous profile was recovered.",
-    "resultFailed": "The backup operation could not finish. See the diagnostic details.",
-    "resultInvalidRequest": "The pending request was invalid and has been set aside. Your profile was not changed.",
-    "resultLegacy": "A result from an earlier version is available in the diagnostic details.",
-    "diagnostics": "Diagnostic details",
+  "startupFailure": {
+    "profileOpenFailedTitle": "Macro could not open the profile",
+    "profileOpenFailedHint": "Check the diagnostic details, then select Retry to restart Macro.",
     "sessionReplacedTitle": "Session open in another tab",
     "sessionReplacedHint": "Reload this tab to continue using Macro here.",
     "sessionReplacedReload": "Reload",
     "runtimeUnavailableTitle": "Desktop runtime unavailable",
     "runtimeUnavailableHint": "Macro is restarting or is not running. Retry once the desktop runtime is ready.",
-    "startupTitle": "Profile recovery required",
-    "nativeRecoveryHint": "Macro paused opening the local profile. Retry to restart Macro and resume recovery.",
-    "restoreRecoveryTitle": "Profile restore could not finish",
-    "profileOpenFailedTitle": "Macro could not open the profile",
-    "profileOpenFailedHint": "Check the diagnostic details, then select Retry to restart Macro.",
-    "recoveryQuit": "Quit",
-    "revealPreservedArchive": "Reveal preserved archive",
-    "revealRecoveryFolder": "Open recovery folder",
+    "diagnostics": "Diagnostic details",
     "copyDiagnostics": "Copy diagnostics",
     "diagnosticsCopied": "Diagnostics copied.",
     "recoveryActionFailed": "The action failed. See the diagnostic details.",
-    "startupRecovery": "Browser data restoration could not finish. The native recovery archive is retained. Check the diagnostic details, free local storage if necessary, then restart Macro to retry.",
-    "title": "Backup and restore",
-    "scope": "A backup contains your Architect library (blueprints, drafts and saved versions), your runs and their history, the launch resources and working folders Macro created for them, your conversations and your settings.",
-    "secrets": "Credentials are left out of every backup: provider and speech keys, the secrets of tools (environment variables and headers) and sign-ins. After a restore, reconnect them, on this computer as well as on another one. Conversations and file contents may contain private data. The archive is not encrypted: keep it somewhere safe.",
+    "recoveryQuit": "Quit"
+  },
+  "persistenceHealth": {
     "recovery": "Recovery required. Original data preserved.",
-    "path": "Absolute path to the local backup file",
-    "export": "Prepare backup",
-    "restore": "Restore backup",
-    "confirmTitle": "Confirm profile operation",
-    "confirmRestore": "At the next startup, this archive will replace Macro’s local data without merging. Macro validates it first and saves a recovery copy of the replaced data. Queued instructions stay paused. Stop running tasks now, then quit immediately after confirming and reopen Macro.",
-    "confirmExport": "Stop running tasks now. Macro will create this archive at the next startup. Choose a new file; existing archives are never overwritten. After confirming, quit without editing the session, then reopen Macro.",
-    "confirm": "Confirm"
+    "diagnostics": "Diagnostic details",
+    "copyDiagnostics": "Copy diagnostics"
   }
 }

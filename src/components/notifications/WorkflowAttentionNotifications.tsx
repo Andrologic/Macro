@@ -12,7 +12,7 @@ import {
 } from '../../services/workflowAttentionEvents';
 import type { ConversationAttentionEvent } from '../../services/conversationAttention';
 import { initializeDesktopNotifications, isAppForeground } from '../../services/desktopNotifications';
-import { openWorkflowNotificationContext } from '../../services/openWorkflowNotificationContext';
+import { openWorkflowNotificationContext } from '../../composition/openWorkflowNotificationContext';
 import type { WorkflowNotificationNavigation } from '../../services/workflowNotificationNavigation';
 import { notify } from '../ui/toastService';
 import { openWorkflowRun030 } from '../../services/workflowRunAccess';

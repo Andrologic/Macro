@@ -73,11 +73,11 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
   const waitingTools = new Map<string, { name: string; callId: string; note?: string; plan?: ReturnType<typeof planFromChat>; submissions?: string[]; store?: boolean }>();
   // Simulated secret requests. Submitted values are dropped on arrival: never stored, logged or compared.
   const secretRequests = new Map<string, { resolve(outcome: unknown): void; choices: number; timer: ReturnType<typeof setTimeout> }>();
-  const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', isLeftPanelOpen: true, isRightPanelOpen: true, onboardingState: { completed: true }, aiContextSelections: {} };
+  const values: Args = { leftPanelWidth: 300, architectLeftPanelWidth: 300, rightPanelWidth: 420, lastActiveMode: 'Architect', isLeftPanelOpen: true, isRightPanelOpen: true, aiContextSelections: {} };
   const settings = new Map<string, string>();
   const files = new Map<string, string>(projects.map(project =>
     [`${project.path}/README.md`, `# ${project.name}\n\n${project.metadata.description}`]));
-  const config: ConfigSnapshot = { schemaVersion: 1, effective: { settings: { language: 'fr', appearance: { theme: 'macro-dark' }, notifications: { inAppEnabled: true }, onboarding: { completed: true } }, providers: {}, tools: { mcpServers: { documentation: { enabled: true, name: 'Documentation', transport: { type: 'stdio', command: 'demo-docs' } }, [DEMO_SECRET_SERVER]: { enabled: true, name: 'Facturation', transport: { type: 'streamable_http', url: DEMO_SECRET_URL } }, [DEMO_STORE_SERVER]: { enabled: true, name: 'Base clients', transport: { type: 'stdio', command: 'demo-clients', env: demoStoreRefs } } } }, skills: {}, agents: {}, git: {}, runtime: {} }, projectEffective: {}, documents: [], provenance: [], diagnostics: [], pendingRestartPaths: [] };
+  const config: ConfigSnapshot = { schemaVersion: 1, effective: { settings: { language: 'fr', appearance: { theme: 'macro-dark' }, notifications: { inAppEnabled: true } }, providers: {}, tools: { mcpServers: { documentation: { enabled: true, name: 'Documentation', transport: { type: 'stdio', command: 'demo-docs' } }, [DEMO_SECRET_SERVER]: { enabled: true, name: 'Facturation', transport: { type: 'streamable_http', url: DEMO_SECRET_URL } }, [DEMO_STORE_SERVER]: { enabled: true, name: 'Base clients', transport: { type: 'stdio', command: 'demo-clients', env: demoStoreRefs } } } }, skills: {}, agents: {}, git: {}, runtime: {} }, projectEffective: {}, documents: [], provenance: [], diagnostics: [], pendingRestartPaths: [] };
   let revision = 1;
   const document = (kind: ConfigDocumentKind): ConfigDocument => ({ kind, scope: { type: 'user' }, value: config.effective[kind] ?? {}, etag: String(revision), readOnly: false, invalid: false, filePath: `/demo/config/${kind}.json`, diagnostics: [] });
   const fileKey = (a: Args) => string(a.path);
@@ -258,8 +258,6 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       case 'updater_target': return 'darwin-aarch64';
       case 'db_get_initialization_status':
       case 'db_retry_initialize': return { status: 'ready', message: null };
-      case 'profile_startup_recovery': return null;
-      case 'local_backup_status': return { browser: null };
       case 'config_get_snapshot':
       case 'config_list': {
         const snapshot = structuredClone(config);
@@ -301,6 +299,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
         emit('config:changed', {});
         return { status: 'applied', document: document(kind), pendingChange: null, restartRequired: false };
       }
+      case 'profile_startup_recovery': return null;
       case 'state_get_snapshot': return state();
       case 'state_set_value':
         values[string(args.key)] = args.value;
@@ -449,6 +448,7 @@ export function createDemoRuntime(emit: (name: string, payload: unknown) => void
       }
       case 'db_complete_tool_invocation': return object(args.input);
       case 'db_mark_tool_invocation_unknown': return object(args.identity);
+      case 'db_pilot_image_message_ids':
       case 'db_pilot_message_images':
       case 'db_list_tool_invocations': return [];
       case 'db_list_provider_configs': return providers;

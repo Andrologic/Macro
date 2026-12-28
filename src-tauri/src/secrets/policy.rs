@@ -317,41 +317,6 @@ impl PolicyOwner {
         self.acknowledge_recovery(ticket)
     }
 
-    /// The blocking owner keeps all guards outside the async restore future.
-    pub(crate) fn startup<T>(
-        &self,
-        directory: &Path,
-        operation: impl FnOnce(&dyn Fn() -> Result<(), SecretError>) -> Result<T, String>,
-    ) -> Result<T, String> {
-        let ticket = self.revoke_now();
-        let _gate = self.recovery_lock();
-        let mut operation_error = None;
-        let result = (|| {
-            let store = self.install_store(directory)?;
-            store::with_specific_store_recovery_lock(&store, |store| {
-                let rotate_before_journal_removal =
-                    || store.prepare_restored_policy_file().map(|_| ());
-                let value = operation(&rotate_before_journal_removal).map_err(|error| {
-                    operation_error = Some(error);
-                    SecretError::PolicyUnavailable
-                })?;
-                store.prepare_policy_file()?;
-                self.clear_caches();
-                Ok(value)
-            })
-        })();
-        let value = match result {
-            Ok(value) => value,
-            Err(error) => {
-                self.persistence_failed.store(true, Ordering::SeqCst);
-                return Err(operation_error.unwrap_or_else(|| error.to_string()));
-            }
-        };
-        self.acknowledge_recovery(ticket)
-            .map_err(|error| error.to_string())?;
-        Ok(value)
-    }
-
     /// The caller must have dropped all Pilot guards before entering here.
     pub(crate) fn settle(&self, ticket: RevocationTicket) -> Result<(), SecretError> {
         self.settle_inner(ticket, false)

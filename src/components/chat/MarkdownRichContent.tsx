@@ -396,7 +396,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ content, language = 'text', block
             'flex items-center gap-1.5 text-xs transition-all duration-200',
             copied
               ? 'text-green-500'
-              : 'text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100'
+              : 'text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
           )}
         >
           <Icon name={copied ? 'check' : 'copy'} size={12} />

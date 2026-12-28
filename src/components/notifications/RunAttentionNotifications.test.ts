@@ -7,7 +7,7 @@ import { notify } from '../ui/toastService';
 import { useNotificationCenterStore } from '../../stores/useNotificationCenterStore';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { operateRunKey, type OperateRunInput } from '../../services/operateInboxModel';
-import { openWorkflowNotificationContext } from '../../services/openWorkflowNotificationContext';
+import { openWorkflowNotificationContext } from '../../composition/openWorkflowNotificationContext';
 import { emitRunAttentionNotification, isRunEventVisible, reconcileRunNotifications } from './RunAttentionNotifications';
 
 const t = ((_key: string, fallback: string) => fallback) as unknown as TFunction;
@@ -18,19 +18,19 @@ afterEach(() => { send.mockClear(); openWorkflowRun030(null); useAppStore.setSta
 it('opens the waiting run in Operate from its notification', () => {
   const scope = inspectionFixture030().state.scope;
   const event = { key: 'operate-run:request:r1', kind: 'approval' as const, systemLabel: 'Articles', runLabel: 'October review',
-    title: 'Publish?', target: { scope }, requestId: 'r1' };
+    title: 'Publish?', target: { scope }, requestId: 'r1', instanceId: 'writer-1' };
   emitRunAttentionNotification(event, t);
   const [title, options] = send.mock.calls[0];
   expect(title).toBe('Approval required');
   expect(options).toMatchObject({ category: 'task_attention_required', workflowNavigation: { kind: 'run', requestId: 'r1' }, description: 'Articles · Publish?', notificationKey: event.key });
   void options.actions![0].onClick();
   expect(useAppStore.getState().mode).toBe('Implement');
-  expect(workflowRunTargetSnapshot030()).toMatchObject({ scope, requestId: 'r1' });
+  expect(workflowRunTargetSnapshot030()).toMatchObject({ scope, requestId: 'r1', instanceId: 'writer-1' });
   expect(isRunEventVisible({ ...event, requestId: 'r2' })).toBe(false);
   openWorkflowRun030(null);
   expect(isRunEventVisible(event)).toBe(false);
 
-  emitRunAttentionNotification({ ...event, key: 'operate-run:finished:k', kind: 'failed', title: null, requestId: undefined }, t);
+  emitRunAttentionNotification({ ...event, key: 'operate-run:finished:k', kind: 'failed', title: null, requestId: undefined, instanceId: undefined }, t);
   expect(send.mock.calls[1]).toMatchObject(['Run failed', { category: 'task_run_error', tone: 'error', description: 'Articles · October review' }]);
 });
 

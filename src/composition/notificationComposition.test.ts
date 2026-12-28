@@ -1,6 +1,6 @@
 import { expect, it, mock } from 'bun:test';
 
-mock.module('../services/openWorkflowNotificationContext', () => ({ openWorkflowNotificationContext: async () => undefined }));
+mock.module('./openWorkflowNotificationContext', () => ({ openWorkflowNotificationContext: async () => undefined }));
 const seen: string[] = [];
 const state = { inAppNotificationsEnabled: false, notificationChannelModes: {} };
 mock.module('../components/ui/toastService', () => ({ notify: { success: (message: string) => seen.push(message) } }));

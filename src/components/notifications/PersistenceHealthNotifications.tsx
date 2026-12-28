@@ -36,7 +36,7 @@ export function PersistenceHealthNotifications() {
       for (const [key, message] of Object.entries(issues)) {
         if (announced.get(key) === message) continue;
         announced.set(key, message);
-        notify.actionRequired(t('backup.recovery', 'Recovery required. Original data preserved.'), {
+        notify.actionRequired(t('persistenceHealth.recovery', 'Recovery required. Original data preserved.'), {
           description: message,
           notificationKey: `persistence:${key}`,
           actions: [{ label: t('settings.title', 'Settings'), onClick: () => useAppStore.getState().openSettings('general') }],
@@ -88,7 +88,7 @@ export function PersistenceHealthNotifications() {
   };
 
   const panelTitle = issueEntries.length > 0
-    ? t('backup.recovery', 'Recovery required. Original data preserved.')
+    ? t('persistenceHealth.recovery', 'Recovery required. Original data preserved.')
     : t('chat.queueRecoveryTitle', 'Queued messages need attention');
   const panelDescription = recoveryEntries.length > 0
     ? t(
@@ -117,7 +117,7 @@ export function PersistenceHealthNotifications() {
                 role="alert"
                 className="rounded-lg border border-red-400/20 bg-red-500/10 p-2 text-xs text-red-100"
               >
-                <div className="font-medium">{t('backup.recovery', 'Recovery required. Original data preserved.')}</div>
+                <div className="font-medium">{t('persistenceHealth.recovery', 'Recovery required. Original data preserved.')}</div>
                 <p className="mt-1 whitespace-pre-wrap break-words text-red-100/90">{message}</p>
               </div>
             ))}

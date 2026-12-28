@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import { useNotificationCenterStore } from '../../stores/useNotificationCenterStore';
-import { openWorkflowNotificationContext } from '../../services/openWorkflowNotificationContext';
+import { openWorkflowNotificationContext } from '../../composition/openWorkflowNotificationContext';
 import { installNotificationNavigation } from '../../services/notificationNavigation';
 import type { TFunction } from 'i18next';
 import type { ChatMessage, Conversation, PendingToolApproval } from '../../types';

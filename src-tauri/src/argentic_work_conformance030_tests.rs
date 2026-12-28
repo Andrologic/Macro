@@ -90,7 +90,8 @@ fn eval(op: &str, input: &Value) -> Result<Value, work::Error> {
     }
     let mut contract = contract_for(input)?;
     if op == "submission" {
-        return work::validate_submission(&contract, input.get("raw"));
+        // The standalone TypeScript validator has no controller-level requiredTextResult.
+        return work::validate_submission(&contract, input.get("raw"), &Value::Undefined);
     }
     if op == "requires" {
         return work::requires_submission(&contract).map(Value::Bool);

@@ -1,12 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppVersion } from '../../hooks/useAppVersion';
-import {
-  loadPreference,
-  PREF_KEYS,
-  savePreference,
-  subscribePreference,
-} from '../../services/preferences';
+import { loadPreference, PREF_KEYS, savePreference } from '../../services/preferences';
 import {
   normalizePendingUpdateReleaseNote,
   normalizeSeenReleaseNoteVersions,
@@ -15,10 +10,6 @@ import {
   type ReleaseNote,
 } from '../../services/releaseNotes';
 import { MarkdownRenderer } from '../chat/MarkdownRenderer';
-import {
-  hasFinishedCurrentOnboarding,
-  type OnboardingPreferenceState,
-} from '../onboarding/onboardingPreference';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 
@@ -30,84 +21,51 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({ enabled })
   const { t, i18n } = useTranslation();
   const appVersion = useAppVersion();
   const language = i18n.resolvedLanguage ?? i18n.language;
-  const [note, setNote] = useState<ReleaseNote | null>(null);
-  const [pendingNoteVersion, setPendingNoteVersion] = useState<string | null>(null);
-  const [isOpen, setIsOpen] = useState(false);
-  const [seenVersions, setSeenVersions] = useState<string[]>([]);
-  const [isReady, setIsReady] = useState(false);
+  const [visibleNote, setVisibleNote] = useState<{
+    note: ReleaseNote;
+    seenVersions: string[];
+    clearPendingUpdate: boolean;
+  } | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    setVisibleNote(null);
     if (!enabled) return;
 
     let cancelled = false;
-    let onboardingFinished = false;
-    let loadedSeenVersions: string[] = [];
-    let loadedNote: ReleaseNote | null = null;
-    let preferencesLoaded = false;
-
-    setIsReady(false);
-    setIsOpen(false);
-    setNote(null);
-    setPendingNoteVersion(null);
-
-    const refreshVisibility = () => {
-      if (cancelled || !preferencesLoaded || !onboardingFinished) return;
-      setSeenVersions(loadedSeenVersions);
-      setNote(loadedNote);
-      setIsReady(true);
-      setIsOpen(shouldShowReleaseNote(loadedNote, loadedSeenVersions));
-    };
-
-    const unsubscribe = subscribePreference<OnboardingPreferenceState>(
-      PREF_KEYS.ONBOARDING_STATE,
-      (state) => {
-        onboardingFinished = hasFinishedCurrentOnboarding(state);
-        refreshVisibility();
-      },
-    );
-
     void Promise.all([
       loadPreference<unknown>(PREF_KEYS.RELEASE_NOTES_SEEN_VERSIONS),
-      loadPreference<OnboardingPreferenceState>(PREF_KEYS.ONBOARDING_STATE),
       loadPreference<unknown>(PREF_KEYS.RELEASE_NOTES_PENDING_UPDATE),
-    ]).then(([persistedSeenVersions, onboardingState, pendingValue]) => {
+    ]).then(([persistedSeenVersions, pendingValue]) => {
       if (cancelled) return;
-      loadedSeenVersions = normalizeSeenReleaseNoteVersions(persistedSeenVersions);
+      const seenVersions = normalizeSeenReleaseNoteVersions(persistedSeenVersions);
       const pendingNote = normalizePendingUpdateReleaseNote(pendingValue);
-      loadedNote = resolveReleaseNote(appVersion, language, pendingNote);
-      setPendingNoteVersion(pendingNote?.version === appVersion ? appVersion : null);
-      onboardingFinished = hasFinishedCurrentOnboarding(onboardingState);
-      preferencesLoaded = true;
-      refreshVisibility();
+      const note = resolveReleaseNote(appVersion, language, pendingNote);
+      if (shouldShowReleaseNote(note, seenVersions)) {
+        setVisibleNote({ note, seenVersions, clearPendingUpdate: pendingNote?.version === appVersion });
+      }
     });
 
     return () => {
       cancelled = true;
-      unsubscribe();
     };
   }, [appVersion, enabled, language]);
 
   const close = useCallback(() => {
-    if (!note) {
-      setIsOpen(false);
-      return;
-    }
-
-    const nextSeenVersions = Array.from(new Set([...seenVersions, note.version]));
-    setSeenVersions(nextSeenVersions);
-    setIsOpen(false);
+    if (!visibleNote) return;
+    const { note, seenVersions, clearPendingUpdate } = visibleNote;
+    setVisibleNote(null);
     const saves = [
-      savePreference(PREF_KEYS.RELEASE_NOTES_SEEN_VERSIONS, nextSeenVersions),
+      savePreference(PREF_KEYS.RELEASE_NOTES_SEEN_VERSIONS, [...seenVersions, note.version]),
     ];
-    if (pendingNoteVersion === note.version) {
-      setPendingNoteVersion(null);
+    if (clearPendingUpdate) {
       saves.push(savePreference(PREF_KEYS.RELEASE_NOTES_PENDING_UPDATE, null));
     }
     void Promise.all(saves);
-  }, [note, pendingNoteVersion, seenVersions]);
+  }, [visibleNote]);
 
-  if (!enabled || !isReady || !isOpen || !note) return null;
+  if (!enabled || !visibleNote) return null;
+  const { note } = visibleNote;
 
   return (
     <Dialog

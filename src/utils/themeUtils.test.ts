@@ -122,6 +122,7 @@ describe('deriveControlTheme', () => {
       const theme: Theme = await Bun.file('public' + path).json();
       const { action, caption, label, heading } = deriveControlTheme(theme);
       expect(contrast(action, theme.colors.primaryForeground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme.colors.destructive, theme.colors.destructiveForeground)).toBeGreaterThanOrEqual(4.5);
       for (const surface of [theme.colors.card, theme.colors.background]) {
         expect(contrast(heading, surface)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(caption, surface)).toBeGreaterThanOrEqual(4.5);

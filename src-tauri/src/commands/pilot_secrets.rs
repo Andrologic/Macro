@@ -261,15 +261,6 @@ pub async fn pilot_secret_delete(
     blocking(move || manager.delete(&scope, &generation)).await
 }
 
-#[cfg(test)]
-pub(crate) fn qualification_backup_context(
-    actual: &serde_json::Value,
-    original_id: &str,
-    attached: bool,
-) {
-    tests::qualification_backup_context(actual, original_id, attached);
-}
-
 /// Connection identifiers are intent only. Native /me and pair preflight still
 /// establish account, producer identity and current rights from the relay.
 #[derive(Clone, Deserialize)]

@@ -239,15 +239,11 @@ impl LocalSecretStore {
 
     fn restore_pending(&self) -> Result<bool, SecretError> {
         let parent = self.path.parent().ok_or(SecretError::PolicyUnavailable)?;
-        Ok(parent.join("local-backup/restoring.json").try_exists()?)
+        Ok(crate::profile_startup::interrupted_restore(parent)?)
     }
 
     pub(in crate::secrets) fn read_policy_file(&self) -> Result<ProviderSecretsFile, SecretError> {
-        self.read_policy_file_mode(false)
-    }
-
-    fn read_policy_file_mode(&self, restoring: bool) -> Result<ProviderSecretsFile, SecretError> {
-        if (!restoring && self.restore_pending()?) || self.migration_journal_path().try_exists()? {
+        if self.restore_pending()? || self.migration_journal_path().try_exists()? {
             return Err(SecretError::PolicyUnavailable);
         }
         if !self.policy_file_exists()? {
@@ -268,21 +264,7 @@ impl LocalSecretStore {
     pub(in crate::secrets) fn prepare_policy_file(
         &self,
     ) -> Result<ProviderSecretsFile, SecretError> {
-        self.prepare_policy_file_mode(false)
-    }
-
-    /// Only the startup owner, while holding the continuous restore exclusion.
-    pub(in crate::secrets) fn prepare_restored_policy_file(
-        &self,
-    ) -> Result<ProviderSecretsFile, SecretError> {
-        self.prepare_policy_file_mode(true)
-    }
-
-    fn prepare_policy_file_mode(
-        &self,
-        restoring: bool,
-    ) -> Result<ProviderSecretsFile, SecretError> {
-        if !restoring && self.restore_pending()? {
+        if self.restore_pending()? {
             return Err(SecretError::PolicyUnavailable);
         }
         self.policy_file_exists()?;
@@ -322,7 +304,7 @@ impl LocalSecretStore {
         } else {
             self.write_file(&data)?;
         }
-        self.read_policy_file_mode(restoring)
+        self.read_policy_file()
     }
 
     /// Ordinary invalidation cannot repair or accept a missing epoch.

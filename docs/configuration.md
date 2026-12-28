@@ -376,16 +376,13 @@ compatibilité.
 Macro écarte les anciennes sections `languageServer` et `webSearch` de
 `tools.json` après avoir reporté un éventuel refus `webSearch.fetchEnabled: false`
 sur `builtIn.web_fetch`. Ce refus prévaut même si l’ancien profil enregistrait
-l’interrupteur intégré à sa valeur par défaut `true`. Réactiver la lecture dans
-les paramètres globaux retire ce refus. Le fichier brut conserve les autres clés. La copie
+l’interrupteur intégré à sa valeur par défaut `true`. Tant que ce refus est
+présent dans le fichier ou dans sa copie approuvée, passer `builtIn.web_fetch`
+à `true` dans `tools.json` ne suffit pas à réactiver la lecture. L’interface
+actuelle ne permet plus de lever cet ancien refus.
+
+Le fichier brut conserve les autres clés. La copie
 approuvée conserve uniquement leur valeur déjà approuvée, si elle existe. L’approbation d’un réglage actif
 ne valide pas une modification LSP en attente. Une ancienne version qui
 rouvre le profil peut donc demander son approbation. Le format de la copie
 approuvée ne retrace pas l’origine du consentement déjà enregistré.
-
-Une sauvegarde portable transporte la configuration approuvée et écarte les
-propositions en attente. Si la copie approuvée de `tools.json` est absente,
-la sauvegarde conserve les réglages actifs disponibles et retire
-`languageServer` et `webSearch`, faute d’approbation vérifiable. La restauration applique
-la même règle aux anciennes archives. Le rollback local interne conserve
-les fichiers bruts, la copie approuvée et les demandes en attente.

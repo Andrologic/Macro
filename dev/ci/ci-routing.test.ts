@@ -25,8 +25,10 @@ describe('GitHub CI routing', () => {
   test('routes native changes to bounded macOS recovery tests', () => {
     expect(workflow.jobs.classify.outputs.macos).toBe('${{ steps.changes.outputs.macos }}');
     expect(stepByName('classify', 'Classify changed paths').run).toContain('echo "macos=true"');
-    expect(stepByName('macos', 'Run macOS migration, recovery, and updater smoke tests').run)
-      .toBe('bun dev/ci/native-recovery-smoke.mjs --compact-build');
+    const recovery = stepByName('argentic-macos', 'Run macOS migration, recovery, and updater smoke tests');
+    expect(recovery.if).toBe('${{ !cancelled() && matrix.recovery == true }}');
+    expect(recovery['timeout-minutes']).toBe(30);
+    expect(recovery.run).toBe('bun dev/ci/native-recovery-smoke.mjs --compact-build');
     expect(stepByName('windows-native', 'Run Windows migration, recovery, and updater smoke tests').run)
       .toBe('bun dev/ci/native-recovery-smoke.mjs');
   });
@@ -42,6 +44,7 @@ describe('GitHub CI routing', () => {
     const native = workflow.jobs['linux-native'];
     expect(native.if).toContain("needs.classify.outputs.native == 'true' || needs.classify.outputs.configuration == 'true'");
     expect(native.strategy.matrix.shard).toEqual([0, 1, 2, 3, 4]);
+    expect(native.env.CARGO_TERM_COLOR).toBe('never');
     expect(stepByName('linux-native', 'Run native test shard').run)
       .toContain('--partition "hash:$SHARD/4"');
     const processRecovery = stepByName('linux-native', 'Verify native process interruption recovery');
@@ -92,15 +95,24 @@ describe('GitHub CI routing', () => {
 });
 
 
-test('Linux and macOS exercise standalone Argentic independently of Tauri', () => {
+test('only the ARM64 Argentic partition also runs macOS recovery', () => {
   expect(workflow.jobs.argentic.strategy.matrix.include).toEqual([
-    { os: 'ubuntu-latest', partition: '' },
+    { os: 'ubuntu-24.04', partition: '', recovery: false },
   ]);
+  expect(workflow.jobs.argentic.env.ARGENTIC_REQUIRE_BWRAP).toBe('1');
+  const sandbox = stepByName('argentic', 'Verify Bubblewrap can start Linux sandbox processes');
+  expect(sandbox.if).toBe("runner.os == 'Linux'");
+  expect(sandbox.run).toContain('bwrap --unshare-user');
+  expect(sandbox.run).toContain('bwrap-userns-restrict');
+  expect(sandbox.run).not.toContain('sysctl');
   const mac = workflow.jobs['argentic-macos'];
+  expect(workflow.jobs.macos).toBeUndefined();
+  expect(mac.if).toContain("needs.classify.outputs.macos == 'true'");
+  expect(mac.strategy['fail-fast']).toBe(false);
   expect(mac.steps).toEqual(workflow.jobs.argentic.steps);
   expect(mac.strategy.matrix.include).toEqual([
-    { os: 'macos-15-intel', partition: 'slice:1/2' },
-    { os: 'macos-15', partition: 'slice:2/2' },
+    { os: 'macos-15-intel', partition: 'slice:1/2', recovery: false },
+    { os: 'macos-15', partition: 'slice:2/2', recovery: true },
   ]);
   const check = stepByName('argentic', 'Test standalone Argentic engine and host');
   expect(check.env.PARTITION).toBe('${{ matrix.partition }}');
@@ -110,10 +122,9 @@ test('Linux and macOS exercise standalone Argentic independently of Tauri', () =
 test('the required macOS check covers both recovery and the Argentic matrix', () => {
   const gate = workflow.jobs['macos-validation'];
   expect(gate.name).toBe('macOS native recovery smoke');
-  expect(gate.needs).toEqual(['classify', 'macos', 'argentic-macos']);
+  expect(gate.needs).toEqual(['classify', 'argentic-macos']);
   expect(gate.if).toContain('always()');
   const check = stepByName('macos-validation', 'Check macOS job results');
-  expect(check.env.ARGENTIC_RESULT).toBe('${{ needs.argentic-macos.result }}');
-  expect(check.env.RECOVERY_RESULT).toBe('${{ needs.macos.result }}');
-  expect(check.run).toContain('[[ "$RECOVERY_RESULT" == success && "$ARGENTIC_RESULT" == success ]]');
+  expect(check.env.MACOS_RESULT).toBe('${{ needs.argentic-macos.result }}');
+  expect(check.run).toContain('[[ "$MACOS_RESULT" == success ]]');
 });

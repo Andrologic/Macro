@@ -3153,7 +3153,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(unchanged, approved);
-        assert_eq!(unchanged["riskLevel"], "balanced");
+        assert_eq!(unchanged["riskLevel"], "automatic");
     }
 
     #[test]

@@ -131,7 +131,7 @@ export const ProvidersSettings: React.FC = () => {
   const { matches } = useSettingsSearch();
   const [editingProvider, setEditingProvider] = useState<EditingProvider | null>(null);
   const [isCreating, setIsCreating] = useState(false);
-  const [testingId, setTestingId] = useState<string | null>(null);
+  const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ id: string; success: boolean; message: string } | null>(
     null
   );
@@ -142,6 +142,12 @@ export const ProvidersSettings: React.FC = () => {
   const [revealingProviderId, setRevealingProviderId] = useState<string | null>(null);
   const [showApiKey, setShowApiKey] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<ProviderFieldErrors>({});
+  const testRevision = React.useRef(0);
+  const invalidateTest = () => {
+    testRevision.current += 1;
+    setTestResult(null);
+    setIsTesting(false);
+  };
   const nameInputRef = React.useRef<HTMLInputElement | null>(null);
   const baseUrlInputRef = React.useRef<HTMLInputElement | null>(null);
   const apiKeyInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -446,7 +452,7 @@ export const ProvidersSettings: React.FC = () => {
       copilotSendTimeoutMinutes: timeoutMsToMinutesInput(providerSettings?.copilotSendTimeoutMs),
     });
     setIsCreating(false);
-    setTestResult(null);
+    invalidateTest();
   };
 
   const handleCreate = () => {
@@ -464,7 +470,7 @@ export const ProvidersSettings: React.FC = () => {
       copilotSendTimeoutMinutes: String(DEFAULT_COPILOT_SEND_TIMEOUT_MINUTES),
     });
     setIsCreating(true);
-    setTestResult(null);
+    invalidateTest();
   };
 
   const handleSave = async () => {
@@ -544,6 +550,7 @@ export const ProvidersSettings: React.FC = () => {
         }
         notify.success(t('providers.updated', 'Provider updated'));
       }
+      invalidateTest();
       setEditingProvider(null);
       setIsCreating(false);
     } catch (error) {
@@ -559,31 +566,37 @@ export const ProvidersSettings: React.FC = () => {
   const handleTest = async () => {
     if (!editingProvider) return;
 
-    setTestingId('current');
-    setTestResult(null);
+    invalidateTest();
+    const savedProvider = providerConfigs.find((provider) => provider.id === editingProvider.id);
+    if (
+      isCreating || !savedProvider || editingProvider.apiKeyTouched ||
+      editingProvider.baseUrl !== savedProvider.baseUrl ||
+      editingProvider.providerType !== savedProvider.providerType ||
+      editingProvider.isLocal !== savedProvider.isLocal
+    ) {
+      notify.error(t('providers.testSaveFirst', 'Please save the provider before testing.'));
+      return;
+    }
+
+    const revision = testRevision.current;
+    setIsTesting(true);
     try {
-      if (isCreating) {
-        notify.error(t('providers.testSaveFirst', 'Please save the provider before testing.'));
-        return;
-      }
-      if (editingProvider.apiKeyTouched) {
-        notify.error(t('providers.testSaveFirst', 'Please save the provider before testing.'));
-        return;
-      }
       const response = await testConnection(editingProvider.id);
+      if (revision !== testRevision.current) return;
       setTestResult({
         id: editingProvider.id,
         success: response.success,
         message: response.message,
       });
     } catch {
+      if (revision !== testRevision.current) return;
       setTestResult({
         id: editingProvider.id || 'new',
         success: false,
         message: t('notify.connectionFailed', 'Connection failed'),
       });
     } finally {
-      setTestingId(null);
+      if (revision === testRevision.current) setIsTesting(false);
     }
   };
 
@@ -592,6 +605,7 @@ export const ProvidersSettings: React.FC = () => {
     setDeleting(true);
     try {
       await deleteProviderConfig(editingProvider.id);
+      invalidateTest();
       setEditingProvider(null);
       setIsDeleteConfirmOpen(false);
       notify.success(t('providers.deleted', 'Provider deleted'));
@@ -656,6 +670,7 @@ export const ProvidersSettings: React.FC = () => {
   };
 
   const handleClearStoredApiKey = () => {
+    invalidateTest();
     setShowApiKey(false);
     setEditingProvider((current) =>
       current
@@ -677,7 +692,7 @@ export const ProvidersSettings: React.FC = () => {
       <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex items-center gap-2">
-            <button type="button" aria-label={t('providers.backToProviders', 'Back to providers')} onClick={() => setEditingProvider(null)} className="shrink-0 rounded-full p-1 hover:bg-muted">
+            <button type="button" aria-label={t('providers.backToProviders', 'Back to providers')} onClick={() => { invalidateTest(); setEditingProvider(null); }} className="shrink-0 rounded-full p-1 hover:bg-muted">
               <Icon name="arrow-left" size={18} />
             </button>
             <h3 className="text-lg font-medium">
@@ -724,6 +739,7 @@ export const ProvidersSettings: React.FC = () => {
                 value={editingProvider.providerType}
                 disabled={isLinkedProviderType(editingProvider.providerType)}
                 onChange={(event) => {
+                  invalidateTest();
                   const providerType = event.target.value;
                   setEditingProvider({
                     ...editingProvider,
@@ -763,6 +779,7 @@ export const ProvidersSettings: React.FC = () => {
                   aria-invalid={Boolean(fieldErrors.baseUrl)}
                   aria-describedby={fieldErrors.baseUrl ? 'provider-base-url-error' : undefined}
                   onChange={(event) => {
+                    invalidateTest();
                     setFieldErrors((current) => ({ ...current, baseUrl: undefined }));
                     setEditingProvider({ ...editingProvider, baseUrl: event.target.value });
                   }}
@@ -788,6 +805,7 @@ export const ProvidersSettings: React.FC = () => {
                   checked={editingProvider.isLocal}
                   disabled={isLocalProviderType(editingProvider.providerType)}
                   onCheckedChange={(isLocal) => {
+                    invalidateTest();
                     setFieldErrors((current) => ({ ...current, baseUrl: undefined }));
                     setEditingProvider({ ...editingProvider, isLocal });
                   }}
@@ -806,14 +824,15 @@ export const ProvidersSettings: React.FC = () => {
                       autoFocus={!isCreating && !editingProvider.isLocal && !editingProvider.hasStoredApiKey && !editingProvider.apiKey}
                       type={showApiKey ? 'text' : 'password'}
                       value={editingProvider.apiKey}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        invalidateTest();
                         setEditingProvider({
                           ...editingProvider,
                           apiKey: event.target.value,
                           apiKeyLoaded: true,
                           apiKeyTouched: true,
-                        })
-                      }
+                        });
+                      }}
                       placeholder={
                         !isCreating &&
                         editingProvider.hasStoredApiKey &&
@@ -926,8 +945,9 @@ export const ProvidersSettings: React.FC = () => {
               <Button
                 variant="secondary"
                 onClick={handleTest}
-                isLoading={testingId === 'current'}
+                isLoading={isTesting}
                 size="sm"
+                aria-label={t('providers.testConnection', 'Test Connection')}
               >
                 {t('providers.testConnection', 'Test Connection')}
               </Button>

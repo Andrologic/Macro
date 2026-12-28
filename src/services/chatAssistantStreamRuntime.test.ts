@@ -160,6 +160,7 @@ function setup() {
       }),
     },
     tools: { journal: allowChatToolInvocationJournal, execute, preserve, boundError }, replay: { finalize: mock(async () => undefined) },
+    reviewTransport: async () => "ESCALATE",
     transport: (options) => {
       const done = deferred<void>();
       calls.push({ options, done });

@@ -309,93 +309,6 @@
     "account": "Compte",
     "operate": "Operate"
   },
-  "onboarding": {
-    "pageLabel": "Mise en route de Macro",
-    "progress": "Étape {{current}} sur {{total}}",
-    "start": "Commencer",
-    "steps": {
-      "welcome": {
-        "title": "Bienvenue dans Macro.",
-        "body": "Choisissez votre langue et votre thème."
-      },
-      "ai": {
-        "title": "Connectez une IA.",
-        "body": "Cliquez sur celle que vous utilisez déjà."
-      },
-      "preferences": {
-        "title": "Derniers réglages.",
-        "body": "Vous pourrez les changer à tout moment."
-      }
-    },
-    "welcome": {
-      "language": "Langue",
-      "theme": "Thème"
-    },
-    "ai": {
-      "connect": "Connecter",
-      "connectName": "Connecter {{name}}",
-      "withAccount": "Avec votre compte",
-      "withKey": "Avec une clé API",
-      "connecting": "Connexion…",
-      "inBrowser": "Continuez dans votre navigateur.",
-      "installing": "Installation… {{progress}}",
-      "enterCode": "Entrez ce code sur GitHub :",
-      "openGitHub": "Copier et ouvrir GitHub",
-      "keyPlaceholder": "Collez votre clé",
-      "getKey": "Obtenir une clé",
-      "more": "Autres IA et IA locales",
-      "connected": "Connectée",
-      "keyLabel": "Clé API {{name}}",
-      "keyUnverified": "La clé est enregistrée, mais {{name}} n’a pas pu la confirmer. Vérifiez-la dans les paramètres."
-    },
-    "preferences": {
-      "notifications": {
-        "title": "Me prévenir",
-        "hint": "Quand un agent attend votre réponse ou qu’une exécution se termine.",
-        "denied": "Votre ordinateur bloque les notifications de Macro. Autorisez-les dans ses réglages. En attendant, les demandes s’affichent dans Macro."
-      },
-      "autonomy": {
-        "title": "Permissions de l’assistant",
-        "hint": "Choix par défaut pour Chat et Architect. Les agents des blueprints ont leurs propres permissions."
-      },
-      "folder": {
-        "title": "Dossier des exécutions",
-        "hint": "Chaque lancement y range ses fichiers dans son propre dossier.",
-        "change": "Changer",
-        "error": "Impossible de charger ou de modifier ce dossier."
-      }
-    },
-    "scene": {
-      "request": {
-        "title": "Nouvelle demande",
-        "sub": "Un message client"
-      },
-      "research": {
-        "title": "Recherche",
-        "sub": "Rassemble les faits"
-      },
-      "write": {
-        "title": "Rédaction",
-        "sub": "Écrit le texte"
-      },
-      "illustrate": {
-        "title": "Illustration",
-        "sub": "Crée les visuels"
-      },
-      "review": {
-        "title": "Relecture",
-        "sub": "Vérifie le travail"
-      },
-      "approve": {
-        "title": "Votre accord",
-        "sub": "Vous avez le dernier mot"
-      },
-      "result": {
-        "title": "Livré",
-        "sub": "Envoyé au client"
-      }
-    }
-  },
   "footer": {
     "sync": {
       "resolve": "Résoudre"
@@ -1420,7 +1333,7 @@
       "deviceCodeHelp": "Saisissez ce code sur GitHub pour connecter cet ordinateur.",
       "copyAndOpenGitHub": "Copier le code et ouvrir GitHub",
       "copyCodeFailed": "Impossible de copier le code. Copiez-le manuellement avant d’ouvrir GitHub.",
-      "openGitHubFailed": "Le code a été copié. Ouvrez github.com/login/device dans votre navigateur.",
+      "openGitHubFailed": "Ouvrez github.com/login/device dans votre navigateur.",
       "finishingConnection": "Connexion en cours…",
       "openGitHub": "Ouvrir GitHub",
       "check": "Vérifier maintenant",
@@ -1813,7 +1726,7 @@
     "connectionModelVerified": "Connexion réussie avec le modèle {{model}}.",
     "connectionModelsFound_zero": "Connexion réussie. {{count}} modèles trouvés.",
     "connectionLmStudioModelsFound_zero": "Connexion réussie. {{count}} modèles LM Studio trouvés.",
-    "testSaveFirst": "Enregistrez le fournisseur avant de le tester.",
+    "testSaveFirst": "Enregistrez les modifications avant de tester la connexion.",
     "testConnection": "Tester la connexion",
     "saveProvider": "Enregistrer",
     "connectBrowserHint": "Connectez-vous avec ChatGPT dans votre navigateur.",
@@ -2514,52 +2427,23 @@
     "noSlashContext": "Aucun contexte disponible.",
     "slashMenuLabel": "Insérer un contexte"
   },
-  "backup": {
-    "confirmReplace": "Préparer le remplacement",
-    "destination": "Destination de la nouvelle archive",
-    "source": "Archive à restaurer",
-    "scheduledTitle": "Opération préparée",
-    "desktopRequired": "Ouvrez Macro sur ordinateur pour sauvegarder ou restaurer ses données locales.",
-    "restoreHelp": "Remplacer les données locales par une archive. Conserver le profil précédent pour récupération.",
-    "exportHelp": "Enregistrer les données locales dans une nouvelle archive au prochain démarrage.",
-    "limits": "Utilisez la même version de Macro. Les chemins des projets sont conservés. Le manifeste est limité à 256 Mio, hors fichiers Architect.",
-    "limitsTitle": "Compatibilité, limites et données privées",
-    "exclusions": "Sauvegardez séparément vos propres dossiers, projets et historiques Git.",
-    "title": "Sauvegardes",
-    "scope": "L’archive inclut la bibliothèque Architect, les exécutions et leur historique, les ressources de lancement, les dossiers créés par Macro, les conversations et les réglages.",
-    "secrets": "L’archive n’est pas chiffrée et peut contenir des données privées. Conservez-la en lieu sûr. Les clés et identifiants sont exclus. Reconnectez vos services après restauration.",
-    "recovery": "Récupération nécessaire. Les données originales sont conservées.",
-    "path": "Chemin absolu du fichier de sauvegarde local",
-    "export": "Sauvegarder",
-    "restore": "Restaurer",
-    "confirmTitle": "Confirmer l’opération sur le profil",
-    "confirmRestore": "Au redémarrage, Macro vérifiera l’archive et remplacera votre profil sans fusion. Une copie de secours sera conservée. Les instructions en attente resteront en pause. Arrêtez les tâches en cours, confirmez et redémarrez immédiatement Macro.",
-    "confirmExport": "Choisissez un nouveau fichier. Arrêtez les tâches en cours, confirmez et redémarrez Macro sans modifier la session. L’archive sera créée au démarrage.",
-    "confirm": "Confirmer",
-    "scheduled": "Opération préparée. Quittez complètement Macro, puis rouvrez-le. Ne modifiez plus cette session avant de quitter.",
-    "resultExported": "Sauvegarde enregistrée.",
-    "resultRestored": "Profil restauré. Le profil précédent est conservé au chemin ci-dessous.",
-    "resultRolledBack": "La restauration interrompue a été annulée. Le profil précédent a été récupéré.",
-    "resultFailed": "L’opération de sauvegarde n’a pas pu se terminer. Consultez les détails du diagnostic.",
-    "resultInvalidRequest": "La demande en attente était invalide et a été isolée. Votre profil n’a pas été modifié.",
-    "resultLegacy": "Le résultat d’une version précédente est disponible dans les détails du diagnostic.",
-    "diagnostics": "Détails du diagnostic",
+  "startupFailure": {
+    "profileOpenFailedTitle": "Macro n’a pas pu ouvrir le profil",
+    "profileOpenFailedHint": "Consultez le diagnostic, puis sélectionnez Réessayer pour redémarrer Macro.",
     "sessionReplacedTitle": "Session ouverte dans un autre onglet",
     "sessionReplacedHint": "Rechargez cet onglet pour continuer à utiliser Macro ici.",
     "sessionReplacedReload": "Recharger",
     "runtimeUnavailableTitle": "Moteur de bureau indisponible",
     "runtimeUnavailableHint": "Macro redémarre ou n’est pas lancé. Réessayez lorsque le moteur de bureau est prêt.",
-    "startupTitle": "Récupération du profil nécessaire",
-    "nativeRecoveryHint": "Macro a suspendu l’ouverture du profil local. Réessayez pour redémarrer Macro et reprendre la récupération.",
-    "restoreRecoveryTitle": "La restauration du profil n’a pas pu se terminer",
-    "profileOpenFailedTitle": "Macro n’a pas pu ouvrir le profil",
-    "profileOpenFailedHint": "Consultez le diagnostic, puis sélectionnez Réessayer pour redémarrer Macro.",
-    "recoveryQuit": "Quitter",
-    "revealPreservedArchive": "Afficher l’archive conservée",
-    "revealRecoveryFolder": "Ouvrir le dossier de récupération",
+    "diagnostics": "Détails du diagnostic",
     "copyDiagnostics": "Copier le diagnostic",
     "diagnosticsCopied": "Diagnostic copié.",
     "recoveryActionFailed": "L’action a échoué. Consultez le diagnostic.",
-    "startupRecovery": "La restauration des données du navigateur n’a pas pu se terminer. L’archive native de récupération est conservée. Consultez le diagnostic, libérez du stockage local si nécessaire, puis redémarrez Macro pour réessayer."
+    "recoveryQuit": "Quitter"
+  },
+  "persistenceHealth": {
+    "recovery": "Récupération nécessaire. Les données originales sont conservées.",
+    "diagnostics": "Détails du diagnostic",
+    "copyDiagnostics": "Copier le diagnostic"
   }
 }

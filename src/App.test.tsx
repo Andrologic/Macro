@@ -39,10 +39,11 @@ type AppBootstrapSnapshot = {
 };
 
 let appState: AppStoreState;
+let toggleLeftFromShortcut: (() => void) | undefined;
 let appBootstrapSnapshot: AppBootstrapSnapshot;
 let importCounter = 0;
 let browserRuntimeEnabled = false;
-let setupState: { status: 'pending' | 'done' } | { status: 'open'; lastStepId: string | null } = { status: 'done' };
+
 const restartBootstrapMock = mock(async () => undefined);
 const retryArchitectLibraryMock = mock(async () => undefined);
 const actualRuntimeBridge = await import("./services/tauriRuntimeBridge");
@@ -87,7 +88,7 @@ const registerAppMocks = () => {
   }));
 
   mock.module('./hooks/useGlobalShortcuts', () => ({
-    useGlobalShortcuts: () => undefined,
+    useGlobalShortcuts: (onToggleLeft?: () => void) => { toggleLeftFromShortcut = onToggleLeft; },
   }));
 
   mock.module('./stores/useAppStore', () => ({
@@ -100,10 +101,6 @@ const registerAppMocks = () => {
 
   mock.module('./components/ui/Toaster', () => ({
     Toaster: () => <div data-testid="mock-toaster" />,
-  }));
-
-  mock.module('./components/layout/PanelResizer', () => ({
-    PanelResizer: () => <div data-testid="mock-resizer" />,
   }));
 
   mock.module('./components/layout/ModeRouter', () => ({
@@ -140,19 +137,9 @@ const registerAppMocks = () => {
     },
   }));
 
-  mock.module('./components/onboarding/useFirstRunSetup', () => ({
-    useFirstRunSetup: () => ({ setup: setupState, finish: () => undefined }),
-  }));
-
-  mock.module('./components/onboarding/SetupPage', () => ({
-    SetupPage: ({ initialStepId }: { initialStepId?: string | null }) => <main data-testid="mock-setup">{initialStepId}</main>,
-  }));
-
   mock.module('./components/settings/SettingsModal', () => ({
     default: () => null,
   }));
-
-
 
   mock.module('./components/modals/CodeFileViewerModal', () => ({
     default: () => null,
@@ -180,7 +167,6 @@ describe('App layout containment', () => {
 
   beforeEach(() => {
     browserRuntimeEnabled = false;
-    setupState = { status: 'done' };
     restartBootstrapMock.mockClear();
     retryArchitectLibraryMock.mockClear();
     hydrateArchivedConversationIdsMock.mockClear();
@@ -273,53 +259,46 @@ describe('App layout containment', () => {
     expect(rightPanelWrapper?.className).toContain('overflow-hidden');
   });
 
-  it('shows the first-run setup in place of the workspace, and nothing before it is decided', async () => {
-    setupState = { status: 'pending' };
+  it('opens the workspace as soon as critical startup finishes', async () => {
+    appBootstrapSnapshot = {
+      ...appBootstrapSnapshot,
+      phase: 'resuming',
+      high: false,
+      normal: false,
+      low: false,
+      ready: false,
+    };
     const { default: App } = await loadApp();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    const render = () => act(async () => {
+
+    await act(async () => {
       root?.render(<App />);
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    await render();
-    expect(container.querySelector('.macro-app-shell')).toBeNull();
-    expect(container.querySelector('[data-testid="mock-setup"]')).toBeNull();
-
-    act(() => root?.unmount());
-    root = createRoot(container);
-    setupState = { status: 'open', lastStepId: 'ai' };
-    await render();
-    expect(container.querySelector('[data-testid="mock-setup"]')?.textContent).toBe('ai');
     expect(container.querySelector('[data-testid="mock-header"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid^="panel-"]')).toBeNull();
+    expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="mock-release-notes"]')).toBeNull();
   });
 
-  it('shows an explicitly opened server item during setup and returns to the same step', async () => {
-    setupState = { status: 'open', lastStepId: 'preferences' };
+  it('keeps the workspace mounted when opening a server deployment after startup', async () => {
     appState.mode = 'Implement';
     const { default: App } = await loadApp();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
     await act(async () => { root?.render(<App />); });
-    const setup = container.querySelector('[data-testid="mock-setup"]');
-    expect(setup?.textContent).toBe('preferences');
-    expect(container.querySelector('[data-testid="panel-center"]')).toBeNull();
     const [binding] = serverExample().current;
     try {
       act(() => openServerItem({ binding, kind: 'deployment', deploymentId: 'deployment-test', minimumRevision: 1 }));
       expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
-      expect(container.querySelector('[data-testid="panel-left"]')).toBeNull();
-      expect(setup?.closest('[hidden]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="panel-right"]')).toBeNull();
     } finally {
       act(() => closeServerItem());
     }
-    expect(container.querySelector('[data-testid="panel-center"]')).toBeNull();
-    expect(container.querySelector('[data-testid="mock-setup"]')).toBe(setup);
-    expect(setup?.closest('[hidden]')).toBeNull();
+    expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
   });
 
   it('hydrates archived conversations even when the left panel starts closed', async () => {
@@ -369,14 +348,14 @@ describe('App layout containment', () => {
 
     await act(async () => { root?.render(<App />); });
     expect(container.querySelector('[data-tour-id="right-panel"]')).toBeNull();
-    expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[role="separator"]')).toHaveLength(1);
 
     await act(async () => {
       openWorkflowRun030({ scope: { systemStartId: 'run-1' } } as Parameters<typeof openWorkflowRun030>[0]);
       setOperateGraphOpen(true);
     });
     expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
-    expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(2);
+    expect(container.querySelectorAll('[role="separator"]')).toHaveLength(2);
   });
 
   it('renders the Architect project navigator with both panel resizers', async () => {
@@ -396,8 +375,83 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="panel-left"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="panel-right"]')).not.toBeNull();
-    expect(container.querySelectorAll('[data-testid="mock-resizer"]')).toHaveLength(2);
+    expect(container.querySelectorAll('[role="separator"]')).toHaveLength(2);
     expect(container.querySelector('[data-testid="panel-left"]')?.parentElement?.style.width).toBe('340px');
+  });
+
+  it('reserves the Architect conversation during drags and restores the navigator after a resize', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const resize = (width: number) => act(async () => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      window.dispatchEvent(new Event('resize'));
+    });
+    appState.mode = 'Architect';
+    appState.architectLeftPanelWidth = 300;
+    appState.rightPanelWidth = 420;
+    appState.setArchitectLeftPanelWidth = mock();
+    appState.setRightPanelWidth = mock();
+    appState.setLeftPanelOpen = mock();
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    try {
+      await resize(1280);
+      await act(async () => { root?.render(<App />); });
+      const handles = container.querySelectorAll<HTMLButtonElement>('[role="separator"]');
+      const drag = (handle: Element, delta: number) => act(() => {
+        handle.dispatchEvent(new MouseEvent('mousedown', { clientX: 500, bubbles: true }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 500 + delta }));
+        document.dispatchEvent(new MouseEvent('mouseup'));
+      });
+      drag(handles[0], 300);
+      drag(handles[1], -300);
+      expect(appState.setArchitectLeftPanelWidth).toHaveBeenCalledWith(380);
+      expect(appState.setRightPanelWidth).toHaveBeenCalledWith(500);
+
+      appState.architectLeftPanelWidth = 420;
+      appState.rightPanelWidth = 600;
+      await resize(1024);
+      expect(container.querySelector('[data-tour-id="left-panel"]')).toBeNull();
+      expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('512px');
+      expect(container.querySelector('[data-tour-id="center-panel"]')).not.toBeNull();
+      await resize(1500);
+      expect(container.querySelector<HTMLElement>('[data-tour-id="left-panel"]')?.style.width).toBe('420px');
+      expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('600px');
+      expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
+    } finally {
+      if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
+  });
+
+  it('reveals the hidden Architect navigator with the shortcut and restores the graph when widened', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    appState.mode = 'Architect';
+    appState.rightPanelWidth = 400;
+    appState.setLeftPanelOpen = (open) => { appState.isLeftPanelOpen = open; };
+    appState.setRightPanelOpen = (open) => { appState.isRightPanelOpen = open; };
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 });
+      await act(async () => { root?.render(<App />); });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).toBeNull();
+      await act(async () => { toggleLeftFromShortcut?.(); root?.render(<App />); });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+      expect(container.querySelector('[data-tour-id="right-panel"]')).toBeNull();
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+      expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
+    } finally {
+      if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
   });
 
   it('keeps the selected Architect version accessible on narrow screens with the right panel collapsed', async () => {

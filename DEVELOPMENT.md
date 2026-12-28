@@ -51,7 +51,7 @@ The repo uses:
 | `bun run ci` | Run the full local CI pipeline. |
 | `bun run release:preflight` | Validate `main`, the release tag, full CI, and local native packaging. |
 | `bun run release:toolchain:diagnose` | Report the resolved Rust tools, installed targets, and native packaging prerequisites. |
-| `bun run test:native:recovery-smoke` | Run the bounded updater, migration, and restore-recovery native checks used on Windows and macOS. |
+| `bun run test:native:recovery-smoke` | Run the bounded updater, migration, and native error-handling checks used on Windows and macOS. |
 
 ## Environment Variables
 

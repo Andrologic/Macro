@@ -250,6 +250,7 @@ describe('ProvidersSettings', () => {
     updateCopilotProviderMock.mockImplementation(async () => undefined);
     createProviderConfigMock.mockClear();
     testConnectionMock.mockClear();
+    testConnectionMock.mockImplementation(async () => ({ success: true, message: 'ok' }));
     providerType = 'copilot';
     copilotTimeoutMs = 2_700_000;
     providerConfigsOverride = null;
@@ -266,6 +267,28 @@ describe('ProvidersSettings', () => {
     container = null;
     root = null;
     mock.restore();
+  });
+
+  it('requires a saved URL and discards results when the URL changes during a test', async () => {
+    providerConfigsOverride = [makeProvider('openai', { hasStoredApiKey: true })];
+    let resolveTest!: (result: { success: boolean; message: string }) => void;
+    testConnectionMock.mockImplementationOnce(() => new Promise((resolve) => { resolveTest = resolve; }));
+    const { ProvidersSettings } = await loadProvidersSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ProvidersSettings />); });
+    await act(async () => click(Array.from(container!.querySelectorAll('button')).find((button) => button.textContent === 'Edit')!));
+    const url = container!.querySelector<HTMLInputElement>('#provider-base-url')!;
+    const test = container!.querySelector<HTMLButtonElement>('button[aria-label="Test Connection"]')!;
+    await act(async () => { click(test); });
+    await act(async () => { setInputValue(url, 'https://changed.example.test/v1'); });
+    await act(async () => { resolveTest({ success: true, message: 'stale result' }); });
+    expect(container!.textContent).not.toContain('stale result');
+    await act(async () => { click(test); });
+    expect(testConnectionMock).toHaveBeenCalledTimes(1);
+    await act(async () => { setInputValue(url, 'https://api.example.test/v1'); click(test); });
+    expect(testConnectionMock).toHaveBeenCalledTimes(2);
+    expect(container!.textContent).toContain('ok');
+    await act(async () => { setInputValue(url, 'https://changed.example.test/v1'); });
+    expect(container!.textContent).not.toContain('ok');
   });
 
   it('checks external accounts only on demand and drops stale identities on refresh', async () => {

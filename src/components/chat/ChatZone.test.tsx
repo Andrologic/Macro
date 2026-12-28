@@ -1714,6 +1714,28 @@ describe('ChatZone', () => {
     }
   });
 
+  it.each(['preparing', 'overflow_recovery'] as const)('offers stop during %s', async (phase) => {
+    const runtime = { ...getMockConversationRuntime(chatState, 'conv-1'), phase };
+    chatState = { ...chatState, getConversationRuntime: () => runtime };
+    await act(async () => requireRoot().render(<ChatZone />));
+    const button = requireContainer().querySelector<HTMLButtonElement>('[data-tour-id="chat-stop-button"]');
+    expect(button).not.toBeNull();
+    await act(async () => button!.click());
+    expect(chatState.stopStreaming).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables image-only active-turn submission until text is entered', async () => {
+    chatState = { ...chatState, isStreaming: true };
+    await act(async () => requireRoot().render(<ChatZone />));
+    await pasteComposerImage();
+    const button = requireContainer().querySelector<HTMLButtonElement>('[data-tour-id="chat-send-button"]')!;
+    expect(button.disabled).toBe(true);
+    await setComposerText('Describe this image');
+    expect(button.disabled).toBe(false);
+    await clickSendButton();
+    expect(chatState.submitDuringActiveTurn).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a file private while an active turn decides whether to accept a message', async () => {
     const pending = createDeferred<void>();
     chatState = { ...chatState, isStreaming: true, submitDuringActiveTurn: mock(async () => {
@@ -3120,6 +3142,51 @@ describe('ChatZone', () => {
     const cancel = requireContainer().querySelector<HTMLButtonElement>('[data-tour-id="chat-edit-cancel-button"]');
     await act(async () => { cancel?.click(); });
     expect(notifyResolveMock).toHaveBeenCalledWith(composerNotificationKey('conv-1'));
+  });
+
+  it('persists the original draft and references while editing a message', async () => {
+    const ref = { kind: 'conversation' as const, id: 'source', title: 'Source', data: { conversationId: 'source' } };
+    chatState = {
+      ...chatState,
+      composerContextRefs: [ref],
+      messages: [buildMessage({ id: 'msg-user-1', role: 'user', content: 'Original message' })],
+    };
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    await setComposerText('Draft before edit');
+    await clickFirstMessageEditButton();
+    await setComposerText('Edited message');
+    await act(async () => { await Bun.sleep(310); });
+    expect(composerDraftsByContextKey['conversation:conv-1']).toEqual({
+      text: 'Draft before edit', images: [], contextRefs: [ref],
+    });
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    expect(chatState.saveComposerDraftForContext).toHaveBeenLastCalledWith('conversation:conv-1', {
+      text: 'Draft before edit', images: [], contextRefs: [ref],
+    });
+  });
+
+  it('restores the rich composer text after a tool approval closes', async () => {
+    await loadChatZoneModule(true);
+    const draft = 'Précision avant décision';
+    composerDraftsByContextKey['conversation:conv-1'] = { text: draft, images: [], contextRefs: [] };
+    const editor = () => requireContainer().querySelector('[contenteditable="true"]');
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    for (let i = 0; i < 50 && editor()?.textContent !== draft; i++) {
+      await act(async () => { await Bun.sleep(15); });
+    }
+    expect(editor()?.textContent).toBe(draft);
+    await act(async () => {
+      useChatStore.setState({ pendingToolApprovalByConversationId: { 'conv-1': {
+        conversationId: 'conv-1', assistantMessageId: 'msg-assistant-1', toolCallId: 'skill-call', toolId: 'skill_run_script', actionGroup: 'escape',
+        riskLevel: 'automatic', isDestructive: false, summary: 'Run a skill script', rememberKey: 'skill:sample',
+      } } });
+    });
+    expect(editor()).toBeNull();
+    await act(async () => { useChatStore.setState({ pendingToolApprovalByConversationId: {} }); });
+    for (let i = 0; i < 50 && editor()?.textContent !== draft; i++) {
+      await act(async () => { await Bun.sleep(15); });
+    }
+    expect(editor()?.textContent).toBe(draft);
   });
 
   it('restores an existing composer draft and context refs after canceling message editing', async () => {

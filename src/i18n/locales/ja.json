@@ -309,93 +309,6 @@
     "account": "アカウント",
     "operate": "Operate"
   },
-  "onboarding": {
-    "pageLabel": "Macro の初期設定",
-    "progress": "ステップ {{current}} / {{total}}",
-    "start": "始める",
-    "steps": {
-      "welcome": {
-        "title": "Macro へようこそ。",
-        "body": "言語とテーマを選んでください。"
-      },
-      "ai": {
-        "title": "AI を接続しましょう。",
-        "body": "すでにお使いの AI をクリックしてください。"
-      },
-      "preferences": {
-        "title": "最後の設定です。",
-        "body": "いつでも変更できます。"
-      }
-    },
-    "welcome": {
-      "language": "言語",
-      "theme": "テーマ"
-    },
-    "ai": {
-      "connect": "接続",
-      "connectName": "{{name}} を接続",
-      "withAccount": "アカウントで接続",
-      "withKey": "API キーで接続",
-      "connecting": "接続中…",
-      "inBrowser": "ブラウザで続けてください。",
-      "installing": "インストール中… {{progress}}",
-      "enterCode": "GitHub で次のコードを入力:",
-      "openGitHub": "コピーして GitHub を開く",
-      "keyPlaceholder": "キーを貼り付け",
-      "getKey": "キーを取得",
-      "more": "その他の AI とローカル AI",
-      "connected": "接続済み",
-      "keyLabel": "{{name}} の API キー",
-      "keyUnverified": "キーは保存されましたが、{{name}} で確認できませんでした。設定で確認してください。"
-    },
-    "preferences": {
-      "notifications": {
-        "title": "通知を受け取る",
-        "hint": "エージェントが回答を待っているとき、または実行が終わったとき。",
-        "denied": "お使いのコンピューターが Macro の通知をブロックしています。設定で許可してください。それまで依頼は Macro 内に表示されます。"
-      },
-      "autonomy": {
-        "title": "アシスタントの権限",
-        "hint": "Chat と Architect の既定値です。ブループリントのエージェントには独自の権限があります。"
-      },
-      "folder": {
-        "title": "実行フォルダー",
-        "hint": "起動ごとに専用フォルダーを作り、ファイルを保存します。",
-        "change": "変更",
-        "error": "このフォルダーを読み込めないか、変更できませんでした。"
-      }
-    },
-    "scene": {
-      "request": {
-        "title": "新しい依頼",
-        "sub": "お客様からのメッセージ"
-      },
-      "research": {
-        "title": "調査",
-        "sub": "情報を集めます"
-      },
-      "write": {
-        "title": "執筆",
-        "sub": "文章を作成します"
-      },
-      "illustrate": {
-        "title": "イラスト",
-        "sub": "画像を作ります"
-      },
-      "review": {
-        "title": "確認",
-        "sub": "仕上がりをチェック"
-      },
-      "approve": {
-        "title": "あなたの承認",
-        "sub": "最後はあなたが決定"
-      },
-      "result": {
-        "title": "納品",
-        "sub": "お客様へ送信"
-      }
-    }
-  },
   "footer": {
     "sync": {
       "resolve": "解決する"
@@ -1420,7 +1333,7 @@
       "deviceCodeHelp": "このコードをコピーし、GitHub に入力して接続してください。",
       "copyAndOpenGitHub": "コードをコピーして GitHub を開く",
       "copyCodeFailed": "コードをコピーできませんでした。GitHub を開く前に手動でコピーしてください。",
-      "openGitHubFailed": "コードをコピーしました。ブラウザーで github.com/login/device を開いてください。",
+      "openGitHubFailed": "ブラウザーで github.com/login/device を開いてください。",
       "finishingConnection": "接続中…",
       "openGitHub": "GitHub を開く",
       "check": "今すぐ確認",
@@ -2514,52 +2427,23 @@
     "noSlashContext": "利用できるコンテキストはありません。",
     "slashMenuLabel": "コンテキストを挿入"
   },
-  "backup": {
-    "exclusions": "含まれないもの：ご自身で選んだフォルダー（プロジェクトとその Git 履歴など）。別途コピーを保管してください。認証情報は別のコンピューターには引き継がれません。復元後に、プロバイダーとツールを再接続してください。",
-    "limitsTitle": "互換性、上限、プライベートデータ",
-    "limits": "バックアップのマニフェストは最大 256 MiB です。Architect のファイルはアーカイブ内に個別に保存されます。同じバージョンの Macro で復元してください。記録されたプロジェクトのパスを保持し、プロファイル全体を置き換えます。",
-    "exportHelp": "次回起動時にローカルデータを新しいアーカイブに保存します。",
-    "restoreHelp": "アーカイブでローカルデータを置き換えます。以前のプロファイルは復旧用に保持します。",
-    "desktopRequired": "ローカルデータのバックアップと復元にはデスクトップ版 Macro を開いてください。",
-    "scheduledTitle": "操作を準備しました",
-    "source": "復元するアーカイブ",
-    "destination": "新しいアーカイブの保存先",
-    "confirmReplace": "置き換えを準備",
-    "scheduled": "操作を準備しました。Macro を完全に終了して再度開いてください。終了するまでこのセッションを変更しないでください。",
-    "resultExported": "バックアップを保存しました。",
-    "resultRestored": "プロファイルを復元しました。以前のプロファイルは以下のパスに保存されています。",
-    "resultRolledBack": "中断された復元を取り消し、以前のプロファイルに戻しました。",
-    "resultFailed": "バックアップ操作を完了できませんでした。診断の詳細を確認してください。",
-    "resultInvalidRequest": "保留中の要求が無効だったため隔離しました。プロファイルは変更されていません。",
-    "resultLegacy": "以前のバージョンの結果を診断の詳細で確認できます。",
-    "diagnostics": "診断の詳細",
+  "startupFailure": {
+    "profileOpenFailedTitle": "Macro はプロファイルを開けませんでした",
+    "profileOpenFailedHint": "診断情報を確認し、再試行を選択して Macro を再起動してください。",
     "sessionReplacedTitle": "別のタブでセッションが開かれています",
     "sessionReplacedHint": "このタブを再読み込みして、ここでMacroを使い続けてください。",
     "sessionReplacedReload": "再読み込み",
     "runtimeUnavailableTitle": "デスクトップランタイムを利用できません",
     "runtimeUnavailableHint": "Macro は再起動中か、起動していません。デスクトップランタイムの準備ができたら再試行してください。",
-    "startupTitle": "プロファイルの復旧が必要です",
-    "nativeRecoveryHint": "Macro はローカルプロファイルを開く処理を中断しました。再試行すると Macro が再起動し、復旧を再開します。",
-    "restoreRecoveryTitle": "プロファイルの復元を完了できませんでした",
-    "profileOpenFailedTitle": "Macro はプロファイルを開けませんでした",
-    "profileOpenFailedHint": "診断情報を確認し、再試行を選択して Macro を再起動してください。",
-    "recoveryQuit": "終了",
-    "revealPreservedArchive": "保存したアーカイブを表示",
-    "revealRecoveryFolder": "復旧フォルダーを開く",
+    "diagnostics": "診断の詳細",
     "copyDiagnostics": "診断情報をコピー",
     "diagnosticsCopied": "診断情報をコピーしました。",
     "recoveryActionFailed": "操作に失敗しました。診断情報を確認してください。",
-    "startupRecovery": "ブラウザーデータの復元を完了できませんでした。ネイティブの復旧アーカイブは保持されています。診断を確認し、必要に応じてローカルストレージの空き容量を増やしてから、Macroを再起動してください。",
-    "title": "バックアップと復元",
-    "scope": "バックアップには、Architect のライブラリ（ブループリント、下書き、保存済みの版）、実行とその履歴、Macro が作成した起動用リソースと作業フォルダー、会話、設定が含まれます。",
-    "secrets": "認証情報はすべてのバックアップから除外されます。プロバイダーと音声のキー、ツールのシークレット（環境変数とヘッダー）、サインイン情報が対象です。復元後は、このコンピューターでも別のコンピューターでも再接続してください。会話やファイルの内容には個人データが含まれることがあります。アーカイブは暗号化されません。安全な場所に保管してください。",
+    "recoveryQuit": "終了"
+  },
+  "persistenceHealth": {
     "recovery": "復旧が必要です。元のデータは保持されています。",
-    "path": "ローカルバックアップファイルの絶対パス",
-    "export": "バックアップを準備",
-    "restore": "バックアップを復元",
-    "confirmTitle": "プロファイル操作の確認",
-    "confirmRestore": "次回起動時にこのアーカイブでローカルデータを置き換えます。統合はしません。Macro は検証後、置き換えるデータの復旧用コピーを保存します。待機中の指示は一時停止のままです。実行中のタスクを停止し、確認後すぐに Macro を終了して再度開いてください。",
-    "confirmExport": "実行中のタスクを停止してください。Macro は次回起動時にアーカイブを作成します。既存のアーカイブは上書きしないため、新しいファイルを選んでください。確認後はセッションを変更せず終了し、再度開いてください。",
-    "confirm": "確認"
+    "diagnostics": "診断の詳細",
+    "copyDiagnostics": "診断情報をコピー"
   }
 }

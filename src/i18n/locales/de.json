@@ -309,93 +309,6 @@
     "account": "Konto",
     "operate": "Operate"
   },
-  "onboarding": {
-    "pageLabel": "Macro einrichten",
-    "progress": "Schritt {{current}} von {{total}}",
-    "start": "Loslegen",
-    "steps": {
-      "welcome": {
-        "title": "Willkommen bei Macro.",
-        "body": "Wählen Sie Sprache und Design."
-      },
-      "ai": {
-        "title": "KI verbinden.",
-        "body": "Klicken Sie auf die, die Sie bereits nutzen."
-      },
-      "preferences": {
-        "title": "Letzte Einstellungen.",
-        "body": "Sie können sie jederzeit ändern."
-      }
-    },
-    "welcome": {
-      "language": "Sprache",
-      "theme": "Design"
-    },
-    "ai": {
-      "connect": "Verbinden",
-      "connectName": "{{name}} verbinden",
-      "withAccount": "Mit Ihrem Konto",
-      "withKey": "Mit API-Schlüssel",
-      "connecting": "Verbindung…",
-      "inBrowser": "Fahren Sie im Browser fort.",
-      "installing": "Installation… {{progress}}",
-      "enterCode": "Code auf GitHub eingeben:",
-      "openGitHub": "Kopieren, GitHub öffnen",
-      "keyPlaceholder": "Schlüssel einfügen",
-      "getKey": "Schlüssel erhalten",
-      "more": "Weitere und lokale KI",
-      "connected": "Verbunden",
-      "keyLabel": "API-Schlüssel für {{name}}",
-      "keyUnverified": "Der Schlüssel ist gespeichert, aber {{name}} konnte ihn nicht bestätigen. Prüfen Sie ihn in den Einstellungen."
-    },
-    "preferences": {
-      "notifications": {
-        "title": "Benachrichtigen",
-        "hint": "Wenn ein Agent auf Ihre Antwort wartet oder eine Ausführung endet.",
-        "denied": "Ihr Computer blockiert Benachrichtigungen von Macro. Erlauben Sie sie in dessen Einstellungen. Bis dahin erscheinen Anfragen in Macro."
-      },
-      "autonomy": {
-        "title": "Berechtigungen des Assistenten",
-        "hint": "Standard für Chat und Architect. Blueprint-Agenten haben eigene Berechtigungen."
-      },
-      "folder": {
-        "title": "Ordner für Ausführungen",
-        "hint": "Jeder Start legt seine Dateien dort in einem eigenen Ordner ab.",
-        "change": "Ändern",
-        "error": "Dieser Ordner konnte nicht geladen oder geändert werden."
-      }
-    },
-    "scene": {
-      "request": {
-        "title": "Neue Anfrage",
-        "sub": "Eine Kundennachricht"
-      },
-      "research": {
-        "title": "Recherche",
-        "sub": "Sammelt Fakten"
-      },
-      "write": {
-        "title": "Texten",
-        "sub": "Schreibt den Text"
-      },
-      "illustrate": {
-        "title": "Bebildern",
-        "sub": "Erstellt Bilder"
-      },
-      "review": {
-        "title": "Prüfung",
-        "sub": "Kontrolliert alles"
-      },
-      "approve": {
-        "title": "Ihre Freigabe",
-        "sub": "Sie haben das letzte Wort"
-      },
-      "result": {
-        "title": "Geliefert",
-        "sub": "An den Kunden gesendet"
-      }
-    }
-  },
   "footer": {
     "sync": {
       "resolve": "Lösen"
@@ -1420,7 +1333,7 @@
       "deviceCodeHelp": "Kopieren Sie diesen Code und geben Sie ihn auf GitHub ein.",
       "copyAndOpenGitHub": "Code kopieren und GitHub öffnen",
       "copyCodeFailed": "Der Code konnte nicht kopiert werden. Kopieren Sie ihn manuell, bevor Sie GitHub öffnen.",
-      "openGitHubFailed": "Der Code wurde kopiert. Öffnen Sie github.com/login/device im Browser.",
+      "openGitHubFailed": "Öffnen Sie github.com/login/device im Browser.",
       "finishingConnection": "Verbindung wird hergestellt…",
       "openGitHub": "GitHub öffnen",
       "check": "Jetzt prüfen",
@@ -2514,52 +2427,23 @@
     "noSlashContext": "Kein Kontext verfügbar.",
     "slashMenuLabel": "Kontext einfügen"
   },
-  "backup": {
-    "exclusions": "Nicht enthalten: Ordner, die Sie selbst gewählt haben, etwa Ihre Projekte und deren Git-Verlauf. Bewahren Sie davon eine eigene Kopie auf. Zugangsdaten gelangen nie auf einen anderen Computer: Verbinden Sie Anbieter und Werkzeuge nach einer Wiederherstellung erneut.",
-    "limitsTitle": "Kompatibilität, Grenzen und private Daten",
-    "limits": "Das Sicherungsmanifest darf bis zu 256 MiB groß sein. Architect-Dateien werden separat im Archiv gespeichert. Verwenden Sie dieselbe Macro-Version. Die Wiederherstellung behält die gespeicherten Projektpfade bei und ersetzt das gesamte Profil.",
-    "exportHelp": "Lokale Daten beim nächsten Start in einem neuen Archiv speichern.",
-    "restoreHelp": "Lokale Daten durch ein Archiv ersetzen. Das vorherige Profil zur Wiederherstellung behalten.",
-    "desktopRequired": "Öffnen Sie Macro auf dem Desktop, um lokale Daten zu sichern oder wiederherzustellen.",
-    "scheduledTitle": "Vorgang vorbereitet",
-    "source": "Wiederherzustellendes Archiv",
-    "destination": "Ziel der neuen Archivdatei",
-    "confirmReplace": "Ersetzung vorbereiten",
-    "scheduled": "Der Vorgang ist vorbereitet. Beenden Sie Macro vollständig und öffnen Sie es erneut. Ändern Sie diese Sitzung bis dahin nicht.",
-    "resultExported": "Sicherung gespeichert.",
-    "resultRestored": "Profil wiederhergestellt. Das vorherige Profil bleibt unter dem unten angegebenen Pfad erhalten.",
-    "resultRolledBack": "Die unterbrochene Wiederherstellung wurde rückgängig gemacht. Das vorherige Profil wurde wiederhergestellt.",
-    "resultFailed": "Der Sicherungsvorgang konnte nicht abgeschlossen werden. Prüfen Sie die Diagnosedetails.",
-    "resultInvalidRequest": "Die ausstehende Anfrage war ungültig und wurde isoliert. Ihr Profil wurde nicht verändert.",
-    "resultLegacy": "Ein Ergebnis einer früheren Version ist in den Diagnosedetails verfügbar.",
-    "diagnostics": "Diagnosedetails",
+  "startupFailure": {
+    "profileOpenFailedTitle": "Macro konnte das Profil nicht öffnen",
+    "profileOpenFailedHint": "Prüfen Sie die Diagnosedetails und wählen Sie Erneut versuchen, um Macro neu zu starten.",
     "sessionReplacedTitle": "Sitzung in einem anderen Tab geöffnet",
     "sessionReplacedHint": "Lade diesen Tab neu, um Macro hier weiter zu nutzen.",
     "sessionReplacedReload": "Neu laden",
     "runtimeUnavailableTitle": "Desktop-Laufzeit nicht verfügbar",
     "runtimeUnavailableHint": "Macro wird neu gestartet oder läuft nicht. Versuche es erneut, sobald die Desktop-Laufzeit bereit ist.",
-    "startupTitle": "Profilwiederherstellung erforderlich",
-    "nativeRecoveryHint": "Macro hat das Öffnen des lokalen Profils ausgesetzt. Wählen Sie Erneut versuchen, um Macro neu zu starten und die Wiederherstellung fortzusetzen.",
-    "restoreRecoveryTitle": "Die Profilwiederherstellung konnte nicht abgeschlossen werden",
-    "profileOpenFailedTitle": "Macro konnte das Profil nicht öffnen",
-    "profileOpenFailedHint": "Prüfen Sie die Diagnosedetails und wählen Sie Erneut versuchen, um Macro neu zu starten.",
-    "recoveryQuit": "Beenden",
-    "revealPreservedArchive": "Gesichertes Archiv anzeigen",
-    "revealRecoveryFolder": "Wiederherstellungsordner öffnen",
+    "diagnostics": "Diagnosedetails",
     "copyDiagnostics": "Diagnose kopieren",
     "diagnosticsCopied": "Diagnose kopiert.",
     "recoveryActionFailed": "Die Aktion ist fehlgeschlagen. Prüfen Sie die Diagnosedetails.",
-    "startupRecovery": "Die Wiederherstellung der Browserdaten konnte nicht abgeschlossen werden. Das native Wiederherstellungsarchiv bleibt erhalten. Prüfen Sie die Diagnose, geben Sie bei Bedarf lokalen Speicher frei und starten Sie Macro erneut.",
-    "title": "Sicherung und Wiederherstellung",
-    "scope": "Eine Sicherung enthält Ihre Architect-Bibliothek (Blueprints, Entwürfe und gespeicherte Versionen), Ihre Ausführungen samt Verlauf, die Startressourcen und Arbeitsordner, die Macro dafür angelegt hat, Ihre Unterhaltungen und Ihre Einstellungen.",
-    "secrets": "Zugangsdaten sind von jeder Sicherung ausgeschlossen: Schlüssel für Anbieter und Sprache, Geheimnisse von Werkzeugen (Umgebungsvariablen und Header) und Anmeldungen. Verbinden Sie sie nach einer Wiederherstellung erneut, auf diesem Computer ebenso wie auf einem anderen. Unterhaltungen und Dateiinhalte können private Daten enthalten. Das Archiv ist nicht verschlüsselt: Bewahren Sie es sicher auf.",
+    "recoveryQuit": "Beenden"
+  },
+  "persistenceHealth": {
     "recovery": "Wiederherstellung erforderlich. Die Originaldaten bleiben erhalten.",
-    "path": "Absoluter Pfad zur lokalen Sicherungsdatei",
-    "export": "Sicherung vorbereiten",
-    "restore": "Sicherung wiederherstellen",
-    "confirmTitle": "Profilvorgang bestätigen",
-    "confirmRestore": "Beim nächsten Start ersetzt dieses Archiv die lokalen Daten ohne Zusammenführung. Macro prüft es und sichert die ersetzten Daten zur Wiederherstellung. Wartende Anweisungen bleiben pausiert. Stoppen Sie laufende Aufgaben, bestätigen Sie, beenden Sie Macro sofort und öffnen Sie es erneut.",
-    "confirmExport": "Stoppen Sie laufende Aufgaben. Macro erstellt das Archiv beim nächsten Start. Wählen Sie eine neue Datei; vorhandene Archive werden nicht überschrieben. Beenden Sie Macro nach der Bestätigung ohne weitere Änderungen und öffnen Sie es erneut.",
-    "confirm": "Bestätigen"
+    "diagnostics": "Diagnosedetails",
+    "copyDiagnostics": "Diagnose kopieren"
   }
 }

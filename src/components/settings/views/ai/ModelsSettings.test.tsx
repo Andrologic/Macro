@@ -8,6 +8,9 @@ let importCounter = 0;
 let liveProviderStore: typeof import('../../../../stores/useProviderStore').useProviderStore | undefined;
 let notifySuccess: ReturnType<typeof mock>;
 let notifyError: ReturnType<typeof mock>;
+let setModelEnabledMock: ReturnType<typeof mock>;
+let setAllModelsEnabledMock: ReturnType<typeof mock>;
+let providerSettings: Record<string, { filterFreeModels: boolean }> = {};
 let providerConfigs: ProviderConfig[];
 let modelsByProvider: Record<string, AIModel[]>;
 let metadataModelConfigListeners: Set<(value: unknown) => void>;
@@ -18,8 +21,6 @@ let updateManualModelMock: ReturnType<typeof mock>;
 let listProviderCatalogModelsMock: ReturnType<typeof mock>;
 let refreshCatalogMock: ReturnType<typeof mock>;
 let refreshLoadedCatalogMock: ReturnType<typeof mock>;
-let setModelEnabledMock: ReturnType<typeof mock>;
-let setAllModelsEnabledMock: ReturnType<typeof mock>;
 let catalogStatus: {
   lastFetchedAt: string | null;
   source: 'cache' | 'network' | 'snapshot';
@@ -28,7 +29,6 @@ let catalogStatus: {
 };
 let catalogStatusListeners: Set<(status: typeof catalogStatus) => void>;
 let settingsSearchQuery: string;
-let providerSettingsById: Record<string, { filterFreeModels: boolean }>;
 const translate = (_key: string, fallback?: string) => fallback ?? _key;
 
 const provider = (id: string, overrides: Partial<ProviderConfig> = {}): ProviderConfig => ({
@@ -69,7 +69,7 @@ const loadModelsSettings = async () => {
     useProviderStore: liveProviderStore ?? (() => ({
       providerConfigs,
       modelsByProvider,
-      providerSettingsById,
+      providerSettingsById: providerSettings,
       setProviderModelEnabled: setModelEnabledMock,
       setAllProviderModelsEnabled: setAllModelsEnabledMock,
       addManualModel: addManualModelMock,
@@ -202,6 +202,9 @@ describe('ModelsSettings metadata model config', () => {
     liveProviderStore = undefined;
     notifySuccess = mock(() => undefined);
     notifyError = mock(() => undefined);
+    setModelEnabledMock = mock(async () => undefined);
+    setAllModelsEnabledMock = mock(async () => undefined);
+    providerSettings = {};
     providerConfigs = [provider('provider-a'), provider('provider-b')];
     modelsByProvider = {
       'provider-a': [model('provider-a', 'model-a')],
@@ -231,8 +234,6 @@ describe('ModelsSettings metadata model config', () => {
       : [{ id: 'foreign-model', name: 'Foreign Model' }]);
     addManualModelMock = mock(async () => undefined);
     updateManualModelMock = mock(async () => undefined);
-    setModelEnabledMock = mock(async () => undefined);
-    setAllModelsEnabledMock = mock(async () => undefined);
     catalogStatus = {
       lastFetchedAt: null,
       source: 'snapshot',
@@ -248,7 +249,6 @@ describe('ModelsSettings metadata model config', () => {
     refreshLoadedCatalogMock = mock(async () => undefined);
     window.localStorage.clear();
     settingsSearchQuery = '';
-    providerSettingsById = {};
     container = document.createElement('div');
     document.body.appendChild(container);
   });
@@ -416,19 +416,22 @@ describe('ModelsSettings metadata model config', () => {
     expect(persisted).toEqual({ mode: 'conversation' });
   });
 
-  it('skips connections without enabled models when choosing a dedicated model', async () => {
-    modelsByProvider['provider-a'][0].isEnabled = false;
+  it('allows a dedicated metadata model when the first provider has no enabled models', async () => {
+    modelsByProvider['provider-a'] = [model('provider-a', 'model-a', { isEnabled: false })];
     const { ModelsSettings } = await loadModelsSettings();
     await act(async () => {
       root = createRoot(container!);
       root.render(<ModelsSettings />);
+      await flush();
     });
-    const section = container!.querySelector('#metadata-generation-model-settings')!;
-    await act(async () => section.querySelectorAll('button')[1].click());
-    expect(section.querySelector('select')?.value).toBe('provider-b');
-    expect(saveMetadataModelConfigMock).toHaveBeenCalledWith({
+    const button = container!.querySelectorAll<HTMLButtonElement>('#metadata-generation-model-settings button')[1];
+    expect(button.disabled).toBe(false);
+    await act(async () => { button.click(); await flush(); });
+    expect(JSON.parse(window.localStorage.getItem('macro_metadataModelConfig') ?? 'null')).toEqual({
       mode: 'dedicated', providerId: 'provider-b', modelId: 'model-b', reasoningEffort: null,
     });
+    expect(container!.querySelector('#metadata-generation-model-settings option[value="provider-a"]')).toBeNull();
+    expect(container!.querySelector('#metadata-generation-model-settings option[value="provider-b"]')).not.toBeNull();
   });
 
   it('enables reasoning selection for dedicated metadata models with loaded efforts', async () => {
@@ -740,6 +743,70 @@ describe('ModelsSettings metadata model config', () => {
     expect(container!.textContent).toContain('vendor-max');
   });
 
+  it('keeps a single bulk write for an unfiltered provider and counts only changes', async () => {
+    providerConfigs = [provider('provider-a')];
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'alpha'),
+      model('provider-a', 'beta'),
+      model('provider-a', 'inactive', { isEnabled: false }),
+    ] };
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ModelsSettings />); await flush(); });
+    const disable = Array.from(container!.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Disable All (2)')!;
+    await act(async () => { disable.click(); await flush(); });
+    expect(setAllModelsEnabledMock.mock.calls).toEqual([['provider-a', false]]);
+    expect(setModelEnabledMock).not.toHaveBeenCalled();
+  });
+
+  it('targets only visible models whose enabled state changes, for search and free filters', async () => {
+    providerConfigs = [provider('provider-a', { providerType: 'openrouter' })];
+    providerSettings = { 'provider-a': { filterFreeModels: true } };
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'alpha', { name: 'Match Alpha', isFree: true, isEnabled: true }),
+      model('provider-a', 'beta', { name: 'Match Beta', isFree: true, isEnabled: false }),
+      model('provider-a', 'paid', { name: 'Match Paid', isFree: false, isEnabled: true }),
+      model('provider-a', 'other', { name: 'Other', isFree: true, isEnabled: true }),
+    ] };
+    settingsSearchQuery = 'match';
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ModelsSettings />); await flush(); });
+    const buttons = Array.from(container!.querySelectorAll('button'));
+    const enable = buttons.find((button) => button.textContent?.trim() === 'Enable All (1)')!;
+    const disable = buttons.find((button) => button.textContent?.trim() === 'Disable All (1)')!;
+    expect(enable).toBeDefined();
+    expect(disable).toBeDefined();
+    await act(async () => { enable.click(); await flush(); });
+    await act(async () => { disable.click(); await flush(); });
+    expect(setAllModelsEnabledMock).not.toHaveBeenCalled();
+    expect(setModelEnabledMock.mock.calls).toEqual([
+      ['provider-a', 'beta', true],
+      ['provider-a', 'alpha', false],
+    ]);
+  });
+
+  it('locks a pending bulk operation and preserves models excluded by search', async () => {
+    providerConfigs = [provider('provider-a')];
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'alpha', { name: 'Match Alpha' }),
+      model('provider-a', 'beta', { name: 'Match Beta' }),
+      model('provider-a', 'other', { name: 'Other' }),
+    ] };
+    settingsSearchQuery = 'match';
+    let finish!: () => void;
+    setModelEnabledMock.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => { root = createRoot(container!); root.render(<ModelsSettings />); await flush(); });
+    const disable = Array.from(container!.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Disable All (2)')!;
+    await act(async () => { disable.click(); await flush(); });
+    expect(disable.disabled).toBe(true);
+    await act(async () => { disable.click(); finish(); await flush(); });
+    expect(setModelEnabledMock.mock.calls).toEqual([
+      ['provider-a', 'alpha', false],
+      ['provider-a', 'beta', false],
+    ]);
+  });
+
   it('filters providers and models with the shared page search', async () => {
     modelsByProvider = {
       'provider-a': [model('provider-a', 'alpha-model', { name: 'Alpha Model' })],
@@ -761,32 +828,11 @@ describe('ModelsSettings metadata model config', () => {
     expect(container!.textContent).toContain('Titles, summaries and commits');
   });
 
-  it('only changes matching models when using a bulk action after searching', async () => {
-    settingsSearchQuery = 'mini';
-    modelsByProvider['provider-a'] = [
-      model('provider-a', 'mini-one'),
-      model('provider-a', 'mini-two'),
-      model('provider-a', 'hidden'),
-    ];
-    const { ModelsSettings } = await loadModelsSettings();
-    await act(async () => {
-      root = createRoot(container!);
-      root.render(<ModelsSettings />);
-    });
-    const disable = [...container!.querySelectorAll('button')].find(button => button.textContent === 'Disable All');
-    await act(async () => disable!.click());
-    expect(setAllModelsEnabledMock).not.toHaveBeenCalled();
-    expect(setModelEnabledMock.mock.calls).toEqual([
-      ['provider-a', 'mini-one', false],
-      ['provider-a', 'mini-two', false],
-    ]);
-  });
-
   it('keeps the free-only control accessible when it hides the only matching model', async () => {
     settingsSearchQuery = 'paid-only';
     providerConfigs = [provider('openrouter', { name: 'OpenRouter', providerType: 'openrouter' })];
     modelsByProvider = { openrouter: [model('openrouter', 'paid-only', { isFree: false })] };
-    providerSettingsById = { openrouter: { filterFreeModels: true } };
+    providerSettings = { openrouter: { filterFreeModels: true } };
     const { ModelsSettings } = await loadModelsSettings();
     await act(async () => {
       root = createRoot(container!);

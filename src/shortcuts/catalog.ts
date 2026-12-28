@@ -28,7 +28,7 @@ export interface ShortcutDefinition {
   description: string;
   descriptionKey?: string;
   defaultBinding: string | null;
-  allowInEditable?: boolean;
+  allowInEditable?: boolean | 'chatInput';
 }
 
 export const shortcutDefinitions: ShortcutDefinition[] = [
@@ -131,6 +131,7 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     label: 'Stop streaming',
     description: 'Stop the current assistant response',
     defaultBinding: 'Mod+.',
+    allowInEditable: 'chatInput',
   },
   {
     id: 'chat.focusInput',

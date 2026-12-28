@@ -12,6 +12,7 @@ import { retainArchiveImages } from '../../services/archiveImages';
 import { onArchiveReadersRetiring } from '../../services/conversationPortableArchive';
 import { acknowledgeDisplayedConversation } from '../../services/conversationManagementService';
 import { useShortcutBinding } from '../../hooks/useShortcutBinding';
+import { isStoppableChatPhase } from '../../domains/chat/runtimeState';
 import React, {
   Suspense,
   useCallback,
@@ -1551,7 +1552,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
           ...options,
           tone: 'error',
           actions: [{
-            label: t('backup.copyDiagnostics'),
+            label: t('persistenceHealth.copyDiagnostics'),
             onClick: () => navigator.clipboard.writeText(details),
             dismissOnSuccess: false,
           }],
@@ -1620,6 +1621,19 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     composerDraftRevisionRef.current += 1;
   }, [composerDraftContextKey, isComposerDraftHandoff]);
 
+  // Editing temporarily borrows the composer. Persist the draft it displaced,
+  // whether saving on idle, switching conversations or hiding the page.
+  const persistComposerDraft = useCallback((contextKey: string) => {
+    const session = composerEditSession;
+    const draft = session
+      ? { text: session.savedDraftText, images: session.savedDraftImages, contextRefs: session.savedDraftContextRefs }
+      : latestComposerDraftRef.current;
+    const pending = pendingSentComposerDraftContextKeysRef.current;
+    if (isComposerDraftEmpty(draft) && pending.has(contextKey)) return;
+    pending.delete(contextKey);
+    saveComposerDraftForContext(contextKey, draft);
+  }, [composerEditSession, saveComposerDraftForContext]);
+
   useEffect(() => {
     const previousContextKey = activeComposerDraftContextKeyRef.current;
     if (previousContextKey === composerDraftContextKey) return;
@@ -1642,28 +1656,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       return;
     }
 
-    if (previousContextKey) {
-      const draftToSave = composerEditSession
-        ? {
-            text: composerEditSession.savedDraftText,
-            images: composerEditSession.savedDraftImages,
-            contextRefs: composerEditSession.savedDraftContextRefs,
-          }
-        : latestComposerDraftRef.current;
-      const hasVisibleDraft =
-        draftToSave.text.length > 0 ||
-        draftToSave.images.length > 0 ||
-        draftToSave.contextRefs.length > 0;
-      if (
-        hasVisibleDraft ||
-        !pendingSentComposerDraftContextKeysRef.current.has(previousContextKey)
-      ) {
-        if (hasVisibleDraft) {
-          pendingSentComposerDraftContextKeysRef.current.delete(previousContextKey);
-        }
-        saveComposerDraftForContext(previousContextKey, draftToSave);
-      }
-    }
+    if (previousContextKey) persistComposerDraft(previousContextKey);
 
     const savedNextDraft = pendingSentComposerDraftContextKeysRef.current.has(
       composerDraftContextKey,
@@ -1726,7 +1719,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     };
   }, [
     composerDraftContextKey,
-    composerEditSession,
+    persistComposerDraft,
     getComposerDraftForContext,
     isComposerDraftHandoff,
     migrateComposerDraftContext,
@@ -1750,54 +1743,18 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       skipComposerDraftPersistenceRef.current = false;
       return;
     }
-    const timeoutId = window.setTimeout(() => {
-      const hasVisibleDraft =
-        inputValue.length > 0 ||
-        composerImages.length > 0 ||
-        composerContextRefs.length > 0;
-      if (
-        !hasVisibleDraft &&
-        pendingSentComposerDraftContextKeysRef.current.has(composerDraftContextKey)
-      ) {
-        return;
-      }
-      if (hasVisibleDraft) {
-        pendingSentComposerDraftContextKeysRef.current.delete(composerDraftContextKey);
-      }
-      saveComposerDraftForContext(composerDraftContextKey, {
-        text: inputValue,
-        images: [...composerImages],
-        contextRefs: cloneContextRefs(composerContextRefs),
-      });
-    }, 250);
+    const timeoutId = window.setTimeout(() => persistComposerDraft(composerDraftContextKey), 250);
     return () => window.clearTimeout(timeoutId);
-  }, [
-    composerContextRefs,
-    composerDraftContextKey,
-    composerImages,
-    inputValue,
-    saveComposerDraftForContext,
-  ]);
+  }, [composerContextRefs, composerDraftContextKey, composerImages, inputValue, persistComposerDraft]);
 
   useEffect(() => {
     const persistActiveDraft = () => {
       const contextKey = activeComposerDraftContextKeyRef.current;
-      if (contextKey) {
-        const draft = latestComposerDraftRef.current;
-        if (
-          pendingSentComposerDraftContextKeysRef.current.has(contextKey) &&
-          draft.text.length === 0 &&
-          draft.images.length === 0 &&
-          draft.contextRefs.length === 0
-        ) {
-          return;
-        }
-        saveComposerDraftForContext(contextKey, draft);
-      }
+      if (contextKey) persistComposerDraft(contextKey);
     };
     window.addEventListener('pagehide', persistActiveDraft);
     return () => window.removeEventListener('pagehide', persistActiveDraft);
-  }, [saveComposerDraftForContext]);
+  }, [persistComposerDraft]);
 
   const streamingMessageContentLength =
     currentMessages[currentMessages.length - 1]?.content.length ?? 0;
@@ -2818,7 +2775,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     !activeQuestionnaire &&
     !isConversationPending &&
     (
-      composerEditSession
+      composerEditSession || isBusySending
         ? Boolean(inputValue.trim())
         : Boolean(inputValue.trim()) || composerImages.length > 0 || composerContextRefs.length > 0
     );
@@ -3346,6 +3303,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     <Suspense fallback={<ComposerFallbackStatus />}>
                       <LazyComposerEditor
                         historyKey={`${composerDraftContextKey}:${composerEditSession?.messageId ?? "draft"}`}
+                        defaultText={inputValue}
                         ref={composerEditorRef}
                         editable={!!selectedProviderId && !!selectedModelId && !isComposerDisabled}
                         readOnly={isSpeechEnhancing}
@@ -3438,7 +3396,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                       <Icon name="x" size={14} />
                     </button>
                   )}
-                  {isStreaming && !showSpeechRecordingBar && (
+                  {isStoppableChatPhase(selectedConversationRuntime.phase) && !showSpeechRecordingBar && (
                     <ChatStopButton
                       onClick={handleStopStreaming}
                       title={t('chat.stopQueueDescription', 'Stops the current response and pauses queued messages. Queued messages are retained.')}

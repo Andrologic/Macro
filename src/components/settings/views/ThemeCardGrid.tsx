@@ -10,22 +10,19 @@ interface ThemeCardGridProps {
   isLoading?: boolean;
   activeThemeId: string;
   onSelect: (themeId: string) => void;
-  className?: string;
   compact?: boolean;
 }
 
-/** The theme picker shared by the settings and the first-run setup. */
 export const ThemeCardGrid: React.FC<ThemeCardGridProps> = ({
   themes,
   isLoading = false,
   activeThemeId,
   onSelect,
   compact = false,
-  className = compact ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,165px),1fr))] gap-3' : 'grid grid-cols-2 lg:grid-cols-3 gap-4',
 }) => {
   const { t } = useTranslation();
   return (
-    <div className={className}>
+    <div className={compact ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,165px),1fr))] gap-3' : 'grid grid-cols-2 lg:grid-cols-3 gap-4'}>
       {themes.map((theme) => (
         <button
           key={theme.id}

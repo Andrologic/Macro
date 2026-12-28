@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect } from 'react';
 import { WorkspaceNavigationContext } from '../composition/workspaceNavigation';
-import { CHAT_INPUT_SELECTOR, commandRegistry, executeShortcut, isShortcutAvailable } from '../shortcuts/runtime';
+import { CHAT_INPUT_SELECTOR, chatShortcutAvailability, commandRegistry, executeShortcut, isShortcutAvailable, selectedChatPhase } from '../shortcuts/runtime';
 import { bindingMatchesEvent, isEditableTarget } from '../shortcuts/utils';
 import { useShortcutsStore } from '../stores/useShortcutsStore';
 import { useAppStore } from '../stores/useAppStore';
@@ -10,21 +10,13 @@ import { hasOpenDialog } from '../components/ui/dialogPresence';
 import { isTopmostDialog } from '../components/ui/Dialog';
 import { isCompositionKeyEvent } from '../utils/isCompositionKeyEvent';
 
-export const useGlobalShortcuts = (): void => {
+export const useGlobalShortcuts = (onToggleLeftPanel?: () => void): void => {
   const bindings = useShortcutsStore((state) => state.bindings);
   const promptHistoryNavigationMode = useShortcutsStore((state) => state.promptHistoryNavigationMode);
   const settingsOpen = useAppStore((state) => state.settingsOpen);
   const mode = useAppStore((state) => state.mode);
   const remote = useContext(WorkspaceNavigationContext);
-  const isStreaming = useChatStore((state) => {
-    if (remote) return Boolean(remote.stop);
-    const selectedConversationId = state.selectedConversationId;
-    if (!selectedConversationId) {
-      return false;
-    }
-
-    return state.getConversationRuntime(selectedConversationId).phase === 'streaming';
-  });
+  const phase = useChatStore(state => remote ? (remote.stop ? 'streaming' : 'idle') : selectedChatPhase(state));
 
   useLayoutEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -41,7 +33,7 @@ export const useGlobalShortcuts = (): void => {
         remote: Boolean(remote),
         editable,
         isChatInputFocused,
-        isStreaming,
+        ...chatShortcutAvailability(phase),
         mode,
         promptHistoryNavigationMode,
         settingsOpen,
@@ -66,6 +58,7 @@ export const useGlobalShortcuts = (): void => {
         appState: useAppStore.getState(),
         chatState: useChatStore.getState(),
         providerState: useProviderStore.getState(),
+        onToggleLeftPanel,
         availability,
         document,
         window,
@@ -78,5 +71,5 @@ export const useGlobalShortcuts = (): void => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [bindings, isStreaming, mode, promptHistoryNavigationMode, remote, settingsOpen]);
+  }, [bindings, phase, mode, onToggleLeftPanel, promptHistoryNavigationMode, remote, settingsOpen]);
 };

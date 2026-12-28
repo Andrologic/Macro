@@ -122,7 +122,7 @@ export const ModelsSettings: React.FC = () => {
   const { t } = useTranslation();
   const dialogContext = useContext(DialogContext);
   const setSettingsTab = useAppStore((state) => state.setSettingsTab);
-  const { matches } = useSettingsSearch();
+  const { matches, query } = useSettingsSearch();
   const {
     providerConfigs,
     modelsByProvider,
@@ -140,6 +140,8 @@ export const ModelsSettings: React.FC = () => {
     getAvailableReasoningEfforts,
   } = useProviderStore();
 
+  const bulkInFlight = React.useRef(new Set<string>());
+  const [bulkPending, setBulkPending] = useState<string[]>([]);
   const [manualModelEditor, setManualModelEditor] = useState<{
     providerId: string;
     originalModelId: string | null;
@@ -272,19 +274,27 @@ export const ModelsSettings: React.FC = () => {
     }
   };
 
-  const setVisibleModelsEnabled = async (providerId: string, models: AIModel[], enabled: boolean) => {
-    if (models.length !== modelsByProvider[providerId]?.length) {
-      await Promise.all(models
-        .filter((model) => (model.isEnabled !== false) !== enabled)
-        .map((model) => handleProviderModelEnabledChange(providerId, model.id, enabled)));
-      return;
-    }
+  const handleVisibleModelsEnabledChange = async (
+    providerId: string,
+    enabled: boolean,
+    filteredTargets?: AIModel[]
+  ) => {
+    if (bulkInFlight.current.has(providerId)) return;
+    bulkInFlight.current.add(providerId);
+    setBulkPending([...bulkInFlight.current]);
     try {
-      await setAllProviderModelsEnabled(providerId, enabled);
+      if (!filteredTargets) {
+        await setAllProviderModelsEnabled(providerId, enabled);
+        return;
+      }
+      for (const model of filteredTargets) {
+        await setProviderModelEnabled(providerId, model.id, enabled);
+      }
     } catch (error) {
-      notify.error(
-        getErrorMessage(error, t('models.updateFailed', 'Failed to update models'))
-      );
+      notify.error(getErrorMessage(error, t('models.updateFailed', 'Failed to update models')));
+    } finally {
+      bulkInFlight.current.delete(providerId);
+      setBulkPending([...bulkInFlight.current]);
     }
   };
 
@@ -313,7 +323,7 @@ export const ModelsSettings: React.FC = () => {
     if (!providerMatches && matchingModels.length === 0) return [];
     // Keep the free-only filter accessible when it hides the search results.
     const models = showFreeOnly ? matchingModels.filter((model) => model.isFree) : matchingModels;
-    return [{ provider, models, showFreeOnly: !!showFreeOnly }];
+    return [{ provider, models, showFreeOnly: !!showFreeOnly, isFiltered: !!showFreeOnly || !!query.trim() }];
   });
   const hasSearchResults = filteredProviderModels.length > 0;
   const enabledCommitProviders = connectedProviders.filter((provider) =>
@@ -778,9 +788,12 @@ export const ModelsSettings: React.FC = () => {
         />
       )}
 
-      {filteredProviderModels.map(({ provider, models, showFreeOnly }) => {
+      {filteredProviderModels.map(({ provider, models, showFreeOnly, isFiltered }) => {
         const enabledCount = models.filter((model) => model.isEnabled !== false).length;
         const hasKey = providerHasCredentials(provider);
+        const toEnable = models.filter((model) => model.isEnabled === false);
+        const toDisable = models.filter((model) => model.isEnabled !== false);
+        const isBulkPending = bulkPending.includes(provider.id);
         return (
           <section key={provider.id} aria-label={provider.name} className="settings-group">
             <div className="settings-row min-h-14">
@@ -924,6 +937,7 @@ export const ModelsSettings: React.FC = () => {
                         <Switch
                           className="aria-[checked=false]:bg-foreground/30"
                           checked={model.isEnabled !== false}
+                          disabled={isBulkPending}
                           aria-label={name}
                           onCheckedChange={(checked) => {
                             void handleProviderModelEnabledChange(provider.id, model.id, checked);
@@ -944,7 +958,7 @@ export const ModelsSettings: React.FC = () => {
               </p>
             )}
 
-            {(models.length > 1 || provider.providerType === 'openrouter') && (
+            {(models.length > 0 || provider.providerType === 'openrouter') && (
               <div className="settings-row">
                 {provider.providerType === 'openrouter' && (
                   <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
@@ -959,25 +973,25 @@ export const ModelsSettings: React.FC = () => {
                     {t('models.freeOnly', 'Free only')}
                   </label>
                 )}
-                {models.length > 1 && (
+                {models.length > 0 && (
                   <div className="ml-auto flex flex-wrap justify-end">
                     <Button
                       variant="ghost"
                       size="sm"
                       className="px-2 text-xs"
-                      onClick={() => void setVisibleModelsEnabled(provider.id, models, true)}
-                      disabled={enabledCount === models.length}
+                      onClick={() => void handleVisibleModelsEnabledChange(provider.id, true, isFiltered ? toEnable : undefined)}
+                      disabled={isBulkPending || toEnable.length === 0}
                     >
-                      {t('models.enableAll', 'Enable All')}
+                      {t('models.enableAll', 'Enable All')} ({toEnable.length.toLocaleString()})
                     </Button>
                     <Button
                       variant="ghost"
                       size="sm"
                       className="px-2 text-xs"
-                      onClick={() => void setVisibleModelsEnabled(provider.id, models, false)}
-                      disabled={enabledCount === 0}
+                      onClick={() => void handleVisibleModelsEnabledChange(provider.id, false, isFiltered ? toDisable : undefined)}
+                      disabled={isBulkPending || toDisable.length === 0}
                     >
-                      {t('models.disableAll', 'Disable All')}
+                      {t('models.disableAll', 'Disable All')} ({toDisable.length.toLocaleString()})
                     </Button>
                   </div>
                 )}

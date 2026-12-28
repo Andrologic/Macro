@@ -7,12 +7,13 @@ import { humanFixture030, inspectionFixture030, monitorFixture030, ready } from 
 import { nativeAgentRunFixture030, nativeTransportFor030 } from '../../services/agsdl/runAccess030.testSupport';
 import { ARCHIVE_RUN_PROJECT } from '../../services/ipc/architectLaunch';
 import { createReadOnlyHumanRequestClient030 } from '../../services/agsdl/humanReadAccess030';
-import { memoryDraftStorage030 } from '../agsdl/HumanRequests030.test-fixtures';
+import { memoryDraftStorage030, resolutionFixture030 } from '../agsdl/HumanRequests030.test-fixtures';
 import { createRunInspectionAccess030 } from '../../services/agsdl/runAccess030';
 import { WorkflowAttentionNotifications } from '../notifications/WorkflowAttentionNotifications';
 import { notify } from '../ui/toastService';
 import i18n from '../../i18n';
 import { WorkflowRunView030 } from '../agsdl/WorkflowRunView030';
+import { WorkflowConversation030 } from '../agsdl/WorkflowConversation030';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { RunHumanRequest030 } from '../../types/agsdlRunUi030';
 import { useAppStore } from '../../stores/useAppStore';
@@ -65,6 +66,7 @@ it('discovers two runs and a later human request while Operate stays mounted', a
   let runs: (typeof first)[] = [];
   let requested = false;
   let failSecond = false;
+  let failedReads = 0;
   transport.listExecutionRuns030 = async () => {
     calls.push('discovery');
     return { runs: runs.map(run => run.summary), nextCursor: null };
@@ -73,7 +75,10 @@ it('discovers two runs and a later human request while Operate stays mounted', a
   transport.readExecutionIntentsVersioned = request => runs.length ? readIntents(request) : Promise.resolve([]);
   const readProjection = transport.readExecutionRuntimeProjection030;
   transport.readExecutionRuntimeProjection030 = (request, page) => {
-    if (failSecond && request.systemStartId === second.scope.systemStartId) throw new Error('Projection offline');
+    if (failSecond && request.systemStartId === second.scope.systemStartId) {
+      failedReads++;
+      throw new Error('Projection offline');
+    }
     return readProjection(request, page);
   };
   const humanScope = { systemStartId: second.scope.systemStartId, source: second.scope.source };
@@ -107,7 +112,9 @@ it('discovers two runs and a later human request while Operate stays mounted', a
   let poll: (() => void) | undefined;
   const repeat = globalThis.setInterval;
   const repeatSpy = spyOn(globalThis, 'setInterval').mockImplementation(((callback: TimerHandler, delay?: number, ...args: unknown[]) => {
-    if (delay !== 5000 || typeof callback !== 'function') return repeat(callback, delay, ...args);
+    // The chat also polls every five seconds. Let it own and clear its
+    // real timer so closing it cannot replace the mounted inbox callback.
+    if (poll || delay !== 5000 || typeof callback !== 'function') return repeat(callback, delay, ...args);
     poll = () => callback(...args);
     return 0;
   }) as typeof setInterval);
@@ -157,7 +164,17 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     const beforeSelection = threadButtons().map(button => button.title).sort();
     const secondThread = threadButtons().find(button => button.title.includes('second') && button.title.includes('prepare'))!;
     expect(secondThread).toBeDefined();
+    const access = registry[0].access;
+    const projectionOrder = () => {
+      const read = access.getSnapshot().runs[second.scope.systemStartId];
+      return read?.kind === 'ready' ? read.value.observation?.order ?? 0 : 0;
+    };
+    const beforeOpen = projectionOrder();
     await act(async () => secondThread.click());
+    // Complete the chat read before the outage. Only the mounted inbox
+    // can discover the failure once the chat has closed.
+    await act(() => until(() => projectionOrder() > beforeOpen));
+    expect(projectionOrder()).toBeGreaterThan(beforeOpen);
     expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: second.scope, instanceId: 'native-instance', requestId: human.id });
     expect(threadButtons().map(button => button.title).sort()).toEqual(beforeSelection);
     const request = host.querySelector('[data-human-request="human-second"]');
@@ -172,11 +189,8 @@ it('discovers two runs and a later human request while Operate stays mounted', a
     expect(threadButtons().map(button => button.title).sort()).toEqual(beforeSelection);
 
     failSecond = true;
-    // A read of the opened run started before the outage may still succeed and
-    // clear the alert once; the next refresh reports the outage again.
-    const alert = () => host!.querySelector('nav [role=alert]');
-    await refreshUntil(() => alert() !== null);
-    if (!alert()) await refreshUntil(() => alert() !== null);
+    await refreshUntil(() => useOperateInboxStore.getState().readFailed);
+    expect(failedReads).toBe(1);
     expect(host.querySelector('nav [role=alert]')).not.toBeNull();
     expect(threadButtons().map(button => button.title).sort()).toEqual(beforeSelection);
   } finally {
@@ -221,6 +235,35 @@ it('opens only a single pending decision from a finished thread and keeps filter
   const allRuns = i18n.t('agsdl.inbox.allRuns', { ns: 'agsdl' });
   expect(useOperateInboxStore.getState().filter).toEqual(filter);
   expect(find(allRuns)).toBeUndefined();
+});
+
+it('shows resumed work after the selected run-level request is resolved', async () => {
+  const fixture = inspectionFixture030();
+  const decision = humanFixture030(fixture);
+  const run = { ...fixture, state: { ...fixture.state, stopping: false,
+    instances: [{ ...fixture.state.instances[0], currentActivationId: 'activation-1' }], humans: ready([decision]) } };
+  const access = monitorFixture030(run);
+  const scope = run.state.scope;
+  const entry: OperateRunInput = { scope, location: { kind: 'local' }, systemLabel: 'Portal', status: 'active', stale: false,
+    threads: [{ instanceId: 'conversation', agentId: 'worker', agentLabel: 'Reviewer', requests: [] }],
+    unlinkedRequests: [decision] };
+  useAppStore.setState({ isLeftPanelOpen: true });
+  useOperateInboxStore.setState({ runs: [entry] });
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  const render = (value: typeof run) => <WorkflowConversation030 access={access} run={value} target={{ scope, requestId: decision.id }}
+    local stale={false} refresh={() => {}} openInstance={() => {}} openAgent={() => {}} renderHumans={() => null} />;
+  await act(async () => root!.render(render(run)));
+  const running = i18n.t('agsdl.run030.phase.running', { ns: 'agsdl' });
+  expect(host.textContent).not.toContain(running);
+  await act(async () => useOperateInboxStore.setState({ runs: [{ ...entry, unlinkedRequests: [] }] }));
+  expect(host.textContent).not.toContain(running);
+  await act(async () => {
+    root!.render(render({ ...run, state: { ...run.state, humans: ready([{ ...decision, state: {
+      kind: 'consumed', receiptId: 'receipt', resolutionReceiptId: 'resolution', resolution: resolutionFixture030(),
+    } }]) } }));
+  });
+  expect(host.textContent).toContain(running);
+  expect(host.textContent).toContain('Reviewer');
 });
 
 it('terminates only after confirmation and shows the native terminal status', async () => {

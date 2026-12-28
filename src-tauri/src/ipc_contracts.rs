@@ -157,10 +157,6 @@ pub mod updates {
     pub use crate::app_updates::{AppUpdateSnapshot, StagedUpdateManifest, StagedUpdatePhase};
 }
 
-pub mod backup {
-    pub use crate::local_backup::{BackupStatus, BackupStatusCode};
-}
-
 pub mod icons {}
 
 pub mod config_extra {

@@ -30,6 +30,9 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
   document.body.appendChild(host);
   const root = createRoot(host);
   const sent: unknown[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let failNext = false;
   const terminal = useTerminalStore.getState();
   const operateTabs = useOperateTabsStore.getState();
   mock.module('../../services/terminalRuntime', () => ({ default: {
@@ -37,7 +40,11 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     focusTab: () => undefined, resizeTab: () => undefined, clearSearch: () => undefined,
   } }));
   installTauriRuntimeMock((command, args) => {
-    if (command === 'execution_deliver030') sent.push(args);
+    if (command === 'execution_deliver030') {
+      sent.push(args);
+      if (sent.length === 1) return gate.then(() => invoke(command, args));
+      if (failNext) { failNext = false; return Promise.reject(new Error('Delivery failed')); }
+    }
     return invoke(command, args);
   });
   const chat = () => host.querySelector<HTMLElement>('[data-chat-conversation-panel]')!;
@@ -134,11 +141,42 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     const send = input().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(send.disabled).toBe(false);
     await act(async () => { send.click(); });
+    expect(send.disabled).toBe(true);
+    await openRun('Second desk');
+    await openAgent('Commandes');
+    expect(input().readOnly).toBe(false);
+    await openRun('First desk');
+    await openAgent('Commandes');
+    expect(input().value).toBe('Commande en attente');
+    expect(input().readOnly).toBe(true);
+    const returnedSend = input().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(returnedSend.disabled).toBe(true);
+    await act(async () => { returnedSend.click(); });
+    expect(sent).toHaveLength(1);
+    await act(async () => { release(); await gate; });
     await act(async () => { await refreshArchiveRunAccess(); });
     expect(sent).toMatchObject([{ request: { agentName: 'orders', scope: { systemStartId: first.scope.systemStartId } } }]);
     expect(input().value).toBe('');
     expect(chat().textContent).toContain('Commande en attente');
     expect(chat().textContent).toContain('référence de votre commande');
+    await type('Une autre demande');
+    failNext = true;
+    await act(async () => { input().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click(); });
+    await act(async () => { await refreshArchiveRunAccess(); });
+    expect(input().value).toBe('Une autre demande');
+    expect(input().readOnly).toBe(false);
+    expect(chat().querySelector('[role="alert"]')).not.toBeNull();
+    await openRun('Second desk');
+    await openAgent('Commandes');
+    await openRun('First desk');
+    await openAgent('Commandes');
+    expect(input().value).toBe('Une autre demande');
+    await act(async () => { input().form!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click(); });
+    await act(async () => { await refreshArchiveRunAccess(); });
+    expect(sent).toHaveLength(3);
+    expect((sent[1] as { request: { deliveryId: string } }).request.deliveryId)
+      .toBe((sent[2] as { request: { deliveryId: string } }).request.deliveryId);
+    expect(input().value).toBe('');
     await openRun('Second desk');
     await openAgent('Commandes');
     expect(chat().textContent).not.toContain('Commande en attente');

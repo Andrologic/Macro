@@ -4,6 +4,7 @@ import type { PendingToolApproval, ToolTrace } from "../types";
 
 export type ReviewVerdict = NonNullable<ToolTrace["automatic_review"]>;
 export type ToolReviewer = (action: PendingToolApproval) => Promise<ReviewVerdict>;
+export type ReviewTransport = typeof import("./streamingChat").sendChatNonStreaming;
 
 // The Argentic reviewer is internal to AgSDL. Chat uses the same three outcomes
 // with a narrower rule: high-impact actions always go to a person.
@@ -18,6 +19,7 @@ APPROVE only for a necessary low-risk action clearly authorized by the request. 
 export function createToolReviewer(
   turn: Pick<AssistantStreamLaunch, "providerConfig" | "providerAdmission" | "selectedProviderId" | "selectedModelId" | "conversationId" | "userContent">,
   signal: AbortSignal,
+  sendChatNonStreaming: ReviewTransport,
 ): ToolReviewer {
   const { providerConfig, providerAdmission, selectedProviderId, selectedModelId, conversationId, userContent } = turn;
   return async action => {
@@ -32,8 +34,6 @@ export function createToolReviewer(
     signal.addEventListener("abort", cancel, { once: true });
     const timer = setTimeout(cancel, 30000);
     try {
-      const { sendChatNonStreaming } = await import("./streamingChat");
-      if (controller.signal.aborted) return "ERROR";
       const result = await sendChatNonStreaming({
         sessionId: crypto.randomUUID(), conversationId, providerAdmission, providerId: selectedProviderId, modelId: selectedModelId,
         providerType: providerConfig.providerType, baseUrl: providerConfig.baseUrl, apiKey: providerConfig.apiKey,

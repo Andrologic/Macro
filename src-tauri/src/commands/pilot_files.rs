@@ -123,6 +123,16 @@ pub async fn pilot_files_inspect_attachments(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub async fn db_pilot_image_message_ids(
+    pool: State<'_, DbPool>,
+    input: String,
+) -> CommandResult<Vec<String>> {
+    pilot_files::image_message_ids(&get_pool(&pool).await?, &input)
+        .await
+        .map_err(command_error)
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub async fn db_pilot_message_images(
     pool: State<'_, DbPool>,
     message_id: String,

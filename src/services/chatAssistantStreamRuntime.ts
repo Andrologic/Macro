@@ -1,4 +1,4 @@
-import { createToolReviewer, type ReviewVerdict } from "./automaticToolReview";
+import { createToolReviewer, type ReviewTransport, type ReviewVerdict } from "./automaticToolReview";
 import type { PreparedAssistantStreamLaunch } from "./chatRequestPreparation";
 import type { ChatAdmissionContext, ProviderAdmission } from './ipc/chatAdmission';
 import { safeProviderFailure } from './chatErrorPresentation';
@@ -62,6 +62,7 @@ export interface ChatAssistantStreamPorts {
  tools: ChatToolDispatchPorts;
  replay: { finalize(params: {conversationId: string; replayId: string}): Promise<unknown> };
  transport: ChatStreamTransport;
+ reviewTransport: ReviewTransport;
 }
 
 interface AdmittedStreamGroup {
@@ -131,7 +132,9 @@ export function createAssistantStreamRuntime(ports: ChatAssistantStreamPorts) {
       return messages;
     };
     const reviews = new Map<string, ReviewVerdict>();
-    const reviewer = params.riskLevel === "automatic" ? createToolReviewer(params, abortController.signal) : undefined;
+    const reviewer = params.riskLevel === "automatic"
+      ? createToolReviewer(params, abortController.signal, ports.reviewTransport)
+      : undefined;
     const operation: FrozenToolCallContext = Object.freeze({
           reviewTool: reviewer && (async (action: PendingToolApproval) => {
             // A later direction can supersede the request captured at launch.

@@ -94,6 +94,7 @@ fn native_transport() {
             commands::db_update_message,
             commands::db_list_messages,
             commands::chat_admission::chat_admission_restored_message_images,
+            commands::pilot_files::db_pilot_image_message_ids,
             commands::pilot_files::db_pilot_message_images,
             commands::tool_invocations::db_record_tool_invocation,
             commands::tool_invocations::db_complete_tool_invocation,

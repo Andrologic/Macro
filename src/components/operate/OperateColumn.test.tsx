@@ -3,6 +3,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n from '../../i18n';
 import { operateSelectionSnapshot } from '../../services/operateWorkspace';
+import { ALL_PROJECTS_FILTER } from '../../services/viewFilterPreferences';
 import { inspectionFixture030 } from '../../services/agsdl/runInspection030.testSupport';
 import type { OperateInboxFilter, OperateRunInput } from '../../services/operateInboxModel';
 import { openWorkflowRun030, workflowRunTargetSnapshot030 } from '../../services/workflowRunAccess';
@@ -27,7 +28,7 @@ beforeEach(() => { now = Date.now(); window.localStorage.clear(); });
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
-  useViewFilterStore.setState({ implement: { ...useViewFilterStore.getState().implement, status: 'all' } });
+  useViewFilterStore.setState({ implement: { ...useViewFilterStore.getState().implement, status: 'all', projectId: ALL_PROJECTS_FILTER } });
   document.querySelectorAll('[role="menu"], [role="dialog"]').forEach(node => node.remove());
   openWorkflowRun030(null);
   removeTauriRuntimeMock();
@@ -137,6 +138,21 @@ it('lists each conversation once without nesting or truncating requests', async 
   await showSnoozed();
   expect(rowTitles(host)).toEqual(['Scribe']);
   expect(host.textContent).toContain(text('returns', { time: 'XYZ' }).replace('XYZ', '').trim());
+});
+
+it('filters runs by their destination project and falls back to the scope owner', async () => {
+  const fallback = run('fallback', { threads: [thread('a', 'Owner project')] });
+  const destination = run('destination', { projectId: 'studio', threads: [thread('b', 'Destination project')] });
+  await mount({ runs: [fallback, destination] });
+  const selectProject = (projectId: string) => act(async () => {
+    useViewFilterStore.setState(state => ({ implement: { ...state.implement, projectId } }));
+  });
+  await selectProject(fallback.scope.source.owner.projectId);
+  expect(rowTitles(host)).toEqual(['Owner project']);
+  await selectProject('studio');
+  expect(rowTitles(host)).toEqual(['Destination project']);
+  await selectProject(ALL_PROJECTS_FILTER);
+  expect(rowTitles(host).sort()).toEqual(['Destination project', 'Owner project']);
 });
 
 it('keeps both runs visible on selection and scopes only when asked, even for identical labels', async () => {
@@ -271,6 +287,7 @@ it('opens the chat from the whole row and keeps the graph in its actions', async
   await click(menuItem(text('menu.openRun')));
   expect(workflowRunTargetSnapshot030()).toMatchObject({ scope: { systemStartId: 'run-a' } });
   expect(workflowRunTargetSnapshot030()).not.toHaveProperty('instanceId');
+  expect(workflowRunTargetSnapshot030()).not.toHaveProperty('requestId');
 });
 
 it('uses one card per request with the task title or agent name', async () => {

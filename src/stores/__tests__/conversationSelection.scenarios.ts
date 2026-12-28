@@ -671,6 +671,27 @@ export const registerConversationSelectionScenarios = (
       expect(useChatStore.getState().composerContextRefs).toEqual([]);
     });
 
+    it('opens a fresh Chat without a restore error when no provider is configured', async () => {
+      appState.mode = 'Chat';
+      context.tauriAvailable = true;
+      context.chatSnapshotConversations = [];
+      useProviderStoreMock.setState({
+        initialProviderConfigStatus: 'ready',
+        providerConfigs: [],
+        modelsByProvider: {},
+        selectedProviderId: null,
+        selectedModelId: null,
+      });
+
+      const { useChatStore } = await loadChatStore();
+      await useChatStore.getState().initialize();
+      await useChatStore.getState().ensureConversationForCurrentMode();
+
+      expect(useChatStore.getState().selectedConversationId).toBeNull();
+      expect(useChatStore.getState().restoreStatus).toBe('ready');
+      expect(useChatStore.getState().lastError).toBeNull();
+    });
+
     it.each([true, false])(
       'waits for providers before resolving an Architect model (available: %s)',
       async (available) => {
