@@ -68,6 +68,24 @@ Le Mac et le tunnel sont restés actifs. Cet essai ne couvre ni un deuxième
 départ le lendemain, ni une coupure réseau, ni le renouvellement des droits
 après 24 heures.
 
+## Coupure de la liaison entre le client macOS et le relais
+
+Le 28 décembre, un nouvel horaire quotidien sur le même déploiement a été
+confirmé dans Operate. La fermeture du tunnel privé a coupé la seule voie
+d’accès du client de recette au relais. Après actualisation, Operate indiquait
+« Hors ligne » et conservait l’heure du prochain départ. Le client a quitté
+plus de trois minutes avant l’échéance. Le réseau du Mac est resté disponible
+pour les autres usages et le DGX a conservé sa propre liaison avec Connect.
+
+Le premier départ a eu lieu 3,552 secondes après l’échéance. Les sondes
+locales espacées de trois secondes ont toutes constaté un refus de connexion
+avant, pendant et après les 28,232 secondes de travail. Le serveur a enregistré
+une seule exécution, douze résultats conformes et un total de 50 commandes.
+L’échéance suivante tombait après l’expiration initiale du mandat et des droits
+de l’espace. Pour vérifier le renouvellement, comparer leurs dates de validation
+avant la reconnexion. Au retour du client, retirer l’horaire de recette et
+contrôler les deux départs et leurs rapports dans Operate.
+
 ## Préproduction locale de Macro `abb53ccb4`
 
 Cette révision réunit Desktop, Connect et le serveur personnel avec Argentic
