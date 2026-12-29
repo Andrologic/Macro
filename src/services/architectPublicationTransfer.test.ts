@@ -182,3 +182,49 @@ it("releases a verified transfer on a refused chunk even if cleanup loses its an
   expect(calls.map(c => c.operation)).toEqual(["publication.begin", "publication.chunk", "publication.abort"]);
   expect(calls[2].body.publication_id).toBe(begin.result.receipt.result.publication_id);
 });
+
+it("retries the same abandoned upload cleanup before another begin only in its original scope", async () => {
+  const { transport, calls } = setup();
+  const exchange = transport.exchange;
+  let offline = false;
+  const attempts: Wire[] = [];
+  transport.exchange = async request => {
+    attempts.push(request);
+    if (request.operation === "publication.chunk") offline = true;
+    if (offline) throw new Error("offline");
+    return exchange(request);
+  };
+  await expect(transport.stage(key)).rejects.toThrow("publication_unavailable");
+  const abort = attempts.at(-1)!;
+  expect(abort.operation).toBe("publication.abort");
+  expect(calls.map(c => c.operation)).toEqual(["publication.begin"]);
+  offline = false;
+  const session = transport.session_id;
+  transport.session_id = "session-another";
+  attempts.length = 0;
+  const aborted = (await import("../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-abort.json")).default;
+  transport.exchange = async request => {
+    attempts.push(request);
+    if (request.operation === "publication.abort") {
+      const response = structuredClone(aborted);
+      response.request_id = request.request_id;
+      const { receipt } = response.result;
+      receipt.operation_id = request.body.operation_id;
+      receipt.parameters_sha256 = contract.parametersDigest(request);
+      receipt.result.publication_id = request.body.publication_id;
+      return response;
+    }
+    throw new Error("offline");
+  };
+  await expect(transport.stage(key)).rejects.toThrow();
+  expect(attempts[0].operation).toBe("publication.begin");
+  transport.session_id = session;
+  attempts.length = 0;
+  await expect(transport.stage(key)).rejects.toThrow();
+  expect(attempts[0].operation).toBe("publication.abort");
+  expect(attempts[0].body).toEqual(abort.body);
+  expect(attempts[1].operation).toBe("publication.begin");
+  attempts.length = 0;
+  await expect(transport.stage(key)).rejects.toThrow();
+  expect(attempts[0].operation).toBe("publication.begin");
+});

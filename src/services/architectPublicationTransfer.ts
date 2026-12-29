@@ -4,6 +4,10 @@ import { CONTRACT, LIMITS, canonicalJson, type Wire } from "../../contracts/macr
 import type { PublicationTransport } from "./architectPublication";
 import { architectLibrary, type VersionKey } from "./ipc/architectLibrary";
 
+type PendingAborts = Map<string, { scope: string; expires: number; publication_id: string; operation_id: string }>;
+// Desktop rebinds its port after reconnecting. Retain only cleanup identifiers
+// for the lifetime of the app, scoped to the original session and grant.
+const desktopAborts: PendingAborts = new Map();
 export type PublicationPort = Omit<PublicationTransport, "stage">;
 type Files = {
   archive: Uint8Array;
@@ -62,14 +66,15 @@ export async function readArchivedPublication({ blueprintId, number }: VersionKe
 
 // Bind to a single authenticated space. The reader supplies the exact, immutable version files.
 export function withPublicationTransfer<T extends PublicationPort>(port: T, read: (key: VersionKey) => Promise<Files>): T & PublicationTransport {
+  const pending: PendingAborts = read === readArchivedPublication ? desktopAborts : new Map();
   return Object.assign(port, {
     stage(this: PublicationTransport, key: VersionKey) {
-      return stage(this, key, read);
+      return stage(this, key, read, pending);
     },
   });
 }
 
-async function stage(t: PublicationPort, key: VersionKey, read: (key: VersionKey) => Promise<Files>) {
+async function stage(t: PublicationPort, key: VersionKey, read: (key: VersionKey) => Promise<Files>, pending: PendingAborts) {
   const scope = () => [t.relayOrigin, t.account_id, t.instance_id, t.space_id, t.library_id,
     t.device_id, t.session_id, t.rights_generation];
   const initial = scope();
@@ -103,6 +108,25 @@ async function stage(t: PublicationPort, key: VersionKey, read: (key: VersionKey
   const settings = descriptor(files.settings);
   if (!archive.bytes || !settings.bytes || (files.expected && (archive.sha256 !== files.expected.archiveSha256
     || settings.sha256 !== files.expected.settingsSha256))) throw new Error("integrity_failed");
+  // A lost chunk acknowledgement can take the session offline before abort
+  // reaches the relay. Retry only the original cleanup, never the upload.
+  const owner = JSON.stringify(initial);
+  async function cleanup(id: string) {
+    const entry = pending.get(id);
+    if (!entry || entry.scope !== owner) return;
+    try {
+      checkScope();
+      const answer = await send(publicationRequest(t, "publication.abort", { publication_id: entry.publication_id, operation_id: entry.operation_id }));
+      if (answer?.receipt?.state === "applied" && pending.get(id) === entry) pending.delete(id);
+    } catch {
+      // Preserve the original upload error. Remote expiry is the final fallback.
+    }
+  }
+  for (const [id, entry] of [...pending]) {
+    if (entry.expires <= t.now()) pending.delete(id);
+    else await cleanup(id);
+  }
+  checkScope();
   const begin = publicationRequest(t, "publication.begin", {
     operation_id: t.id(), source, archive, settings,
     target: destination,
@@ -158,12 +182,9 @@ async function stage(t: PublicationPort, key: VersionKey, read: (key: VersionKey
     // No confirmation exists during upload. Release only this verified begin,
     // preserving the original failure even if the cleanup response is lost.
     if (!aborted && !(error instanceof Error && error.message === "transfer_expired")) {
-      try {
-        checkScope();
-        await send(publicationRequest(t, "publication.abort", { publication_id, operation_id: t.id() }));
-      } catch {
-        // The server expires abandoned transfers if the original scope is gone.
-      }
+      const id = t.id();
+      pending.set(id, { scope: owner, expires: Date.parse(transfer.expires_at), publication_id, operation_id: id });
+      await cleanup(id);
     }
     throw error;
   }
