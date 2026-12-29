@@ -212,8 +212,9 @@ Le [store](../../src/stores/operateServerInboxStore.ts) bloque immédiatement
 les nouvelles demandes de départ depuis ce client et consulte le reçu par
 `operation.read` après une perte de réponse et à la reconnexion. Un reçu
 incertain maintient le blocage. Seul un `not_found` corrélé, avant toute
-observation du reçu, permet un renvoi explicite par la même session, le même
-appareil et la même génération de droits. Il conserve l’identifiant d’opération.
+observation du reçu, permet un renvoi explicite depuis la même session et le
+même appareil. Si la génération des droits a augmenté, Operate vérifie que le
+retrait reste autorisé et conserve l’identifiant d’opération.
 
 Dans Desktop, le [journal des révocations](../../src/services/operateRevocationJournal.ts)
 enregistre l’intention avant l’envoi dans la base locale de Macro. Chaque
