@@ -151,6 +151,7 @@ export class MicrophoneRecorder {
     });
     recorder.addEventListener('stop', () => {
       if (this.cancelled || this.recorder !== recorder) return;
+      this.releaseMicrophone();
       const mimeType = recorder.mimeType || format.mimeType || 'audio/webm';
       const blob = new Blob(this.chunks, { type: mimeType });
       void convertRecordingToWav(blob)
@@ -243,7 +244,7 @@ export class MicrophoneRecorder {
     }
   }
 
-  private cleanup(): void {
+  private releaseMicrophone(): void {
     if (this.maxDurationTimer) clearTimeout(this.maxDurationTimer);
     this.maxDurationTimer = null;
     this.stream?.getTracks().forEach((track) => track.stop());
@@ -252,6 +253,10 @@ export class MicrophoneRecorder {
     this.audioContext = null;
     this.analyser = null;
     this.analyserData = null;
+  }
+
+  private cleanup(): void {
+    this.releaseMicrophone();
     this.recorder = null;
     this.chunks = [];
     this.stopPromise = null;

@@ -83,6 +83,7 @@
     "button": {
       "start": "Démarrer la dictée",
       "stop": "Arrêter la dictée",
+      "requestingPermission": "Demande d’accès au microphone",
       "transcribing": "Audio envoyé · Transcription en cours",
       "enhancing": "Transcription reçue · Correction en cours"
     },
@@ -154,6 +155,7 @@
     }
   },
   "startup": {
+    "loading": "Démarrage de Macro…",
     "architectCutoverProgress": "Migration de la bibliothèque Architect ({{completed}}/{{total}})",
     "interrupted": "Démarrage interrompu",
     "failedTitle": "Macro n’a pas pu terminer son démarrage.",
@@ -237,6 +239,8 @@
     "unknownSource": "une source inconnue"
   },
   "common": {
+    "resizeLeftPanel": "Redimensionner le panneau gauche",
+    "resizeRightPanel": "Redimensionner le panneau droit",
     "save": "Enregistrer",
     "cancel": "Annuler",
     "reset": "Réinitialiser",
@@ -440,6 +444,7 @@
     "modelSearchLabel": "Rechercher des modèles",
     "modelSearchPlaceholder": "Rechercher des modèles…",
     "modelSearchClear": "Effacer la recherche de modèles",
+    "openAiConnections": "Ouvrir les connexions IA",
     "modelSearchEmpty": "Aucun modèle correspondant.",
     "modelColumn": "Modèle",
     "providerColumn": "Fournisseur",
@@ -474,7 +479,9 @@
     "searchConversations": "Rechercher des conversations...",
     "searchResults": "Résultats de recherche",
     "searchYou": "Vous",
-    "matchingMessages": "{{count}} messages correspondants",
+    "archiveCleanupFailed": "La conversation a été supprimée, mais Macro n’a pas pu la retirer de l’index des archives.",
+    "matchingMessages_one": "{{count}} message correspondant",
+    "matchingMessages_other": "{{count}} messages correspondants",
     "messageResults": "Résultats dans les messages",
     "messageSearchFailed": "La recherche dans les messages a échoué.",
     "noMessageResults": "Aucun message correspondant",

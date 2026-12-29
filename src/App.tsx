@@ -83,9 +83,10 @@ const INITIAL_BOOTSTRAP_SNAPSHOT: AppBootstrapSnapshot = {
   startupError: null,
 };
 
-const StartupScreen: React.FC = () => (
+const StartupScreen: React.FC<{ label: string }> = ({ label }) => (
   <div className="flex h-full w-full min-h-0 min-w-0 items-center justify-center bg-background">
-    <div className="flex flex-col items-center gap-4">
+    <div role="status" className="flex flex-col items-center gap-4">
+      <span className="sr-only">{label}</span>
       <Skeleton className="h-12 w-12 rounded-full" />
       <Skeleton className="h-4 w-32" />
     </div>
@@ -547,7 +548,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       );
     }
 
-    return <StartupScreen />;
+    return <StartupScreen label={t("startup.loading", "Starting Macro…")} />;
   }
 
   return (
@@ -579,7 +580,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
             <PanelResizer
               onResize={(delta) => resizeActiveLeftPanel(Math.min(leftLimit, visibleLeftWidth + delta))}
               className="hidden sm:flex"
-              ariaLabel="Resize left panel"
+              ariaLabel={t("common.resizeLeftPanel", "Resize left panel")}
             />
           </>
         )}
@@ -595,7 +596,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
             {isRightOpen && <PanelResizer
               onResize={(delta) => setRightPanelWidth(Math.min(rightLimit, visibleRightWidth - delta))}
               className="hidden sm:flex"
-              ariaLabel="Resize right panel"
+              ariaLabel={t("common.resizeRightPanel", "Resize right panel")}
             />}
             <div
               className={`h-full min-h-0 shrink-0 overflow-hidden ${

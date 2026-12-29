@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { AIModel } from '../../types';
 import { __testables } from '../../services/modelContextCatalog';
 
+const openSettingsMock = mock((_tab: string) => undefined);
 const selectModelMock = mock((_providerId: string, _modelId: string) => undefined);
 const refreshCatalogMock = mock(async () => {});
 let importCounter = 0;
@@ -27,8 +28,13 @@ const models: AIModel[] = [
   { id: 'accented-id', name: 'Modèle Élite', provider_id: 'macro-ai', description: 'Famille précise' },
 ];
 
-const loadModelDropdown = async (availableModels = models, isLoadingModels = false) => {
+const loadModelDropdown = async (availableModels = models, {
+  isLoadingModels = false,
+  hasProviders = true,
+  isLoadingProviders = false,
+} = {}) => {
   mock.restore();
+  openSettingsMock.mockClear();
   selectModelMock.mockClear();
   refreshCatalogMock.mockClear();
 
@@ -39,8 +45,11 @@ const loadModelDropdown = async (availableModels = models, isLoadingModels = fal
         (fallback ?? _key).replace(/\{\{(\w+)\}\}/g, (_, key) => values?.[key] ?? ''),
     }),
   }));
+  mock.module('../../stores/useAppStore', () => ({
+    useAppStore: { getState: () => ({ openSettings: openSettingsMock }) },
+  }));
   mock.module('../../stores/useProviderStore', () => ({
-    providerHasCredentials: (provider: { isEnabled?: boolean; isLocal?: boolean }) => provider.isEnabled && provider.isLocal,
+    providerHasCredentials: (provider: { isEnabled?: boolean; isLocal?: boolean }) => hasProviders && provider.isEnabled && provider.isLocal,
     useProviderStore: () => ({
       selectedProviderId: 'macro-ai',
       selectedModelId: 'macro-ai',
@@ -48,6 +57,7 @@ const loadModelDropdown = async (availableModels = models, isLoadingModels = fal
       providerConfigs: [{ id: 'macro-ai', name: 'Macro AI', providerType: 'openai', baseUrl: 'https://macro.invalid/v1', nativeToolCalling: true, isEnabled: true, isLocal: true }, { id: 'other', name: 'Second Provider', providerType: 'openai', isEnabled: true, isLocal: true }, { id: 'disabled', name: 'Disconnected', isEnabled: false, isLocal: true }],
       selectProviderModel: selectModelMock,
       refreshModelPickerCatalog: refreshCatalogMock,
+      isLoading: isLoadingProviders,
       isLoadingModels,
     }),
   }));
@@ -78,7 +88,7 @@ describe('ModelDropdown', () => {
   });
 
   it('shows compact model/provider rows and keeps descriptions in their tooltip', async () => {
-    const { ModelDropdown } = await loadModelDropdown(models, true);
+    const { ModelDropdown } = await loadModelDropdown(models, { isLoadingModels: true });
 
     await act(async () => {
       root = createRoot(container);
@@ -100,6 +110,8 @@ describe('ModelDropdown', () => {
     expect(container.querySelectorAll('[role="option"]')[3]?.textContent).toContain('Second Provider');
     expect(container.querySelectorAll('[aria-selected="true"]').length).toBe(1);
     expect(refreshCatalogMock).toHaveBeenCalledTimes(1);
+    act(() => container.querySelectorAll<HTMLButtonElement>('[role="option"]')[1].click());
+    expect(selectModelMock).toHaveBeenCalledWith('macro-ai', 'macro-ai-deep');
   });
 
   it('exposes a named listbox and selects models with the keyboard', async () => {
@@ -132,8 +144,8 @@ describe('ModelDropdown', () => {
     expect(document.activeElement).toBe(trigger ?? null);
   });
 
-  const renderOpen = async (availableModels = models) => {
-    const { ModelDropdown } = await loadModelDropdown(availableModels);
+  const renderOpen = async (...args: Parameters<typeof loadModelDropdown>) => {
+    const { ModelDropdown } = await loadModelDropdown(...args);
     await act(async () => {
       root = createRoot(container);
       root.render(<ModelDropdown />);
@@ -145,6 +157,9 @@ describe('ModelDropdown', () => {
     });
     return { trigger, search: container.querySelector<HTMLInputElement>('[role="combobox"]')! };
   };
+
+  const getConnectionsButton = () =>
+    Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Open AI Connections')!;
 
   const typeQuery = (input: HTMLInputElement, value: string) => {
     act(() => {
@@ -238,6 +253,35 @@ describe('ModelDropdown', () => {
     expect(selectModelMock).toHaveBeenCalledWith('other', 'macro-ai');
   });
 
+  it.each(['providers', 'models'])('announces loading while waiting for %s before an empty catalogue can offer settings', async stage => {
+    await renderOpen([], {
+      hasProviders: stage === 'models',
+      isLoadingProviders: stage === 'providers',
+      isLoadingModels: stage === 'models',
+    });
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('Loading...');
+    expect(container.textContent).not.toContain('No enabled models.');
+    expect(container.textContent).not.toContain('No providers configured');
+    expect(container.textContent).not.toContain('Open AI Connections');
+  });
+
+  it('offers a focusable shortcut outside the listbox when no provider is usable', async () => {
+    const { trigger, search } = await renderOpen(models, { hasProviders: false });
+    expect(container.textContent).toContain('No providers configured');
+    const shortcut = getConnectionsButton();
+    expect(shortcut.closest('[role="listbox"]')).toBeNull();
+    expect(shortcut.tabIndex).toBe(0);
+    expect(document.activeElement).toBe(search);
+    act(() => shortcut.focus());
+    expect(document.activeElement).toBe(shortcut);
+    await act(async () => {
+      shortcut.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(document.activeElement).toBe(trigger);
+    expect(openSettingsMock).not.toHaveBeenCalled();
+  });
+
   it('opens an empty enabled catalogue without selecting anything', async () => {
     const { search } = await renderOpen([]);
     expect(document.activeElement).toBe(search);
@@ -245,6 +289,13 @@ describe('ModelDropdown', () => {
     act(() => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
     act(() => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(selectModelMock).not.toHaveBeenCalled();
+    typeQuery(search, 'missing');
+    expect(container.textContent).not.toContain('Open AI Connections');
+    typeQuery(search, '');
+    const shortcut = getConnectionsButton();
+    act(() => shortcut.click());
+    expect(openSettingsMock).toHaveBeenCalledWith('providers');
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
   });
 
 });

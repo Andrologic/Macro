@@ -10,7 +10,9 @@ interface SpeechDictationButtonProps {
   disabled: boolean;
   label: string;
   recordingLabel: string;
+  requestingPermissionLabel: string;
   transcribingLabel: string;
+  enhancingLabel: string;
   onToggle: () => void;
 }
 
@@ -23,17 +25,20 @@ export const SpeechDictationButton: React.FC<SpeechDictationButtonProps> = ({
   disabled,
   label,
   recordingLabel,
+  requestingPermissionLabel,
   transcribingLabel,
+  enhancingLabel,
   onToggle,
 }) => {
   const isRecording = phase === 'recording';
-  const isTranscribing =
-    phase === 'transcribing' || phase === 'enhancing' || phase === 'requesting-permission';
-  const accessibleLabel = isRecording
-    ? `${recordingLabel} ${formatElapsed(elapsedSeconds)}`
-    : isTranscribing
-      ? transcribingLabel
-      : label;
+  const isBusy = phase !== 'idle' && !isRecording;
+  const accessibleLabel = {
+    idle: label,
+    'requesting-permission': requestingPermissionLabel,
+    recording: `${recordingLabel} ${formatElapsed(elapsedSeconds)}`,
+    transcribing: transcribingLabel,
+    enhancing: enhancingLabel,
+  }[phase];
 
   return (
     <button
@@ -41,7 +46,7 @@ export const SpeechDictationButton: React.FC<SpeechDictationButtonProps> = ({
       data-tour-id="chat-dictation-button"
       aria-label={accessibleLabel}
       title={accessibleLabel}
-      disabled={(disabled || isTranscribing) && !isRecording}
+      disabled={(disabled || isBusy) && !isRecording}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onToggle}
       className={cn(
@@ -49,10 +54,10 @@ export const SpeechDictationButton: React.FC<SpeechDictationButtonProps> = ({
         isRecording
           ? 'bg-red-500 text-white hover:bg-red-600'
           : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',
-        (disabled || isTranscribing) && !isRecording && 'cursor-not-allowed opacity-50',
+        (disabled || isBusy) && !isRecording && 'cursor-not-allowed opacity-50',
       )}
     >
-      {isTranscribing ? (
+      {isBusy ? (
         <SpinnerIcon size={14} />
       ) : isRecording ? (
         <>

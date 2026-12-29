@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { createTranslationMock, installReactI18nextMock } from './test-utils/reactI18nextMock';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { inspectionFixture030 } from './services/agsdl/runInspection030.testSupport';
@@ -154,7 +155,14 @@ const registerAppMocks = () => {
   }));
 };
 
-const loadApp = async () => {
+const frenchLabels = {
+  'startup.loading': 'Démarrage de Macro…',
+  'common.resizeLeftPanel': 'Redimensionner le panneau gauche',
+  'common.resizeRightPanel': 'Redimensionner le panneau droit',
+};
+
+const loadApp = async (translations: Record<string, string> = {}) => {
+  installReactI18nextMock(createTranslationMock(translations));
   registerAppMocks();
   importCounter += 1;
   return import(`./App.tsx?test=${importCounter}`);
@@ -277,6 +285,7 @@ describe('App layout containment', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+    expect(container.querySelector('[role="status"]')).toBeNull();
     expect(container.querySelector('[data-testid="mock-header"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="mock-release-notes"]')).toBeNull();
@@ -339,6 +348,20 @@ describe('App layout containment', () => {
     expect(container.querySelectorAll('[role="separator"]')).toHaveLength(2);
   });
 
+  it('localizes both keyboard-accessible panel resizers in French', async () => {
+    const { default: App } = await loadApp(frenchLabels);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root?.render(<App />); });
+
+    const handles = container.querySelectorAll('[role="separator"][tabindex="0"]');
+    expect(Array.from(handles, handle => handle.getAttribute('aria-label'))).toEqual([
+      frenchLabels['common.resizeLeftPanel'],
+      frenchLabels['common.resizeRightPanel'],
+    ]);
+  });
+
   it('renders the Architect project navigator with both panel resizers', async () => {
     appState.mode = 'Architect';
     appState.leftPanelWidth = 600;
@@ -356,7 +379,11 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="panel-left"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="panel-right"]')).not.toBeNull();
-    expect(container.querySelectorAll('[role="separator"]')).toHaveLength(2);
+    const handles = container.querySelectorAll('[role="separator"][tabindex="0"]');
+    expect(Array.from(handles, handle => handle.getAttribute('aria-label'))).toEqual([
+      'Resize left panel',
+      'Resize right panel',
+    ]);
     expect(container.querySelector('[data-testid="panel-left"]')?.parentElement?.style.width).toBe('340px');
   });
 
@@ -516,7 +543,7 @@ describe('App layout containment', () => {
       critical: false,
       ready: false,
     };
-    const { default: App } = await loadApp();
+    const { default: App } = await loadApp(frenchLabels);
 
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -527,6 +554,7 @@ describe('App layout containment', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(frenchLabels['startup.loading']);
     expect(container.querySelector('.macro-app-shell')).toBeNull();
     expect(container.querySelector('[data-testid="mock-release-notes"]')).toBeNull();
     expect(container.querySelectorAll('[data-testid="mock-skeleton"]').length).toBeGreaterThan(0);
@@ -576,6 +604,7 @@ describe('App layout containment', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+    expect(container.querySelector('[role="status"]')).toBeNull();
     expect(container.textContent).toContain('Macro could not finish booting.');
     expect(container.textContent).toContain(
       'Macro could not initialize its local data. You can retry safely.'

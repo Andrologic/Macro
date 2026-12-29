@@ -101,6 +101,32 @@ describe('MicrophoneRecorder', () => {
     expect(stopTrack).toHaveBeenCalledTimes(1);
   });
 
+  it('releases the microphone before decoding and only once if decoding fails', async () => {
+    const started = Promise.withResolvers<void>();
+    const decoding = Promise.withResolvers<AudioBuffer>();
+    Object.defineProperty(globalThis, 'AudioContext', {
+      configurable: true,
+      value: class {
+        decodeAudioData() {
+          started.resolve();
+          return decoding.promise;
+        }
+
+        async close(): Promise<void> {}
+      },
+    });
+    const recorder = new MicrophoneRecorder();
+    await recorder.start(30);
+
+    const stopping = recorder.stop();
+    await started.promise;
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+
+    decoding.reject(new Error('Decoding failed'));
+    await expect(stopping).rejects.toThrow('Decoding failed');
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+  });
+
   it('reports unsupported environments before requesting permission', async () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,

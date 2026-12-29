@@ -2104,7 +2104,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       }
 
       if (originalContextKey !== renderedComposerDraftContextKeyRef.current && targetContextKey !== renderedComposerDraftContextKeyRef.current) {
-        throw new Error('Composer changed during image import');
+        notify.error(t('chat.imageImportContextChanged', 'Conversation changed. Images were not added; select them again.'));
+        return false;
       }
       if (nextImages.length > 0) {
         setComposerImages((prev) => [...prev, ...nextImages]);
@@ -2263,7 +2264,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   ]);
 
   const addComposerFiles = async (files: readonly File[]) => {
-    if (isComposerDisabled || isSpeechEnhancing || attachmentImportInFlightRef.current || composerEditSession) return;
+    if (attachmentImportInFlightRef.current) {
+      notify.warning(t('chat.contextToolbox.importBusy', 'An attachment import is already in progress. Try again when it finishes.'));
+      return;
+    }
+    if (isComposerDisabled || isSpeechEnhancing || composerEditSession) return;
     const originalContextKey = renderedComposerDraftContextKeyRef.current;
     attachmentImportInFlightRef.current = true;
     setIsAttachingFiles(true);
@@ -3486,7 +3491,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                           disabled={isComposerDisabled}
                           label={t('speech.button.start', 'Start dictation')}
                           recordingLabel={t('speech.button.stop', 'Stop dictation')}
-                          transcribingLabel={t('speech.button.transcribing', 'Transcribing')}
+                          requestingPermissionLabel={t('speech.button.requestingPermission', 'Requesting microphone access')}
+                          transcribingLabel={t('speech.button.transcribing', 'Audio sent · Transcribing')}
+                          enhancingLabel={t('speech.button.enhancing', 'Transcript received · Smart cleanup')}
                           onToggle={() => {
                             void speechDictation.toggle();
                           }}

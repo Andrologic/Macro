@@ -1,4 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { createInstance } from 'i18next';
+import { I18nextProvider } from 'react-i18next';
+import en from '../../i18n/locales/en.json';
+import fr from '../../i18n/locales/fr.json';
+import { notify } from '../ui/toastService';
 import { act, useState } from 'react';
 import { SettingsModal } from '../settings/SettingsModal';
 import { Dialog } from '../ui/Dialog';
@@ -500,6 +505,86 @@ describe('ConversationArchive', () => {
     expect(document.activeElement === trigger).toBe(true);
   });
 
+  const renderLocalizedArchive = async (lng: 'en' | 'fr') => {
+    const i18n = createInstance();
+    await i18n.init({ lng, resources: { en: { translation: en }, fr: { translation: fr } } });
+    await act(async () => {
+      root?.render(<I18nextProvider i18n={i18n}><ConversationArchive /></I18nextProvider>);
+      await flushRender();
+    });
+  };
+
+  const openAction = async (label: string) => {
+    const trigger = container!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    await act(async () => { trigger.focus(); trigger.click(); await flushRender(); });
+    const action = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      .find(button => button.textContent?.trim() === label)!;
+    await act(async () => { action.focus(); action.click(); await flushRender(); });
+    return trigger;
+  };
+
+  const changeInput = async (input: HTMLInputElement, value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+  };
+
+  it.each(['cancel', 'confirm', 'another dialog'])('restores focus after rename with %s', async (scenario) => {
+    const pending = createDeferred();
+    const renameConversation = mock(async () => pending.promise);
+    useChatStore.setState({ renameConversation });
+    await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
+    const trigger = await openAction('Rename');
+    const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    if (scenario !== 'cancel') await changeInput(input, 'New title');
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: scenario === 'cancel' ? 'Escape' : 'Enter', bubbles: true }));
+    });
+    if (scenario === 'another dialog') {
+      await act(async () => {
+        root?.render(<><ConversationArchive /><Dialog title="Other" onClose={() => {}}><button>Other action</button></Dialog></>);
+        await flushRender();
+      });
+    }
+    await act(async () => { pending.resolve(); await flushRender(); });
+    expect(document.querySelector('[role="dialog"] input')).toBeNull();
+    if (scenario !== 'cancel') expect(renameConversation).toHaveBeenCalledWith('conversation-1', 'New title');
+    if (scenario === 'another dialog') expect(document.activeElement?.textContent).toBe('Other action');
+    else expect(document.activeElement === trigger).toBe(true);
+  });
+
+  it.each(['en', 'fr'] as const)('reports failed archive cleanup after the deleted row disappears (%s)', async (lng) => {
+    const locale = lng === 'fr' ? fr : en;
+    const pending = createDeferred();
+    const warning = spyOn(notify, 'warning').mockReturnValue('warning');
+    try {
+      await savePreference(PREF_KEYS.CHAT_ARCHIVED_CONVERSATION_IDS, ['conversation-1']);
+      useConversationArchiveStore.getState().replaceArchivedConversationIds(['conversation-1']);
+      useViewFilterStore.setState({ chat: { version: 1, showArchived: true } });
+      useChatStore.setState({ deleteConversation: async () => { useChatStore.setState({ conversations: [] }); } });
+      await renderLocalizedArchive(lng);
+      invokeMock.mockImplementation(async (command, payload) => {
+        if (command === 'state_set_value' && payload?.key === PREF_KEYS.CHAT_ARCHIVED_CONVERSATION_IDS) {
+          await pending.promise;
+          throw new Error('write failed');
+        }
+        return { schemaVersion: 1, values: structuredClone(stateValues) };
+      });
+      const trigger = await openAction(locale.common.delete);
+      const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+        .find(button => button.textContent === locale.common.delete)!;
+      await act(async () => { confirm.click(); await flushRender(); });
+      expect(trigger.isConnected).toBe(false);
+      expect(warning).not.toHaveBeenCalled();
+      await act(async () => { pending.resolve(); await flushRender(); });
+      expect(warning).toHaveBeenCalledWith(locale.chat.archiveCleanupFailed, { duration: Infinity });
+    } finally {
+      pending.resolve();
+      warning.mockRestore();
+    }
+  });
+
   it('restores a closed menu trigger after the application background stops being inert', async () => {
     await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
     const trigger = container!.querySelector<HTMLButtonElement>('[aria-label="Conversation actions"]')!;
@@ -719,6 +804,71 @@ describe('ConversationArchive', () => {
     expect(selectConversation).toHaveBeenCalledWith('conversation-1');
   });
 
+  const openSearch = async () => {
+    await act(async () => { container!.querySelector<HTMLButtonElement>('[data-tour-id="chat-search-toggle"]')!.click(); });
+    return container!.querySelector<HTMLInputElement>('[data-tour-id="chat-conversation-search"] input')!;
+  };
+
+  const waitForSearch = async () => {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); await flushRender(); });
+  };
+
+  it('waits for the empty response and cancels pending searches below two characters', async () => {
+    await renderLocalizedArchive('en');
+    const input = await openSearch();
+    invokeMock.mockImplementation(async () => ({ results: [], nextOffset: null }));
+    await changeInput(input, 'zz');
+    expect(container!.textContent).toContain(en.common.loading);
+    expect(container!.textContent).not.toContain(en.chat.noMessageResults);
+    await waitForSearch();
+    expect(container!.textContent).toContain(en.chat.noMessageResults);
+    await changeInput(input, 'zzz');
+    expect(container!.textContent).toContain(en.common.loading);
+    await changeInput(input, 'z');
+    await waitForSearch();
+    expect(container!.querySelector('[data-tour-id="chat-message-search-results"]')).toBeNull();
+    expect(invokeMock.mock.calls.filter(([command]) => command === 'db_search_messages')).toHaveLength(1);
+  });
+
+  it.each(['en', 'fr'] as const)('keeps matches and retries the same offset with localized counts (%s)', async (lng) => {
+    const locale = lng === 'fr' ? fr : en;
+    await renderLocalizedArchive(lng);
+    const input = await openSearch();
+    const offsets: unknown[] = [];
+    invokeMock.mockImplementation(async (command, payload) => {
+      if (command !== 'db_search_messages') return;
+      offsets.push(payload?.offset);
+      if (offsets.length === 2) throw new Error('offline');
+      return {
+        results: [{
+          conversationId: 'conversation-1', conversationTitle: 'Conversation active',
+          messageId: offsets.length === 1 ? 'first' : 'second', snippet: 'needle',
+          role: 'user', createdAt: '2026-08-16T10:00:00.000Z',
+        }],
+        nextOffset: offsets.length === 1 ? 25 : null,
+      };
+    });
+    await changeInput(input, 'needle');
+    expect(container!.textContent).toContain(locale.common.loading);
+    expect(container!.textContent).not.toContain(locale.chat.noMessageResults);
+    await waitForSearch();
+    const countLabel = () => container!.querySelector('[data-search-conversation] span[aria-label]')?.getAttribute('aria-label');
+    expect(countLabel()).toBe(lng === 'fr' ? '1 message correspondant' : '1 matching message');
+    const loadMore = async () => {
+      const button = Array.from(container!.querySelectorAll('button')).find(b => b.textContent === locale.chat.loadMoreMessageResults)!;
+      await act(async () => { button.click(); await flushRender(); });
+    };
+    await loadMore();
+    expect(container!.textContent).toContain(locale.chat.messageSearchFailed);
+    expect(container!.querySelector('[data-message-search-result="first"]')).not.toBeNull();
+    await loadMore();
+    expect(offsets).toEqual([0, 25, 25]);
+    expect(container!.textContent).not.toContain(locale.chat.messageSearchFailed);
+    expect(Array.from(container!.querySelectorAll('[data-message-search-result]'), el => el.getAttribute('data-message-search-result')))
+      .toEqual(['first', 'second']);
+    expect(countLabel()).toBe(lng === 'fr' ? '2 messages correspondants' : '2 matching messages');
+  });
+
   it('opens an indexed message result and focuses the message after loading its conversation', async () => {
     invokeMock = mock(async (
       command?: string,
@@ -773,24 +923,9 @@ describe('ConversationArchive', () => {
       root?.render(<ConversationArchive />);
       await flushRender();
     });
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-tour-id="chat-search-toggle"]')
-        ?.click();
-      await flushRender();
-    });
-    const input = document.body.querySelector<HTMLInputElement>(
-      '[data-tour-id="chat-conversation-search"] input',
-    );
-    const propsKey = Object.keys(input ?? {}).find((key) => key.startsWith('__reactProps$'));
-    const inputProps = (input as unknown as Record<string, { onChange?: (event: unknown) => void }>)[propsKey!];
-    await act(async () => {
-      inputProps.onChange?.({ target: { value: 'needle' } });
-      await Promise.resolve();
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      await flushRender();
-    });
+    const input = await openSearch();
+    await changeInput(input, 'needle');
+    await waitForSearch();
 
     const result = document.body.querySelector<HTMLButtonElement>(
       '[data-message-search-result="message-not-loaded"]',

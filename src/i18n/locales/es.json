@@ -83,6 +83,7 @@
     "button": {
       "start": "Iniciar dictado",
       "stop": "Detener dictado",
+      "requestingPermission": "Solicitando acceso al micrófono",
       "transcribing": "Audio enviado · Transcribiendo",
       "enhancing": "Transcripción recibida · Limpieza inteligente"
     },
@@ -154,6 +155,7 @@
     }
   },
   "startup": {
+    "loading": "Iniciando Macro…",
     "architectCutoverProgress": "Migrando la biblioteca de Architect ({{completed}}/{{total}})",
     "interrupted": "Inicio interrumpido",
     "failedTitle": "Macro no pudo completar el inicio.",
@@ -237,6 +239,8 @@
     "unknownSource": "una fuente desconocida"
   },
   "common": {
+    "resizeLeftPanel": "Cambiar el tamaño del panel izquierdo",
+    "resizeRightPanel": "Cambiar el tamaño del panel derecho",
     "save": "Guardar",
     "cancel": "Cancelar",
     "reset": "Restablecer",
@@ -440,6 +444,7 @@
     "modelSearchLabel": "Buscar modelos",
     "modelSearchPlaceholder": "Buscar modelos…",
     "modelSearchClear": "Borrar la búsqueda de modelos",
+    "openAiConnections": "Abrir las conexiones de IA",
     "modelSearchEmpty": "No hay modelos coincidentes.",
     "modelColumn": "Modelo",
     "providerColumn": "Proveedor",
@@ -474,7 +479,9 @@
     "searchConversations": "Buscar conversaciones...",
     "searchResults": "Resultados de búsqueda",
     "searchYou": "Tú",
-    "matchingMessages": "{{count}} mensajes coincidentes",
+    "archiveCleanupFailed": "La conversación se eliminó, pero Macro no pudo quitarla del índice del archivo.",
+    "matchingMessages_one": "{{count}} mensaje coincidente",
+    "matchingMessages_other": "{{count}} mensajes coincidentes",
     "messageResults": "Resultados en mensajes",
     "messageSearchFailed": "La búsqueda de mensajes falló.",
     "noMessageResults": "No hay mensajes coincidentes",

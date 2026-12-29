@@ -83,6 +83,7 @@
     "button": {
       "start": "音声入力を開始",
       "stop": "音声入力を停止",
+      "requestingPermission": "マイクへのアクセスをリクエスト中",
       "transcribing": "音声を送信済み · 文字起こし中",
       "enhancing": "文字起こしを受信済み · スマート補正中"
     },
@@ -154,6 +155,7 @@
     }
   },
   "startup": {
+    "loading": "Macro を起動しています…",
     "architectCutoverProgress": "Architect ライブラリを移行中 ({{completed}}/{{total}})",
     "interrupted": "起動が中断されました",
     "failedTitle": "Macro は起動を完了できませんでした。",
@@ -237,6 +239,8 @@
     "unknownSource": "不明な場所"
   },
   "common": {
+    "resizeLeftPanel": "左パネルのサイズを変更",
+    "resizeRightPanel": "右パネルのサイズを変更",
     "save": "保存",
     "cancel": "キャンセル",
     "reset": "リセット",
@@ -440,6 +444,7 @@
     "modelSearchLabel": "モデルを検索",
     "modelSearchPlaceholder": "モデルを検索…",
     "modelSearchClear": "モデル検索をクリア",
+    "openAiConnections": "AI 接続を開く",
     "modelSearchEmpty": "一致するモデルがありません。",
     "modelColumn": "モデル",
     "providerColumn": "プロバイダー",
@@ -474,7 +479,9 @@
     "searchConversations": "会話を検索...",
     "searchResults": "検索結果",
     "searchYou": "あなた",
-    "matchingMessages": "一致するメッセージ {{count}} 件",
+    "archiveCleanupFailed": "会話は削除されましたが、アーカイブのインデックスから削除できませんでした。",
+    "matchingMessages_one": "一致するメッセージ {{count}} 件",
+    "matchingMessages_other": "一致するメッセージ {{count}} 件",
     "messageResults": "メッセージの結果",
     "messageSearchFailed": "メッセージ検索に失敗しました。",
     "noMessageResults": "一致するメッセージはありません",

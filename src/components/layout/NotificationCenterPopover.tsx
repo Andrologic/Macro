@@ -95,6 +95,9 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (panelRef.current?.contains(document.activeElement)) {
+          anchorRef.current?.focus();
+        }
         onClose();
       }
     };

@@ -83,6 +83,7 @@
     "button": {
       "start": "Diktat starten",
       "stop": "Diktat beenden",
+      "requestingPermission": "Mikrofonzugriff wird angefordert",
       "transcribing": "Audio gesendet · Transkription läuft",
       "enhancing": "Transkript empfangen · Intelligente Bereinigung"
     },
@@ -154,6 +155,7 @@
     }
   },
   "startup": {
+    "loading": "Macro wird gestartet…",
     "architectCutoverProgress": "Architect-Bibliothek wird migriert ({{completed}}/{{total}})",
     "interrupted": "Start unterbrochen",
     "failedTitle": "Macro konnte den Start nicht abschließen.",
@@ -237,6 +239,8 @@
     "unknownSource": "einer unbekannten Quelle"
   },
   "common": {
+    "resizeLeftPanel": "Größe des linken Bereichs ändern",
+    "resizeRightPanel": "Größe des rechten Bereichs ändern",
     "save": "Speichern",
     "cancel": "Abbrechen",
     "reset": "Zurücksetzen",
@@ -440,6 +444,7 @@
     "modelSearchLabel": "Modelle suchen",
     "modelSearchPlaceholder": "Modelle suchen…",
     "modelSearchClear": "Modellsuche löschen",
+    "openAiConnections": "KI-Verbindungen öffnen",
     "modelSearchEmpty": "Keine passenden Modelle.",
     "modelColumn": "Modell",
     "providerColumn": "Anbieter",
@@ -474,7 +479,9 @@
     "searchConversations": "Konversationen suchen...",
     "searchResults": "Suchergebnisse",
     "searchYou": "Du",
-    "matchingMessages": "{{count}} passende Nachrichten",
+    "archiveCleanupFailed": "Die Unterhaltung wurde gelöscht, aber Macro konnte sie nicht aus dem Archivindex entfernen.",
+    "matchingMessages_one": "{{count}} passende Nachricht",
+    "matchingMessages_other": "{{count}} passende Nachrichten",
     "messageResults": "Nachrichtenergebnisse",
     "messageSearchFailed": "Nachrichtensuche fehlgeschlagen.",
     "noMessageResults": "Keine passenden Nachrichten",

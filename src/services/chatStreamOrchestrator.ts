@@ -203,28 +203,32 @@ export const runAssistantStream = async ({
       lifecycleFailures.push(error);
     }
   };
-  streamOptions.signal?.addEventListener("abort", handleAbort, { once: true });
 
   try {
-    await streamChatImpl({
-      ...streamOptions,
-      onToken: (token) => {
-        if (!handledComplete && !handledError && !handledAbort) tokenBatcher.push(token);
-      },
-      onGenerationAttemptsUpdate: async (attempts) => {
-        tokenBatcher.flushNow();
-        await streamOptions.onGenerationAttemptsUpdate?.(attempts);
-      },
-      onComplete: (result) => {
-        if (handledComplete || handledError || handledAbort) return;
-        completionPromise = observe(handleCompleteOnce(result));
-      },
-      onError: (error) => {
-        rememberStop(error);
-        if (handledComplete || handledError || handledAbort) return;
-        errorPromise = observe(handleErrorOnce(error));
-      },
-    });
+    if (streamOptions.signal?.aborted) {
+      handleAbort();
+    } else {
+      streamOptions.signal?.addEventListener("abort", handleAbort, { once: true });
+      await streamChatImpl({
+        ...streamOptions,
+        onToken: (token) => {
+          if (!handledComplete && !handledError && !handledAbort) tokenBatcher.push(token);
+        },
+        onGenerationAttemptsUpdate: async (attempts) => {
+          tokenBatcher.flushNow();
+          await streamOptions.onGenerationAttemptsUpdate?.(attempts);
+        },
+        onComplete: (result) => {
+          if (handledComplete || handledError || handledAbort) return;
+          completionPromise = observe(handleCompleteOnce(result));
+        },
+        onError: (error) => {
+          rememberStop(error);
+          if (handledComplete || handledError || handledAbort) return;
+          errorPromise = observe(handleErrorOnce(error));
+        },
+      });
+    }
   } catch (error) {
     rememberStop(error);
     // Completion already owns its persistence/recovery; a late transport error

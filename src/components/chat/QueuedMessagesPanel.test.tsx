@@ -52,3 +52,23 @@ it('guards concurrent removal and keeps the message visible after a persistence 
   expect(container.textContent).toContain('Instruction conservée');
   expect(buttons()[0].disabled).toBe(false);
 });
+
+it('clears a removal error when its message leaves a populated or emptying queue', async () => {
+  const first: QueuedSubmissionPreview = { id: 'first', conversationId: 'a', content: 'Premier', state: 'waiting' };
+  const second = { ...first, id: 'second', content: 'Second' };
+  const update = (queuedSubmissionPreviews: QueuedSubmissionPreview[]) =>
+    act(() => store.setState({ queuedSubmissionPreviews }));
+  remove.mockImplementation(async () => { throw new Error('Retrait impossible'); });
+  render();
+  update([first, second]);
+  await act(async () => { buttons()[0].click(); });
+  expect(container.querySelector('li [role="alert"]')?.closest('li')?.textContent).toContain('Premier');
+  update([second]);
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  await act(async () => { buttons()[0].click(); });
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe('Retrait impossible');
+  update([]);
+  expect(container.textContent).toBe('');
+  update([second]);
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});

@@ -426,6 +426,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
 
       <ConfirmPromptModal
         isOpen={isRenameOpen}
+        returnFocusRef={menuTriggerRef}
         title={t('chat.renameConversationTitle', 'Rename conversation')}
         description={t('chat.renameConversationDescription', 'Choose a new title for this conversation.')}
         confirmLabel={t('common.rename', 'Rename')}
@@ -542,7 +543,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   }, [archivedIds]);
 
   const persistArchivedConversationIds = useCallback(
-    async (nextArchivedIds: Set<string>): Promise<boolean> => {
+    async (nextArchivedIds: Set<string>, operation: 'save' | 'cleanup' = 'save'): Promise<boolean> => {
       const write = archivePersistenceRef.current
         .catch(() => undefined)
         .then(() =>
@@ -554,6 +555,10 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
         await write;
         return true;
       } catch (error) {
+        if (operation === 'cleanup') {
+          notify.warning(t('chat.archiveCleanupFailed'), { duration: Infinity });
+          return false;
+        }
         notify.error(
           t('chat.archivePreferenceSaveFailed', 'Unable to save archived conversations.'),
           { description: error instanceof Error ? error.message : undefined }
@@ -601,8 +606,10 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
       setMessageSearchNextOffset(page.nextOffset);
     } catch (error) {
       if (requestId !== messageSearchRequestRef.current) return;
-      setMessageSearchResults([]);
-      setMessageSearchNextOffset(null);
+      if (!append) {
+        setMessageSearchResults([]);
+        setMessageSearchNextOffset(null);
+      }
       setMessageSearchError(error instanceof Error ? error.message : String(error));
     } finally {
       if (requestId === messageSearchRequestRef.current) setIsMessageSearchLoading(false);
@@ -621,14 +628,14 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     [messageSearchScope],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     messageSearchRequestRef.current += 1;
     setMessageSearchResults([]);
     setFocusedSearchMessageId(null);
     setMessageSearchNextOffset(null);
     setMessageSearchError(null);
-    setIsMessageSearchLoading(false);
     const query = searchQuery.trim();
+    setIsMessageSearchLoading(query.length >= 2);
     if (query.length < 2) {
       return;
     }
@@ -932,16 +939,15 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
 
     archiveMutationVersionRef.current += 1;
     const previousArchivedIds = archivedIdsRef.current;
-    if (!previousArchivedIds.has(conversationId)) {
+    // The list may have pruned the deleted row while deleteConversation was pending.
+    if (!archivedIds.has(conversationId) && !previousArchivedIds.has(conversationId)) {
       return;
     }
     const nextArchivedIds = removeConversationIdsFromSet(previousArchivedIds, idsToRemove);
     archivedIdsRef.current = nextArchivedIds;
     replaceSharedArchivedConversationIds(nextArchivedIds);
-    if (!(await persistArchivedConversationIds(nextArchivedIds))) {
-      throw new Error('La conversation a été supprimée, mais le nettoyage de son archive a échoué.');
-    }
-  }, [persistArchivedConversationIds, replaceSharedArchivedConversationIds]);
+    await persistArchivedConversationIds(nextArchivedIds, 'cleanup');
+  }, [archivedIds, persistArchivedConversationIds, replaceSharedArchivedConversationIds]);
 
   const handleNewChat = useCallback(() => {
     if (showArchived) {
@@ -1109,7 +1115,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
                       <SearchHighlight text={group.title} query={searchQuery} />
                     </span>
                   </span>
-                  {group.results.length > 0 && <span className="mt-1 shrink-0 text-[11px] tabular-nums text-muted-foreground" aria-label={t('chat.matchingMessages', '{{count}} matching messages', { count: group.results.length })}>{group.results.length}</span>}
+                  {group.results.length > 0 && <span className="mt-1 shrink-0 text-[11px] tabular-nums text-muted-foreground" aria-label={t('chat.matchingMessages', { count: group.results.length })}>{group.results.length}</span>}
                 </button>
                 {group.results.length > 0 && (
                   <div className="ml-7 mt-1 space-y-0.5 border-l border-border pl-2">

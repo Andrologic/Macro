@@ -92,6 +92,7 @@ export function Header({
   const [portalPosition, setPortalPosition] = useState<{ top: number; left: number } | null>(null);
 
   const headerRef = useRef<HTMLElement>(null);
+  const modeTriggerRef = useRef<HTMLButtonElement>(null);
   const modeMenuRef = useRef<HTMLDivElement>(null);
   const modeMenuPortalRef = useRef<HTMLDivElement>(null);
   const lastTrafficLightPositionRef = useRef<string | null>(null);
@@ -295,8 +296,20 @@ export function Header({
               {modeOptions.map(renderModeButton)}
             </div>
 
-            <div className="lg:hidden relative pointer-events-auto" ref={modeMenuRef}>
+            <div
+              className="lg:hidden relative pointer-events-auto"
+              ref={modeMenuRef}
+              onKeyDown={(event) => {
+                if (modeMenuOpen && event.key === 'Escape') {
+                  event.stopPropagation();
+                  setModeMenuOpen(false);
+                  modeTriggerRef.current?.focus();
+                }
+              }}
+            >
               <button
+                ref={modeTriggerRef}
+                aria-expanded={modeMenuOpen}
                 onClick={() => setModeMenuOpen((current) => !current)}
                 className="macro-titlebar-action flex items-center gap-2 rounded-md bg-secondary px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-accent"
                 data-tauri-drag-region="false"
@@ -328,7 +341,7 @@ export function Header({
                       className={cn(
                         'w-full flex items-center gap-2 px-3 py-2 text-xs font-medium transition-colors',
                         view?.id === modeOption.value
-                          ? 'bg-primary/10 text-primary'
+                          ? 'bg-primary/10 text-card-foreground'
                           : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                       )}
                     >
