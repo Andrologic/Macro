@@ -89,10 +89,43 @@ La suite Rust a compté 1 717 tests réussis et 47 ignorés par défaut. Après
 la mise à jour des empreintes Connect et le dernier ajustement de la fermeture,
 22 tests Rust ciblés ont été rejoués avec succès.
 
-Les contrôles de l’interface utilisent un DOM simulé. Les mesures de rendu
-portent sur des scénarios synthétiques. L’affichage dans le bureau Tauri,
-les annonces d’un lecteur d’écran, la dictée avec un microphone physique et
-la séquence de fermeture sur chaque système restent à vérifier en situation réelle.
+### Vérifications dans Macro Desktop
+
+Les contrôles suivants complètent les tests sur DOM simulé. Ils ont utilisé
+des profils isolés, une interface compilée pour la production et un exécutable
+Tauri de développement. Les mesures de rendu restent synthétiques.
+
+| Parcours | Résultat observé |
+| --- | --- |
+| macOS · Chat et réglages | Le panneau droit se rouvre au clavier. Le formulaire de transcription rejette une adresse invalide et un nom composé d’espaces sans perdre les autres champs. L’arbre d’accessibilité expose le message dans le dialogue. |
+| macOS · Durée de dictée | Après le passage d’un service réglé à 300 s à un service plafonné à 120 s et un redémarrage, revenir au premier service rétablit 300 s. |
+| macOS · Audio | Dans WebKit, une piste silencieuse générée en mémoire remplace l’entrée physique. Une seule demande d’arrêt précède le décodage. La sortie WAV est mono, en PCM 16 bits à 16 kHz. |
+| macOS · Operate | Après un démarrage direct dans Operate, le dialogue a un fond opaque. Avec un catalogue vide, « Lancer » est désactivé et aucune vérification ne reste affichée. Échap ferme le dialogue. |
+| macOS · Mises à jour | Sans serveur de mise à jour configuré, le message d’échec apparaît une seule fois. Il suit le changement de langue du français à l’anglais puis le retour au français. |
+| macOS · Fermeture | Macro quitte avec le code 0 dans les trois cas testés, via le bouton de fermeture, via la commande Quitter du menu de l’application et après destruction de la dernière fenêtre. |
+| Linux ARM64 · Fermeture | Sous Xvfb et D-Bus, deux passages de chaque scénario ont abouti au code 0, par fermeture normale comme par destruction de la dernière fenêtre. |
+
+Pour le cas où la fenêtre disparaît, un test d’intégration temporaire appelle
+`destroy()` sur la fenêtre Tauri visible. Le journal confirme sa destruction
+avant la demande de sortie. Sur les deux systèmes, chaque service contrôlé
+(MCP, Connect, opérations sur les secrets et surveillance des fichiers)
+démarre et termine son nettoyage une seule fois par sortie. Sous Linux,
+le premier passage a signalé un avertissement FUSE du portail de fichiers.
+Le second passage, avec un répertoire d’exécution privé, a réussi sans cet
+avertissement.
+
+Les vérifications natives ont révélé trois défauts. Les commits `9b0308040`
+et `7ce8a907b` corrigent le faux message de vérification, le doublon de traduction
+et les styles manquants du dialogue. Les trois parcours ont été rejoués sur
+macOS. Les 542 fichiers de tests Bun ont de nouveau réussi, de même que les
+contrôles TypeScript, ESLint et de taille des fichiers compilés.
+
+**Limites** — La fermeture sous Windows reste à tester sur une machine équipée
+de Bun, Rust et des outils de compilation Visual Studio. Les annonces vocales
+de VoiceOver, la capture au microphone et la transcription de la voix restent
+à vérifier. Le raccourci ⌘Q n’a pas pu être confirmé séparément du menu.
+Le contrôle des mises à jour couvre l’affichage de l’échec, sans
+téléchargement ni installation.
 
 ## Premières corrections
 
@@ -208,7 +241,7 @@ Après suppression de la V2, si seule la V1 reste, la fenêtre propose la V2. Le
 
 Si la lecture des versions du système A échoue, le lanceur écarte aussi le système B dont les versions ont été chargées.
 
-**Corrigé** — Le catalogue conserve les systèmes accessibles et propose de recharger les données manquantes. Un échec total et un catalogue vide ont des messages distincts. [Tests](../src/components/operate/ArchitectLaunchDialog.test.tsx)
+**Corrigé** — Le catalogue conserve les systèmes accessibles et propose de recharger les données manquantes. Un échec total et un catalogue vide ont des messages distincts, sans indication de vérification en cours. Le dialogue charge ses styles dès son ouverture dans Operate. [Tests](../src/components/operate/ArchitectLaunchDialog.test.tsx)
 
 ### 15 · Place laissée à la conversation
 
@@ -396,7 +429,7 @@ Une initialisation lente peut réafficher Stable après l’enregistrement d’A
 
 Après être passé d’un service réglé à 300 s à un autre plafonné à 120 s, on retrouve le premier réglé à 120 s.
 
-**Corrigé** — La durée effective tient compte du plafond de chaque service. Une préférence de 300 s est retrouvée après un passage à 120 s et un redémarrage simulé. [Tests](../src/services/preferences.test.ts)
+**Corrigé** — La durée effective tient compte du plafond de chaque service. Le retour à 300 s après un passage à 120 s a été vérifié en test automatisé et après un redémarrage de Macro sur macOS. [Tests](../src/services/preferences.test.ts)
 
 ### 38 · Étape réelle de la dictée
 
@@ -510,7 +543,7 @@ Haut et Bas activent un autre onglet même dans une barre horizontale. Ces évé
 
 Le formulaire de transcription envoie les erreurs de sauvegarde au système de notifications placé à la racine. Le dialogue rend le contenu extérieur inerte et le masque aux technologies d’assistance.
 
-**Corrigé** — Les erreurs de validation, d’enregistrement ou de suppression produisent une seule alerte dans le dialogue actif. Le contrôle porte sur le DOM accessible. L’annonce vocale reste à vérifier avec un lecteur d’écran. [Tests](../src/components/settings/views/ai/SpeechSettings.test.tsx)
+**Corrigé** — Les erreurs de validation, d’enregistrement ou de suppression produisent une seule alerte dans le dialogue actif. Les erreurs de validation ont aussi été contrôlées dans l’arbre d’accessibilité de macOS. L’annonce vocale reste à vérifier avec un lecteur d’écran. [Tests](../src/components/settings/views/ai/SpeechSettings.test.tsx)
 
 ## Terminal, intégrations et fiabilité du bureau
 
@@ -708,4 +741,4 @@ Une écriture différée de 250 ms et l’événement `pagehide` peuvent soumett
 
 Dans une branche de sortie implicite, le code bloque la sortie avant de rechercher la fenêtre principale. La possibilité que cette fenêtre ait déjà disparu reste à établir sur les plateformes prises en charge.
 
-**Corrigé** — Wry peut demander une sortie implicite après la destruction de la dernière fenêtre. Macro attend l’accord de la fenêtre principale uniquement si elle existe. Un seul des événements de sortie déclenche le nettoyage. Les tests couvrent la décision et la transition d’état, sans manipulation du bureau. [Tests](../src-tauri/src/lib.rs)
+**Corrigé** — Wry peut demander une sortie implicite après la destruction de la dernière fenêtre. Macro attend l’accord de la fenêtre principale uniquement si elle existe. Un seul des événements de sortie déclenche le nettoyage. Ce scénario a été vérifié dans Tauri sur macOS et Linux ARM64. [Tests](../src-tauri/src/lib.rs)
