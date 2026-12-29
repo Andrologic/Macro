@@ -16,6 +16,7 @@
     "controls": "Detalles y controles de ejecución",
     "noRun": "Aún no hay ejecuciones visibles.",
     "storage": "No se pudo sincronizar la conversación.",
+    "unverifiedReports": "No se pudieron verificar los dos últimos informes. Se ha guardado el borrador.",
     "model": "Sin respuesta. Comprueba el modelo seleccionado y la conexión."
   },
   "deploy": {

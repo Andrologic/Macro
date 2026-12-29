@@ -16,6 +16,7 @@
     "controls": "Execution details and controls",
     "noRun": "No visible runs yet.",
     "storage": "Could not sync this conversation.",
+    "unverifiedReports": "Could not verify the two latest reports. Your draft is saved.",
     "model": "No reply. Check the selected model and the connection."
   },
   "deploy": {

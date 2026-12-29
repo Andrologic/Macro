@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { taskHistory, type History } from '../../services/operateAgent/history';
-import { runTaskTurn } from '../../services/operateAgent/turn';
+import { runTaskTurn, UnverifiedReportsError } from '../../services/operateAgent/turn';
 import type { ReadTask, TaskSnapshot } from '../../services/operateAgent/task';
 import { desktopRevocationStorage } from '../../services/operateRevocationJournal';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
@@ -34,7 +34,7 @@ export function TaskConversation({ task, read, children, responding, responderRe
 }) {
   const { t, i18n } = useAgsdlTranslation();
   const [history, setHistory] = useState<History>();
-  const [error, setError] = useState<'storage' | 'model' | 'desktop'>();
+  const [error, setError] = useState<'storage' | 'model' | 'desktop' | 'unverifiedReports'>();
   const [progress, setProgress] = useState<string | null>();
   const [review, setReview] = useState<Review>();
   const deciding = useRef(false);
@@ -123,8 +123,9 @@ export function TaskConversation({ task, read, children, responding, responderRe
       const next = { turns: [...history.turns, exchange], draft: '' };
       setHistory(next);
       await owner.save(next).catch(() => { if (owner === session.current) setError('storage'); });
-    } catch {
-      if (!controller.signal.aborted && owner === session.current) setError('model');
+    } catch (cause) {
+      if (!controller.signal.aborted && owner === session.current)
+        setError(cause instanceof UnverifiedReportsError ? 'unverifiedReports' : 'model');
     } finally {
       if (turn.current === controller) { turn.current = undefined; setProgress(undefined); }
     }

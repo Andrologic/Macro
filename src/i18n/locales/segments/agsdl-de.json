@@ -16,6 +16,7 @@
     "controls": "Ausführungsdetails und Steuerung",
     "noRun": "Noch keine Ausführungen sichtbar.",
     "storage": "Die Unterhaltung konnte nicht synchronisiert werden.",
+    "unverifiedReports": "Die beiden neuesten Berichte konnten nicht geprüft werden. Dein Entwurf ist gespeichert.",
     "model": "Keine Antwort. Prüfe das ausgewählte Modell und die Verbindung."
   },
   "deploy": {

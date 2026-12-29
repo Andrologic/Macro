@@ -22,6 +22,22 @@ dernière sortie disponible. La lecture distante exclut les réponses humaines.
 Le modèle peut recevoir du contenu de rapport. Utiliser un fournisseur
 autorisé pour ces données. Les services MCP tiers restent indépendants.
 
+### Comparer deux rapports
+
+Pour une demande directe comme « Compare les deux derniers rapports »,
+Macro conserve le fil à l’écran et envoie la question sans les anciens
+échanges. L’agent doit consulter `list_runs`, puis lire chaque rapport avec
+`read_report`. Les deux outils donnent l’heure locale du départ et le décalage
+UTC à cette date, en plus de l’horodatage en millisecondes.
+
+Macro attend la fin de la réponse et vérifie que les deux identifiants les
+plus récents ont chacun fait l’objet d’une lecture réussie pendant cet échange.
+Si les deux passages ne sont pas disponibles ou si une lecture manque, le
+brouillon reste modifiable. Une lecture peut être partielle, ce que l’agent
+doit préciser. Le contrôle porte sur les lectures, pas sur l’exactitude de
+chaque phrase générée. Il couvre les demandes directes reconnues en français
+et en anglais. Les autres questions conservent le contexte récent du fil.
+
 ### Flux personnel sans modèle métier
 
 Pour publier une commande déterministe, configurer le dossier par exécution

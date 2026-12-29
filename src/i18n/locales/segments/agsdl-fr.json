@@ -16,6 +16,7 @@
     "controls": "Détails et commandes de l’exécution",
     "noRun": "Aucune exécution visible pour le moment.",
     "storage": "Impossible de synchroniser cette conversation.",
+    "unverifiedReports": "Impossible de vérifier les deux derniers rapports. Votre brouillon est conservé.",
     "model": "Aucune réponse. Vérifiez le modèle sélectionné et la connexion."
   },
   "deploy": {

@@ -8,7 +8,7 @@ import { taskHistory } from './history';
 import { localTask } from './local';
 import { serverTask } from './server';
 import { invalidTool, readTools, taskMcp } from './task';
-import { runTaskTurn } from './turn';
+import { runTaskTurn, UnverifiedReportsError } from './turn';
 import { actionTools, decision } from './actions';
 
 function deployment() {
@@ -99,6 +99,58 @@ it('binds only the task MCP tools to a turn and refuses foreign ids or extra arg
       options.onComplete({ visibleContent: 'One run.', toolTraces: [] });
     });
   expect(turn.answer).toBe('One run.');
+});
+
+it('provides the same local date and offset for each run in the inventory and the report', async () => {
+  const task = deployment().read()!;
+  const [run] = task.runs;
+  task.report = async () => ({ text: 'sample', partial: false });
+  const mcp = taskMcp(readTools(), () => task, task.scope, new AbortController().signal);
+  for (const month of [0, 6]) {
+    run.startedAtMs = new Date(2026, month, 5, 0, 3, 10, 123).getTime();
+    const list = await mcp.onToolCall('mcp__macro_operate__list_runs', {});
+    const detail = await mcp.onToolCall('mcp__macro_operate__read_report', { run_id: run.id });
+    if (list.kind !== 'result' || detail.kind !== 'result') throw new Error();
+    const { startedAtLocal, startedAtMs } = JSON.parse(detail.result);
+    expect(startedAtLocal).toStartWith(`2026-0${month + 1}-05T00:03:10.123`);
+    expect(Date.parse(startedAtLocal)).toBe(run.startedAtMs);
+    expect(JSON.parse(list.result).runs[0]).toMatchObject({ startedAtLocal, startedAtMs });
+  }
+});
+
+it('requires successful reads of both latest reports in this turn before showing a comparison', async () => {
+  const task = deployment().read()!;
+  task.runs = ['latest', 'prior', 'older'].map(id => ({ ...task.runs[0], id }));
+  task.report = async id => ({ text: id, partial: false });
+  const question = 'Après reconnexion, appelle maintenant list_runs puis read_report pour chacun des deux derniers passages.';
+  const input = {
+    question, read: () => task, scope: task.scope, signal: new AbortController().signal,
+    turns: [{ question, answer: 'A prior comparison.' }], token() { throw new Error('premature output'); },
+  };
+  const model = async () => ({ providerId: 'test', providerType: 'test', modelId: 'test', baseUrl: '' });
+  const compare = (ids: string[], prompt = question) => runTaskTurn({ ...input, question: prompt }, model, async options => {
+    expect(options.guidedToolRetry?.requiredToolNames).toEqual(['mcp__macro_operate__list_runs']);
+    expect(options.messages.map(message => message.role)).toEqual(['system', 'user']);
+    options.onToken('Unverified answer');
+    for (const id of ids) {
+      if (id === 'list') await options.onToolCall!('mcp__macro_operate__list_runs', {});
+      else await options.onToolCall!('mcp__macro_operate__read_report', { run_id: id });
+    }
+    options.onComplete({ visibleContent: 'Comparison', toolTraces: [] });
+  });
+  expect((await compare(['list', 'prior', 'latest'], 'Compare the two latest reports.')).answer).toBe('Comparison');
+  for (const calls of [[], ['list'], ['list', 'latest', 'latest'], ['list', 'prior', 'older'], ['prior', 'latest']]) {
+    await expect(compare(calls)).rejects.toThrow(UnverifiedReportsError);
+  }
+  task.report = async () => undefined;
+  await expect(compare(['list', 'latest', 'prior'], 'Compare les deux derniers rapports.')).rejects.toThrow(UnverifiedReportsError);
+  task.runs = task.runs.slice(0, 1);
+  await expect(runTaskTurn(input, async () => { throw new Error('unnecessary inference'); })).rejects.toThrow(UnverifiedReportsError);
+  await runTaskTurn({ ...input, question: 'How do I compare the last two reports?' }, model, async options => {
+    expect(options.guidedToolRetry).toBeUndefined();
+    expect(options.messages[2].content).toBe(input.turns[0].answer);
+    options.onComplete({ visibleContent: 'Instructions', toolTraces: [] });
+  });
 });
 
 it('keeps drafts and visible turns after reopening, rejects conflicting writers', async () => {

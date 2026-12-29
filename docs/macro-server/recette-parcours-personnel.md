@@ -150,6 +150,27 @@ Le serveur comptait toujours huit déploiements, douze passages terminés et
 aucun horaire. Les protections du service sont restées actives. Cette
 vérification de lecture ne valide pas le lancement sous Bubblewrap.
 
+### Vérifier les lectures de l’agent après reconnexion
+
+Dans le fil existant, Qwen4 a d’abord repris une date erronée de l’historique
+sans consulter les outils. Un compteur réservé à la recette a distingué la
+consultation de la liste et les lectures réussies des deux passages, sans
+journaliser le contenu des rapports.
+
+Après correction, trois comparaisons dans la fenêtre native ont chacune
+produit un appel à `list_runs` et deux appels à `read_report`, un par passage.
+Deux demandes étaient formulées en langage courant et l’autre nommait
+les outils. Les réponses ont situé les deux passages le 29 décembre et
+indiqué `50 orders` et `partial=false` pour chacun. Le dernier essai a donné
+18 h 54 min 16 s et 19 h 01 min 01 s à Paris, conformément au serveur.
+
+Sur un autre déploiement avec un seul passage, le client a conservé le
+brouillon et indiqué que les deux rapports ne pouvaient pas être vérifiés.
+Aucune inférence n’a démarré. La dernière compilation signée a retrouvé la
+session grâce à quatre lectures silencieuses du trousseau en 20 ms cumulées.
+Après fermeture du client et du tunnel, le nombre de passages et d’horaires
+était inchangé.
+
 ## Préproduction locale de Macro `abb53ccb4`
 
 Cette révision réunit Desktop, Connect et le serveur personnel avec Argentic

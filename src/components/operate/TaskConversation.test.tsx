@@ -58,6 +58,21 @@ async function submit() {
   expect(sends).toBe(0);
 }
 
+it('keeps the draft and explains a missing report verification in the existing chat', async () => {
+  const draft = 'Compare the two latest reports.';
+  const entry = host.querySelector('textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(entry, draft);
+    entry.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  spyOn(turns, 'runTaskTurn').mockRejectedValueOnce(new turns.UnverifiedReportsError());
+  await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not verify the two latest reports');
+  expect(host.querySelector('textarea')?.value).toBe(draft);
+  expect(await taskHistory(db, task.scope).read()).toEqual({ draft, turns: [] });
+  expect(sends).toBe(0);
+});
+
 it('requires a separate decision and stores only the visible outcome even after two clicks', async () => {
   await submit();
   const confirm = [...host.querySelectorAll('button')].at(-1)!;

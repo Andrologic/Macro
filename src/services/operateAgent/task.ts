@@ -40,12 +40,14 @@ export type TaskTool = {
   call(args: Record<string, unknown>, task: TaskSnapshot): Promise<ToolCallResolution>;
 };
 
+const serverId = 'macro_operate';
+export const taskToolId = (name: string) => buildMCPToolId(serverId, name);
+
 export function tool(name: string, description: string, call: TaskTool['call'],
   properties: Record<string, unknown> = {}, required: string[] = []): TaskTool {
-  const serverId = 'macro_operate';
   return {
     definition: {
-      id: buildMCPToolId(serverId, name), serverId, name, description, enabled: true,
+      id: taskToolId(name), serverId, name, description, enabled: true,
       inputSchema: { type: 'object', additionalProperties: false, properties, required },
     },
     call,
@@ -55,6 +57,21 @@ export function tool(name: string, description: string, call: TaskTool['call'],
 export const invalidTool: ToolCallResolution = {
   kind: 'result', isError: true, errorKind: 'validation', result: 'Unavailable target or invalid arguments. Do not retry automatically.',
 };
+
+// Use the workstation offset at the time of this run, including daylight saving.
+// The model should not have to infer a calendar date from an epoch in milliseconds.
+function runTime({ startedAtMs }: Passage) {
+  if (startedAtMs === undefined) return {};
+  const date = new Date(startedAtMs);
+  if (!Number.isFinite(date.getTime())) return {};
+  const offset = -date.getTimezoneOffset();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const shifted = new Date(date.getTime() + offset * 60000);
+  if (!Number.isFinite(shifted.getTime())) return { startedAtMs };
+  const local = shifted.toISOString().slice(0, -1);
+  const zone = `${offset < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+  return { startedAtMs, startedAtLocal: local + zone };
+}
 
 export function readTools(): TaskTool[] {
   return [
@@ -69,17 +86,19 @@ export function readTools(): TaskTool[] {
     })),
     tool('list_runs', 'List observed runs for this task. Use the exact returned id for read_report. Missing dates do not imply order.', async (_, task) => ({
       kind: 'result', result: JSON.stringify({
-        runs: task.runs.slice(0, 60).map(({ id, status, version, startedAtMs }) => ({ id, status, version, startedAtMs })),
+        local_time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        runs: task.runs.slice(0, 60).map(run => ({ id: run.id, status: run.status, version: run.version, ...runTime(run) })),
         truncated: !!task.truncated || task.runs.length > 60, stale: task.stale,
       }),
     })),
     tool('read_report', 'Read one authorized report. Cite its date or id. A partial report is not a complete result.',
       async ({ run_id: id }, task) => {
-        if (typeof id !== 'string' || !task.runs.some(run => run.id === id)) return invalidTool;
+        const run = task.runs.find(item => item.id === id);
+        if (typeof id !== 'string' || !run) return invalidTool;
         const report = await task.report(id);
         if (!report) return invalidTool;
         return { kind: 'result', result: JSON.stringify({
-          id, text: report.text.slice(0, 16000), partial: report.partial || report.text.length > 16000,
+          id, ...runTime(run), text: report.text.slice(0, 16000), partial: report.partial || report.text.length > 16000,
         }) };
       }, { run_id: { type: 'string' } }, ['run_id']),
   ];
