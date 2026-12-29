@@ -103,7 +103,9 @@ export function operateLifecycle(port: MandatePort, binding: Binding, current: (
     if (response.type === 'error') {
       if (read) {
         if (response.code === 'not_found') missing.add(entry);
-      } else if (!response.retryable && response.code !== 'operation_conflict') {
+      } else if (dispatch && !response.retryable && response.code !== 'operation_conflict') {
+        // Only a first attempt can be cleared by a refusal without a receipt.
+        // A refused resend says nothing about a delayed original delivery.
         refusals.set(id, { operation: entry.operation, state: response.code === 'stale_revision' ? 'stale' : 'refused' });
         await forget(id, entry);
       }

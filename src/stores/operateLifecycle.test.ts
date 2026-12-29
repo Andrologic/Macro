@@ -296,3 +296,21 @@ for (const at of ['deviceKey', 'send'] as const) {
     expect(later.row()).toMatchObject({ canLaunch: at === 'deviceKey', canSchedule: at === 'deviceKey' });
   });
 }
+
+it('keeps a late suspension blocked when only its resend is refused', async () => {
+  const { stream, row, server, calls, mandates, item } = setup(database());
+  item.schedule = undefined;
+  await stream.refresh();
+  server.drop = true;
+  await stream.changeDeployment(row(), 'deployment.suspend');
+  expect(row().lifecycle?.state).toBe('missing');
+  server.drop = false;
+  await mandates.sealed(calls[0]); // Original delivery arrives after not_found.
+  server.error = 'stale_rights';
+  server.offline = true;
+  expect(await stream.changeDeployment(row(), 'resend')).toBe(false);
+  expect(row()).toMatchObject({ canLaunch: false, canSchedule: false, canReadLifecycleReceipt: true });
+  server.offline = false;
+  expect(await stream.changeDeployment(row(), 'receipt')).toBe(true);
+  expect(row()).toMatchObject({ state: 'suspended', lifecycle: undefined });
+});
