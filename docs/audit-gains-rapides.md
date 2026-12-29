@@ -2,6 +2,11 @@
 
 29 décembre 2026 · Révision `a87b1fcad` · 75 améliorations proposées
 
+> **Suivi des corrections** — Les 44 fiches XS ont été traitées dans les
+> commits `2077677c6`, `577825329`, `0fdfd1eb6` et `89a8ef7d1`. Il reste
+> 27 fiches S et 4 fiches M, dont les pistes à confirmer. Les observations
+> et les numéros de ligne ci-dessous décrivent la révision initiale.
+
 **Commencer par les rappels, les archives et la dictée (01 à 03).** Les trois
 défauts sont reproductibles et chacun se corrige à un endroit précis. Ils
 touchent directement l’heure choisie, les résultats déjà obtenus et le moment
@@ -69,8 +74,8 @@ les services et les états locaux, notamment avec un DOM simulé, React Profiler
 et un terminal de test.
 
 L’audit ne comprend ni essai visuel du bureau Tauri, ni utilisation d’un
-microphone réel, ni exécution de la suite Rust complète. Les corrections et
-les contrôles proposés dans les fiches restent à réaliser.
+microphone réel, ni exécution de la suite Rust complète. Les contrôles
+proposés dans chaque fiche indiquent comment vérifier la correction.
 
 ## Premières corrections
 
