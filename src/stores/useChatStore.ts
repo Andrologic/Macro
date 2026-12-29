@@ -1009,6 +1009,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
   };
   const replayRecoveryBlockedConversationIds = new Set<string>();
   const pendingConversationDeletionIds = new Set<string>();
+  let conversationDeletionGeneration = 0;
   const turnRuntime = createChatTurnRuntime({
     state: {
       read: (id) => getConversationRuntimeSnapshot(get().conversationRuntimeById, id),
@@ -8477,6 +8478,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       }
       try {
         await deletePersistedConversation(chatPersistenceAdapters, conversationId);
+        conversationDeletionGeneration++;
       } catch (error) {
         try {
           await completeStandaloneConversationDeletionSaga(conversationId, deletionSagaGeneration);
@@ -8535,8 +8537,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
     },
     refreshConversationMetadata: async () => {
       if (!tauriIpc.isTauriAvailable()) return;
+      const deletionGeneration = conversationDeletionGeneration;
       const persisted = await tauriIpc.listConversations();
       const metadata = await tauriIpc.conversationMetadata();
+      if (deletionGeneration !== conversationDeletionGeneration) return;
       const byId = new Map(persisted.map(c => [c.id, mapDbConversationToConversation(c)]));
       set((state) => ({ conversations: [
         ...state.conversations.filter(c => byId.has(c.id)).map(c => ({ ...c, ...byId.get(c.id),
@@ -9215,7 +9219,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         }
         assertConversationCanSend(payload.conversationId);
         assertBlueprintAttachment(payload.conversationId, capturedContextRefs);
-        await queue.accept(entry, queuedAdmissionStops.get(payload.conversationId) !== admissionStop);
+        await queue.accept(entry, () => queuedAdmissionStops.get(payload.conversationId) !== admissionStop);
         return "queued";
       }
 
@@ -9470,7 +9474,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
                 tone: "warning",
                 actions: [{
                   label: i18n.t("agsdl.openConversation", { ns: "agsdl", defaultValue: "Open conversation" }),
-                  onClick: async () => { await get().selectConversation(id); },
+                  onClick: async () => {
+                    const conversation = get().conversations.find(candidate => candidate.id === id);
+                    if (conversation && !deletedConversationIds.has(id)) {
+                      const mode = getConversationScopeMode(conversation);
+                      const app = useAppStore.getState();
+                      if (app.mode !== mode) app.setMode(mode);
+                      if (await get().selectConversation(id)) return;
+                    }
+                    throw new Error(i18n.t("notifications.actionError", "An error occurred"));
+                  },
                 }],
               });
             }

@@ -109,6 +109,15 @@ export class PilotRuntime {
     });
     this.receiving = pending;
   }
+  private async refreshAfterSend(signal: AbortSignal) {
+    if (signal.aborted) return;
+    try {
+      await this.ports.chat().refreshConversationMetadata();
+    } catch {
+      // The relay decision is authoritative even if the local list is stale.
+      void frontendLog({ level: 'error', scope: 'frontend', message: '[Frontend:PilotTransferRefresh]' }).catch(() => undefined);
+    }
+  }
   async sendConversation(conversationId: string, targetInstanceId: string, selection: { providerId: string; modelId: string }): Promise<string> {
     const signal = this.controller?.signal, generation = this.generation;
     if (!signal || signal.aborted || this.sending || !this.producerCapabilities || !this.client.transferConnection) throw new PilotError('unavailable');
@@ -130,10 +139,10 @@ export class PilotRuntime {
       } catch (error) {
         const outcome = transferOutcome(error);
         if (!outcome) throw error;
-        if (!signal.aborted) await this.ports.chat().refreshConversationMetadata();
+        await this.refreshAfterSend(signal);
         throw new TransferOutcomeError(outcome);
       }
-      if (!signal.aborted) await this.ports.chat().refreshConversationMetadata();
+      await this.refreshAfterSend(signal);
       return targetConversationId;
     } finally { this.sending = false; this.receiveTransfer(signal); }
   }

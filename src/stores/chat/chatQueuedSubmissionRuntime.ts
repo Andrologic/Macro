@@ -316,9 +316,10 @@ export function createQueuedSubmissionRuntime(ports: QueuePorts) {
       return retireConfirmed(entry => entry.direction?.recoveryAssistantMessageId === assistantMessageId && entry.direction.recoveryRequestEnded === true);
     },
     confirmPersistedAssistant(assistant: ChatMessage) { return retireConfirmed(entry => Boolean(confirmedBy(entry, assistant, true))); },
-    async accept(entry: QueuedSubmission, pausedOnAccept = false) {
+    async accept(entry: QueuedSubmission, wasStopped?: () => boolean) {
       await persist(current => [...current, entry]);
-      if (pausedOnAccept) pause(entry.input.conversationId);
+      // A stop during admission may have found no persisted entry to pause.
+      if (wasStopped?.()) return pause(entry.input.conversationId);
       queueMicrotask(() => void drain(entry.input.conversationId));
     },
     assertCanDispatch,

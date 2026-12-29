@@ -210,7 +210,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
       notice.mockRestore();
     });
 
-    it('does not resend a queued message already published before a launch failure', async () => {
+    it('does not resend a queued message and dismisses its launch alert only after opening the conversation', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
       const { notify } = await import('../../components/ui/toastService');
@@ -229,6 +229,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
       toolsStoreState.internalTools = {};
       toolsStoreState.lastError = 'settings unavailable';
       hold.resolve(); await sending; await flushAsyncWork();
+      for (let i = 0; i < 50 && !notice.mock.calls.length; i++) await flushAsyncWork();
       const saved = () => useChatStore.getState().getConversationMessages('queue-published').filter((message: ChatMessage) => message.content === 'Already saved request');
       expect(saved()).toHaveLength(1);
       expect(saved()[0].hidden_context).toContain('retained reference');
@@ -238,7 +239,37 @@ export const registerSendRuntimeAndDeletionScenarios = (
       await useChatStore.getState().sendMessage({ conversationId: 'queue-published', content: 'A later request' });
       await flushAsyncWork();
       expect(saved()).toHaveLength(1);
+      const [title, options] = notice.mock.calls[0];
       notice.mockRestore();
+
+      const { executeRegisteredNotificationAction } = await import('../../components/ui/toastService');
+      const { useNotificationCenterStore: center } = await import('../useNotificationCenterStore');
+      const id = 'queued-message-failed:queue-published';
+      const open = () => executeRegisteredNotificationAction(id, 0, () => {});
+      const alert = () => center.getState().items.find(item => item.id === id);
+      notify.actionRequired(title, options);
+      expect(alert()?.sessionActions?.[0].label).toBe('Open conversation');
+      const select = useChatStore.getState().selectConversation;
+      useChatStore.setState({ selectedConversationId: null, selectConversation: async () => false });
+      expect(await open()).toBe(false);
+      expect(alert()).toBeDefined();
+      expect(alert()?.pendingActionIndex ?? null).toBeNull();
+
+      useChatStore.setState({ selectConversation: select });
+      appState.mode = 'Implement';
+      expect(await open()).toBe(true);
+      expect(appState).toMatchObject({ mode: 'Chat' });
+      expect(useChatStore.getState().selectedConversationId).toBe('queue-published');
+      expect(alert()).toBeUndefined();
+
+      notify.actionRequired(title, options);
+      await useChatStore.getState().deleteConversation('queue-published');
+      appState.mode = 'Implement';
+      expect(await open()).toBe(false);
+      expect(appState.mode).toBe('Implement');
+      expect(alert()).toBeDefined();
+      expect(alert()?.pendingActionIndex ?? null).toBeNull();
+      notify.resolve(id);
     });
 
     it('does not restore queued content after the conversation is deleted during dispatch', async () => {

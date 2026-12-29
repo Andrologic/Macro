@@ -126,6 +126,34 @@ describe('live queued messages', () => {
     expect(f.send).not.toHaveBeenCalled();
   });
 
+  it('holds the first message stopped during admission until explicit retry', async () => {
+    const f = setup();
+    f.release();
+    const first = entry('first');
+    const id = first.input.conversationId;
+    const entered = createDeferred<void>();
+    const admission = createDeferred<ChatIntentAdmission>();
+    f.admit.mockImplementationOnce(() => {
+      entered.resolve();
+      return admission.promise;
+    });
+    let stopped = false;
+    const accepting = f.queue.accept(first, () => stopped);
+    await entered.promise;
+    expect(loadQueuedSubmissions()).toEqual([]);
+    stopped = true;
+    f.queue.pause(id);
+    admission.resolve({ kind: 'conversation' });
+    await accepting;
+    await f.queue.drain(id);
+    expect(f.send).not.toHaveBeenCalled();
+    expect(f.previews()[0].state).toBe('paused');
+    expect(f.recoveries()[id].count).toBe(1);
+    await f.queue.retry(id);
+    expect(f.send.mock.calls.map(([message]) => message.id)).toEqual(['first']);
+    expect(loadQueuedSubmissions()).toEqual([]);
+  });
+
   it('pauses dispatch during history loading and retains messages until explicit retry', async () => {
     const f = setup();
     const messages = createDeferred<ChatMessage[]>();
@@ -189,7 +217,7 @@ describe('queued intent ownership', () => {
   it('clears the preview and count before a late native removal failure', async () => {
     const f = setup();
     const removed = entry('removed');
-    await f.queue.accept(removed, true);
+    await f.queue.accept(removed, () => true);
     expect(f.recoveries()[removed.input.conversationId].count).toBe(1);
     const entered = createDeferred<void>();
     const finish = createDeferred<void>();

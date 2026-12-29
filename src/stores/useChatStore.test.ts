@@ -114,6 +114,7 @@ const appState = {
   mode: 'Chat' as AppMode,
   activeThemeId: 'macro-dark',
   codeOverflowMode: 'wrap' as const,
+  setMode: (mode: AppMode) => { useAppStoreMock.setState({ mode }); },
   setTheme: (_themeId: string) => undefined,
   switchProjectContext: mock(async (_projectId: string, _options?: unknown) => undefined),
 };
@@ -856,6 +857,9 @@ const createMessageMock = mock(
 	      : null,
 	  })
 	);
+const conversationMetadataMock = mock(async () => chatSnapshotConversations.map(c => ({ conversation_id: c.id, revision: 1,
+  archived: Array.isArray(nativePreferenceValues.chatArchivedConversationIds) && nativePreferenceValues.chatArchivedConversationIds.includes(c.id),
+  response_revision: 0, read_revision: 0, pending_tool: false, question_message_id: null })));
 const deleteConversationMock = mock(async (_conversationId: string) => undefined);
 const deleteConversationsMock = mock(async (_conversationIds: string[]) => undefined);
 const updateConversationScopeMock = mock(async () => undefined);
@@ -1318,9 +1322,8 @@ const registerUseChatStoreMocks = async () => {
       if (!context.handle || !context.runtime || !responseMessageId || receipt.identity.kind !== 'question' ||
           receipt.identity.conversationId !== conversationId) throw new Error('Missing explicit questionnaire handoff');
     },
-    conversationMetadata: async () => chatSnapshotConversations.map(c => ({ conversation_id: c.id, revision: 1,
-      archived: Array.isArray(nativePreferenceValues.chatArchivedConversationIds) && nativePreferenceValues.chatArchivedConversationIds.includes(c.id),
-      response_revision: 0, read_revision: 0, pending_tool: false, question_message_id: null })),
+    listConversations: async () => chatSnapshotConversations,
+    conversationMetadata: conversationMetadataMock,
     conversationImportArchives: async () => undefined,
     stateGetSnapshot: stateGetSnapshotMock,
     stateSetValue: stateSetValueMock,
@@ -3852,6 +3855,47 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     expect(dbPilotMessageImagesMock).toHaveBeenCalledTimes(2);
     expect(store.getState().getMessageImages(message.id)).toEqual(cached);
   });
+
+  for (const first of ['deletion', 'metadata']) {
+    it(`keeps deleted conversations out of the list when ${first} resolves first`, async () => {
+      tauriAvailable = true;
+      const { useChatStore: store } = await loadChatStore();
+      const conversations = ['removed', 'kept'].map(id => ({
+        ...createConversation(id), scope_mode: 'Chat' as const, task_id: null,
+      }));
+      store.setState(createIdleChatStoreState({ conversations }));
+      chatSnapshotConversations = conversations.map(c => createChatSnapshotConversation(c.id));
+      const reading = createDeferred<void>();
+      const metadata = createDeferred<void>();
+      conversationMetadataMock.mockImplementationOnce(async () => {
+        reading.resolve();
+        await metadata.promise;
+        return [];
+      });
+      const refresh = store.getState().refreshConversationMetadata();
+      await reading.promise;
+      const writing = createDeferred<void>();
+      const persisted = createDeferred<undefined>();
+      deleteConversationMock.mockImplementationOnce(() => {
+        writing.resolve();
+        return persisted.promise;
+      });
+      const deletion = store.getState().deleteConversation('removed');
+      await writing.promise;
+      if (first === 'deletion') {
+        persisted.resolve(undefined);
+        await deletion;
+        metadata.resolve();
+      } else {
+        metadata.resolve();
+        await refresh;
+        expect(store.getState().conversations.map((c: Conversation) => c.id)).toEqual(['removed', 'kept']);
+        persisted.resolve(undefined);
+      }
+      await Promise.all([refresh, deletion]);
+      expect(store.getState().conversations.map((c: Conversation) => c.id)).toEqual(['kept']);
+    });
+  }
 
   it('native image hydration ignores a result after conversation deletion', async () => {
     const c = useChatStoreScenarioContext;

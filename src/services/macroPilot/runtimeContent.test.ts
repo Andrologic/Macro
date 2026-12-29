@@ -854,3 +854,29 @@ it('reports a relay-recorded cancellation or pending activation as a transfer ou
     await expect(send()).rejects.toEqual({ message: 'codec_cancelled' });
   } finally { await h.runtime.stop(); }
 });
+
+for (const [failure, outcome] of [[null, null], ['transfer_aborted', 'aborted'], ['target_activation_pending', 'pending']] as const) {
+  it(`preserves the ${outcome ?? 'successful'} transfer result when metadata refresh fails`, async () => {
+    const refresh = mock(async () => { throw Error('metadata_unavailable'); });
+    const send = mock(async () => {
+      if (failure) throw Error(failure);
+      return 'target-conversation';
+    });
+    const chat = desktopStorePorts.chat;
+    desktopStorePorts.chat = () => ({ ...chat(), refreshConversationMetadata: refresh });
+    let rejectReceive: ((reason: Error) => void) | undefined;
+    const h = harness(undefined, {
+      receive: () => new Promise<string>((_resolve, reject) => { rejectReceive = reject; }),
+      interruptIdle: async () => { rejectReceive?.(Error('codec_cancelled')); },
+      send,
+    });
+    try {
+      h.acceptIdlePoll(); await h.runtime.start(); await until(() => !!rejectReceive);
+      const result = h.runtime.sendConversation('chat:one', 'instance:target', { providerId: 'macro-ai', modelId: 'model' });
+      if (outcome) await expect(result).rejects.toMatchObject({ outcome });
+      else expect(await result).toBe('target-conversation');
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally { desktopStorePorts.chat = chat; await h.runtime.stop(); }
+  });
+}

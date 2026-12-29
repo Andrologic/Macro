@@ -24,7 +24,6 @@ const MAX_SSE_BUFFER_BYTES: usize = 1_048_576;
 #[derive(Debug, Default, Clone)]
 struct StreamingCompletionAccumulator {
     output_text: String,
-    tool_calls: Vec<AiToolCall>,
     output_items: Vec<Value>,
     response_id: Option<String>,
     reasoning_summary: String,
@@ -202,7 +201,7 @@ async fn stream_chat_inner(
                     request_id: request.request_id,
                     output_text: completion_accumulator.output_text,
                     visible_text: None,
-                    tool_calls: completion_accumulator.tool_calls,
+                    tool_calls: merge_tool_calls(&[], &completion_accumulator.output_items)?,
                     response_id: completion_accumulator.response_id,
                     output_items: optional_output_items(completion_accumulator.output_items),
                     provider_input_items,
@@ -536,25 +535,11 @@ fn process_sse_event(
                     &mut completion_accumulator.reasoning_summary,
                     &extract_reasoning_summary_from_output_item(item),
                 );
-                if let Some(tool_call) = extract_function_call_from_output_item(item)? {
-                    upsert_tool_call(&mut completion_accumulator.tool_calls, tool_call);
-                }
             }
             Ok(false)
         }
         "response.function_call_arguments.done" => {
-            if let Some(tool_call) = extract_function_call_from_arguments_done(&value)? {
-                upsert_output_item(
-                    &mut completion_accumulator.output_items,
-                    json!({
-                        "type": "function_call",
-                        "call_id": tool_call.id.clone(),
-                        "name": tool_call.function.name.clone(),
-                        "arguments": tool_call.function.arguments.clone(),
-                    }),
-                );
-                upsert_tool_call(&mut completion_accumulator.tool_calls, tool_call);
-            }
+            accumulate_arguments_done(&mut completion_accumulator.output_items, &value)?;
             Ok(false)
         }
         "response.completed" => {
@@ -567,9 +552,11 @@ fn process_sse_event(
                 &completion_accumulator.reasoning_summary,
             );
             let tool_calls = merge_tool_calls(
-                extract_completed_tool_calls(&value)?,
-                &completion_accumulator.tool_calls,
-            );
+                extract_completed_items(&value)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+                &completion_accumulator.output_items,
+            )?;
             let output_items = select_best_output_items(
                 extract_completed_items(&value).cloned(),
                 &completion_accumulator.output_items,
@@ -624,9 +611,11 @@ fn process_sse_event(
                 &completion_accumulator.reasoning_summary,
             );
             let tool_calls = merge_tool_calls(
-                extract_completed_tool_calls(&value)?,
-                &completion_accumulator.tool_calls,
-            );
+                extract_completed_items(&value)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+                &completion_accumulator.output_items,
+            )?;
             let output_items = select_best_output_items(
                 extract_completed_items(&value).cloned(),
                 &completion_accumulator.output_items,
@@ -1264,11 +1253,7 @@ pub(super) fn extract_response_id(payload: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-fn extract_completed_tool_calls(payload: &Value) -> Result<Vec<AiToolCall>, String> {
-    let Some(items) = extract_completed_items(payload) else {
-        return Ok(Vec::new());
-    };
-
+fn extract_completed_tool_calls(items: &[Value]) -> Result<Vec<AiToolCall>, String> {
     let mut tool_calls = Vec::new();
     for item in items {
         if item.get("type").and_then(Value::as_str) != Some("function_call") {
@@ -1332,29 +1317,38 @@ pub(super) fn extract_function_call_from_output_item(
     }))
 }
 
-fn extract_function_call_from_arguments_done(value: &Value) -> Result<Option<AiToolCall>, String> {
-    let name = match value.get("name").and_then(Value::as_str) {
-        Some(name) if !name.trim().is_empty() => name,
-        _ => return Ok(None),
+fn accumulate_arguments_done(items: &mut Vec<Value>, event: &Value) -> Result<(), String> {
+    let Some(name) = event
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+    else {
+        return Ok(());
     };
-    let call_id = value
+    let item_id = event.get("item_id").and_then(Value::as_str);
+    let call_id = event
         .get("call_id")
-        .or_else(|| value.get("item_id"))
         .and_then(Value::as_str)
+        .or(item_id)
         .ok_or_else(|| "Function call arguments event is missing call_id.".to_string())?;
-    let arguments = value
-        .get("arguments")
-        .and_then(Value::as_str)
-        .unwrap_or("{}");
-
-    Ok(Some(AiToolCall {
-        id: call_id.to_string(),
-        kind: "function".to_string(),
-        function: AiToolCallFunction {
-            name: name.to_string(),
-            arguments: arguments.to_string(),
-        },
-    }))
+    let mut item = json!({
+        "type": "function_call",
+        "call_id": call_id,
+        "name": name,
+        "arguments": event.get("arguments").and_then(Value::as_str).unwrap_or("{}"),
+    });
+    if let Some(id) = item_id {
+        item["id"] = json!(id);
+    }
+    // A late arguments event must not replace an already resolved output item.
+    if !items.iter().any(|existing| {
+        same_function_call(existing, &item)
+            && existing.get("call_id").is_some()
+            && existing.get("call_id") != existing.get("id")
+    }) {
+        upsert_output_item(items, item);
+    }
+    Ok(())
 }
 
 fn merge_output_text(current: &mut String, candidate: &str) {
@@ -1441,12 +1435,22 @@ fn output_item_identity(item: &Value) -> Option<String> {
         .map(|identifier| format!("{}:{}", kind, identifier))
 }
 
+fn same_function_call(left: &Value, right: &Value) -> bool {
+    left["type"] == "function_call"
+        && right["type"] == "function_call"
+        && ["id", "call_id"].iter().any(|key| {
+            left[*key]
+                .as_str()
+                .is_some_and(|id| right[*key].as_str() == Some(id))
+        })
+}
+
 fn upsert_output_item(output_items: &mut Vec<Value>, item: Value) {
     if let Some(identity) = output_item_identity(&item) {
-        if let Some(existing) = output_items
-            .iter_mut()
-            .find(|existing| output_item_identity(existing).as_deref() == Some(identity.as_str()))
-        {
+        if let Some(existing) = output_items.iter_mut().find(|existing| {
+            same_function_call(existing, &item)
+                || output_item_identity(existing).as_deref() == Some(identity.as_str())
+        }) {
             *existing = item;
             return;
         }
@@ -1457,26 +1461,23 @@ fn upsert_output_item(output_items: &mut Vec<Value>, item: Value) {
     }
 }
 
-fn upsert_tool_call(tool_calls: &mut Vec<AiToolCall>, tool_call: AiToolCall) {
-    if let Some(existing) = tool_calls
-        .iter_mut()
-        .find(|existing| existing.id == tool_call.id)
-    {
-        *existing = tool_call;
-        return;
-    }
-
-    tool_calls.push(tool_call);
-}
-
-fn merge_tool_calls(primary: Vec<AiToolCall>, fallback: &[AiToolCall]) -> Vec<AiToolCall> {
-    let mut merged = primary;
-    for tool_call in fallback {
-        if merged.iter().all(|existing| existing.id != tool_call.id) {
-            merged.push(tool_call.clone());
+fn merge_tool_calls(completed: &[Value], fallback: &[Value]) -> Result<Vec<AiToolCall>, String> {
+    let mut merged = extract_completed_tool_calls(completed)?;
+    for item in fallback {
+        if item["type"] != "function_call"
+            || completed
+                .iter()
+                .any(|final_item| same_function_call(final_item, item))
+        {
+            continue;
+        }
+        if let Some(call) = extract_function_call_from_output_item(item)? {
+            if merged.iter().all(|existing| existing.id != call.id) {
+                merged.push(call);
+            }
         }
     }
-    merged
+    Ok(merged)
 }
 
 fn build_response_content_items(
@@ -1584,8 +1585,55 @@ fn extract_stream_error(payload: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_incomplete_reason, process_sse_events_until_terminal, SseParser};
+    use super::{
+        accumulate_arguments_done, extract_incomplete_reason, merge_tool_calls,
+        process_sse_events_until_terminal, upsert_output_item, SseParser,
+    };
     use serde_json::json;
+
+    #[test]
+    fn streamed_tool_calls_resolve_item_id_before_publication() {
+        let arguments = json!({"item_id":"fc_1","name":"read","arguments":"{}"});
+        let item = json!({"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{}"});
+        let mut items = Vec::new();
+        accumulate_arguments_done(&mut items, &arguments).unwrap();
+        let completed = std::slice::from_ref(&item);
+        let calls = merge_tool_calls(completed, &items).unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].id, "call_1");
+
+        upsert_output_item(&mut items, item.clone());
+        for output in [completed, &[][..]] {
+            let calls = merge_tool_calls(output, &items).unwrap();
+            assert_eq!(calls.len(), 1);
+            assert_eq!(calls[0].id, "call_1");
+        }
+        accumulate_arguments_done(&mut items, &arguments).unwrap();
+        assert_eq!(items, completed);
+    }
+
+    #[test]
+    fn streamed_tool_calls_keep_distinct_calls_with_identical_arguments() {
+        let mut items = Vec::new();
+        for id in ["fc_1", "fc_2"] {
+            accumulate_arguments_done(
+                &mut items,
+                &json!({"item_id":id,"name":"read","arguments":"{}"}),
+            )
+            .unwrap();
+        }
+        let first = json!({"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{}"});
+        let second = json!({"type":"function_call","id":"fc_2","call_id":"call_2","name":"read","arguments":"{}"});
+        upsert_output_item(&mut items, second);
+        let calls = merge_tool_calls(&[first], &items).unwrap();
+        assert_eq!(
+            calls
+                .iter()
+                .map(|call| call.id.as_str())
+                .collect::<Vec<_>>(),
+            ["call_1", "call_2"]
+        );
+    }
 
     #[test]
     fn incomplete_response_maps_output_limit_to_length() {
