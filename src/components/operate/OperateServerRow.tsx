@@ -14,22 +14,22 @@ import { OperateRunDetail } from './OperateRunDetail';
 
 type Stream = ReturnType<ReturnType<typeof createOperateServerInboxStore>['connect']>;
 export type ServerActions = Pick<Stream, 'createDaily' | 'scheduleReceipt' | 'launch' | 'launchReceipt' | 'revoke' | 'receipt'>
-  & Partial<Pick<Stream, 'stop' | 'answer' | 'controlReceipt' | 'changeDeployment' | 'readDetail'>>;
+  & Partial<Pick<Stream, 'resendSchedule' | 'resend' | 'stop' | 'answer' | 'controlReceipt' | 'changeDeployment' | 'readDetail'>>;
 type DeploymentRow = Extract<OperateServerRow, { kind: 'deployment' }>;
 
 const departureLink = 'min-h-6 text-foreground underline decoration-muted-foreground underline-offset-2 hover:decoration-current disabled:opacity-50';
 const capabilities = ['models', 'remote_mcp', 'private_files', 'custom_scripts', 'local_network', 'browser_automation'];
 
 // A new grant, deployment or approved plan must dismiss an open confirmation.
-function consentKey(row: DeploymentRow, time?: string, timeZone?: string) {
+function consentKey(row: DeploymentRow, ...details: (string | undefined)[]) {
   return JSON.stringify([row.binding, row.deploymentId, row.revision, row.version, row.mandateId,
-    row.mandateRevision, row.label, row.serverLabel, row.launchContext, time, timeZone]);
+    row.mandateRevision, row.label, row.serverLabel, row.launchContext, ...details]);
 }
 
 function DepartureButton({ row, daily, submit, disabled, primary }: {
   primary?: boolean;
   row: DeploymentRow;
-  daily?: { time: string; timeZone: string };
+  daily?: { time: string; timeZone: string } | { start: string };
   submit: () => Promise<unknown>;
   disabled?: boolean;
 }) {
@@ -37,7 +37,9 @@ function DepartureButton({ row, daily, submit, disabled, primary }: {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  const label = daily ? t('agsdl.inbox.server.daily') : t('agsdl.inbox.server.launchNow');
+  const retry = daily && 'start' in daily;
+  const label = retry ? t('agsdl.inbox.server.resendSchedule')
+    : daily ? t('agsdl.inbox.server.daily') : t('agsdl.inbox.server.launchNow');
   const models = row.launchContext?.models ?? [];
   const allowed = capabilities.filter(code => row.launchContext?.capabilities.includes(code));
   async function confirm() {
@@ -57,12 +59,13 @@ function DepartureButton({ row, daily, submit, disabled, primary }: {
     {primary ? <Button type="button" size="sm" aria-haspopup="dialog" disabled={disabled || busy} onClick={() => setOpen(true)}>{label}</Button>
       : <button type="button" className={departureLink} aria-haspopup="dialog"
         disabled={disabled || busy} onClick={() => setOpen(true)}>{label}</button>}
-    {open && <ConfirmPromptModal isOpen title={daily
-      ? t('agsdl.inbox.server.consent.daily', daily) : t('agsdl.inbox.server.consent.once')}
+    {open && <ConfirmPromptModal isOpen title={retry ? t('agsdl.inbox.server.consent.resendSchedule', daily)
+      : daily ? t('agsdl.inbox.server.consent.daily', daily) : t('agsdl.inbox.server.consent.once')}
       description={t('agsdl.inbox.server.consent.warning')}
       confirmLabel={label} confirmDisabled={disabled || busy} cancelLabel={t('agsdl.cancel')} onCancel={() => setOpen(false)} onConfirm={confirm}>
       <div className="space-y-1 text-sm [overflow-wrap:anywhere]">
         <p className="font-medium">{row.label} · v{row.version} · {row.serverLabel}</p>
+        {daily && row.scheduleRecovery?.action === 'replace' && <p>{t('agsdl.inbox.server.replaceSchedule')}</p>}
         {!row.launchContext && <p>{t('agsdl.inbox.server.consent.unavailable')}</p>}
         {models.length > 0 && <ul dir="ltr">
           {models.map(model => <li key={model}>{model}</li>)}
@@ -79,20 +82,26 @@ function DepartureButton({ row, daily, submit, disabled, primary }: {
 }
 
 function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerActions }) {
-  const { t } = useAgsdlTranslation();
+  const { t, i18n } = useAgsdlTranslation();
   const [time, setTime] = useState('08:00');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const receipt = row.canReadScheduleReceipt;
+  const recovery = row.scheduleRecovery;
+  const replacing = recovery?.action === 'replace';
+  const start = recovery && serverScheduleStamp(
+    { nextAtMs: recovery.firstAtMs, timeZone: recovery.timeZone }, i18n.resolvedLanguage, 'full');
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-  async function submit() {
+  async function submit(command: 'receipt' | 'resend' | 'create') {
     if (busy) return;
     setBusy(true);
     setFailed(false);
     try {
-      if (receipt) {
+      if (command === 'receipt') {
         await actions.scheduleReceipt(row);
+      } else if (command === 'resend') {
+        await actions.resendSchedule?.(row);
       } else {
         const [hour, minute] = time.split(':').map(Number);
         const timing = localDailyTiming(hour, minute);
@@ -107,18 +116,24 @@ function DailySchedule({ row, actions }: { row: DeploymentRow; actions: ServerAc
 
   return <>
     <div className="mt-1 flex flex-wrap items-center gap-2">
-      {receipt
-        ? <span role="status">{t('agsdl.inbox.server.unconfirmed')}</span>
-        : <><Input type="time" aria-label={t('agsdl.inbox.server.localTime')} title={t('agsdl.inbox.server.localTime')}
-            value={time} disabled={busy}
-            className="h-7 w-28 px-1.5 text-xs dark:[color-scheme:dark]" onChange={event => { setTime(event.target.value); setFailed(false); }} />
-          <span className="min-w-0 break-all text-muted-foreground">{timeZone}</span></>}
-      {receipt
-        ? <button type="button" className={departureLink} disabled={busy} onClick={() => void submit()}>
-            {t('agsdl.inbox.server.checkReceipt')}
-          </button>
-        : <DepartureButton key={consentKey(row, time, timeZone)} row={row}
-            daily={{ time, timeZone }} disabled={!row.canSchedule || busy || !time} submit={submit} />}
+      {receipt && <>
+        <span role="status">{start ? t('agsdl.inbox.server.missingSchedule', { start }) : t('agsdl.inbox.server.unconfirmed')}</span>
+        <button type="button" className={departureLink} disabled={busy} onClick={() => void submit('receipt')}>
+          {t('agsdl.inbox.server.checkReceipt')}
+        </button>
+        {recovery?.action === 'resend' && actions.resendSchedule && start &&
+          <DepartureButton key={consentKey(row, recovery.requestId, start)} row={row}
+            daily={{ start }} disabled={busy} submit={() => submit('resend')} />}
+      </>}
+      {replacing && <p className="w-full">{t('agsdl.inbox.server.replaceSchedule')}</p>}
+      {(!receipt || replacing) && <>
+        <Input type="time" aria-label={t('agsdl.inbox.server.localTime')} title={t('agsdl.inbox.server.localTime')}
+          value={time} disabled={busy}
+          className="h-7 w-28 px-1.5 text-xs dark:[color-scheme:dark]" onChange={event => { setTime(event.target.value); setFailed(false); }} />
+        <span className="min-w-0 break-all text-muted-foreground">{timeZone}</span>
+        <DepartureButton key={consentKey(row, time, timeZone, recovery?.requestId)} row={row}
+          daily={{ time, timeZone }} disabled={(!row.canSchedule && !replacing) || busy || !time} submit={() => submit('create')} />
+      </>}
     </div>
     {failed && !receipt && <div role="alert">{t('agsdl.inbox.server.scheduleFailed')}</div>}
   </>;
@@ -128,43 +143,50 @@ function MandateControl({ row, actions, expanded }: { row: DeploymentRow; action
   const { t } = useAgsdlTranslation();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<'receipt' | 'revoke'>();
+  const submitting = useRef(false);
+  const [failure, setFailure] = useState<'receipt' | 'revoke' | 'resend'>();
   const receipt = row.canReadRevocationReceipt;
+  const resend = row.revocationRetryId && actions.resend;
   const link = departureLink;
 
-  async function submit() {
-    if (busy) return;
-    const command = receipt ? 'receipt' : 'revoke';
+  async function submit(command: 'receipt' | 'revoke' | 'resend') {
+    if (submitting.current) return;
+    submitting.current = true;
     setConfirming(false);
     setBusy(true);
     setFailure(undefined);
     try {
-      if (!await actions[command](row)) setFailure(command);
+      if (!await actions[command]?.(row)) setFailure(command);
     } catch {
       setFailure(command);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
 
-  if (confirming && row.canRevoke) return <div className="mt-1 w-full space-y-1">
+  if (confirming && (row.canRevoke || resend)) return <div className="mt-1 w-full space-y-1">
     {row.activeRun && <p className="break-words font-medium">{t('agsdl.inbox.server.continuingRun', { name: row.activeRun.label })}</p>}
     <p>{t('agsdl.inbox.server.revokeEffect')}</p>
     <div className="flex flex-wrap gap-x-3">
       <button type="button" className={link} onClick={() => setConfirming(false)}>{t('agsdl.cancel')}</button>
-      <button type="button" className={link + ' text-destructive'} onClick={() => void submit()}>
+      <button type="button" className={link + ' text-destructive'} onClick={() => void submit(resend ? 'resend' : 'revoke')}>
         {t('agsdl.inbox.server.confirmRevoke')}
       </button>
     </div>
   </div>;
 
   return <>
+    {resend && <span role="status">{t('agsdl.inbox.server.missingRevocation')}</span>}
     <button type="button" className={link} disabled={busy}
-      onClick={() => receipt ? void submit() : setConfirming(true)}>
+      onClick={() => receipt ? void submit('receipt') : setConfirming(true)}>
       {receipt ? t('agsdl.inbox.server.revocationReceipt') : t('agsdl.inbox.server.revoke')}
     </button>
+    {resend && <button type="button" className={link} disabled={busy} onClick={() => setConfirming(true)}>
+      {t('agsdl.inbox.server.resendRevocation')}
+    </button>}
     {expanded && !receipt && <p className="mt-1 text-xs text-muted-foreground">{t('agsdl.inbox.server.panel.retirement')}</p>}
-    {failure && !(receipt && failure === 'revoke') && <div role="alert">
+    {failure && !resend && (!receipt || failure === 'receipt') && <div role="alert">
       {receipt ? t('agsdl.inbox.server.receiptUnavailable') : t('agsdl.inbox.server.revokeFailed')}
     </div>}
   </>;
@@ -307,8 +329,8 @@ function DeploymentDetails({ row, actions, visibleRun }: {
       <DailySchedule row={row} actions={actions} />}
     {actions.changeDeployment && (row.lifecycle || row.lifecycleActions.length > 0) &&
       <LifecycleControl row={row} change={actions.changeDeployment} expanded />}
-    {(row.canRevoke || row.canReadRevocationReceipt) && <div className="border-t border-border pt-3">
-      <MandateControl key={row.activeRun?.id} row={row} actions={actions} expanded />
+    {(row.canRevoke || row.canReadRevocationReceipt) && <div className="flex flex-wrap items-center gap-x-3 border-t border-border pt-3">
+      <MandateControl key={consentKey(row, row.activeRun?.id, row.revocationRetryId)} row={row} actions={actions} expanded />
     </div>}
   </div>;
 }
@@ -352,7 +374,7 @@ export function OperateServerRowView({ row, actions, visibleRun, expanded = fals
     {(!expanded || (row.kind === 'request' && !questionFirst)) && <div className="flex flex-wrap gap-x-2 break-words">
       <span className="min-w-0 whitespace-pre-wrap" role={row.kind === 'deployment' ? 'status' : undefined}>{detail.filter(Boolean).join(' · ')}</span>
       {actions && row.kind === 'deployment' && (row.canRevoke || row.canReadRevocationReceipt) &&
-        <MandateControl key={row.activeRun?.id} row={row} actions={actions} />}
+        <MandateControl key={consentKey(row, row.activeRun?.id, row.revocationRetryId)} row={row} actions={actions} />}
     </div>}
     {!expanded && <div className="text-[11px] text-muted-foreground">{context.filter(Boolean).join(' · ')}</div>}
     {actions && row.kind !== 'deployment' && <RunControl row={row} actions={actions} expanded={expanded}

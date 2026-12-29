@@ -163,12 +163,127 @@ it('resends only after not_found with a fresh request and unchanged operation an
   server.lose = server.missing = true;
   await stream.refresh();
   expect(await stream.createDaily(row(), timing)).toBeUndefined();
+  const missing = row();
+  expect(missing.scheduleRecovery).toEqual({ ...timing, requestId: calls[0].request_id, action: 'resend' });
+  expect(await stream.createDaily(missing, timing)).toBeUndefined();
+  expect(await stream.resendSchedule({ ...missing, scheduleRecovery: { ...missing.scheduleRecovery!, timeZone: 'UTC' } })).toBeUndefined();
+  const retry = stream.resendSchedule(missing);
+  expect(row().scheduleRecovery).toBeUndefined();
+  expect(await stream.resendSchedule(missing)).toBeUndefined();
+  expect(await retry).toBeUndefined();
+  expect(await stream.resendSchedule(missing)).toBeUndefined();
   server.lose = false;
   expect(await stream.resendSchedule(row())).toEqual(expected);
   expect(calls[2].body).toEqual(calls[0].body);
   expect(calls[2].request_id).not.toBe(calls[0].request_id);
   expect(await stream.resendSchedule(row())).toBeUndefined();
-  expect(calls).toHaveLength(3);
+  expect(calls[4].body).toEqual(calls[0].body);
+  expect(calls).toHaveLength(5);
+});
+
+it('requires new consent when the first instant passes and rejects stale confirmations', async () => {
+  const { stream, server, row, calls } = setup();
+  server.lose = server.missing = true;
+  await stream.refresh();
+  const initial = row();
+  await stream.createDaily(initial, { ...timing, firstAtMs: now + 60_000 });
+  const resend = row();
+  expect(resend.scheduleRecovery?.action).toBe('resend');
+  server.now += 60_000;
+  expect(row().scheduleRecovery?.action).toBe('replace');
+  expect(await stream.resendSchedule(resend)).toBeUndefined();
+  expect(await stream.createDaily(initial, timing)).toBeUndefined();
+  expect(await stream.createDaily(resend, timing)).toBeUndefined();
+  server.lose = false;
+  const replace = row();
+  const creating = stream.createDaily(replace, timing);
+  expect(await stream.createDaily(replace, timing)).toBeUndefined();
+  expect(await creating).toEqual(expected);
+  expect(calls.map(c => c.operation)).toEqual(['schedule.create', 'operation.read', 'schedule.create']);
+  expect(calls[2].body).toEqual({ ...daily.body, operation_id: calls[0].body.operation_id });
+  expect(calls[2].request_id).not.toBe(calls[0].request_id);
+});
+
+it('requires a current correlated not_found and a new confirmation after a session change', async () => {
+  const { stream, server, row, calls, binding, snapshot, open, mandates } = setup(database());
+  server.lose = server.missing = true;
+  await stream.refresh();
+  await stream.createDaily(row(), { ...timing, firstAtMs: now + 60_000 });
+  stream.close();
+  Object.assign(binding, { session_id: 'session-next', generation: 2 });
+  Object.assign(snapshot.rights, { session_id: binding.session_id, generation: 2 });
+  const deliver = mandates.sealed;
+  mandates.sealed = async request => {
+    const response = await deliver(request);
+    return request.operation === 'operation.read' ? { ...response, request_id: 'wrong-request' } : response;
+  };
+  const next = open();
+  expect(await next.stream.refresh()).toBe(true);
+  const stale = next.row();
+  expect(stale.scheduleRecovery).toBeUndefined();
+  expect(await next.stream.createDaily(stale, timing)).toBeUndefined();
+  mandates.sealed = deliver;
+  await next.stream.scheduleReceipt(stale);
+  expect(next.row().scheduleRecovery?.action).toBe('replace');
+  expect(await next.stream.resendSchedule(next.row())).toBeUndefined();
+  expect(await next.stream.createDaily(stale, timing)).toBeUndefined();
+  server.lose = false;
+  server.alter = receipt => { receipt.actor.session_id = binding.session_id; };
+  expect(await next.stream.createDaily(next.row(), timing)).toEqual(expected);
+  const requests = calls.filter(c => c.operation === 'schedule.create');
+  expect(requests).toHaveLength(2);
+  expect(requests[1].rights_generation).toBe(2);
+  expect(requests[1].body).toEqual({ ...daily.body, operation_id: requests[0].body.operation_id });
+});
+
+it('recovers the verified original after a replacement conflicts and Desktop restarts', async () => {
+  const { stream, server, row, calls, binding, snapshot, open, mandates } = setup(database());
+  server.lose = server.missing = true;
+  await stream.refresh();
+  await stream.createDaily(row(), timing);
+  stream.close();
+  binding.session_id = snapshot.rights.session_id = 'session-next';
+  const next = open();
+  await next.stream.refresh();
+  const deliver = mandates.sealed;
+  mandates.sealed = async request => {
+    if (request.operation !== 'schedule.create') return deliver(request);
+    calls.push(request);
+    const { contract, account_id, instance_id, operation, request_id } = request;
+    return { contract, account_id, instance_id, operation, request_id, type: 'error', retryable: false, code: 'operation_conflict' };
+  };
+  server.offline = true;
+  await next.stream.createDaily(next.row(), { firstAtMs: now + 60_000, timeZone: 'UTC' });
+  expect(calls.slice(-2).map(c => c.operation)).toEqual(['schedule.create', 'operation.read']);
+  expect(calls.at(-2)?.body.operation_id).toBe(calls[0].body.operation_id);
+  expect(next.row()).toMatchObject({ canSchedule: false, canReadScheduleReceipt: true });
+  next.stream.close();
+  server.offline = server.missing = false;
+  const restored = open();
+  server.alter = receipt => { receipt.actor.device_id = 'other-device'; };
+  expect(await restored.stream.refresh()).toBe(true);
+  expect(restored.row().schedule).toBeUndefined();
+  server.alter = () => {};
+  expect(await restored.stream.scheduleReceipt(restored.row())).toEqual(expected);
+  expect(restored.row().schedule).toEqual(expected);
+});
+
+it('never offers recovery after a pending or unknown receipt even if it later goes missing', async () => {
+  for (const state of ['pending', 'unknown']) {
+    const { stream, server, row, calls, open } = setup(database());
+    await stream.refresh();
+    server.alter = receipt => Object.assign(receipt, { state, completed_at: null, result: null });
+    await stream.createDaily(row(), timing);
+    stream.close();
+    server.missing = true;
+    const next = open();
+    expect(await next.stream.refresh()).toBe(true);
+    expect(next.row()).toMatchObject({ canSchedule: false, canReadScheduleReceipt: true });
+    expect(next.row().scheduleRecovery).toBeUndefined();
+    expect(await next.stream.resendSchedule(next.row())).toBeUndefined();
+    expect(await next.stream.createDaily(next.row(), timing)).toBeUndefined();
+    expect(calls.map(c => c.operation)).toEqual(['schedule.create', 'operation.read']);
+  }
 });
 
 it('restores by receipt under a new grant even after departure and retains the confirmation', async () => {

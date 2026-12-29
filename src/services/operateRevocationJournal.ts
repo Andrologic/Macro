@@ -20,8 +20,7 @@ function encode(scope: string, journal: RevocationJournal) {
     const { session_id, device_id, generation } = actor;
     const { operation_id, deployment_id, mandate_id, mandate_revision } = request.body;
     return { session_id, device_id, generation, request_id: request.request_id,
-      operation_id, deployment_id, mandate_id, mandate_revision,
-      state: state === 'missing' ? 'unverified' : state };
+      operation_id, deployment_id, mandate_id, mandate_revision, state };
   });
   return JSON.stringify({ scope, entries });
 }

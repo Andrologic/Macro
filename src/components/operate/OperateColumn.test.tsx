@@ -714,6 +714,7 @@ async function mountDeparture() {
     launchReceipt: async () => { calls.push('launchReceipt'); return true; },
     createDaily: async (_, timing) => { calls.push(timing); return undefined; },
     scheduleReceipt: async () => { calls.push('scheduleReceipt'); return undefined; },
+    resendSchedule: async row => { calls.push(row.scheduleRecovery?.requestId); return undefined; },
     revoke: async () => false, receipt: async () => false,
   };
   host = document.createElement('div');
@@ -782,6 +783,43 @@ it('confirms the selected daily time and zone, and never repeats a pending sched
   await click(button('checkReceipt'));
   expect(dialog()).toBeNull();
   expect(calls[1]).toBe('scheduleReceipt');
+});
+
+it('confirms the original daily time and zone before retrying and requests new consent after expiry', async () => {
+  const { render, button, dialog, calls, item } = await mountDeparture();
+  item.schedulePending = true;
+  const original = { requestId: 'schedule-request', timeZone: 'Asia/Tokyo', firstAtMs: observed + 500, sameGrantAndRevision: true };
+  item.missingSchedule = original;
+  await render();
+  expect(host.querySelector('input[type="time"]')).toBeNull();
+  await click(button('checkReceipt'));
+  await click(button('resendSchedule'));
+  const start = new Date(original.firstAtMs).toLocaleString(i18n.resolvedLanguage, { timeZone: original.timeZone }) + ' (Asia/Tokyo)';
+  expect(dialog().textContent).toContain(text('server.consent.resendSchedule', { start }));
+  expect(dialog().textContent).toContain(text('server.consent.warning'));
+  await click(buttonByText(dialog(), i18n.t('agsdl.cancel', { ns: 'agsdl' })));
+  expect(calls).toEqual(['scheduleReceipt']);
+  await click(button('resendSchedule'));
+  const confirm = buttonByText(dialog(), text('server.resendSchedule'));
+  await act(async () => { confirm.click(); confirm.click(); });
+  expect(calls).toEqual(['scheduleReceipt', original.requestId]);
+  await click(button('resendSchedule'));
+  item.missingSchedule = { ...original, requestId: 'new-request', firstAtMs: observed };
+  await render();
+  expect(dialog()).toBeNull();
+  expect(button('resendSchedule')).toBeUndefined();
+  expect(host.textContent).toContain(text('server.replaceSchedule'));
+  await typeInto(host.querySelector('input[type="time"]')!, '12:34');
+  await click(button('daily'));
+  expect(dialog().textContent).toContain('12:34');
+  expect(dialog().textContent).toContain(text('server.replaceSchedule'));
+  expect(calls).toHaveLength(2);
+  item.missingSchedule.requestId = 'another-request';
+  await render();
+  expect(dialog()).toBeNull();
+  await click(button('daily'));
+  await click(buttonByText(dialog(), text('server.daily')));
+  expect(calls[2]).toEqual({ firstAtMs: expect.any(Number), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 });
 
 it('preserves the daily time during a routine refresh while blocking confirmation until the new read', async () => {

@@ -1,5 +1,6 @@
 import { CONTRACT, operationPolicy, type MacroServerContract, type Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import type { Binding, Deployment } from './operateServerInbox';
+import { sameServerBinding } from './operateServerSelection';
 
 // The authenticated adapter owns sealing, live grants and capability freshness.
 export interface MandatePort {
@@ -17,7 +18,7 @@ export class DeploymentChanged extends Error {}
 type Entry = {
   request: Wire;
   actor: Binding;
-  state: 'unverified' | 'missing' | 'pending' | 'applied';
+  state: 'unverified' | 'pending' | 'applied';
 };
 export type RevocationJournal = Map<string, Entry>;
 export function journalKey({ origin, account_id, instance_id, space_id }: Binding,
@@ -35,6 +36,7 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
   const { account_id, instance_id, generation, origin, space_id } = binding;
   const key = (item: Deployment) => journalKey(binding, item);
   const busy = new Set<Entry>();
+  const missing = new WeakSet<Entry>();
   const request = (operation: string, body: Wire) => ({
     contract: CONTRACT, type: 'request', operation, request_id: crypto.randomUUID(),
     account_id, instance_id, rights_generation: generation, body,
@@ -72,24 +74,32 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
     return allowed({ operation: 'mandate.revoke' }) && canReadReceipt();
   }
 
-  async function resolve(id: string, entry: Entry, submit: boolean): Promise<boolean> {
+  function retryId(item: Deployment): string | undefined {
+    const entry = journal.get(key(item));
+    if (entry && missing.has(entry) && !busy.has(entry) && !item.revocation && canRevoke()
+      && sameServerBinding(entry.actor, binding)
+      && entry.request.body.mandate_revision === item.mandateRead.mandate.revision) return entry.request.request_id;
+  }
+
+  async function resolve(id: string, entry: Entry, action: 'revoke' | 'resend' | 'receipt'): Promise<boolean> {
     if (busy.has(entry) || entry.state === 'applied') return false;
     busy.add(entry);
-    if (entry.state === 'missing') entry.state = 'unverified';
+    const submit = action !== 'receipt';
     const original = entry.request;
     try {
+      if (missing.delete(entry)) changed();
       // Fence both the initial send and an explicit retry before contacting Connect.
-      if (submit && save) {
-        await save();
-        if (!current()) return false;
+      if (submit) {
+        if (save) await save();
+        if (!canRevoke() || journal.get(id) !== entry) return false;
       }
       const response = await send(submit ? original : request('operation.read', {
         operation: original.operation, operation_id: original.body.operation_id,
       }));
       if (!current() || journal.get(id) !== entry) return false;
       if (response.type === 'error') {
-        if (!submit && response.code === 'not_found' && entry.state === 'unverified') entry.state = 'missing';
-        if (submit && !response.retryable) {
+        if (!submit && response.code === 'not_found' && entry.state === 'unverified') missing.add(entry);
+        if (action === 'revoke' && !response.retryable && response.code !== 'operation_conflict') {
           journal.delete(id);
           if (save) await save();
         }
@@ -125,9 +135,13 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
     const entry: Entry = { request: message, actor: binding, state: 'unverified' };
     journal.set(id, entry);
     changed();
-    const accepted = await resolve(id, entry, true);
+    return submit(id, entry, 'revoke');
+  }
+
+  async function submit(id: string, entry: Entry, action: 'revoke' | 'resend') {
+    const accepted = await resolve(id, entry, action);
     if (!accepted && current() && journal.get(id) === entry && entry.state === 'unverified') {
-      return resolve(id, entry, false);
+      return resolve(id, entry, 'receipt');
     }
     return accepted;
   }
@@ -135,14 +149,10 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
   async function resume(item: Deployment, resend = false) {
     const entry = journal.get(key(item));
     if (!entry || entry.state === 'applied' || busy.has(entry)) return false;
-    if (resend) {
-      if (entry.request.body.mandate_revision !== item.mandateRead.mandate.revision
-        || !canRevoke() || entry.state !== 'missing' || entry.actor.session_id !== binding.session_id
-        || entry.actor.device_id !== binding.device_id || entry.actor.generation !== generation) return false;
-      entry.request = request('mandate.revoke', entry.request.body);
-      entry.state = 'unverified';
-    }
-    return resolve(key(item), entry, resend);
+    if (!resend) return resolve(key(item), entry, 'receipt');
+    if (!retryId(item)) return false;
+    entry.request = request('mandate.revoke', entry.request.body);
+    return submit(key(item), entry, 'resend');
   }
   // A receipt remains readable through Connect even when the instance is down.
   async function reconcile(fresh: () => boolean) {
@@ -151,9 +161,9 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
       const actor = entry.actor;
       if (actor.origin === origin && actor.account_id === account_id && actor.instance_id === instance_id
         && actor.space_id === space_id && entry.state !== 'applied') {
-        await resolve(id, entry, false);
+        await resolve(id, entry, 'receipt');
       }
     }
   }
-  return { read, canReadReceipt, canRevoke, revoke, resume, reconcile };
+  return { read, canReadReceipt, canRevoke, retryId, revoke, resume, reconcile };
 }

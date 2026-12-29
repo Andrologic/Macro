@@ -97,15 +97,71 @@ it('recovers a lost response by receipt alone and validates the original target,
 it('resends only after a correlated missing receipt with the same operation and a fresh request', async () => {
   const { stream, calls, relay, row } = setup();
   await stream.refresh();
+  stream.lost();
   relay.lose = relay.missing = true;
   expect(await stream.revoke(row())).toBe(false);
+  const missing = row();
+  expect(missing).toMatchObject({ offline: true, revocationRetryId: calls[1].request_id, canRevoke: false });
+  expect(await stream.resend({ ...missing, activeRun: { id: 'old-run', label: 'Previous' } })).toBe(false);
+  const resend = stream.resend(missing);
+  expect(row().revocationRetryId).toBeUndefined();
+  expect(await stream.resend(missing)).toBe(false);
+  expect(await resend).toBe(false);
+  expect(calls.slice(3).map(c => c.operation)).toEqual(['mandate.revoke', 'operation.read']);
+  expect(await stream.resend(missing)).toBe(false);
   relay.lose = false;
   expect(await stream.resend(row())).toBe(true);
   expect(calls[3].body).toEqual(calls[1].body);
   expect(calls[3].request_id).not.toBe(calls[1].request_id);
+  expect(calls[5].body).toEqual(calls[1].body);
+  expect(row().revocationRetryId).toBeUndefined();
   expect(await stream.resend(row())).toBe(false);
   await stream.receipt(row());
   expect(await stream.resend(row())).toBe(false);
+});
+
+it('rechecks receipt access after persisting a relay retry and keeps the original operation', async () => {
+  const { stream, port, calls, row, relay } = setup(database());
+  await stream.refresh();
+  relay.lose = relay.missing = true;
+  await stream.revoke(row());
+  const capabilities = port.mandates.capabilities;
+  const retry = stream.resend(row());
+  port.mandates.capabilities = ['macro-server-mandates-1'];
+  expect(await retry).toBe(false);
+  expect(row().revocationRetryId).toBeUndefined();
+  port.mandates.capabilities = capabilities;
+  await stream.refresh();
+  expect(calls.filter(c => c.operation === 'mandate.revoke')).toHaveLength(1);
+  expect(calls.at(-2)?.body.operation_id).toBe(calls[1].body.operation_id);
+  expect(row().revocationRetryId).toBeDefined();
+});
+
+it('does not offer a relay retry after a mismatched lookup, grant or mandate revision change', async () => {
+  for (const change of ['lookup', 'session', 'generation', 'device', 'revision']) {
+    const { stream, store, port, calls, row, relay, read } = setup();
+    await stream.refresh();
+    relay.lose = relay.missing = true;
+    await stream.revoke(row());
+    const prior = row();
+    const snapshot = await port.read();
+    const deliver = port.mandates.relay;
+    if (change === 'lookup') port.mandates.relay = async request =>
+      ({ ...await deliver(request), request_id: 'other-request' });
+    if (change === 'session') port.binding.session_id = 'session-next';
+    if (change === 'device') port.binding.device_id = 'device-next';
+    if (change === 'generation') port.binding.generation++;
+    if (change === 'revision') read.result.mandate.revision++;
+    const { session_id, device_id, generation } = port.binding;
+    Object.assign(snapshot.rights, { session_id, device_id, generation });
+    const next = store.connect({ ...port, read: async () => snapshot });
+    expect(await next.refresh()).toBe(true);
+    expect(row()).toMatchObject({ canReadRevocationReceipt: true, canRevoke: false, canLaunch: false });
+    expect(row().revocationRetryId).toBeUndefined();
+    expect(await next.resend(prior)).toBe(false);
+    expect(await next.resend(row())).toBe(false);
+    expect(calls.filter(c => c.operation === 'mandate.revoke')).toHaveLength(1);
+  }
 });
 
 it('reconciles an earlier session with current rights without replaying its mutation', async () => {
@@ -280,7 +336,10 @@ it('does not restore resend permission or downgrade an observed receipt to missi
     relay.missing = true;
     relay.lose = false;
     expect(await next.receipt(restored)).toBe(false);
-    expect(await next.resend(restored)).toBe(!observedReceipt);
+    expect(await next.resend(restored)).toBe(false);
+    const checked = selectOperateServerRows(store.inbox.getState(), {}, observed)[0];
+    if (checked.kind !== 'deployment') throw new Error('Missing deployment');
+    expect(await next.resend(checked)).toBe(!observedReceipt);
     const submissions = calls.filter(c => c.operation === 'mandate.revoke');
     expect(submissions).toHaveLength(observedReceipt ? 1 : 2);
     expect(submissions.at(-1)?.body).toEqual(submissions[0].body);

@@ -126,6 +126,7 @@ export function createOperateServerInboxStore(now = Date.now,
           const showRun = adapter?.permissions.includes('runs.read') && snapshot.rights.permissions.includes('runs.read');
           return { ...item, launch: launch && { ...launch, runId: showRun ? launch.runId : undefined },
             localRevocation: localRevocation(journal, binding, item), lifecycle: lifecycle?.status(item),
+            revocationRetryId: mandates?.retryId(item), missingSchedule: schedules?.missingSchedule(item),
             schedulePending: status === 'pending', schedule: item.schedule ?? (status === 'pending' ? undefined : status) };
         }) } };
     }
@@ -233,7 +234,8 @@ export function createOperateServerInboxStore(now = Date.now,
       if (!active() || row.binding !== binding) return;
       const state = inbox.getState();
       const current = selectOperateServerRows(state, {}, now()).find(item => item.key === row.key);
-      if (current?.kind !== 'deployment' || current.revision !== row.revision || current.mandateId !== row.mandateId
+      if (current?.kind !== 'deployment' || current.deploymentId !== row.deploymentId
+        || current.revision !== row.revision || current.mandateId !== row.mandateId
         || current.mandateRevision !== row.mandateRevision) return;
       const { snapshot } = state.reads[0];
       const item = snapshot.deployments.find(d => d.deployment_id === current.deploymentId);
@@ -244,15 +246,24 @@ export function createOperateServerInboxStore(now = Date.now,
       const match = target(row);
       if (!schedules || !match?.permissions.includes('schedules.manage') || match.current.offline) return;
       const { current, item } = match;
-      if (typeof action === 'string') return schedules.resume(item, action === 'resend');
-      if (current.canSchedule) return schedules.createDaily(item, action);
+      if (action === 'receipt') return schedules.resume(item);
+      const recovery = current.scheduleRecovery;
+      if (recovery?.requestId !== row.scheduleRecovery?.requestId || recovery?.action !== row.scheduleRecovery?.action
+        || recovery?.firstAtMs !== row.scheduleRecovery?.firstAtMs || recovery?.timeZone !== row.scheduleRecovery?.timeZone) return;
+      if (action === 'resend') {
+        if (recovery?.action === 'resend') return schedules.resume(item, true);
+      } else if ((current.canSchedule && row.canSchedule) || recovery?.action === 'replace') {
+        return schedules.createDaily(item, action, recovery?.requestId);
+      }
     }
 
     async function revocation(row: DeploymentRow, action: 'revoke' | 'receipt' | 'resend') {
       const match = target(row);
       if (!mandates || !match?.permissions.includes('mandates.revoke')) return false;
       const { current, item } = match;
-      if (action === 'revoke') return current.canRevoke && mandates.revoke(item);
+      if (action !== 'receipt' && current.activeRun?.id !== row.activeRun?.id) return false;
+      if (action === 'revoke') return row.canRevoke && current.canRevoke && mandates.revoke(item);
+      if (action === 'resend' && (!current.revocationRetryId || current.revocationRetryId !== row.revocationRetryId)) return false;
       return mandates.resume(item, action === 'resend');
     }
 

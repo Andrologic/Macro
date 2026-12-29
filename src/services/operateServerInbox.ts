@@ -2,6 +2,7 @@ import { operationPolicy } from '../../contracts/macro-pilot/v2/macro-server/rul
 import { freshControls, unresolved, type Controls, type ControlStatus } from './operateControls';
 import type { LaunchStatus } from './operateLaunches';
 import type { LifecycleOperation, LifecycleStatus } from './operateLifecycle';
+import type { DailyTiming, MissingSchedule } from './operateSchedules';
 import type { OperateInboxFilter, OperateRunStatus } from './operateInboxModel';
 import { isFinishedOperateRun, searchKey } from './operateInboxModel';
 
@@ -50,10 +51,12 @@ export interface Deployment {
     };
   };
   localRevocation?: 'pending' | 'applied';
+  revocationRetryId?: string;
   revocation?: 'pending' | 'applied';
   launch?: LaunchStatus;
   lifecycle?: LifecycleStatus;
   schedulePending?: boolean;
+  missingSchedule?: MissingSchedule;
   schedule?: { nextAtMs: number; timeZone: string };
   lastResult?: OperateRunStatus;
   activeRunId?: string;
@@ -140,7 +143,8 @@ export type OperateServerRow = Summary & (
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
       preparingLaunch?: boolean; preparingSchedule?: boolean;
       canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean;
-      canReadRevocationReceipt: boolean;
+      scheduleRecovery?: DailyTiming & { requestId: string; action: 'resend' | 'replace' };
+      canReadRevocationReceipt: boolean; revocationRetryId?: string;
       lifecycle?: LifecycleStatus; lifecycleActions: readonly LifecycleOperation[];
       canReadLifecycleReceipt: boolean; canResendLifecycle: boolean }
   | { kind: 'receipt'; control: ControlStatus; canReadControl: boolean }
@@ -205,6 +209,10 @@ export function selectOperateServerRows(
       const launch = has('runs.launch') && canReadLaunchReceipt ? item.launch : undefined;
       const launchable = ready && !!instanceCanLaunch && !item.activeRunId && !item.launch?.unresolved && has('runs.launch');
       const schedulable = ready && !!instanceCanSchedule && !item.schedule && has('schedules.manage');
+      const canReadScheduleReceipt = online && schedulable && !!item.schedulePending;
+      const missing = canReadScheduleReceipt && item.missingSchedule;
+      const canReadRevocationReceipt = mandate === 'pending' && item.localRevocation === 'pending'
+        && !!relayCanReadRevocation && has('mandates.revoke');
       const lifecycle = item.lifecycle && permitted(item.lifecycle.operation) ? item.lifecycle : undefined;
       const settled = !item.lifecycle || item.lifecycle.state === 'stale' || item.lifecycle.state === 'refused';
       // The inventory reports the next unprocessed time, even while a schedule
@@ -235,14 +243,18 @@ export function selectOperateServerRows(
         ...(refreshing && schedulable && !item.schedulePending && { preparingSchedule: true }),
         canLaunch: online && launchable,
         canSchedule: online && schedulable && !item.schedulePending,
-        canReadScheduleReceipt: online && schedulable && !!item.schedulePending,
+        canReadScheduleReceipt,
+        scheduleRecovery: missing ? {
+          requestId: missing.requestId, firstAtMs: missing.firstAtMs, timeZone: missing.timeZone,
+          action: missing.sameGrantAndRevision && missing.firstAtMs > Math.max(now, observedAtMs) ? 'resend' : 'replace',
+        } : undefined,
         lifecycle,
         lifecycleActions: online && settled
           ? (lifecycleAvailable ?? []).filter(operation => permitted(operation) && possible[operation]) : [],
         canReadLifecycleReceipt: online && !!lifecycle && ['uncertain', 'pending', 'unknown'].includes(lifecycle.state),
         canResendLifecycle: online && lifecycle?.state === 'missing' && !!lifecycleAvailable?.includes(lifecycle.operation),
-        canReadRevocationReceipt: mandate === 'pending' && item.localRevocation === 'pending'
-          && !!relayCanReadRevocation && has('mandates.revoke'),
+        canReadRevocationReceipt,
+        revocationRetryId: canReadRevocationReceipt && relayCanRevoke && !item.revocation ? item.revocationRetryId : undefined,
         canRevoke: (relayCanRevoke ?? online) && (mandate === 'allowed' || mandate === 'expired') && has('mandates.revoke') });
     }
     if (!has('runs.read')) continue;

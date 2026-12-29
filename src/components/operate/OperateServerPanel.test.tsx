@@ -134,6 +134,38 @@ it('keeps one copy of the active question above the answer, then hides it on los
   expect(host.textContent).toContain(message('panel.missing'));
 });
 
+it('asks again before retrying a missing withdrawal offline and drops obsolete consent', async () => {
+  const { deployment, render, target, read, stream, click, update } = fixture();
+  read.online = false;
+  read.relayCanReadRevocation = read.relayCanRevoke = true;
+  deployment.localRevocation = 'pending';
+  deployment.revocationRetryId = 'initial-request';
+  deployment.activeRunId = 'two';
+  const calls: string[] = [];
+  stream.receipt = async () => { calls.push('read'); return false; };
+  stream.resend = async row => { calls.push(row.revocationRetryId!); return true; };
+  await render(target('deployment'));
+  expect(host.textContent).toContain(message('missingRevocation'));
+  await click(message('revocationReceipt'));
+  await click(message('resendRevocation'));
+  expect(host.textContent).toContain(message('revokeEffect'));
+  expect(host.textContent).toContain('Review');
+  await click(i18n.t('agsdl.cancel', { ns: 'agsdl' }));
+  await click(message('resendRevocation'));
+  deployment.revocationRetryId = 'next-request';
+  await update();
+  expect(host.textContent).not.toContain(message('confirmRevoke'));
+  expect(calls).toEqual(['read']);
+  await click(message('resendRevocation'));
+  const confirm = [...host.querySelectorAll('button')].find(button => button.textContent === message('confirmRevoke'))!;
+  await act(async () => { confirm.click(); confirm.click(); });
+  expect(calls).toEqual(['read', 'next-request']);
+  deployment.revocationRetryId = undefined;
+  await update();
+  expect(host.textContent).not.toContain(message('resendRevocation'));
+  expect(host.textContent).toContain(message('revocationReceipt'));
+});
+
 it('announces the last result and only an active next departure on the selected card', async () => {
   const example = serverExample();
   const [deployment] = example.reads[0].snapshot.deployments;

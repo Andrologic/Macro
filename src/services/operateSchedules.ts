@@ -1,14 +1,16 @@
 import { CONTRACT, operationPolicy, type Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import type { MandatePort } from './operateMandates';
 import type { Binding, Deployment } from './operateServerInbox';
+import { sameServerBinding } from './operateServerSelection';
 
 export type SchedulePort = Omit<MandatePort, 'relay'>;
 export type DailyTiming = { firstAtMs: number; timeZone: string };
+export type MissingSchedule = DailyTiming & { requestId: string; sameGrantAndRevision: boolean };
 export type ConfirmedSchedule = { scheduleId: string; nextAtMs: number; timeZone: string };
-type Entry = {
-  actor: Binding;
-  request: Wire;
-  state: 'unverified' | 'pending' | 'applied';
+export type ScheduleAttempt = { actor: Binding; request: Wire };
+type Entry = ScheduleAttempt & {
+  previous?: ScheduleAttempt[];
+  state: 'unverified' | 'pending' | 'unknown' | 'applied';
   receipt?: Wire;
 };
 export type ScheduleJournal = Map<string, Entry>;
@@ -30,7 +32,7 @@ export function scheduleKey({ origin, account_id, instance_id, space_id }: Bindi
   return JSON.stringify([origin, account_id, instance_id, space_id, deploymentId]);
 }
 
-export function validScheduleReceipt(port: SchedulePort, entry: Entry, receipt: Wire) {
+export function validScheduleReceipt(port: SchedulePort, entry: ScheduleAttempt, receipt: Wire) {
   const { request, actor } = entry;
   const replay = { contract: CONTRACT, type: 'response', account_id: actor.account_id, instance_id: actor.instance_id,
     operation: request.operation, request_id: request.request_id, result: { receipt, replayed: true } };
@@ -75,15 +77,23 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
     const entry = journal.get(key(item));
     return entry && (confirmed(entry) ?? 'pending');
   }
+  function missingSchedule(item: Deployment): MissingSchedule | undefined {
+    const entry = journal.get(key(item));
+    if (!entry || !missing.has(entry) || busy.has(entry)) return;
+    const { request_id, body } = entry.request;
+    return { requestId: request_id, firstAtMs: body.timing.first_at_ms, timeZone: body.timing.time_zone,
+      sameGrantAndRevision: sameServerBinding(entry.actor, binding) && body.expected_revision === item.revision };
+  }
 
-  async function resolve(item: Deployment, entry: Entry, submit: boolean): Promise<ConfirmedSchedule | undefined> {
+  async function resolve(item: Deployment, entry: Entry, action: 'create' | 'retry' | 'receipt'): Promise<ConfirmedSchedule | undefined> {
     if (busy.has(entry) || entry.state === 'applied') return;
     busy.add(entry);
+    const submit = action !== 'receipt';
     const original = entry.request;
     const id = key(item);
     const live = () => current() && journal.get(id) === entry;
     try {
-      missing.delete(entry);
+      if (missing.delete(entry)) changed();
       if (submit && save) await save();
       const message = submit ? original : request('operation.read', {
         operation: original.operation, operation_id: original.body.operation_id,
@@ -94,16 +104,23 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
       if (!live() || !allowed(message) || !port.contract.validateExchange(message, response).valid) return;
       if (response.type === 'error') {
         if (!submit && response.code === 'not_found' && entry.state === 'unverified') missing.add(entry);
-        if (submit && !response.retryable) {
+        // A refusal of a retry says nothing about an earlier, delayed submission.
+        if (action === 'create' && !response.retryable && response.code !== 'operation_conflict') {
           journal.delete(id);
           if (save) await save();
         }
         return;
       }
       const { receipt } = response.result;
-      if (!validScheduleReceipt(port, entry, receipt)) return;
+      // Only a lookup can resolve an earlier attempt that won the race.
+      const match = validScheduleReceipt(port, entry, receipt) ? entry
+        : !submit && entry.previous?.find(attempt => validScheduleReceipt(port, attempt, receipt));
+      if (!match) return;
       if (receipt.state === 'rejected') journal.delete(id);
       else {
+        entry.actor = match.actor;
+        entry.request = match.request;
+        delete entry.previous;
         entry.state = receipt.state;
         entry.receipt = receipt;
       }
@@ -117,28 +134,37 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
     }
   }
 
-  async function createDaily(item: Deployment, { firstAtMs, timeZone }: DailyTiming) {
-    if (journal.has(key(item)) || !timeZone) return;
+  async function createDaily(item: Deployment, { firstAtMs, timeZone }: DailyTiming, replaceRequestId?: string) {
+    const prior = journal.get(key(item));
+    if (!timeZone || prior?.request.request_id !== replaceRequestId) return;
+    if (prior) {
+      const absent = missingSchedule(item);
+      if (!absent || (absent.sameGrantAndRevision && absent.firstAtMs > now())) return;
+    }
     try {
       new Intl.DateTimeFormat(undefined, { timeZone });
     } catch {
       return;
     }
     const message = request('schedule.create', {
-      operation_id: crypto.randomUUID(), deployment_id: item.deployment_id, expected_revision: item.revision,
+      // not_found is a point-in-time answer. Keep the unique key even with new
+      // consent: a delayed original and a replacement must never both take effect.
+      operation_id: prior?.request.body.operation_id ?? crypto.randomUUID(),
+      deployment_id: item.deployment_id, expected_revision: item.revision,
       timing: { first_at_ms: firstAtMs, time_zone: timeZone, repeat: { kind: 'daily' } },
     });
     if (!eligible(item, message)) return;
     const entry: Entry = { actor: binding, request: message, state: 'unverified' };
+    if (prior) entry.previous = [...(prior.previous ?? []), { actor: prior.actor, request: prior.request }];
     journal.set(key(item), entry);
     changed();
-    return submit(item, entry);
+    return submit(item, entry, prior ? 'retry' : 'create');
   }
 
-  async function submit(item: Deployment, entry: Entry) {
-    const result = await resolve(item, entry, true);
+  async function submit(item: Deployment, entry: Entry, action: 'create' | 'retry') {
+    const result = await resolve(item, entry, action);
     if (current() && canSubmit(item) && journal.get(key(item)) === entry && entry.state === 'unverified') {
-      return resolve(item, entry, false);
+      return resolve(item, entry, 'receipt');
     }
     return result;
   }
@@ -147,13 +173,11 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
     const entry = journal.get(key(item));
     if (!entry || busy.has(entry) || entry.state === 'applied') return;
     if (resend) {
-      if (!missing.has(entry) || entry.actor.session_id !== binding.session_id
-        || entry.actor.device_id !== binding.device_id || entry.actor.generation !== generation
-        || !eligible(item, entry.request)) return;
+      if (!missingSchedule(item)?.sameGrantAndRevision || !eligible(item, entry.request)) return;
       entry.request = request('schedule.create', entry.request.body);
-      return submit(item, entry);
+      return submit(item, entry, 'retry');
     }
-    return resolve(item, entry, false);
+    return resolve(item, entry, 'receipt');
   }
 
   /** A later inventory without this schedule proves that it was cleared, here or on another device. */
@@ -164,5 +188,5 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
     journal.delete(key(item));
     if (save) await save();
   }
-  return { createDaily, resume, status, available, forgetCleared };
+  return { createDaily, resume, status, missingSchedule, available, forgetCleared };
 }
