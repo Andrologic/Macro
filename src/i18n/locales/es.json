@@ -1322,6 +1322,7 @@
         "suspended": "La conexión está en pausa. Si no se reanuda después de desbloquear tu sesión, restablécela aquí. Tus proyectos y conversaciones locales siguen disponibles.",
         "vault_unavailable": "No se puede acceder a las credenciales guardadas. Comprueba que el almacenamiento de credenciales del sistema está desbloqueado y restablece la conexión. Tus proyectos y conversaciones locales siguen disponibles.",
         "waiting": "Esperando tu autorización para leer las credenciales guardadas. Puedes seguir usando Macro o cerrar sesión.",
+        "waitingMac": "Comprueba si hay una solicitud del llavero para Macro, incluso detrás de esta ventana. macOS puede pedir permiso varias veces.",
         "resume": "Restablecer conexión",
         "resuming": "Restableciendo conexión…"
       },

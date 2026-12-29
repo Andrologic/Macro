@@ -46,6 +46,7 @@ const pilotState = {
   logoutRevocationConfirmed: null,
   busy: false,
   reading: false,
+  recoveringVault: false,
   accountCatalog: null as PilotAccountCatalog | null,
   accessRequests: [] as PilotAccessRequest[],
   accessRequestsLoaded: true,
@@ -115,6 +116,7 @@ describe('PilotView', () => {
   beforeEach(async () => {
     initializeMock.mockReset(); initializeMock.mockImplementation(async () => undefined);
     pilotState.busy = false; pilotState.reading = false;
+    pilotState.recoveringVault = false;
     pilotState.status = 'connected'; pilotState.vaultStatus = 'ready'; pilotState.lastError = null;
     pilotState.ownsServerKey = false;
     pilotState.sessionVerification = null; pilotState.sessionEndReason = null;
@@ -474,6 +476,7 @@ describe('PilotView', () => {
     runtimeStatus = 'inactive';
     await act(async () => { root.render(<PilotView />); runtimeListener?.(); await Promise.resolve(); });
     expect(container.textContent).toContain('Checking your Macro Connect session before reconnecting this computer.');
+    expect(container.textContent).not.toContain('Connected with GitHub');
     expect(container.textContent).toContain('Connecting…');
     expect(container.textContent).not.toContain('Offline');
     expect(container.textContent).not.toContain('Online');
@@ -489,6 +492,7 @@ describe('PilotView', () => {
     await act(async () => { root.render(<PilotView />); runtimeListener?.(); await Promise.resolve(); });
     initializeMock.mockClear();
     expect(container.textContent).toContain('Your saved credentials are available, but Macro Connect could not check your session.');
+    expect(container.textContent).not.toContain('Connected with GitHub');
     expect(button('Retry connection')).toBeDefined();
     expect(button('Restore connection')).toBeUndefined();
     expect(button('Connect with GitHub')).toBeUndefined();
@@ -511,6 +515,7 @@ describe('PilotView', () => {
     await act(async () => { runtimeListener?.(); await Promise.resolve(); });
     expect(container.textContent).toContain('Online');
     expect(container.textContent).not.toContain('Checking your Macro Connect session');
+    expect(container.textContent).toContain('Connected with GitHub');
     expect(resumeVaultAccessMock).not.toHaveBeenCalled();
   });
 
@@ -725,6 +730,27 @@ describe('PilotView', () => {
     expect(container.querySelector('[role="alert"]')?.textContent ?? null).toBeNull();
   });
 
+  it('keeps the macOS Keychain instructions when returning to settings without restarting recovery', async () => {
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'platform');
+    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'MacIntel' });
+    try {
+      await showAccount();
+      await showVaultStatus('vault_unavailable');
+      expect(container.textContent).not.toContain('Connected with GitHub');
+      expect(container.textContent).not.toContain('Keychain prompt');
+      Object.assign(pilotState, { busy: true, reading: true, recoveringVault: true });
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<PilotView />));
+      expect(container.textContent).toContain('Keychain prompt for Macro');
+      expect(button('Restoring connection…').disabled).toBe(true);
+      expect(resumeVaultAccessMock).not.toHaveBeenCalled();
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'platform', previous);
+      else Reflect.deleteProperty(navigator, 'platform');
+    }
+  });
+
   it('locks out double clicks while keeping sign out available during recovery', async () => {
     await showAccount();
     await showVaultStatus('intervention_required');
@@ -733,6 +759,7 @@ describe('PilotView', () => {
     resumeVaultAccessMock.mockImplementation(async () => {
       pilotState.busy = true;
       pilotState.reading = true;
+      pilotState.recoveringVault = true;
       await recoveryPending;
     });
     await act(async () => {

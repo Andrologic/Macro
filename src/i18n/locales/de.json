@@ -1322,6 +1322,7 @@
         "suspended": "Die Verbindung pausiert. Wenn sie nach dem Entsperren Ihrer Sitzung nicht wiederhergestellt wird, stellen Sie sie hier wieder her. Ihre lokalen Projekte und Unterhaltungen bleiben verfügbar.",
         "vault_unavailable": "Gespeicherte Zugangsdaten sind nicht zugänglich. Entsperren Sie den Zugangsdaten-Speicher Ihres Systems und stellen Sie dann die Verbindung wieder her. Ihre lokalen Projekte und Unterhaltungen bleiben verfügbar.",
         "waiting": "Warten auf Ihre Erlaubnis zum Lesen gespeicherter Zugangsdaten. Sie können Macro weiter nutzen oder sich abmelden.",
+        "waitingMac": "Prüfen Sie auch hinter diesem Fenster, ob der Schlüsselbund eine Freigabe für Macro anfordert. macOS fragt eventuell mehrmals nach.",
         "resume": "Verbindung wiederherstellen",
         "resuming": "Verbindung wird wiederhergestellt…"
       },

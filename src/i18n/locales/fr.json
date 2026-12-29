@@ -1322,6 +1322,7 @@
         "suspended": "La connexion est en pause. Si elle ne reprend pas après le déverrouillage de votre session, rétablissez-la ici. Vos projets et conversations locaux restent disponibles.",
         "vault_unavailable": "Les identifiants enregistrés sont inaccessibles. Vérifiez que le stockage des identifiants du système est déverrouillé, puis rétablissez la connexion. Vos projets et conversations locaux restent disponibles.",
         "waiting": "En attente de votre autorisation pour lire les identifiants enregistrés. Vous pouvez continuer à utiliser Macro ou vous déconnecter.",
+        "waitingMac": "Vérifiez si le trousseau demande une autorisation pour Macro, y compris derrière cette fenêtre. macOS peut afficher plusieurs demandes successives.",
         "resume": "Rétablir la connexion",
         "resuming": "Rétablissement de la connexion…"
       },

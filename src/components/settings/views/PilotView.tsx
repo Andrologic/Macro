@@ -12,6 +12,7 @@ import { openExternalUrl } from '../../../services/externalUrlOpener';
 import type { PilotRuntimeStatus } from '../../../services/macroPilot/runtime';
 import type { PilotAccountConfirmation, PilotPublicState } from '../../../services/macroPilot/nativeClient';
 import { usePilotStore } from '../../../stores/usePilotStore';
+import { getDesktopPlatform } from '../../../utils/desktopPlatform';
 import { Button } from '../../ui/Button';
 import { ConfirmPromptModal } from '../../ui/ConfirmPromptModal';
 import { notify } from '../../ui/toastService';
@@ -73,8 +74,6 @@ export const PilotView: React.FC = () => {
   const [indeterminateCommands, setIndeterminateCommands] = useState<IndeterminateCommand[]>([]);
   const [reconciliationTarget, setReconciliationTarget] = useState<IndeterminateCommand | null>(null);
   const [reconciliationBusy, setReconciliationBusy] = useState(false);
-  const [vaultRecoveryBusy, setVaultRecoveryBusy] = useState(false);
-  const vaultRecoveryLock = useRef(false);
   const [troubleshootOpen, setTroubleshootOpen] = useState(false);
   const sharing = store.allowRemoteAccess !== false;
   const accessScope = sharing ? accessScopeOf(store) : null;
@@ -171,7 +170,13 @@ export const PilotView: React.FC = () => {
   const allTargetCurrent = targetCurrent(allTarget);
 
   const accountStatus = accountConnectionStatus(store);
-  const statusLabel = t(`settings.pilot.status.${accountStatus}`, accountStatus.replaceAll('_', ' '));
+  const vaultRecoveryStatus = getVaultRecoveryStatus(store);
+  const verificationStatus = sessionVerificationStatus(store);
+  const availability = computerAvailability(store, runtimeStatus);
+  const pendingStatus = accountStatus === 'connected' && (vaultRecoveryStatus ? 'paused' : verificationStatus && availability);
+  const statusLabel = pendingStatus
+    ? t(`settings.pilot.availability.${pendingStatus}`, computerAvailabilityMessages[pendingStatus])
+    : t(`settings.pilot.status.${accountStatus}`, accountStatus.replaceAll('_', ' '));
 
   const run = async (work: () => Promise<void>, success?: string) => {
     try {
@@ -220,24 +225,16 @@ export const PilotView: React.FC = () => {
   });
 
   const resumeVaultAccess = async () => {
-    if (vaultRecoveryLock.current) return;
-    vaultRecoveryLock.current = true;
-    setVaultRecoveryBusy(true);
+    if (usePilotStore.getState().busy) return;
     try {
       await store.resumeVaultAccess();
     } catch {
       // The store exposes a redacted vault status and error code below.
-    } finally {
-      vaultRecoveryLock.current = false;
-      setVaultRecoveryBusy(false);
     }
   };
 
-  const vaultRecoveryStatus = getVaultRecoveryStatus(store);
-  const availability = computerAvailability(store, runtimeStatus);
-  const verificationStatus = sessionVerificationStatus(store);
   const connectionError = store.sessionEndReason ?? store.lastError;
-  const vaultRecoveryActive = vaultRecoveryBusy;
+  const vaultRecoveryActive = store.recoveringVault;
   const legacyRelayOrigin = store.deviceSession && store.relayOrigin !== PILOT_RELAY_ORIGIN
     ? store.relayOrigin
     : null;
@@ -294,7 +291,7 @@ export const PilotView: React.FC = () => {
               <Github aria-hidden="true" size={17} className="shrink-0 text-muted-foreground" />
               <div className="min-w-0 flex-1">
                 <p className="break-all text-sm font-medium">{accountLogin ? `@${accountLogin}` : 'GitHub'}</p>
-                <p className="text-xs text-muted-foreground">{accountStatus === 'connected'
+                <p className="text-xs text-muted-foreground">{accountStatus === 'connected' && !pendingStatus
                   ? t('settings.pilot.githubConnected', 'Connected with GitHub') : statusLabel}</p>
               </div>
               <Button size="sm" variant="secondary" onClick={() => setManageAccountOpen(true)}>
@@ -467,7 +464,9 @@ export const PilotView: React.FC = () => {
             <p className="font-medium">{t('settings.pilot.vaultRecovery.title', 'Macro Connect connection paused')}</p>
             <p>
               {vaultRecoveryActive
-                ? t('settings.pilot.vaultRecovery.waiting', 'Waiting for permission to read the saved credentials. You can keep using Macro or sign out.')
+                ? getDesktopPlatform() === 'macos'
+                  ? t('settings.pilot.vaultRecovery.waitingMac', 'Check for a Keychain prompt for Macro, including behind this window. macOS may ask for permission more than once.')
+                  : t('settings.pilot.vaultRecovery.waiting', 'Waiting for permission to read the saved credentials. You can keep using Macro or sign out.')
                 : t(
                   `settings.pilot.vaultRecovery.${vaultRecoveryStatus}`,
                   vaultRecoveryMessages[vaultRecoveryStatus],
@@ -478,7 +477,7 @@ export const PilotView: React.FC = () => {
             size="sm"
             variant="secondary"
             className={noticeActionClass}
-            disabled={vaultRecoveryBusy || store.busy}
+            disabled={store.busy}
             onClick={() => { void resumeVaultAccess(); }}
           >
             {vaultRecoveryActive

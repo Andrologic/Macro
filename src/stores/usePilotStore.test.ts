@@ -81,8 +81,10 @@ describe('Pilot account store', () => {
     const pending = deferred<void>();
     resumeVaultAccess.mockImplementation(() => pending.promise);
     const recovery = usePilotStore.getState().resumeVaultAccess();
+    expect(usePilotStore.getState()).toMatchObject({ recoveringVault: true, busy: true, reading: true });
     await expect(usePilotStore.getState().resumeVaultAccess()).rejects.toThrow('conflict');
     await expect(usePilotStore.getState().logout()).resolves.toBe(false);
+    expect(usePilotStore.getState().recoveringVault).toBe(false);
     pending.resolve();
     await expect(recovery).rejects.toThrow('context_changed');
     expect(resumeVaultAccess).toHaveBeenCalledTimes(1);
@@ -115,7 +117,7 @@ describe('Pilot account store', () => {
     expect(resumeVaultAccess).toHaveBeenCalledTimes(1);
     expect(getAccountCatalog).toHaveBeenCalledTimes(1);
     expect(usePilotStore.getState()).toMatchObject({
-      status: 'connected', vaultStatus: 'ready', accountCatalog: catalog, busy: false, reading: false,
+      status: 'connected', vaultStatus: 'ready', accountCatalog: catalog, busy: false, reading: false, recoveringVault: false,
     });
   });
 

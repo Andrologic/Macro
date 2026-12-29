@@ -45,6 +45,15 @@ en écriture. Une modification externe encore en attente ne suffit pas.
 Revérifier les droits dans la fenêtre de lancement, puis lancer une seule fois.
 Rétablir la lecture seule et vérifier que le fil peut toujours relire la sortie.
 
+Sur macOS, garder le même binaire de recette pour les essais de reconnexion.
+Si le trousseau demande une autorisation, rouvrir les réglages pendant
+l’attente et vérifier que la reprise reste visible sans déclencher une seconde
+demande. Plusieurs lectures peuvent être nécessaires pour une même reprise.
+Contrôler séparément la disponibilité des identifiants, la vérification de
+la session par le relais et la lecture des rapports. Si le relais refuse
+l’origine de développement, refaire le contrôle avec l’application empaquetée
+et son origine native, en conservant la validation TLS.
+
 Ouvrir une tâche locale sans agent métier puis un déploiement avec deux
 passages datés. Demander le dernier résultat puis comparer les deux rapports
 distants. Vérifier les chiffres dans les rapports d’origine. Fermer et rouvrir
