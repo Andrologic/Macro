@@ -755,6 +755,30 @@ describe('toast wrapper', () => {
     expect(useNotificationCenterStore.getState().items).toEqual([expect.objectContaining({ id: 'sync:failure', title: 'Sync failed' })]);
   });
 
+  it('keeps desktop-only delivery and its fallback active when the center opens', async () => {
+    await act(async () => {
+      root?.render(createElement(Toaster, { titleBarHeight: 56 }));
+    });
+    let complete!: (result: 'unavailable') => void;
+    const delivery = new Promise<'unavailable'>((resolve) => { complete = resolve; });
+    maybeSendDesktopNotificationMock.mockImplementation(() => delivery);
+    notify.info('Run completed', { category: 'task_run_completed', notificationKey: 'run:completed' });
+
+    useNotificationCenterStore.getState().setCenterOpen(true);
+    expect(maybeSendDesktopNotificationMock.mock.calls[0]?.[1]?.aborted).toBe(false);
+    expect(sonnerToastMock.custom).not.toHaveBeenCalled();
+    expect(useNotificationCenterStore.getState().items).toEqual([]);
+
+    await act(async () => {
+      complete('unavailable');
+      await delivery;
+    });
+    expect(sonnerToastMock.custom).toHaveBeenCalledTimes(1);
+    expect(useNotificationCenterStore.getState().items).toEqual([
+      expect.objectContaining({ id: 'run:completed', readAt: expect.any(String) }),
+    ]);
+  });
+
   it('does not fall back for a deduplicated desktop delivery', async () => {
     maybeSendDesktopNotificationMock.mockImplementation(async () => 'duplicate');
     notify.info('Already delivered', { category: 'task_run_completed', notificationKey: 'run:duplicate' });
@@ -770,6 +794,7 @@ describe('toast wrapper', () => {
     notify.actionRequired('Attention', { category: 'task_attention_required', notificationKey: 'run:attention', actions: [{ label: 'Open', onClick: () => undefined }] });
     expect(useNotificationCenterStore.getState().items).toEqual([expect.objectContaining({ id: 'run:attention', variant: 'actionable' })]);
     notify.resolve('run:attention');
+    expect(maybeSendDesktopNotificationMock.mock.calls[0]?.[1]?.aborted).toBe(true);
     complete('unavailable');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(useNotificationCenterStore.getState().items).toEqual([]);

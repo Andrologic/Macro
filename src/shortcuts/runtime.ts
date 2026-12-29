@@ -63,6 +63,7 @@ export interface ShortcutHandlerContext {
   window: Window;
   availability?: ShortcutAvailabilityContext;
   onToggleLeftPanel?: () => void;
+  onToggleRightPanel?: () => void;
 }
 
 export type ShortcutUnavailableReason =
@@ -190,11 +191,13 @@ const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefin
   'app.toggleRightPanel': createRuntimeDefinition('app.toggleRightPanel', {
     constraints: {},
     contextHints: [],
-    handler: ({ appState }) => {
-      const selection = operateSelectionSnapshot();
+    handler: ({ appState, onToggleRightPanel }) => {
       if (isOperateWorkspace(appState.mode)) {
+        const selection = operateSelectionSnapshot();
         if (!selection.target) return false;
         setOperateGraphOpen(!selection.graphOpen);
+      } else if (onToggleRightPanel) {
+        onToggleRightPanel();
       } else {
         appState.setRightPanelOpen(!appState.isRightPanelOpen);
       }

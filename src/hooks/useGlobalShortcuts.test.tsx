@@ -95,9 +95,9 @@ describe('useGlobalShortcuts', () => {
   let promptHistoryDirections: string[];
   let cleanupPromptHistoryListener: (() => void) | null;
 
-  const renderHook = async (children: React.ReactNode = null, onToggleLeftPanel?: () => void) => {
+  const renderHook = async (children: React.ReactNode = null, onToggleLeftPanel?: () => void, onToggleRightPanel?: () => void) => {
     const TestComponent = () => {
-      useGlobalShortcuts(onToggleLeftPanel);
+      useGlobalShortcuts(onToggleLeftPanel, onToggleRightPanel);
       return <>{children}</>;
     };
     await act(async () => {
@@ -435,15 +435,25 @@ describe('useGlobalShortcuts', () => {
     expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
   });
 
+  it('delegates the right panel shortcut to the shell in Chat', async () => {
+    const toggle = mock(() => undefined);
+    await renderHook(null, undefined, toggle);
+    await dispatchShortcut('app.toggleRightPanel');
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(appState.setRightPanelOpen).not.toHaveBeenCalled();
+  });
+
   it('toggles the graph for an open agent without changing task panel preferences', async () => {
     appState.mode = 'Implement';
     openWorkflowRun030({ scope: inspectionFixture030().state.scope, instanceId: 'conversation' });
     try {
-      await renderHook();
+      const toggle = mock(() => undefined);
+      await renderHook(null, undefined, toggle);
       await dispatchShortcut('app.toggleRightPanel');
       expect(operateSelectionSnapshot().graphOpen).toBe(true);
       await dispatchShortcut('app.toggleRightPanel');
       expect(operateSelectionSnapshot().graphOpen).toBe(false);
+      expect(toggle).not.toHaveBeenCalled();
       expect(appState.setRightPanelOpen).not.toHaveBeenCalled();
     } finally {
       openWorkflowRun030(null);

@@ -5,9 +5,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { inspectionFixture030 } from './services/agsdl/runInspection030.testSupport';
 import { openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
 import { useArchitectLibraryStore } from './stores/useArchitectLibraryStore';
+import { useCodeFileStore } from './stores/useCodeFileStore';
 import { useConversationArchiveStore } from './stores/useConversationArchiveStore';
 
+const modalImports: string[] = [];
+
 type AppStoreState = {
+  settingsOpen: boolean;
   mode: 'Chat' | 'Architect' | 'Implement';
   selectedTaskId: string | null;
   isLeftPanelOpen: boolean;
@@ -40,6 +44,7 @@ type AppBootstrapSnapshot = {
 
 let appState: AppStoreState;
 let toggleLeftFromShortcut: (() => void) | undefined;
+let toggleRightFromShortcut: (() => void) | undefined;
 let appBootstrapSnapshot: AppBootstrapSnapshot;
 let importCounter = 0;
 let browserRuntimeEnabled = false;
@@ -88,7 +93,10 @@ const registerAppMocks = () => {
   }));
 
   mock.module('./hooks/useGlobalShortcuts', () => ({
-    useGlobalShortcuts: (onToggleLeft?: () => void) => { toggleLeftFromShortcut = onToggleLeft; },
+    useGlobalShortcuts: (onToggleLeft?: () => void, onToggleRight?: () => void) => {
+      toggleLeftFromShortcut = onToggleLeft;
+      toggleRightFromShortcut = onToggleRight;
+    },
   }));
 
   mock.module('./stores/useAppStore', () => ({
@@ -137,13 +145,15 @@ const registerAppMocks = () => {
     },
   }));
 
-  mock.module('./components/settings/SettingsModal', () => ({
-    default: () => null,
-  }));
+  mock.module('./components/settings/SettingsModal', () => {
+    modalImports.push('settings');
+    return { default: () => <div data-testid="mock-settings" /> };
+  });
 
-  mock.module('./components/modals/CodeFileViewerModal', () => ({
-    default: () => null,
-  }));
+  mock.module('./components/modals/CodeFileViewerModal', () => {
+    modalImports.push('viewer');
+    return { default: () => <div data-testid="mock-viewer" /> };
+  });
 
   mock.module('./components/modals/ReleaseNotesModal', () => ({
     default: ({ enabled }: { enabled: boolean }) =>
@@ -151,7 +161,8 @@ const registerAppMocks = () => {
   }));
 
   mock.module('./components/updates/AppUpdateController', () => ({
-    default: () => null,
+    default: ({ enabled }: { enabled: boolean }) =>
+      enabled ? <div data-testid="mock-update-controller" /> : null,
   }));
 };
 
@@ -173,6 +184,7 @@ describe('App layout containment', () => {
   let root: Root | null = null;
 
   beforeEach(() => {
+    modalImports.length = 0;
     browserRuntimeEnabled = false;
     restartBootstrapMock.mockClear();
     retryArchitectLibraryMock.mockClear();
@@ -181,6 +193,7 @@ describe('App layout containment', () => {
       hydrateArchivedConversationIds: hydrateArchivedConversationIdsMock,
     });
     appState = {
+      settingsOpen: false,
       mode: 'Chat',
       selectedTaskId: null,
       isLeftPanelOpen: true,
@@ -216,11 +229,44 @@ describe('App layout containment', () => {
     }
 
     root = null;
+    useCodeFileStore.getState().closeFileViewer();
     openWorkflowRun030(null);
     container?.remove();
     container = null;
     useConversationArchiveStore.setState({ hydrateArchivedConversationIds });
     mock.restore();
+  });
+
+  it('loads each modal module only on first open while update controllers stay active', async () => {
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root?.render(<App />); });
+
+    expect(modalImports).toEqual([]);
+    const controller = container.querySelector('[data-testid="mock-update-controller"]');
+    const notes = container.querySelector('[data-testid="mock-release-notes"]');
+    expect(controller).not.toBeNull();
+    expect(notes).not.toBeNull();
+
+    appState.settingsOpen = true;
+    await act(async () => { root?.render(<App />); });
+    expect(modalImports).toEqual(['settings']);
+    expect(container.querySelector('[data-testid="mock-settings"]')).not.toBeNull();
+
+    appState.settingsOpen = false;
+    await act(async () => {
+      root?.render(<App />);
+      useCodeFileStore.getState().openFileViewer('example.ts', '');
+    });
+    expect(modalImports).toEqual(['settings', 'viewer']);
+    expect(container.querySelector('[data-testid="mock-settings"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mock-viewer"]')).not.toBeNull();
+    await act(async () => { useCodeFileStore.getState().closeFileViewer(); });
+    expect(container.querySelector('[data-testid="mock-viewer"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mock-update-controller"]')).toBe(controller);
+    expect(container.querySelector('[data-testid="mock-release-notes"]')).toBe(notes);
   });
 
   it('renders the app shell and primary wrappers with overflow confinement classes', async () => {
@@ -387,6 +433,33 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="panel-left"]')?.parentElement?.style.width).toBe('340px');
   });
 
+  it('temporarily caps the Operate graph at half the window width', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    appState.mode = 'Implement';
+    appState.rightPanelWidth = 600;
+    appState.setRightPanelWidth = mock();
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    openWorkflowRun030({ scope: inspectionFixture030().state.scope });
+    setOperateGraphOpen(true);
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
+      await act(async () => { root?.render(<App />); });
+      expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('350px');
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1500 });
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('600px');
+      expect(appState.setRightPanelWidth).not.toHaveBeenCalled();
+    } finally {
+      if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
+  });
+
   it('reserves the Architect conversation during drags and restores the navigator after a resize', async () => {
     const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
     const resize = (width: number) => act(async () => {
@@ -427,6 +500,33 @@ describe('App layout containment', () => {
       expect(container.querySelector<HTMLElement>('[data-tour-id="left-panel"]')?.style.width).toBe('420px');
       expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('600px');
       expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
+    } finally {
+      if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
+  });
+
+  it('collapses the Chat navigator on the right panel shortcut and restores it when widened', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    appState.isRightPanelOpen = false;
+    appState.setLeftPanelOpen = (open) => { appState.isLeftPanelOpen = open; };
+    appState.setRightPanelOpen = (open) => { appState.isRightPanelOpen = open; };
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 900 });
+      await act(async () => { root?.render(<App />); });
+      await act(async () => { toggleRightFromShortcut?.(); root?.render(<App />); });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).toBeNull();
+      expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+      expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
     } finally {
       if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
       else Reflect.deleteProperty(window, 'innerWidth');

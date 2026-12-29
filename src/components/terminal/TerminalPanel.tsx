@@ -232,7 +232,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ tabId, toolbar, on
           onPreview={onPreview}
           onInput={(input) => runAction(() => writeInput(activeTab.id, input))}
           onResize={(cols, rows) => {
-            if (activeTab.hasLiveSession) void resizeTab(activeTab.id, cols, rows).catch(() => undefined);
+            void resizeTab(activeTab.id, cols, rows).catch(() => undefined);
           }}
           onClear={() => {
             if (activeTab.hasLiveSession) runAction(() => clearTab(activeTab.id));

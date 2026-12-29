@@ -14,6 +14,7 @@ import { Button } from "./components/ui/Button";
 import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
 import { notify } from "./components/ui/toastService";
+import { useCodeFileStore } from "./stores/useCodeFileStore";
 import { useAppStore } from "./stores/useAppStore";
 import { useArchitectLaunchStore } from "./stores/useArchitectLaunchStore";
 import { useArchitectLibraryStore } from "./stores/useArchitectLibraryStore";
@@ -70,6 +71,18 @@ const ConnectAttentionNotifications = lazy(() =>
     (module) => ({ default: module.ConnectAttentionNotifications }),
   ),
 );
+
+const OnDemandModals = () => {
+  const settingsOpen = useAppStore((state) => state.settingsOpen);
+  const viewerOpen = useCodeFileStore((state) => state.isOpen);
+
+  return (
+    <>
+      {settingsOpen && <Suspense fallback={null}><SettingsModal /></Suspense>}
+      {viewerOpen && <Suspense fallback={null}><CodeFileViewerModal /></Suspense>}
+    </>
+  );
+};
 
 const INITIAL_BOOTSTRAP_SNAPSHOT: AppBootstrapSnapshot = {
   phase: "idle",
@@ -235,10 +248,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
   const showCompactVersion = architect && architectVersionNumber !== null;
   // Stop a drag at the available space instead of removing the handle mid-drag.
-  const panelLimit = (oppositeWidth: number) => !architect ? Infinity
-    : oppositeWidth ? viewportWidth - CENTER_PANEL_RESERVE - oppositeWidth : Math.floor(viewportWidth / 2);
-  const leftLimit = panelLimit(isRightOpen && hasRightPanel ? rightPanelWidth : 0);
-  const rightLimit = panelLimit(isLeftOpen ? activeLeftPanelWidth : 0);
+  const panelLimit = (oppositeWidth: number) => oppositeWidth
+    ? viewportWidth - CENTER_PANEL_RESERVE - oppositeWidth : Math.floor(viewportWidth / 2);
+  const leftLimit = architect ? panelLimit(isRightOpen && hasRightPanel ? rightPanelWidth : 0) : Infinity;
+  const rightLimit = graphLayout ? panelLimit(isLeftOpen ? activeLeftPanelWidth : 0) : Infinity;
   const visibleLeftWidth = Math.min(activeLeftPanelWidth, leftLimit);
   const visibleRightWidth = Math.min(rightPanelWidth, rightLimit);
 
@@ -364,9 +377,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
     }
   }, [operating, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
-  useGlobalShortcuts(handleToggleLeft);
-
-  const handleToggleRight = () => {
+  const handleToggleRight = React.useCallback(() => {
     const nextState = !isRightOpen;
     setRightOpen(nextState);
     autoCollapseRef.current.right = false; // Manually toggled, clear memory
@@ -376,7 +387,9 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       autoCollapseRef.current.left = true;
       setLeftOpen(false);
     }
-  };
+  }, [graphLayout, dualPanelWidth, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+
+  useGlobalShortcuts(handleToggleLeft, handleToggleRight);
 
   useEffect(() => {
     if (!initStatus.ready) return;
@@ -618,10 +631,8 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         <ArchitectLaunchDialog key={JSON.stringify(launch.version ?? null)} initialVersion={launch.version} />
       </Suspense>}
 
-      {/* Modals - Lazy Loaded with Suspense */}
+      <OnDemandModals />
       <Suspense fallback={null}>
-        <SettingsModal />
-        <CodeFileViewerModal />
         <AppUpdateController enabled={initStatus.ready} />
         <ReleaseNotesModal enabled={initStatus.ready} />
       </Suspense>
