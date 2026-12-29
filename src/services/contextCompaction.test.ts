@@ -182,6 +182,29 @@ describe('buildCompactedMessagesForRequest', () => {
     expect(footprint.threshold).toBe('blocking');
   });
 
+  it('reclassifies an unchanged payload after compaction without serializing it again', async () => {
+    const orderedMessages = [makeMessage('u1', 'user', 'Continue.')];
+    let calls = 0;
+    const result = await buildCompactedMessagesForRequest({
+      systemMessage: 'You are Macro.',
+      preparedMessages: makePreparedMessages(orderedMessages),
+      orderedMessages,
+      citations: [],
+      toolDefinitions: [],
+      modelContextWindowTokens: 5_000,
+      outputLimitTokens: 500,
+      mode: 'background',
+      estimateSerializedPayloadTokens: () => {
+        calls += 1;
+        return 4_200;
+      },
+    });
+
+    expect(calls).toBe(1);
+    expect(result.footprintBefore.reason).toBe('total_context_ratio');
+    expect(result.footprintAfter.reason).toBe('post_compaction_overflow');
+  });
+
   it('prunes a superseded read while preserving the newest result and protected tool output', () => {
     const orderedMessages = [
       makeMessage('u1', 'user', 'Inspect old files.'),
