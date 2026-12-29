@@ -90,11 +90,10 @@ pub async fn db_retry_initialize(
     app: tauri::AppHandle,
     pool: State<'_, DbPool>,
 ) -> CommandResult<DbInitializationStatusDto> {
-    if matches!(pool.current(), DbInitializationState::Ready(_)) {
+    if !pool.begin_retry().await? {
         return db_get_initialization_status(pool).await;
     }
 
-    pool.set_initializing().await;
     match crate::db::init_db(&app).await {
         Ok(sqlite_pool) => {
             if let Err(error) = crate::ai::chatgpt::recover_auth_mutations(&sqlite_pool).await {
@@ -108,7 +107,7 @@ pub async fn db_retry_initialize(
         }
         Err(error) => {
             let message = error.to_string();
-            pool.set_failed(message.clone()).await;
+            pool.set_open_failed(message.clone()).await;
             return Err(command_error(format!(
                 "Database initialization failed: {message}"
             )));

@@ -785,7 +785,7 @@ fn initialize_desktop_profile(app: &tauri::App) -> Result<(), profile_startup::P
                 }
             },
             Err(e) => {
-                pool_state.set_failed(e.to_string()).await;
+                pool_state.set_open_failed(e.to_string()).await;
                 tracing::error!("Failed to initialize database: {}", e);
             }
         }
