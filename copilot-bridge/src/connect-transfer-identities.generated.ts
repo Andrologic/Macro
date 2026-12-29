@@ -194,7 +194,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/contextCompaction.ts",
-    "sha256": "8ddcbafdfefad013e36a5eb51a3d85cb529a44c2fd4c157f7463fcf56b3efaf5"
+    "sha256": "f754141424398256d0fdfbbc7587d217dae09acde862cef99b173542675100bd"
   },
   {
     "path": "src/services/contextCompactionOrchestrator.ts",
@@ -262,7 +262,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/mcp/normalization.ts",
-    "sha256": "eea4c6c8cc3bc153e989edff9a87cf95db5b3e673cbc01f7a90e1eea114b13ac"
+    "sha256": "fb0c614c3faa6af280a67afb7c5fb732b3051bffd85d21e6cf503ae5463ab678"
   },
   {
     "path": "src/services/mcp/runtimeSnapshot.ts",
@@ -460,5 +460,5 @@ export const TRANSFER_RESOURCES = [
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "cf095b37a400762e881eab1d1a4e1e92cf0803841a481cc2f788285f8684e496"
+  "preparation_set_sha256": "731181178a7a7159b1cf3ec709fcbd78a63c975e1955d80d4fb6beb876ac6f7d"
 } as const;
