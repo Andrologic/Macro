@@ -1,16 +1,20 @@
 import { callFailure030, commandResult030, runCaptureKey030 } from '../agsdl/runGraphProjection030';
 import { retainedRunValue030, type RunInspection030, type RunInspectionAccess030 } from '../agsdl/runtimeProjection030';
-import { operateRunStatus } from '../operateInboxModel';
+import { operateRunStatus, type OperateRunTarget } from '../operateInboxModel';
 import type { TaskSnapshot } from './task';
 import type { Command } from './actions';
-import { runOperatorAction030 } from '../agsdl/operator030';
+import { runOperatorAction030, type ObservedOperatorAction030 } from '../agsdl/operator030';
 import type { VersionKey } from '../ipc/architectLibrary';
-import { controlOperateRun, terminateOperateRun } from '../../stores/useOperateInboxStore';
-import { useArchitectLaunchStore } from '../../stores/useArchitectLaunchStore';
 
-type LocalContext = { label: string; version?: VersionKey; conversationId?: string };
+export interface LocalTaskControls {
+  prepare(version: VersionKey): 'changed' | 'prepared';
+  stop(target: OperateRunTarget): Promise<void>;
+  control(target: OperateRunTarget, action: ObservedOperatorAction030): Promise<void>;
+}
 
-function localActions(run: RunInspection030, { label, version, conversationId }: LocalContext): Command[] {
+type LocalContext = { label: string; version?: VersionKey; conversationId?: string; controls: LocalTaskControls };
+
+function localActions(run: RunInspection030, { label, version, conversationId, controls }: LocalContext): Command[] {
   const { state } = run;
   const { scope } = state;
   const target = { scope, conversationId };
@@ -18,23 +22,20 @@ function localActions(run: RunInspection030, { label, version, conversationId }:
   const common = { key, label, version: version?.number, runId: scope.systemStartId };
   if (state.verdict && version) return [{
     ...common, kind: 'prepare', async perform() {
-      const store = useArchitectLaunchStore.getState();
-      if (store.window) return 'changed';
-      store.open(version);
-      return 'prepared';
+      return controls.prepare(version);
     },
   }];
   if (state.stopping || state.verdict !== null || state.ownerStatus !== 'live') return [];
   const commands: Command[] = [{
     ...common, kind: 'stop', async perform() {
-      await terminateOperateRun({ ...target, key: JSON.stringify([null, runCaptureKey030(scope)]), canTerminate: true });
+      await controls.stop(target);
       return 'confirmed';
     },
   }];
   const action = runOperatorAction030(run);
   if (action?.kind === 'pauseRun' || action?.kind === 'resumeRun') commands.push({
     ...common, kind: action.kind, async perform() {
-      await controlOperateRun(target, action);
+      await controls.control(target, action);
       return 'confirmed';
     },
   });

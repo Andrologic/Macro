@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { taskHistory, type History } from '../../services/operateAgent/history';
 import { runTaskTurn, UnverifiedReportsError } from '../../services/operateAgent/turn';
+import { selectedTaskModel } from '../../composition/operateTaskAgent';
 import type { ReadTask, TaskSnapshot } from '../../services/operateAgent/task';
 import { desktopRevocationStorage } from '../../services/operateRevocationJournal';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
@@ -114,7 +115,7 @@ export function TaskConversation({ task, read, children, responding, responderRe
         allowProposals: true,
         read, scope, turns: history.turns, question: history.draft.trim(), signal: controller.signal,
         token: text => setProgress(part => (part ?? '') + text),
-      });
+      }, selectedTaskModel);
       if (controller.signal.aborted || owner !== session.current) return;
       if (exchange.proposal) {
         setReview({ proposal: exchange.proposal, decide: decision(read, scope, exchange.proposal) });

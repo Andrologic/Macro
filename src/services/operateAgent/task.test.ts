@@ -1,4 +1,4 @@
-import { expect, it } from 'bun:test';
+import { expect, it, mock } from 'bun:test';
 import { inspectionFixture030, monitorFixture030, ready } from '../agsdl/runInspection030.testSupport';
 import { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
 import { database, observed, serverExample } from '../operateServerInbox.testSupport';
@@ -219,18 +219,32 @@ it('does not equate an accepted but pending mandate withdrawal with its applicat
   expect(read()?.commands?.some(c => c.kind === 'launch')).toBe(false);
 });
 
-it('offers local controls only for live captures, and a new launch form only for an archived version', () => {
+it('dispatches only confirmed controls for the observed local capture and prepares only an archived version', async () => {
   const fixture = inspectionFixture030();
   const run = { ...fixture, state: { ...fixture.state, stopping: false },
     capture: { ...fixture.capture, versions: { ...fixture.capture.versions, contract: 'agsdl-0.5.0' as const } } };
-  const context = { label: 'Sample', version: { blueprintId: 'id', number: 2 } };
-  const kinds = () => localTask(monitorFixture030(run), run.state.scope, context)?.commands?.map(c => c.kind);
+  const controls = { stop: mock(async () => {}), control: mock(async () => {}), prepare: mock(() => 'prepared' as const) };
+  const context = { label: 'Sample', version: { blueprintId: 'id', number: 2 }, conversationId: 'chat', controls };
+  const read = () => localTask(monitorFixture030(run), run.state.scope, context)!;
+  const kinds = () => read().commands?.map(c => c.kind);
   expect(kinds()).toEqual(['stop', 'pauseRun']);
+  const { scope, commands } = read();
+  const target = { scope: run.state.scope, conversationId: 'chat' };
+  const pause = commands!.find(c => c.kind === 'pauseRun')!;
+  expect(controls.control).not.toHaveBeenCalled();
+  expect(await decision(read, scope, pause)(true)).toBe('confirmed');
+  expect(controls.control).toHaveBeenCalledWith(target, { kind: 'pauseRun', revision: run.state.revision });
   run.state.paused = true;
   expect(kinds()).toEqual(['stop', 'resumeRun']);
+  expect(await decision(read, scope, pause)(true)).toBe('changed');
+  expect(controls.control).toHaveBeenCalledTimes(1);
+  expect(await decision(read, scope, read().commands!.find(c => c.kind === 'stop')!)(true)).toBe('confirmed');
+  expect(controls.stop).toHaveBeenCalledWith(target);
   run.state.verdict = 'succeeded';
   expect(kinds()).toEqual(['prepare']);
-  expect(localTask(monitorFixture030(run), run.state.scope, { label: 'Sample' })?.commands).toEqual([]);
+  expect(await decision(read, scope, read().commands![0])(true)).toBe('prepared');
+  expect(controls.prepare).toHaveBeenCalledWith(context.version);
+  expect(localTask(monitorFixture030(run), run.state.scope, { label: 'Sample', controls })?.commands).toEqual([]);
 });
 
 it('previews a weekly replacement in the task chat, rechecks its target and consumes human consent once', async () => {

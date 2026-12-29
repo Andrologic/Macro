@@ -1,4 +1,3 @@
-import { useProviderStore } from '../../stores/useProviderStore';
 import { streamChat, type StreamMessage, type StreamingChatOptions } from '../streamingChat';
 import { readTools, taskMcp, taskToolId, type ReadTask } from './task';
 import type { Exchange } from './history';
@@ -20,15 +19,6 @@ If an operation is unconfirmed check its receipt instead of launching again. Dis
 Only the supplied tools are available. If a capability is missing, explain this briefly.`;
 
 export type Model = Pick<StreamingChatOptions, 'providerId' | 'providerType' | 'modelId' | 'baseUrl' | 'apiKey'>;
-export async function selectedTaskModel(): Promise<Model> {
-  const state = useProviderStore.getState();
-  const { selectedProviderId: providerId, selectedModelId: modelId } = state;
-  const config = state.providerConfigs.find(item => item.id === providerId && item.isEnabled);
-  if (!providerId || !modelId || !config || !state.modelsByProvider[providerId]?.some(item => item.id === modelId && item.isEnabled !== false))
-    throw new Error('task_model_unavailable');
-  const apiKey = await state.resolveProviderApiKey(providerId);
-  return { providerId, modelId, providerType: config.providerType, baseUrl: config.baseUrl, apiKey };
-}
 
 function context(turns: Exchange[]): StreamMessage[] {
   let size = 0;
@@ -65,7 +55,7 @@ function compareLatestPair(question: string) {
     (request.test(part.trim()) || explicit.test(part.trim())) && (french.test(part) || english.test(part)));
 }
 
-export async function runTaskTurn(input: TaskTurn, resolveModel = selectedTaskModel, stream = streamChat): Promise<Exchange & { proposal?: Proposal }> {
+export async function runTaskTurn(input: TaskTurn, resolveModel: () => Promise<Model>, stream = streamChat): Promise<Exchange & { proposal?: Proposal }> {
   const { read, scope, question, signal } = input;
   const current = () => {
     const task = !signal.aborted && read();

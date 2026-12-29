@@ -1,6 +1,7 @@
 import { TaskConversation } from '../operate/TaskConversation';
 import { taskAgentEnabled } from '../../services/operateAgent/task';
 import { localTask } from '../../services/operateAgent/local';
+import { localTaskControls } from '../../composition/operateTaskAgent';
 import type { VersionKey } from '../../services/ipc/architectLibrary';
 import { workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -82,7 +83,7 @@ export function WorkflowConversation030({ access, version, privatePrompt, run, t
   const [details, setDetails] = useState(false);
   // A directed activation or human request must always reach its own responder.
   const accessible = taskAgentEnabled && local && !privatePrompt && overview && !activationId;
-  const context030 = { label: name, version, conversationId: target.conversationId };
+  const context030 = { label: name, version, conversationId: target.conversationId, controls: localTaskControls };
   const task = accessible ? localTask(access, state.scope, context030) : undefined;
   const questions = retainedRunValue030(state.humans)?.filter(item => item.state.kind === 'open') ?? [];
   // The run shows one update. The full transcript stays in the corresponding agent's chat.
