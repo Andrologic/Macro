@@ -431,6 +431,41 @@ it("keeps the chosen version launchable when retrying a partial catalog reveals 
   expect(started).toEqual([{ blueprintId: "system-2", number: 1 }]);
 });
 
+it("leaves consent and offers another retry when a partial catalog reload fails", async () => {
+  let reads = 0;
+  let failReload!: (reason: Error) => void;
+  installTauriRuntimeMock(async (command, input) => {
+    if (command === "architect_list_projects") {
+      if (++reads === 2) return new Promise((_, reject) => { failReload = reject; });
+      return [{ id: "project", name: "Project" }, { id: "other", name: "Other" }];
+    }
+    if (command === "architect_list_blueprints") {
+      if (input!.projectId === "other") {
+        if (reads === 1) throw new Error("project unavailable");
+        return [];
+      }
+      return [{ id: archive.blueprintId, name: "Review" }];
+    }
+    if (command === "architect_list_versions") return [{ ...archive, storageState: "archive" }];
+    if (command === "architect_launch_prepare") return preview({ consentToken: "review" });
+    throw new Error(command);
+  });
+  await showCatalog();
+  const [option] = await catalogOptions();
+  await act(async () => option.click());
+  const retry = () => dialog().querySelector<HTMLButtonElement>("[role=alert] button")!.click();
+  await act(async () => retry());
+  await act(async () => submit().click());
+  expect(submit().textContent).toContain("Allow and launch");
+  await act(async () => failReload(new Error("catalog unavailable")));
+  expect(dialog().querySelector("[role=alert]")?.textContent).toContain("Macro could not list your blueprints.");
+  expect(submit().disabled).toBe(true);
+  await act(async () => retry());
+  expect(dialog().querySelector("[role=alert]")).toBeNull();
+  expect(submit().textContent).toContain("Continue");
+  expect(submit().disabled).toBe(false);
+});
+
 it("distinguishes a failed catalog from an empty catalog on retry", async () => {
   const projects = ["Alpha"];
   installCatalog(projects, new Set(["system-0"]));

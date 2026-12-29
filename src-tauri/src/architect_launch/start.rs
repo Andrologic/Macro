@@ -17,6 +17,7 @@ use uuid::Uuid;
 pub(crate) struct LaunchRequest {
     pub version: VersionKey,
     pub configuration: LaunchConfiguration,
+    pub expected_automatic_working_folder: Option<PathBuf>,
     pub start_message: Option<String>,
     pub launch_values: Option<Value>,
     pub name: Option<String>,
@@ -110,6 +111,12 @@ pub(crate) async fn launch_in(
         context.root(),
     )
     .ok_or_else(|| launch_failure("workingFolderRequired", "workingFolder"))?;
+    // The preview pins the resolved preference, never a caller-selected creation target.
+    if let LaunchFolder::Managed(Some((root, _))) = &folder {
+        if request.expected_automatic_working_folder.as_ref() != Some(root) {
+            return Err(launch_failure("WORKING_FOLDER_CHANGED", "workingFolder"));
+        }
+    }
     let owns_folder = matches!(folder, LaunchFolder::Managed(_));
     let (managed_root, chosen) = match folder {
         LaunchFolder::Managed(root) => (root, None),
@@ -248,8 +255,11 @@ pub(crate) async fn launch_in(
                 if create_default {
                     fs::create_dir_all(&root).map_err(|_| unavailable())?;
                 }
-                let root = chosen_folder(&root, runtime.app_data, context.root())
+                let resolved = chosen_folder(&root, runtime.app_data, context.root())
                     .ok_or_else(unavailable)?;
+                if resolved != root {
+                    return Err(launch_failure("WORKING_FOLDER_CHANGED", "workingFolder"));
+                }
                 tempfile::Builder::new()
                     .prefix("run-")
                     .tempdir_in(root)

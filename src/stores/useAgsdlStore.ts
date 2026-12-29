@@ -191,10 +191,13 @@ export const useAgsdlStore = create<AgsdlState>((set, get) => {
 
   // Keep the editor's base revision until the user explicitly resolves the conflict.
   async function readConflictingDraft(target: BlueprintDocumentTarget) {
-    update(target, { ...session(target), draftConflict: { saved: null } });
+    const pending = { saved: null };
+    update(target, { ...session(target), draftConflict: pending });
     const saved = await architectLibrary.getDraft(target.blueprintId);
+    const latest = get().sessions[agsdlSessionKey(target)];
+    if (latest?.draftConflict !== pending) return;
     if (saved.id !== target.blueprintId) throw new Error("Unexpected blueprint identity");
-    update(target, { ...session(target), draftConflict: { saved } });
+    update(target, { ...latest, draftConflict: { saved } });
   }
 
   async function handleBlueprintWriteError(target: BlueprintDocumentTarget, error: unknown) {

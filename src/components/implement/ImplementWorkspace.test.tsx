@@ -77,7 +77,7 @@ it('keeps the mounted chat, delivery, draft and details on the selected instance
     useTerminalStore.setState({ initialized: true, tabs: {}, tabOrder: [] });
     configureProductionWorkflowRunAccess030();
     for (const name of ['First desk', 'Second desk']) await invoke('architect_launch_start', { request: {
-      version: { blueprintId: 'support-desk', number: 1 }, configuration: { workingFolder: null }, name,
+      version: { blueprintId: 'support-desk', number: 1 }, configuration: { workingFolder: null }, expectedAutomaticWorkingFolder: '/demo/Documents/Macro', name,
     } });
     await refreshArchiveRunAccess();
     await import('../operate/OperateRunPanel');

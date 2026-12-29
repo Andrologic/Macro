@@ -158,6 +158,28 @@ test("a stale read for the current session still reports an external change", as
   expect(session().draftConflict?.saved?.revision).toBe(6);
 });
 
+test("a late validation conflict read cannot reopen a resolved draft conflict", async () => {
+  await store().applyProjectBatch(target, [{ kind: "write", path: "agents/review.json", text: agent.replace("Original", "Local") }]);
+  revision++;
+  const remote = draft();
+  const started = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<BlueprintDraft>();
+  spyOn(architectLibrary, "validateDraft").mockRejectedValueOnce(new Error("Validation error: stale_revision"));
+  spyOn(architectLibrary, "getDraft").mockImplementationOnce(() => {
+    started.resolve();
+    return pending.promise;
+  });
+  const validation = store().validate(target);
+  await started.promise;
+  await store().refreshDraftConflict(target);
+  await store().resolveDraftConflict(target, session().version, 6, "local");
+
+  pending.resolve(remote);
+  await validation;
+  expect(session().persistedRevision).toBe(7);
+  expect(session().draftConflict).toBeUndefined();
+});
+
 test("reloading a changed revision preserves local file edits until the user resolves the conflict", async () => {
   await store().applyProjectBatch(target, [{ kind: "write", path: "agents/review.json", text: agent.replace("Original", "Local") }]);
   source.set("agsdl.json", manifest.replace("Original", "Remote"));

@@ -273,6 +273,23 @@ it("asks for a working folder, shows the chosen one in the summary and checks it
   expect(primary().disabled).toBe(false);
 });
 
+it("rechecks a changed automatic folder and waits for another launch before sending the new root", async () => {
+  let root = "/home/me/first";
+  install(() => preview({ automaticWorkingFolder: root }));
+  startHandler = () => { throw { code: "WORKING_FOLDER_CHANGED" }; };
+  await show();
+  await click(dialog().querySelector("button[aria-expanded]"));
+  expect(dialog().textContent).toContain(root);
+  root = "/home/me/second";
+  await click(primary());
+  await flush();
+  expect(started().map(request => request.expectedAutomaticWorkingFolder)).toEqual(["/home/me/first"]);
+  expect(dialog().textContent).toContain(root);
+  startHandler = () => receipt;
+  await click(primary());
+  expect(started().map(request => request.expectedAutomaticWorkingFolder)).toEqual(["/home/me/first", root]);
+});
+
 it("keeps the launch closed until the person confirms a folder another run already uses", async () => {
   install(() => preview({ workingFolderMode: "atLaunch", configuration: { workingFolder: "/home/me/project" }, folderReuseToken: "token" }));
   await show();

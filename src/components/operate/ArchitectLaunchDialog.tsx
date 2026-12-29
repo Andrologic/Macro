@@ -181,7 +181,12 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
   }, [initialVersion, systemsRevision]);
 
   useEffect(() => {
-    if (versionNumber === undefined) return;
+    if (versionNumber === undefined) {
+      // A catalog retry can invalidate the selection while permissions are open.
+      setConsent(false);
+      setPreview(undefined);
+      return;
+    }
     let active = true;
     void architectLaunch.prepare({ blueprintId, number: versionNumber }, configuration, modelOverrides, true).then(value => {
       if (!active) return;
@@ -297,6 +302,7 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
       const launch = {
         version: current.version,
         configuration: current.configuration,
+        expectedAutomaticWorkingFolder: current.configuration.workingFolder === null ? current.automaticWorkingFolder ?? null : null,
         startMessage: !fields && current.startMessageRequired ? message : null,
         ...(launchValues ? { launchValues } : {}),
         name: runName.trim() || suggestedName || null,

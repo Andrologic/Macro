@@ -1,14 +1,19 @@
 import { afterEach,describe,expect,it,mock,spyOn } from "bun:test";
+import * as flow from "@xyflow/react";
+import type { GraphEdge } from "./WorkflowEdge";
 import { act } from "react";
 import { createRoot,type Root } from "react-dom/client";
 import { createExample,createLegacyExample } from "../../services/agsdl/examples";
 import * as chatContext from "../../stores/agsdl/chatContext";
 import { agsdlSessionKey,useAgsdlStore } from "../../stores/useAgsdlStore";
+import { initialProject } from "../../stores/agsdl/projectEdits";
+import { architectLibrary } from "../../services/ipc/architectLibrary";
 import { useChatStore } from "../../stores/useChatStore";
 import { AgsdlEditor, diagnosticCountByPath } from "./AgsdlEditor";
 
 const target = { blueprintId: "viewer-test" };
 const key = agsdlSessionKey(target);
+const originalEdit = useAgsdlStore.getState().edit;
 const attachToChat = async (selection: Parameters<typeof chatContext.prepareAgsdlChatContext>[1]) => {
   await chatContext.prepareAgsdlChatContext(target, selection);
 };
@@ -21,7 +26,7 @@ afterEach(() => {
   act(() => root?.unmount());
   mock.restore();
   container?.remove();
-  useAgsdlStore.setState({ sessions: {} });
+  useAgsdlStore.setState({ sessions: {}, edit: originalEdit });
   useChatStore.setState({ selectedConversationId: null, conversations: [] });
 });
 
@@ -49,6 +54,49 @@ describe("AgSDL viewer", () => {
     root = createRoot(container);
     await act(async () => root!.render(<AgsdlEditor target={target} onAttachContext={attachToChat} />));
   };
+
+  it("retries the same project write without reapplying the component edit", async () => {
+    const source = JSON.stringify({ contract: "agsdl-0.3.0", id: "retry", agents: {},
+      flow: { entry: "one", steps: { one: { type: "call", title: "Original", command: "echo" } } } });
+    await mount(source);
+    const file = { path: "agsdl.json", size: source.length, executable: false };
+    const project = initialProject({
+      revision: 1, files: [file], diagnostics: [], projection: { source, origins: {} },
+      settings: { schemaVersion: 1, hiddenAgentIds: [], workingFolderMode: "perExecution" },
+    }, "v1");
+    project.buffers = new Map([[file.path, { kind: "text", file, text: source }]]);
+    const session = () => useAgsdlStore.getState().sessions[key];
+    const edit = mock(originalEdit);
+    act(() => useAgsdlStore.setState({ edit, sessions: { [key]: { ...session(), project } } }));
+    const write = spyOn(architectLibrary, "saveProjectDraft").mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({ ...project.saved, revision: 2, projection: { source: source.replace("Original", "Updated"), origins: {} } });
+    await inspectNode(container!.querySelector<HTMLButtonElement>(".agsdl-graph-node")!);
+    await inspectNode(document.querySelector<HTMLButtonElement>('[aria-label="Edit component"]')!);
+    const input = document.querySelector<HTMLInputElement>('.agsdl-exact-form input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Updated");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = () => document.querySelector<HTMLButtonElement>('button[form="agsdl-exact-form"]')!;
+    await inspectNode(submit());
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(submit().disabled).toBe(false);
+    const applied = session();
+    for (const change of [{ version: "concurrent" }, { persistedRevision: 2 }, { draftConflict: { saved: null } }]) {
+      act(() => useAgsdlStore.setState({ sessions: { [key]: { ...applied, ...change } } }));
+      expect(submit().disabled).toBe(true);
+      await act(async () => { document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+      expect(write).toHaveBeenCalledTimes(1);
+    }
+    act(() => useAgsdlStore.setState({ sessions: { [key]: applied } }));
+    await inspectNode(submit());
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(write.mock.calls[1]).toEqual([target.blueprintId, 1, applied.project!.pending]);
+    expect(write.mock.calls[0]).toEqual(write.mock.calls[1]);
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(applied.project!.pending.files[0]).toMatchObject({ kind: "write", text: source.replace("Original", "Updated") });
+    expect(session().dirty).toBe(false);
+  });
 
   it("refuses a 0.2 document clearly without editing or execution controls", async () => {
     const source = '{"contract":"agsdl-0.2.0","id":"old","agents":{}}';
@@ -89,6 +137,30 @@ describe("AgSDL viewer", () => {
     act(() => container!.querySelector<HTMLButtonElement>('.agsdl-composition-heading')!.click());
     expect(node('Open fragment')).toBeDefined();
     expect(node('Template step')).toBeUndefined();
+  });
+
+  it("inspects an unfolded connection and opens both authored steps", async () => {
+    // The test DOM does not measure React Flow handles, so invoke the registered edge action.
+    const useFlow = spyOn(flow, "useReactFlow");
+    await mount(JSON.stringify({ contract: "agsdl-0.3.0", id: "links", agents: {},
+      flow: { entry: "use", steps: { use: { type: "compose", composition: "fragment" } } },
+      compositions: { fragment: { entry: "first", outputs: [], steps: {
+        first: { type: "call", command: "echo first", title: "First step", next: "second" },
+        second: { type: "call", command: "echo second", title: "Second step" },
+      } } } }));
+    act(() => container!.querySelector<HTMLButtonElement>(".is-subprocess")!.click());
+    const result = useFlow.mock.results.at(-1);
+    if (result?.type !== "return") throw new Error("Missing graph instance");
+    const edge = result.value.getEdges()[0] as GraphEdge;
+    expect(edge.id).toContain("#edge/");
+    act(() => edge.data!.inspect!());
+    for (const [index, title] of ["First step", "Second step"].entries()) {
+      const endpoints = [...document.querySelectorAll<HTMLButtonElement>(".agsdl-inspector .agsdl-edge-endpoints button")];
+      expect(endpoints.map(button => button.textContent)).toEqual(["First step", "Second step"]);
+      await inspectNode(endpoints[index]);
+      expect(document.querySelector('[role="dialog"] header strong')?.textContent).toBe(title);
+      act(() => document.querySelector<HTMLButtonElement>('button[aria-label="Back to previous details"]')!.click());
+    }
   });
 
   it("opens a composition from definitions when no main flow exists", async () => {

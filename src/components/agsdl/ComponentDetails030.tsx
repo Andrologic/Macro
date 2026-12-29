@@ -18,14 +18,14 @@ function StepIcon({ kind, size }: { kind?: string; size: number }) {
   return <Icon size={size} aria-hidden="true" />;
 }
 
-export function ComponentDetails030({ title, target, card, canEdit = true, children, onClose, onAttach, onBack, resolveReference, stepPosition }: {
-  title: string; target: BlueprintDocumentTarget; card?: ViewerCard; canEdit?: boolean; children: ReactNode; onClose: () => void; onAttach?: () => Promise<void>; onBack?: () => void;
+export function ComponentDetails030({ title, target, card, canEdit = true, canRetrySave = canEdit, children, onClose, onAttach, onBack, resolveReference, stepPosition }: {
+  title: string; target: BlueprintDocumentTarget; card?: ViewerCard; canEdit?: boolean; canRetrySave?: boolean; children: ReactNode; onClose: () => void; onAttach?: () => Promise<void>; onBack?: () => void;
   resolveReference?: ResolveBlockReference;
   stepPosition?: { index: number; count: number };
 }) {
   const { t } = useAgsdlTranslation();
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
-  const [draft, setDraft] = useState<{ properties: ComponentProperties; values: string[]; lineInputs: Record<string, string>; version: string }>();
+  const [draft, setDraft] = useState<{ properties: ComponentProperties; values: string[]; lineInputs: Record<string, string>; version: string; persistedRevision: number }>();
   const [busy, setBusy] = useState(false), [applied, setApplied] = useState(false), [error, setError] = useState("");
   const [discard, setDiscard] = useState<"close" | "edit">();
   const values = draft ? authoringValues030(draft.properties.fields, draft.values, draft.lineInputs) : [];
@@ -33,12 +33,15 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
   const dirty = draft?.properties.fields.some((field, index) => field.value !== values[index]);
   const block = card && ["agent", "call", "approval", "compose", "join"].includes(card.kind) ? card : undefined;
   const close = () => { if (!busy) { if (dirty && !applied) setDiscard("close"); else onClose(); } };
+  const canSubmit = !busy && dirty && session?.status === "draft" && !session.saving && !session.draftConflict
+    && (applied ? canRetrySave && session.dirty && session.version === draft?.version && session.persistedRevision === draft.persistedRevision : canEdit);
   const save = async () => {
-    if (!draft || busy || !canEdit || session?.status !== "draft") return;
+    if (!draft || !canSubmit) return;
     setBusy(true); setError("");
     try {
       const store = useAgsdlStore.getState();
-      if (store.sessions[agsdlSessionKey(target)]?.version !== draft.version) throw new Error("conflict");
+      const current = store.sessions[agsdlSessionKey(target)];
+      if (current?.version !== draft.version || current.persistedRevision !== draft.persistedRevision) throw new Error("conflict");
       if (!applied) {
         const changes = propertyChanges(draft.properties.fields, authoringValues030(draft.properties.fields, draft.values, draft.lineInputs, true));
         if (!changes.length) { setDraft(undefined); return; }
@@ -63,7 +66,7 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
         ? await projectComponentProperties(project.saved, card, path => store.readProjectFile(target, path))
         : componentProperties(session.source, card);
       if (useAgsdlStore.getState().sessions[agsdlSessionKey(target)]?.version !== session.version) throw new Error("conflict");
-      setDraft({ properties, values: properties.fields.map(field => field.value), lineInputs: {}, version: session.version });
+      setDraft({ properties, values: properties.fields.map(field => field.value), lineInputs: {}, version: session.version, persistedRevision: session.persistedRevision });
     } catch {
       setError(t("agsdl.edition030.editFailed"));
     } finally {
@@ -111,7 +114,7 @@ export function ComponentDetails030({ title, target, card, canEdit = true, child
     </div>
     {(draft || onAttach || (block && editButton)) && <footer>{draft ? <>
       <button disabled={busy} onClick={() => { if (applied) close(); else if (dirty) setDiscard("edit"); else setDraft(undefined); }}>{t("agsdl.cancel")}</button>
-      <button form="agsdl-exact-form" type="submit" disabled={busy || !canEdit || session?.saving || session?.status !== "draft" || !dirty}>{t(applied ? "agsdl.retry" : "agsdl.authoring030.saveDraft")}</button>
+      <button form="agsdl-exact-form" type="submit" disabled={!canSubmit}>{t(applied ? "agsdl.retry" : "agsdl.authoring030.saveDraft")}</button>
     </> : <>
       {block && editButton}
       {onAttach && <button className={readingBlock ? "agsdl-action-button is-primary" : "agsdl-action-button"} disabled={busy} onClick={() => { setBusy(true); void onAttach().then(onClose).catch(() => setError(t("agsdl.actionFailed"))).finally(() => setBusy(false)); }}><MessageSquarePlus size={14} aria-hidden="true" />{t("agsdl.attachToChat")}</button>}
