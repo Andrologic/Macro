@@ -311,6 +311,44 @@ describe('UpdateModal', () => {
     expect(installAndRestartMock).not.toHaveBeenCalled();
   });
 
+  for (const activity of ['a new turn', 'a summary']) {
+    it(`requires fresh consent for ${activity} in the same conversation`, async () => {
+      const reply = { phase: 'streaming', sessionId: 'session', turnId: 'turn-a' } as const;
+      chatState = {
+        conversations: [{ id: 'chat', title: 'Release agent' }],
+        conversationRuntimeById: { chat: reply },
+      };
+      await renderModal();
+      await act(async () => buttonByText('Install now')!.click());
+      expect(document.body.textContent).toContain('The current reply may be incomplete.');
+
+      const confirm = buttonByText('Stop work and install')!;
+      confirm.focus();
+      chatState = activity === 'a new turn'
+        ? { ...chatState, conversationRuntimeById: { chat: { ...reply, turnId: 'turn-b' } } }
+        : {
+          ...chatState,
+          conversationRuntimeById: {},
+          conversationCompactionStatusById: { chat: { phase: 'compacting' } },
+        };
+      await act(async () => confirm.click());
+
+      expect(installAndRestartMock).not.toHaveBeenCalled();
+      expect(isAppShutdownGateActive()).toBe(false);
+      expect(document.activeElement).toBe(buttonByText('Later')!);
+      expect(document.body.textContent).toContain('Release agent');
+      if (activity === 'a summary') {
+        expect(document.body.textContent).toContain('The conversation summary may be interrupted.');
+        expect(document.body.textContent).not.toContain('The current reply may be incomplete.');
+      } else {
+        expect(document.body.textContent).toContain('The current reply may be incomplete.');
+      }
+
+      await act(async () => buttonByText('Stop work and install')!.click());
+      expect(installAndRestartMock).toHaveBeenCalledTimes(1);
+    });
+  }
+
   it('honors Later while the final native read is pending', async () => {
     let finish!: (runs: string[]) => void;
     activeRunsMock.mockResolvedValueOnce(['run']).mockImplementationOnce(
