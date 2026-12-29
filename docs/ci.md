@@ -89,10 +89,10 @@ requires the jobs selected by the classifier to succeed:
 - Standalone Argentic runs on Linux in parallel with Macro.
 
 `macOS native recovery smoke` requires both the recovery tests and the two
-disjoint Argentic runtime partitions (Intel and ARM64). The ARM64 job runs
-the recovery tests after its Argentic partition on the same runner, even if
-the partition fails. The Intel job runs in parallel. The two partitions
-share the remaining Argentic checks without duplicating them. The review
+disjoint Argentic runtime partitions (macOS 15 Intel and macOS 26 ARM64).
+The ARM64 job runs the recovery tests on the same runner after its Argentic
+partition, even if that partition fails. The Intel job runs in parallel.
+The partitions share the remaining Argentic checks without duplication. The review
 project reads local instructions through Argentic's native content reader,
 which requires ARM64 on macOS. Its test runs outside the parallel slices on
 ARM64 and also runs on Linux. A failure or cancellation of either macOS job

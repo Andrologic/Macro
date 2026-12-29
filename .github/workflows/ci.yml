@@ -292,7 +292,7 @@ jobs:
           - os: macos-15-intel
             partition: 'slice:1/2'
             recovery: false
-          - os: macos-15
+          - os: macos-26
             partition: 'slice:2/2'
             recovery: true
     env:
