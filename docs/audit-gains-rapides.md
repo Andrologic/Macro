@@ -127,8 +127,11 @@ et les styles manquants du dialogue. Les trois parcours ont été rejoués sur
 macOS. Les 542 fichiers de tests Bun ont de nouveau réussi, de même que les
 contrôles TypeScript, ESLint et de taille des fichiers compilés.
 
-**Limites** — Les annonces vocales de VoiceOver, la capture au microphone et
-la transcription de la voix restent à vérifier.
+**Limites** — Pendant l’essai avec VoiceOver, le message de validation est
+apparu une seule fois dans le dialogue de transcription. Le lecteur a annoncé
+le dialogue, mais Macro ne gardait pas le premier plan. La lecture du message
+d’erreur reste donc à confirmer. VoiceOver a été désactivé après l’essai.
+La capture au microphone et la transcription de la voix restent à vérifier.
 Le contrôle des mises à jour couvre l’affichage de l’échec, sans
 téléchargement ni installation.
 
