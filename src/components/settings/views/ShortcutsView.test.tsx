@@ -50,6 +50,20 @@ describe('ShortcutsView', () => {
     expect(current()).toBe(original);
   });
 
+  it('names Operate when resetting Architect would overwrite its shortcut', async () => {
+    const { setBinding, bindings } = useShortcutsStore.getState();
+    setBinding('app.switchMode.architect', null);
+    setBinding('app.switchMode.implement', bindings['app.switchMode.architect']);
+    const before = { ...useShortcutsStore.getState().bindings };
+    await act(async () => root.render(<SettingsSearchProvider><ShortcutsView /></SettingsSearchProvider>));
+    const reset = container.querySelector<HTMLButtonElement>('button[aria-label="Reset to default · Switch to Architect mode"]')!;
+    await act(async () => reset.click());
+    const error = container.querySelector('[role="alert"]');
+    expect(error?.textContent).toContain(' + 1');
+    expect(error?.textContent).toContain('Operate');
+    expect(useShortcutsStore.getState().bindings).toEqual(before);
+  });
+
   it('exposes history bindings for editing only in custom mode', async () => {
     await act(async () => root.render(<SettingsSearchProvider><ShortcutsView /></SettingsSearchProvider>));
     const history = () => container.querySelectorAll('span[title="Prompt history"]');

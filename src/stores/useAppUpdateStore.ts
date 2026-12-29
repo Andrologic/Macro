@@ -244,17 +244,19 @@ export const createAppUpdateStore = (
               return 'upToDate';
             }
 
+            const { activationError } = result.update;
+            const phase = activationError ? 'error' : 'ready';
             set((state) => ({
-              phase: result.update?.activationError ? 'error' : 'ready',
+              phase,
               currentVersion: result.currentVersion,
               availableUpdate: result.update,
               downloadedBytes: state.totalBytes ?? state.downloadedBytes,
-              error: result.update?.activationError
-                ? toAppUpdateErrorMessage(result.update.activationError, 'install')
+              error: activationError
+                ? toAppUpdateErrorMessage(activationError, 'install')
                 : null,
-              errorOperation: result.update?.activationError ? 'install' : null,
+              errorOperation: activationError ? 'install' : null,
             }));
-            return 'ready';
+            return phase;
           } catch (error) {
             if (revision !== stateRevision) return 'error';
             set({

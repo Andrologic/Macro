@@ -26,7 +26,7 @@ export const GeneralView: React.FC = () => {
     const [chatMaxTurnsDraft, setChatMaxTurnsDraft] = useState(
         String(CHAT_MAX_TURNS_DEFAULT)
     );
-    const chatMaxTurnsTouchedRef = useRef(false);
+    const [chatMaxTurnsLoaded, setChatMaxTurnsLoaded] = useState(false);
     const chatMaxTurnsSaveRevisionRef = useRef(0);
     const [isChatMaxTurnsEnabled, setIsChatMaxTurnsEnabled] = useState(true);
 
@@ -57,10 +57,11 @@ export const GeneralView: React.FC = () => {
         let cancelled = false;
 
         void loadPreference<ChatMaxTurnsPreference>(PREF_KEYS.CHAT_MAX_TURNS).then((maxTurns) => {
-            if (cancelled || chatMaxTurnsTouchedRef.current) {
+            if (cancelled) {
                 return;
             }
 
+            setChatMaxTurnsLoaded(true);
             const normalizedMaxTurns = normalizeChatMaxTurns(maxTurns);
             if (normalizedMaxTurns === CHAT_MAX_TURNS_DISABLED) {
                 setIsChatMaxTurnsEnabled(false);
@@ -80,7 +81,6 @@ export const GeneralView: React.FC = () => {
     }, []);
 
     const commitChatMaxTurnsDraft = () => {
-        chatMaxTurnsTouchedRef.current = true;
         if (!isChatMaxTurnsEnabled) {
             setChatMaxTurnsDraft(String(chatMaxTurns));
             return;
@@ -112,7 +112,6 @@ export const GeneralView: React.FC = () => {
     };
 
     const updateChatMaxTurnsEnabled = (enabled: boolean) => {
-        chatMaxTurnsTouchedRef.current = true;
         const previous = {
             enabled: isChatMaxTurnsEnabled,
             maxTurns: chatMaxTurns,
@@ -192,9 +191,8 @@ export const GeneralView: React.FC = () => {
                                 max={CHAT_MAX_TURNS_MAX}
                                 step={1}
                                 value={chatMaxTurnsDraft}
-                                disabled={!isChatMaxTurnsEnabled}
+                                disabled={!chatMaxTurnsLoaded || !isChatMaxTurnsEnabled}
                                 onChange={(event) => {
-                                    chatMaxTurnsTouchedRef.current = true;
                                     setChatMaxTurnsDraft(event.target.value);
                                 }}
                                 onBlur={commitChatMaxTurnsDraft}
@@ -205,6 +203,7 @@ export const GeneralView: React.FC = () => {
                         </div>
                         <Switch
                             id="chat-max-turns-enabled"
+                            disabled={!chatMaxTurnsLoaded}
                             checked={isChatMaxTurnsEnabled}
                             onCheckedChange={updateChatMaxTurnsEnabled}
                         />

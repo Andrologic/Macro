@@ -522,7 +522,14 @@ export function useWindowRestoration() {
       }
 
       closeInProgressRef.current = true;
+      const hadPendingSave = saveTimeout !== null;
       clearPendingWindowStateSave();
+      const resumeAfterRefusal = () => {
+        closeInProgressRef.current = false;
+        if (hadPendingSave && !cancelled && saveTimeout === null) {
+          debouncedSave();
+        }
+      };
       let installerRequestedClose = false;
       let releaseShutdownGate: (() => void) | null = null;
       try {
@@ -533,7 +540,7 @@ export function useWindowRestoration() {
             if (installerRequestedClose) {
               await appInstallerCloseRespond(false);
             }
-            closeInProgressRef.current = false;
+            resumeAfterRefusal();
             return;
           }
         }
@@ -554,7 +561,7 @@ export function useWindowRestoration() {
           }
           releaseShutdownGate();
           releaseShutdownGate = null;
-          closeInProgressRef.current = false;
+          resumeAfterRefusal();
           return;
         }
 
@@ -614,7 +621,7 @@ export function useWindowRestoration() {
       unlistenCloseRequested?.();
       unregisterWindowStateFlush();
     };
-  }, [saveWindowState]);
+  }, [debouncedSave, saveWindowState]);
 
   // Restore window state on mount
   useEffect(() => {

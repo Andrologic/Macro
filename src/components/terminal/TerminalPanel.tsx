@@ -54,6 +54,19 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ tabId, toolbar, on
     runTerminalSearch(value, 'next', null);
   };
 
+  const focusSearch = () => {
+    searchInputRef.current?.focus();
+    searchInputRef.current?.select();
+  };
+
+  const openSearch = () => {
+    if (searchOpen) {
+      focusSearch();
+    } else {
+      setSearchOpen(true);
+    }
+  };
+
   const closeSearch = () => {
     if (activeTab) {
       terminalRuntime.clearSearch(activeTab.id);
@@ -68,10 +81,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ tabId, toolbar, on
       return;
     }
 
-    const timeoutId = window.setTimeout(() => {
-      searchInputRef.current?.focus();
-      searchInputRef.current?.select();
-    }, 0);
+    const timeoutId = window.setTimeout(focusSearch, 0);
 
     return () => window.clearTimeout(timeoutId);
   }, [activeTab?.id, searchOpen]);
@@ -98,7 +108,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ tabId, toolbar, on
       if (isFindShortcut && panelHasFocus) {
         event.preventDefault();
         event.stopPropagation();
-        setSearchOpen(true);
+        openSearch();
         return;
       }
 
@@ -127,7 +137,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({ tabId, toolbar, on
     <section ref={panelRef} className="flex h-full min-h-0 flex-col bg-background" data-tour-id="terminal-panel">
       {toolbar && createPortal(<>
         <PanelHeaderIconButton icon="search" label={t('terminal.search', 'Search terminal')}
-          className={toolbarButtonClass} onClick={() => setSearchOpen(true)} />
+          className={toolbarButtonClass} onClick={openSearch} />
         <PanelHeaderIconButton icon="trash" label={t('terminal.clear', 'Clear terminal')}
           className={toolbarButtonClass} disabled={!activeTab.hasLiveSession}
           onClick={() => runAction(() => clearTab(activeTab.id))} />

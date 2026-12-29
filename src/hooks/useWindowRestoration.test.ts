@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, jest, mock } from 'bun:test';
 import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -822,6 +822,36 @@ describe('ensureWindowRestoredOnce', () => {
     });
     container.remove();
   });
+
+  for (const prompt of [1, 2]) {
+    it(`reschedules a pending position save after declining close prompt ${prompt}`, async () => {
+      appShutdownActiveRunsMock.mockImplementationOnce(async () => ['first']);
+      if (prompt === 2) {
+        appShutdownActiveRunsMock.mockImplementationOnce(async () => ['first', 'new']);
+        confirmCloseMock.mockImplementationOnce(async () => true);
+      }
+      const { useWindowRestoration, ensureWindowRestoredOnce } = await loadWindowRestoration();
+      const { root, container } = await renderWindowRestorationHook(useWindowRestoration);
+      await ensureWindowRestoredOnce();
+      windowOuterPositionMock.mockResolvedValue({ x: 320, y: 180 });
+      jest.useFakeTimers();
+      try {
+        movedListener?.();
+        jest.advanceTimersByTime(250);
+        await act(async () => { await closeRequestedListener?.(createCloseRequestedEvent()); });
+        expect(confirmCloseMock).toHaveBeenCalledTimes(prompt);
+        await act(async () => { jest.advanceTimersByTime(499); });
+        expect(savePreferenceMock).not.toHaveBeenCalled();
+        await act(async () => { jest.advanceTimersByTime(1); });
+        expect(savePreferenceMock).toHaveBeenCalledWith('windowX', 320);
+        expect(savePreferenceMock).toHaveBeenCalledWith('windowY', 180);
+      } finally {
+        jest.useRealTimers();
+        await act(async () => root.unmount());
+        container.remove();
+      }
+    });
+  }
 
   it('cancels the pending window save debounce when close is requested', async () => {
     const { __resetWindowRestorationForTests, useWindowRestoration } = await loadWindowRestoration();

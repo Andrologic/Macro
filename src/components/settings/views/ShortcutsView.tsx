@@ -32,7 +32,6 @@ export const ShortcutsView: React.FC = () => {
     setPromptHistoryNavigationMode,
     setActiveTurnSendBehavior,
     setBinding,
-    resetBinding,
     resetAll,
   } = useShortcutsStore();
   const commandRevision = useSyncExternalStore(commandRegistry.subscribe, commandRegistry.getRevision, commandRegistry.getRevision);
@@ -101,6 +100,24 @@ export const ShortcutsView: React.FC = () => {
     [localizedShortcutDefinitions]
   );
 
+  const applyBinding = React.useCallback((id: ShortcutId, binding: string | null) => {
+    const conflict = binding && shortcutDefinitions.find(shortcut =>
+      shortcut.id !== id && bindings[shortcut.id] === binding && shortcutsCanConflict(id, shortcut.id)
+    );
+    if (conflict) {
+      setBindingError({
+        id,
+        message: t('shortcuts.bindingTaken', '{{keys}} is already used by {{command}}.', {
+          keys: formatBindingForDisplay(binding),
+          command: shortcutLabelsById[conflict.id],
+        }),
+      });
+      return;
+    }
+    setBindingError(null);
+    setBinding(id, binding);
+  }, [bindings, setBinding, shortcutDefinitions, shortcutLabelsById, t]);
+
   useEffect(() => {
     if (!recordingId || !shortcutDefinitions.some((entry) => entry.id === recordingId)) return;
 
@@ -116,30 +133,13 @@ export const ShortcutsView: React.FC = () => {
 
       const nextBinding = eventToBinding(event);
       if (!nextBinding) return;
-      const conflictingShortcut = shortcutDefinitions.find((shortcut) =>
-        shortcut.id !== recordingId &&
-        bindings[shortcut.id] === nextBinding &&
-        shortcutsCanConflict(recordingId, shortcut.id)
-      );
-      if (conflictingShortcut) {
-        setBindingError({
-          id: recordingId,
-          message: t('shortcuts.bindingTaken', '{{keys}} is already used by {{command}}.', {
-            keys: formatBindingForDisplay(nextBinding),
-            command: shortcutLabelsById[conflictingShortcut.id],
-          }),
-        });
-        setRecordingId(null);
-        return;
-      }
-      setBinding(recordingId, nextBinding);
-      setBindingError(null);
+      applyBinding(recordingId, nextBinding);
       setRecordingId(null);
     };
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [bindings, recordingId, setBinding, shortcutLabelsById, shortcutDefinitions, t]);
+  }, [applyBinding, recordingId, shortcutDefinitions]);
 
   const conflictMap = useMemo(() => {
     const map: Record<ShortcutId, ShortcutId[]> = {} as Record<ShortcutId, ShortcutId[]>;
@@ -256,7 +256,8 @@ export const ShortcutsView: React.FC = () => {
                 const binding = contextualKey ?? bindings[id];
                 const display = formatBindingForDisplay(binding);
                 const isRecording = recordingId === id;
-                const custom = binding !== (shortcut.defaultBinding ? normalizeBinding(shortcut.defaultBinding) : null);
+                const defaultBinding = shortcut.defaultBinding ? normalizeBinding(shortcut.defaultBinding) : null;
+                const custom = binding !== defaultBinding;
                 const hints = shortcut.contextHints;
                 const visibleHints = hints.filter(hint => hint === 'chatMode' || hint === 'streaming'
                   || (hint === 'outsideSettings' && !outsideSettings));
@@ -293,14 +294,14 @@ export const ShortcutsView: React.FC = () => {
                             {custom && (
                               <button title={resetLabel} aria-label={`${resetLabel} · ${label}`}
                                 className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                onClick={() => { setBindingError(null); resetBinding(id); }}>
+                                onClick={() => applyBinding(id, defaultBinding)}>
                                 <Icon name="rotate-ccw" size={14} />
                               </button>
                             )}
                             {binding && (
                               <button title={disableLabel} aria-label={`${disableLabel} · ${label}`}
                                 className="rounded-md p-1.5 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-                                onClick={() => { setBindingError(null); setBinding(id, null); }}>
+                                onClick={() => applyBinding(id, null)}>
                                 <Icon name="minus" size={14} />
                               </button>
                             )}

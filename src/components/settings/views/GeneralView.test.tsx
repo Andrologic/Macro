@@ -395,9 +395,13 @@ describe('GeneralView', () => {
     expect(savePreferenceMock).toHaveBeenCalledWith('chatMaxTurns', 11);
   });
 
-  it('loads disabled max agent turns from preferences', async () => {
+  it('locks both controls until the disabled turn limit has loaded', async () => {
+    let finishLoading!: (value: null) => void;
+    const pending = new Promise<null>((resolve) => {
+      finishLoading = resolve;
+    });
     loadPreferenceMock.mockImplementation(async (key?: string) =>
-      key === 'chatMaxTurns' ? null : 'automatic'
+      key === 'chatMaxTurns' ? pending : 'automatic'
     );
     const { GeneralView } = await loadGeneralView();
 
@@ -409,9 +413,21 @@ describe('GeneralView', () => {
 
     const toggle = container?.querySelector<HTMLInputElement>('#chat-max-turns-enabled');
     const input = container?.querySelector<HTMLInputElement>('#chat-max-turns');
+    expect(toggle?.disabled).toBe(true);
+    expect(input?.disabled).toBe(true);
+
+    await act(async () => {
+      input?.focus();
+      input?.blur();
+      toggle?.click();
+      finishLoading(null);
+    });
+
+    expect(toggle?.disabled).toBe(false);
     expect(toggle?.checked).toBe(false);
     expect(input?.disabled).toBe(true);
     expect(input?.value).toBe('50');
+    expect(savePreferenceMock).not.toHaveBeenCalled();
   });
 
   it('commits max agent turns with Enter', async () => {

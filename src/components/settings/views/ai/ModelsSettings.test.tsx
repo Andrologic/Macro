@@ -596,6 +596,40 @@ describe('ModelsSettings metadata model config', () => {
     expect(closeDialog).toHaveBeenCalledTimes(1);
   });
 
+  it('discards the highlighted suggestion after tabbing away and back', async () => {
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ModelsSettings />);
+      await flush();
+    });
+    act(() => Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === 'Add Model')?.click());
+    const input = container!.querySelector<HTMLInputElement>('[role="combobox"]')!;
+    const name = container!.querySelector<HTMLInputElement>('input[placeholder="e.g. GPT-4o Mini"]')!;
+    const press = (key: string, shiftKey = false) => {
+      const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
+      act(() => { document.activeElement!.dispatchEvent(event); });
+      return event;
+    };
+    act(() => input.focus());
+    act(() => setInputValue(input, 'vision'));
+    press('ArrowDown');
+    expect(input.hasAttribute('aria-activedescendant')).toBe(true);
+
+    // Happy DOM requires manually applying the default Tab focus movement.
+    expect(press('Tab').defaultPrevented).toBe(false);
+    act(() => name.focus());
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    expect(press('Tab', true).defaultPrevented).toBe(false);
+    act(() => input.focus());
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+    press('Enter');
+    expect(input.value).toBe('vision');
+    expect(name.value).toBe('');
+  });
+
   it('clears an automatic catalog name when replacing the suggested ID with a free ID', async () => {
     const { ModelsSettings } = await loadModelsSettings();
     await act(async () => {

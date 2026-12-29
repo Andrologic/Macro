@@ -20,7 +20,7 @@ function Navigation({ row, panel, kind, reader }: { row: ReaderRow; panel: Reade
     {row.busy && <span role="status">{t('common.loading')}</span>}
     <ErrorMessage code={row.error} />
     {page?.next_cursor && !row.limited && <Button size="sm" variant="secondary" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.next(panel.key, kind)}>{t(row.error ? 'common.retry' : kind === 'catalog' || !panel.history ? 'settings.connectReader.next' : 'settings.connectReader.older')}</Button>}
-    <Button size="sm" variant="ghost" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.restart(panel.key, kind)}>{t(kind === 'catalog' || !panel.history ? 'settings.connectReader.first' : 'settings.connectReader.latest')}</Button>
+    <Button size="sm" variant="ghost" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.restart(panel.key, kind)}>{t(row.error && !page ? 'common.retry' : kind === 'catalog' || !panel.history ? 'settings.connectReader.first' : 'settings.connectReader.latest')}</Button>
     {(kind === 'catalog' || row.limited) && <p role="status" className="w-full text-muted-foreground">{t('settings.connectReader.limit')}</p>}
     {row.limited && kind === 'detail' && panel.history && <Button size="sm" variant="secondary" disabled={panel.passive || panel.phase !== 'ready'} onClick={() => reader.restart(panel.key, kind, true)}>{t('settings.connectReader.anchor')}</Button>}
   </div>;
@@ -110,7 +110,7 @@ export function ConnectConsumerDialog({ ports, onClose, returnFocusRef }: { port
         {state.choices.map(item => <option key={item.id} value={item.id} disabled={!item.available || item.local || state.panels.some(panel => panel.instanceId === item.id)}>{item.label}{item.local ? ` · ${t('settings.connectReader.thisComputer')}` : !item.available ? ` · ${t('settings.connectReader.phase.error')}` : ''}</option>)}
       </select>
       <Button size="sm" disabled={!reader || !choice || state.phase !== 'ready' || state.panels.length >= 2 || !state.choices.some(item => item.id === choice && item.available && !item.local) || state.panels.some(panel => panel.instanceId === choice)} onClick={() => { try { reader?.open(choice, false); setChoice(''); setSelectionError(null); } catch (error) { setSelectionError(error instanceof PilotClientError ? error.code : 'unavailable'); } }}>{t('settings.connectReader.add')}</Button>
-      <Button size="sm" variant="ghost" disabled={!reader || state.phase === 'loading' || state.phase === 'locked'} onClick={() => void reader?.refresh()}>{t('settings.connectReader.verify')}</Button>
+      <Button size="sm" variant="ghost" disabled={!reader || state.phase === 'loading' || state.phase === 'locked'} onClick={() => { setSelectionError(null); void reader?.refresh(); }}>{t('settings.connectReader.verify')}</Button>
       {state.panels.length === 2 && <span className="text-xs text-muted-foreground">{t('settings.connectReader.twoLimit')}</span>}
       {state.phase === 'loading' && <span role="status" className="text-xs">{t('common.loading')}</span>}
       {state.phase === 'locked' && <p role="status" className="text-xs">{t('settings.connectReader.locked')}</p>}

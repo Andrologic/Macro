@@ -1124,7 +1124,10 @@ export const ModelsSettings: React.FC = () => {
                     ? `${catalogSuggestionsId}-${catalogSuggestionIndex}` : undefined}
                   autoComplete="off"
                   onFocus={() => setCatalogSuggestionsOpen(true)}
-                  onBlur={() => setCatalogSuggestionsOpen(false)}
+                  onBlur={() => {
+                    setCatalogSuggestionsOpen(false);
+                    setCatalogSuggestionIndex(-1);
+                  }}
                   onChange={(event) => {
                     setManualModelId(event.target.value);
                     if (suggestedNameRef.current !== null) {

@@ -8,6 +8,13 @@ export function useLaunchFolder() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  const [readAttempt, setReadAttempt] = useState(0);
+
+  const retryRead = () => {
+    setFailed(false);
+    setReadAttempt(attempt => attempt + 1);
+  };
+
   useEffect(() => {
     let active = true;
     void architectLaunch.getAutomaticFolder().then(
@@ -15,7 +22,7 @@ export function useLaunchFolder() {
       () => { if (active) setFailed(true); },
     );
     return () => { active = false; };
-  }, []);
+  }, [readAttempt]);
 
   const changeFolder = async (reset: boolean) => {
     setBusy(true);
@@ -32,5 +39,5 @@ export function useLaunchFolder() {
     }
   };
 
-  return { folder, busy, failed, changeFolder };
+  return { folder, busy, failed, retryRead, changeFolder };
 }

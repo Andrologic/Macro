@@ -150,6 +150,23 @@ describe('app update store', () => {
     });
   });
 
+  test('reports an installation error when the checked update failed activation', async () => {
+    const { client } = buildClient();
+    const failedUpdate = { ...update, activationError: 'Activation failed' };
+    const store = createAppUpdateStore({
+      ...client,
+      checkAndDownload: async () => ({ currentVersion: update.currentVersion, update: failedUpdate }),
+    });
+
+    expect(await store.getState().checkForUpdates()).toBe('error');
+    expect(store.getState()).toMatchObject({
+      phase: 'error',
+      errorOperation: 'install',
+      error: 'The update could not be installed',
+      availableUpdate: failedUpdate,
+    });
+  });
+
   test('classifies a failure after progress as a download error', async () => {
     const { client } = buildClient({ downloadError: new Error('offline') });
     const store = createAppUpdateStore(client);
