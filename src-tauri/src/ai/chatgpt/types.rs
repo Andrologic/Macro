@@ -369,7 +369,7 @@ pub(super) async fn read_error_response(mut response: reqwest::Response) -> Resu
         .map_err(|_| "ChatGPT error response body timed out.".to_string())?
 }
 
-fn bounded_error_message(message: &str) -> String {
+pub(super) fn bounded_error_message(message: &str) -> String {
     let mut chars = message.chars();
     let prefix: String = chars.by_ref().take(MAX_ERROR_MESSAGE_CHARS).collect();
     if chars.next().is_some() {

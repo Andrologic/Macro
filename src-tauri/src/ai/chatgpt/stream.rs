@@ -144,14 +144,12 @@ async fn stream_chat_inner(
         };
         let chunk = chunk.map_err(|error| format!("Failed to read ChatGPT stream: {}", error))?;
         let mut completed = false;
-        let terminal = process_sse_events_until_terminal(parser.push(&chunk)?, |event| {
-            if !emitted_first_provider_event {
-                emitted_first_provider_event = true;
-                timeline.emit("first_provider_event");
-            }
-            if is_sse_done_marker(event) {
-                return Ok(true);
-            }
+        let events = parser.push(&chunk)?;
+        if !emitted_first_provider_event && !events.is_empty() {
+            emitted_first_provider_event = true;
+            timeline.emit("first_provider_event");
+        }
+        let terminal = process_sse_events_until_terminal(events, |event| {
             completed = process_sse_event(
                 &app_handle,
                 &request,
@@ -172,14 +170,11 @@ async fn stream_chat_inner(
 
     if !saw_terminal {
         let mut completed = false;
-        let _terminal = process_sse_events_until_terminal(parser.finish()?, |event| {
-            if !emitted_first_provider_event {
-                emitted_first_provider_event = true;
-                timeline.emit("first_provider_event");
-            }
-            if is_sse_done_marker(event) {
-                return Ok(true);
-            }
+        let events = parser.finish()?;
+        if !emitted_first_provider_event && !events.is_empty() {
+            timeline.emit("first_provider_event");
+        }
+        let _terminal = process_sse_events_until_terminal(events, |event| {
             completed = process_sse_event(
                 &app_handle,
                 &request,
@@ -476,20 +471,11 @@ impl SseParser {
 fn process_sse_event(
     app_handle: &AppHandle,
     request: &AiChatRequest,
-    raw_event: &str,
+    value: Value,
     completion_accumulator: &mut StreamingCompletionAccumulator,
     started_at: Instant,
     emitted_first_token: &mut bool,
 ) -> Result<bool, String> {
-    let Some(payload) = extract_sse_data(raw_event) else {
-        return Ok(false);
-    };
-    if payload == "[DONE]" {
-        return Ok(false);
-    }
-
-    let value: Value = serde_json::from_str(&payload)
-        .map_err(|error| format!("Invalid SSE payload: {}", error))?;
     if let Some(response_id) = extract_response_id(&value) {
         completion_accumulator.response_id = Some(response_id);
     }
@@ -628,7 +614,6 @@ fn process_sse_event(
                 .map_err(|error| error.to_string())?;
             Ok(true)
         }
-        "response.failed" => Err(extract_stream_error(&value)),
         "response.incomplete" => {
             let output_text = select_best_output_text(
                 extract_completed_output_text(&value),
@@ -690,16 +675,23 @@ fn process_sse_event(
     }
 }
 
-fn is_sse_done_marker(raw_event: &str) -> bool {
-    extract_sse_data(raw_event).as_deref() == Some("[DONE]")
-}
-
 fn process_sse_events_until_terminal<F>(events: Vec<String>, mut process: F) -> Result<bool, String>
 where
-    F: FnMut(&str) -> Result<bool, String>,
+    F: FnMut(Value) -> Result<bool, String>,
 {
     for event in events {
-        if process(&event)? {
+        let Some(payload) = extract_sse_data(&event) else {
+            continue;
+        };
+        if payload == "[DONE]" {
+            return Ok(true);
+        }
+        let value: Value = serde_json::from_str(&payload)
+            .map_err(|error| format!("Invalid SSE payload: {}", error))?;
+        if matches!(value["type"].as_str(), Some("error" | "response.failed")) {
+            return Err(extract_stream_error(&value));
+        }
+        if process(value)? {
             return Ok(true);
         }
     }
@@ -1572,20 +1564,27 @@ fn content_to_plain_text(content: &AiChatMessageContent) -> String {
 }
 
 fn extract_stream_error(payload: &Value) -> String {
-    payload
-        .get("response")
-        .and_then(|response| response.get("error"))
-        .and_then(|error| error.get("message").or_else(|| error.get("code")))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| "ChatGPT stream failed.".to_string())
+    let nested = &payload["response"]["error"];
+    let error = &payload["error"];
+    [
+        &nested["message"],
+        &error["message"],
+        &payload["message"],
+        error,
+        &nested["code"],
+        &error["code"],
+        &payload["code"],
+    ]
+    .into_iter()
+    .filter_map(Value::as_str)
+    .find(|message| !message.trim().is_empty())
+    .map(super::types::bounded_error_message)
+    .unwrap_or_else(|| "ChatGPT stream failed.".to_string())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        extract_incomplete_reason, is_sse_done_marker, process_sse_events_until_terminal, SseParser,
-    };
+    use super::{extract_incomplete_reason, process_sse_events_until_terminal, SseParser};
     use serde_json::json;
 
     #[test]
@@ -1614,19 +1613,33 @@ mod tests {
             .expect("SSE events");
 
         assert_eq!(events.len(), 3);
-        assert!(!is_sse_done_marker(&events[0]));
-        assert!(is_sse_done_marker(&events[1]));
-
         let mut processed = Vec::new();
         let terminal = process_sse_events_until_terminal(events, |event| {
-            let data = super::extract_sse_data(event).expect("data");
-            processed.push(data.clone());
-            Ok(data == "[DONE]")
+            processed.push(event);
+            Ok(false)
         })
         .expect("event batch");
         assert!(terminal);
-        assert_eq!(processed.len(), 2);
-        assert!(!processed.iter().any(|data| data.contains("suffix")));
+        assert_eq!(processed, [json!({"type": "response.output_text.delta"})]);
+    }
+
+    #[test]
+    fn provider_error_stops_before_done_and_preserves_diagnostic() {
+        for payload in [
+            json!({"type": "error", "message": "Quota exceeded", "code": "quota"}),
+            json!({"type": "error", "error": {"message": "Quota exceeded"}}),
+            json!({"type": "response.failed", "response": {"error": {"message": "Quota exceeded"}}}),
+        ] {
+            let mut parser = SseParser::default();
+            let events = parser
+                .push(format!("data: {payload}\n\ndata: [DONE]\n\n").as_bytes())
+                .expect("SSE events");
+            assert_eq!(events.len(), 2);
+            let result = process_sse_events_until_terminal(events, |_| {
+                panic!("provider errors must not reach the completion handler")
+            });
+            assert_eq!(result, Err("Quota exceeded".to_string()));
+        }
     }
 }
 
