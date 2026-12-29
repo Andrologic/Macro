@@ -1,6 +1,6 @@
 # Serveur personnel · recette du parcours
 
-**28 décembre 2026 · essais accompagnés.**
+**29 décembre 2026 · essais accompagnés.**
 Le propriétaire peut désormais passer du brouillon à la bonne fiche dans
 Operate, vérifier les effets d’un lancement et retrouver le rapport au centre.
 Pour ouvrir le libre-service, il reste à distribuer les paquets par un canal
@@ -99,6 +99,43 @@ Après retrait de la récurrence, le serveur a confirmé deux exécutions
 distinctes et terminées pour cet essai, sans doublon ni horaire restant
 sur le déploiement. La liaison du DGX avec Connect est restée disponible
 pour renouveler les droits pendant l’absence du client.
+
+## Piloter une commande depuis la conversation d’Operate
+
+Le 29 décembre, le client Tauri de préproduction sur macOS a retrouvé le
+compte GitHub après autorisation des lectures du trousseau. Un pilote de
+recette a préparé l’import, la version 1 et l’ouverture de la fiche de
+publication. L’approbation du plan, les questions et les confirmations ont
+ensuite eu lieu dans la fenêtre native. Macro AI Fast a utilisé Qwen4 pour
+la conversation. Le correctif `5c25914b9` a permis l’activation avec une
+capacité annoncée de 262 144 jetons et un budget client de 200 000.
+
+Le plan autorisait uniquement la commande exacte `echo 50 orders` et la
+lecture du dossier privé de l’exécution. Le DGX n’avait besoin d’aucun
+modèle métier pour ce flux. Les heures ci-dessous sont celles de Paris.
+
+| Action dans le fil | Contrôle indépendant sur le DGX de recette |
+| --- | --- |
+| Refuser la première proposition, puis confirmer un lancement ponctuel | Aucun passage après le refus. Un seul départ manuel à 18 h 54 min 16 s, avec la sortie `50 orders`. |
+| Programmer chaque jour à 8 h, puis décaler à 9 h sauf le dimanche | Une seule programmation, du lundi au samedi. |
+| Suspendre puis reprendre le déploiement | Le serveur a conservé l’horaire sans démarrer de travail à la reprise. |
+| Avancer l’échéance à 19 h 01 pour observer un départ réel | Un seul départ automatique, 1,567 s après l’échéance. Le rapport contient `50 orders`. |
+| Effacer l’horaire et comparer les rapports | Deux passages réussis, aucun horaire ni travail actif, y compris après restauration du service initial. |
+
+Le brouillon et les onze échanges ont été retrouvés après réouverture et
+sélection de la tâche. Le brouillon était commun aux deux passages et
+absent d’un autre déploiement. Le même binaire a relu le trousseau sans
+nouvelle intervention. Le brouillon de contrôle a été effacé sans envoi.
+
+**Limites de l’essai.** Le service utilisateur de recette a refusé le plan
+car Bubblewrap ne pouvait pas créer son espace de noms. Le même binaire
+a été lancé temporairement sous le compte de recette, avec la visibilité
+de ce compte sur les fichiers. La commande a conservé son propre confinement.
+Le service initial a été rétabli et son empreinte vérifiée. Le fonctionnement
+avec l’isolation du service installé reste à valider. Lors de la première
+lecture, le modèle a daté le rapport du 28 au lieu du 29 décembre. Il a
+corrigé la date en comparant les deux passages. Les horodatages du serveur
+et ceux affichés par Operate concordaient dès la première lecture.
 
 ## Préproduction locale de Macro `abb53ccb4`
 
