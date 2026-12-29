@@ -4398,12 +4398,23 @@ export const useChatStore = create<ChatStore>((set, get) => {
       ]),
     );
 
+  // Each queued snapshot owns its removals so an earlier success cannot
+  // acknowledge a later deletion of the same key.
+  let pendingComposerRemovals = new Set<string>();
   const persistComposerDrafts = (
     draftsByContextKey: Record<string, ComposerDraft>,
   ): void => {
-    const removedKeys = Object.keys(get().composerDraftsByContextKey)
-      .filter(key => !Object.hasOwn(draftsByContextKey, key));
-    void saveComposerDraftsToStorage(serializeComposerDrafts(draftsByContextKey), removedKeys);
+    const removals = new Set(pendingComposerRemovals);
+    for (const key of removals) {
+      if (Object.hasOwn(draftsByContextKey, key)) removals.delete(key);
+    }
+    for (const key of Object.keys(get().composerDraftsByContextKey)) {
+      if (!Object.hasOwn(draftsByContextKey, key)) removals.add(key);
+    }
+    pendingComposerRemovals = removals;
+    void saveComposerDraftsToStorage(serializeComposerDrafts(draftsByContextKey), [...removals]).then(saved => {
+      if (saved) removals.clear();
+    });
   };
 
   const restorePersistedComposerDrafts = (
@@ -8642,7 +8653,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
           draft.images.length === 0 &&
           draft.contextRefs.length === 0
         ) {
-          if (!(contextKey in next)) return state;
+          if (!(contextKey in next)) {
+            if (pendingComposerRemovals.has(contextKey)) persistComposerDrafts(drafts);
+            return state;
+          }
           delete next[contextKey];
         } else {
           delete next[contextKey];

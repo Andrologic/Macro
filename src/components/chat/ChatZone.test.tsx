@@ -1815,6 +1815,24 @@ describe('ChatZone', () => {
     expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
   });
 
+  it('warns on a second image paste and allows plain text while decoding the first image', async () => {
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    const decoding = createDeferred<() => void>();
+    await pasteComposerImage({ onDecode: decoding.resolve });
+    const finish = await decoding.promise;
+
+    const second = await pasteComposerImage({ text: 'Image caption' });
+    expect(second.defaultPrevented).toBe(true);
+    expect(notifyWarningMock).toHaveBeenCalledWith(en.chat.contextToolbox.importBusy);
+    const text = await pasteComposerText('Notes');
+    expect(text.defaultPrevented).toBe(false);
+    expect(notifyWarningMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => { finish(); });
+    expect(getComposerEditor().value).toBe('Notes');
+    expect(requireContainer().querySelectorAll('img[alt="Pasted image"]')).toHaveLength(1);
+  });
+
   it('warns on a second drop while importing only the first file', async () => {
     await act(async () => { requireRoot().render(<ChatZone />); });
     await pasteComposerImage(async image => {

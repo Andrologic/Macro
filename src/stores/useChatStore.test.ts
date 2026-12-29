@@ -2544,6 +2544,29 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     expect(readComposerDraftsFromStorage()[key]).toEqual(draft);
   });
 
+  it('retries an empty composer save after a failed removal and skips confirmed removals', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    const key = 'context:Chat::none';
+    const empty = { text: '', images: [], contextRefs: [] };
+    save(key, { ...empty, text: 'discard me' });
+    await drainComposerDraftWrites();
+    spyOn(localStorageMock, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+    save(key, empty);
+    await expect(drainComposerDraftWrites()).rejects.toThrow('not been saved');
+    expect(useChatStore.getState().getComposerDraftForContext(key)).toBeNull();
+    expect(readComposerDraftsFromStorage()[key]?.text).toBe('discard me');
+
+    save(key, empty);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()[key]).toBeUndefined();
+    const clone = spyOn(globalThis, 'structuredClone');
+    save(key, empty);
+    await drainComposerDraftWrites();
+    expect(clone).not.toHaveBeenCalled();
+  });
+
   it('promotes an unchanged older draft and persists image changes with identical text', async () => {
     const { useChatStore } = await loadChatStore();
     useChatStore.setState({ composerDraftsByContextKey: {} });

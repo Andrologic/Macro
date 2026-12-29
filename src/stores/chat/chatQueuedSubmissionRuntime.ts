@@ -123,13 +123,13 @@ export function createQueuedSubmissionRuntime(ports: QueuePorts) {
       // Keep later serialized mutations based on what was actually saved,
       // even when the following native ACK is lost. Never reinsert a removed copy.
       entries = next;
+      refreshRecovery();
       for (const entry of removed) {
         const admission = admissions.get(entry.id);
         if (!admission) throw new Error('Queued submission admission is missing.');
         await ports.finish(admission);
         admissions.delete(entry.id);
       }
-      refreshRecovery();
     });
     writes = write;
     return write;
@@ -351,11 +351,10 @@ export function createQueuedSubmissionRuntime(ports: QueuePorts) {
       const entry = await pendingEntry(id, true);
       try {
         await persist(current => current.filter(candidate => candidate.id !== id));
+      } finally {
         if (!entries.some(candidate => candidate.input.conversationId === entry.input.conversationId)) {
           paused.delete(entry.input.conversationId);
         }
-      }
-      finally {
         mutating.delete(id);
         queueMicrotask(() => void drain(entry.input.conversationId));
       }

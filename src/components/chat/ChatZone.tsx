@@ -2132,9 +2132,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   };
 
   const handleComposerPaste = async (event: React.ClipboardEvent<HTMLElement>) => {
-    if (isComposerDisabled || isSpeechEnhancing || attachmentImportInFlightRef.current) return;
+    if (isComposerDisabled || isSpeechEnhancing) return;
     const files = consumeComposerImagePaste(event);
     if (files.length === 0) return;
+    if (attachmentImportInFlightRef.current) {
+      notify.warning(t('chat.contextToolbox.importBusy', 'An attachment import is already in progress. Try again when it finishes.'));
+      return;
+    }
     attachmentImportInFlightRef.current = true;
     setIsAttachingFiles(true);
     try {

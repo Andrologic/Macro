@@ -86,32 +86,23 @@ const countRun = (content: string, start: number, character: string): number => 
   return cursor - start;
 };
 
-const isMarkdownFenceStart = (content: string, start: number): { marker: string; length: number } | null => {
+const readFencePrefix = (content: string, start: number) => {
   let cursor = start;
-  let leadingSpaces = 0;
-
-  while (cursor < content.length && content[cursor] === ' ' && leadingSpaces < 4) {
+  let depth = 0;
+  while (true) {
+    cursor += Math.min(3, countRun(content, cursor, ' '));
+    if (content[cursor] !== '>') return { cursor, depth };
+    depth += 1;
     cursor += 1;
-    leadingSpaces += 1;
+    if (content[cursor] === ' ' || content[cursor] === '\t') cursor += 1;
   }
-
-  if (leadingSpaces > 3) return null;
-
-  const marker = content[cursor];
-  if (marker !== '`' && marker !== '~') return null;
-
-  const length = countRun(content, cursor, marker);
-  return length >= 3 ? { marker, length } : null;
 };
 
-const startsWithClosingFence = (
-  content: string,
-  start: number,
-  marker: string,
-  length: number
-): boolean => {
-  const candidate = isMarkdownFenceStart(content, start);
-  return !!candidate && candidate.marker === marker && candidate.length >= length;
+const readMarkdownFence = (content: string, { cursor, depth }: ReturnType<typeof readFencePrefix>) => {
+  const marker = content[cursor];
+  if (marker !== '`' && marker !== '~') return null;
+  const length = countRun(content, cursor, marker);
+  return length >= 3 ? { marker, length, depth, end: cursor + length } : null;
 };
 
 const findLatexMathClose = (
@@ -123,7 +114,7 @@ const findLatexMathClose = (
   let lineStart = start === 0 || content[start - 1] === '\n';
 
   while (cursor < content.length) {
-    if (lineStart && isMarkdownFenceStart(content, cursor)) {
+    if (lineStart && readMarkdownFence(content, readFencePrefix(content, cursor))) {
       return -1;
     }
 
@@ -150,27 +141,30 @@ export const normalizeLatexBracketMath = (content: string): string => {
   let cursor = 0;
   let lineStart = true;
   let inlineCodeTicks = 0;
-  let fenceMarker: string | null = null;
-  let fenceLength = 0;
-  let fenceClosesAtLineEnd = false;
+  let fence: ReturnType<typeof readMarkdownFence> = null;
   let changed = false;
 
   while (cursor < content.length) {
-    if (fenceMarker) {
-      const closesFence = lineStart && startsWithClosingFence(content, cursor, fenceMarker, fenceLength);
-      if (closesFence) {
-        fenceClosesAtLineEnd = true;
+    if (lineStart && !inlineCodeTicks) {
+      const prefix = readFencePrefix(content, cursor);
+      const candidate = readMarkdownFence(content, prefix);
+      // Leaving a blockquote implicitly closes any fence opened inside it.
+      if (fence && prefix.depth < fence.depth) fence = null;
+      if (fence || candidate) {
+        const newline = content.indexOf('\n', cursor);
+        const end = newline === -1 ? content.length : newline + 1;
+        if (!fence) {
+          fence = candidate;
+        } else if (
+          candidate && candidate.depth === fence.depth && candidate.marker === fence.marker &&
+          candidate.length >= fence.length && !content.slice(candidate.end, end).trim()
+        ) {
+          fence = null;
+        }
+        output += content.slice(cursor, end);
+        cursor = end;
+        continue;
       }
-      const current = content[cursor];
-      output += current;
-      cursor += 1;
-      lineStart = current === '\n';
-      if (fenceClosesAtLineEnd && (lineStart || cursor >= content.length)) {
-        fenceMarker = null;
-        fenceLength = 0;
-        fenceClosesAtLineEnd = false;
-      }
-      continue;
     }
 
     if (inlineCodeTicks > 0) {
@@ -190,20 +184,6 @@ export const normalizeLatexBracketMath = (content: string): string => {
       cursor += 1;
       lineStart = current === '\n';
       continue;
-    }
-
-    if (lineStart) {
-      const fence = isMarkdownFenceStart(content, cursor);
-      if (fence) {
-        fenceMarker = fence.marker;
-        fenceLength = fence.length;
-        fenceClosesAtLineEnd = false;
-        const currentFenceCharacter = content[cursor];
-        output += currentFenceCharacter;
-        cursor += 1;
-        lineStart = currentFenceCharacter === '\n';
-        continue;
-      }
     }
 
     const current = content[cursor];
@@ -351,7 +331,15 @@ interface CodeBlockProps {
 const CodeBlock: React.FC<CodeBlockProps> = ({ content, language = 'text', blockKey }) => {
   const { t } = useTranslation();
   const isStreaming = React.useContext(MarkdownStreamingContext);
-  const [copied, setCopied] = useState(false);
+  const [copiedContent, setCopiedContent] = useState<string | null>(null);
+  const copied = copiedContent === content;
+  const copyRequest = React.useRef(0);
+
+  React.useEffect(() => {
+    if (copiedContent === null) return;
+    const timeout = setTimeout(() => setCopiedContent(null), 2000);
+    return () => clearTimeout(timeout);
+  }, [copiedContent]);
 
   const normalizedLang = useMemo(() => {
     const lang = language.toLowerCase().trim();
@@ -372,11 +360,11 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ content, language = 'text', block
   }, [content, normalizedLang, autoDetect, deferDetection]);
 
   const handleCopy = useCallback(async () => {
-    setCopied(false);
+    const request = ++copyRequest.current;
+    setCopiedContent(null);
     try {
       await navigator.clipboard.writeText(content);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (request === copyRequest.current) setCopiedContent(content);
     } catch {
       notify.error(t('codeViewer.copyFailed', 'Unable to copy the code.'));
     }

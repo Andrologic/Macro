@@ -2015,17 +2015,15 @@ export const estimateConversationFootprint = (
     return confidences.length > 0 ? 'model_formula' : 'unknown';
   })();
   const importedHistory = Boolean(portableArchiveBinding(params.orderedMessages));
-  const hasCompactedState = params.preparedMessages.some(
-    (message) =>
-      (message.role === 'system' || (message.role === 'user' && importedHistory)) &&
-      typeof message.content === 'string' &&
-      message.content.includes(COMPACTED_CONVERSATION_STATE_MARKER)
-  );
+  const isCompactionSummary = (message: StreamMessage) =>
+    (message.role === 'system' || (message.role === 'user' && importedHistory)) &&
+    typeof message.content === 'string' &&
+    message.content.includes(COMPACTED_CONVERSATION_STATE_MARKER);
 
   const hiddenContextTokens = (() => {
-    if (hasCompactedState) return 0;
     let total = 0;
     for (const message of params.preparedMessages) {
+      if (isCompactionSummary(message)) continue;
       if ((message.provider_input_items?.length ?? 0) > 0) continue;
       if (typeof message.content !== 'string') continue;
       for (const match of message.content.matchAll(TOOL_CONTEXT_BLOCK_REGEX)) {
@@ -2049,12 +2047,7 @@ export const estimateConversationFootprint = (
       message.hidden_context.includes('<tool_context')
   ).length;
   const summaryTokens = params.preparedMessages
-    .filter(
-      (message) =>
-        (message.role === 'system' || (message.role === 'user' && importedHistory)) &&
-        typeof message.content === 'string' &&
-        message.content.includes(COMPACTED_CONVERSATION_STATE_MARKER)
-    )
+    .filter(isCompactionSummary)
     .reduce((total, message) => total + estimateTokensForStreamContent(message.content), 0);
   const latestPreparedUserMessage = [...params.preparedMessages]
     .reverse()

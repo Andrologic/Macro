@@ -4,7 +4,7 @@ import { chatSendFixture } from '../../test-utils/chatSendFixture';
 import { createDeferred } from '../../test-utils/deferred';
 import { captureQueuedSubmission, loadQueuedSubmissions, QUEUED_SUBMISSIONS_STORAGE_KEY } from './chatQueuedSubmissions';
 import type { ChatIntentAdmission } from '../../services/ipc/chatAdmission';
-import { createQueuedSubmissionRuntime, type QueuedSubmissionPreview } from './chatQueuedSubmissionRuntime';
+import { createQueuedSubmissionRuntime, type QueuedSubmissionPreview, type QueuedSubmissionRecoveries } from './chatQueuedSubmissionRuntime';
 
 beforeEach(() => window.localStorage.removeItem(QUEUED_SUBMISSIONS_STORAGE_KEY));
 const entry = (id: string, content = id) => {
@@ -13,6 +13,7 @@ const entry = (id: string, content = id) => {
 };
 const setup = () => {
   let blocked = true;
+  let recoveries: QueuedSubmissionRecoveries = {};
   let previews: QueuedSubmissionPreview[] = [];
   const read = mock(async (_id: string): Promise<ChatMessage[]> => []);
   const send = mock(async (next: ReturnType<typeof entry>) => {
@@ -24,10 +25,11 @@ const setup = () => {
   const queue = createQueuedSubmissionRuntime({
     admit, finish,
     blocked: () => blocked, cancelled: () => false, read, send,
-    publish: () => {}, saveImages: () => true, recovery: () => {}, pending: () => {}, attempted: () => {},
+    publish: () => {}, saveImages: () => true, pending: () => {}, attempted: () => {},
+    recovery: value => { recoveries = value; },
     previews: value => { previews = value; },
   });
-  return { queue, read, send, admit, finish, release: () => { blocked = false; }, previews: () => previews };
+  return { queue, read, send, admit, finish, recoveries: () => recoveries, release: () => { blocked = false; }, previews: () => previews };
 };
 
 describe('live queued messages', () => {
@@ -182,6 +184,31 @@ describe('queued intent ownership', () => {
     await Promise.all([drain, retirement]);
     expect(f.send).not.toHaveBeenCalled();
     expect(loadQueuedSubmissions().map(x => x.id)).toEqual(['pending']);
+  });
+
+  it('clears the preview and count before a late native removal failure', async () => {
+    const f = setup();
+    const removed = entry('removed');
+    await f.queue.accept(removed, true);
+    expect(f.recoveries()[removed.input.conversationId].count).toBe(1);
+    const entered = createDeferred<void>();
+    const finish = createDeferred<void>();
+    f.finish.mockImplementationOnce(async () => {
+      entered.resolve();
+      await finish.promise;
+      throw new Error('ACK lost');
+    });
+    const removal = f.queue.removeEntry(removed.id);
+    await entered.promise;
+    expect(loadQueuedSubmissions()).toEqual([]);
+    expect(f.previews()).toEqual([]);
+    expect(f.recoveries()).toEqual({});
+    finish.resolve();
+    await expect(removal).rejects.toThrow('ACK lost');
+    expect(f.previews()).toEqual([]);
+    expect(f.recoveries()).toEqual({});
+    await f.queue.accept(entry('next'));
+    expect(f.previews().map(x => x.state)).toEqual(['waiting']);
   });
 
   it('does not resurrect a removed copy when its native ACK is lost', async () => {
