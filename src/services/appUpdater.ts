@@ -130,15 +130,13 @@ export const appUpdaterClient: AppUpdaterClient = new TauriAppUpdaterClient();
 
 export type AppUpdateErrorOperation = 'check' | 'download' | 'install';
 
-export const toAppUpdateErrorMessage = (
-  _error: unknown,
-  operation: AppUpdateErrorOperation,
-): string => {
+export const appUpdateErrorDetail = (operation: AppUpdateErrorOperation): string | null => {
   if (operation === 'download') {
     return i18n.t('updates.downloadFailed', 'The update could not be downloaded');
   }
   if (operation === 'install') {
     return i18n.t('updates.installFailed', 'The update could not be installed');
   }
-  return i18n.t('updates.checkFailed', 'Unable to check for updates');
+  // The UI already translates the check failure heading in the current language.
+  return null;
 };

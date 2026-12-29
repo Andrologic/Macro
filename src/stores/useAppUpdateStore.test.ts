@@ -167,6 +167,18 @@ describe('app update store', () => {
     });
   });
 
+  test('leaves the localized check failure heading to the UI without duplicating it as a detail', async () => {
+    const { client } = buildClient();
+    const offline = async () => { throw new Error('offline'); };
+    const store = createAppUpdateStore({ ...client, status: offline, checkAndDownload: offline });
+    const failure = { phase: 'error', errorOperation: 'check', error: null };
+
+    await store.getState().initialize();
+    expect(store.getState()).toMatchObject(failure);
+    expect(await store.getState().checkForUpdates({ explicit: true })).toBe('error');
+    expect(store.getState()).toMatchObject(failure);
+  });
+
   test('classifies a failure after progress as a download error', async () => {
     const { client } = buildClient({ downloadError: new Error('offline') });
     const store = createAppUpdateStore(client);

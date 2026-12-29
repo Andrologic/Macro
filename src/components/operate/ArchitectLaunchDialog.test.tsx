@@ -437,10 +437,15 @@ it("distinguishes a failed catalog from an empty catalog on retry", async () => 
   await showCatalog();
   expect(dialog().textContent).toContain("Macro could not list your blueprints.");
   expect(dialog().textContent).not.toContain("No blueprint is ready");
+  expect(dialog().textContent).not.toContain("Checking…");
+  expect(submit().hasAttribute("title")).toBe(false);
   projects.length = 0;
   await act(async () => dialog().querySelector<HTMLButtonElement>("[role=alert] button")!.click());
   expect(dialog().querySelector("[role=alert]")).toBeNull();
   expect(dialog().textContent).toContain("No blueprint is ready");
+  expect(dialog().textContent).not.toContain("Checking…");
+  expect(submit().hasAttribute("title")).toBe(false);
+  expect(submit().disabled).toBe(true);
 });
 
 for (const index of [0, 1]) {

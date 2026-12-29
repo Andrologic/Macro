@@ -214,7 +214,9 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
   const settled = !!current && !checking && !pending;
   const ready = settled && !busy && !messageMissing && launchValues !== null;
   const choosing = !!catalog?.choices.length && !blueprintId;
-  const reason = busy ? undefined : choosing ? t("agsdl.launch.chooseSystemReason") : !current && problem ? t("agsdl.launch.recheckReason") : !current || checking ? t("agsdl.launch.checkingReason")
+  const reason = busy ? undefined : choosing ? t("agsdl.launch.chooseSystemReason")
+    : versionNumber === undefined ? undefined
+    : !current && problem ? t("agsdl.launch.recheckReason") : !current || checking ? t("agsdl.launch.checkingReason")
     : pending ? t("agsdl.launch.remaining", { count: pending }) : launchValues === null ? t("agsdl.launch.fields.invalidValues") : messageMissing ? t("agsdl.launch.messageRequired") : undefined;
   const replaced = Object.keys(modelOverrides).filter(agent => !current?.blockers.some(blocker => blocker.code === "modelUnavailable" && blocker.subject === agent));
 

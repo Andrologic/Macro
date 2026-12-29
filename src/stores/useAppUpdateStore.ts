@@ -2,7 +2,7 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import i18n from '../i18n';
 import {
   appUpdaterClient,
-  toAppUpdateErrorMessage,
+  appUpdateErrorDetail,
   type AppUpdateMetadata,
   type AppUpdaterClient,
 } from '../services/appUpdater';
@@ -174,16 +174,14 @@ export const createAppUpdateStore = (
               availableUpdate: result.update,
               downloadedBytes: 0,
               totalBytes: result.update.activationError ? null : 0,
-              error: activationFailed
-                ? toAppUpdateErrorMessage(result.update.activationError, 'install')
-                : null,
+              error: activationFailed ? appUpdateErrorDetail('install') : null,
               errorOperation: activationFailed ? 'install' : null,
             });
-          } catch (error) {
+          } catch {
             if (revision !== stateRevision) return;
             set({
               phase: 'error',
-              error: toAppUpdateErrorMessage(error, 'check'),
+              error: appUpdateErrorDetail('check'),
               errorOperation: 'check',
             });
           } finally {
@@ -266,21 +264,17 @@ export const createAppUpdateStore = (
               currentVersion: result.currentVersion,
               availableUpdate: result.update,
               downloadedBytes: state.totalBytes ?? state.downloadedBytes,
-              error: activationError
-                ? toAppUpdateErrorMessage(activationError, 'install')
-                : null,
+              error: activationError ? appUpdateErrorDetail('install') : null,
               errorOperation: activationError ? 'install' : null,
             }));
             return phase;
-          } catch (error) {
+          } catch {
             if (revision !== stateRevision) return 'error';
+            const errorOperation = downloadStarted ? 'download' : 'check';
             set({
               phase: 'error',
-              error: toAppUpdateErrorMessage(
-                error,
-                downloadStarted ? 'download' : 'check',
-              ),
-              errorOperation: downloadStarted ? 'download' : 'check',
+              error: appUpdateErrorDetail(errorOperation),
+              errorOperation,
               downloadedBytes: 0,
               totalBytes: null,
             });
@@ -315,11 +309,11 @@ export const createAppUpdateStore = (
               return false;
             }
             return true;
-          } catch (error) {
+          } catch {
             if (revision !== stateRevision) return false;
             set({
               phase: 'error',
-              error: toAppUpdateErrorMessage(error, 'install'),
+              error: appUpdateErrorDetail('install'),
               errorOperation: 'install',
             });
             return false;
