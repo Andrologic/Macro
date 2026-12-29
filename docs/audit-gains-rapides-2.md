@@ -2,6 +2,31 @@
 
 29 décembre 2026 · Révision `7e8e4dc0b` · Comparaison avec `a87b1fcad`
 
+## Suivi des corrections
+
+**Les 38 fiches XS sont corrigées.** Les 26 fiches S et les 3 fiches M restent ouvertes. Les constats, les priorités et les références de lignes ci-dessous décrivent la révision auditée.
+
+| Fiches XS | Changements | Commit |
+| --- | --- | --- |
+| 07, 09, 40, 41, 42, 43, 47 | Sélection des modèles, arrêt de Pilot, reprise dans Connect, catalogues MCP, formulaires et compétences | `4d07b19b7` |
+| 08, 25, 27, 28, 29, 30, 34, 35 | Édition de projets, lancement, rappels, export, recherche, réponses structurées et sélection dans l’aperçu | `a8a967374` |
+| 13, 14, 15, 16, 17, 21 | File d’envoi, brouillons, collage d’images, copie de code et mesure du contexte après résumé | `0fb7a1af0` |
+| 22, 44, 62, 63 | Erreurs du flux ChatGPT, conformité des compétences et statut Git sous WSL | `31f004455` |
+| 46, 48, 49, 50, 51, 52, 53, 58, 59 | Thèmes, recherche dans le terminal, panneaux, raccourcis, notifications et erreurs de mise à jour | `6679c36b9` |
+| 64, 65 | Sélection des tests après suppression et vérification de la destination des tags | `11fd28d0b` |
+| 66, 67 | Configuration d’Argentic au premier lancement et compilation du binaire auxiliaire avant les tests Rust | `05238664a` |
+
+### Vérifications après correction
+
+- Les **20 reproductions Bun** du lot XS passent. Pour la fiche 27, le scénario fournit désormais l’instant initial à la fonction de lecture du formulaire. Pour la fiche 42, il utilise la commande de reprise distincte du retour aux messages récents. Les résultats attendus sont inchangés. Des tests React vérifient également les clics dans les deux interfaces.
+- Les **88 fichiers de tests Bun** concernés totalisent **1 974 réussites** dans le profil courant. Les deux scénarios d’historique portable désactivés par défaut ont réussi séparément sur données synthétiques. Le test de normalisation reproduit les citations d’une ancienne version et simule la relecture des images à partir des données produites par le moteur natif (`dc7db5500`).
+- **47 tests Rust ciblés** ont réussi, dont les tests du parseur WSL et de Git sur un dépôt temporaire. Sur une copie sans binaire auxiliaire, la séquence du guide a produit le binaire que Cargo a repris à l’identique.
+- Le typage, ESLint, le formatage Rust, les traductions des six langues, les frontières d’architecture, les versions, les workflows et la compilation de production de l’interface ont été vérifiés.
+
+Les contrôles ont utilisé des composants React en environnement de test et des services simulés. Aucune session interactive de Macro, de Windows ou de WSL n’a été ouverte pour ce lot. Le microphone est resté désactivé. Aucun appel à un fournisseur, envoi Git ou programme d’installation réel n’a été déclenché.
+
+## Priorités de l’audit initial
+
 **67 points retenus après recoupement des 40 revues Astra.** Les 12 premiers méritent une attention prioritaire, car ils peuvent déclencher une action imprévue, altérer l’état enregistré ou laisser une opération sans issue claire.
 
 **Premier lot recommandé** — Commencer par les fiches **07, 08 et 09**. Trois corrections locales protègent respectivement le modèle sélectionné, le travail d’édition et l’arrêt de Pilot. En parallèle, traiter **01 et 02** pour éviter qu’un outil soit proposé deux fois à l’exécution ou qu’un message parte malgré une demande d’arrêt.
