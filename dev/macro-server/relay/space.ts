@@ -165,6 +165,7 @@ export class TestSpace {
         capabilities: [...capabilitiesFixture.result.capabilities, 'macro-server-providers-1', 'macro-server-details-1'], instance_id: this.binding.instance_id,
         ...lifetime('observed_at', 300_000) };
       case 'inventory.read': return { space_id: this.binding.space_id, server_label: 'Serveur de recette', observed_at: iso(), rights: this.rights,
+        ...(body.publication_source && { publication_target: this.publicationTarget(body.publication_source) }),
         deployments: this.deployments, runs: this.deleted ? [] : [{ ...this.run, ...(body.include_context && this.origin),
           report_summary: this.run.status === 'succeeded' ? 'Synthèse du jour disponible' : null, requests: this.question ? [this.question] : [] }], runs_truncated: false };
       case 'run.read': return this.detail(body);
@@ -252,6 +253,15 @@ export class TestSpace {
     transfer[body.part].last_chunk = { offset: body.offset, bytes: data.length, sha256: body.sha256 };
     if (['archive', 'settings'].every(part => transfer[part].next_offset === transfer[part].bytes)) transfer.state = 'complete';
     return structuredClone(transfer);
+  }
+
+  private publicationTarget(source: Wire) {
+    for (const plan of this.plans.values()) {
+      if (plan.source.library_id !== source.library_id || plan.source.system_id !== source.system_id) continue;
+      const current = this.deployments.find(item => item.deployment_id === plan.deployment?.deployment_id);
+      if (current) return { kind: 'update', deployment_id: current.deployment_id, expected_revision: current.revision };
+    }
+    return { kind: 'new' };
   }
 
   private prepare(body: Wire): Wire {
