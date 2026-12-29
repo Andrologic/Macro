@@ -215,17 +215,21 @@ export class ArchitectPublication {
     if (this.pendingVersion(key) !== undefined) return { kind: "unknown" };
     if (!this.available()) return { kind: "rejected", code: "capability_unavailable" };
     const { plan, plan_sha256 } = review;
+    const reject = async (code: string): Promise<PublicationState> => {
+      await this.discard(review);
+      return { kind: "rejected", code };
+    };
     const { target, scripts } = t.describe(key);
     const commands = approvedScripts(plan.permissions, scripts);
     if (!commands || commands.size !== review.commands.size
       || [...commands].some(([id, command]) => review.commands.get(id) !== command)) {
-      return { kind: "rejected", code: "plan_changed" };
+      return reject("plan_changed");
     }
     if (plan.source.version !== key.number || plan.source.system_id !== key.blueprintId
       || plan.space_id !== t.space_id || plan.source.library_id !== t.library_id
       || (target && plan.deployment.deployment_id !== target.deployment_id)
       || t.contract.configurationDigest(review.configuration) !== plan.configuration_sha256) {
-      return { kind: "rejected", code: "plan_changed" };
+      return reject("plan_changed");
     }
     const request = this.request("publication.confirm", {
       operation_id: t.id(), publication_id: plan.publication_id, plan_id: plan.plan_id, plan_sha256,
@@ -233,7 +237,7 @@ export class ArchitectPublication {
       approvals: [...approvals], confirmation: "activate_deployment",
     });
     const check = t.contract.inspectConfirmation(request, { plan, currentRevision: target?.revision ?? null, now: t.now() });
-    if (!check.valid) return { kind: "rejected", code: check.code };
+    if (!check.valid) return reject(check.code);
     const { account_id, session_id, device_id } = t;
     this.unresolved.set(key.blueprintId, { request, version: key.number, receipt: "unverified", actor: { account_id, session_id, device_id } });
     return this.resolveReceipt(key, "confirm");

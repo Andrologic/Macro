@@ -439,3 +439,27 @@ it("keeps the transfer on a conflicting operation or an unrelated rejection", as
     expect((await test.restart()).getState().publication!.pendingVersion(key)).toBe(key.number);
   }
 });
+
+it("releases the staged transfer when a newer revision prevents local confirmation", async () => {
+  const test = await setup(1);
+  test.reply(async request => abortReply(request));
+  const description = test.service.transport.describe(key);
+  test.service.transport.describe = () => ({ ...description, target: { deployment_id: plan.deployment.deployment_id, revision: 2 } });
+  expect(await test.activate()).toEqual({ kind: "rejected", code: "stale_revision" });
+  expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.abort"]);
+  expect(test.calls[1].body.publication_id).toBe(plan.publication_id);
+  expect(test.invalid).toEqual([]);
+});
+
+it("releases an expired plan after the server capabilities have been renewed", async () => {
+  const test = await setup();
+  test.reply(async request => abortReply(request));
+  const port = test.service.transport;
+  const now = Date.parse(plan.expires_at);
+  port.now = () => now;
+  port.capabilities = structuredClone(capabilities);
+  port.capabilities.result.observed_at = new Date(now).toISOString();
+  port.capabilities.result.expires_at = new Date(now + 300_000).toISOString();
+  expect(await test.activate()).toEqual({ kind: "rejected", code: "plan_expired" });
+  expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.abort"]);
+});
