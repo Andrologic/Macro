@@ -813,6 +813,31 @@ describe('useProviderStore secret resolution', () => {
     expect(store.getState().selectedModelId).toBe('model-a');
   });
 
+  it('keeps the selected model when enabling all models restores an earlier model', async () => {
+    const store = await setupModelPreferences();
+    await store.getState().setProviderModelEnabled('provider-openai', 'model-a', false);
+    expect(store.getState().selectedModelId).toBe('model-b');
+
+    await store.getState().setAllProviderModelsEnabled('provider-openai', true);
+    expect(store.getState().modelsByProvider['provider-openai'][0].isEnabled).toBe(true);
+    expect(store.getState().selectedModelId).toBe('model-b');
+    expect(store.getState().selectedReasoningEffort).toBe('low');
+  });
+
+  it('keeps a model selected while enabling all models is pending', async () => {
+    const store = await setupModelPreferences();
+    const write = deferred<void>();
+    setAllProviderModelsEnabledMock.mockImplementationOnce(() => write.promise);
+    const mutation = store.getState().setAllProviderModelsEnabled('provider-openai', true);
+    await flushAsyncWork();
+    expect(setAllProviderModelsEnabledMock).toHaveBeenCalledTimes(1);
+    store.getState().selectModel('model-b');
+    write.resolve();
+    await mutation;
+    expect(store.getState().selectedModelId).toBe('model-b');
+    expect(store.getState().selectedReasoningEffort).toBe('low');
+  });
+
   it('propagates a failed preference write and lets a later mutation proceed', async () => {
     const store = await setupModelPreferences();
     const firstWrite = deferred<void>();

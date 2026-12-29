@@ -60,6 +60,42 @@ describe('Connect reader DOM', () => {
     await settle(() => document.body.textContent!.includes('Alpha Chat 51'));
   });
 
+  it('retries the same anchored window until latest messages are explicitly requested', async () => {
+    const { fixture } = await mount();
+    await add('instance:alpha');
+    const owner = fixture.owner()!;
+    const acquire = owner.acquire.bind(owner);
+    let failRead: () => void;
+    let lastBody: () => unknown;
+    spyOn(owner, 'acquire').mockImplementationOnce((...args) => {
+      const lease = acquire(...args);
+      const read = spyOn(lease, 'read');
+      lastBody = () => read.mock.calls.at(-1)?.[1];
+      failRead = () => read.mockRejectedValueOnce(new PilotClientError('validation_failed'));
+      return lease;
+    });
+    const labels = en.settings.connectReader;
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Alpha Chat 1'))!.click());
+    for (let i = 1; i < 10; i++) {
+      await settle(() => button(labels.older)?.disabled === false);
+      await act(async () => button(labels.older).click());
+    }
+    await settle(() => Boolean(button(labels.anchor)));
+    failRead!();
+    await act(async () => button(labels.anchor).click());
+    await settle(() => Boolean(button(en.common.retry)));
+    const failed = lastBody!();
+    expect(failed).toMatchObject({ direction: 'backward', message_id: expect.any(String) });
+    expect(button(labels.latest)).toBeDefined();
+    await act(async () => button(en.common.retry).click());
+    await settle(() => Boolean(button(labels.older)));
+    expect(lastBody!()).toEqual(failed);
+    await act(async () => button(labels.latest).click());
+    expect(lastBody!()).not.toHaveProperty('message_id');
+    await settle(() => Boolean(button(labels.older)));
+    expect(document.body.textContent).not.toContain(labels.newCapture);
+  });
+
   it('replaces a selection error with the verification error and clears it on success', async () => {
     const { fixture } = await mount();
     const errors = en.settings.connectReader.errors;

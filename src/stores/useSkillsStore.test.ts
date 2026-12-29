@@ -239,6 +239,46 @@ describe('useSkillsStore', () => {
     expect(opened).toBe(true);
   });
 
+  it('returns null without refreshing when creation itself fails', async () => {
+    const { useSkillsStore, services } = await loadSkillsStore([]);
+    services.createSkillTemplate.mockRejectedValueOnce(new Error('Folder already exists'));
+
+    const created = await useSkillsStore.getState().createSkillTemplate({
+      name: 'new-skill',
+      description: 'Reusable guidance',
+      destinationKind: 'global',
+    });
+
+    expect(created).toBeNull();
+    expect(useSkillsStore.getState()).toMatchObject({ saving: false, lastError: 'Folder already exists' });
+    expect(services.listSkills).not.toHaveBeenCalled();
+  });
+
+  it('keeps the created skill and retries only the catalog after a refresh failure', async () => {
+    const skill = buildSkill('global:agents:new-skill:aaa111');
+    const { useSkillsStore, services } = await loadSkillsStore([skill]);
+    services.listSkills.mockRejectedValueOnce(new Error('Catalog unavailable'));
+
+    const created = await useSkillsStore.getState().createSkillTemplate({
+      name: skill.name,
+      description: skill.description,
+      destinationKind: 'global',
+    });
+
+    expect(created).toEqual(skill);
+    expect(useSkillsStore.getState()).toMatchObject({
+      skills: [skill],
+      saving: false,
+      lastError: 'Catalog unavailable',
+    });
+    expect(configuredPermissions[skill.id]).toMatchObject({ enabled: true, scriptsEnabled: false });
+
+    await useSkillsStore.getState().refreshSkills();
+    expect(useSkillsStore.getState().lastError).toBeNull();
+    expect(services.listSkills).toHaveBeenCalledTimes(2);
+    expect(services.createSkillTemplate).toHaveBeenCalledTimes(1);
+  });
+
   it('activates instructions and reads resources only for enabled valid skills', async () => {
     const skill = buildSkill('project:project-1:agents:docs:aaa111', { name: 'docs' });
     const { useSkillsStore, services } = await loadSkillsStore([skill]);

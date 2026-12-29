@@ -13,6 +13,7 @@ const setSkillEnabledMock = mock((_skillId: string, _enabled: boolean) => undefi
 const setSkillScriptsEnabledMock = mock((_skillId: string, _enabled: boolean) => undefined);
 const openDialogMock = mock(async () => '/tmp/imported-skill');
 const notifySuccessMock = mock((_message: string) => undefined);
+const notifyWarningMock = mock((_message: string, _options?: unknown) => undefined);
 const notifyErrorMock = mock((_message: string, _options?: unknown) => undefined);
 
 let importCounter = 0;
@@ -226,8 +227,8 @@ const loadSkillsView = async () => {
   mock.module('../../ui/toastService', () => ({
     notify: {
       success: notifySuccessMock,
+      warning: notifyWarningMock,
       error: notifyErrorMock,
-      warning: mock(() => undefined),
       info: mock(() => undefined),
       actionRequired: mock(() => undefined),
       dismiss: mock(() => undefined),
@@ -257,6 +258,7 @@ describe('SkillsView', () => {
     setSkillScriptsEnabledMock.mockClear();
     openDialogMock.mockClear();
     notifySuccessMock.mockClear();
+    notifyWarningMock.mockClear();
     notifyErrorMock.mockClear();
     skills = [];
     settingsBySkillId = {};
@@ -477,7 +479,9 @@ describe('SkillsView', () => {
     expect(notifySuccessMock).toHaveBeenCalledWith('Skill imported');
   });
 
-  it('offers details actions and creates a local skill template', async () => {
+  it.each(['succeeds', 'fails'])('opens the created template when catalog refresh %s', async (result) => {
+    const error = result === 'fails' ? 'Catalog unavailable' : null;
+    lastError = error;
     const skill = buildSkill('global:agents:docs:aaa111', { name: 'docs' });
     skills = [skill];
     createdSkillTemplate = buildSkill('global:agents:new-skill:bbb222', {
@@ -572,6 +576,15 @@ describe('SkillsView', () => {
       projectId: null,
     });
     expect(openSkillLocationMock).toHaveBeenCalledWith(createdSkillTemplate!.id, 'skillFile');
+    expect(document.body.textContent).not.toContain('Create skill');
+    expect(notifyErrorMock).not.toHaveBeenCalled();
+    if (error) {
+      expect(notifyWarningMock).toHaveBeenCalledWith('Skill created, but the catalog could not be updated', {
+        description: error,
+      });
+    } else {
+      expect(notifySuccessMock).toHaveBeenCalledWith('Skill template created');
+    }
   });
 
   it('keeps script permission independent from the global skill switch', async () => {

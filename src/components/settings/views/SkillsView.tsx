@@ -177,13 +177,19 @@ export const SkillsView: React.FC = () => {
       projectId: selectedLocation.projectId ?? null,
     });
     const error = useSkillsStore.getState().lastError;
-    if (!skill || error) {
+    if (!skill) {
       notify.error(t('skills.createFailed', 'Could not create skill'), {
         description: error ?? undefined,
       });
       return;
     }
-    notify.success(t('skills.created', 'Skill template created'));
+    if (error) {
+      notify.warning(t('skills.createdUpdateFailed', 'Skill created, but the catalog could not be updated'), {
+        description: error,
+      });
+    } else {
+      notify.success(t('skills.created', 'Skill template created'));
+    }
     setCreateDialogOpen(false);
     resetCreateDialog();
     const opened = await openSkillLocation(skill.id, 'skillFile');

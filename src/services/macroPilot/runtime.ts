@@ -94,11 +94,11 @@ export class PilotRuntime {
           if (reopened.length && !signal.aborted) await this.ports.chat().refreshConversationMetadata();
         }
       }
-      return this.transfers.receive({ connection });
-    };
-    const pending = listen().then(async () => {
+      if (signal.aborted || this.sending) return;
+      await this.transfers.receive({ connection });
       if (!signal.aborted) await this.ports.chat().refreshConversationMetadata();
-    }).catch(error => {
+    };
+    const pending = listen().catch(error => {
       // A failed receive ends this listener only; it never degrades phone Pilot.
       if (signal.aborted || this.sending) return;
       const code = object(error).message;

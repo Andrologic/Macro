@@ -387,6 +387,8 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
               ...(oauthClientSecretRef ? { clientSecretRef: oauthClientSecretRef } : {}),
             }
           : undefined,
+      // Replacing a stored secret can leave its reference unchanged.
+      ...(useOAuth && draft.oauthClientSecret ? { tools: [], discoveredAt: null } : {}),
       status: existing?.status === 'online' ? 'offline' : existing?.status ?? 'offline',
       lastError: null,
       lastErrorCode: null,

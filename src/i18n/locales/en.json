@@ -830,6 +830,7 @@
     "imported": "Skill imported",
     "createFailed": "Could not create skill",
     "created": "Skill template created",
+    "createdUpdateFailed": "Skill created, but the catalog could not be updated",
     "createUnavailable": "Local skill creation is only available in desktop mode.",
     "createTitle": "Create skill",
     "createNameLabel": "Name",

@@ -15,12 +15,14 @@ function ErrorMessage({ code }: { code: string | null }) {
 function Navigation({ row, panel, kind, reader }: { row: ReaderRow; panel: ReaderPanel; kind: 'catalog' | 'detail'; reader: ConsumerReader }) {
   const { t } = useTranslation();
   const page = row.page?.response.result.page;
+  const retryRead = row.error && !page;
   return <div className="flex flex-wrap items-center gap-2 border-t border-border p-2 text-xs">
     {page && <span className="text-muted-foreground">{page.offset + (row.page!.response.result.items.length ? 1 : 0)}–{page.offset + row.page!.response.result.items.length} / {page.total}</span>}
     {row.busy && <span role="status">{t('common.loading')}</span>}
     <ErrorMessage code={row.error} />
     {page?.next_cursor && !row.limited && <Button size="sm" variant="secondary" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.next(panel.key, kind)}>{t(row.error ? 'common.retry' : kind === 'catalog' || !panel.history ? 'settings.connectReader.next' : 'settings.connectReader.older')}</Button>}
-    <Button size="sm" variant="ghost" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.restart(panel.key, kind)}>{t(row.error && !page ? 'common.retry' : kind === 'catalog' || !panel.history ? 'settings.connectReader.first' : 'settings.connectReader.latest')}</Button>
+    {retryRead && <Button size="sm" variant="ghost" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.retryRead(panel.key, kind)}>{t('common.retry')}</Button>}
+    {(!retryRead || (kind === 'detail' && panel.freshAnchor)) && <Button size="sm" variant="ghost" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.restart(panel.key, kind)}>{t(kind === 'catalog' || !panel.history ? 'settings.connectReader.first' : 'settings.connectReader.latest')}</Button>}
     {(kind === 'catalog' || row.limited) && <p role="status" className="w-full text-muted-foreground">{t('settings.connectReader.limit')}</p>}
     {row.limited && kind === 'detail' && panel.history && <Button size="sm" variant="secondary" disabled={panel.passive || panel.phase !== 'ready'} onClick={() => reader.restart(panel.key, kind, true)}>{t('settings.connectReader.anchor')}</Button>}
   </div>;

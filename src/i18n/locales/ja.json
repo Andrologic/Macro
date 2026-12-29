@@ -831,6 +831,7 @@
     "imported": "Skill をインポートしました",
     "createFailed": "スキルを作成できませんでした",
     "created": "スキルテンプレートを作成しました",
+    "createdUpdateFailed": "スキルを作成しましたが、カタログを更新できませんでした",
     "createUnavailable": "ローカルスキルの作成はデスクトップモード専用です。",
     "createTitle": "スキルを作成",
     "createNameLabel": "名前",

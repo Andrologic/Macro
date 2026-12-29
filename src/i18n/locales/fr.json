@@ -830,6 +830,7 @@
     "imported": "Skill importée",
     "createFailed": "Impossible de créer la skill",
     "created": "Skill créée",
+    "createdUpdateFailed": "Skill créée, mais la mise à jour du catalogue a échoué",
     "createUnavailable": "Créez vos skills dans l’application de bureau.",
     "createTitle": "Créer une skill",
     "createNameLabel": "Nom",

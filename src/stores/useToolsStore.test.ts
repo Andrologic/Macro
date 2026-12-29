@@ -356,6 +356,38 @@ describe('useToolsStore chat toolbox policy', () => {
     expect(services.updateMCPServerSettings).not.toHaveBeenCalled();
   });
 
+  it.each(['url', 'headers', 'oauth', 'rename'])('handles a discovered MCP catalog after a %s edit', async (edit) => {
+    const { useToolsStore } = await loadUseToolsStore();
+    await useToolsStore.getState().loadSettings();
+    const { services } = await import('../services');
+    const transport = { type: 'streamable_http' as const, url: 'https://example.test/mcp' };
+    const authorization = { type: 'oauth' as const, clientId: 'original' };
+    const github = useToolsStore.getState().mcpServers[0]!;
+    useToolsStore.setState({ mcpServers: [{ ...github, transport, authorization }] });
+    await useToolsStore.getState().refreshMCPServerTools(github.id);
+    const discovered = useToolsStore.getState().mcpServers[0]!;
+    expect(discovered.discoveredAt).toBeTruthy();
+    const toolId = discovered.tools![0]!.id;
+
+    await useToolsStore.getState().upsertMCPServer({
+      ...discovered,
+      name: 'Renamed',
+      transport: {
+        ...transport,
+        url: edit === 'url' ? 'https://other.test/mcp' : transport.url,
+        headers: edit === 'headers' ? { Authorization: 'changed' } : {},
+      },
+      protocol: { mode: 'auto' },
+      authorization: { ...authorization, scopes: [], clientId: edit === 'oauth' ? 'changed' : 'original' },
+    });
+
+    const saved = useToolsStore.getState().mcpServers[0]!;
+    expect(services.updateMCPServerSettings).toHaveBeenCalledWith({ servers: { github: saved } });
+    expect(saved.tools).toEqual(edit === 'rename' ? discovered.tools : []);
+    expect(saved.discoveredAt).toBe(edit === 'rename' ? discovered.discoveredAt : null);
+    expect(Boolean(useToolsStore.getState().getMCPToolById(toolId))).toBe(edit === 'rename');
+  });
+
   it('discovers and exposes enabled MCP tools by namespaced id', async () => {
     const { useToolsStore } = await loadUseToolsStore();
 

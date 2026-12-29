@@ -789,6 +789,33 @@ it('hands a confirmed producer to one native receiver and interrupts only its id
   } finally { busy = false; await h.runtime.stop(); }
 });
 
+for (const action of ['stop', 'send'] as const) {
+  it(`skips reception when ${action} interrupts the post-reconciliation refresh`, async () => {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const refresh = mock(() => wait);
+    const chat = desktopStorePorts.chat;
+    desktopStorePorts.chat = () => ({ ...chat(), refreshConversationMetadata: refresh });
+    const order: string[] = [];
+    const h = harness(undefined, {
+      reconcile: async () => ['chat:one'],
+      receive: async () => { order.push('receive'); return 'received'; },
+      interruptIdle: async () => {},
+      send: async () => { order.push('send'); return 'sent'; },
+    });
+    try {
+      h.acceptIdlePoll(); await h.runtime.start();
+      await until(() => refresh.mock.calls.length === 1);
+      const pending = action === 'stop' ? h.runtime.stop()
+        : h.runtime.sendConversation('chat:one', 'instance:target', { providerId: 'macro-ai', modelId: 'model' });
+      release();
+      await pending;
+      expect(order).toEqual(action === 'stop' ? [] : ['send', 'receive']);
+      expect(refresh).toHaveBeenCalledTimes(action === 'stop' ? 1 : 3);
+    } finally { release(); desktopStorePorts.chat = chat; await h.runtime.stop(); }
+  });
+}
+
 it('settles interrupted transfers once, before listening, and refreshes reopened conversations', async () => {
   const order: string[] = []; let rejectReceive: ((reason: Error) => void) | undefined;
   const refresh = mock(async () => {});

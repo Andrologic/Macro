@@ -1979,10 +1979,11 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
           isEnabled: enabled,
         }));
         const modelsByProvider = { ...state.modelsByProvider, [providerId]: updatedModels };
-        const selectedModelId = enabled ? getFirstEnabledModelId(updatedModels) : null;
+        const selectedStillEnabled = enabled && updatedModels.some((model) => model.id === state.selectedModelId);
+        const selectedModelId = getFirstEnabledModelId(updatedModels);
         return {
           modelsByProvider,
-          ...(state.selectedProviderId === providerId ? {
+          ...(state.selectedProviderId === providerId && !selectedStillEnabled ? {
             selectedModelId,
             selectedReasoningEffort: resolveSelectedReasoningEffort({
               providerId,
