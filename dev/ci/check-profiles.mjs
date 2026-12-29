@@ -72,18 +72,23 @@ argenticChecks.push(
     '--test', 'approval_boundary', '--', '--test-threads=1',
   ]),
 );
-// Argentic's content reader has its own harness and does not implement libtest listing.
-const argenticPlanFirstTest = 'standalone::tests::argentic_tests::plan_first_auto_blocks_writes_until_a_plan';
+// Under concurrent load the provider deadline can expire and the restart
+// scenario can close the consent receiver before the fixture sends its reply.
+const isolatedArgenticTests = [
+  'standalone::tests::argentic_tests::plan_first_auto_blocks_writes_until_a_plan',
+  'engine::host::conformance::call_executor_tests::private_mcp::private_mcp_does_not_send_without_current_consent',
+];
 const argenticCiChecks = argenticChecks.flatMap((check) => {
   if (!check.args.includes('--all-targets')) return [check];
   if (!check.args.includes('argentic-runtime')) return [withNextest(check)];
+  const isolated = isolatedArgenticTests.map(name => `test(=${name})`).join(' | ');
   return [
-    withNextest(check, ['-E', `not (binary(=content_reader) | test(=${argenticPlanFirstTest}))`]),
-    // The provider request deadline is sensitive to concurrent test load.
-    step('Run standalone Argentic plan-first test in isolation', 'bun', [
+    withNextest(check, ['-E', `not (binary(=content_reader) | ${isolated})`]),
+    step('Run timing-sensitive Argentic tests in isolation', 'bun', [
       argenticScript, 'argentic-runtime', 'test', '--locked', '--lib',
-      '--', argenticPlanFirstTest, '--exact', '--test-threads=1',
+      '--', ...isolatedArgenticTests, '--exact', '--test-threads=1',
     ]),
+    // The content reader has its own harness and does not implement libtest listing.
     step('Run standalone Argentic content reader harness', 'bun', [
       argenticScript, 'argentic-runtime', 'test', '--locked', '--test', 'content_reader',
     ]),

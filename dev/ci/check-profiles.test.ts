@@ -29,23 +29,31 @@ describe('local CI profiles', () => {
   test('parallel Linux native jobs preserve every focused check', () => {
     const argentic = names('argentic-ci').filter(name => ![
       'Run standalone Argentic content reader harness',
-      'Run standalone Argentic plan-first test in isolation',
+      'Run timing-sensitive Argentic tests in isolation',
     ].includes(name));
     expect(new Set([...argentic, ...names('native-contracts'), ...names('native-tests')]))
       .toEqual(new Set(names('native-core').filter(name => name !== 'Verify native process interruption recovery')));
   });
 
-  test('runs the custom Argentic content reader through Cargo exactly once', () => {
+  test('runs timing-sensitive Argentic cases serially outside the parallel suite', () => {
     const checks = stepsForProfile('argentic-ci');
     const runtime = checks.find(check => check.args.includes('argentic-runtime') && check.args.includes('nextest'));
-    const filter = runtime?.args.at(-1);
-    expect(filter).toContain('binary(=content_reader)');
-    const planFirst = checks.find(check => check.name === 'Run standalone Argentic plan-first test in isolation');
-    expect(planFirst?.args.slice(-3)).toEqual([
+    const isolated = checks.filter(check => check.args.includes('argentic-runtime') && check.args.includes('--exact'));
+    const cases = [
       'standalone::tests::argentic_tests::plan_first_auto_blocks_writes_until_a_plan',
-      '--exact', '--test-threads=1',
+      'engine::host::conformance::call_executor_tests::private_mcp::private_mcp_does_not_send_without_current_consent',
+    ];
+    expect(isolated.map(check => check.args)).toEqual([[
+      'dev/ci/argentic.mjs', 'argentic-runtime', 'test', '--locked', '--lib',
+      '--', ...cases, '--exact', '--test-threads=1',
+    ]]);
+    expect(runtime?.args.slice(-2)).toEqual([
+      '-E', `not (binary(=content_reader) | test(=${cases[0]}) | test(=${cases[1]}))`,
     ]);
-    expect(filter).toContain(`test(=${planFirst?.args.at(-3)})`);
+  });
+
+  test('runs the custom Argentic content reader through Cargo exactly once', () => {
+    const checks = stepsForProfile('argentic-ci');
     expect(checks.filter(check => check.args.includes('content_reader')).map(check => check.args)).toEqual([
       ['dev/ci/argentic.mjs', 'argentic-runtime', 'test', '--locked', '--test', 'content_reader'],
     ]);
