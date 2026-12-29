@@ -69,3 +69,11 @@ The script checks only the QA bundle signature inputs. It does not inspect, migr
 ### Isolated check on macOS ARM64
 
 On 29 December 2026, two small native test programs used the same QA bundle identifier and different executables. The first created four synthetic generic passwords in a disposable keychain. The second tried to read them with Keychain Services interaction disabled. With ad hoc signing, the first read returned OSStatus `-25293`. With both programs signed by the same Apple Development identity, all four reads matched. Both runs removed the disposable keychain and checked that the search list was unchanged. This check covers newly created items. Existing items created by an earlier signature still require the session recovery check above.
+
+### Native session recovery on macOS ARM64
+
+On 29 December 2026, two separately compiled Tauri QA apps had different arm64 CDHashes, the same Apple Development certificate, the same designated requirement and the same isolated profile. Build A initially received `-25293` on a silent session read. After the operator authorized the four existing items, the GitHub account and paired QA server were online. A was then closed.
+
+Build B restored the session on startup without **Restore connection** or a new GitHub sign-in. All four reads ran silently with status zero and took 21 ms in total. This measures keychain calls only. Operate displayed eight deployments and twelve completed runs. The task agent and the native report reader agreed on the results of two scheduled runs, independently checked on the server. No new run or schedule was created.
+
+The installed QA server exposed agent reports but lacked the newer support for displaying approved command output as a report. Two such outputs were still present on the server. Their absence from the detail view was independent of session recovery.
