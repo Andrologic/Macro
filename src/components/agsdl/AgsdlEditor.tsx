@@ -41,6 +41,16 @@ import { projectSettings } from "../../stores/agsdl/projectEdits";
 /** Which projection of a project the canvas area shows. The flow is the graph; the lists show its parts; launch holds what is asked at launch. */
 export type AgsdlEditorView = "flow" | "agents" | "skills" | "tools" | "launch";
 
+export function diagnosticCountByPath(diagnostics: Pick<LocalizedDiagnostic, "targets">[]) {
+  const counts = new Map<string, number>();
+  for (const issue of diagnostics) {
+    for (const path of new Set(issue.targets)) {
+      counts.set(path, (counts.get(path) ?? 0) + 1);
+    }
+  }
+  return (path: string) => counts.get(path) ?? 0;
+}
+
 // Chat and focused component edits share the same versioned document store.
 export const AgsdlEditor: React.FC<{
   target: BlueprintDocumentTarget;
@@ -139,8 +149,9 @@ export const AgsdlEditor: React.FC<{
     } catch (error) { setDiagnosticError(agsdlErrorText(error, t)); }
     finally { setAttaching(false); }
   };
-  const cards = useMemo(() => system.cards.map(card => ({ ...card, issueCount: diagnostics.filter(issue => issue.targets.includes(card.path)).length,
-    ...(typeof card.details.agentName === "string" && hiddenAgents.includes(card.details.agentName) ? { hiddenInOperate: true } : {}) })), [system.cards, diagnostics, hiddenAgents]);
+  const issueCountFor = useMemo(() => diagnosticCountByPath(diagnostics), [diagnostics]);
+  const cards = useMemo(() => system.cards.map(card => ({ ...card, issueCount: issueCountFor(card.path),
+    ...(typeof card.details.agentName === "string" && hiddenAgents.includes(card.details.agentName) ? { hiddenInOperate: true } : {}) })), [system.cards, issueCountFor, hiddenAgents]);
   const selectedEdge = system.edges.find(edge => edge.id === selected);
   const currentCard = cards.find(item => item.path === selected) ?? allCards.find(item => item.path === selected);
   // Keep an open form alive if an agent removes its component. Its captured

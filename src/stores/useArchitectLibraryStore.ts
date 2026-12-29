@@ -111,7 +111,7 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
 
   async function revealNewDraft(draft: BlueprintDraft, requestedDraft: number, requestedVersion: number) {
     if (requestedDraft !== draftRequest || requestedVersion !== versionRequest) {
-      if (get().projectId === draft.projectId) await get().refreshBlueprints();
+      await get().refreshProjectBlueprints(draft.projectId);
       return;
     }
     set({ ...clearDocument(), projectId: draft.projectId, blueprints: { status: "idle" } });

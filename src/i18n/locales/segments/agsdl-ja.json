@@ -1856,12 +1856,10 @@
       "downloadFailed": "ダウンロードに失敗しました"
     },
     "saveVersion": {
-      "title": "バージョン {{number}} を保存",
-      "action": "バージョン {{number}} を保存",
       "notePlaceholder": "この版での変更点…",
       "checking": "ブループリントを確認しています…",
       "oldFormat": "このブループリントは古い形式です",
-      "convertNotice": "Macro はバージョン {{number}} を作成するためにこれを更新します。下書きも同時に変換され、保存済みの版は変わりません。",
+      "convertNotice": "Macro は新しいバージョンを作成するためにこれを更新します。下書きも同時に変換されます。保存済みのバージョンは変わりません。",
       "convertDetails": "AgSDL 0.3.0 → 0.4.0。",
       "cannotConvert": "このバージョンは保存できません",
       "cannotSave": "ブループリントにエラーがあります",

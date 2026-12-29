@@ -435,13 +435,33 @@ it('offers quick snooze choices, flags the ones past an approval deadline and ke
   toast.mockRestore();
 });
 
-it('validates the custom snooze date and warns without blocking when an approval would expire', async () => {
+it('prefills the saved local date and time when editing a snoozed request', async () => {
+  const until = new Date(now + 2 * HOUR);
+  await mount({ runs: [run('run-b', { facts: facts({ threads: [{ instanceId: 'ap-1', activity: 1, activityAtMs: now - MINUTE,
+    snoozedAtActivity: 1, snoozeUntilMs: until.getTime(), snoozedForRequest: true }] }),
+    threads: [thread('ap-1', 'Approver', { requests: [approval()] })] })] });
+  await showSnoozed();
+  await rightClick(host.querySelector<HTMLElement>('[data-operate-row]')!);
+  await click(menuItem(text('menu.editSnooze')));
+  await click(menuItem(text('snoozeMenu.custom')));
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  expect(dialog.querySelector<HTMLInputElement>('input[type="date"]')!.value)
+    .toBe(`${until.getFullYear()}-${pad(until.getMonth() + 1)}-${pad(until.getDate())}`);
+  expect(dialog.querySelector<HTMLInputElement>('input[type="time"]')!.value)
+    .toBe(`${pad(until.getHours())}:${pad(until.getMinutes())}`);
+});
+
+it.each([false, true])('defaults to tomorrow and validates a new reminder (previous reminder elapsed: %s)', async (elapsed) => {
   const calls: { action: { untilMs: number } }[] = [];
   installTauriRuntimeMock(async (command, input) => {
     if (command !== 'execution_update_operate_inbox') throw new Error(`Unexpected command ${command}`);
     calls.push(input as never);
   });
-  await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval()] })] })] });
+  const previous = elapsed ? [{ instanceId: 'ap-1', activity: 1, activityAtMs: now - HOUR,
+    snoozedAtActivity: 1, snoozeUntilMs: now - MINUTE, snoozedForRequest: true }] : [];
+  await mount({ runs: [run('run-d', { facts: facts({ threads: previous }),
+    threads: [thread('ap-1', 'Approver', { requests: [approval()] })] })] });
   await click(host.querySelector(`button[aria-label="${text('snooze')}"]`));
   await click(menuItem(text('snoozeMenu.custom')));
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;

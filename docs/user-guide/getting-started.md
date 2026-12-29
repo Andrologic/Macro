@@ -1,6 +1,6 @@
 # Premiers pas avec Macro
 
-Cet exercice crée un blueprint dans Architect. Il prend une courte note et en tire trois actions. Vous enregistrerez une première version, puis vous pourrez la consulter ou en tirer un autre blueprint.
+Cet exercice crée un blueprint dans Architect. Il extrait jusqu’à trois actions d’une note de réunion. Vous enregistrerez une première version, puis vous la testerez dans Operate.
 
 Au premier lancement, Macro ouvre directement **Operate**. Vous pouvez passer à **Architect** ou à **Chat** depuis la barre du haut. Dans les **Paramètres**, vous pouvez connecter une IA, choisir la langue et le thème, puis régler les notifications, les autorisations des agents et le dossier des exécutions.
 
@@ -39,9 +39,9 @@ dans un message à l'agent ni dans un fichier du projet.
 
 Dans **Architect**, ouvrez **Blueprints**. Cliquez sur **Nouveau projet** et donnez-lui un nom, par exemple « Réunions ». Dans ce projet, choisissez **Nouveau blueprint** et nommez-le « Actions de réunion ».
 
-Décrivez le résultat souhaité dans la conversation du nouveau blueprint. Par exemple :
+Dans la conversation du nouveau blueprint, décrivez le résultat souhaité avec une consigne comme celle-ci.
 
-> Crée un système avec un seul agent. Il reçoit une note de réunion et en extrait jusqu’à trois actions. Si personne n’est nommé pour une action, il écrit « responsable à préciser ».
+> Crée un système avec un seul agent. Il reçoit une note de réunion en texte libre dans le message de départ et en extrait jusqu’à trois actions. Si personne n’est nommé pour une action, il écrit « responsable à préciser ».
 
 Le panneau droit affiche le graphe du blueprint sélectionné. Cliquez sur l’agent pour vérifier ses instructions. Demandez une correction dans la même conversation si nécessaire.
 
@@ -54,5 +54,19 @@ Choisissez **Retour au brouillon** pour poursuivre la conception. Les modificati
 Pour partager une version, demandez « Prépare le téléchargement de la version 1 en archive .agsdl. » Cliquez sur **Télécharger** dans la conversation et choisissez la destination.
 
 Si deux fenêtres modifient le même brouillon, Architect affiche le numéro de la révision que vous avez ouverte et celui de la dernière révision enregistrée. Reprendre le brouillon enregistré abandonne les modifications de votre fenêtre. Réappliquer vos modifications remplace le brouillon enregistré en entier, annexes comprises.
+
+## 4. Tester la version dans Operate
+
+Dans **Architect**, ouvrez **Version 1** sous « Actions de réunion » et cliquez sur **Lancer**. Dans **Message de départ**, collez cette note fictive.
+
+> Léa enverra le compte rendu. Sam réservera la salle. Il reste à préparer l’ordre du jour.
+
+Cliquez sur **Lancer dans Operate** si ce bouton est affiché. Si le bouton indique **Continuer**, cliquez dessus, vérifiez les autorisations demandées et choisissez **Autoriser et lancer** si elles vous conviennent.
+
+**Operate** ouvre l’exécution. Suivez la conversation jusqu’à la réponse de l’agent. Vérifiez qu’elle contient au plus trois actions. Pour cette note, vous devriez retrouver les trois suivantes.
+
+- Envoyer le compte rendu — Léa
+- Réserver la salle — Sam
+- Préparer l’ordre du jour — responsable à préciser
 
 [Sommaire du guide](README.md) · [Protocole de vérification pour les agents](../agents/getting-started.md)

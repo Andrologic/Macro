@@ -5,7 +5,7 @@ import { createExample,createLegacyExample } from "../../services/agsdl/examples
 import * as chatContext from "../../stores/agsdl/chatContext";
 import { agsdlSessionKey,useAgsdlStore } from "../../stores/useAgsdlStore";
 import { useChatStore } from "../../stores/useChatStore";
-import { AgsdlEditor } from "./AgsdlEditor";
+import { AgsdlEditor, diagnosticCountByPath } from "./AgsdlEditor";
 
 const target = { blueprintId: "viewer-test" };
 const key = agsdlSessionKey(target);
@@ -23,6 +23,16 @@ afterEach(() => {
   container?.remove();
   useAgsdlStore.setState({ sessions: {} });
   useChatStore.setState({ selectedConversationId: null, conversations: [] });
+});
+
+it("counts each diagnostic once per targeted card, including shared targets", () => {
+  const count = diagnosticCountByPath([
+    { targets: ["/a", "/b", "/a"] },
+    { targets: ["/a"] },
+  ]);
+  expect(count("/a")).toBe(2);
+  expect(count("/b")).toBe(1);
+  expect(count("/c")).toBe(0);
 });
 
 describe("AgSDL viewer", () => {

@@ -1856,12 +1856,10 @@
       "downloadFailed": "La descarga falló"
     },
     "saveVersion": {
-      "title": "Guardar la versión {{number}}",
-      "action": "Guardar la versión {{number}}",
       "notePlaceholder": "Qué cambia en esta versión…",
       "checking": "Comprobando el blueprint…",
       "oldFormat": "Este blueprint está en un formato antiguo",
-      "convertNotice": "Macro lo actualizará para crear la versión {{number}}. El borrador se convierte al mismo tiempo; las versiones ya guardadas no cambian.",
+      "convertNotice": "Macro lo actualizará para crear una nueva versión. El borrador se convertirá al mismo tiempo. Las versiones guardadas no cambiarán.",
       "convertDetails": "AgSDL 0.3.0 → 0.4.0.",
       "cannotConvert": "Esta versión no se puede guardar",
       "cannotSave": "El blueprint contiene errores",

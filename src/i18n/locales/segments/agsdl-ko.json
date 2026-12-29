@@ -1856,12 +1856,10 @@
       "downloadFailed": "다운로드에 실패했습니다"
     },
     "saveVersion": {
-      "title": "버전 {{number}} 저장",
-      "action": "버전 {{number}} 저장",
       "notePlaceholder": "이 버전에서 바뀐 점…",
       "checking": "블루프린트를 확인하는 중…",
       "oldFormat": "이 블루프린트는 이전 형식입니다",
-      "convertNotice": "Macro가 버전 {{number}}을(를) 만들기 위해 시스템을 업데이트합니다. 초안도 함께 변환되며 이미 저장된 버전은 바뀌지 않습니다.",
+      "convertNotice": "Macro가 새 버전을 만들기 위해 시스템을 업데이트합니다. 초안도 함께 변환되며 이미 저장된 버전은 바뀌지 않습니다.",
       "convertDetails": "AgSDL 0.3.0 → 0.4.0.",
       "cannotConvert": "이 버전을 저장할 수 없습니다",
       "cannotSave": "블루프린트에 오류가 있습니다",

@@ -1856,12 +1856,10 @@
       "downloadFailed": "The download failed"
     },
     "saveVersion": {
-      "title": "Save version {{number}}",
-      "action": "Save version {{number}}",
       "notePlaceholder": "What changes in this version…",
       "checking": "Checking the blueprint…",
       "oldFormat": "This blueprint is in an older format",
-      "convertNotice": "Macro will update it to create version {{number}}. The draft is converted at the same time; versions already saved do not change.",
+      "convertNotice": "Macro will update it to create a new version. The draft is converted at the same time. Saved versions stay unchanged.",
       "convertDetails": "AgSDL 0.3.0 → 0.4.0.",
       "cannotConvert": "This version cannot be saved",
       "cannotSave": "The blueprint contains errors",
