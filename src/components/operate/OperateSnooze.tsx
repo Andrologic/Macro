@@ -6,7 +6,8 @@ import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { notify } from '../ui/toastService';
 import { OperateMenuItem, useOperateFormat } from './OperateColumnParts';
 import {
-  defaultOperateSnoozeInput, operateSnoozeOptions, parseOperateSnoozeInput, type OperateSnoozeChoice, type OperateSnoozeOption,
+  defaultOperateSnoozeInput, operateSnoozeOptions, parseOperateSnoozeInput, resolveOperateSnoozeOption,
+  type OperateSnoozeChoice, type OperateSnoozeOption,
 } from './operateColumnModel';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 
@@ -28,15 +29,21 @@ export function OperateSnoozeMenu({ deadline = null, position, triggerRef, onClo
   const title = onIndefinite ? t('agsdl.inbox.snoozeMenu.taskTitle') : t('agsdl.inbox.snoozeMenu.title');
   const { clock, moment } = useOperateFormat();
   const [now, setNow] = useState(Date.now);
-  const options = operateSnoozeOptions(now, deadline);
-  // Only the one-hour choice moves with the clock. Wake once when it reaches the deadline.
+  const options = useMemo(() => operateSnoozeOptions(now, deadline), [now, deadline]);
   useEffect(() => {
-    if (deadline === null) return;
-    const crossing = deadline - HOUR_MS;
-    if (now >= crossing) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(2_147_483_647, Math.max(0, crossing - Date.now())));
-    return () => clearTimeout(timer);
-  }, [deadline, now]);
+    const refresh = () => setNow(Date.now());
+    const crossing = deadline === null ? Infinity : deadline - HOUR_MS;
+    const next = Math.min(crossing > now ? crossing : Infinity,
+      ...options.filter(option => option.id !== 'hour').map(option => option.untilMs));
+    const timer = setTimeout(refresh, Math.max(0, next - Date.now()));
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [deadline, now, options]);
   const label = (id: OperateSnoozeChoice, untilMs: number) => id === 'hour'
     ? t('agsdl.inbox.snoozeMenu.hour') : t(`agsdl.inbox.snoozeMenu.${id}`, { time: clock(untilMs) });
   const warning = deadline === null ? undefined : t('agsdl.inbox.snoozeMenu.deadlineWarn', { time: moment(deadline) });
@@ -45,7 +52,13 @@ export function OperateSnoozeMenu({ deadline = null, position, triggerRef, onClo
     void Promise.resolve().then(() => onSnooze(untilMs)).catch(() => notify.error(t('agsdl.inbox.actionFailed')));
   };
   const chooseOption = (option: OperateSnoozeOption) => {
-    const untilMs = option.id === 'hour' ? Date.now() + HOUR_MS : option.untilMs;
+    const clickedAt = Date.now();
+    const untilMs = resolveOperateSnoozeOption(option, clickedAt);
+    if (untilMs === null) {
+      setNow(clickedAt);
+      notify.warning(t('agsdl.inbox.snoozeDialog.past'));
+      return;
+    }
     // A suspended window can receive the click before the warning timer fires.
     if (!option.warns && deadline !== null && untilMs >= deadline && warning) notify.warning(warning);
     choose(untilMs);
@@ -104,7 +117,7 @@ export function OperateSnoozeDialog({ deadline = null, initialUntil, onSaveShort
   const [error, setError] = useState('');
   const getWakeTime = () => mode === 'duration'
     ? Date.now() + Number(duration) * durationUnits[unit]
-    : parseOperateSnoozeInput(date, time);
+    : parseOperateSnoozeInput(date, time, initial);
   const warns = deadline !== null && getWakeTime() >= deadline;
   const submit = async () => {
     const untilMs = getWakeTime();

@@ -14,12 +14,15 @@ const normalize = (value: string) => value.trim().toLocaleLowerCase();
 /** Search looks at project and blueprint names, never at notes. A project match keeps all its blueprints. */
 export function libraryEntries(
   projects: readonly ArchitectProject[],
-  blueprintsOf: (projectId: string) => readonly BlueprintSummary[],
+  blueprintsOf: (projectId: string) => readonly BlueprintSummary[] | undefined,
   query: string,
 ): LibraryEntry[] {
   const needle = normalize(query);
   return projects.flatMap((project): LibraryEntry[] => {
-    const all = blueprintsOf(project.id).filter(blueprint => !blueprint.archived);
+    const list = blueprintsOf(project.id);
+    // Keep unread projects visible so search can show loading and retry states.
+    if (!list) return [{ project, blueprints: [], matched: false }];
+    const all = list.filter(blueprint => !blueprint.archived);
     if (!needle) return [{ project, blueprints: all, matched: false }];
     if (normalize(project.name).includes(needle)) return [{ project, blueprints: all, matched: true }];
     const blueprints = all.filter(blueprint => normalize(blueprint.name).includes(needle));

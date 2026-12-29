@@ -414,7 +414,8 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
             if (busy || (id ?? "") === blueprintId) return;
             setBlueprintId(id ?? "");
             // A catalog retry can reveal a newer version while this form is being edited.
-            setNumber(systems?.find(system => system.id === id)?.versions.find(isUsable)?.number);
+            const versions = systems?.find(system => system.id === id)?.versions;
+            setNumber((versions?.find(isUsable) ?? versions?.[0])?.number);
             setName(undefined);
             reset();
           }} />

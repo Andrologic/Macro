@@ -137,6 +137,27 @@ test("undoing the last unsaved edit restores the saved graph and diagnostics", a
   expect(session().project?.pending.files[0]).toMatchObject({ path: "agsdl.json", text: manifest.replace("Original", "Corrected") });
 });
 
+test("a late stale read cannot block edits after another file is saved", async () => {
+  const pending = Promise.withResolvers<never>();
+  spyOn(architectLibrary, "readProjectFile").mockReturnValueOnce(pending.promise);
+  const read = store().readProjectFile(target, "agents/review.json");
+  await store().applyProjectBatch(target, [{ kind: "write", path: "agsdl.json", text: manifest.replace("Original", "New") }]);
+  await store().save(target);
+  expect(session().persistedRevision).toBe(6);
+
+  pending.reject(new Error("Validation error: stale_revision"));
+  await expect(read).rejects.toThrow("The document changed");
+  expect(session().draftConflict).toBeUndefined();
+  await store().applyProjectBatch(target, [{ kind: "write", path: "agents/review.json", text: agent.replace("Original", "Local") }]);
+  expect(session().dirty).toBe(true);
+});
+
+test("a stale read for the current session still reports an external change", async () => {
+  revision++;
+  await expect(store().readProjectFile(target, "agsdl.json")).rejects.toThrow("The draft changed elsewhere");
+  expect(session().draftConflict?.saved?.revision).toBe(6);
+});
+
 test("reloading a changed revision preserves local file edits until the user resolves the conflict", async () => {
   await store().applyProjectBatch(target, [{ kind: "write", path: "agents/review.json", text: agent.replace("Original", "Local") }]);
   source.set("agsdl.json", manifest.replace("Original", "Remote"));

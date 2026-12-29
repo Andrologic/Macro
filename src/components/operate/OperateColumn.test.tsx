@@ -469,8 +469,36 @@ it.each(['on time', 'delayed'])('warns without blocking an hour snooze when the 
   }
 });
 
-it('prefills the saved local date and time when editing a snoozed request', async () => {
+it('removes an expired quick choice without sending it when a suspended menu resumes', async () => {
+  const calls: unknown[] = [];
+  installTauriRuntimeMock(async (_command, input) => { calls.push(input); });
+  const clock = spyOn(Date, 'now').mockReturnValue(now);
+  const warning = spyOn(notify, 'warning').mockReturnValue('warning');
+  try {
+    await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval(36 * MINUTE)] })] })] });
+    await click(host.querySelector(`button[aria-label="${text('snooze')}"]`));
+    const choice = document.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]')!;
+    expect(choice.textContent).toContain(text('snoozeMenu.beforeDeadline', { time: 'XYZ' }).split('XYZ')[1].trim());
+    clock.mockReturnValue(now + 7 * MINUTE);
+    await click(choice);
+    expect(calls).toEqual([]);
+    expect(warning).toHaveBeenCalledWith(text('snoozeDialog.past'));
+    expect(choice.isConnected).toBe(false);
+    expect(menuItem(text('snoozeMenu.hour'))).toBeDefined();
+  } finally {
+    warning.mockRestore();
+    clock.mockRestore();
+  }
+});
+
+it('prefills the local fields and saves the exact original instant when a reminder is unchanged', async () => {
+  const calls: { action: { untilMs: number } }[] = [];
+  installTauriRuntimeMock(async (command, input) => {
+    if (command !== 'execution_update_operate_inbox') throw new Error(`Unexpected command ${command}`);
+    calls.push(input as never);
+  });
   const until = new Date(now + 2 * HOUR);
+  until.setUTCSeconds(42, 123);
   await mount({ runs: [run('run-b', { facts: facts({ threads: [{ instanceId: 'ap-1', activity: 1, activityAtMs: now - MINUTE,
     snoozedAtActivity: 1, snoozeUntilMs: until.getTime(), snoozedForRequest: true }] }),
     threads: [thread('ap-1', 'Approver', { requests: [approval()] })] })] });
@@ -484,6 +512,8 @@ it('prefills the saved local date and time when editing a snoozed request', asyn
     .toBe(`${until.getFullYear()}-${pad(until.getMonth() + 1)}-${pad(until.getDate())}`);
   expect(dialog.querySelector<HTMLInputElement>('input[type="time"]')!.value)
     .toBe(`${pad(until.getHours())}:${pad(until.getMinutes())}`);
+  await click(buttonByText(dialog, text('snooze')));
+  expect(calls.map(call => call.action.untilMs)).toEqual([until.getTime()]);
 });
 
 it.each([false, true])('defaults to tomorrow and validates a new reminder (previous reminder elapsed: %s)', async (elapsed) => {

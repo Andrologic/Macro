@@ -77,15 +77,15 @@ it("names what would be left behind when settings differ from their defaults", a
   expect(dialogText()).not.toContain("Macro’s own settings (hidden threads, etc.)");
 });
 
-it("exports the archive to the chosen file, names it after the blueprint and announces it", async () => {
-  picked.save = "/tmp/out/Revue de code-v3.agsdl";
+it.each(["/tmp/out/Livraison.agsdl", "C:\\Exports\\Livraison.agsdl"])("announces the chosen archive name for %s", async (destination) => {
+  picked.save = destination;
   let closed = 0;
   await mountVersion(undefined, () => { closed++; });
   await click(choose());
   await flush();
   expect(call("plugin:dialog|save")?.args).toMatchObject({ options: { defaultPath: "Revue de code-v3.agsdl" } });
-  expect(call("architect_export_archive")?.args).toEqual({ key: { blueprintId: "bp", number: 3 }, destination: "/tmp/out/Revue de code-v3.agsdl" });
-  expect(success).toHaveBeenCalledWith("Version 3 exported", { description: "Revue de code-v3.agsdl" });
+  expect(call("architect_export_archive")?.args).toEqual({ key: { blueprintId: "bp", number: 3 }, destination });
+  expect(success).toHaveBeenCalledWith("Version 3 exported", { description: "Livraison.agsdl" });
   expect(closed).toBe(1);
 });
 

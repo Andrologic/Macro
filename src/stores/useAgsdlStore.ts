@@ -420,14 +420,22 @@ export const useAgsdlStore = create<AgsdlState>((set, get) => {
       if (!project) throw projectBatchRequired();
       if (project.buffers.has(path)) return project.buffers.get(path)!;
       if (!project.saved.files.some(file => file.path === path)) return null;
+      const readSession = () => {
+        const latest = get().sessions[agsdlSessionKey(target)];
+        if (latest?.version !== current.version || latest.persistedRevision !== current.persistedRevision)
+          throw editConflict();
+        return latest;
+      };
       const file = await architectLibrary.readProjectFile(
         target.number === undefined
           ? { kind: "draft", blueprintId: target.blueprintId, revision: current.persistedRevision }
           : { kind: "version", key: { blueprintId: target.blueprintId, number: target.number } }, path,
-      ).catch(async error => { throw await handleBlueprintWriteError(target, error); });
-      const latest = session(target);
-      if (latest.version !== current.version || latest.persistedRevision !== current.persistedRevision ||
-          file.revision !== current.persistedRevision) throw editConflict();
+      ).catch(async error => {
+        readSession();
+        throw await handleBlueprintWriteError(target, error);
+      });
+      const latest = readSession();
+      if (file.revision !== current.persistedRevision) throw editConflict();
       const latestProject = latest.project!;
       update(target, { ...latest, project: {
         ...latestProject, buffers: new Map(latestProject.buffers).set(path, file.content),
