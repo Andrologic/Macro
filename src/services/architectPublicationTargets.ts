@@ -58,10 +58,13 @@ export function describeVersion(preview: PublicationPreview): Omit<Description, 
 
 /** Ask only about the source being published. A restored instance cannot list
  * the previous instance's mandates, even with full inventory rights. */
-export async function resolvePublicationTarget(port: PublicationPort, version: VersionKey): Promise<Deployed | null> {
+export async function resolvePublicationTarget(port: PublicationPort, version: VersionKey, requireLookup = false): Promise<Deployed | null> {
   const allowed = () => hasCapability(port, 'macro-server-inventory-1')
     && ['server.read', 'deployments.read', 'deployments.publish', 'deployments.activate'].every(p => port.permissions.includes(p));
-  if (!allowed()) return null;
+  if (!allowed()) {
+    if (requireLookup) throw new Error('publication_unavailable');
+    return null;
+  }
   const request = publicationRequest(port, 'inventory.read', {
     publication_source: { library_id: port.library_id, system_id: version.blueprintId, version: version.number },
   });
@@ -95,7 +98,10 @@ export function publicationTargets(storage: RevocationStorage, scope: readonly s
   // the target then would turn an update into a second deployment.
   let known: readonly Deployed[] = [];
   const deployed = () => known = inventory()?.deployments ?? known;
-  const descriptions = new Map<string, Description>();
+  // The target follows the system across versions. Only the preview is version-specific.
+  const descriptions = new Map<string, Omit<Description, 'target'>>();
+  const resolved = new Map<string, Deployed>();
+  const latest = new Map<string, symbol>();
   const versionKey = ({ blueprintId, number }: VersionKey) => JSON.stringify([blueprintId, number]);
   const candidates = (blueprintId: string) => [...systems].filter(([, system]) => system === blueprintId).map(([id]) => id);
   function listed(blueprintId: string) {
@@ -110,30 +116,37 @@ export function publicationTargets(storage: RevocationStorage, scope: readonly s
 
     describe(version: VersionKey): Description {
       const description = descriptions.get(versionKey(version));
-      const target = listed(version.blueprintId) ?? description?.target;
+      const target = listed(version.blueprintId) ?? resolved.get(version.blueprintId);
       return { ...(description ?? describeVersion({ startMessageRequired: false })),
         target: target ? { deployment_id: target.deployment_id, revision: target.revision } : null };
     },
 
     /** Read what `describe` returns synchronously. */
     async load(version: VersionKey, refresh: () => Promise<unknown>, port: PublicationPort) {
+      const { blueprintId } = version;
+      const load = Symbol();
+      latest.set(blueprintId, load);
       const [description] = await Promise.all([preview(version), refresh()]);
       // Without an inventory, an update would silently create a second deployment.
       const current = listed(version.blueprintId);
       const key = versionKey(version);
-      const previous = descriptions.get(key)?.target;
+      const previous = resolved.get(blueprintId);
+      if (latest.get(blueprintId) !== load) throw new Error('publication_unavailable');
       if (!inventory()?.online && (previous || candidates(version.blueprintId).length)) throw new Error('publication_unavailable');
       let target: Deployed | null = null;
       if (!current) {
         try {
-          target = await resolvePublicationTarget(port, version);
+          target = await resolvePublicationTarget(port, version, !!previous);
         } catch (error) {
           // Older instances reject unknown options when opening the sealed request.
           // Only fall back to an online inventory if no update would be lost.
           if (!(error instanceof PilotClientError) || error.code !== 'unavailable' || previous || !inventory()?.online) throw error;
         }
       }
-      descriptions.set(key, { ...describeVersion(description), target });
+      if (latest.get(blueprintId) !== load) throw new Error('publication_unavailable');
+      if (target) resolved.set(blueprintId, target);
+      else resolved.delete(blueprintId);
+      descriptions.set(key, describeVersion(description));
     },
 
     /** Call with each validated `publication.prepare` answer, before using it. */

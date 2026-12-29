@@ -183,6 +183,9 @@ it('resolves a restored deployment without an old journal or a visible mandate',
   live.sealed = request => request.body.publication_source ? Promise.reject(new PilotClientError('unavailable')) : sealed(request);
   await expect(port.load!(version)).rejects.toThrow('unavailable');
   expect(port.describe(version).target).toEqual({ deployment_id: 'deployment-restored', revision: 4 });
+  const nextVersion = { ...version, number: version.number + 1 };
+  await expect(port.load!(nextVersion)).rejects.toThrow('unavailable');
+  expect(port.describe(nextVersion).target).toEqual({ deployment_id: 'deployment-restored', revision: 4 });
   // An older server that rejects the option can still accept a first publication.
   const other = { ...version, blueprintId: 'other' };
   await port.load!(other);
@@ -277,4 +280,30 @@ it('keeps personal settings through renewal and removes both services on disconn
   expect(panels).toHaveLength(count);
   surfaces.closed();
   expect(panels.at(-1)).toEqual([null, null]);
+});
+
+it('discards an older empty lookup after a concurrent load found the restored target', async () => {
+  const { surfaces, live, architect, state, operate } = setup();
+  surfaces.online(live);
+  await until(() => architect.getState().publication && operate().inbox.getState().reads[0]?.online);
+  const port = architect.getState().publication!.transport;
+  const sealed = live.sealed;
+  const ready = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  live.sealed = async request => {
+    const response = await sealed(request);
+    if (request.body.publication_source && !state.restored) {
+      ready.resolve();
+      await release.promise;
+    }
+    return response;
+  };
+  const earlier = port.load!(version);
+  await ready.promise;
+  state.restored = true;
+  await port.load!(version);
+  release.resolve();
+  await expect(earlier).rejects.toThrow('publication_unavailable');
+  expect(port.describe(version).target).toEqual({ deployment_id: 'deployment-restored', revision: 4 });
+  surfaces.closed();
 });
