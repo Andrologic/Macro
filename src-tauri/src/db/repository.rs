@@ -556,7 +556,7 @@ pub(super) async fn refresh_conversation_metadata_with_connection(
 pub async fn rename_conversation(pool: &SqlitePool, id: &str, title: &str) -> DbResult<()> {
     let now = chrono::Utc::now().to_rfc3339();
 
-    sqlx::query(
+    let result = sqlx::query(
         r#"
         UPDATE conversations
         SET title = ?, updated_at = ?
@@ -568,6 +568,10 @@ pub async fn rename_conversation(pool: &SqlitePool, id: &str, title: &str) -> Db
     .bind(id)
     .execute(pool)
     .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(DbError::Validation("Conversation not found".into()));
+    }
 
     Ok(())
 }
@@ -2133,55 +2137,127 @@ pub async fn delete_conversation_toolbox_state(
 
 // ============ PROVIDER CONFIGS ============
 
+macro_rules! provider_status_select {
+    ($clause:literal) => {
+        concat!(
+            "SELECT id, name, provider_type, base_url, has_stored_api_key, is_enabled, is_local, ",
+            "auth_status, auth_source, plan_type, account_label, token_expires_at, ",
+            "created_at, updated_at FROM provider_configs ",
+            $clause
+        )
+    };
+}
+
+fn map_provider_status(row: sqlx::sqlite::SqliteRow) -> ProviderConfig {
+    ProviderConfig {
+        id: row.get("id"),
+        name: row.get("name"),
+        provider_type: row.get("provider_type"),
+        base_url: row.get("base_url"),
+        api_key: None,
+        has_stored_api_key: row.get::<i32, _>("has_stored_api_key") != 0,
+        is_enabled: row.get::<i32, _>("is_enabled") != 0,
+        is_local: row.get::<i32, _>("is_local") != 0,
+        auth_status: row.get("auth_status"),
+        auth_source: row.get("auth_source"),
+        plan_type: row.get("plan_type"),
+        account_label: row.get("account_label"),
+        token_expires_at: row.get("token_expires_at"),
+        created_at: row.get("created_at"),
+        updated_at: row.get("updated_at"),
+    }
+}
+
 async fn list_legacy_provider_status(pool: &SqlitePool) -> DbResult<Vec<ProviderConfig>> {
-    let rows = sqlx::query(
-        r#"
-        SELECT id, name, provider_type, base_url, has_stored_api_key, is_enabled, is_local,
-               auth_status, auth_source, plan_type, account_label, token_expires_at,
-               created_at, updated_at
-        FROM provider_configs
-        ORDER BY is_local ASC, name ASC
-        "#,
+    Ok(
+        sqlx::query(provider_status_select!("ORDER BY is_local ASC, name ASC"))
+            .map(map_provider_status)
+            .fetch_all(pool)
+            .await?,
     )
-    .fetch_all(pool)
-    .await?;
+}
 
-    let configs = rows
-        .into_iter()
-        .map(|row| ProviderConfig {
-            id: row.get("id"),
-            name: row.get("name"),
-            provider_type: row.get("provider_type"),
-            base_url: row.get("base_url"),
-            api_key: None,
-            has_stored_api_key: row.get::<i32, _>("has_stored_api_key") != 0,
-            is_enabled: row.get::<i32, _>("is_enabled") != 0,
-            is_local: row.get::<i32, _>("is_local") != 0,
-            auth_status: row.get("auth_status"),
-            auth_source: row.get("auth_source"),
-            plan_type: row.get("plan_type"),
-            account_label: row.get("account_label"),
-            token_expires_at: row.get("token_expires_at"),
-            created_at: row.get("created_at"),
-            updated_at: row.get("updated_at"),
-        })
-        .collect();
+async fn provider_document() -> Option<Value> {
+    let manager = crate::config::runtime_config_manager()?;
+    Some(
+        manager
+            .effective_user_document(crate::config::ConfigDocumentKind::Providers)
+            .await,
+    )
+}
 
-    Ok(configs)
+fn provider_definitions(document: &Value) -> DbResult<&serde_json::Map<String, Value>> {
+    document
+        .get("providers")
+        .and_then(Value::as_object)
+        .ok_or_else(|| DbError::Validation("providers.json est invalide.".to_string()))
+}
+
+fn provider_deleted(definition: &Value) -> bool {
+    definition.get("deleted").and_then(Value::as_bool) == Some(true)
+}
+
+async fn provider_has_key(id: &str) -> DbResult<bool> {
+    crate::secrets::get_api_key_async(id)
+        .await
+        .map(|key| key.is_some())
+        .map_err(|error| DbError::Validation(error.to_string()))
+}
+
+fn configured_provider(
+    id: &str,
+    definition: &Value,
+    status: Option<&ProviderConfig>,
+    has_stored_api_key: bool,
+    now: &str,
+) -> ProviderConfig {
+    ProviderConfig {
+        id: id.to_string(),
+        name: definition
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(id)
+            .to_string(),
+        provider_type: definition
+            .get("providerType")
+            .and_then(Value::as_str)
+            .unwrap_or("openai")
+            .to_string(),
+        base_url: definition
+            .get("baseUrl")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        api_key: None,
+        has_stored_api_key,
+        is_enabled: definition
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        is_local: definition
+            .get("isLocal")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        auth_status: status.and_then(|value| value.auth_status.clone()),
+        auth_source: status.and_then(|value| value.auth_source.clone()),
+        plan_type: status.and_then(|value| value.plan_type.clone()),
+        account_label: status.and_then(|value| value.account_label.clone()),
+        token_expires_at: status.and_then(|value| value.token_expires_at.clone()),
+        created_at: status
+            .map(|value| value.created_at.clone())
+            .unwrap_or_else(|| now.to_string()),
+        updated_at: status
+            .map(|value| value.updated_at.clone())
+            .unwrap_or_else(|| now.to_string()),
+    }
 }
 
 pub async fn list_provider_configs(pool: &SqlitePool) -> DbResult<Vec<ProviderConfig>> {
     let legacy = list_legacy_provider_status(pool).await?;
-    let Some(manager) = crate::config::runtime_config_manager() else {
+    let Some(document) = provider_document().await else {
         return Ok(legacy);
     };
-    let definitions = manager
-        .effective_user_document(crate::config::ConfigDocumentKind::Providers)
-        .await;
-    let definitions = definitions
-        .get("providers")
-        .and_then(Value::as_object)
-        .ok_or_else(|| DbError::Validation("providers.json est invalide.".to_string()))?;
+    let definitions = provider_definitions(&document)?;
     let legacy = legacy
         .into_iter()
         .map(|provider| (provider.id.clone(), provider))
@@ -2189,56 +2265,16 @@ pub async fn list_provider_configs(pool: &SqlitePool) -> DbResult<Vec<ProviderCo
     let now = chrono::Utc::now().to_rfc3339();
     let mut configured = Vec::with_capacity(definitions.len());
     for (id, definition) in definitions {
-        if definition
-            .get("deleted")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-        {
+        if provider_deleted(definition) {
             continue;
         }
-        let status = legacy.get(id);
-        configured.push(ProviderConfig {
-            id: id.clone(),
-            name: definition
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or(id)
-                .to_string(),
-            provider_type: definition
-                .get("providerType")
-                .and_then(Value::as_str)
-                .unwrap_or("openai")
-                .to_string(),
-            base_url: definition
-                .get("baseUrl")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            api_key: None,
-            has_stored_api_key: crate::secrets::get_api_key_async(id)
-                .await
-                .map_err(|error| DbError::Validation(error.to_string()))?
-                .is_some(),
-            is_enabled: definition
-                .get("enabled")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            is_local: definition
-                .get("isLocal")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            auth_status: status.and_then(|value| value.auth_status.clone()),
-            auth_source: status.and_then(|value| value.auth_source.clone()),
-            plan_type: status.and_then(|value| value.plan_type.clone()),
-            account_label: status.and_then(|value| value.account_label.clone()),
-            token_expires_at: status.and_then(|value| value.token_expires_at.clone()),
-            created_at: status
-                .map(|value| value.created_at.clone())
-                .unwrap_or_else(|| now.clone()),
-            updated_at: status
-                .map(|value| value.updated_at.clone())
-                .unwrap_or_else(|| now.clone()),
-        });
+        configured.push(configured_provider(
+            id,
+            definition,
+            legacy.get(id),
+            provider_has_key(id).await?,
+            &now,
+        ));
     }
     configured.sort_by(|left, right| {
         left.is_local
@@ -2249,10 +2285,41 @@ pub async fn list_provider_configs(pool: &SqlitePool) -> DbResult<Vec<ProviderCo
 }
 
 pub async fn get_provider_config(pool: &SqlitePool, id: &str) -> DbResult<Option<ProviderConfig>> {
-    Ok(list_provider_configs(pool)
-        .await?
-        .into_iter()
-        .find(|provider| provider.id == id))
+    let document = provider_document().await;
+    lookup_provider_config(pool, id, document.as_ref(), provider_has_key).await
+}
+
+async fn lookup_provider_config<'a, F>(
+    pool: &SqlitePool,
+    id: &'a str,
+    document: Option<&Value>,
+    has_key: impl FnOnce(&'a str) -> F,
+) -> DbResult<Option<ProviderConfig>>
+where
+    F: std::future::Future<Output = DbResult<bool>>,
+{
+    let definition = match document {
+        Some(document) => match provider_definitions(document)?.get(id) {
+            Some(value) if !provider_deleted(value) => Some(value),
+            _ => return Ok(None),
+        },
+        None => None,
+    };
+    let status = sqlx::query(provider_status_select!("WHERE id = ?"))
+        .bind(id)
+        .map(map_provider_status)
+        .fetch_optional(pool)
+        .await?;
+    let Some(definition) = definition else {
+        return Ok(status);
+    };
+    Ok(Some(configured_provider(
+        id,
+        definition,
+        status.as_ref(),
+        has_key(id).await?,
+        &chrono::Utc::now().to_rfc3339(),
+    )))
 }
 
 pub async fn update_provider_config(
@@ -3232,6 +3299,105 @@ mod tests {
         let db_path = temp_dir.path().join("macro.db");
         let pool = create_pool(&db_path).await.expect("db pool");
         (temp_dir, pool)
+    }
+
+    #[tokio::test]
+    async fn rename_conversation_accepts_unchanged_and_changed_titles() {
+        let (_directory, pool) = test_pool().await;
+        seed_search_conversation(&pool, "rename-chat", "Original").await;
+
+        for title in ["Original", "Updated"] {
+            rename_conversation(&pool, "rename-chat", title)
+                .await
+                .unwrap();
+            let saved = get_conversation(&pool, "rename-chat")
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(saved.title, title);
+        }
+    }
+
+    #[tokio::test]
+    async fn rename_conversation_rejects_missing_id() {
+        let (_directory, pool) = test_pool().await;
+        let error = rename_conversation(&pool, "missing", "Updated")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, DbError::Validation(message) if message == "Conversation not found")
+        );
+    }
+
+    #[tokio::test]
+    async fn provider_lookup_reads_one_key_with_one_or_twenty_definitions() {
+        let (_directory, pool) = test_pool().await;
+        upsert_provider_config_by_id(&pool, "target", "Legacy", "openai", "", false)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE provider_configs SET account_label = 'Fixture' WHERE id = 'target'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for count in [1, 20] {
+            let mut document = serde_json::json!({"providers": {
+                "target": {"name": "Target", "enabled": false, "isLocal": true}
+            }});
+            for index in 1..count {
+                document["providers"][format!("other-{index}")] =
+                    serde_json::json!({"enabled": true});
+            }
+            let mut reads = Vec::new();
+            let provider = lookup_provider_config(&pool, "target", Some(&document), |id| {
+                reads.push(id.to_owned());
+                std::future::ready(Ok(true))
+            })
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(reads, ["target"]);
+            assert_eq!(provider.name, "Target");
+            assert_eq!(provider.account_label.as_deref(), Some("Fixture"));
+            assert!(!provider.is_enabled);
+            assert!(provider.is_local);
+            assert!(provider.has_stored_api_key);
+            assert!(provider.api_key.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn provider_lookup_skips_keys_for_legacy_missing_and_deleted_providers() {
+        let (_directory, pool) = test_pool().await;
+        upsert_provider_config_by_id(&pool, "legacy", "Legacy", "openai", "", false)
+            .await
+            .unwrap();
+        set_provider_has_stored_api_key(&pool, "legacy", true)
+            .await
+            .unwrap();
+        let no_read =
+            |_: &str| -> std::future::Ready<DbResult<bool>> { panic!("unexpected key lookup") };
+        let legacy = lookup_provider_config(&pool, "legacy", None, no_read)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(legacy.name, "Legacy");
+        assert!(legacy.has_stored_api_key);
+        assert!(legacy.api_key.is_none());
+        assert!(lookup_provider_config(&pool, "missing", None, no_read)
+            .await
+            .unwrap()
+            .is_none());
+        for document in [
+            serde_json::json!({"providers": {}}),
+            serde_json::json!({"providers": {"legacy": {"deleted": true}}}),
+        ] {
+            assert!(
+                lookup_provider_config(&pool, "legacy", Some(&document), no_read)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
     }
 
     #[tokio::test]
