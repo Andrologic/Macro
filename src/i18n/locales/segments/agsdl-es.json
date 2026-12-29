@@ -215,6 +215,7 @@
     "checksTitle": "Comprobaciones que Macro ejecuta por sí mismo",
     "addressesTitle": "Direcciones externas a las que el blueprint puede acceder",
     "systemsFailed": "Macro no pudo mostrar sus blueprints.",
+    "partialCatalog": "No se pudieron cargar algunos blueprints o versiones.",
     "noSystems": "Ningún blueprint está listo para ejecutarse. Guarde primero una versión en Architect.",
     "noVersionShort": "sin versión",
     "chooseSystem": "Elegir un blueprint",
@@ -1415,6 +1416,7 @@
       "date": "Día",
       "time": "Hora",
       "past": "Elija un momento futuro.",
+      "invalidTime": "Esa hora no existe en esa fecha en su zona horaria. Elija otra hora.",
       "deadlineWarning": "El plazo de respuesta de esta solicitud vence el {{time}}, antes de que termine el aplazamiento. Si nadie responde antes, caducará."
     },
     "deleteDialog": {

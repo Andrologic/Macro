@@ -128,9 +128,15 @@ export function defaultOperateSnoozeInput(nowMs: number, initialUntil?: number):
     time: `${pad(local.getHours())}:${pad(local.getMinutes())}`,
   };
 }
-/** `NaN` when either field is empty or malformed. */
+/** `NaN` for incomplete, malformed or nonexistent local dates and times. */
 export function parseOperateSnoozeInput(date: string, time: string): number {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date), clock = /^(\d{2}):(\d{2})$/.exec(time);
   if (!day || !clock) return Number.NaN;
-  return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), Number(clock[1]), Number(clock[2])).getTime();
+  const year = Number(day[1]), month = Number(day[2]) - 1, dayOfMonth = Number(day[3]);
+  const hours = Number(clock[1]), minutes = Number(clock[2]);
+  const local = new Date(year, month, dayOfMonth, hours, minutes);
+  // Date silently advances times in a daylight-saving gap.
+  if (local.getFullYear() !== year || local.getMonth() !== month || local.getDate() !== dayOfMonth ||
+      local.getHours() !== hours || local.getMinutes() !== minutes) return Number.NaN;
+  return local.getTime();
 }

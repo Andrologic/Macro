@@ -89,3 +89,36 @@ it("refreshes the adaptation destination without disturbing a newer project sele
   expect(state.blueprints).toEqual({ status: "ready", value: [other] });
   expect(state.projectBlueprints.a).toEqual({ status: "ready", value: [copy] });
 });
+
+it("finishes loading a previous project's tree entry without replacing the current selection", async () => {
+  const slow = Promise.withResolvers<BlueprintSummary[]>();
+  const a = blueprint("first", "a");
+  const b = blueprint("second", "b");
+  lists = { a: [slow.promise], b: [Promise.resolve([b])] };
+  const library = useArchitectLibraryStore.getState();
+  const first = library.selectProject("a");
+  await library.selectProject("b");
+  slow.resolve([a]);
+  await first;
+
+  const state = useArchitectLibraryStore.getState();
+  expect(state.projectId).toBe("b");
+  expect(state.blueprints).toEqual({ status: "ready", value: [b] });
+  expect(state.projectBlueprints.b).toEqual(state.blueprints);
+  expect(state.projectBlueprints.a).toEqual({ status: "ready", value: [a] });
+});
+
+it("keeps the newer selected project list in both views when its first read finishes last", async () => {
+  const slow = Promise.withResolvers<BlueprintSummary[]>();
+  const latest = blueprint("new", "a");
+  lists = { a: [slow.promise, Promise.resolve([latest])] };
+  const library = useArchitectLibraryStore.getState();
+  const first = library.selectProject("a");
+  await library.refreshBlueprints();
+  slow.resolve([blueprint("old", "a")]);
+  await first;
+
+  const state = useArchitectLibraryStore.getState();
+  expect(state.blueprints).toEqual({ status: "ready", value: [latest] });
+  expect(state.projectBlueprints.a).toEqual(state.blueprints);
+});

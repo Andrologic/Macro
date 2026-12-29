@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, spyOn } from 'bun:test';
+import { afterEach, beforeEach, expect, it, jest, spyOn } from 'bun:test';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n from '../../i18n';
@@ -45,9 +45,8 @@ function run(id: string, over: Partial<OperateRunInput> = {}, planId = 'sample-p
 }
 const question = humanFixture030({ content: { kind: 'question', question: 'Which tone?', expectedResponse: '',
   answerContract: { kind: 'unavailable', gap: 'question-validator' } } });
-/** An approval that expires 30 minutes after the run was observed. */
-const approval = () => humanFixture030({ content: { kind: 'actionApproval', title: 'Apply?', actionJson: '{}' },
-  clock: { kind: 'available', value: { openedAtMs: String(now), observedAtMs: String(now), timeoutMs: String(30 * MINUTE), works: [] } } });
+const approval = (timeoutMs = 30 * MINUTE) => humanFixture030({ content: { kind: 'actionApproval', title: 'Apply?', actionJson: '{}' },
+  clock: { kind: 'available', value: { openedAtMs: String(now), observedAtMs: String(now), timeoutMs: String(timeoutMs), works: [] } } });
 const thread = (instanceId: string, agentLabel: string, over: Partial<OperateRunInput['threads'][number]> = {}) =>
   ({ instanceId, agentId: agentLabel.toLowerCase(), agentLabel, requests: [], ...over });
 
@@ -433,6 +432,41 @@ it('offers quick snooze choices, flags the ones past an approval deadline and ke
   expect(Math.abs(calls[0].action.untilMs - (Date.now() + HOUR))).toBeLessThan(5_000);
   expect(toast).not.toHaveBeenCalled();
   toast.mockRestore();
+});
+
+it.each(['on time', 'delayed'])('warns without blocking an hour snooze when the timer is %s', async timing => {
+  jest.useFakeTimers();
+  // Keep the user's clock independent of when Bun dispatches the timer callback.
+  let wallTime = now;
+  const clock = spyOn(Date, 'now').mockImplementation(() => wallTime);
+  const warning = spyOn(notify, 'warning').mockReturnValue('warning');
+  try {
+    const returns: number[] = [];
+    installTauriRuntimeMock(async (command, input) => {
+      if (command !== 'execution_update_operate_inbox') throw new Error(`Unexpected command ${command}`);
+      returns.push((input as { action: { untilMs: number } }).action.untilMs);
+    });
+    await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval(61 * MINUTE)] })] })] });
+    await click(host.querySelector(`button[aria-label="${text('snooze')}"]`));
+    const hour = menuItem(text('snoozeMenu.hour'));
+    wallTime = now + MINUTE - 1;
+    await act(async () => { jest.advanceTimersByTime(MINUTE - 1); });
+    expect(hour.querySelectorAll('svg')).toHaveLength(1);
+    if (timing === 'on time') {
+      wallTime = now + MINUTE;
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(hour.querySelectorAll('svg')).toHaveLength(2);
+      expect(hour.getAttribute('title')).toContain(':');
+    }
+    wallTime = now + 2 * MINUTE;
+    await click(hour);
+    expect(returns).toEqual([now + 62 * MINUTE]);
+    expect(warning).toHaveBeenCalledTimes(timing === 'delayed' ? 1 : 0);
+  } finally {
+    warning.mockRestore();
+    clock.mockRestore();
+    jest.useRealTimers();
+  }
 });
 
 it('prefills the saved local date and time when editing a snoozed request', async () => {

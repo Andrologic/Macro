@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, it } from 'bun:test';
 import type { OperateRunRow, OperateThreadRow } from '../../services/operateInboxModel';
 import {
@@ -52,6 +53,22 @@ it('defaults the custom date to tomorrow 09:00 and rejects incomplete input', ()
   expect(parseOperateSnoozeInput(input.date, input.time)).toBe(local(2026, 11, 1, 9, 0));
   expect(parseOperateSnoozeInput('', '09:00')).toBeNaN();
   expect(parseOperateSnoozeInput('2026-12-01', '')).toBeNaN();
+});
+
+it('rejects the Paris spring gap while preserving valid local snooze times', () => {
+  // Isolate TZ from other tests in this runtime.
+  const source = `
+    import { parseOperateSnoozeInput as parse } from ${JSON.stringify(new URL('./operateColumnModel.ts', import.meta.url).href)};
+    console.log(JSON.stringify([
+      Number.isNaN(parse('2027-03-28', '02:30')),
+      parse('2027-03-28', '03:30'),
+      parse('2027-03-27', '02:30'),
+    ]));
+  `;
+  const output = execFileSync(process.execPath, ['--eval', source], {
+    env: { ...process.env, TZ: 'Europe/Paris' }, encoding: 'utf8',
+  });
+  expect(JSON.parse(output)).toEqual([true, Date.UTC(2027, 2, 28, 1, 30), Date.UTC(2027, 2, 27, 1, 30)]);
 });
 
 it('describes a listed thread in words, never leaking the run-level "finished" motive', () => {

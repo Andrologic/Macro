@@ -60,21 +60,13 @@ export function selectedBlueprintForConversation(conversationId: string) {
 export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get) => {
   let draftRequest = 0;
   let versionRequest = 0;
-  const catalogRequests = { projects: 0, blueprints: 0, versions: 0 };
+  let selectedListRequest = 0;
+  const catalogRequests = { projects: 0, versions: 0 };
   const projectRequests = new Map<string, number>();
   const nextProjectRequest = (projectId: string) => {
     const request = (projectRequests.get(projectId) ?? 0) + 1;
     projectRequests.set(projectId, request);
     return request;
-  };
-  // A refresh keeps showing the last list instead of flashing a loading state.
-  const publishProject = (projectId: string, request: number, result: Read<BlueprintSummary[]>) => {
-    if (projectRequests.get(projectId) !== request) return;
-    set(state => {
-      const previous = state.projectBlueprints[projectId];
-      return { projectBlueprints: { ...state.projectBlueprints,
-        [projectId]: result.status === "loading" && previous?.status === "ready" ? previous : result } };
-    });
   };
 
   async function readCatalog<K extends keyof typeof catalogRequests, T>(
@@ -140,19 +132,26 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
     refreshProjects: () => readCatalog("projects", () => architectLibrary.listProjects(), projects => set({ projects })),
     async refreshBlueprints() {
       const { projectId } = get();
-      if (!projectId) return;
-      const request = nextProjectRequest(projectId);
-      await readCatalog("blueprints", () => architectLibrary.listBlueprints(projectId), blueprints => {
-        set({ blueprints });
-        publishProject(projectId, request, blueprints);
-      });
+      if (projectId) await get().refreshProjectBlueprints(projectId);
     },
     async refreshProjectBlueprints(projectId) {
-      if (get().projectId === projectId) { await get().refreshBlueprints(); return; }
       const request = nextProjectRequest(projectId);
-      publishProject(projectId, request, { status: "loading" });
-      try { publishProject(projectId, request, { status: "ready", value: await architectLibrary.listBlueprints(projectId) }); }
-      catch { publishProject(projectId, request, { status: "error" }); }
+      const selection = get().projectId === projectId ? ++selectedListRequest : null;
+      const publish = (result: Read<BlueprintSummary[]>) => {
+        if (projectRequests.get(projectId) !== request) return;
+        set(state => {
+          // Keep the last list visible in the tree during a refresh.
+          const previous = state.projectBlueprints[projectId];
+          const entry = result.status === "loading" && previous?.status === "ready" ? previous : result;
+          return {
+            projectBlueprints: { ...state.projectBlueprints, [projectId]: entry },
+            ...(selection === selectedListRequest && state.projectId === projectId ? { blueprints: result } : {}),
+          };
+        });
+      };
+      publish({ status: "loading" });
+      try { publish({ status: "ready", value: await architectLibrary.listBlueprints(projectId) }); }
+      catch { publish({ status: "error" }); }
     },
     async renameBlueprint(blueprint, name) {
       if (name === blueprint.name) return;
@@ -178,7 +177,7 @@ export const useArchitectLibraryStore = create<ArchitectLibraryState>((set, get)
     async selectProject(projectId) {
       if (get().projectId !== projectId) {
         rememberSelection(projectId, null, null);
-        catalogRequests.blueprints++;
+        selectedListRequest++;
         set({ ...clearDocument(), projectId, blueprints: { status: "idle" } });
       }
       await get().refreshBlueprints();

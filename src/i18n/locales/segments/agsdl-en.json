@@ -215,6 +215,7 @@
     "checksTitle": "Checks Macro runs by itself",
     "addressesTitle": "Outside addresses the blueprint can reach",
     "systemsFailed": "Macro could not list your blueprints.",
+    "partialCatalog": "Some blueprints or versions could not be loaded.",
     "noSystems": "No blueprint is ready to launch. Save a version in Architect first.",
     "noVersionShort": "no version",
     "chooseSystem": "Choose a blueprint",
@@ -1415,6 +1416,7 @@
       "date": "Day",
       "time": "Time",
       "past": "Choose a moment in the future.",
+      "invalidTime": "This time does not exist on that date in your time zone. Choose another time.",
       "deadlineWarning": "The response deadline for this request is {{time}}, before the snooze ends. If nobody answers by then, it will expire."
     },
     "deleteDialog": {
