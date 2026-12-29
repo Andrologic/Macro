@@ -98,6 +98,7 @@ Tauri de développement. Les mesures de rendu restent synthétiques.
 | Parcours | Résultat observé |
 | --- | --- |
 | macOS · Chat et réglages | Le panneau droit se rouvre au clavier. Le formulaire de transcription rejette une adresse invalide et un nom composé d’espaces sans perdre les autres champs. L’arbre d’accessibilité expose le message dans le dialogue. |
+| macOS · VoiceOver | Dans Macro en plein écran, la validation d’un nom composé d’espaces déclenche une seule lecture de « Indiquez le nom, l’adresse et le modèle du service. » Le résultat est identique avec la touche Entrée et avec un clic sur « Enregistrer ». |
 | macOS · Durée de dictée | Après le passage d’un service réglé à 300 s à un service plafonné à 120 s et un redémarrage, revenir au premier service rétablit 300 s. |
 | macOS · Audio | Dans WebKit, une piste silencieuse générée en mémoire remplace l’entrée physique. Une seule demande d’arrêt précède le décodage. La sortie WAV est mono, en PCM 16 bits à 16 kHz. |
 | macOS · Operate | Après un démarrage direct dans Operate, le dialogue a un fond opaque. Avec un catalogue vide, « Lancer » est désactivé et aucune vérification ne reste affichée. Échap ferme le dialogue. |
@@ -127,11 +128,10 @@ et les styles manquants du dialogue. Les trois parcours ont été rejoués sur
 macOS. Les 542 fichiers de tests Bun ont de nouveau réussi, de même que les
 contrôles TypeScript, ESLint et de taille des fichiers compilés.
 
-**Limites** — Pendant l’essai avec VoiceOver, le message de validation est
-apparu une seule fois dans le dialogue de transcription. Le lecteur a annoncé
-le dialogue, mais Macro ne gardait pas le premier plan. La lecture du message
-d’erreur reste donc à confirmer. VoiceOver a été désactivé après l’essai.
-La capture au microphone et la transcription de la voix restent à vérifier.
+**Limites** — Le test vocal a porté sur l’erreur de saisie du nom. Les échecs
+d’enregistrement et de suppression restent couverts par les tests automatisés.
+VoiceOver a été désactivé après les essais. La capture au microphone et la
+transcription de la voix restent à vérifier.
 Le contrôle des mises à jour couvre l’affichage de l’échec, sans
 téléchargement ni installation.
 
@@ -551,7 +551,7 @@ Haut et Bas activent un autre onglet même dans une barre horizontale. Ces évé
 
 Le formulaire de transcription envoie les erreurs de sauvegarde au système de notifications placé à la racine. Le dialogue rend le contenu extérieur inerte et le masque aux technologies d’assistance.
 
-**Corrigé** — Les erreurs de validation, d’enregistrement ou de suppression produisent une seule alerte dans le dialogue actif. Les erreurs de validation ont aussi été contrôlées dans l’arbre d’accessibilité de macOS. L’annonce vocale reste à vérifier avec un lecteur d’écran. [Tests](../src/components/settings/views/ai/SpeechSettings.test.tsx)
+**Corrigé** — Les erreurs de validation, d’enregistrement ou de suppression produisent une seule alerte dans le dialogue actif. Sur macOS, VoiceOver a lu une seule fois l’erreur de nom manquant lors de chaque essai, au clavier et au clic. [Tests](../src/components/settings/views/ai/SpeechSettings.test.tsx)
 
 ## Terminal, intégrations et fiabilité du bureau
 
