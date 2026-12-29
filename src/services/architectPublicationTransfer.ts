@@ -124,32 +124,48 @@ async function stage(t: PublicationPort, key: VersionKey, read: (key: VersionKey
   if (receipt.state !== "applied") throw new Error(receipt.failure ?? "publication_unavailable");
   let transfer = receipt.result;
   const { publication_id } = transfer;
-  for (const part of parts) {
-    const file = files[part];
-    for (let offset = 0; offset < file.length; offset += LIMITS.chunkBytes) {
-      const data = file.subarray(offset, offset + LIMITS.chunkBytes);
-      const last = { offset, ...descriptor(data) };
-      const body = { publication_id, part, ...last, data: base64(data) };
-      const chunk = publicationRequest(t, "publication.chunk", body);
-      const check = t.contract.inspectChunk(transfer, chunk, t.now());
-      if (!check.valid) throw new Error(check.code);
-      let next = await send(chunk);
-      if (!next) {
-        // Only resend if neither durable cursor has moved. Never guess after a second loss.
-        next = await send(publicationRequest(t, "publication.status", { publication_id }));
-        if (next && next.state === "receiving" && sameCursors(next, transfer)) {
-          if (Date.parse(next.expires_at) <= t.now()) throw new Error("transfer_expired");
-          next = await send(publicationRequest(t, "publication.chunk", body));
+  let aborted = false;
+  try {
+    for (const part of parts) {
+      const file = files[part];
+      for (let offset = 0; offset < file.length; offset += LIMITS.chunkBytes) {
+        const data = file.subarray(offset, offset + LIMITS.chunkBytes);
+        const last = { offset, ...descriptor(data) };
+        const body = { publication_id, part, ...last, data: base64(data) };
+        const chunk = publicationRequest(t, "publication.chunk", body);
+        const check = t.contract.inspectChunk(transfer, chunk, t.now());
+        if (!check.valid) throw new Error(check.code);
+        let next = await send(chunk);
+        if (!next) {
+          // Only resend if neither durable cursor has moved. Never guess after a second loss.
+          next = await send(publicationRequest(t, "publication.status", { publication_id }));
+          if (next && next.state === "receiving" && sameCursors(next, transfer)) {
+            if (Date.parse(next.expires_at) <= t.now()) throw new Error("transfer_expired");
+            next = await send(publicationRequest(t, "publication.chunk", body));
+          }
         }
+        if (!next) throw new Error("publication_unavailable");
+        if (Date.parse(next.expires_at) <= t.now()) throw new Error("transfer_expired");
+        aborted = next.state === "aborted";
+        const expected = { ...transfer, [part]: { ...transfer[part], next_offset: offset + data.length, last_chunk: last } };
+        const complete = parts.every(p => expected[p].next_offset === expected[p].bytes);
+        if (next.state !== (complete ? "complete" : "receiving")
+          || !sameCursors(next, expected)) throw new Error("integrity_failed");
+        transfer = next;
       }
-      if (!next) throw new Error("publication_unavailable");
-      if (Date.parse(next.expires_at) <= t.now()) throw new Error("transfer_expired");
-      const expected = { ...transfer, [part]: { ...transfer[part], next_offset: offset + data.length, last_chunk: last } };
-      const complete = parts.every(p => expected[p].next_offset === expected[p].bytes);
-      if (next.state !== (complete ? "complete" : "receiving")
-        || !sameCursors(next, expected)) throw new Error("integrity_failed");
-      transfer = next;
     }
+  } catch (error) {
+    // No confirmation exists during upload. Release only this verified begin,
+    // preserving the original failure even if the cleanup response is lost.
+    if (!aborted && !(error instanceof Error && error.message === "transfer_expired")) {
+      try {
+        checkScope();
+        await send(publicationRequest(t, "publication.abort", { publication_id, operation_id: t.id() }));
+      } catch {
+        // The server expires abandoned transfers if the original scope is gone.
+      }
+    }
+    throw error;
   }
   return { publication_id, archive_sha256: archive.sha256, settings_sha256: settings.sha256 };
 }

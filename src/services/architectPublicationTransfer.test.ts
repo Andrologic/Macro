@@ -11,7 +11,7 @@ import { architectLibrary } from "./ipc/architectLibrary";
 const key = { blueprintId: "system-test", number: 2 };
 const digest = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
-function setup(loss?: "begin" | "before" | "after" | "final", alter?: (transfer: Wire) => void) {
+function setup(loss?: "begin" | "before" | "after" | "final" | "unavailable", alter?: (transfer: Wire) => void) {
   const files = {
     archive: new Uint8Array(LIMITS.chunkBytes + 5).fill(255),
     settings: new TextEncoder().encode(JSON.stringify({ label: "é".repeat(50000) })),
@@ -48,6 +48,8 @@ function setup(loss?: "begin" | "before" | "after" | "final", alter?: (transfer:
         return reply(transfer);
       }
       if (operation !== "publication.chunk") throw new Error(operation);
+      if (loss === "unavailable") return { contract: request.contract, type: "error", request_id, operation,
+        account_id: request.account_id, instance_id: request.instance_id, code: "unavailable", retryable: true };
       if (loss === "before" && calls.length === 2) throw new Error("offline");
       const { part, offset, bytes, sha256 } = body;
       const data = files[part as keyof typeof files].subarray(offset, offset + bytes);
@@ -90,7 +92,7 @@ it("refuses before reading files when publication is unavailable", async () => {
 it("rejects a changed settings digest in an archive acknowledgement", async () => {
   const { transport, calls } = setup(undefined, state => { state.settings.sha256 = "0".repeat(64); });
   await expect(transport.stage(key)).rejects.toThrow("integrity_failed");
-  expect(calls).toHaveLength(2);
+  expect(calls.map(c => c.operation)).toEqual(["publication.begin", "publication.chunk", "publication.abort"]);
 });
 
 it("never skips bytes on a plausible but uncommitted status offset", async () => {
@@ -99,7 +101,7 @@ it("never skips bytes on a plausible but uncommitted status offset", async () =>
     state.archive.last_chunk.bytes--;
   });
   await expect(transport.stage(key)).rejects.toThrow("integrity_failed");
-  expect(calls).toHaveLength(3);
+  expect(calls.map(c => c.operation)).toEqual(["publication.begin", "publication.chunk", "publication.status", "publication.abort"]);
 });
 
 it("accepts a verified complete status after losing the final settings acknowledgement", async () => {
@@ -172,4 +174,11 @@ it("binds the Desktop reader only on demand and keeps local launch available acr
     store.bindPublication(null);
     store.close();
   }
+});
+
+it("releases a verified transfer on a refused chunk even if cleanup loses its answer", async () => {
+  const { transport, calls } = setup("unavailable");
+  await expect(transport.stage(key)).rejects.toThrow("unavailable");
+  expect(calls.map(c => c.operation)).toEqual(["publication.begin", "publication.chunk", "publication.abort"]);
+  expect(calls[2].body.publication_id).toBe(begin.result.receipt.result.publication_id);
 });
