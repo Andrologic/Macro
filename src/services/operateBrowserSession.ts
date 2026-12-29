@@ -45,7 +45,7 @@ export class OperateBrowserSession {
   private closed = false;
   private created = false;
   private stopOnCreate = false;
-  private stoppedUrl?: string;
+  private stoppedLoad?: { url: string; replacementStarted: boolean };
   private release?: { close?: () => void };
   private unlisten?: () => void;
   private timeout?: ReturnType<typeof setTimeout>;
@@ -146,7 +146,7 @@ export class OperateBrowserSession {
       const { url, canGoBack, canGoForward } = await navigateOperateBrowser(this.label, action);
       if (generation !== this.generation || this.closed) return;
       const state = this.state.getState();
-      const location = (!state.target && url && url !== this.stoppedUrl && parseBrowserAddress(url)) || state.location;
+      const location = (!state.target && url && url !== this.stoppedLoad?.url && parseBrowserAddress(url)) || state.location;
       if (state.location !== location) this.endPreview();
       if (state.location !== location || state.canGoBack !== canGoBack || state.canGoForward !== canGoForward) {
         this.state.setState({ location, canGoBack, canGoForward });
@@ -200,9 +200,16 @@ export class OperateBrowserSession {
     } else if ('url' in event) {
       const url = parseBrowserAddress(event.url);
       if (!url) return;
-      if (url === this.stoppedUrl) {
-        if (event.kind !== 'started' || this.state.getState().phase !== 'ready') return;
-        this.stoppedUrl = undefined;
+      if (this.stoppedLoad) {
+        const phase = this.state.getState().phase;
+        if (url === this.stoppedLoad.url) {
+          // A replacement may redirect back here with only a final URL event.
+          const redirect = phase === 'loading' && this.stoppedLoad.replacementStarted;
+          if (!redirect && !(event.kind === 'started' && phase === 'ready')) return;
+          this.stoppedLoad = undefined;
+        } else {
+          this.stoppedLoad.replacementStarted = event.kind === 'started';
+        }
       }
       if (event.kind === 'started' || this.state.getState().location !== url) this.endPreview();
       this.generation++;
@@ -297,7 +304,8 @@ export class OperateBrowserSession {
         if (request) {
           this.request = undefined;
           this.stopOnCreate = false;
-          if (!this.created || request.url === this.stoppedUrl) this.stoppedUrl = undefined;
+          if (!this.created || request.url === this.stoppedLoad?.url) this.stoppedLoad = undefined;
+          else if (this.stoppedLoad) this.stoppedLoad.replacementStarted = false;
           this.loading();
         }
         try {
@@ -312,7 +320,7 @@ export class OperateBrowserSession {
           this.applied = layout;
           if (this.stopOnCreate && request && !this.release) {
             this.stopOnCreate = false;
-            this.stoppedUrl = request.url;
+            this.stoppedLoad = { url: request.url, replacementStarted: false };
             // Stop only the native load. navigate('stop') would discard a queued replacement.
             await navigateOperateBrowser(this.label, 'stop');
           }
