@@ -148,6 +148,10 @@ impl HostInspector {
 }
 
 impl VersionInspector for HostInspector {
+    fn matches_default(&self, name: &str) -> Check<bool> {
+        Ok(self.default_model().is_some_and(|model| model.name == name))
+    }
+
     async fn inspect(&self, version: ReceivedVersion<'_>) -> Check<Inspection> {
         let (mut host, usage) = (self.clone(), version.usage);
         if usage != Usage::Personal {

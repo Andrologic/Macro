@@ -62,6 +62,15 @@ impl Clock for TestClock {
 struct Inspector(Arc<Mutex<Inspection>>, Option<HostInspector>);
 
 impl VersionInspector for Inspector {
+    fn matches_default(&self, name: &str) -> Check<bool> {
+        if let Some(real) = &self.1 {
+            return real.matches_default(name);
+        }
+        Ok(
+            matches!(&*self.0.lock().unwrap(), Inspection::Ready(needs) if needs.default_model.as_deref() == Some(name)),
+        )
+    }
+
     async fn inspect(&self, version: ReceivedVersion<'_>) -> Check<Inspection> {
         if let Some(real) = &self.1 {
             return real.inspect(version).await;
@@ -1747,4 +1756,32 @@ async fn a_real_personal_archive_is_planned_and_activated_only_with_qualified_ca
     assert_eq!(result["deployment"]["state"], "active");
     assert_eq!(result["deployment"]["run_started"], false);
     assert_eq!(server.count("server_runs").await, 0);
+}
+
+#[tokio::test]
+async fn changing_the_default_after_preparation_preserves_the_active_revision() {
+    let server = Server::new().await;
+    let first = server.deploy().await;
+    let publication = server
+        .receive(
+            "operation-begin-2",
+            update(&first["deployment"]),
+            3,
+            ARCHIVE,
+        )
+        .await;
+    let set_default = |name: &str| {
+        let mut needs = requirements();
+        needs.default_model = Some(name.to_owned());
+        *server.inspector.0.lock().unwrap() = Inspection::Ready(needs);
+    };
+    set_default("demo/first");
+    let prepared = server.prepare(&publication).await.unwrap();
+    set_default("demo/second");
+    let result = server
+        .confirm("operation-confirm-2", &prepared)
+        .await
+        .unwrap();
+    assert_eq!(result["receipt"]["failure"], "plan_changed");
+    assert_eq!(server.count("server_deployment_revisions").await, 1);
 }

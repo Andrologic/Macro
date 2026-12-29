@@ -576,6 +576,9 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
             "plan_changed",
         )?;
         check_record(record, prepared)?;
+        if let Some(name) = &prepared.default_model {
+            check(self.inspector.matches_default(name)?, "plan_changed")?;
+        }
         check_target(db, record, binding.usage).await?;
         still_usable(db, plan, binding.usage, &self.qualified, Secrets::Planned).await?;
         check_version(db, record, plan).await

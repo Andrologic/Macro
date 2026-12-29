@@ -107,6 +107,12 @@ pub struct ReceivedVersion<'a> {
 /// `validation_failed` for an unusable version. It blocks any need that the
 /// host did not resolve.
 pub trait VersionInspector: Send + Sync {
+    /// Recheck a default used by a prepared plan, including at activation.
+    /// Inspectors without a configured default cannot confirm such a plan.
+    fn matches_default(&self, _name: &str) -> Check<bool> {
+        Ok(false)
+    }
+
     fn inspect(
         &self,
         version: ReceivedVersion<'_>,

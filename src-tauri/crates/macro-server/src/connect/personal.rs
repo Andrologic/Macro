@@ -195,6 +195,12 @@ struct PersonalInspector {
 }
 
 impl VersionInspector for PersonalInspector {
+    fn matches_default(&self, name: &str) -> Check<bool> {
+        crate::deployment::ModelAccess::default_model(&self.models)
+            .map(|current| current.as_deref() == Some(name))
+            .map_err(|_| Code("unavailable"))
+    }
+
     async fn inspect(&self, version: ReceivedVersion<'_>) -> Check<Inspection> {
         let (providers, default_model) = self.models.publication_settings();
         let catalog = ProviderCatalog::open(&self.store, Kind::Owner, &providers)
