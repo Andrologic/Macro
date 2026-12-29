@@ -160,6 +160,20 @@ it('offers a receipt check instead of creation only while scheduling is allowed'
   }
 });
 
+it('keeps a pending receipt check separate from retrying a daily creation', () => {
+  const inbox = serverExample();
+  const item = inbox.reads[0].snapshot.deployments[0];
+  item.schedulePending = true;
+  item.missingSchedule = { requestId: 'original', firstAtMs: observed + 60000,
+    timeZone: 'Europe/Paris', sameGrantAndRevision: true };
+  expect(select(inbox)[0]).toMatchObject({ canReadScheduleReceipt: true, scheduleRecovery: { action: 'resend' } });
+
+  item.schedule = { nextAtMs: observed + 30000, timeZone: 'Europe/Paris', scheduleId: 'existing' };
+  expect(select(inbox)[0]).toMatchObject({ canReadScheduleReceipt: true, scheduleRecovery: undefined });
+  item.state = 'suspended';
+  expect(select(inbox)[0]).toMatchObject({ canReadScheduleReceipt: false, scheduleRecovery: undefined });
+});
+
 it('requires a local operation, relay receipt capability and revocation rights for receipt checks', () => {
   const inbox = serverExample();
   const read = inbox.reads[0];

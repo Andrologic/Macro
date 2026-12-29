@@ -216,8 +216,9 @@ export function selectOperateServerRows(
       const launchable = ready && !!instanceCanLaunch && !item.activeRunId && !item.launch?.unresolved && has('runs.launch');
       const manages = !!instanceCanSchedule && has('schedules.manage');
       const schedulable = ready && manages && !item.schedule;
-      const canReadScheduleReceipt = online && manages && !!item.schedulePending;
-      const missing = canReadScheduleReceipt && item.missingSchedule;
+      // A replacement may still show the old schedule while its receipt is pending.
+      const canReadScheduleReceipt = online && ready && manages && !!item.schedulePending;
+      const missing = canReadScheduleReceipt && schedulable && item.missingSchedule;
       const canReadRevocationReceipt = mandate === 'pending' && item.localRevocation === 'pending'
         && !!relayCanReadRevocation && has('mandates.revoke');
       const lifecycle = item.lifecycle && permitted(item.lifecycle.operation) ? item.lifecycle : undefined;
