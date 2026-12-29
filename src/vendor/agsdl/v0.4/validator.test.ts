@@ -30,6 +30,10 @@ it('lists supported editions by kind and truncates unknown contracts at a UTF-8 
   expect(report.diagnostics[0].message).toBe(
     `Unsupported AgSDL document contract "${'é'.repeat(79)}…. Expected one of "agsdl-0.3.0", "agsdl-0.4.0", "agsdl-0.5.0", "agsdl-prototype-run-input".`,
   );
+  const nativeOnly = bytes(basic().replace('agsdl-0.3.0', 'agsdl-0.7.0'));
+  const unsupported = read(nativeOnly, { modules, diagnostics: 'argentic' });
+  expect(unsupported.valid).toBe(false);
+  expect(unsupported.diagnostics).toEqual(read(nativeOnly, { modules }).diagnostics);
   expect(() => loadHarnessModule(bytes(moduleWith('{}').replace('agsdl-0.3.0', 'agsdl-0.5.0'))))
     .toThrow('Unsupported AgSDL harness module contract "agsdl-0.5.0". Expected one of "agsdl-0.3.0", "agsdl-0.4.0".');
 });
@@ -140,12 +144,15 @@ describe('native reports and expanded addresses', () => {
     expect(Object.keys(report).sort()).toEqual(['contract', 'diagnostics', 'joins', 'valid']);
   });
   it('reports the authored pointer and the expanded step independently', () => {
-    const report = read(fixture('conformance/cases/approval-composition-entry-resource.json'), { modules });
+    const source = fixture('conformance/cases/approval-composition-entry-resource.json');
+    const report = read(source, { modules });
     expect(report.diagnostics).toHaveLength(1);
     expect(report.diagnostics[0]).toMatchObject({
       severity: 'error', code: 'MESSAGE_PATH',
       path: '/compositions/gate/steps/publish/arguments/notes/path', step: ['g', 'approve'],
     });
+    const compiled = read(source, { modules, diagnostics: 'argentic' });
+    expect(compiled.diagnostics).toEqual([{ ...report.diagnostics[0], step: ['g', 'publish'] }]);
   });
   it('reports nested composition joins by complete address', () => {
     const report = read(fixture('conformance/cases/nested-compositions.json'), { modules });

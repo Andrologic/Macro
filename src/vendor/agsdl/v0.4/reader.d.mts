@@ -75,6 +75,8 @@ export interface HarnessModule030 {
   settings?: ValueSchema030;
 }
 export interface ReaderOptions030 {
+  /** Match the native compiler's edition list and concrete step locations. */
+  diagnostics?: 'argentic';
   /** Omitted: the four pinned modules. An explicitly empty map stays empty. */
   modules?: ReadonlyMap<string, HarnessModule030>;
 }

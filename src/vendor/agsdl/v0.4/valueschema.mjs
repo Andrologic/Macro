@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Port of AgSDL v0.3.0 tooling/agsdl/valueschema.py. See LICENSE.
-import { equal, compareNumbers, isInteger, json_type_matches, stringify } from './values.mjs';
+import { equal, compareNumbers, isInteger, isObject, json_type_matches, stringify } from './values.mjs';
 import { pointer } from './schemacheck.mjs';
 
 const ARRAY_ONLY = ['items', 'minItems', 'maxItems'];
@@ -82,10 +82,30 @@ export function validate(value, schema, path = []) {
   return problems;
 }
 
+function hasPath(value, path, start) {
+  for (let index = start; index < path.length; index++) {
+    const part = path[index];
+    if (isObject(value) && typeof part === 'string' && Object.hasOwn(value, part)) {
+      value = value[part];
+    } else if (Array.isArray(value) && is_index(part) && compareNumbers(part, 0) >= 0 && compareNumbers(part, value.length) < 0) {
+      // Only convert an exact integer once it is bounded by the actual array.
+      value = value[Number(stringify(part))];
+    } else return false;
+  }
+  return true;
+}
+
 export function descend(schema, path) {
   let node = schema;
-  for (const part of path) {
+  for (const [index, part] of path.entries()) {
     if (node == null) return [null, null];
+    if (Object.hasOwn(node, 'enum')) {
+      // Membership is known. Check the remaining constraints without rescanning
+      // the entire enum for every candidate.
+      const { enum: members, ...constraints } = node;
+      if (!members.some(member => hasPath(member, path, index) && !validate(member, constraints).length))
+        return [false, 'no allowed enum value contains the selected path'];
+    }
     const kind = node.type;
     if (kind === 'object' && typeof part === 'string') {
       const declared = node.properties || {};

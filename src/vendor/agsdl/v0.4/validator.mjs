@@ -13,6 +13,7 @@ import moduleSchema from './schema/harness-module.schema.json' with { type: 'jso
 
 const CURRENT_CONTRACT = 'agsdl-0.4.0';
 const RUN_INPUT_CONTRACT = 'agsdl-0.5.0';
+const NATIVE_ONLY_CONTRACT = 'agsdl-0.7.0';
 const RUN_INPUT_PROTOTYPE = 'agsdl-prototype-run-input';
 const supportsRunInput = contract => contract === RUN_INPUT_CONTRACT || contract === RUN_INPUT_PROTOTYPE;
 const usesCurrentFlow = contract => contract === CURRENT_CONTRACT || supportsRunInput(contract);
@@ -66,12 +67,15 @@ export class ModuleError extends Error {
 }
 
 // Match Argentic's edition diagnostic without changing schema error order.
-function checkEdition(schema, value, module) {
+function checkEdition(schema, value, module, nativeDiagnostics = false) {
   const problems = schema.check(value);
   const problem = problems.find(([path]) => path === '/contract');
   if (problem && Object.hasOwn(value, 'contract')) {
+    // Unknown markers get the compiler's edition list. If the document itself
+    // needs a native-only schema, report the actual limits of this reader.
+    const nativeOnly = nativeDiagnostics && value.contract !== NATIVE_ONLY_CONTRACT ? [NATIVE_ONLY_CONTRACT] : [];
     const editions = module ? [CONTRACT, CURRENT_CONTRACT]
-      : [CONTRACT, CURRENT_CONTRACT, RUN_INPUT_CONTRACT, RUN_INPUT_PROTOTYPE];
+      : [CONTRACT, CURRENT_CONTRACT, RUN_INPUT_CONTRACT, ...nativeOnly, RUN_INPUT_PROTOTYPE];
     const bytes = new TextEncoder().encode(stringify(value.contract));
     const excerpt = new TextDecoder().decode(bytes.subarray(0, 160), { stream: true })
       + (bytes.length > 160 ? '…' : '');
@@ -100,7 +104,43 @@ export function check_module(module) {
 }
 
 export class Report {
-  constructor(contract = CONTRACT) { this.contract = contract; this.diagnostics = []; this.joins = Object.create(null); this._seen = new Set(); }
+  constructor(options) {
+    this.contract = CONTRACT;
+    this.nativeDiagnostics = options?.diagnostics === 'argentic';
+    this.diagnostics = [];
+    this.joins = Object.create(null);
+    this._seen = new Set();
+  }
+  expandBodyDiagnostics(graph) {
+    if (!this.nativeDiagnostics || !usesCurrentFlow(this.contract) || !this.diagnostics.length || !graph.composes.size) return;
+    const uses = new Map();
+    for (const address of sortedAddresses(graph.composes.keys())) {
+      const [, child] = graph.composes.get(address);
+      if (child === null) continue;
+      if (!uses.has(child.composition)) uses.set(child.composition, []);
+      uses.get(child.composition).push(address);
+    }
+    // Rebuild in declaration order, with one location for each concrete use.
+    const previous = this.diagnostics;
+    this.diagnostics = [];
+    this._seen.clear();
+    for (const { severity, code, path, message, step } of previous) {
+      const [, root, body, section, name] = path.split('/', 5);
+      const addresses = root === 'compositions' && section === 'steps' && name !== undefined && !step && uses.get(body);
+      if (addresses) {
+        for (const address of addresses) this.add(severity, code, path, message, expanded(`${address}/${name}`));
+      } else this.add(severity, code, path, message, step);
+    }
+  }
+  routeStep(graph, edge) {
+    if (!this.nativeDiagnostics) return expanded(edge.src);
+    // An outgoing route may be declared by a parent of the producing step.
+    const [root, owner, , name] = edge.pointer;
+    if (root !== 'compositions' || typeof name !== 'string') return null;
+    let scope = graph.nodes.get(edge.src).scope;
+    while (scope && scope.composition !== owner) scope = scope.parent;
+    return scope ? expanded(scope.prefix ? `${scope.prefix}/${name}` : name) : null;
+  }
   add(severity, code, parts, message, step = null) {
     const where = Array.isArray(parts) ? pointer(parts) : parts;
     const base = [severity, code, where, message];
@@ -130,7 +170,7 @@ export function validate_document(document, modules, report = new Report()) {
   const schema = contract === RUN_INPUT_CONTRACT ? RUN_INPUT_SCHEMA
     : contract === RUN_INPUT_PROTOTYPE ? RUN_INPUT_PROTOTYPE_SCHEMA
       : contract === CURRENT_CONTRACT ? DOCUMENT_SCHEMA : LEGACY_DOCUMENT_SCHEMA;
-  const problems = checkEdition(schema, document, false);
+  const problems = checkEdition(schema, document, false, report.nativeDiagnostics);
   if (problems.length) {
     for (const [where, message] of problems) report.error('SHAPE', where, message);
     return report;
@@ -307,6 +347,8 @@ class Checker {
     const isMap = isObject(next) && !has(next, 'step') && !has(next, 'output');
     if (kind === 'call' && isMap) {
       if (!sameKeys(next, new Set(['passed', 'failed']))) this.report.error('ROUTES', [...parts, 'next'], 'a call routes with a route, or a map with exactly passed and failed');
+    } else if (kind === 'agent' && isMap && keys(next).length === 0) {
+      this.report.error('ROUTES', [...parts, 'next'], 'an agent routing by choice offers at least one choice');
     } else if (kind === 'approval') {
       if (next === null || (isObject(next) && keys(next).length === 0)) this.report.error('ROUTES', [...parts, 'next'], 'an approval offers at least one choice');
     } else if (kind === 'join' && (next !== null || has(step, 'quorum'))) {
@@ -431,6 +473,7 @@ class Checker {
     let index = 0;
     for (const graph of graphs(this)) {
       if (index === 0 && scopes.has(null)) {
+        this.report.expandBodyDiagnostics(graph);
         for (const use of sortedAddresses(graph.composes.keys())) {
           const [decl, child] = graph.composes.get(use);
           if (child === null) continue;
@@ -506,12 +549,12 @@ class Checker {
           if (!has(operand, 'path')) continue;
           const reason = this.selection_problem(graph, edge, operand.path, infos, false);
           const at = [...target.pointer, 'arguments', name, 'path'], key = JSON.stringify([at, reason]);
-          if (reason && !reported.has(key)) { reported.add(key); this.report.error('MESSAGE_PATH', at, reason, expanded(edge.src)); }
+          if (reason && !reported.has(key)) { reported.add(key); this.report.error('MESSAGE_PATH', at, reason, expanded(this.report.nativeDiagnostics ? edge.dst : edge.src)); }
         }
       }
       if (edge.each !== null) {
         const reason = this.selection_problem(graph, edge, edge.each, infos, false) || this.fanout_problem(graph, edge, infos);
-        if (reason) this.report.error('MESSAGE_PATH', [...edge.pointer, 'each'], reason, expanded(edge.src));
+        if (reason) this.report.error('MESSAGE_PATH', [...edge.pointer, 'each'], reason, this.report.routeStep(graph, edge));
       }
       const message = edge.message;
       if (message === null) continue;
@@ -522,16 +565,16 @@ class Checker {
           (source.type === 'agent' && equal(path, ['instructions'])) ||
           (source.type === 'join' && path.length === 3 && path[0] === 'branches' && path[2] === 'instructions') ||
           (equal(path, ['item']) && edge.each !== null && equal(edge.each, ['instructions']))
-        )) this.report.error('MESSAGE_PATH', at, 'a prompt selects only the instructions of an agent or of a join branch, or an element of instructions in a fan-out', expanded(edge.src));
+        )) this.report.error('MESSAGE_PATH', at, 'a prompt selects only the instructions of an agent or of a join branch, or an element of instructions in a fan-out', this.report.routeStep(graph, edge));
         else {
           const reason = this.selection_problem(graph, edge, path, infos);
-          if (reason) this.report.error('MESSAGE_PATH', at, reason, expanded(edge.src));
+          if (reason) this.report.error('MESSAGE_PATH', at, reason, this.report.routeStep(graph, edge));
         }
       }
       for (const [name, use] of entries(get(message, 'resources', {}))) {
         if (!has(use, 'from')) continue;
         const reason = this.selection_problem(graph, edge, use.from, infos);
-        if (reason) this.report.error('MESSAGE_PATH', [...edge.pointer, 'message', 'resources', name, 'from'], reason, expanded(edge.src));
+        if (reason) this.report.error('MESSAGE_PATH', [...edge.pointer, 'message', 'resources', name, 'from'], reason, this.report.routeStep(graph, edge));
       }
     }
   }
@@ -671,7 +714,7 @@ class Checker {
         if (edge.each !== null && equal(edge.each, ['instructions'])) continue;
         const target = graph.nodes.get(edge.dst);
         const uses = edge.message === null ? ['agent', 'approval'].includes(target.type) : equal(get(edge.message, 'prompt'), { from: ['instructions'] });
-        if (uses) this.report.error('MESSAGE_PATH', edge.pointer, `this route fans out over the instructions of '${graph.nodes.get(edge.src).name}', so they are a list; '${target.name}' cannot receive them as one prompt`, expanded(edge.src));
+        if (uses) this.report.error('MESSAGE_PATH', edge.pointer, `this route fans out over the instructions of '${graph.nodes.get(edge.src).name}', so they are a list; '${target.name}' cannot receive them as one prompt`, this.report.routeStep(graph, edge));
       }
     }
   }
@@ -817,9 +860,19 @@ class Checker {
     const warned = new Set(), bounded = new Set();
     for (const edge of graph.edges) {
       if (edge.each === null) continue;
-      const closing = new Set([...infos].filter(([, info]) => info.origin === scope_member(edge.src, info.prefix) && info.fanout.has(scope_member(edge.dst, info.prefix))).map(([addr]) => addr));
+      // A retry can escape a joined branch. Only its actual members run per item.
+      let members;
+      for (const info of infos.values()) {
+        const start = scope_member(edge.dst, info.prefix);
+        if (info.origin !== scope_member(edge.src, info.prefix) || !info.fanout.has(start)) continue;
+        const branch = info.branches.get(start);
+        members ??= new Set();
+        for (const address of graph.nodes.keys()) {
+          if (branch.has(scope_member(address, info.prefix))) members.add(address);
+        }
+      }
       const limit = this.fanout_max(edge);
-      for (const member of sortedAddresses(graph.reachable(edge.dst, closing))) {
+      for (const member of sortedAddresses(members ?? graph.reachable(edge.dst))) {
         const node = graph.nodes.get(member), visits = get(node.decl, 'maxVisits');
         if (visits !== null && !bounded.has(member) && (limit === null || compareNumbers(visits, limit) < 0)) {
           bounded.add(member);

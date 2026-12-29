@@ -41,7 +41,7 @@ export async function compilePlan030(authoredSource: string, source: SourceRevis
     let document: ExactObject;
     try { document = readExactDocument(authoredSource) as ExactObject; }
     catch {
-      assessment = reportToAssessment(read(bytes, { modules: new Map() }));
+      assessment = reportToAssessment(read(bytes, { modules: new Map(), diagnostics: 'argentic' }));
       // TextEncoder replaces lone surrogates. Preserve the exact reader's refusal
       // even if the replaced bytes describe an otherwise valid document.
       if (assessment.valid) assessment = { valid: false, diagnostics: [{ code: 'PARSE', pointer: '', severity: 'error', message: 'Invalid exact JSON source.' }] };
@@ -49,7 +49,7 @@ export async function compilePlan030(authoredSource: string, source: SourceRevis
     }
     // Assess syntax/references even when the registry is malformed. No module is
     // assumed until its native capture has passed the registry boundary.
-    assessment = reportToAssessment(read(bytes, { modules: new Map() }));
+    assessment = reportToAssessment(read(bytes, { modules: new Map(), diagnostics: 'argentic' }));
     const capturedSource = captureSourceRevision(source);
     runtime = { ...runtime, source: capturedSource };
     const registry = captureRegistry030(input);
@@ -67,7 +67,7 @@ export async function compilePlan030(authoredSource: string, source: SourceRevis
     // actual message before admitting resources to an agent instance.
     runtime = { ...runtime, unassessed: [...runtime.unassessed,
       'Native admission of resources in later graphless messages'] };
-    assessment = reportToAssessment(read(bytes, { modules }));
+    assessment = reportToAssessment(read(bytes, { modules, diagnostics: 'argentic' }));
     if (!assessment.valid || !isFlowDocumentContract(document.contract)) return unavailable();
     // Everything caller-owned is copied before the asynchronous digest.
     const hash = await crypto.subtle.digest('SHA-256', bytes);
@@ -107,7 +107,7 @@ export async function compilePlan030(authoredSource: string, source: SourceRevis
       }
     }
     const plan: CompiledPlan030 = { format: COMPILED_PLAN_FORMAT030,
-      versions: { snapshot: '2', contract: document.contract, compiler: COMPILER_VERSION030, runtime: runtimeVersion(graph.joins),
+      versions: { snapshot: '2', contract: document.contract, compiler: COMPILER_VERSION030, runtime: graph.entry === null ? 'macro-agsdl-runtime/030.3' : runtimeVersion(graph.joins),
         registry: registry.version, profile: EXECUTION_PROFILE030 }, source: clone(capturedSource), documentJson, agents, ...graph };
     const compiledPlanJson = encode(plan as unknown as ExactObject);
     runtime = { ...runtime, supported: true, diagnostics: runtimeWarnings };

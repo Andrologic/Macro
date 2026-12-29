@@ -1,6 +1,6 @@
 /** Lossless selections and authority-preserving AgSDL 0.3 message resolution. */
 import type { ExactJsonText } from './contracts';
-import { NumberToken, clone, decimal, decode, encode, equal, fail, has, list, record, text, type ExactObject, type ExactValue } from './exact';
+import { NumberToken, at, clone, decimal, decode, encode, equal, fail, has, list, record, text, type ExactObject, type ExactValue } from './exact';
 import type { InstructionAuthority030, ItemContext030, PromptProvenance030, ResultMetadata030, RouteSource030, RouteTarget030 } from './routes030';
 
 export interface CapturedContent030 {
@@ -25,17 +25,25 @@ const jsonMedia = (mediaType: string) => mediaType === 'application/json' || med
 export function readPath030(current: ExactValue, path: ExactValue): ExactValue {
   if (!Array.isArray(path)) return fail('OPERAND', '', 'Selection path must be a list.');
   let value = current;
-  for (const part of path) {
+  for (const [offset, part] of path.entries()) {
+    // Keep the original index spelling and stop at the first missing segment.
+    const missing = (message: string): never => {
+      let pointer = '';
+      for (const segment of path.slice(0, offset + 1)) {
+        pointer = at(pointer, typeof segment === 'string' ? segment : segment instanceof NumberToken ? segment.raw : '');
+      }
+      return fail('OPERAND', pointer, message);
+    };
     if (typeof part === 'string' && value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof NumberToken)) {
-      if (!has(value, part)) return fail('OPERAND', '', 'Missing selection property.');
+      if (!has(value, part)) return missing('Missing selection property.');
       value = value[part];
     } else if (part instanceof NumberToken && Array.isArray(value)) {
       const [sign, digits, exponent] = decimal(part);
-      if (sign || exponent < 0n || exponent > BigInt(String(value.length).length)) return fail('OPERAND', '', 'Invalid selection index.');
+      if (sign || exponent < 0n || exponent > BigInt(String(value.length).length)) return missing('Invalid selection index.');
       const index = BigInt(digits) * 10n ** exponent;
-      if (index >= BigInt(value.length)) return fail('OPERAND', '', 'Missing selection index.');
+      if (index >= BigInt(value.length)) return missing('Missing selection index.');
       value = value[Number(index)];
-    } else return fail('OPERAND', '', 'Selection container does not match its path.');
+    } else return missing('Selection container does not match its path.');
   }
   return clone(value);
 }

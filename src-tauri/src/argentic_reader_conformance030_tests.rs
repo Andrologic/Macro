@@ -134,6 +134,7 @@ fn pointer(parts: &[PointerPart]) -> J {
             .iter()
             .map(|part| match part {
                 PointerPart::Key(name) => s(name),
+                PointerPart::EachItem => s("*"),
                 PointerPart::Index(index) => J::N(*index),
                 PointerPart::Number(token) => J::Raw(token.raw().to_owned()),
             })

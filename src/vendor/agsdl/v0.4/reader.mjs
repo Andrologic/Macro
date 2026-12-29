@@ -50,7 +50,7 @@ export function readWithSpans(bytes, options) {
     report.error('PARSE', '', parsed.error.message);
     return { report: report.as_json(), spans: parsed.spans };
   }
-  return { report: validate_document(parsed.tree, registry(options)).as_json(), spans: parsed.spans };
+  return { report: validate_document(parsed.tree, registry(options), new Report(options)).as_json(), spans: parsed.spans };
 }
 
 export function read(bytes, options) {
@@ -75,5 +75,5 @@ export function validateExact(document, options) {
     report.error('PARSE', '', parsed.error.message);
     return report.as_json();
   }
-  return validate_document(parsed.tree, modules).as_json();
+  return validate_document(parsed.tree, modules, new Report(options)).as_json();
 }

@@ -115,10 +115,14 @@ fn evaluate(request: &Json, captures: &mut Captures) -> Result<String, Failure> 
     };
     Ok(match s(request, "op") {
         "normalize" => stringify(&targets()?),
-        "expand" => stringify(&expansion_json(route::preflight_expansion(
-            &targets()?,
-            &source(),
-        )?)),
+        "expand" => {
+            let targets = targets()?;
+            let source = source();
+            let output = messages::RouteOutput::decode(&source, Some(crate::AGSDL_030))?;
+            stringify(&expansion_json(route::preflight_expansion(
+                &targets, &source, &output,
+            )?))
+        }
         "expect" => stringify(&route::instructions_expectation(
             s(request, "agent"),
             s(request, "route"),
@@ -135,7 +139,7 @@ fn evaluate(request: &Json, captures: &mut Captures) -> Result<String, Failure> 
             ))
             .unwrap();
             let selected = match messages::select_value(
-                s(request, "value"),
+                &exact::decode(s(request, "value"))?,
                 s(request, "path"),
                 &item(),
                 &metadata,
