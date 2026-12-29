@@ -254,3 +254,20 @@ it('keeps unresolved changes blocking departures when receipt access is lost', a
   expect(await later.stream.createDaily(later.row(), { firstAtMs: next.nextAtMs, timeZone: next.timeZone })).toBeUndefined();
   expect(sent(calls)).toEqual(['deployment.suspend', 'operation.read']);
 });
+
+it('withdraws an unsent suspension before restoring with reduced rights', async () => {
+  const { stream, row, open, calls, item, snapshot, binding, mandates } = setup(database());
+  item.schedule = undefined;
+  await stream.refresh();
+  const pending = stream.changeDeployment(row(), 'deployment.suspend');
+  stream.close();
+  binding.generation++;
+  snapshot.rights.generation = binding.generation;
+  mandates.permissions = snapshot.rights.permissions = snapshot.rights.permissions.filter(p => p !== 'deployments.activate');
+  const later = open();
+  const refresh = later.stream.refresh();
+  expect(await pending).toBe(false);
+  expect(await refresh).toBe(true);
+  expect(later.row()).toMatchObject({ lifecycle: undefined, canLaunch: true, canSchedule: true });
+  expect(calls).toEqual([]);
+});

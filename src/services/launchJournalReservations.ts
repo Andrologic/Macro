@@ -24,6 +24,8 @@ function reservations<T>(scopeOf: (target: T) => string) {
   };
 }
 
-export const launchReservations = reservations((binding: Binding) =>
-  JSON.stringify([binding.origin, binding.account_id, binding.instance_id, binding.space_id]));
+const bindingScope = (binding: Binding) =>
+  JSON.stringify([binding.origin, binding.account_id, binding.instance_id, binding.space_id]);
+export const launchReservations = reservations(bindingScope);
+export const lifecycleReservations = reservations(bindingScope);
 export const publicationReservations = reservations((scope: string) => scope);

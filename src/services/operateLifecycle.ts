@@ -1,4 +1,5 @@
 import { CONTRACT, operationPolicy, type Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import { lifecycleReservations } from './launchJournalReservations';
 import type { MandatePort } from './operateMandates';
 import { identifier, persistOperateJournal, type RevocationStorage } from './operateRevocationJournal';
 import { scheduleKey } from './operateSchedules';
@@ -39,7 +40,14 @@ export function persistentLifecycle(storage: RevocationStorage, binding: Binding
         journal.set(key, entry);
       }
     });
-  return { journal, ...persistence };
+  return {
+    journal,
+    save: persistence.save,
+    async restore() {
+      await lifecycleReservations.wait(binding);
+      await persistence.restore();
+    },
+  };
 }
 
 export function operateLifecycle(port: MandatePort, binding: Binding, current: () => boolean,
@@ -128,12 +136,17 @@ export function operateLifecycle(port: MandatePort, binding: Binding, current: (
     changed();
     try {
       if (submit) {
-        await save?.();
+        const finish = fresh ? lifecycleReservations.begin(binding, entry) : undefined;
         const message = command(binding, entry);
-        if (!live() || !submit() || !port.contract.validateMessage(message).valid) {
-          // Nothing was sent now. An earlier attempt keeps its unknown outcome.
-          if (fresh && current()) await forget(id, entry);
-          return false;
+        try {
+          await save?.();
+          if (!live() || !submit() || !port.contract.validateMessage(message).valid) {
+            // Nothing was sent now. An earlier attempt keeps its unknown outcome.
+            if (fresh) await forget(id, entry);
+            return false;
+          }
+        } finally {
+          finish?.();
         }
         if (await exchange(id, entry, message, live)) return true;
       }
