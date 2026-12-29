@@ -262,20 +262,28 @@ fn account(key: &str) -> String {
 fn params(profile: &Profile, model: &str) -> Value {
     json!({"sdk":profile.sdk,"zod":profile.zod,"cli":profile.cli,"sdkVersion":VERSION,"cliVersion":CLI_VERSION,"cwd":profile.bootstrap,"sessionId":uuid::Uuid::new_v4().to_string(),"resume":false,"userMessageUuid":uuid::Uuid::new_v4().to_string(),"model":model,"initialization":"Macro controlled capability diagnostic.","input":"","tools":[],"publication":false,"maxTurns":null,"effort":null,"qa":false,"diagnostic":true})
 }
-pub(crate) async fn observe(
-    manager: &ConfigManager,
-    scope: &Value,
-) -> Result<Option<(Profile, Vec<String>, String)>> {
-    let profile = match profile::prepare(manager) {
-        Ok(p) => p,
+type Observation = (Profile, Vec<String>, String);
+
+pub(crate) async fn observe(manager: &ConfigManager, scope: &Value) -> Result<Option<Observation>> {
+    catalogue_observation(diagnose(manager, scope).await)
+}
+
+fn catalogue_observation(result: Result<Observation>) -> Result<Option<Observation>> {
+    match result {
         Err(error)
-            if ["CLAUDE_NOT_INSTALLED", "CLAUDE_PLATFORM_UNQUALIFIED"]
-                .contains(&error.code.as_str()) =>
+            if matches!(
+                error.code.as_str(),
+                "CLAUDE_NOT_INSTALLED" | "CLAUDE_PLATFORM_UNQUALIFIED"
+            ) =>
         {
-            return Ok(None)
+            Ok(None)
         }
-        Err(e) => return Err(e),
-    };
+        other => other.map(Some),
+    }
+}
+
+async fn diagnose(manager: &ConfigManager, scope: &Value) -> Result<Observation> {
+    let profile = profile::prepare(manager)?;
     profile.attestation(scope)?;
     let api_key = key()?;
     let digest = account(&api_key);
@@ -336,7 +344,7 @@ pub(crate) async fn observe(
             )
         })?;
         let models = result??;
-        Ok(Some((profile, models, digest)))
+        Ok((profile, models, digest))
     })
     .await
     .map_err(|_| {
@@ -352,16 +360,19 @@ pub(crate) async fn execution_claude_status(
     manager: State<'_, ConfigManager>,
 ) -> Result<ClaudeStatus> {
     let scope = json!({"root":manager.root().join("native-discovery/claude")});
-    match observe(&manager, &scope).await {
-        Ok(Some(_)) => Ok(ClaudeStatus {
+    Ok(status_from_observation(diagnose(&manager, &scope).await))
+}
+
+fn status_from_observation(result: Result<Observation>) -> ClaudeStatus {
+    match result {
+        Ok(_) => ClaudeStatus {
             available: true,
             code: "CLAUDE_CONTROLLED_READY".into(),
             version: Some(VERSION.into()),
             tool_policy: "macro-controlled".into(),
             installation_url: profile::INSTALL_URL.into(),
-        }),
-        Ok(None) => Ok(profile::unavailable("CLAUDE_NOT_INSTALLED")),
-        Err(e) => Ok(profile::unavailable(&e.code)),
+        },
+        Err(e) => profile::unavailable(&e.code),
     }
 }
 #[tauri::command]
@@ -375,6 +386,24 @@ pub(crate) async fn execution_claude_set_api_key(api_key: String) -> Result<()> 
 #[cfg(test)]
 mod result_tests {
     use super::*;
+
+    fn assert_unavailable(code: &'static str) {
+        let diagnostic = || Err(failure(code, "profile", "Unavailable Claude profile"));
+        let status = status_from_observation(diagnostic());
+        assert!(!status.available);
+        assert_eq!(status.code, code);
+        assert!(catalogue_observation(diagnostic()).unwrap().is_none());
+    }
+
+    #[test]
+    fn claude_status_preserves_unqualified_platform() {
+        assert_unavailable("CLAUDE_PLATFORM_UNQUALIFIED");
+    }
+
+    #[test]
+    fn claude_status_preserves_missing_installation() {
+        assert_unavailable("CLAUDE_NOT_INSTALLED");
+    }
 
     #[test]
     fn native_empty_diagnostic_requires_empty_mcp_and_keeps_tool_catalogues_strict() {

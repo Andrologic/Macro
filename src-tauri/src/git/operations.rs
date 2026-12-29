@@ -719,7 +719,7 @@ fn parse_wsl_branch_line(line: &str) -> String {
     if let Some(branch) = value.strip_prefix("No commits yet on ") {
         return branch.trim().to_string();
     }
-    if value.starts_with("HEAD ") || value.starts_with("HEAD(") || value == "HEAD" {
+    if value.starts_with("HEAD ") || value == "HEAD" {
         return "DETACHED".to_string();
     }
     value
@@ -5885,6 +5885,18 @@ pub(crate) fn git_tree_revision(repo: &Repository, branch: Option<&str>) -> Resu
 #[cfg(test)]
 mod read_reference_tests {
     use super::*;
+
+    #[test]
+    fn wsl_status_distinguishes_head_named_branches_from_detached_head() {
+        for (line, expected) in [
+            ("## HEAD(test)", "HEAD(test)"),
+            ("## HEAD(test)...origin/HEAD(test) [ahead 1]", "HEAD(test)"),
+            ("## HEAD (no branch)", "DETACHED"),
+            ("## HEAD", "DETACHED"),
+        ] {
+            assert_eq!(parse_wsl_branch_line(line), expected, "{line}");
+        }
+    }
 
     #[test]
     fn detached_head_and_a_branch_named_detached_resolve_independently() {
