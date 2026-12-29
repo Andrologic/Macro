@@ -4,6 +4,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 import { build } from 'esbuild';
+import { shareMacroEnvelopeSchemas } from './share-macro-envelope-schemas';
 
 type Schema = {
   $id?: string; $ref?: string; $defs?: Record<string, Schema>; const?: unknown;
@@ -34,7 +35,7 @@ export async function generateMacroPilotContentProtocol(projectRoot: string) {
     code: { source: true, esm: true, optimize: 2 },
   });
   addFormats(ajv);
-  for (const schema of schemas) ajv.addSchema(schema);
+  for (const schema of schemas) ajv.addSchema(schema.$id === registry.root ? shareMacroEnvelopeSchemas(schema) : schema);
   const standalone = standaloneCode(ajv, { shape: registry.root });
   const helper = await readFile(resolve(directory, 'validate.mjs'), 'utf8');
   const marker = 'const protectedPath =';

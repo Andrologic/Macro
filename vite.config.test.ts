@@ -50,6 +50,9 @@ it('assigns shared startup helpers and deferred modules to their designated chun
   expect(output.manualChunks('\0vite/preload-helper.js', graph)).toBe('utils-vendor');
   expect(output.manualChunks('\0macro-pilot-schema-validators', graph)).toBe('pilot-schema-validators');
   expect(output.manualChunks('/fixture/src/services/macroPilot/contentValidators.generated.js', graph)).toBe('nativeClient-content-validation');
+  expect(output.manualChunks('/fixture/src/services/macroPilot/macroServerShape.generated.mjs', graph)).toBe('macro-server-schema');
+  expect(output.manualChunks('/fixture/src/vendor/agsdl/v0.4/reader.mjs', graph)).toBe('agsdl-reader');
+  expect(output.manualChunks('/fixture/src/i18n/locales/segments/agsdl-fr.json', graph)).toBe('agsdl-locale-fr');
   expect(output.manualChunks('/fixture/src/services/markdownRenderProjection.ts', graph)).toBe('markdown-render-projection');
   for (const service of ['architectGitFlowService', 'architectPlanArtifactService', 'architectPlanService']) {
     expect(output.manualChunks(`/fixture/src/services/${service}.ts`, graph)).toBe('architect-plan');

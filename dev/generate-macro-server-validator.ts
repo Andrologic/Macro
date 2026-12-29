@@ -4,6 +4,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import standaloneCode from 'ajv/dist/standalone/index.js';
 import { build } from 'esbuild';
+import { shareMacroEnvelopeSchemas } from './share-macro-envelope-schemas';
 
 export const macroServerValidatorPath = 'src/services/macroPilot/macroServerShape.generated.mjs';
 
@@ -18,7 +19,7 @@ export async function generateMacroServerValidator(projectRoot: string): Promise
   for (const { path, id } of registry.resources) {
     const schema = JSON.parse(await readFile(resolve(dirname(setPath), path), 'utf8'));
     if (schema.$id !== id) throw new Error(`Schema id mismatch: ${path}`);
-    ajv.addSchema(schema);
+    ajv.addSchema(id === registry.root ? shareMacroEnvelopeSchemas(schema) : schema);
   }
   const bundled = await build({
     stdin: { contents: standaloneCode(ajv, { shape: registry.root }), resolveDir: projectRoot, loader: 'js' },

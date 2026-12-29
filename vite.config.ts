@@ -405,6 +405,14 @@ const manualVendorChunk = (moduleId: string): string | undefined => {
 const manualChunk = (id: string): string | undefined => {
   if (id === MACRO_PILOT_VALIDATORS_VIRTUAL_ID) return "pilot-schema-validators";
   const moduleId = id.replace(/\\/g, "/");
+  if (moduleId.endsWith("/src/services/macroPilot/macroServerShape.generated.mjs")) {
+    return "macro-server-schema";
+  }
+  // Keep the shared document readers separate from the desktop shell. Locale
+  // segments are still imported together by the deferred AgSDL namespace.
+  if (moduleId.includes("/src/vendor/agsdl/")) return "agsdl-reader";
+  const locale = moduleId.match(/\/src\/i18n\/locales\/segments\/agsdl-([a-z-]+)\.json$/);
+  if (locale) return `agsdl-locale-${locale[1]}`;
   // Keep content validation within the existing native-client transport budget,
   // independently of the account and vault orchestration that imports it.
   if (moduleId.endsWith("/src/services/macroPilot/contentValidators.generated.js")) {

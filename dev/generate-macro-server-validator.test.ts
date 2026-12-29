@@ -28,6 +28,19 @@ test('Desktop and the contract give the same verdict on every example', async ()
   expect(accepted).toBeGreaterThan(20);
 }, 30_000);
 
+test('shared envelopes still bind each operation to its own payload and reject malformed headers', async () => {
+  const directory = resolve(root, 'contracts/macro-pilot/v2/macro-server/fixtures/valid');
+  const read = JSON.parse(await readFile(resolve(directory, 'request-association-read.json'), 'utf8'));
+  const confirm = JSON.parse(await readFile(resolve(directory, 'request-association-confirm.json'), 'utf8'));
+  const missing = { ...read };
+  delete missing.account_id;
+  for (const message of [missing, { ...read, extra: true }, { ...read, request_id: '' },
+    { ...read, body: confirm.body }, { ...confirm, body: read.body }]) {
+    expect(macroServerContract.validateMessage(message).valid).toBe(false);
+    expect(desktopServerContract.validateMessage(message).valid).toBe(false);
+  }
+});
+
 test('a personal server can advertise every supported capability exactly once', async () => {
   const directory = resolve(root, 'contracts/macro-pilot/v2/macro-server');
   const schema = JSON.parse(await readFile(resolve(directory, 'schema.json'), 'utf8'));
