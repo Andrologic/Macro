@@ -67,6 +67,7 @@ pub(super) fn check_plan(plan: &Value) -> Check {
 
     let invited = plan["usage"] == "invited";
     let models = items(&plan["models"]);
+    ensure(!invited || !models.is_empty(), "provider_forbidden")?;
     let connections = items(&plan["connections"]);
     let permissions = items(&plan["permissions"]);
     ensure(
@@ -98,6 +99,20 @@ pub(super) fn check_plan(plan: &Value) -> Check {
     )?;
     for item in permissions {
         check_permission(item, models, invited, clear(item))?;
+    }
+    if models.is_empty() {
+        ensure(
+            permissions
+                .iter()
+                .any(|p| p["capability"] == "private_files" && p["access"] == "read")
+                && permissions
+                    .iter()
+                    .any(|p| matches!(text(&p["capability"]), "custom_scripts" | "remote_mcp"))
+                && !permissions.iter().any(|p| {
+                    p["access"] == "write" || text(&p["component"]).starts_with("agents/")
+                }),
+            "permission_access",
+        )?;
     }
     ensure(distinct(approvals(plan)), "duplicate_approval")
 }

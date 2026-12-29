@@ -78,7 +78,7 @@ impl Rights {
 pub(super) struct ServerHost {
     pub space: Space,
     pub gate: Arc<PolicyGate>,
-    pub adapter: Arc<ArgenticAdapter030>,
+    pub adapter: Option<Arc<ArgenticAdapter030>>,
     pub rights: Rights,
 }
 
@@ -94,7 +94,9 @@ impl EngineHost for ServerHost {
         })
     }
     fn argentic_adapter(&self) -> Result<Arc<ArgenticAdapter030>> {
-        Ok(self.adapter.clone())
+        self.adapter
+            .clone()
+            .ok_or_else(|| refusal("model_unavailable", "model"))
     }
     fn network(&self) -> Arc<dyn ContentNetwork> {
         Arc::new(UnavailableNetwork)

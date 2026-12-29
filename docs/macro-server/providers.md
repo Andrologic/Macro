@@ -139,8 +139,9 @@ Une exécution déjà admise garde le modèle approuvé.
   les deux n’est pas arrêté. Il faudrait qu’Argentic accepte des adresses fixées,
   comme pour MCP. Le refus apparaît comme une clé indisponible, sans motif propre.
   Un DNS qui traduit les noms publics en adresses réservées (VPN, NAT64) est refusé.
-- Une version sans aucun modèle est également refusée : Argentic exige au moins un
-  fournisseur dans sa configuration.
+- Si le flux personnel ne fait appel à aucun agent et que tous ses appels sont
+  qualifiés, le serveur ne configure ni fournisseur ni adaptateur de modèle.
+  Une étape qui fait appel à un agent exige toujours un modèle disponible.
 - Les [tests du coffre](../../src-tauri/crates/macro-server/tests/providers.rs)
   et [de la source](../../src-tauri/crates/macro-server/src/connections/access/tests.rs)
   utilisent des clés fictives. Ils vérifient la rotation, les destinations,

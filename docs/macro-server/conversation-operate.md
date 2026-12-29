@@ -22,6 +22,20 @@ dernière sortie disponible. La lecture distante exclut les réponses humaines.
 Le modèle peut recevoir du contenu de rapport. Utiliser un fournisseur
 autorisé pour ces données. Les services MCP tiers restent indépendants.
 
+### Flux personnel sans modèle métier
+
+Pour publier une commande déterministe, configurer le dossier par exécution
+et autoriser explicitement le texte exact du script. Le plan annonce la lecture
+du dossier privé et une liste de modèles vide. Un agent accessible dans le
+graphe, même à travers une composition, exige toujours un modèle disponible.
+La discussion utilise le modèle du poste uniquement lors de l’envoi d’une question.
+
+Vérifier avec `echo 50 orders` que le refus bloque le départ, puis que
+l’approbation permet une exécution sans fournisseur déclaré. Après réouverture,
+`run.read` et l’inventaire présentent la sortie de la dernière commande directe
+approuvée du flux principal réussi, avec les mêmes filtres que les rapports.
+Les réponses MCP et les diagnostics internes ne constituent pas un rapport.
+
 ## Commandes à préserver pendant la transition
 
 | Action | Effet et décision | Couverture de référence |

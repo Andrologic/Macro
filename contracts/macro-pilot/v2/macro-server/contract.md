@@ -189,6 +189,14 @@ invité, le plan utilise uniquement Macro AI et refuse les scripts et le réseau
 local. La cible doit classer elle-même les destinations. Une adresse HTTPS du
 réseau local exige aussi une permission `local_network`.
 
+Dans un espace personnel, `models: []` décrit un flux dont les appels accessibles
+ont été vérifiés et qui n’utilise aucun agent métier. L’inspection à la publication
+et au lancement conserve les contrôles de fichiers, de commandes et de connexions.
+Un besoin indéterminé ou un agent sans modèle résolu bloque la préparation.
+Déployer les validateurs du client et du relais avant le serveur. Un ancien
+validateur refuse ce nouveau plan avant confirmation. Un ancien serveur renvoie
+`model_unavailable`. Les plans avec modèle gardent leur format et leur empreinte.
+
 ## Connexions MCP
 
 Ces opérations gèrent les services MCP HTTPS d’un espace personnel. Elles exigent
@@ -907,7 +915,7 @@ l’ordre où le moteur l’a ouverte. `request` vaut `null` pour le rapport.
 
 | `section` | Contenu |
 | --- | --- |
-| `report` | Rapport dont l’inventaire donne l’extrait. Absent tant que l’exécution est en cours. |
+| `report` | Rapport dont l’inventaire donne l’extrait. Pour un flux sans modèle réussi, la sortie de la dernière commande directe approuvée du flux principal est admissible. Absent tant que l’exécution est en cours. |
 | `prompt` | Question, titre de l’approbation ou plan entier. Vide si le moteur n’a aucun texte. |
 | `description`, `content`, `choices` | Précisions, contenu soumis à l’approbation et réponses possibles. |
 | `answer`, `comment` | Réponse retenue par le moteur et son commentaire. |

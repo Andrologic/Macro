@@ -48,7 +48,11 @@ impl Fixture {
     }
 
     /// Text of each part, once every page is read.
-    async fn whole(&self, run: &str, thread: Option<&str>) -> (Vec<(Value, String)>, usize) {
+    pub(super) async fn whole(
+        &self,
+        run: &str,
+        thread: Option<&str>,
+    ) -> (Vec<(Value, String)>, usize) {
         let mut cursor = Value::Null;
         let mut parts: Vec<(Value, String)> = Vec::new();
         for pages in 1.. {

@@ -368,9 +368,42 @@ pub(super) async fn full_report(db: &mut SqliteConnection, run: &str) -> Check<O
          ORDER BY position DESC LIMIT 1",
     )
     .bind(run)
+    .fetch_optional(&mut *db)
+    .await?;
+    if report.is_some() {
+        return Ok(report);
+    }
+    // A personal flow without agents can publish the output of its last
+    // approved top-level command. Never interpret a tool response, intermediate
+    // agent command or diagnostic as a report on the strength of its shape.
+    let output: Option<String> = sqlx::query_scalar(
+        "SELECT a.value ->> '$.result.outputJson'
+         FROM server_runs s JOIN server_deployment_revisions r
+              ON r.deployment_id = s.deployment_id AND r.revision = s.revision
+         JOIN engine_start030_requests q ON q.system_id = s.system_id
+         JOIN engine_flow030_runs e ON e.system_id = q.system_id AND e.invocation_id = q.invocation_id,
+              json_each(e.state_json, '$.activations') a
+         WHERE s.system_id = ? AND e.state_json ->> '$.verdict' = 'succeeded'
+           AND r.configuration_json -> '$.plan.models' = '[]'
+           AND a.value ->> '$.result.kind' = 'completed'
+           AND a.value ->> '$.agent' IS NULL
+           AND json_array_length(a.value, '$.step') = 1
+           AND EXISTS (SELECT 1 FROM json_each(r.configuration_json, '$.plan.permissions') p
+               WHERE p.value ->> '$.capability' = 'custom_scripts'
+                 AND p.value ->> '$.approval_id' IS NOT NULL
+                 AND p.value ->> '$.component' = 'flow/steps/' || (a.value ->> '$.step[0]'))
+         ORDER BY a.key DESC LIMIT 1",
+    )
+    .bind(run)
     .fetch_optional(db)
     .await?;
-    Ok(report)
+    let Some(result) = output.and_then(|s| serde_json::from_str::<Value>(&s).ok()) else {
+        return Ok(None);
+    };
+    if result["outcome"] != "passed" || !result["data"]["exitCode"].is_i64() {
+        return Ok(None);
+    }
+    Ok(result["data"]["output"].as_str().map(str::to_owned))
 }
 
 /// Path of the space, which no excerpt may show.

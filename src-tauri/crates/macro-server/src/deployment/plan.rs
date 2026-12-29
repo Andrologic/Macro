@@ -343,7 +343,12 @@ pub(super) async fn still_usable(
     secrets: Secrets,
 ) -> Check {
     let allowed = |capability| refusal(capability, usage == Usage::Invited, qualified).is_none();
-    check(allowed(AgentCapability::Models), "capability_unavailable")?;
+    let models = plan["models"].as_array().ok_or(Code("validation_failed"))?;
+    if models.is_empty() {
+        check(usage == Usage::Personal, "provider_forbidden")?;
+    } else {
+        check(allowed(AgentCapability::Models), "capability_unavailable")?;
+    }
     for permission in items(&plan["permissions"]) {
         let capability = AgentCapability::deserialize(&permission["capability"])
             .map_err(|_| Code("validation_failed"))?;

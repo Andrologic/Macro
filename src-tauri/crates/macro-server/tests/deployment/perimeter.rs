@@ -653,3 +653,87 @@ async fn direct_command_needs_exact_approval_and_cannot_write() {
     assert!(state.to_string().contains("CALL_FAILED"), "{state}");
     assert!(!state.to_string().contains("confined"), "{state}");
 }
+
+#[tokio::test]
+async fn command_only_without_a_model_returns_a_report() {
+    if !is_child("perimeter::command_only_without_a_model_returns_a_report") {
+        return;
+    }
+    let mut fixture = Fixture::unconfigured().await;
+    let store = fixture.server.store.clone();
+    fixture.server.qualified = [
+        AgentCapability::CustomScripts,
+        AgentCapability::PrivateFiles,
+    ]
+    .into();
+    let perimeter = Perimeter::of(&fixture.server.qualified);
+    fixture.server.inspector.1 = Some(HostInspector::default().with_perimeter(perimeter));
+    fixture.server.start().await;
+    let blocked = prepare(&fixture, new(), 3, &archive()).await;
+    assert_eq!(
+        blocked["blockers"][0]["code"], "model_unavailable",
+        "{blocked}"
+    );
+
+    const COMMAND: &str = "echo 50 orders";
+    let script = archive_with(Value::Null, |project| {
+        project["agents"] = json!({});
+        project["flow"]["steps"] = json!({"summarize":{"type":"call","command": COMMAND}});
+    });
+    let prepared = prepare(&fixture, new(), 4, &script).await;
+    let asked = sensitive(&prepared);
+    assert_eq!(prepared["plan"]["models"], json!([]));
+    assert!(prepared["plan"]["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|grant| grant["capability"] == "private_files" && grant["access"] == "read"));
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["subject_sha256"], sha256_hex(COMMAND.as_bytes()));
+    let refused = confirm(&fixture, "operation-confirm-none", &prepared, json!([])).await;
+    assert_eq!(rejected(refused), "forbidden");
+    fixture.assert_nothing_started().await;
+    let confirmed = confirm(
+        &fixture,
+        "operation-confirm-4",
+        &prepared,
+        json!([asked[0]["approval_id"]]),
+    )
+    .await;
+    let deployment = applied(confirmed)["deployment"].clone();
+    let models = PersonalModels::new(store.clone(), Kind::Owner, vec![]).unwrap();
+    let (launches, _) = Launches::open(
+        store,
+        models,
+        fixture.server.clock.clone(),
+        fixture.server.qualified.clone(),
+    )
+    .await
+    .unwrap();
+    let launched = launches
+        .launch(LaunchRequest {
+            operation_id: "operation-run-1".into(),
+            actor_id: "alice".into(),
+            deployment_id: id(&deployment["deployment_id"]),
+            revision: 1,
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture.verdict().await,
+        "succeeded",
+        "{}",
+        fixture.state().await
+    );
+    launches.settle_runs().await.unwrap();
+    launches.shutdown().await.unwrap();
+    drop(launches);
+    fixture.server.restart().await;
+    fixture
+        .register_device(Capability::Details, Permission::RunsRead)
+        .await;
+    let (parts, _) = fixture.whole(&launched.system_id, None).await;
+    assert_eq!(parts.len(), 1, "{}", fixture.state().await);
+    assert_eq!(parts[0].0["section"], "report");
+    assert_eq!(parts[0].1.trim(), "50 orders");
+}

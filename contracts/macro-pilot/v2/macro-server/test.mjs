@@ -33,6 +33,28 @@ for (const [name, message] of Object.entries(invalid)) {
 for (const [request, response] of manifest.exchanges) {
   assert.deepEqual(contract.validateExchange(valid[request], valid[response]), { valid: true, code: null }, `${request} / ${response}`);
 }
+// Une commande personnelle sans modèle conserve son approbation et son empreinte.
+{
+  const request = valid['request-publication-prepare-ready'];
+  const response = structuredClone(valid['response-publication-prepare-ready']);
+  const { plan } = response.result;
+  plan.models = [];
+  plan.connections = [];
+  const validate = () => {
+    response.result.plan_sha256 = contract.planDigest(plan);
+    return contract.validateExchange(request, response);
+  };
+  assert.equal(validate().valid, false); // Permission de modèle sans modèle.
+  const files = plan.permissions.find(item => item.capability === 'private_files');
+  plan.permissions = plan.permissions.filter(item => item.capability === 'custom_scripts');
+  assert.equal(validate().valid, false);
+  plan.permissions.push({ ...files, component: 'flow', access: 'read' });
+  assert.deepEqual(validate(), { valid: true, code: null });
+  plan.usage = 'invited';
+  plan.permissions = [];
+  assert.equal(validate().valid, false);
+}
+
 const paired = new Set(manifest.exchanges.flat());
 for (const name of Object.keys(valid)) if (name !== 'sealed-request') assert.ok(paired.has(name), name);
 for (const type of ['request', 'response']) {

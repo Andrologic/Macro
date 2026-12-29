@@ -386,7 +386,13 @@ where
             granted: version.granted.clone(),
             mcp: mcp.clone(),
         };
-        let adapter = self.models.adapter(&version.models)?;
+        // An empty plan has no model authority. Do not construct an
+        // Argentic provider configuration or register a fallback harness.
+        let adapter = if version.models.is_empty() {
+            None
+        } else {
+            Some(self.models.adapter(&version.models)?)
+        };
         let host = ServerHost {
             space: self.space.clone(),
             gate: self.gate.clone(),
@@ -394,7 +400,9 @@ where
             rights: rights.clone(),
         };
         let mut harnesses = HarnessRegistry030::default();
-        harnesses.register(adapter.clone())?;
+        if let Some(adapter) = &adapter {
+            harnesses.register(adapter.clone())?;
+        }
         let context = host_context(&host, PolicyCapture::default()).with_harnesses(harnesses);
         let context = mcp.connect(context);
 
@@ -477,11 +485,13 @@ where
         }
         let admitted = Arc::new(Mutex::new(None));
         let mut confirmed = HarnessRegistry030::default();
-        confirmed.register(Arc::new(ConfirmedAdapter {
-            adapter,
-            gate: self.gate.clone(),
-            admitted: admitted.clone(),
-        }))?;
+        if let Some(adapter) = adapter {
+            confirmed.register(Arc::new(ConfirmedAdapter {
+                adapter,
+                gate: self.gate.clone(),
+                admitted: admitted.clone(),
+            }))?;
+        }
         let run_context = host_context(
             &host,
             PolicyCapture {

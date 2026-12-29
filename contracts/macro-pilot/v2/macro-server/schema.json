@@ -1026,7 +1026,7 @@
         },
         "models": {
           "type": "array",
-          "minItems": 1,
+          "minItems": 0,
           "maxItems": 128,
           "uniqueItems": true,
           "items": {

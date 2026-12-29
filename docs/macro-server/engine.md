@@ -68,7 +68,10 @@ permet de poursuivre jusqu’au blocage `model_unavailable`.
 `ArchiveInspector`, l’inspecteur par défaut, bloque ensuite toute version.
 [`HostInspector`](../../src-tauri/crates/macro-server/src/deployment/inspector/host.rs)
 reçoit les modèles que l’hôte peut appeler et qualifie un premier sous-ensemble
-personnel. Sans modèle déclaré, il bloque aussi toutes les versions.
+personnel. Sans modèle déclaré, seuls les flux dont tous les appels accessibles
+sont qualifiés et indépendants d’un agent peuvent démarrer. Leur plan indique
+le dossier en lecture seule et les commandes ou outils autorisés. Le serveur
+ne crée aucun adaptateur de modèle pour ces exécutions.
 
 | Besoin | Accepté | Bloqué |
 | --- | --- | --- |

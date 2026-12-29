@@ -78,8 +78,8 @@ pub struct HostModel {
     pub local_network: bool,
 }
 
-/// Inspector limited to the models declared by the host. Without any model,
-/// it blocks every version, like [`super::ArchiveInspector`].
+/// Only reachable agents need a model. A command-only flow still needs
+/// the exact permissions granted to this host.
 #[derive(Debug, Clone, Default)]
 pub struct HostInspector {
     models: Arc<BTreeMap<String, HostModel>>,
@@ -388,6 +388,17 @@ fn qualify(
         }
     }
 
+    if found.models.is_empty() {
+        // With no agent to declare the private working folder, the flow
+        // itself must request its read-only mount. Never infer a grant at launch.
+        found.permissions.push(PermissionUse {
+            component: "flow".into(),
+            capability: AgentCapability::PrivateFiles,
+            access: "read",
+            destination: None,
+            subject_sha256: None,
+        });
+    }
     if found.models.len() > MAX_MODELS {
         found.block("limit_reached", Some(AgentCapability::Models), None);
     } else if found.mcp.len() > MAX_CONNECTIONS {
@@ -396,7 +407,28 @@ fn qualify(
         found.block("limit_reached", None, None);
     }
     if found.models.is_empty() && found.blockers.is_empty() {
-        found.block("model_unavailable", Some(AgentCapability::Models), None);
+        // Absence of a resolved model alone is not evidence that a flow can
+        // run unattended. Only positively identified calls qualify.
+        let unknown = direct_calls
+            .iter()
+            .any(|call| call.usage == SourceUsage::Unknown)
+            || mcp_servers
+                .values()
+                .any(|server| server.usage == SourceUsage::Unknown)
+            || external_references
+                .iter()
+                .any(|item| item.usage == SourceUsage::Unknown);
+        let has_call = direct_calls
+            .iter()
+            .any(|call| call.usage == SourceUsage::Reachable);
+        if unknown
+            || !has_call
+            || agents
+                .values()
+                .any(|a| a.usage != SourceUsage::DeclaredOnly)
+        {
+            found.block("model_unavailable", Some(AgentCapability::Models), None);
+        }
     }
     if !found.blockers.is_empty() {
         return Ok(Inspection::Blocked(found.blockers));

@@ -163,7 +163,7 @@ async fn a_fully_resolved_personal_version_lists_all_its_needs() {
 }
 
 #[tokio::test]
-async fn without_host_models_nothing_is_ready() {
+async fn an_agent_requires_a_host_model() {
     let unresolved = Some(AgentCapability::Models);
     assert_eq!(
         blockers(&HostInspector::default(), &project()).await,

@@ -246,7 +246,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     if (base === null && plan.changes.length) return 'plan_changes';
     if (!(ms(plan.expires_at) > ms(plan.prepared_at))) return 'plan_lifetime';
     const invited = plan.usage === 'invited';
-    if (plan.models.some(model => (model.provider === 'macro_ai') !== invited)) return 'provider_forbidden';
+    if ((invited && !plan.models.length) || plan.models.some(model => (model.provider === 'macro_ai') !== invited)) return 'provider_forbidden';
     if (!distinct(plan.connections.map(item => canonicalJson([item.component, item.connection_id])))) return 'duplicate_connection';
     const clear = item => !item.destination.startsWith('https://');
     const localAccess = item => plan.permissions.some(grant => grant.capability === 'local_network' && same(grant, item, ['component', 'destination']));
@@ -263,6 +263,11 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       if (item.capability === 'models' && !plan.models.some(model => same(model, item, ['component', 'destination']))) return 'permission_destination';
       if (item.capability === 'remote_mcp' && clear(item)) return 'insecure_destination';
     }
+    if (!plan.models.length && (
+      !plan.permissions.some(p => p.capability === 'private_files' && p.access === 'read')
+      || !plan.permissions.some(p => ['custom_scripts', 'remote_mcp'].includes(p.capability))
+      || plan.permissions.some(p => p.access === 'write' || p.component.startsWith('agents/'))
+    )) return 'permission_access';
     const approvals = plan.permissions.flatMap(item => item.approval_id ?? []);
     return distinct(approvals) ? null : 'duplicate_approval';
   }
