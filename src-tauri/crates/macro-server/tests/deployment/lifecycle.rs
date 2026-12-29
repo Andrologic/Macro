@@ -408,7 +408,7 @@ async fn resume_does_not_revive_a_departure_in_preparation() {
     if !is_child("lifecycle::resume_does_not_revive_a_departure_in_preparation") {
         return;
     }
-    check_suspension_during_preparation(true).await;
+    check_suspension_during_preparation(true, false).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -416,10 +416,17 @@ async fn suspension_during_preparation_is_reported_consistently() {
     if !is_child("lifecycle::suspension_during_preparation_is_reported_consistently") {
         return;
     }
-    check_suspension_during_preparation(false).await;
+    check_suspension_during_preparation(false, false).await;
 }
 
-async fn check_suspension_during_preparation(resume_immediately: bool) {
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn clearing_before_suspension_preserves_the_cancellation() {
+    if is_child("lifecycle::clearing_before_suspension_preserves_the_cancellation") {
+        check_suspension_during_preparation(true, true).await;
+    }
+}
+
+async fn check_suspension_during_preparation(resume_immediately: bool, clear_first: bool) {
     let provider = Provider::start(|_| None);
     let (fixture, deployment) = Fixture::changing(&provider).await;
     fixture
@@ -442,6 +449,14 @@ async fn check_suspension_during_preparation(resume_immediately: bool) {
     tokio::task::spawn_blocking(move || waiting.recv_timeout(Duration::from_secs(30)).unwrap())
         .await
         .unwrap();
+    let expected = if clear_first {
+        fixture
+            .changed(CLEAR, "operation-clear-1", &deployment)
+            .await;
+        "SCHEDULE_CANCELLED"
+    } else {
+        "deployment_suspended"
+    };
     fixture
         .changed(SUSPEND, "operation-suspend-1", &deployment)
         .await;
@@ -456,10 +471,8 @@ async fn check_suspension_during_preparation(resume_immediately: bool) {
     assert_eq!(fixture.server.count("server_runs").await, 0);
     assert_eq!(
         fixture.departures().await,
-        [("failed deployment_suspended".into(), FIRST, None)]
+        [(format!("failed {expected}"), FIRST, None)]
     );
-    assert!(
-        matches!(report.settled.as_slice(), [(_, Outcome::Failed {code})] if code == "deployment_suspended")
-    );
+    assert!(matches!(report.settled.as_slice(), [(_, Outcome::Failed {code})] if code == expected));
     assert!(provider.requests().is_empty());
 }

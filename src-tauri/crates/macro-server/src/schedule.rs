@@ -457,13 +457,13 @@ impl ScheduleTransaction for SqliteTransaction<'_> {
         .execute(self.db())
         .await
         .map_err(storage)?;
-        // Suspension can finalize an unlinked reservation while its launcher
+        // Suspension or clearing can finalize an unlinked reservation while its launcher
         // is preparing. Only acknowledge that terminal cancellation on failure.
         if written.rows_affected() == 0 && matches!(outcome, Outcome::Failed { .. }) {
-            let cancelled: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM server_departures
+            let cancelled: Option<String> = sqlx::query_scalar(
+                "SELECT code FROM server_departures
                  WHERE schedule_id = ? AND due_at_ms = ? AND deployment_id = ? AND revision = ?
-                 AND state = 'failed' AND code = 'deployment_suspended' AND system_id IS NULL)",
+                 AND state = 'failed' AND code IN ('deployment_suspended', 'SCHEDULE_CANCELLED') AND system_id IS NULL",
             )
             .bind(&occurrence.schedule_id)
             .bind(occurrence.due_at_ms)
@@ -472,13 +472,11 @@ impl ScheduleTransaction for SqliteTransaction<'_> {
                 i64::try_from(occurrence.scope.deployment_revision)
                     .map_err(|_| unreadable(&occurrence.schedule_id))?,
             )
-            .fetch_one(self.db())
+            .fetch_optional(self.db())
             .await
             .map_err(storage)?;
-            if cancelled {
-                return Ok(Outcome::Failed {
-                    code: Refusal::Suspended.code().into(),
-                });
+            if let Some(code) = cancelled {
+                return Ok(Outcome::Failed { code });
             }
         }
         once(written.rows_affected(), &occurrence.schedule_id)?;

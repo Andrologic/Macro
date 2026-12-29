@@ -222,6 +222,20 @@ pub async fn schedule_ids(db: &mut SqliteConnection, deployment_id: &str) -> Res
     .await?)
 }
 
+async fn cancel_pending(db: &mut SqliteConnection, deployment_id: &str, code: &str) -> Result<()> {
+    // A resume may precede the launcher's admission check. Cancel the
+    // reservation in this transaction, preserving runs already admitted.
+    sqlx::query(
+        "UPDATE server_departures SET state = 'failed', code = ?
+             WHERE deployment_id = ? AND state = 'reserved' AND system_id IS NULL",
+    )
+    .bind(code)
+    .bind(deployment_id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Remove the schedules of a deployment and tell whether it had any. The results
 /// of their departures and the runs remain.
 pub async fn clear_schedules(db: &mut SqliteConnection, deployment_id: &str) -> Result<bool> {
@@ -230,8 +244,11 @@ pub async fn clear_schedules(db: &mut SqliteConnection, deployment_id: &str) -> 
              (SELECT schedule_id FROM server_schedules WHERE deployment_id = ?)",
     )
     .bind(deployment_id)
-    .execute(db)
+    .execute(&mut *db)
     .await?;
+    if removed.rows_affected() > 0 {
+        cancel_pending(db, deployment_id, "SCHEDULE_CANCELLED").await?;
+    }
     Ok(removed.rows_affected() > 0)
 }
 
@@ -255,15 +272,7 @@ pub async fn set_suspended(
     .execute(&mut *db)
     .await?;
     if suspended && changed.rows_affected() == 1 {
-        // A resume may precede the launcher's admission check. Cancel the
-        // reservation in this transaction, preserving runs already admitted.
-        sqlx::query(
-            "UPDATE server_departures SET state = 'failed', code = 'deployment_suspended'
-             WHERE deployment_id = ? AND state = 'reserved' AND system_id IS NULL",
-        )
-        .bind(deployment_id)
-        .execute(db)
-        .await?;
+        cancel_pending(db, deployment_id, "deployment_suspended").await?;
     }
     Ok(changed.rows_affected() == 1)
 }
