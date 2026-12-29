@@ -77,6 +77,8 @@ argenticChecks.push(
 const isolatedArgenticTests = [
   'standalone::tests::argentic_tests::plan_first_auto_blocks_writes_until_a_plan',
   'engine::host::conformance::call_executor_tests::private_mcp::private_mcp_does_not_send_without_current_consent',
+  // The reviewer reads instructions.md. On macOS only ARM64 qualifies the native reader.
+  'engine::host::runtime_tests::codex_continuity::official_review_project_runs_with_a_scripted_reviewer_without_granting_issues',
 ];
 const argenticCiChecks = argenticChecks.flatMap((check) => {
   if (!check.args.includes('--all-targets')) return [check];
@@ -84,7 +86,7 @@ const argenticCiChecks = argenticChecks.flatMap((check) => {
   const isolated = isolatedArgenticTests.map(name => `test(=${name})`).join(' | ');
   return [
     withNextest(check, ['-E', `not (binary(=content_reader) | ${isolated})`]),
-    step('Run timing-sensitive Argentic tests in isolation', 'bun', [
+    step('Run standalone Argentic cases outside the parallel suite', 'bun', [
       argenticScript, 'argentic-runtime', 'test', '--locked', '--lib',
       '--', ...isolatedArgenticTests, '--exact', '--test-threads=1',
     ]),
@@ -99,10 +101,10 @@ const ARGENTIC_PARTITIONS = ['slice:1/2', 'slice:2/2'];
 function argenticCiPartition(partition) {
   const runtime = argenticCiChecks.find(check =>
     check.args.includes('argentic-runtime') && check.args.includes('nextest'));
-  // The first slice contains two of the longest conformance tests.
-  const includeApproval = partition === ARGENTIC_PARTITIONS[0];
+  // Keep the content reader and isolated cases on ARM64 regardless of nextest's slice order.
+  const isIntel = partition === ARGENTIC_PARTITIONS[0];
   const additional = argenticCiChecks.filter(check => check !== runtime &&
-    check.args.includes('approval_boundary') === includeApproval);
+    check.args.includes('approval_boundary') === isIntel);
   return [
     step(runtime.name, runtime.command, [...runtime.args, '--partition', partition]),
     ...additional,

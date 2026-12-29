@@ -92,8 +92,11 @@ requires the jobs selected by the classifier to succeed:
 disjoint Argentic runtime partitions (Intel and ARM64). The ARM64 job runs
 the recovery tests after its Argentic partition on the same runner, even if
 the partition fails. The Intel job runs in parallel. The two partitions
-share the remaining Argentic checks without duplicating them. A failure or
-cancellation of either job prevents the macOS check from passing.
+share the remaining Argentic checks without duplicating them. The review
+project reads local instructions through Argentic's native content reader,
+which requires ARM64 on macOS. Its test runs outside the parallel slices on
+ARM64 and also runs on Linux. A failure or cancellation of either macOS job
+prevents the macOS check from passing.
 
 `Windows native check` requires all three Windows jobs. They cover generated
 contracts and headless HTTP, compilation of all native targets, and recovery

@@ -29,26 +29,32 @@ describe('local CI profiles', () => {
   test('parallel Linux native jobs preserve every focused check', () => {
     const argentic = names('argentic-ci').filter(name => ![
       'Run standalone Argentic content reader harness',
-      'Run timing-sensitive Argentic tests in isolation',
+      'Run standalone Argentic cases outside the parallel suite',
     ].includes(name));
     expect(new Set([...argentic, ...names('native-contracts'), ...names('native-tests')]))
       .toEqual(new Set(names('native-core').filter(name => name !== 'Verify native process interruption recovery')));
   });
 
-  test('runs timing-sensitive Argentic cases serially outside the parallel suite', () => {
+  test('runs isolated Argentic cases once on Linux and on the ARM64 macOS runner', () => {
     const checks = stepsForProfile('argentic-ci');
     const runtime = checks.find(check => check.args.includes('argentic-runtime') && check.args.includes('nextest'));
-    const isolated = checks.filter(check => check.args.includes('argentic-runtime') && check.args.includes('--exact'));
     const cases = [
       'standalone::tests::argentic_tests::plan_first_auto_blocks_writes_until_a_plan',
       'engine::host::conformance::call_executor_tests::private_mcp::private_mcp_does_not_send_without_current_consent',
+      'engine::host::runtime_tests::codex_continuity::official_review_project_runs_with_a_scripted_reviewer_without_granting_issues',
     ];
-    expect(isolated.map(check => check.args)).toEqual([[
+    const isolated = (partition?: string) => stepsForProfile('argentic-ci', { partition })
+      .filter(check => check.args.includes('argentic-runtime') && check.args.includes('--exact'))
+      .map(check => check.args);
+    const command = [
       'dev/ci/argentic.mjs', 'argentic-runtime', 'test', '--locked', '--lib',
       '--', ...cases, '--exact', '--test-threads=1',
-    ]]);
+    ];
+    expect(isolated()).toEqual([command]);
+    expect(isolated('slice:1/2')).toEqual([]);
+    expect(isolated('slice:2/2')).toEqual([command]);
     expect(runtime?.args.slice(-2)).toEqual([
-      '-E', `not (binary(=content_reader) | test(=${cases[0]}) | test(=${cases[1]}))`,
+      '-E', `not (binary(=content_reader) | test(=${cases[0]}) | test(=${cases[1]}) | test(=${cases[2]}))`,
     ]);
   });
 
