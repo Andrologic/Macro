@@ -229,6 +229,7 @@ pub struct PrepareConversationReplayInput<'a> {
     pub message_id: &'a str,
     pub session_id: &'a str,
     pub turn_id: &'a str,
+    pub interrupted_turn_id: Option<&'a str>,
     pub replay_id: &'a str,
     pub content: &'a str,
     pub hidden_context: Option<String>,
@@ -1566,6 +1567,24 @@ pub async fn prepare_conversation_replay(
         "SELECT id, conversation_id, turn_id, role, content, created_at, token_count, tool_traces_json, hidden_context, provider_input_items_json, provider_turn_state_json, context_refs_json, completion_reason, generation_attempts_json FROM messages WHERE id = ? AND conversation_id = ?",
     ).bind(input.message_id).bind(input.conversation_id).fetch_one(&mut *transaction).await?;
     let original_message = map_message_row(&row);
+    if let Some(interrupted) = input.interrupted_turn_id {
+        // Recheck inside the transaction that removes the empty tail. A delayed
+        // confirmation must never trim a newer response or a different turn.
+        if original_message.turn_id.as_deref() != Some(interrupted)
+            || original_message.content != input.content
+            || super::chat_admission::interrupted::retryable_message(
+                &mut transaction,
+                input.conversation_id,
+                interrupted,
+                Some((input.turn_id, input.session_id)),
+            )
+            .await?
+            .as_deref()
+                != Some(input.message_id)
+        {
+            return Err(DbError::Validation("chat_admission_replay_changed".into()));
+        }
+    }
     let tail_rows = sqlx::query(
         "SELECT messages.*, images.images_json FROM messages
          LEFT JOIN restored_copy_images images ON images.message_id = messages.id
@@ -4891,6 +4910,7 @@ mod tests {
                 message_id: "replay-user",
                 session_id: "session-1",
                 turn_id: "turn-1",
+                interrupted_turn_id: None,
                 replay_id: "replay-1",
                 content: "Edited",
                 hidden_context: Some("hidden".to_string()),
@@ -5012,6 +5032,7 @@ mod tests {
             message_id: "anchor",
             session_id: "session-1",
             turn_id: "turn-1",
+            interrupted_turn_id: None,
             replay_id,
             content: "Edited",
             hidden_context: None,
@@ -5161,6 +5182,7 @@ mod tests {
                 message_id: "anchor",
                 session_id: "session-1",
                 turn_id: "turn-1",
+                interrupted_turn_id: None,
                 replay_id: "retry",
                 content: "Edited",
                 hidden_context: None,

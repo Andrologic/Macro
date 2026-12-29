@@ -483,6 +483,8 @@ pub struct DbPrepareConversationReplayParams {
     message_id: String,
     session_id: String,
     turn_id: String,
+    #[ts(optional)]
+    interrupted_turn_id: Option<String>,
     replay_id: String,
     content: String,
     hidden_context: Option<String>,
@@ -505,6 +507,7 @@ pub async fn db_prepare_conversation_replay(
             message_id: &params.message_id,
             session_id: &params.session_id,
             turn_id: &params.turn_id,
+            interrupted_turn_id: params.interrupted_turn_id.as_deref(),
             replay_id: &params.replay_id,
             content: &params.content,
             hidden_context: params.hidden_context,

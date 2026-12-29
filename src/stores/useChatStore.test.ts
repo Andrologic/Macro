@@ -883,6 +883,12 @@ const updateMessageMock = mock(
 const deleteMessagesAfterMock = mock(async () => undefined);
 const deleteConversationTurnMock = mock(async (_conversationId: string, _turnId: string): Promise<void> => {});
 const dbTrimConversationReplayMock = mock(async () => undefined);
+const chatAdmissionBeginMock = mock<typeof actualTauriIpc.chatAdmissionBegin>(
+  async (runtime, conversationId, turnId, attemptId) => {
+    if (!conversationId || !turnId || !attemptId) throw new Error('Missing admission identity in store fixture');
+    return { kind: 'globalChat' as const, context: { handle: crypto.randomUUID(), runtime } };
+  },
+);
 const dbPrepareConversationReplayMock = mock(async (_params: Parameters<typeof actualTauriIpc.dbPrepareConversationReplay>[0]): Promise<void> => {});
 const dbRestoreConversationReplayMock = mock(async () => true);
 const dbCompleteConversationReplayMock = mock(async () => undefined);
@@ -1268,10 +1274,8 @@ const registerUseChatStoreMocks = async () => {
   // These store tests replace transports and persistence with ports, including
   // browser-only scenarios. They do not establish native admission authority.
   mock.module('../services/chatAdmission', () => ({
-    beginChatAdmission: async (conversationId: string, turnId: string, attemptId: string) => {
-      if (!conversationId || !turnId || !attemptId) throw new Error('Missing admission identity in store fixture');
-      return { kind: 'globalChat' as const, context: { handle: crypto.randomUUID(), runtime: 'store-unit-runtime' } };
-    },
+    beginChatAdmission: (conversationId: string, turnId: string, attemptId: string, purpose: 'turn' | 'compaction' = 'turn') =>
+      chatAdmissionBeginMock('store-unit-runtime', conversationId, turnId, attemptId, purpose),
     closeChatPreparation: async () => undefined,
     reserveChatResponse: async (context: { handle: string; runtime: string }, conversationId: string, messageId: string) => {
       if (!context.handle || !context.runtime || !conversationId || !messageId) throw new Error('Missing response reservation identity');
@@ -1901,6 +1905,7 @@ const useChatStoreScenarioContext = {
   dbFinalizeConversationReplayMock,
   dbGetConversationCompactionStateMock,
   dbMarkConversationReplayLaunchedMock,
+  chatAdmissionBeginMock,
   dbPrepareConversationReplayMock,
   dbRestoreConversationReplayMock,
   dbUpsertConversationCompactionStateMock,
@@ -2164,6 +2169,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     deleteMessagesAfterMock.mockClear();
     dbTrimConversationReplayMock.mockClear();
     dbTrimConversationReplayMock.mockImplementation(async () => undefined);
+    chatAdmissionBeginMock.mockClear();
     dbPrepareConversationReplayMock.mockClear();
     dbPrepareConversationReplayMock.mockImplementation(async () => undefined);
     dbRestoreConversationReplayMock.mockClear();

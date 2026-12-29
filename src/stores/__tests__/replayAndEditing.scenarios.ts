@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import type { CompactionPass, Conversation } from '../../types';
 import type { UseChatStoreScenarioContext } from '../useChatStore.test';
 
@@ -7,6 +7,7 @@ export const registerReplayAndEditingScenarios = (
 ) => {
   const {
     appState,
+    chatAdmissionBeginMock,
     createConversation,
     createDeferred,
     createIdleChatStoreState,
@@ -403,6 +404,89 @@ export const registerReplayAndEditingScenarios = (
       );
       expect(context.appSettingValues.get('agentCodeCheckpoints:chat-conv')).toBe(stored);
     });
+
+    for (const scenario of ['confirmed', 'switched conversation', 'switched model', 'saved copy', 'unreconciled effect'] as const) {
+      it(`guards regeneration after interrupted admission: ${scenario}`, async () => {
+        context.tauriAvailable = true;
+        appState.mode = 'Chat';
+        const { notify } = await import('../../components/ui/toastService');
+        const { useChatStore } = await loadChatStore();
+        const conversationId = 'interrupted-chat';
+        const user = {
+          id: 'original-user', conversation_id: conversationId, task_id: '', turn_id: 'original-turn',
+          role: 'user', content: 'Original request', timestamp: '2026-04-14T10:00:00.000Z',
+        };
+        const messages = [user, {
+          ...user, id: 'empty-response', role: 'assistant', content: '', timestamp: '2026-04-14T10:01:00.000Z',
+        }];
+        useChatStore.setState(createIdleChatStoreState({
+          conversations: [conversationId, 'other-chat'].map(id => ({
+            ...createConversation(id), project_id: null, group_id: null,
+          })),
+          messages: structuredClone(messages),
+          selectedConversationId: conversationId,
+          selectedConversationIdsByMode: { Chat: conversationId },
+        }));
+        chatAdmissionBeginMock.mockRejectedValueOnce({
+          code: scenario === 'unreconciled effect'
+            ? 'CHAT_ADMISSION_EFFECT_UNRECONCILED'
+            : 'CHAT_ADMISSION_INTERRUPTED_RESPONSE',
+          message: 'Admission refused',
+        });
+        const notice = spyOn(notify, 'actionRequired').mockReturnValue('interrupted-response');
+        try {
+          await useChatStore.getState().editMessage(user.id, user.content, { regenerate: true });
+          await flushAsyncWork();
+          expect(chatAdmissionBeginMock).toHaveBeenCalledTimes(1);
+          expect(chatAdmissionBeginMock.mock.calls[0].slice(1, 3)).toEqual([conversationId, user.turn_id]);
+          expect(useChatStore.getState().messages).toEqual(messages);
+          expect(useChatStore.getState().getConversationRuntime(conversationId).phase).not.toBe('preparing');
+          expect(dbPrepareConversationReplayMock).not.toHaveBeenCalled();
+          expect(streamChatMock).not.toHaveBeenCalled();
+          if (scenario === 'unreconciled effect') {
+            expect(notice).not.toHaveBeenCalled();
+            return;
+          }
+
+          expect(notice).toHaveBeenCalledTimes(1);
+          const { actions } = notice.mock.calls[0][1];
+          expect(actions).toHaveLength(1);
+          if (scenario === 'switched conversation') {
+            useChatStore.setState({
+              selectedConversationId: 'other-chat',
+              selectedConversationIdsByMode: { Chat: 'other-chat' },
+            });
+          } else if (scenario === 'switched model') {
+            context.providerState.selectedModelId = 'other-model';
+          } else if (scenario === 'saved copy') {
+            window.localStorage.setItem('macro_chat_unsaved_assistant_responses_v1', JSON.stringify({
+              'empty-response': { ...messages[1], content: 'Recovered text', persistence_state: 'failed' },
+            }));
+          }
+          await actions[0].onClick();
+          await flushAsyncWork();
+          if (scenario !== 'confirmed') {
+            expect(chatAdmissionBeginMock).toHaveBeenCalledTimes(1);
+            expect(dbPrepareConversationReplayMock).not.toHaveBeenCalled();
+            expect(streamChatMock).not.toHaveBeenCalled();
+            expect(useChatStore.getState().messages).toEqual(messages);
+            return;
+          }
+
+          expect(chatAdmissionBeginMock).toHaveBeenCalledTimes(2);
+          const [, retryConversationId, turnId] = chatAdmissionBeginMock.mock.calls[1];
+          expect(retryConversationId).toBe(conversationId);
+          expect(turnId).not.toBe(user.turn_id);
+          expect(dbPrepareConversationReplayMock).toHaveBeenCalledTimes(1);
+          expect(dbPrepareConversationReplayMock).toHaveBeenCalledWith(expect.objectContaining({
+            conversationId, messageId: user.id, turnId, interruptedTurnId: user.turn_id,
+          }));
+          expect(streamChatMock).toHaveBeenCalledTimes(1);
+        } finally {
+          notice.mockRestore();
+        }
+      });
+    }
 
     it('keeps the transcript tail in state when the atomic replay trim fails', async () => {
       context.tauriAvailable = true;

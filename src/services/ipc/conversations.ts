@@ -343,6 +343,7 @@ export async function dbPrepareConversationReplay(params: {
   messageId: string;
   sessionId: string;
   turnId: string;
+  interruptedTurnId?: string;
   replayId: string;
   content: string;
   hiddenContext?: string | null;

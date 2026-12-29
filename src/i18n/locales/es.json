@@ -330,6 +330,11 @@
     "maximize": "maximizar"
   },
   "chat": {
+    "interruptedTitle": "Respuesta interrumpida",
+    "interruptedRetryDescription": "Es posible que el proveedor ya haya recibido esta pregunta. Volver a enviarla puede generar cargos adicionales.",
+    "interruptedRetryAction": "Volver a enviar la pregunta",
+    "interruptedBlocked": "Macro no puede confirmar el resultado de la solicitud anterior. Revisa las acciones ya realizadas antes de hacer otra pregunta.",
+    "interruptedChanged": "La conversación o el modelo ha cambiado. Revisa la conversación antes de volver a intentarlo.",
     "transfer": {
       "title": "Transferir conversación",
       "computer": "Ordenador",

@@ -330,6 +330,11 @@
     "maximize": "Maximieren"
   },
   "chat": {
+    "interruptedTitle": "Antwort unterbrochen",
+    "interruptedRetryDescription": "Der Anbieter hat diese Frage möglicherweise bereits erhalten. Beim erneuten Senden können zusätzliche Kosten entstehen.",
+    "interruptedRetryAction": "Frage erneut senden",
+    "interruptedBlocked": "Macro kann das Ergebnis der vorherigen Anfrage nicht bestätigen. Prüfe, welche Aktionen bereits ausgeführt wurden, bevor du eine neue Frage stellst.",
+    "interruptedChanged": "Die Unterhaltung oder das Modell hat sich geändert. Prüfe die Unterhaltung, bevor du es erneut versuchst.",
     "transfer": {
       "title": "Unterhaltung übertragen",
       "computer": "Rechner",

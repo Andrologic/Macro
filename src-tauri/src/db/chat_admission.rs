@@ -6,6 +6,7 @@ use tokio::sync::OnceCell;
 const MIGRATION: &str = include_str!("migrations/017_chat_admission.sql");
 const OBJECTS: &str = "(name GLOB 'chat_admission_*' OR tbl_name GLOB 'chat_admission_*') AND name NOT GLOB 'connect_*'";
 pub(crate) mod intents;
+pub(crate) mod interrupted;
 pub(crate) mod reconciliation;
 pub(crate) mod restored_copy;
 pub(crate) mod retirement;
@@ -330,6 +331,15 @@ impl OperationPermit {
         let uncertain: i64 = sqlx::query_scalar("WITH RECURSIVE ancestors(id,parent_id,local_closed_at,turn_id) AS (SELECT operation_id,parent_id,local_closed_at,turn_id FROM chat_admission_operations WHERE conversation_id=? AND incarnation=? AND kind IN ('provider','tool') AND phase='unknown' UNION SELECT p.operation_id,p.parent_id,p.local_closed_at,p.turn_id FROM chat_admission_operations p JOIN ancestors a ON a.parent_id=p.operation_id) SELECT EXISTS(SELECT 1 FROM ancestors WHERE parent_id IS NULL AND (local_closed_at IS NULL OR turn_id=?))")
             .bind(conversation).bind(&incarnation).bind(turn).fetch_one(&mut *tx).await?;
         if uncertain != 0 {
+            // Same-turn dispatch remains forbidden. Only the user can request
+            // another, independent attempt for an interrupted empty response.
+            if purpose == RootWorkKind::Turn
+                && interrupted::retryable_message(&mut tx, conversation, turn, None)
+                    .await?
+                    .is_some()
+            {
+                return Err(invalid("chat_admission_interrupted_response"));
+            }
             return Err(invalid("chat_admission_effect_unreconciled"));
         }
         // A response reservation retains the old copy; it does not own a new

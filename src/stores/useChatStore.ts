@@ -729,6 +729,8 @@ interface ChatStore {
       providerInputItems?: unknown[];
       replaceStructuredFields?: boolean;
       clearQuestionnaireSession?: boolean;
+      regenerate?: boolean;
+      interruptedTurnId?: string;
     },
   ) => Promise<void>;
   setMessageImages: (
@@ -2157,6 +2159,16 @@ export const useChatStore = create<ChatStore>((set, get) => {
           (message.persistence_state === "failed" ||
             message.persistence_state === "retrying"),
       );
+
+  const canReplaceInterruptedResponse = (conversationId: string): boolean => {
+    try {
+      return !hasUnsavedAssistantResponse(conversationId) &&
+        !readUnsavedAssistantResponsesFromStorage().some(copy => copy.conversation_id === conversationId);
+    } catch {
+      // An unreadable recovery copy may be the only saved response.
+      return false;
+    }
+  };
 
   const assertConversationRuntimeAvailableForSend = (conversationId: string) =>
     turnRuntime.assertCanSend(conversationId, {
@@ -5996,6 +6008,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
     replayRecovery?: {
       sessionId: string;
       turnId: string;
+      interruptedTurnId?: string;
       replayId: string;
       content: string;
       hiddenContext?: string;
@@ -6075,6 +6088,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           messageId: params.messageId,
           sessionId: params.replayRecovery.sessionId,
           turnId: params.replayRecovery.turnId,
+          interruptedTurnId: params.replayRecovery.interruptedTurnId,
           replayId: params.replayRecovery.replayId,
           content: params.replayRecovery.content,
           hiddenContext: params.replayRecovery.hiddenContext ?? null,
@@ -9784,7 +9798,14 @@ export const useChatStore = create<ChatStore>((set, get) => {
         set({ lastError: message, sendState: "error" });
         throw buildSendError(message);
       }
-      const turnId = getMessageTurnId(target);
+      const interruptedTurnId = options.interruptedTurnId;
+      const regenerating = options.regenerate && target.role === "user" &&
+        modeAtEdit === "Chat" && !options.replaceStructuredFields && target.content === newContent;
+      if (interruptedTurnId && (!regenerating || interruptedTurnId !== getMessageTurnId(target) ||
+        !canReplaceInterruptedResponse(conversationId))) {
+        throw buildSendError(i18n.t("chat.interruptedChanged"));
+      }
+      const turnId = interruptedTurnId ? createConversationTurnId() : getMessageTurnId(target);
       const sessionId = createConversationSessionId();
       const replayId = createConversationSessionId();
       const replayConversationMessages = getConversationMessagesFromState(
@@ -10013,6 +10034,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
               ? {
                   sessionId,
                   turnId,
+                  interruptedTurnId,
                   replayId,
                   content: newContent,
                   hiddenContext: nextHiddenContext,
@@ -10083,6 +10105,43 @@ export const useChatStore = create<ChatStore>((set, get) => {
       } catch (error) {
         await restoreReplayRecovery();
         if (isCurrentPreparation()) {
+          const code = toServiceError(error).code;
+          if (!providerAdmission && (code === "CHAT_ADMISSION_INTERRUPTED_RESPONSE" ||
+            code === "CHAT_ADMISSION_EFFECT_UNRECONCILED")) {
+            setConversationRuntime(conversationId, null);
+            if (code !== "CHAT_ADMISSION_INTERRUPTED_RESPONSE" || !regenerating || interruptedTurnId ||
+              !canReplaceInterruptedResponse(conversationId)) {
+              notify.warning(i18n.t("chat.interruptedTitle"), { description: i18n.t("chat.interruptedBlocked") });
+              return;
+            }
+            notify.actionRequired(i18n.t("chat.interruptedTitle"), {
+              description: i18n.t("chat.interruptedRetryDescription"),
+              notificationKey: `interrupted-response:${conversationId}`,
+              tone: "warning",
+              actions: [{
+                label: i18n.t("chat.interruptedRetryAction"),
+                onClick: async () => {
+                  const current = get();
+                  const selection = useProviderStore.getState();
+                  if (current.selectedConversationId !== conversationId || useAppStore.getState().mode !== modeAtEdit ||
+                    selection.selectedProviderId !== selectedProviderId || selection.selectedModelId !== selectedModelId ||
+                    turnRuntime.latestSession(conversationId) !== sessionId ||
+                    current.messages.find(message => message.id === messageId) !== target ||
+                    !canReplaceInterruptedResponse(conversationId)) {
+                    notify.warning(i18n.t("chat.interruptedChanged"));
+                    return;
+                  }
+                  await current.editMessage(messageId, newContent, { regenerate: true, interruptedTurnId: turnId });
+                },
+              }],
+            });
+            return;
+          }
+          if (code === "CHAT_ADMISSION_REPLAY_CHANGED") {
+            setConversationRuntime(conversationId, null);
+            notify.warning(i18n.t("chat.interruptedChanged"));
+            return;
+          }
           applyAssistantLaunchError(conversationId, sessionId, null, error, {
             setSendState: true,
           });

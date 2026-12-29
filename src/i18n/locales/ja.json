@@ -330,6 +330,11 @@
     "maximize": "最大化する"
   },
   "chat": {
+    "interruptedTitle": "回答が中断されました",
+    "interruptedRetryDescription": "プロバイダーがすでにこの質問を受け取っている可能性があります。再送すると追加料金が発生する場合があります。",
+    "interruptedRetryAction": "質問を再送",
+    "interruptedBlocked": "Macro は前回のリクエストの結果を確認できません。新しい質問をする前に、すでに実行された操作を確認してください。",
+    "interruptedChanged": "会話またはモデルが変更されました。再試行する前に会話の内容を確認してください。",
     "transfer": {
       "title": "会話を転送",
       "computer": "コンピューター",

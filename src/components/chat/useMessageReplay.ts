@@ -16,7 +16,7 @@ interface UseMessageReplayParams {
   editMessage: (
     messageId: string,
     content: string,
-    options?: Pick<MessageReplayRequest, 'contextRefs' | 'hiddenContext' | 'replaceStructuredFields' | 'providerInputItems'>,
+    options?: Pick<MessageReplayRequest, 'contextRefs' | 'hiddenContext' | 'replaceStructuredFields' | 'providerInputItems'> & { regenerate?: boolean },
   ) => Promise<void>;
   setMessageImages: (messageId: string, images: MessageImageAttachment[]) => void;
   getMessageImages: (messageId: string) => MessageImageAttachment[];
@@ -35,6 +35,7 @@ export const useMessageReplay = ({
     if (params.kind === 'edit') setMessageImages(params.messageId, params.images ?? []);
     try {
       await editMessage(params.messageId, params.content, {
+        ...(params.kind === 'regenerate' && { regenerate: true }),
         contextRefs: params.contextRefs,
         hiddenContext: params.hiddenContext,
         replaceStructuredFields: params.replaceStructuredFields,
