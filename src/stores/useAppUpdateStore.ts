@@ -216,7 +216,7 @@ export const createAppUpdateStore = (
       channel: null,
 
       initialize: async () => {
-        if (resetPromise || installPromise || get().errorOperation === 'cleanup') return;
+        if (resetPromise || installPromise || checkPromise || get().errorOperation === 'cleanup') return;
         return readStatus();
       },
 
@@ -324,11 +324,11 @@ export const createAppUpdateStore = (
         if (!state.availableUpdate || (state.phase !== 'ready' && !canRetryInstall)) return { outcome: 'cancelled' };
 
         const { version } = state.availableUpdate;
+        // A status read started before installation must not re-enable this package.
+        stateRevision += 1;
         const revision = stateRevision;
         installPromise = (async (): Promise<AppInstallResult> => {
-          if (revision === stateRevision) {
-            set({ phase: 'installing', error: null, errorOperation: null });
-          }
+          set({ phase: 'installing', checkInProgress: false, error: null, errorOperation: null });
           try {
             const started = await client.installAndRelaunch(version, approvedRuns);
             if (!started) {

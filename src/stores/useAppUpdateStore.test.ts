@@ -89,6 +89,8 @@ describe('app update store', () => {
     const store = createAppUpdateStore(client);
 
     const checking = store.getState().checkForUpdates({ explicit: false });
+    await store.getState().initialize();
+    expect(client.status).not.toHaveBeenCalled();
     const resetting = store.getState().reset();
     expect(store.getState()).toMatchObject({
       phase: 'idle',
@@ -266,6 +268,26 @@ describe('app update store', () => {
     expect(await store.getState().installAndRestart([])).toEqual({ outcome: 'cancelled' });
     await store.getState().checkForUpdates();
     expect(await store.getState().installAndRestart([])).toEqual({ outcome: 'started' });
+    expect(client.installAndRelaunch).toHaveBeenCalledTimes(1);
+  });
+
+  test('a stale status cannot make an already started installation available again', async () => {
+    const { client } = buildClient();
+    let finishStatus!: () => void;
+    const gate = new Promise<void>((resolve) => { finishStatus = resolve; });
+    client.status = async () => {
+      await gate;
+      return { currentVersion: update.currentVersion, update };
+    };
+    const store = createAppUpdateStore(client);
+    await store.getState().checkForUpdates();
+    const previousStatus = store.getState().initialize();
+    expect(await store.getState().installAndRestart([])).toEqual({ outcome: 'started' });
+
+    finishStatus();
+    await previousStatus;
+    expect(store.getState().phase).toBe('installing');
+    expect(await store.getState().installAndRestart([])).toEqual({ outcome: 'cancelled' });
     expect(client.installAndRelaunch).toHaveBeenCalledTimes(1);
   });
 
