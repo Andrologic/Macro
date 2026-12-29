@@ -14,7 +14,15 @@ use Permission::{DeploymentsRead, RunsRead, ServerRead};
 
 const FIRST: i64 = START + HOUR;
 const LABEL: &str = "Serveur de l’atelier";
+const C: &str = "c7c2d3e4f5g6h7j2k3m4n5p6q7";
 const EVERY: [Permission; 3] = [ServerRead, DeploymentsRead, RunsRead];
+const PUBLISHER: [Permission; 5] = [
+    ServerRead,
+    DeploymentsRead,
+    RunsRead,
+    Permission::DeploymentsPublish,
+    Permission::DeploymentsActivate,
+];
 
 impl Fixture {
     /// Space with a deployment and a device that may read everything.
@@ -94,6 +102,56 @@ impl Fixture {
     fn database(&self) -> Database {
         Database(self.server.root.join("data/macro.db"))
     }
+
+    /// Back up the current association and restore it here or in a fresh space.
+    async fn restore_as(&mut self, space: &str, instance: &str) {
+        use macro_server::recovery::{
+            back_up, release_hold, restore, FormerStop, Reassociation, StopProof,
+        };
+        let source = self.server.store.space().context().clone();
+        let backup = self.installation.path(&format!("backup-{instance}"));
+        self.server.service = None;
+        self.server.store.pool().close().await;
+        let other = Spaces::new();
+        let unused = open_store(&other.create(A)).await;
+        drop(std::mem::replace(&mut self.server.store, unused));
+        back_up(source.lock().unwrap(), &backup).await.unwrap();
+
+        if space != self.server.binding.space_id {
+            self.server.root = self.installation.create(space);
+            self.server.binding.space_id = space.into();
+        }
+        let target = SpaceContext::open(
+            ServerSpaceId::parse(space).unwrap(),
+            self.server.root.clone(),
+            effective_uid(),
+        )
+        .unwrap();
+        restore(target.clone().lock().unwrap(), &backup)
+            .await
+            .unwrap();
+        let key = SpaceKey::from_credentials(self.installation.spaces()).unwrap();
+        self.server.store = Arc::new(SpaceStore::open(target.lock().unwrap(), key).await.unwrap());
+        let association = Reassociation {
+            relay_origin: RELAY.into(),
+            account_id: self.server.binding.account_id.clone(),
+            instance_id: instance.into(),
+            rights_generation: 1,
+            rights_validated_at_ms: self.floor().await,
+        };
+        let stop = FormerStop {
+            relay_origin: RELAY.into(),
+            instance_id: self.server.binding.instance_id.clone(),
+            proof: StopProof::Acknowledged,
+        };
+        release_hold(&self.server.store, &association, &[stop])
+            .await
+            .unwrap();
+        self.set_clock(self.floor().await);
+        self.server.binding.instance_id = instance.into();
+        self.server.rights.instance_id = instance.into();
+        self.server.start().await;
+    }
 }
 
 impl Database {
@@ -107,10 +165,6 @@ impl Database {
 
 #[tokio::test]
 async fn a_restored_source_can_be_reapproved_without_listing_its_former_mandate() {
-    use macro_server::recovery::{
-        back_up, release_hold, restore, FormerStop, Reassociation, StopProof,
-    };
-    use Permission::{DeploymentsActivate, DeploymentsPublish};
     if !is_child(
         "inventory::a_restored_source_can_be_reapproved_without_listing_its_former_mandate",
     ) {
@@ -118,33 +172,25 @@ async fn a_restored_source_can_be_reapproved_without_listing_its_former_mandate(
     }
     let mut fixture = Fixture::unconfigured().await;
     let first = fixture.server.deploy().await;
-    let root = fixture.server.root.clone();
-    let backup = root.parent().unwrap().join("backup");
-    fixture
-        .server
-        .offline(async |space| {
-            back_up(space, &backup).await.unwrap();
-            restore(lock_space(&root).await, &backup).await.unwrap();
-        })
-        .await;
-    let association = Reassociation {
-        relay_origin: RELAY.into(),
-        account_id: "account-alice".into(),
-        instance_id: "instance-replacement".into(),
-        rights_generation: 1,
-        rights_validated_at_ms: fixture.floor().await,
-    };
-    let stop = FormerStop {
-        relay_origin: RELAY.into(),
-        instance_id: fixture.server.binding.instance_id.clone(),
-        proof: StopProof::Acknowledged,
-    };
-    release_hold(&fixture.server.store, &association, &[stop])
-        .await
-        .unwrap();
-    fixture.set_clock(fixture.floor().await);
-    fixture.server.binding.instance_id = association.instance_id.clone();
-    fixture.server.rights.instance_id = association.instance_id;
+    fixture.restore_as(A, "instance-replacement").await;
+    reapprove(&mut fixture, &first).await;
+}
+
+#[tokio::test]
+async fn publication_follows_consecutive_restores_without_an_intermediate_approval() {
+    if !is_child(
+        "inventory::publication_follows_consecutive_restores_without_an_intermediate_approval",
+    ) {
+        return;
+    }
+    let mut fixture = Fixture::unconfigured().await;
+    let first = fixture.server.deploy().await;
+    fixture.restore_as(B, "instance-middle").await;
+    fixture.restore_as(C, "instance-final").await;
+    reapprove(&mut fixture, &first).await;
+}
+
+async fn reapprove(fixture: &mut Fixture, first: &Value) {
     fixture
         .register_device(Capability::Inventory, ServerRead)
         .await;
@@ -154,15 +200,7 @@ async fn a_restored_source_can_be_reapproved_without_listing_its_former_mandate(
         fixture.answer_with(lookup.clone()).await.value()["code"],
         "forbidden"
     );
-    fixture
-        .grant(&[
-            ServerRead,
-            DeploymentsRead,
-            RunsRead,
-            DeploymentsPublish,
-            DeploymentsActivate,
-        ])
-        .await;
+    fixture.grant(&PUBLISHER).await;
     fixture.server.gate.generation = fixture.server.rights.generation;
 
     // With no visible deployment, a blind creation still conflicts.
@@ -209,9 +247,74 @@ async fn a_restored_source_can_be_reapproved_without_listing_its_former_mandate(
         next["mandate"]["mandate_id"],
         first["mandate"]["mandate_id"]
     );
-    assert_eq!(next["mandate"]["instance_id"], "instance-replacement");
+    assert_eq!(next["mandate"]["instance_id"], server.binding.instance_id);
+    assert_eq!(next["mandate"]["space_id"], server.binding.space_id);
     assert_eq!(server.count("server_deployments").await, 1);
     assert_eq!(fixture.inventory().await["deployments"][0]["revision"], 2);
+}
+
+#[tokio::test]
+async fn publication_never_skips_an_unproven_restore() {
+    if !is_child("inventory::publication_never_skips_an_unproven_restore") {
+        return;
+    }
+    let mut fixture = Fixture::unconfigured().await;
+    let first = fixture.server.deploy().await;
+    fixture.restore_as(B, "instance-middle").await;
+    fixture
+        .register_device(Capability::Inventory, ServerRead)
+        .await;
+    fixture.grant(&PUBLISHER).await;
+    let lookup = json!({"publication_source": source(3)});
+    let mut expected = fixture.inventory().await;
+    expected["publication_target"] = update(&first["deployment"]);
+    assert_eq!(
+        fixture.answer_with(lookup.clone()).await.value()["result"],
+        expected
+    );
+
+    // A valid A -> B receipt lies behind each synthetic break. Even an in-place
+    // restore must prove the previous association before we can walk past it.
+    expected["publication_target"] = new();
+    for (state, source, account, relay) in [
+        ("unknown", B, "account-alice", RELAY),
+        ("succeeded", C, "account-alice", RELAY),
+        ("succeeded", B, "account-other", RELAY),
+        (
+            "succeeded",
+            B,
+            "account-alice",
+            "https://other.example.test",
+        ),
+    ] {
+        let receipt = json!({
+            "sourceSpaceId": source,
+            "formerInstances": [{
+                "instanceId": "instance-previous", "accountId": account,
+                "relayOrigin": relay, "mayStillRun": true,
+            }],
+        });
+        sqlx::query(
+            "INSERT INTO server_operations
+                 (operation_id, actor_id, kind, target_id, params_sha256, state, receipt_json, created_at_ms)
+             VALUES ('restore-break', 'local', 'space.restore', ?, printf('%064d', 0), ?, ?, 1)",
+        )
+        .bind(B)
+        .bind(state)
+        .bind(receipt.to_string())
+        .execute(fixture.server.store.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            fixture.answer_with(lookup.clone()).await.value()["result"],
+            expected,
+            "{state} {receipt}"
+        );
+        fixture
+            .server
+            .execute("DELETE FROM server_operations WHERE operation_id = 'restore-break'")
+            .await;
+    }
 }
 
 #[tokio::test]

@@ -517,8 +517,9 @@ fn launch_context(projection: &str) -> Option<Value> {
 }
 
 /// Resolve one exact library/system pair, never by label. The current binding
-/// and the end of the hold were checked in this snapshot. Only a completed
-/// restoration from the issuer's space and account can bridge two instances.
+/// and the end of the hold were checked in this snapshot. Walk restores backwards
+/// from this space. Pick the preceding receipt before checking it, so a failed
+/// or unrelated restore breaks the chain even when a space ID is reused.
 /// The immutable mandate, plan and schedule never enter the returned target.
 async fn publication_target(db: &mut SqliteConnection, source: &Value) -> Check<Value> {
     let target: Option<(String, i64)> = sqlx::query_as(
@@ -534,14 +535,28 @@ async fn publication_target(db: &mut SqliteConnection, source: &Value) -> Check<
            AND ((r.configuration_json ->> '$.mandate.instance_id' = s.instance_id
                  AND r.configuration_json ->> '$.mandate.space_id' = s.space_id)
              OR (d.mandate = 'revoked' AND EXISTS (
-                 SELECT 1 FROM (
-                     SELECT target_id, state, receipt_json FROM server_operations
-                     WHERE kind = 'space.restore' ORDER BY rowid DESC LIMIT 1
-                 ) restore, json_each(restore.receipt_json, '$.formerInstances') former
-                 WHERE restore.state = 'succeeded' AND restore.target_id = s.space_id
-                   AND restore.receipt_json ->> '$.sourceSpaceId' = r.configuration_json ->> '$.mandate.space_id'
-                   AND former.value ->> '$.relayOrigin' = s.relay_origin
-                   AND former.value ->> '$.accountId' = s.account_id
+                 WITH RECURSIVE chain(next_restore, space_id, instances) AS (
+                     SELECT (SELECT max(rowid) FROM server_operations WHERE kind = 'space.restore'),
+                            s.space_id, NULL
+                     UNION ALL
+                     SELECT (SELECT max(rowid) FROM server_operations
+                             WHERE kind = 'space.restore' AND rowid < o.rowid),
+                            o.receipt_json ->> '$.sourceSpaceId', o.receipt_json -> '$.formerInstances'
+                     FROM chain c JOIN server_operations o ON o.rowid = c.next_restore
+                     WHERE o.state = 'succeeded' AND o.target_id = c.space_id
+                       AND json_type(o.receipt_json, '$.sourceSpaceId') = 'text'
+                       AND json_array_length(o.receipt_json, '$.formerInstances') > 0
+                       AND NOT EXISTS (
+                           SELECT 1 FROM json_each(o.receipt_json, '$.formerInstances') f
+                           WHERE f.type <> 'object'
+                              OR f.value ->> '$.relayOrigin' IS NOT s.relay_origin
+                              OR f.value ->> '$.accountId' IS NOT s.account_id
+                              OR json_type(f.value, '$.instanceId') IS NOT 'text'
+                              OR f.value ->> '$.instanceId' = ''
+                       )
+                 )
+                 SELECT 1 FROM chain c, json_each(c.instances) former
+                 WHERE c.space_id = r.configuration_json ->> '$.mandate.space_id'
                    AND former.value ->> '$.instanceId' = r.configuration_json ->> '$.mandate.instance_id'
              )))",
     )
