@@ -230,6 +230,22 @@ describe('UpdateModal', () => {
     expect(checkForUpdatesMock).toHaveBeenCalledWith({ explicit: true });
     expect(installAndRestartMock).toHaveBeenCalledTimes(0);
   });
+  it('offers another cleanup attempt before checking for updates after a failed discard', async () => {
+    Object.assign(updateState, { phase: 'error', errorOperation: 'install' });
+    resetMock.mockImplementationOnce(async () => {
+      Object.assign(updateState, { errorOperation: 'cleanup', error: 'Cleanup failed' });
+      throw new Error('cache busy');
+    });
+    await renderModal();
+    await act(async () => buttonByText('Download again')?.click());
+    await renderModal();
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('Cleanup failed');
+    expect(checkForUpdatesMock).not.toHaveBeenCalled();
+    await act(async () => buttonByText('Retry')?.click());
+    expect(resetMock).toHaveBeenCalledTimes(2);
+    expect(checkForUpdatesMock).toHaveBeenCalledWith({ explicit: true });
+  });
+
   it('releases the shutdown gate when native activation cannot start', async () => {
     installAndRestartMock.mockImplementationOnce(async () => {
       updateState.phase = 'error';

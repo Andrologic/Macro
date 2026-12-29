@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
 import { notify } from '../ui/toastService';
-import { act, useState } from 'react';
+import { act, Profiler, useState } from 'react';
 import { SettingsModal } from '../settings/SettingsModal';
 import { Dialog } from '../ui/Dialog';
 import { useAppStore } from '../../stores/useAppStore';
@@ -530,6 +530,43 @@ describe('ConversationArchive', () => {
     });
   };
 
+  it('prevents duplicate renames and keeps the draft for retry after a localized error', async () => {
+    const pending = createDeferred();
+    const renameConversation = mock(async () => {}).mockImplementationOnce(async () => {
+      await pending.promise;
+      throw new Error('write failed');
+    });
+    useChatStore.setState({ renameConversation });
+    const i18n = createInstance();
+    const error = 'Impossible de renommer la conversation.';
+    await i18n.init({ lng: 'fr', resources: { fr: { translation: { chat: { renameConversationFailed: error } } } } });
+    await act(async () => {
+      root?.render(<I18nextProvider i18n={i18n}><ConversationArchive /></I18nextProvider>);
+      await flushRender();
+    });
+    await openAction('Rename');
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const input = dialog.querySelector('input')!;
+    const confirm = Array.from(dialog.querySelectorAll('button')).find(button => button.textContent === 'Rename')!;
+    await changeInput(input, 'New title');
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      confirm.click();
+    });
+    expect(renameConversation).toHaveBeenCalledTimes(1);
+    expect(confirm.disabled).toBe(true);
+    expect(input.readOnly).toBe(true);
+
+    await act(async () => { pending.resolve(); await flushRender(); });
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(error);
+    expect(input.value).toBe('New title');
+    expect(input.readOnly).toBe(false);
+    await act(async () => { confirm.click(); await flushRender(); });
+    expect(renameConversation).toHaveBeenCalledTimes(2);
+    expect(renameConversation).toHaveBeenLastCalledWith('conversation-1', 'New title');
+    expect(dialog.isConnected).toBe(false);
+  });
+
   it.each(['cancel', 'confirm', 'another dialog'])('restores focus after rename with %s', async (scenario) => {
     const pending = createDeferred();
     const renameConversation = mock(async () => pending.promise);
@@ -965,5 +1002,40 @@ describe('ConversationArchive', () => {
     expect(result?.getAttribute('aria-current')).toBe('true');
     expect(groups[0]?.textContent).toContain('Conversation active renamed');
     window.removeEventListener('macro:focus-message', focusListener);
+  });
+
+  it('skips conversation row renders during ten composer draft updates', async () => {
+    const onRender = mock(() => {});
+    const conversation = useChatStore.getState().conversations[0];
+    await act(async () => {
+      root?.render(
+        <Profiler id="conversation-row" onRender={onRender}>
+          <ConversationItem
+            conversation={conversation}
+            isCurrentConversation={false}
+            isRunning={false}
+            isPinned={false}
+            isArchivedView={false}
+            onActivate={() => {}}
+            onPin={() => {}}
+            onArchiveToggle={() => {}}
+            onDeleteComplete={async () => {}}
+          />
+        </Profiler>,
+      );
+    });
+    expect(onRender).toHaveBeenCalled();
+    onRender.mockClear();
+
+    for (let i = 1; i <= 10; i++) {
+      await act(async () => {
+        useChatStore.setState({
+          composerDraftsByContextKey: {
+            [`conversation:${conversation.id}`]: { text: 'a'.repeat(i), images: [], contextRefs: [] },
+          },
+        });
+      });
+    }
+    expect(onRender).toHaveBeenCalledTimes(0);
   });
 });

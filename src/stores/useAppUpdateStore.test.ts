@@ -250,7 +250,8 @@ describe('app update store', () => {
     await expect(store.getState().reset()).rejects.toBe(resetError);
     expect(reset).toHaveBeenCalledTimes(1);
     expect(store.getState()).toMatchObject({
-      phase: 'idle',
+      phase: 'error',
+      errorOperation: 'cleanup',
       availableUpdate: null,
       downloadedBytes: 0,
       totalBytes: null,
@@ -282,9 +283,43 @@ describe('app update store', () => {
     expect(await installing).toBe(false);
     expect(checkAndDownload).toHaveBeenCalledTimes(1);
     expect(store.getState()).toMatchObject({
-      phase: 'idle',
+      phase: 'error',
+      errorOperation: 'cleanup',
       availableUpdate: null,
     });
+  });
+
+  test('keeps failed package details until cleanup succeeds and retries only on explicit checks', async () => {
+    const { client, reset, checkAndDownload } = buildClient({ stagedError: 'activation failed' });
+    const store = createAppUpdateStore(client);
+    await store.getState().initialize();
+    store.getState().openDetails();
+    reset.mockRejectedValueOnce(new Error('cache busy'));
+    const resetting = store.getState().reset();
+    expect(store.getState()).toMatchObject({ detailsOpen: true, checkInProgress: true });
+    await expect(resetting).rejects.toThrow('cache busy');
+    expect(store.getState()).toMatchObject({
+      phase: 'error',
+      errorOperation: 'cleanup',
+      detailsOpen: true,
+      availableUpdate: { version: update.version },
+      checkInProgress: false,
+    });
+    expect(store.getState().error).toBeTruthy();
+    expect(await store.getState().installAndRestart()).toBe(false);
+    store.getState().closeDetails();
+    expect(await store.getState().checkForUpdates({ explicit: false })).toBe('error');
+    expect(reset).toHaveBeenCalledTimes(1);
+    reset.mockRejectedValueOnce(new Error('still busy'));
+    const retry = store.getState().checkForUpdates({ explicit: true });
+    expect(store.getState()).toMatchObject({ errorOperation: 'cleanup', checkInProgress: true });
+    expect(await retry).toBe('error');
+    expect(store.getState()).toMatchObject({ errorOperation: 'cleanup', checkInProgress: false });
+    expect(checkAndDownload).not.toHaveBeenCalled();
+    expect(await store.getState().checkForUpdates({ explicit: true })).toBe('ready');
+    expect(reset).toHaveBeenCalledTimes(3);
+    expect(checkAndDownload).toHaveBeenCalledTimes(1);
+    expect(store.getState()).toMatchObject({ error: null, errorOperation: null, detailsOpen: false });
   });
 
   test('queues a channel save callback behind an in-flight reset', async () => {

@@ -29,7 +29,8 @@ let catalogStatus: {
 };
 let catalogStatusListeners: Set<(status: typeof catalogStatus) => void>;
 let settingsSearchQuery: string;
-const translate = (_key: string, fallback?: string) => fallback ?? _key;
+const translate = (key: string, fallback?: string, values?: Record<string, unknown>) =>
+  (fallback ?? key).replace(/{{(\w+)}}/g, (token, name) => String(values?.[name] ?? token));
 
 const provider = (id: string, overrides: Partial<ProviderConfig> = {}): ProviderConfig => ({
   id,
@@ -841,6 +842,72 @@ describe('ModelsSettings metadata model config', () => {
     ]);
   });
 
+  it('continues after a filtered failure and retries only the failed model once', async () => {
+    providerConfigs = [provider('provider-a')];
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'match-alpha'),
+      model('provider-a', 'match-beta'),
+      model('provider-a', 'match-gamma'),
+      model('provider-a', 'other'),
+    ] };
+    settingsSearchQuery = 'match';
+    setModelEnabledMock.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('busy'));
+    const { ModelsSettings } = await loadModelsSettings();
+    const render = async () => act(async () => { root!.render(<ModelsSettings />); await flush(); });
+    const button = (label: string) => Array.from(container!.querySelectorAll('button'))
+      .find((item) => item.textContent?.trim() === label);
+    root = createRoot(container!);
+    await render();
+    await act(async () => { button('Disable All (3)')!.click(); await flush(); });
+    expect(setModelEnabledMock.mock.calls).toEqual([
+      ['provider-a', 'match-alpha', false],
+      ['provider-a', 'match-beta', false],
+      ['provider-a', 'match-gamma', false],
+    ]);
+    expect(container!.textContent).toContain('Disabled 2 of 3. Failed: 1.');
+    settingsSearchQuery = 'alpha';
+    await render();
+    expect(button('Retry (1)')).toBeUndefined();
+    settingsSearchQuery = '';
+    await render();
+    const retry = button('Retry (1)')!;
+    await act(async () => { retry.click(); retry.click(); await flush(); });
+    expect(setAllModelsEnabledMock).not.toHaveBeenCalled();
+    expect(setModelEnabledMock.mock.calls.slice(3)).toEqual([['provider-a', 'match-beta', false]]);
+    expect(container!.textContent).toContain('Disabled 3 of 3. Failed: 0.');
+    expect(button('Retry (1)')).toBeUndefined();
+  });
+
+  it('keeps hidden failures available when retrying a narrower search', async () => {
+    providerConfigs = [provider('provider-a')];
+    modelsByProvider = { 'provider-a': [
+      model('provider-a', 'match-alpha', { isEnabled: false }),
+      model('provider-a', 'match-beta', { isEnabled: false }),
+    ] };
+    settingsSearchQuery = 'match';
+    setModelEnabledMock.mockRejectedValueOnce(new Error('busy')).mockRejectedValueOnce(new Error('busy'));
+    const { ModelsSettings } = await loadModelsSettings();
+    root = createRoot(container!);
+    const click = async (label: string) => {
+      await act(async () => { root!.render(<ModelsSettings />); await flush(); });
+      const button = Array.from(container!.querySelectorAll('button'))
+        .find((item) => item.textContent?.trim() === label)!;
+      await act(async () => { button.click(); await flush(); });
+    };
+    await click('Enable All (2)');
+    expect(container!.textContent).toContain('Enabled 0 of 2. Failed: 2.');
+    settingsSearchQuery = 'alpha';
+    await click('Retry (1)');
+    expect(container!.textContent).toContain('Enabled 1 of 2. Failed: 1.');
+    settingsSearchQuery = 'match';
+    await click('Retry (1)');
+    expect(setModelEnabledMock.mock.calls.slice(2)).toEqual([
+      ['provider-a', 'match-alpha', true],
+      ['provider-a', 'match-beta', true],
+    ]);
+    expect(container!.textContent).toContain('Enabled 2 of 2. Failed: 0.');
+  });
+
   it('filters providers and models with the shared page search', async () => {
     modelsByProvider = {
       'provider-a': [model('provider-a', 'alpha-model', { name: 'Alpha Model' })],
@@ -980,6 +1047,6 @@ describe('ModelsSettings metadata model config', () => {
     });
 
     expect(refreshLoadedCatalogMock).not.toHaveBeenCalled();
-    expect(container!.textContent).toContain('Latest catalog refresh failed: {{error}}');
+    expect(container!.textContent).toContain('Latest catalog refresh failed: Models.dev returned 503');
   });
 });

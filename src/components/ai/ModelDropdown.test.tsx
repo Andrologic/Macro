@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { AIModel } from '../../types';
+import * as localSearch from '../../services/localModeSearch';
+import * as catalog from '../../services/modelContextCatalog';
 import { __testables } from '../../services/modelContextCatalog';
 
 const openSettingsMock = mock((_tab: string) => undefined);
@@ -48,13 +50,15 @@ const loadModelDropdown = async (availableModels = models, {
   mock.module('../../stores/useAppStore', () => ({
     useAppStore: { getState: () => ({ openSettings: openSettingsMock }) },
   }));
+  const modelsByProvider = { 'macro-ai': availableModels, other: availableModels.length ? [{ id: 'macro-ai', name: 'Macro AI Fast', provider_id: 'other' }] : [], disabled: [{ id: 'hidden', name: 'Disconnected model', provider_id: 'disabled' }], unknown: [{ id: 'unknown', name: 'Unconfigured model', provider_id: 'unknown' }] };
+  const providerConfigs = [{ id: 'macro-ai', name: 'Macro AI', providerType: 'openai', baseUrl: 'https://macro.invalid/v1', nativeToolCalling: true, isEnabled: true, isLocal: true }, { id: 'other', name: 'Second Provider', providerType: 'openai', isEnabled: true, isLocal: true }, { id: 'disabled', name: 'Disconnected', isEnabled: false, isLocal: true }];
   mock.module('../../stores/useProviderStore', () => ({
     providerHasCredentials: (provider: { isEnabled?: boolean; isLocal?: boolean }) => hasProviders && provider.isEnabled && provider.isLocal,
     useProviderStore: () => ({
       selectedProviderId: 'macro-ai',
       selectedModelId: 'macro-ai',
-      modelsByProvider: { 'macro-ai': availableModels, other: availableModels.length ? [{ id: 'macro-ai', name: 'Macro AI Fast', provider_id: 'other' }] : [], disabled: [{ id: 'hidden', name: 'Disconnected model', provider_id: 'disabled' }], unknown: [{ id: 'unknown', name: 'Unconfigured model', provider_id: 'unknown' }] },
-      providerConfigs: [{ id: 'macro-ai', name: 'Macro AI', providerType: 'openai', baseUrl: 'https://macro.invalid/v1', nativeToolCalling: true, isEnabled: true, isLocal: true }, { id: 'other', name: 'Second Provider', providerType: 'openai', isEnabled: true, isLocal: true }, { id: 'disabled', name: 'Disconnected', isEnabled: false, isLocal: true }],
+      modelsByProvider,
+      providerConfigs,
       selectProviderModel: selectModelMock,
       refreshModelPickerCatalog: refreshCatalogMock,
       isLoading: isLoadingProviders,
@@ -167,6 +171,40 @@ describe('ModelDropdown', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
   };
+
+  it('skips empty searches and reuses results during keyboard navigation', async () => {
+    const largeCatalog = Array.from({ length: 500 }, (_, index) => ({
+      id: `test-${index}`, name: `Test ${index}`, provider_id: 'macro-ai',
+    }));
+    const { ModelDropdown } = await loadModelDropdown(largeCatalog);
+    const lookup = spyOn(catalog, 'lookupModelCatalogMetadata');
+    const match = spyOn(localSearch, 'matchesLocalSearchQuery');
+    const counts = () => [lookup.mock.calls.length, match.mock.calls.length];
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<ModelDropdown />);
+    });
+    expect(counts()).toEqual([0, 0]);
+    const trigger = container.querySelector('button')!;
+    act(() => trigger.click());
+    const search = container.querySelector<HTMLInputElement>('[role="combobox"]')!;
+    typeQuery(search, '   ');
+    expect(counts()).toEqual([0, 0]);
+    typeQuery(search, 'test');
+    expect(counts()).toEqual([501, 501]);
+    act(() => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    expect(search.getAttribute('aria-activedescendant')).toBe(container.querySelectorAll('[role="option"]')[1].id);
+    expect(counts()).toEqual([501, 501]);
+    act(() => trigger.click());
+    expect(counts()).toEqual([501, 501]);
+  });
+
+  it('starts on the selected model even when it is not first', async () => {
+    const { search } = await renderOpen([models[1], models[0]]);
+    expect(search.getAttribute('aria-activedescendant')).toBe(container.querySelectorAll('[role="option"]')[1].id);
+    act(() => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(selectModelMock).toHaveBeenCalledWith('macro-ai', 'macro-ai');
+  });
 
   it('filters enabled models across usable providers by name, id and description without case or accents', async () => {
     const { search } = await renderOpen();

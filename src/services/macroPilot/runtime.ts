@@ -40,7 +40,15 @@ export class PilotRuntime {
   getStatus() { return this.status; }
   subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   private publish(status: PilotRuntimeStatus) { this.status = status; this.listeners.forEach(listener => listener()); }
-  async retry() { this.identity = null; if (!this.started) await this.start(); else await this.synchronize(); }
+  private retrying: Promise<void> | null = null;
+  retry(): Promise<void> {
+    if (this.retrying) return this.retrying;
+    this.identity = null;
+    this.retrying = (this.started ? this.synchronize() : this.start()).finally(() => {
+      this.retrying = null;
+    });
+    return this.retrying;
+  }
   private kernel: PilotKernel | null = null;
   private content: ContentHost | null = null;
   private controller: AbortController | null = null;

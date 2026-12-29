@@ -28,7 +28,9 @@ const getErrorMessage = (error: unknown): string =>
 
 export const UpdateChannelSettings: React.FC = () => {
   const { t } = useTranslation();
-  const [channel, setChannel] = useState<UpdateChannel>('stable');
+  const [initialChannel, setInitialChannel] = useState<UpdateChannel>('stable');
+  const [selectedChannel, setSelectedChannel] = useState<UpdateChannel | null>(null);
+  const channel = selectedChannel ?? initialChannel;
   const [saving, setSaving] = useState(false);
   const [channelSaveError, setChannelSaveError] = useState<string | null>(null);
   const [channelRefreshError, setChannelRefreshError] = useState<string | null>(null);
@@ -86,16 +88,19 @@ export const UpdateChannelSettings: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([loadUpdateChannel(), initialize()]).then(([value]) => {
-      if (!cancelled) setChannel(value);
+    void loadUpdateChannel().then((value) => {
+      if (!cancelled) setInitialChannel(value);
     });
     return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    void initialize();
   }, [initialize]);
 
   const changeChannel = async (nextChannel: UpdateChannel) => {
     if (nextChannel === channel || saving) return;
-    const previousChannel = channel;
-    setChannel(nextChannel);
+    setSelectedChannel(nextChannel);
     setChannelSaveError(null);
     setChannelRefreshError(null);
     setSaving(true);
@@ -113,7 +118,7 @@ export const UpdateChannelSettings: React.FC = () => {
         setChannelRefreshError(getErrorMessage(changeError));
         return;
       }
-      setChannel(previousChannel);
+      setSelectedChannel(selectedChannel);
       setChannelRefreshError(null);
       setChannelSaveError(getErrorMessage(changeError));
     } finally {
@@ -148,7 +153,12 @@ export const UpdateChannelSettings: React.FC = () => {
   };
 
   const redownload = async () => {
-    await reset();
+    try {
+      await reset();
+    } catch {
+      // The shared updater state exposes the cleanup error for another attempt.
+      return;
+    }
     await check();
   };
 
@@ -156,6 +166,7 @@ export const UpdateChannelSettings: React.FC = () => {
   const checking = phase === 'checking';
   const downloading = phase === 'downloading';
   const busy = checkInProgress || checking || downloading || saving || phase === 'installing';
+  const cleanupFailed = errorOperation === 'cleanup';
   const hasUpdateError = phase === 'error' && !channelRefreshError;
   const hasStatus = checking || downloading || phase === 'ready' || phase === 'upToDate' || hasUpdateError;
   const channelOptions: Array<{
@@ -314,7 +325,7 @@ export const UpdateChannelSettings: React.FC = () => {
           </div>
         ) : <span className="text-sm font-medium">{t('settings.updates', 'Updates')}</span>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {(phase === 'ready' || (phase === 'error' && update)) ? (
+          {(phase === 'ready' || (hasUpdateError && (update || cleanupFailed))) ? (
             <Button
               type="button"
               size="sm"
@@ -324,11 +335,14 @@ export const UpdateChannelSettings: React.FC = () => {
                 phase === 'error' && 'border border-border/70 bg-card hover:bg-accent',
               )}
               leftIcon={<Icon name={phase === 'ready' ? 'download' : 'rotate-ccw'} size={13} />}
+              disabled={busy}
               onClick={phase === 'ready' ? openDetails : () => void redownload()}
             >
               {phase === 'ready'
                 ? t('updates.installNow', 'Install now')
-                : t('updates.downloadAgain', 'Download again')}
+                : cleanupFailed
+                  ? t('common.retry', 'Retry')
+                  : t('updates.downloadAgain', 'Download again')}
             </Button>
           ) : null}
           <Button
@@ -336,7 +350,7 @@ export const UpdateChannelSettings: React.FC = () => {
             size="sm"
             variant="secondary"
             aria-label={t('updates.check', 'Check for updates')}
-            disabled={busy || phase === 'ready'}
+            disabled={busy || phase === 'ready' || cleanupFailed}
             isLoading={checking || (checkInProgress && !downloading)}
             leftIcon={<Icon name="refresh-cw" size={13} />}
             onClick={() => void check()}

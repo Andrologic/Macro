@@ -1,4 +1,4 @@
-import React, { useId, useState, useRef, useEffect } from 'react';
+import React, { useId, useMemo, useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { matchesLocalSearchQuery } from '../../services/localModeSearch';
 import { lookupModelCatalogMetadata } from '../../services/modelContextCatalog';
@@ -33,26 +33,36 @@ export const ModelDropdown: React.FC<{
   const containerRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
 
-  const enabledProviders = providerConfigs.filter(providerHasCredentials);
+  const enabledProviders = useMemo(() => providerConfigs.filter(providerHasCredentials), [providerConfigs]);
   const selectedProvider = enabledProviders.find((provider) => provider.id === selectedProviderId);
-  const selectedModel = (modelsByProvider[selectedProviderId ?? ''] ?? [])
-    .find((model) => model.id === selectedModelId && model.isEnabled !== false);
-  const choices = enabledProviders.flatMap((provider) =>
+  const selectedModel = useMemo(() => modelsByProvider[selectedProviderId ?? '']
+    ?.find((model) => model.id === selectedModelId && model.isEnabled !== false),
+  [modelsByProvider, selectedProviderId, selectedModelId]);
+
+  // The trigger needs the full list size and selection before opening with ArrowUp.
+  const choices = useMemo(() => enabledProviders.flatMap((provider) =>
     (modelsByProvider[provider.id] ?? [])
       .filter((model) => model.isEnabled !== false)
       .map((model) => ({ provider, model }))
-  );
-  const filteredModels = choices.filter(({ provider, model }) => {
-    const metadata = lookupModelCatalogMetadata({
-      providerId: provider.id,
-      providerType: provider.providerType,
-      baseUrl: provider.baseUrl,
-      modelId: model.id,
+  ), [enabledProviders, modelsByProvider]);
+  const searchTerm = isOpen ? query.trim() : '';
+  const filteredModels = useMemo(() => {
+    if (!searchTerm) return choices;
+    return choices.filter(({ provider, model }) => {
+      const metadata = lookupModelCatalogMetadata({
+        providerId: provider.id,
+        providerType: provider.providerType,
+        baseUrl: provider.baseUrl,
+        modelId: model.id,
+      });
+      return matchesLocalSearchQuery(searchTerm, [
+        provider.name, provider.id, model.name, model.id, model.description, metadata?.name, metadata?.family,
+      ]);
     });
-    return matchesLocalSearchQuery(query, [
-      provider.name, provider.id, model.name, model.id, model.description, metadata?.name, metadata?.family,
-    ]);
-  });
+  }, [choices, searchTerm]);
+  const selectedIndex = useMemo(() => filteredModels.findIndex(({ provider, model }) =>
+    provider.id === selectedProviderId && model.id === selectedModelId),
+  [filteredModels, selectedProviderId, selectedModelId]);
 
   const {
     activeIndex,
@@ -68,8 +78,7 @@ export const ModelDropdown: React.FC<{
     isOpen,
     setIsOpen,
     itemCount: filteredModels.length,
-    selectedIndex: filteredModels.findIndex(({ provider, model }) =>
-      provider.id === selectedProviderId && model.id === selectedModelId),
+    selectedIndex,
     searchInputRef,
     onSelect: (index) => {
       const choice = filteredModels[index];

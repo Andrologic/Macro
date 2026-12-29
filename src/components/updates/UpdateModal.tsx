@@ -33,6 +33,8 @@ export const UpdateModal: React.FC = () => {
     phase,
     update,
     errorOperation,
+    error,
+    checkInProgress,
     detailsOpen,
     closeDetails,
     installAndRestart,
@@ -43,6 +45,8 @@ export const UpdateModal: React.FC = () => {
       state.phase,
       state.availableUpdate,
       state.errorOperation,
+      state.error,
+      state.checkInProgress,
       state.detailsOpen,
       state.closeDetails,
       state.installAndRestart,
@@ -56,14 +60,20 @@ export const UpdateModal: React.FC = () => {
   if (!detailsOpen || !update) return null;
 
   const redownload = async () => {
-    await reset();
+    try {
+      await reset();
+    } catch {
+      // The store keeps the cleanup error and retry action in this dialog.
+      return;
+    }
     const outcome = await checkForUpdates({ explicit: true });
     if (outcome === 'error') {
       notify.error(t('updates.downloadFailed', 'The update could not be downloaded'));
     }
   };
 
-  const needsRedownload = phase === 'error' && errorOperation === 'install';
+  const cleanupFailed = errorOperation === 'cleanup';
+  const needsRedownload = phase === 'error' && (errorOperation === 'install' || cleanupFailed);
   const isInstalling = phase === 'installing';
 
   const close = () => {
@@ -205,6 +215,9 @@ export const UpdateModal: React.FC = () => {
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+          {cleanupFailed && (
+            <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>
+          )}
           {update.notes.trim() ? (
             <MarkdownRenderer content={update.notes} />
           ) : (
@@ -220,8 +233,8 @@ export const UpdateModal: React.FC = () => {
               {t('common.close', 'Close')}
             </Button>
             {needsRedownload ? (
-              <Button type="button" size="sm" variant="primary" onClick={() => void redownload()}>
-                {t('updates.downloadAgain', 'Download again')}
+              <Button type="button" size="sm" variant="primary" disabled={checkInProgress} onClick={() => void redownload()}>
+                {cleanupFailed ? t('common.retry', 'Retry') : t('updates.downloadAgain', 'Download again')}
               </Button>
             ) : (
               <Button type="button" size="sm" variant="primary" isLoading={isInstalling} onClick={requestInstall}>

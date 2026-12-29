@@ -197,7 +197,8 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [showMenu]);
-  const [isRenameOpen, setIsRenameOpen] = useState(false);
+  const [renameStatus, setRenameStatus] = useState<'closed' | 'editing' | 'saving' | 'failed'>('closed');
+  const renameInFlight = useRef(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -207,7 +208,13 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
     ensureMessagesLoaded,
     getConversationMessages,
     getMessageImages,
-  } = useChatStore();
+  } = useChatStore(useShallow((state) => ({
+    renameConversation: state.renameConversation,
+    deleteConversation: state.deleteConversation,
+    ensureMessagesLoaded: state.ensureMessagesLoaded,
+    getConversationMessages: state.getConversationMessages,
+    getMessageImages: state.getMessageImages,
+  })));
   const hydrateConversationCitations = useCitationsStore(
     (state) => state.hydrateConversationCitations,
   );
@@ -216,10 +223,21 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   );
 
   const handleRename = async (newTitle?: string) => {
-    if (newTitle && newTitle !== conversation.title) {
-      await renameConversation(conversation.id, newTitle);
+    if (renameInFlight.current) return;
+    if (!newTitle || newTitle === conversation.title) {
+      setRenameStatus('closed');
+      return;
     }
-    setIsRenameOpen(false);
+    renameInFlight.current = true;
+    setRenameStatus('saving');
+    try {
+      await renameConversation(conversation.id, newTitle);
+      setRenameStatus('closed');
+    } catch {
+      setRenameStatus('failed');
+    } finally {
+      renameInFlight.current = false;
+    }
   };
 
   const handleDelete = async () => {
@@ -364,7 +382,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
               onClick={() => {
                 if (isDeleting) return;
                 setShowMenu(false);
-                setIsRenameOpen(true);
+                setRenameStatus('editing');
               }}
               disabled={isDeleting}
               className="w-full rounded px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent flex items-center gap-2"
@@ -425,7 +443,8 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
       )}
 
       <ConfirmPromptModal
-        isOpen={isRenameOpen}
+        isOpen={renameStatus !== 'closed'}
+        isSubmitting={renameStatus === 'saving'}
         returnFocusRef={menuTriggerRef}
         title={t('chat.renameConversationTitle', 'Rename conversation')}
         description={t('chat.renameConversationDescription', 'Choose a new title for this conversation.')}
@@ -434,11 +453,17 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
         initialValue={conversation.title}
         inputPlaceholder={t('chat.conversationName', 'Conversation name')}
         requireInput
-        onCancel={() => setIsRenameOpen(false)}
+        onCancel={() => setRenameStatus('closed')}
         onConfirm={(value) => {
           void handleRename(value);
         }}
-      />
+      >
+        {renameStatus === 'failed' && (
+          <p role="alert" className="text-sm text-destructive">
+            {t('chat.renameConversationFailed', 'Failed to rename conversation. Please try again.')}
+          </p>
+        )}
+      </ConfirmPromptModal>
 
       <ConfirmPromptModal
         isOpen={isDeleteOpen}

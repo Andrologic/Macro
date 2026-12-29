@@ -15,7 +15,7 @@ import {
   savePreference,
 } from '../services/preferences';
 import {
-  maxSpeechDuration,
+  resolveSpeechDuration,
   resolveSpeechProviderSelection,
   speechProviderNeedsKey,
 } from '../services/speech/providerSelection';
@@ -35,6 +35,7 @@ interface SpeechToTextState {
   selectedProviderId: string | null;
   providerSelectionDisabled: boolean;
   language: string;
+  preferredDurationSeconds: number;
   maxDurationSeconds: number;
   enhancementEnabled: boolean;
   isInitialized: boolean;
@@ -67,7 +68,7 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   selectedProviderId: null,
   providerSelectionDisabled: false,
   language: 'auto',
-  maxDurationSeconds: 120,
+  ...resolveSpeechDuration(null, 120),
   enhancementEnabled: false,
   isInitialized: false,
   isLoading: false,
@@ -87,13 +88,12 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
         ]);
         const providers = isTauriAvailable() ? await listSpeechProviderConfigs() : [];
         const selectedProviderId = resolveSpeechProviderSelection(providers, persistedProviderId);
-        const normalizedDuration = Math.min(maxSpeechDuration(selectedProviderId), maxDurationSeconds);
         set({
           providers,
           selectedProviderId,
           providerSelectionDisabled: persistedProviderId === '',
           language,
-          maxDurationSeconds: normalizedDuration,
+          ...resolveSpeechDuration(selectedProviderId, maxDurationSeconds),
           enhancementEnabled,
           isInitialized: true,
           isLoading: false,
@@ -110,25 +110,25 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   reloadProviders: async () => {
     if (!isTauriAvailable()) return;
     const providers = await listSpeechProviderConfigs();
-    const { selectedProviderId, providerSelectionDisabled, maxDurationSeconds } = get();
+    const { selectedProviderId, providerSelectionDisabled, preferredDurationSeconds } = get();
     const nextProviderId = resolveSpeechProviderSelection(providers, providerSelectionDisabled ? '' : selectedProviderId);
-    const nextDuration = Math.min(maxSpeechDuration(nextProviderId), maxDurationSeconds);
-    set({ providers, selectedProviderId: nextProviderId, maxDurationSeconds: nextDuration });
-    await Promise.all([
-      nextProviderId !== null && nextProviderId !== selectedProviderId
-        ? savePreference(PREF_KEYS.SPEECH_PROVIDER_ID, nextProviderId) : undefined,
-      nextDuration < maxDurationSeconds
-        ? savePreference(PREF_KEYS.SPEECH_MAX_DURATION_SECONDS, nextDuration) : undefined,
-    ]);
+    set({
+      providers,
+      selectedProviderId: nextProviderId,
+      ...resolveSpeechDuration(nextProviderId, preferredDurationSeconds),
+    });
+    if (nextProviderId !== null && nextProviderId !== selectedProviderId) {
+      await savePreference(PREF_KEYS.SPEECH_PROVIDER_ID, nextProviderId);
+    }
   },
 
   selectProvider: async (id) => {
-    const duration = Math.min(maxSpeechDuration(id), get().maxDurationSeconds);
-    set({ selectedProviderId: id, providerSelectionDisabled: id === null, maxDurationSeconds: duration });
-    await Promise.all([
-      savePreference(PREF_KEYS.SPEECH_PROVIDER_ID, id ?? ''),
-      savePreference(PREF_KEYS.SPEECH_MAX_DURATION_SECONDS, duration),
-    ]);
+    set({
+      selectedProviderId: id,
+      providerSelectionDisabled: id === null,
+      ...resolveSpeechDuration(id, get().preferredDurationSeconds),
+    });
+    await savePreference(PREF_KEYS.SPEECH_PROVIDER_ID, id ?? '');
   },
 
   setLanguage: async (language) => {
@@ -137,10 +137,10 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   },
 
   setMaxDurationSeconds: async (seconds) => {
-    const maximum = maxSpeechDuration(get().selectedProviderId);
-    const normalized = Math.min(maximum, Math.max(10, Math.round(seconds)));
-    set({ maxDurationSeconds: normalized });
-    await savePreference(PREF_KEYS.SPEECH_MAX_DURATION_SECONDS, normalized);
+    if (!Number.isFinite(seconds)) return;
+    const duration = resolveSpeechDuration(get().selectedProviderId, seconds);
+    set(duration);
+    await savePreference(PREF_KEYS.SPEECH_MAX_DURATION_SECONDS, duration.preferredDurationSeconds);
   },
 
   setEnhancementEnabled: async (enabled) => {

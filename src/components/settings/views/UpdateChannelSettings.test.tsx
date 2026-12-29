@@ -149,6 +149,32 @@ describe('UpdateChannelSettings', () => {
     expect(container.querySelector('select')).toBeNull();
   });
 
+  it('shows the saved channel before updater initialization finishes', async () => {
+    let finish!: () => void;
+    updateState.initialize = () => new Promise<void>((resolve) => { finish = resolve; });
+    await renderSettings();
+    expect(buttonByText('Preview')?.getAttribute('aria-checked')).toBe('true');
+
+    await act(async () => buttonByText('Stable')?.click());
+    await act(async () => buttonByText('Switch to Stable')?.click());
+    await act(async () => finish());
+    expect(saveUpdateChannelMock).toHaveBeenCalledWith('stable');
+    expect(buttonByText('Stable')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('keeps a new choice when the initial channel read finishes after updater initialization', async () => {
+    let finish!: (channel: 'stable' | 'preview') => void;
+    loadUpdateChannelMock.mockImplementationOnce(() => new Promise<'stable' | 'preview'>((resolve) => {
+      finish = resolve;
+    }));
+    await renderSettings();
+    await act(async () => buttonByText('Preview')?.click());
+    expect(saveUpdateChannelMock).toHaveBeenCalledWith('preview');
+
+    await act(async () => finish('stable'));
+    expect(buttonByText('Preview')?.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('keeps only the ready update and its actions below the channel control', async () => {
     await renderSettings();
 
@@ -238,6 +264,22 @@ describe('UpdateChannelSettings', () => {
     expect(resetMock).toHaveBeenCalledTimes(2);
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(choices[1]?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('offers another cleanup attempt before checking for updates after a failed discard', async () => {
+    Object.assign(updateState, { phase: 'error', errorOperation: 'install' });
+    resetMock.mockImplementationOnce(async () => {
+      Object.assign(updateState, { availableUpdate: null, errorOperation: 'cleanup', error: 'Cleanup failed' });
+      throw new Error('cache busy');
+    });
+    await renderSettings();
+    await act(async () => buttonByText('Download again')?.click());
+    await renderSettings();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Cleanup failed');
+    expect(checkForUpdatesMock).not.toHaveBeenCalled();
+    await act(async () => buttonByText('Retry')?.click());
+    expect(resetMock).toHaveBeenCalledTimes(2);
+    expect(checkForUpdatesMock).toHaveBeenCalledWith({ explicit: true });
   });
 
   it('restores the previous channel when saving the preference fails', async () => {

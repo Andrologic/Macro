@@ -328,7 +328,7 @@ describe('preferences JSON configuration adapter', () => {
     });
   });
 
-  it('keeps speech opt-out across reload and clamps the recording limit after provider fallback', async () => {
+  it('keeps speech opt-out and restores the preferred duration after switching, fallback and restart', async () => {
     const initial = useSpeechToTextStore.getState();
     const builtin = { id: MACRO_AI_SPEECH_PROVIDER_ID, isEnabled: true };
     const custom = { id: 'speech-custom', isEnabled: true };
@@ -366,13 +366,25 @@ describe('preferences JSON configuration adapter', () => {
       await initial.selectProvider(custom.id);
       expect(useSpeechToTextStore.getState().maxDurationSeconds).toBe(600);
       expect(speech).toMatchObject({ providerId: custom.id, maxDurationSeconds: 600 });
+      await initial.setMaxDurationSeconds(300);
+      await initial.selectProvider(builtin.id);
+      expect(useSpeechToTextStore.getState().maxDurationSeconds).toBe(120);
+      expect(speech.maxDurationSeconds).toBe(300);
+      await initial.selectProvider(custom.id);
+      expect(useSpeechToTextStore.getState().maxDurationSeconds).toBe(300);
+
       catalogue = [builtin];
       await initial.reloadProviders();
       expect(useSpeechToTextStore.getState()).toMatchObject({ selectedProviderId: builtin.id, maxDurationSeconds: 120 });
-      expect(speech).toEqual({});
+      expect(speech).toEqual({ maxDurationSeconds: 300 });
+
+      catalogue = [builtin, custom];
+      useConfigStore.setState({ snapshot: null, status: 'idle' });
       useSpeechToTextStore.setState(initial, true);
       await initial.initialize();
       expect(useSpeechToTextStore.getState()).toMatchObject({ selectedProviderId: builtin.id, maxDurationSeconds: 120 });
+      await initial.selectProvider(custom.id);
+      expect(useSpeechToTextStore.getState().maxDurationSeconds).toBe(300);
     } finally {
       useSpeechToTextStore.setState(initial, true);
     }

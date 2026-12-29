@@ -1,4 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import i18n from '../i18n';
 import {
   appUpdaterClient,
   toAppUpdateErrorMessage,
@@ -25,7 +26,7 @@ export interface AppUpdateState {
   totalBytes: number | null;
   checkInProgress: boolean;
   error: string | null;
-  errorOperation: 'check' | 'download' | 'install' | null;
+  errorOperation: 'check' | 'download' | 'install' | 'cleanup' | null;
   detailsOpen: boolean;
   initialize: () => Promise<void>;
   checkForUpdates: (options?: { explicit?: boolean }) => Promise<AppUpdateCheckOutcome>;
@@ -55,7 +56,6 @@ export const createAppUpdateStore = (
   let checkPromise: Promise<AppUpdateCheckOutcome> | null = null;
   let installPromise: Promise<boolean> | null = null;
   let resetPromise: Promise<void> | null = null;
-  let resetBlocked = false;
   let stateRevision = 0;
   let upToDateTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -65,14 +65,17 @@ export const createAppUpdateStore = (
   };
 
   return create<AppUpdateState>((set, get) => {
-    const neutralizeStagedUpdate = () => set({
-      ...INITIAL_STATE,
-    });
-
     const runReset = async (beforeReset?: () => Promise<void>) => {
       clearUpToDateTimer();
       stateRevision += 1;
-      neutralizeStagedUpdate();
+      const { phase, detailsOpen, errorOperation } = get();
+      // Keep the dialog and any cleanup error visible until the retry succeeds.
+      if (!beforeReset && phase === 'error'
+        && (errorOperation === 'cleanup' || (detailsOpen && errorOperation === 'install'))) {
+        set({ checkInProgress: true });
+      } else {
+        set(INITIAL_STATE);
+      }
       if (initializePromise) await initializePromise;
       if (checkPromise) await checkPromise;
       if (installPromise) await installPromise;
@@ -84,16 +87,19 @@ export const createAppUpdateStore = (
         beforeResetError = error;
       }
 
-      let cleanupError: unknown = null;
       try {
         await client.reset();
       } catch (error) {
-        cleanupError = error;
+        set({
+          phase: 'error',
+          checkInProgress: false,
+          errorOperation: 'cleanup',
+          error: i18n.t('updates.cleanupFailed', 'The previous update package could not be removed.'),
+        });
+        throw beforeResetError ?? error;
       }
       set(INITIAL_STATE);
-      resetBlocked = cleanupError !== null;
       if (beforeResetError !== null) throw beforeResetError;
-      if (cleanupError !== null) throw cleanupError;
     };
 
     const startReset = (beforeReset?: () => Promise<void>) => {
@@ -150,7 +156,7 @@ export const createAppUpdateStore = (
       ...INITIAL_STATE,
 
       initialize: async () => {
-        if (resetPromise || resetBlocked) return;
+        if (resetPromise || get().errorOperation === 'cleanup') return;
         if (initializePromise) return initializePromise;
         const revision = stateRevision;
         initializePromise = (async () => {
@@ -188,13 +194,22 @@ export const createAppUpdateStore = (
       },
 
       checkForUpdates: async (options) => {
-        if (resetPromise || resetBlocked) return 'error';
+        if (resetPromise) return 'error';
+        const explicit = options?.explicit !== false;
+        if (get().errorOperation === 'cleanup') {
+          if (!explicit) return 'error';
+          try {
+            await get().reset();
+          } catch {
+            return 'error';
+          }
+          if (resetPromise) return 'error';
+        }
         const revision = stateRevision;
         if (initializePromise) await initializePromise;
         if (revision !== stateRevision) return 'error';
         if (checkPromise) return checkPromise;
         if (get().phase === 'installing') return 'error';
-        const explicit = options?.explicit !== false;
 
         checkPromise = (async () => {
           clearUpToDateTimer();
@@ -280,7 +295,7 @@ export const createAppUpdateStore = (
       },
 
       installAndRestart: async () => {
-        if (resetPromise || resetBlocked) return false;
+        if (resetPromise || get().errorOperation === 'cleanup') return false;
         if (installPromise) return installPromise;
         const state = get();
         const canRetryInstall = state.phase === 'error'
