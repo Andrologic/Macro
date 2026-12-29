@@ -26,6 +26,10 @@ export interface Departure {
   blockingRunId?: string;
 }
 
+export function lifecycleSettled(item: Deployment) {
+  return !item.lifecycle || item.lifecycle.state === 'stale' || item.lifecycle.state === 'refused';
+}
+
 export interface Deployment {
   departureHistory?: readonly Departure[];
   deployment_id: string;
@@ -214,7 +218,7 @@ export function selectOperateServerRows(
       const canReadRevocationReceipt = mandate === 'pending' && item.localRevocation === 'pending'
         && !!relayCanReadRevocation && has('mandates.revoke');
       const lifecycle = item.lifecycle && permitted(item.lifecycle.operation) ? item.lifecycle : undefined;
-      const settled = !item.lifecycle || item.lifecycle.state === 'stale' || item.lifecycle.state === 'refused';
+      const settled = lifecycleSettled(item);
       // The inventory reports the next unprocessed time, even while a schedule
       // is suspended. A stale snapshot or an unresolved change cannot promise a run.
       const held = item.state === 'suspended' || mandate === 'expired' || mandate === 'revoked';
@@ -239,12 +243,12 @@ export function selectOperateServerRows(
         lastResult: has('runs.read') ? item.lastResult : undefined,
         launch: launch && { ...launch, runId: has('runs.read') ? launch.runId : undefined },
         canReadLaunchReceipt: online && !!launch?.unresolved && launch.state !== 'sending',
-        ...(refreshing && launchable && { preparingLaunch: true }),
-        ...(refreshing && schedulable && !item.schedulePending && { preparingSchedule: true }),
-        canLaunch: online && launchable,
-        canSchedule: online && schedulable && !item.schedulePending,
+        ...(refreshing && settled && launchable && { preparingLaunch: true }),
+        ...(refreshing && settled && schedulable && !item.schedulePending && { preparingSchedule: true }),
+        canLaunch: online && settled && launchable,
+        canSchedule: online && settled && schedulable && !item.schedulePending,
         canReadScheduleReceipt,
-        scheduleRecovery: missing ? {
+        scheduleRecovery: settled && missing ? {
           requestId: missing.requestId, firstAtMs: missing.firstAtMs, timeZone: missing.timeZone,
           action: missing.sameGrantAndRevision && missing.firstAtMs > Math.max(now, observedAtMs) ? 'resend' : 'replace',
         } : undefined,

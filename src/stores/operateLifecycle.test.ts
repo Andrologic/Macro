@@ -222,3 +222,17 @@ it('does not send after a disconnection during the durable write', async () => {
   await stream.refresh();
   expect(row()).toMatchObject({ lifecycle: undefined, lifecycleActions: ['deployment.suspend', 'schedule.clear'] });
 });
+
+it('blocks departures from stale controls until a missing suspension is resolved', async () => {
+  const { stream, row, server, calls, item } = setup(database());
+  item.schedule = undefined;
+  await stream.refresh();
+  const before = row();
+  expect(before).toMatchObject({ canLaunch: true, canSchedule: true });
+  server.drop = true;
+  expect(await stream.changeDeployment(before, 'deployment.suspend')).toBe(false);
+  expect(row()).toMatchObject({ lifecycle: { state: 'missing' }, canLaunch: false, canSchedule: false });
+  expect(await stream.launch(before)).toBe(false);
+  expect(await stream.createDaily(before, { firstAtMs: next.nextAtMs, timeZone: next.timeZone })).toBeUndefined();
+  expect(sent(calls)).toEqual(['deployment.suspend', 'operation.read']);
+});

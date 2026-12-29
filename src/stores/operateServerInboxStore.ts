@@ -10,7 +10,7 @@ import { canReadRunDetail, readRunDetail, type DetailCursor, type DetailResult, 
 import { DeploymentChanged, localRevocation, operateMandates, type MandatePort, type RevocationJournal } from '../services/operateMandates';
 import { createStore } from 'zustand/vanilla';
 import {
-  matchesServerSnapshot, selectOperateServerRows,
+  lifecycleSettled, matchesServerSnapshot, selectOperateServerRows,
   type Binding, type Deployment, type OperateServerInbox, type OperateServerRead, type OperateServerRow,
 } from '../services/operateServerInbox';
 
@@ -108,7 +108,7 @@ export function createOperateServerInboxStore(now = Date.now,
         const read = inbox.getState().reads[0];
         return read?.online && read.snapshot.rights.permissions.includes('schedules.manage')
           && read.snapshot.observedAtMs <= now() && read.snapshot.deployments.some(d =>
-            d.deployment_id === item.deployment_id && d.mandateRead === item.mandateRead && !d.localRevocation);
+            d.deployment_id === item.deployment_id && d.mandateRead === item.mandateRead && !d.localRevocation && lifecycleSettled(d));
       });
     const launches = adapter && operateLaunches(adapter, binding, active, launchStorage?.journal ?? launchMemory,
       project, now, save(launchStorage));
@@ -279,7 +279,7 @@ export function createOperateServerInboxStore(now = Date.now,
         const read = inbox.getState().reads[0];
         return read?.online && read.snapshot.rights.permissions.includes('runs.launch')
           && read.snapshot.observedAtMs <= now() && read.snapshot.deployments.some(d =>
-          d.deployment_id === item.deployment_id && d.mandateRead === item.mandateRead && !d.localRevocation);
+          d.deployment_id === item.deployment_id && d.mandateRead === item.mandateRead && !d.localRevocation && lifecycleSettled(d));
       });
     }
 
