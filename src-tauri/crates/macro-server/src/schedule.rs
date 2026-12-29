@@ -438,8 +438,8 @@ impl ScheduleTransaction for SqliteTransaction<'_> {
         Ok(run.flatten())
     }
 
-    async fn settle(&mut self, occurrence: &Occurrence, outcome: &Outcome) -> Result<()> {
-        let (state, code, system_id) = match outcome {
+    async fn settle(&mut self, occurrence: &Occurrence, outcome: Outcome) -> Result<Outcome> {
+        let (state, code, system_id) = match &outcome {
             Outcome::Started { system_id } => ("started", None, Some(system_id)),
             Outcome::Failed { code } => ("failed", Some(code), None),
             Outcome::Interrupted => ("interrupted", None, None),
@@ -463,7 +463,7 @@ impl ScheduleTransaction for SqliteTransaction<'_> {
             let cancelled: bool = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM server_departures
                  WHERE schedule_id = ? AND due_at_ms = ? AND deployment_id = ? AND revision = ?
-                 AND state = 'failed' AND code = 'SCHEDULE_CANCELLED' AND system_id IS NULL)",
+                 AND state = 'failed' AND code = 'deployment_suspended' AND system_id IS NULL)",
             )
             .bind(&occurrence.schedule_id)
             .bind(occurrence.due_at_ms)
@@ -476,10 +476,13 @@ impl ScheduleTransaction for SqliteTransaction<'_> {
             .await
             .map_err(storage)?;
             if cancelled {
-                return Ok(());
+                return Ok(Outcome::Failed {
+                    code: Refusal::Suspended.code().into(),
+                });
             }
         }
-        once(written.rows_affected(), &occurrence.schedule_id)
+        once(written.rows_affected(), &occurrence.schedule_id)?;
+        Ok(outcome)
     }
 
     async fn commit(self) -> Result<()> {

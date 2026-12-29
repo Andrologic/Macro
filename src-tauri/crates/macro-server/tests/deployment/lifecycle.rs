@@ -408,8 +408,20 @@ async fn resume_does_not_revive_a_departure_in_preparation() {
     if !is_child("lifecycle::resume_does_not_revive_a_departure_in_preparation") {
         return;
     }
+    check_suspension_during_preparation(true).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn suspension_during_preparation_is_reported_consistently() {
+    if !is_child("lifecycle::suspension_during_preparation_is_reported_consistently") {
+        return;
+    }
+    check_suspension_during_preparation(false).await;
+}
+
+async fn check_suspension_during_preparation(resume_immediately: bool) {
     let provider = Provider::start(|_| None);
-    let (mut fixture, deployment) = Fixture::changing(&provider).await;
+    let (fixture, deployment) = Fixture::changing(&provider).await;
     fixture
         .schedule(
             "operation-hourly",
@@ -433,16 +445,21 @@ async fn resume_does_not_revive_a_departure_in_preparation() {
     fixture
         .changed(SUSPEND, "operation-suspend-1", &deployment)
         .await;
-    fixture
-        .changed(RESUME, "operation-resume-1", &deployment)
-        .await;
+    if resume_immediately {
+        fixture
+            .changed(RESUME, "operation-resume-1", &deployment)
+            .await;
+    }
     release.send(()).unwrap();
     let report = pass.await.unwrap();
     assert!(report.failures.is_empty());
     assert_eq!(fixture.server.count("server_runs").await, 0);
     assert_eq!(
         fixture.departures().await,
-        [("failed SCHEDULE_CANCELLED".into(), FIRST, None)]
+        [("failed deployment_suspended".into(), FIRST, None)]
+    );
+    assert!(
+        matches!(report.settled.as_slice(), [(_, Outcome::Failed {code})] if code == "deployment_suspended")
     );
     assert!(provider.requests().is_empty());
 }

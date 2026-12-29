@@ -135,7 +135,7 @@ impl<S: ScheduleStore, L: DepartureLauncher> Planner<S, L> {
                 Some(system_id) => Outcome::Started { system_id },
                 None => Outcome::Interrupted,
             };
-            tx.settle(&occurrence, &outcome).await?;
+            let outcome = tx.settle(&occurrence, outcome).await?;
             settled.push((occurrence, outcome));
         }
         tx.commit().await?;
@@ -225,7 +225,7 @@ impl<S: ScheduleStore, L: DepartureLauncher> Planner<S, L> {
                 code: "SCHEDULE_RUN_UNLINKED".into(),
             },
         };
-        tx.settle(occurrence, &outcome).await?;
+        let outcome = tx.settle(occurrence, outcome).await?;
         tx.commit().await?;
         Ok(outcome)
     }

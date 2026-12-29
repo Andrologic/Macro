@@ -431,8 +431,8 @@ async fn a_reservation_is_exclusive_unique_and_undone_when_dropped() {
     }
 
     let mut tx = schedules.begin().await.unwrap();
-    tx.settle(&occurrence, &Outcome::Interrupted).await.unwrap();
-    let error = tx.settle(&occurrence, &failed("late")).await.unwrap_err();
+    tx.settle(&occurrence, Outcome::Interrupted).await.unwrap();
+    let error = tx.settle(&occurrence, failed("late")).await.unwrap_err();
     assert_eq!(error.code, "SCHEDULE_CONFLICT", "a result is final");
     tx.commit().await.unwrap();
     let rewrite = sqlx::query("UPDATE server_departures SET state = 'failed', code = 'late'")

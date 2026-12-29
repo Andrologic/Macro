@@ -258,7 +258,7 @@ pub async fn set_suspended(
         // A resume may precede the launcher's admission check. Cancel the
         // reservation in this transaction, preserving runs already admitted.
         sqlx::query(
-            "UPDATE server_departures SET state = 'failed', code = 'SCHEDULE_CANCELLED'
+            "UPDATE server_departures SET state = 'failed', code = 'deployment_suspended'
              WHERE deployment_id = ? AND state = 'reserved' AND system_id IS NULL",
         )
         .bind(deployment_id)

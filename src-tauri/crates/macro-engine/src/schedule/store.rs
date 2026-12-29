@@ -166,12 +166,13 @@ pub trait ScheduleTransaction: Send {
         occurrence: &Occurrence,
     ) -> impl Future<Output = Result<Option<String>>> + Send;
 
-    /// Record the result of a reservation.
+    /// Return the durable result. A suspension during preparation can have
+    /// finalized the reservation before the launcher reported its failure.
     fn settle(
         &mut self,
         occurrence: &Occurrence,
-        outcome: &Outcome,
-    ) -> impl Future<Output = Result<()>> + Send;
+        outcome: Outcome,
+    ) -> impl Future<Output = Result<Outcome>> + Send;
 
     /// Make every change durable.
     fn commit(self) -> impl Future<Output = Result<()>> + Send;

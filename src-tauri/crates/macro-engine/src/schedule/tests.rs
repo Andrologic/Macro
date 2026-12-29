@@ -137,7 +137,7 @@ impl ScheduleTransaction for Transaction<'_> {
         let run = self.draft.runs.iter().find(|(o, _)| o == occurrence);
         Ok(run.map(|(_, id)| id.clone()))
     }
-    async fn settle(&mut self, occurrence: &Occurrence, outcome: &Outcome) -> Result<()> {
+    async fn settle(&mut self, occurrence: &Occurrence, outcome: Outcome) -> Result<Outcome> {
         if self.committed.failing_settles > 0 {
             self.committed.failing_settles -= 1;
             return Err(failure("STORAGE", "", "Unavailable"));
@@ -146,7 +146,7 @@ impl ScheduleTransaction for Transaction<'_> {
         self.draft
             .settled
             .push((occurrence.clone(), outcome.clone()));
-        Ok(())
+        Ok(outcome)
     }
     async fn commit(mut self) -> Result<()> {
         *self.committed = self.draft;
