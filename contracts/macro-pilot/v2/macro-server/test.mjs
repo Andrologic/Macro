@@ -158,6 +158,26 @@ assert.equal(contract.validateMessage({ ...valid['sealed-request'], operation: '
 // Inventaire : la borne est celle du message. Un cas courant tient avec les listes pleines, un dépassement est refusé.
 const inventory = valid['response-inventory-read'];
 const contextual = valid['response-inventory-context'];
+const lookup = { ...valid['request-inventory-read'], body: { publication_source: valid['request-publication-begin'].body.source } };
+const resolved = structuredClone(inventory);
+const authorizeLookup = rights => contract.authorizeRequest(lookup, {
+  actor: { ...rights, kind: 'session', active: true }, binding: { ...rights, usage: 'personal' },
+  rights, capabilities: ['macro-server-inventory-1'],
+});
+assert.equal(authorizeLookup(resolved.result.rights).valid, true);
+resolved.result.publication_target = { kind: 'update', deployment_id: 'deployment-restored', expected_revision: 4 };
+assert.equal(contract.validateExchange(lookup, resolved).valid, true);
+assert.equal(contract.validateExchange(lookup, inventory).code, 'result_correlation');
+assert.equal(contract.validateExchange(valid['request-inventory-read'], resolved).code, 'result_correlation');
+for (const missing of ['deployments.read', 'deployments.publish', 'deployments.activate']) {
+  const denied = structuredClone(resolved);
+  denied.result.rights.permissions = denied.result.rights.permissions.filter(right => right !== missing);
+  if (missing === 'deployments.read') denied.result.deployments = null;
+  assert.equal(authorizeLookup(denied.result.rights).code, 'forbidden');
+  assert.equal(contract.validateMessage(denied).code, 'inventory_rights');
+}
+resolved.result.publication_target.mandate_id = 'mandate-private';
+assert.equal(contract.validateMessage(resolved).code, 'invalid_shape');
 assert.equal(contract.validateExchange(valid['request-inventory-read'], contextual).code, 'result_correlation');
 assert.equal(contract.validateExchange(valid['request-inventory-context'], inventory).code, 'result_correlation');
 for (const name of ['https://provider.example', 'provider-demo · /tmp/model', 'provider-demo · sk-abcdefghijklmnop']) {

@@ -157,11 +157,15 @@ impl<C: Clock + Send + Sync> Inventory<C> {
         } else {
             None
         };
+        let target = match request.value()["body"].get("publication_source") {
+            Some(source) => Some(publication_target(&mut tx, source).await?),
+            None => None,
+        };
         drop(tx);
 
         let observed_at = timestamp(observed)?;
         let result = |runs: Option<&[Run]>, truncated: bool| {
-            json!({
+            let mut value = json!({
                 "space_id": scope.binding.space_id,
                 "server_label": self.server_label,
                 "observed_at": observed_at,
@@ -169,7 +173,11 @@ impl<C: Clock + Send + Sync> Inventory<C> {
                 "deployments": deployments,
                 "runs": runs.map(|runs| runs.iter().map(|run| &run.shown).collect::<Vec<_>>()),
                 "runs_truncated": truncated,
-            })
+            });
+            if let Some(target) = &target {
+                value["publication_target"] = target.clone();
+            }
+            value
         };
         let Some(mut runs) = runs else {
             return respond(request, result(None, false));
@@ -506,6 +514,46 @@ fn launch_context(projection: &str) -> Option<Value> {
         capabilities.insert(AgentCapability::Models);
     }
     Some(json!({ "models": models, "capabilities": capabilities }))
+}
+
+/// Resolve one exact library/system pair, never by label. The current binding
+/// and the end of the hold were checked in this snapshot. Only a completed
+/// restoration from the issuer's space and account can bridge two instances.
+/// The immutable mandate, plan and schedule never enter the returned target.
+async fn publication_target(db: &mut SqliteConnection, source: &Value) -> Check<Value> {
+    let target: Option<(String, i64)> = sqlx::query_as(
+        "SELECT d.deployment_id, d.active_revision
+         FROM server_deployments d
+         JOIN server_deployment_revisions r
+           ON r.deployment_id = d.deployment_id AND r.revision = d.active_revision
+         CROSS JOIN server_space s
+         WHERE d.system_key = ? AND d.state <> 'removed' AND d.mandate <> 'none'
+           AND r.configuration_json ->> '$.mandate.account_id' = s.account_id
+           AND r.configuration_json ->> '$.mandate.deployment_id' = d.deployment_id
+           AND r.configuration_json ->> '$.mandate.deployment_revision' = r.revision
+           AND ((r.configuration_json ->> '$.mandate.instance_id' = s.instance_id
+                 AND r.configuration_json ->> '$.mandate.space_id' = s.space_id)
+             OR (d.mandate = 'revoked' AND EXISTS (
+                 SELECT 1 FROM (
+                     SELECT target_id, state, receipt_json FROM server_operations
+                     WHERE kind = 'space.restore' ORDER BY rowid DESC LIMIT 1
+                 ) restore, json_each(restore.receipt_json, '$.formerInstances') former
+                 WHERE restore.state = 'succeeded' AND restore.target_id = s.space_id
+                   AND restore.receipt_json ->> '$.sourceSpaceId' = r.configuration_json ->> '$.mandate.space_id'
+                   AND former.value ->> '$.relayOrigin' = s.relay_origin
+                   AND former.value ->> '$.accountId' = s.account_id
+                   AND former.value ->> '$.instanceId' = r.configuration_json ->> '$.mandate.instance_id'
+             )))",
+    )
+    .bind(store::system_key(source)?)
+    .fetch_optional(db)
+    .await?;
+    Ok(match target {
+        Some((id, revision)) => json!({
+            "kind": "update", "deployment_id": id, "expected_revision": revision,
+        }),
+        None => json!({ "kind": "new" }),
+    })
 }
 
 /// Deployments with a mandate of this instance, revoked or not. Those of an

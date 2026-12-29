@@ -512,6 +512,44 @@ fn canonical_values_match_the_javascript_rules() {
     assert!(millis("2026-02-30T07:00:10Z").is_err());
 }
 
+#[test]
+fn a_publication_target_requires_an_explicit_lookup_and_publication_rights() {
+    let read = inventory("request-inventory-read");
+    let answer = inventory("response-inventory-read");
+    let mut request = read.value().clone();
+    request["body"]["publication_source"] =
+        valid("request-publication-begin").value()["body"]["source"].clone();
+    let request = Message::new(request).unwrap();
+    let mut resolved = answer.value().clone();
+    resolved["result"]["publication_target"] =
+        json!({"kind":"update","deployment_id":"deployment-restored","expected_revision":4});
+    let response = Message::new(resolved.clone()).unwrap();
+    request.validate_exchange(&response).unwrap();
+    assert_eq!(
+        code(read.validate_exchange(&response)),
+        Some("result_correlation")
+    );
+    assert_eq!(
+        code(request.validate_exchange(&answer)),
+        Some("result_correlation")
+    );
+    for missing in [
+        "deployments.read",
+        "deployments.publish",
+        "deployments.activate",
+    ] {
+        let mut denied = resolved.clone();
+        denied["result"]["rights"]["permissions"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|p| p != missing);
+        if missing == "deployments.read" {
+            denied["result"]["deployments"] = Value::Null;
+        }
+        assert_eq!(code(Message::new(denied)), Some("inventory_rights"));
+    }
+}
+
 /// As in `test.mjs`: the limit is the size of the message.
 #[test]
 fn an_inventory_is_bounded_by_its_lists_and_its_size() {

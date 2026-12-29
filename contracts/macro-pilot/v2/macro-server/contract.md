@@ -760,8 +760,8 @@ nouveau `request_id`.
 L’opération exige `server.read` et la capacité `macro-server-inventory-1`. Les
 règles des [horaires](#horaires) sur les espaces invités et les clients
 antérieurs s’appliquent aussi à cette capacité. Le corps vide conserve le
-format historique. Les deux options `include_departures: true` et
-`include_context: true` sont indépendantes et peuvent se combiner. Une instance
+format historique. Les options `include_departures: true`, `include_context: true`
+et `publication_source` sont indépendantes et peuvent se combiner. Une instance
 antérieure peut refuser une option inconnue. Dans ce cas, le client peut refaire
 la lecture sans cette option avec un nouveau `request_id`. La demande ne
 choisit ni l’espace ni l’appareil, qui viennent de la session authentifiée.
@@ -772,6 +772,7 @@ choisit ni l’espace ni l’appareil, qui viennent de la session authentifiée.
 | --- | --- |
 | `space_id`, `server_label`, `observed_at`, `rights` | `server.read` |
 | `deployments`, avec `schedule` | `deployments.read` |
+| `publication_target`, sur demande explicite | `deployments.read`, `deployments.publish` et `deployments.activate` |
 | `runs`, avec `requests` et `runs_truncated` | `runs.read` |
 | `last_result`, `active_run_id` et `departures` d’un déploiement | `deployments.read` et `runs.read` |
 | `started_at_ms` et `version` d’une exécution avec contexte | `runs.read` |
@@ -790,6 +791,18 @@ créer l’un (`schedules.manage`), ni de répondre à l’autre (`decisions.res
   instance. `schedule` donne le prochain départ non traité, même si le
   déploiement est suspendu, ou `null` s’il n’y en a aucun. `last_result` est le
   résultat de la dernière exécution terminée.
+- **Cible de publication.** Architect peut envoyer dans `publication_source`
+  la source de `publication.begin`. La réponse contient alors `publication_target`
+  au format de sa cible. Une correspondance exacte de la bibliothèque et du
+  système donne `update` avec `deployment_id` et `expected_revision`, quelle
+  que soit la version à publier. Sans correspondance accessible, la cible vaut
+  `new`. La demande est refusée si un droit manque.
+  Après restauration et levée de la retenue, un déploiement conservé dont le
+  mandat est révoqué peut être ciblé si le reçu de restauration atteste son
+  espace et son ancienne instance pour le même compte et le même relais.
+  Cette recherche n’ajoute rien aux listes de déploiements et d’exécutions.
+  Le serveur vérifie à nouveau la révision lors de la publication. Seule la
+  confirmation du nouveau plan crée un mandat pour la nouvelle instance.
 - **Échéances sans lancement.** Sur demande, `departures` donne au plus les trois
   dernières plages refusées, échouées ou interrompues par déploiement de cette
   instance, de la plus récente à la plus ancienne. Le champ est absent sans

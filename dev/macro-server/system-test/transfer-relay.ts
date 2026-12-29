@@ -6,7 +6,8 @@ import { chmodSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { ArchitectPublication } from '../../../src/services/architectPublication';
-import { withPublicationTransfer } from '../../../src/services/architectPublicationTransfer';
+import { resolvePublicationTarget } from '../../../src/services/architectPublicationTargets';
+import { withPublicationTransfer, type PublicationPort } from '../../../src/services/architectPublicationTransfer';
 import { desktopServerContract } from '../../../src/services/macroPilot/macroServerContract';
 import { createServerChannel } from '../../../src/services/macroPilot/serverChannel';
 import { ServerProviders, type ServerProvidersPort } from '../../../src/services/macroPilot/serverProviders';
@@ -176,15 +177,18 @@ const commands: Record<string, (input: Wire) => Promise<unknown>> = {
     const known = reports.get(report)!;
     const { permissions } = await result(machine, 'rights.read', {});
     const version = { blueprintId: `report-${report}`, number: 1 };
-    const publication = new ArchitectPublication(withPublicationTransfer({
+    const port: PublicationPort = {
       ...device, contract: desktopServerContract, server: 'Recipe', relayOrigin: relay.origin,
       instance_id: bindings[machine as Name].instance_id as string, space_id: bindings[machine as Name].space_id as string,
       library_id: 'library-recipe', permissions, rights_generation: 1,
       capabilities: await ask(machine, 'capabilities.read', {}), now: Date.now, id: () => crypto.randomUUID(),
       describe: () => ({ configuration: { start_message: null, inputs: [], connections: [] },
-        missing: [{ key: 'orders', type: 'number' as const }], requiresMessage: false, target: known.deployment ?? null }),
+        missing: [{ key: 'orders', type: 'number' as const }], requiresMessage: false, target }),
       exchange: request => exchange(machine, request),
-    }, async () => ({ archive: known.archive, settings: new TextEncoder().encode(SETTINGS) })), new Map());
+    };
+    const target = await resolvePublicationTarget(port, version);
+    const publication = new ArchitectPublication(withPublicationTransfer(port,
+      async () => ({ archive: known.archive, settings: new TextEncoder().encode(SETTINGS) })), new Map());
     const prepared = await publication.prepare(version, new Map([['orders', '3']]));
     if (prepared.kind !== 'ready') return prepared;
     const { plan } = prepared.review;

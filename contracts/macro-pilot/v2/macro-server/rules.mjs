@@ -163,10 +163,14 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     return null;
   }
 
+  const canResolvePublication = rights => ['deployments.read', 'deployments.publish', 'deployments.activate']
+    .every(permission => rights.permissions.includes(permission));
+
   /** Une section est null si, et seulement si, le droit de la lire manque. Aucune autre donnée ne la révèle. */
-  function checkInventory({ rights, deployments, runs, runs_truncated: truncated }) {
+  function checkInventory({ rights, deployments, runs, runs_truncated: truncated, publication_target: target }) {
     const has = permission => rights.permissions.includes(permission);
     if (rights.state !== 'granted' || !has('server.read')
+      || (target && !canResolvePublication(rights))
       || (deployments !== null) !== has('deployments.read') || (runs !== null) !== has('runs.read')) return 'inventory_rights';
     const installed = deployments ?? [];
     if (runs === null && (truncated || installed.some(item => item.last_result !== null || item.active_run_id !== null || item.departures))) return 'inventory_rights';
@@ -475,6 +479,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       'providers.renew': () => same(result, body, ['operation_id', 'connection_id']) && result.generation === body.expected_generation + 1,
       'providers.revoke': () => same(result, body, ['operation_id', 'connection_id']),
       'inventory.read': () => result.rights.generation === request.rights_generation
+        && ('publication_source' in body) === ('publication_target' in result)
         && (body.include_departures || !(result.deployments ?? []).some(item => item.departures))
         && (body.include_context || !(result.deployments ?? []).some(item => item.launch_context))
         && (result.runs ?? []).every(run => ('version' in run) === (body.include_context === true)),
@@ -578,6 +583,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       if (!rights || !same(rights, actor, ['account_id', 'session_id', 'device_id']) || rights.instance_id !== request.instance_id || rights.state !== 'granted') return fail('forbidden');
       if (request.rights_generation !== undefined && request.rights_generation !== rights.generation) return fail('stale_rights');
       if (required.permission && !rights.permissions.includes(required.permission)) return fail('forbidden');
+      if (request.operation === 'inventory.read' && request.body.publication_source && !canResolvePublication(rights)) return fail('forbidden');
       if (request.operation === 'rights.set') {
         const wanted = request.body.permissions;
         if (wanted.some(item => !rights.permissions.includes(item))) return fail('forbidden');

@@ -125,6 +125,7 @@ export function createServerSurfaces({ storage, architect, preview, mcpSource, s
       const key = (version: VersionKey) => JSON.stringify([version.blueprintId, version.number]);
       const targets = publicationTargets(storage, [scope.relayOrigin, scope.account_id, binding.instance_id, binding.space_id], library,
         preview, () => {
+          if (!active()) return null;
           const read = operate.inbox.getState().reads[0];
           return read?.snapshot.rights.permissions.includes('deployments.read') ? { online: read.online, deployments: read.snapshot.deployments } : null;
         });
@@ -145,7 +146,7 @@ export function createServerSurfaces({ storage, architect, preview, mcpSource, s
         async load(version) {
           try {
             selections.delete(key(version));
-            await targets.load(version, async () => connection?.refresh());
+            await targets.load(version, async () => connection?.refresh(), port);
             if (!active() || !service || service.blocked() || !service.publications) return;
             const services = await service.publications.services(version);
             if (!active() || !services.length) return;

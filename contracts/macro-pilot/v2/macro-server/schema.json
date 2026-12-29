@@ -2079,6 +2079,9 @@
         "rights": {
           "$ref": "#/$defs/rights"
         },
+        "publication_target": {
+          "$ref": "#/$defs/target"
+        },
         "deployments": {
           "anyOf": [
             {
@@ -7644,6 +7647,9 @@
             },
             "include_context": {
               "const": true
+            },
+            "publication_source": {
+              "$ref": "#/$defs/source"
             }
           }
         }

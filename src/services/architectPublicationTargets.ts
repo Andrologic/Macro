@@ -1,7 +1,9 @@
 import { canonicalJson, type Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import type { PublicationTransport } from './architectPublication';
+import { hasCapability, publicationRequest, type PublicationPort } from './architectPublicationTransfer';
 import type { VersionKey } from './ipc/architectLibrary';
 import type { LaunchPreview } from './ipc/architectLaunch';
+import { PilotClientError } from './macroPilot/clientError';
 import { identifier, persistScopedJournal, type RevocationStorage } from './operateRevocationJournal';
 
 export type PublicationPreview = Pick<LaunchPreview, 'startMessageRequired' | 'launchFields' | 'entryPrompt' | 'runInputSchema'> & Partial<Pick<LaunchPreview, 'permissions'>>;
@@ -54,8 +56,28 @@ export function describeVersion(preview: PublicationPreview): Omit<Description, 
   };
 }
 
-/** Which deployment a blueprint updates. The inventory names no blueprint: the
- * link comes from the plans this library received, kept before confirmation. */
+/** Ask only about the source being published. A restored instance cannot list
+ * the previous instance's mandates, even with full inventory rights. */
+export async function resolvePublicationTarget(port: PublicationPort, version: VersionKey): Promise<Deployed | null> {
+  const allowed = () => hasCapability(port, 'macro-server-inventory-1')
+    && ['server.read', 'deployments.read', 'deployments.publish', 'deployments.activate'].every(p => port.permissions.includes(p));
+  if (!allowed()) return null;
+  const request = publicationRequest(port, 'inventory.read', {
+    publication_source: { library_id: port.library_id, system_id: version.blueprintId, version: version.number },
+  });
+  if (!port.contract.validateMessage(request).valid) throw new Error('validation_failed');
+  const response = await port.exchange(request);
+  if (!allowed() || !port.contract.validateExchange(request, response).valid || response.type !== 'response'
+    || response.result.space_id !== port.space_id || response.result.rights.session_id !== port.session_id
+    || response.result.rights.device_id !== port.device_id || request.rights_generation !== port.rights_generation) {
+    throw new Error('publication_unavailable');
+  }
+  const target = response.result.publication_target;
+  return target.kind === 'update' ? { deployment_id: target.deployment_id, revision: target.expected_revision } : null;
+}
+
+/** Links between deployments and blueprints come from this instance's plans.
+ * A targeted lookup can fill in a missing link until a new plan is received. */
 export function publicationTargets(storage: RevocationStorage, scope: readonly string[], libraryId: string,
   preview: (version: VersionKey) => Promise<PublicationPreview>,
   inventory: () => { online: boolean; deployments: readonly Deployed[] } | null) {
@@ -73,29 +95,45 @@ export function publicationTargets(storage: RevocationStorage, scope: readonly s
   // the target then would turn an update into a second deployment.
   let known: readonly Deployed[] = [];
   const deployed = () => known = inventory()?.deployments ?? known;
-  const descriptions = new Map<string, Omit<Description, 'target'>>();
+  const descriptions = new Map<string, Description>();
   const versionKey = ({ blueprintId, number }: VersionKey) => JSON.stringify([blueprintId, number]);
   const candidates = (blueprintId: string) => [...systems].filter(([, system]) => system === blueprintId).map(([id]) => id);
+  function listed(blueprintId: string) {
+    const planned = candidates(blueprintId);
+    return deployed().filter(item => planned.includes(item.deployment_id))
+      .sort((a, b) => planned.indexOf(a.deployment_id) - planned.indexOf(b.deployment_id)).at(-1);
+  }
 
   return {
     restore: journal.restore,
     blueprintId: (deploymentId: string) => systems.get(deploymentId),
 
     describe(version: VersionKey): Description {
-      const planned = candidates(version.blueprintId);
-      const target = deployed().filter(item => planned.includes(item.deployment_id))
-        .sort((a, b) => planned.indexOf(a.deployment_id) - planned.indexOf(b.deployment_id)).at(-1);
-      return { ...(descriptions.get(versionKey(version)) ?? describeVersion({ startMessageRequired: false })),
+      const description = descriptions.get(versionKey(version));
+      const target = listed(version.blueprintId) ?? description?.target;
+      return { ...(description ?? describeVersion({ startMessageRequired: false })),
         target: target ? { deployment_id: target.deployment_id, revision: target.revision } : null };
     },
 
     /** Read what `describe` returns synchronously. */
-    async load(version: VersionKey, refresh: () => Promise<unknown>) {
+    async load(version: VersionKey, refresh: () => Promise<unknown>, port: PublicationPort) {
       const [description] = await Promise.all([preview(version), refresh()]);
       // Without an inventory, an update would silently create a second deployment.
-      deployed();
-      if (!inventory()?.online && candidates(version.blueprintId).length) throw new Error('publication_unavailable');
-      descriptions.set(versionKey(version), describeVersion(description));
+      const current = listed(version.blueprintId);
+      const key = versionKey(version);
+      const previous = descriptions.get(key)?.target;
+      if (!inventory()?.online && (previous || candidates(version.blueprintId).length)) throw new Error('publication_unavailable');
+      let target: Deployed | null = null;
+      if (!current) {
+        try {
+          target = await resolvePublicationTarget(port, version);
+        } catch (error) {
+          // Older instances reject unknown options when opening the sealed request.
+          // Only fall back to an online inventory if no update would be lost.
+          if (!(error instanceof PilotClientError) || error.code !== 'unavailable' || previous || !inventory()?.online) throw error;
+        }
+      }
+      descriptions.set(key, { ...describeVersion(description), target });
     },
 
     /** Call with each validated `publication.prepare` answer, before using it. */

@@ -5,6 +5,7 @@ import inventoryFixture from '../../contracts/macro-pilot/v2/macro-server/fixtur
 import mandateFixture from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-mandate-read-active.json';
 import prepareFixture from '../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-ready.json';
 import { desktopServerContract as contract } from '../services/macroPilot/macroServerContract';
+import { PilotClientError } from '../services/macroPilot/clientError';
 import type { LiveServer } from '../services/macroPilot/serverSession';
 import { until } from '../services/macroPilot/serverSession.testSupport';
 import { inventoryResult, database } from '../services/operateServerInbox.testSupport';
@@ -19,7 +20,7 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 5));
 function setup(storage = database()) {
   const { rights, observed_at, space_id } = inventoryFixture.result;
   const base = Date.parse(observed_at);
-  const state = { now: base + 1_000, current: true, failures: 0, inventory: 0, idle: false };
+  const state = { now: base + 1_000, current: true, failures: 0, inventory: 0, idle: false, restored: false };
   const sent: Wire[] = [];
   let hold: Promise<void> | undefined;
   const iso = (time: number) => new Date(time).toISOString();
@@ -40,6 +41,10 @@ function setup(storage = database()) {
         state.inventory++;
         await hold;
         return reply(request, { ...inventoryResult(request, inventoryFixture.result), observed_at: iso(state.now),
+          ...(state.restored && { deployments: [], runs: [] }),
+          ...(request.body.publication_source && { publication_target: state.restored
+            ? { kind: 'update', deployment_id: 'deployment-restored', expected_revision: 4 }
+            : { kind: 'new' } }),
           ...(state.idle && { runs: [], deployments: inventoryFixture.result.deployments.map(item => ({ ...item, active_run_id: null })) }) });
       }
       if (request.operation === 'mandate.read') {
@@ -158,6 +163,57 @@ it('reads what a version needs before its publication opens, and reports a failu
   expect(architect.getState().window).toBeNull();
   await until(() => architect.getState().window?.deployment);
   expect(architect.getState().publication!.transport.describe(version)).toMatchObject({ requiresMessage: true, missing: [], target: null });
+  surfaces.closed();
+});
+
+it('resolves a restored deployment without an old journal or a visible mandate', async () => {
+  const { surfaces, live, architect, state, sent, rows, operate } = setup();
+  state.restored = true;
+  surfaces.online(live);
+  await until(() => architect.getState().publication && operate().inbox.getState().reads[0]?.online);
+  const port = architect.getState().publication!.transport;
+  await port.load!(version);
+  expect(port.describe(version).target).toEqual({ deployment_id: 'deployment-restored', revision: 4 });
+  expect(sent.at(-1)?.body).toEqual({ publication_source: {
+    library_id: port.library_id, system_id: version.blueprintId, version: version.number,
+  } });
+  expect(rows()).toEqual([]);
+  expect(port.describe({ ...version, blueprintId: 'other' }).target).toBeNull();
+  const sealed = live.sealed;
+  live.sealed = request => request.body.publication_source ? Promise.reject(new PilotClientError('unavailable')) : sealed(request);
+  await expect(port.load!(version)).rejects.toThrow('unavailable');
+  expect(port.describe(version).target).toEqual({ deployment_id: 'deployment-restored', revision: 4 });
+  // An older server that rejects the option can still accept a first publication.
+  const other = { ...version, blueprintId: 'other' };
+  await port.load!(other);
+  expect(port.describe(other).target).toBeNull();
+  live.sealed = sealed;
+  state.restored = false;
+  await port.load!(version);
+  expect(port.describe(version).target).toBeNull();
+  surfaces.closed();
+});
+
+it('rejects a target returned for another space or device session', async () => {
+  const { surfaces, live, architect, state, operate } = setup();
+  state.restored = true;
+  const sealed = live.sealed;
+  let wrongSpace = true;
+  live.sealed = async request => {
+    const reply = await sealed(request);
+    if (request.body.publication_source) {
+      if (wrongSpace) reply.result.space_id = 'space-other';
+      else reply.result.rights.session_id = 'session-other';
+    }
+    return reply;
+  };
+  surfaces.online(live);
+  await until(() => architect.getState().publication && operate().inbox.getState().reads[0]?.online);
+  const port = architect.getState().publication!.transport;
+  await expect(port.load!(version)).rejects.toThrow('publication_unavailable');
+  wrongSpace = false;
+  await expect(port.load!(version)).rejects.toThrow('publication_unavailable');
+  expect(port.describe(version).target).toBeNull();
   surfaces.closed();
 });
 

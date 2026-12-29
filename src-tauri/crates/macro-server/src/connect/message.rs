@@ -291,6 +291,8 @@ impl Message {
             Operation::InventoryRead => {
                 let context = body["include_context"] == true;
                 result["rights"]["generation"] == self.value["rights_generation"]
+                    && body.get("publication_source").is_some()
+                        == result.get("publication_target").is_some()
                     && items(&result["runs"])
                         .iter()
                         .all(|run| run.get("version").is_some() == context)
@@ -724,6 +726,7 @@ fn check_inventory(result: &Value) -> Check {
     ensure(
         rights.state == RightsState::Granted
             && has(Permission::ServerRead)
+            && (result.get("publication_target").is_none() || rights.can_resolve_publication())
             && deployments.is_null() != has(Permission::DeploymentsRead)
             && runs.is_null() != has(Permission::RunsRead),
         "inventory_rights",

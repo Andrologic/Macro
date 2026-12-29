@@ -106,6 +106,115 @@ impl Database {
 }
 
 #[tokio::test]
+async fn a_restored_source_can_be_reapproved_without_listing_its_former_mandate() {
+    use macro_server::recovery::{
+        back_up, release_hold, restore, FormerStop, Reassociation, StopProof,
+    };
+    use Permission::{DeploymentsActivate, DeploymentsPublish};
+    if !is_child(
+        "inventory::a_restored_source_can_be_reapproved_without_listing_its_former_mandate",
+    ) {
+        return;
+    }
+    let mut fixture = Fixture::unconfigured().await;
+    let first = fixture.server.deploy().await;
+    let root = fixture.server.root.clone();
+    let backup = root.parent().unwrap().join("backup");
+    fixture
+        .server
+        .offline(async |space| {
+            back_up(space, &backup).await.unwrap();
+            restore(lock_space(&root).await, &backup).await.unwrap();
+        })
+        .await;
+    let association = Reassociation {
+        relay_origin: RELAY.into(),
+        account_id: "account-alice".into(),
+        instance_id: "instance-replacement".into(),
+        rights_generation: 1,
+        rights_validated_at_ms: fixture.floor().await,
+    };
+    let stop = FormerStop {
+        relay_origin: RELAY.into(),
+        instance_id: fixture.server.binding.instance_id.clone(),
+        proof: StopProof::Acknowledged,
+    };
+    release_hold(&fixture.server.store, &association, &[stop])
+        .await
+        .unwrap();
+    fixture.set_clock(fixture.floor().await);
+    fixture.server.binding.instance_id = association.instance_id.clone();
+    fixture.server.rights.instance_id = association.instance_id;
+    fixture
+        .register_device(Capability::Inventory, ServerRead)
+        .await;
+    let lookup = json!({"publication_source": source(3)});
+    fixture.grant(&EVERY).await;
+    assert_eq!(
+        fixture.answer_with(lookup.clone()).await.value()["code"],
+        "forbidden"
+    );
+    fixture
+        .grant(&[
+            ServerRead,
+            DeploymentsRead,
+            RunsRead,
+            DeploymentsPublish,
+            DeploymentsActivate,
+        ])
+        .await;
+    fixture.server.gate.generation = fixture.server.rights.generation;
+
+    // With no visible deployment, a blind creation still conflicts.
+    let ordinary = fixture.inventory().await;
+    assert_eq!(ordinary["deployments"], json!([]));
+    assert_eq!(ordinary["runs"], json!([]));
+    let begin = fixture
+        .server
+        .begin_body("operation-blind", new(), 3, ARCHIVE);
+    assert_eq!(
+        fixture.server.call("publication.begin", begin).await,
+        Err("stale_revision")
+    );
+    let mut other = lookup.clone();
+    other["publication_source"]["library_id"] = "library-other".into();
+    let mut expected = ordinary;
+    expected["publication_target"] = new();
+    assert_eq!(fixture.answer_with(other).await.value()["result"], expected);
+    expected["publication_target"] = update(&first["deployment"]);
+    let answer = fixture.answer_with(lookup).await;
+    assert_eq!(answer.value()["result"], expected);
+
+    // The target alone grants nothing. Reconnect and explicitly approve a new mandate.
+    let server = &fixture.server;
+    assert_eq!(
+        server
+            .count("server_mandates WHERE revoked_at IS NULL")
+            .await,
+        0
+    );
+    server.connect("connection-demo", 1).await;
+    let target = answer.value()["result"]["publication_target"].clone();
+    let publication = server
+        .receive("operation-republish", target, 3, ARCHIVE)
+        .await;
+    let prepared = server.prepare(&publication).await.unwrap();
+    let next = applied(server.confirm("operation-reapprove", &prepared).await);
+    assert_eq!(
+        next["deployment"]["deployment_id"],
+        first["deployment"]["deployment_id"]
+    );
+    assert_eq!(next["deployment"]["revision"], 2);
+    assert_ne!(
+        next["mandate"]["mandate_id"],
+        first["mandate"]["mandate_id"]
+    );
+    assert_eq!(next["mandate"]["instance_id"], "instance-replacement");
+    assert_eq!(server.count("server_deployments").await, 1);
+    assert_eq!(fixture.inventory().await["deployments"][0]["revision"], 2);
+}
+
+#[tokio::test]
 async fn an_inventory_follows_the_real_space_and_its_rights() {
     if !is_child("inventory::an_inventory_follows_the_real_space_and_its_rights") {
         return;
@@ -402,6 +511,19 @@ async fn a_refused_inventory_gives_nothing() {
         (&read["deployments"], &read["runs"]),
         (&json!([]), &json!([]))
     );
+    // Merely changing the binding is not evidence that the space was restored.
+    fixture
+        .grant(&[
+            ServerRead,
+            DeploymentsRead,
+            Permission::DeploymentsPublish,
+            Permission::DeploymentsActivate,
+        ])
+        .await;
+    let answer = fixture
+        .answer_with(json!({"publication_source": source(3)}))
+        .await;
+    assert_eq!(answer.value()["result"]["publication_target"], new());
 
     // The host gives a name that the contract can carry.
     for label in ["", "/home/alice/server", &"a".repeat(121)] {

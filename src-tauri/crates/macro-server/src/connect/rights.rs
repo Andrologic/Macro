@@ -67,6 +67,12 @@ impl Rights {
             && self.session_id == device.session_id
             && self.device_id == device.device_id
     }
+
+    pub(super) fn can_resolve_publication(&self) -> bool {
+        self.permissions.contains(&Permission::DeploymentsRead)
+            && self.permissions.contains(&Permission::DeploymentsPublish)
+            && self.permissions.contains(&Permission::DeploymentsActivate)
+    }
 }
 
 /// Verified state against which a request is authorized.
@@ -124,6 +130,11 @@ pub fn authorize(request: &Message, scope: Scope<'_>) -> Check {
             }
             if let Some(permission) = required.permission {
                 ensure(rights.permissions.contains(&permission), "forbidden")?;
+            }
+            if operation == Operation::InventoryRead
+                && value["body"].get("publication_source").is_some()
+            {
+                ensure(rights.can_resolve_publication(), "forbidden")?;
             }
             if operation == Operation::RightsSet {
                 check_grant(request, rights, binding)?;
