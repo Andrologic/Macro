@@ -175,6 +175,12 @@ WantedBy=multi-user.target
 
 - `RestrictNamespaces=yes` empêche Bubblewrap de démarrer. `AF_NETLINK` lui est
   nécessaire. Un filtre limité à `@system-service` le bloque également.
+- Utiliser le gestionnaire **système** avec un compte non privilégié dans
+  `User=`. Dans une unité utilisateur, des protections comme `PrivateTmp=yes`
+  peuvent [activer implicitement `PrivateUsers=`](https://manpages.ubuntu.com/manpages/noble/man5/systemd.exec.5.html#SANDBOXING).
+  Sur Ubuntu 24.04, la création de l’espace de noms suivant par Bubblewrap
+  peut alors être refusée. Vérifier la [recette sous systemd](recette-parcours-personnel.md#exécuter-une-commande-sous-systemd)
+  avant de conclure à un défaut du plan ou des droits de la tâche.
 - `Delegate` et `DelegateSubgroup` servent aux limites par travail d’Argentic. C2
   fixe aussi `MemoryMax`, `TasksMax` et `CPUQuota` par espace. Le service applique
   lui-même les [plafonds de stockage](engine.md#plafonds-et-nettoyage-du-stockage).
@@ -967,7 +973,8 @@ ce document et créé des bases avec des données fictives. Il a été supprimé
 - Dans une unité utilisateur, Bubblewrap démarre avec `NoNewPrivileges`, les
   familles d’adresses indiquées et la délégation. Il échoue avec
   `RestrictNamespaces=yes`, sans `AF_NETLINK` ou avec le seul filtre
-  `@system-service`.
+  `@system-service`. Cet essai ne couvrait pas l’isolation des fichiers
+  utilisée par l’unité système.
 
 **Reste à vérifier**
 

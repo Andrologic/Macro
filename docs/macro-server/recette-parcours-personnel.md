@@ -131,9 +131,11 @@ nouvelle intervention. Le brouillon de contrôle a été effacé sans envoi.
 car Bubblewrap ne pouvait pas créer son espace de noms. Le même binaire
 a été lancé temporairement sous le compte de recette, avec la visibilité
 de ce compte sur les fichiers. La commande a conservé son propre confinement.
-Le service initial a été rétabli et son empreinte vérifiée. Le fonctionnement
-avec l’isolation du service installé reste à valider. Lors de la première
-lecture, le modèle a daté le rapport du 28 au lieu du 29 décembre. Il a
+Le service initial a été rétabli et son empreinte vérifiée. La
+[recette sous systemd](#exécuter-une-commande-sous-systemd) ci-dessous
+a ensuite confirmé que le lancement fonctionne avec les protections du service.
+Lors de la première lecture, le modèle a daté le rapport du 28 au lieu du
+29 décembre. Il a
 corrigé la date en comparant les deux passages. Les horodatages du serveur
 et ceux affichés par Operate concordaient dès la première lecture.
 
@@ -170,6 +172,49 @@ Aucune inférence n’a démarré. La dernière compilation signée a retrouvé 
 session grâce à quatre lectures silencieuses du trousseau en 20 ms cumulées.
 Après fermeture du client et du tunnel, le nombre de passages et d’horaires
 était inchangé.
+
+### Exécuter une commande sous systemd
+
+Le 29 décembre 2026, sur Ubuntu 24.04 ARM64 avec systemd 255 et Bubblewrap
+0.9.0, l’unité utilisateur de recette a bloqué la création d’un espace de
+noms. Le processus du serveur était déjà dans un espace de noms utilisateur,
+sous le profil AppArmor `unprivileged_userns`. Le même essai lancé dans une
+session interactive réussissait. Ce dernier contrôle ne suffit donc pas.
+
+Pour héberger un espace de recette, utiliser le gestionnaire système avec
+`User=` et `Group=` fixés au compte non privilégié. Le
+[service du paquet](../../dev/macro-server/package/macro-server@.service)
+utilise déjà ce mode. Si l’espace de recette est dans le dossier personnel,
+masquer ce dernier avec `ProtectHome=tmpfs` et n’exposer que la racine de
+recette avec `BindPaths=` et `ReadWritePaths=`. Utiliser des chemins absolus
+pour ce dossier et pour `HOME`. Conserver `ProtectSystem=strict`,
+`PrivateTmp=yes` et `NoNewPrivileges=yes`, vider `CapabilityBoundingSet=`
+et inclure `AF_NETLINK` dans les familles de sockets autorisées.
+
+Avant la bascule, vérifier les empreintes, l’absence de tâche active, de
+départ programmé et d’opération incertaine. Arrêter et désactiver l’unité
+utilisateur avant d’activer l’unité système. Les deux ne doivent jamais
+ouvrir simultanément le même espace. En cas d’échec, arrêter et désactiver
+l’unité système avant de réactiver l’ancienne unité.
+
+**Essai comparatif en VM jetable.** Avec le même profil Bubblewrap que sur
+le serveur de recette, le [test de commande sans modèle](../../src-tauri/crates/macro-server/tests/deployment/perimeter.rs)
+a reproduit `capability_unavailable` dans l’unité utilisateur. Sous le
+gestionnaire système, le test a vérifié le refus sans approbation, le départ
+après approbation exacte et la restitution de `50 orders` après redémarrage.
+Les 64 tests unitaires de déploiement et 107 tests d’intégration ont réussi.
+Quatre scénarios nécessitant des services MCP ou des fournisseurs de test
+distincts sont restés désactivés.
+
+**Essai du Mac vers le DGX de recette.** Le même binaire serveur a repris
+l’espace existant, sans nouvelle association ni modification d’AppArmor.
+Après confirmation dans le fil Operate, un seul lancement manuel de
+`echo 50 orders` a été enregistré à 23 h 33 min 12 s, heure de Paris.
+Le passage a duré 391 ms et s’est terminé avec le code 0. Après redémarrage
+du service, Macro AI a appelé `list_runs`, puis `read_report` pour le dernier
+passage et celui de 19 h 01. Les deux rapports contenaient `50 orders` avec
+`partial=false`. Le nombre de passages terminés est passé de douze à treize
+pour huit déploiements, sans doublon, horaire ni opération en attente.
 
 ## Préproduction locale de Macro `abb53ccb4`
 
