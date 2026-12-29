@@ -740,7 +740,7 @@ fn open_installed(
 
 /// The needs found now are those of the plan. Only the plan holds the approvals
 /// and the generations of the connections, which the admission checks.
-fn matches_plan(needs: &Requirements, plan: &Value) -> bool {
+pub(super) fn matches_plan(needs: &Requirements, plan: &Value) -> bool {
     let same = |found: Value, name: &str, only_in_plan: &str| {
         let (Some(found), Some(approved)) = (found.as_array(), plan[name].as_array()) else {
             return false;

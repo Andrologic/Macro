@@ -519,6 +519,12 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
         if refused.is_none() {
             refused = definitive(self.copy_version(staging, &mut record).await)?;
         }
+        if refused.is_none() {
+            refused = definitive(
+                self.recheck_models(staging, &record, caller.binding.usage)
+                    .await,
+            )?;
+        }
         let permit = self.permit(gate).await?;
         let _plans = self.store.command_plans.write().await;
         let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
@@ -550,6 +556,27 @@ impl<I: VersionInspector, C: Clock + Send + Sync> Publications<I, C> {
         // The deployment is active. A purge finishes this if it fails.
         let _ = settle(staging, record, "confirmed");
         Ok(response)
+    }
+
+    /// Re-resolve model aliases against the live catalogue before acquiring
+    /// SQLite's write lock. A reused name can now point at another endpoint.
+    async fn recheck_models(&self, staging: &Staging, record: &Record, usage: Usage) -> Check {
+        let prepared = record.prepared.as_ref().ok_or(Code("plan_changed"))?;
+        let found = self
+            .inspector
+            .inspect(ReceivedVersion {
+                archive: &staging.file(record.id(), ARCHIVE)?,
+                settings: &staging.file(record.id(), SETTINGS)?,
+                configuration: &prepared.configuration,
+                source: &record.source,
+                usage,
+            })
+            .await?;
+        check(
+            matches!(found, Inspection::Ready(needs)
+            if needs.default_model == prepared.default_model && launch::matches_plan(&needs, &prepared.plan)),
+            "plan_changed",
+        )
     }
 
     /// Every condition of an activation, read again from the target.

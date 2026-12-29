@@ -1785,3 +1785,29 @@ async fn changing_the_default_after_preparation_preserves_the_active_revision() 
     assert_eq!(result["receipt"]["failure"], "plan_changed");
     assert_eq!(server.count("server_deployment_revisions").await, 1);
 }
+
+#[tokio::test]
+async fn changing_the_endpoint_behind_the_same_default_refuses_activation() {
+    let server = Server::new().await;
+    let first = server.deploy().await;
+    let publication = server
+        .receive(
+            "operation-begin-2",
+            update(&first["deployment"]),
+            3,
+            ARCHIVE,
+        )
+        .await;
+    let mut needs = requirements();
+    needs.default_model = Some("demo/default".into());
+    *server.inspector.0.lock().unwrap() = Inspection::Ready(needs.clone());
+    let prepared = server.prepare(&publication).await.unwrap();
+    needs.models[0].destination = "https://replacement.example.test/v1".into();
+    *server.inspector.0.lock().unwrap() = Inspection::Ready(needs);
+    let result = server
+        .confirm("operation-confirm-2", &prepared)
+        .await
+        .unwrap();
+    assert_eq!(result["receipt"]["failure"], "plan_changed");
+    assert_eq!(server.count("server_deployment_revisions").await, 1);
+}
