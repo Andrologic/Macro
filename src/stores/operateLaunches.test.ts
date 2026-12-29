@@ -25,7 +25,8 @@ function setup(storage = database()) {
     async relay() { throw new Error('unexpected relay call'); },
     async sealed(request) {
       if (request.operation === 'mandate.read') return { ...active, request_id: request.request_id,
-        result: { ...active.result, mandate: { ...active.result.mandate, deployment_revision: item.revision } } };
+        result: { ...active.result, mandate: { ...active.result.mandate,
+          deployment_id: item.deployment_id, deployment_revision: item.revision } } };
       calls.push(request);
       const submit = request.operation === 'run.launch';
       if (submit) server.beforeSend();
@@ -43,8 +44,7 @@ function setup(storage = database()) {
       return { ...response, operation: request.operation, request_id: request.request_id };
     },
   };
-  function open() {
-    const store = createOperateServerInboxStore(() => server.now, storage);
+  function open(store = createOperateServerInboxStore(() => server.now, storage)) {
     const stream = store.connect({ binding, mandates, read: async () => structuredClone(snapshot), async syncRevocations() {} });
     const row = () => {
       const first = selectOperateServerRows(store.inbox.getState(), {}, server.now)[0];
@@ -183,7 +183,15 @@ it('allows a new explicit operation only after a definitive outcome', async () =
 });
 
 it('rechecks live grants after persistence and clears a reservation that never reached the transport', async () => {
-  const { stream, row, calls, mandates, open } = setup();
+  const other = setup();
+  other.item.deployment_id = 'deployment-other';
+  other.server.submit = other.server.read = null;
+  await other.stream.refresh();
+  await other.stream.launch(other.row());
+  expect(other.row().launch?.state).toBe('uncertain');
+  const before = [...other.storage.values];
+
+  const { stream, row, calls, mandates, open } = setup(other.storage);
   await stream.refresh();
   const permissions = mandates.permissions;
   const result = stream.launch(row());
@@ -194,6 +202,43 @@ it('rechecks live grants after persistence and clears a reservation that never r
   await next.stream.refresh();
   expect(next.row().canLaunch).toBe(true);
   expect(calls).toEqual([]);
+  expect([...other.storage.values]).toEqual(before);
+});
+
+it('withdraws a launch disconnected during persistence before another session restores the journal', async () => {
+  const { stream, store, row, storage, server, calls, binding, snapshot, open } = setup();
+  const { active_run_id: _, ...error } = busy;
+  server.read = { ...error, code: 'not_found' };
+  await stream.refresh();
+  const saving = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const write = storage.dbCompareAndSwapAppSetting;
+  storage.dbCompareAndSwapAppSetting = async params => {
+    saving.resolve();
+    await resume.promise;
+    // Let a racing refresh read the first write if it doesn't wait for the withdrawal.
+    if (params.expectedValueJson !== null) await new Promise(resolve => setTimeout(resolve, 0));
+    return write(params);
+  };
+  const submission = stream.launch(row());
+  await saving.promise;
+  const operationId = row().launch!.operationId;
+  stream.close();
+  snapshot.rights.session_id = binding.session_id = 'session-alice-02';
+  const rebound = open(store);
+  const refresh = rebound.stream.refresh();
+  resume.resolve();
+  expect(await submission).toBe(false);
+  expect(await refresh).toBe(true);
+  expect(rebound.row().canLaunch).toBe(true);
+  const next = open();
+  await next.stream.refresh();
+  expect(next.row().launch).toBeUndefined();
+  expect(calls).toEqual([]);
+  server.alter = receipt => { receipt.actor.session_id = binding.session_id; };
+  expect(await next.stream.launch(next.row())).toBe(true);
+  expect(calls.map(call => call.operation)).toEqual(['run.launch']);
+  expect(calls[0].body.operation_id).not.toBe(operationId);
 });
 
 it('ignores a late reply on loss and reads the original receipt on reconnect', async () => {

@@ -1,6 +1,7 @@
 import type { Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
 import { publicationScope, type Pending, type PublicationJournal, type PublicationTransport } from "./architectPublication";
 import { identifier, persistScopedJournal, type RevocationStorage } from "./operateRevocationJournal";
+import { publicationReservations } from "./launchJournalReservations";
 
 export function persistentPublications(storage: RevocationStorage, t: PublicationTransport) {
   const scope = publicationScope(t);
@@ -40,6 +41,7 @@ export function persistentPublications(storage: RevocationStorage, t: Publicatio
     journal,
     save: persistence.save,
     async restore() {
+      await publicationReservations.wait(scope);
       await persistence.restore();
       if (publicationScope(t) !== scope) throw new Error("publication_scope_changed");
     },

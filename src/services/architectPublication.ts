@@ -6,6 +6,7 @@ import { serverAccess, type ServerAccessPort } from "./macroPilot/serverAccess";
 import type { MacroServerContract, Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
 import type { Binding } from "./operateServerInbox";
 import type { VersionKey } from "./ipc/architectLibrary";
+import { publicationReservations } from "./launchJournalReservations";
 
 type Field = { key: string; type: "boolean" | "number" | "text" };
 type Configuration = {
@@ -209,12 +210,12 @@ export class ArchitectPublication {
     if (!check.valid) return { kind: "rejected", code: check.code };
     const { account_id, session_id, device_id } = t;
     this.unresolved.set(key.blueprintId, { request, version: key.number, receipt: "unverified", actor: { account_id, session_id, device_id } });
-    return this.resolveReceipt(key, true);
+    return this.resolveReceipt(key, "confirm");
   }
 
   async receipt(key: VersionKey): Promise<PublicationState> {
     if (!this.available("macro-server-receipts-1")) return { kind: "unknown" };
-    return this.resolveReceipt(key, false);
+    return this.resolveReceipt(key, "read");
   }
 
   private canResend(original: Pending) {
@@ -227,21 +228,35 @@ export class ArchitectPublication {
     const original = this.unresolved.get(key.blueprintId);
     if (original?.receipt !== "missing" || !this.canResend(original)) return { kind: "unknown" };
     original.request = { ...original.request, request_id: this.transport.id() };
-    return this.resolveReceipt(key, true);
+    return this.resolveReceipt(key, "resend");
   }
 
-  private async resolveReceipt(key: VersionKey, initial: boolean): Promise<PublicationState> {
+  private async resolveReceipt(key: VersionKey, action: "confirm" | "resend" | "read"): Promise<PublicationState> {
     const original = this.unresolved.get(key.blueprintId);
-    if (!original) return { kind: "unknown" };
+    if (!original || publicationReservations.has(original)) return { kind: "unknown" };
     if (original.receipt === "missing") original.receipt = "unverified";
     const { request, version } = original;
+    const submit = action !== "read";
     try {
-      if (initial && this.save) {
-        await this.save();
-        if (!this.canResend(original) || this.unresolved.get(key.blueprintId) !== original
-          || original.request !== request || original.receipt !== "unverified") return { kind: "unknown" };
+      if (submit && this.save) {
+        const finish = action === "confirm" ? publicationReservations.begin(this.scope, original) : undefined;
+        try {
+          await this.save();
+          if (this.unresolved.get(key.blueprintId) !== original
+            || original.request !== request || original.receipt !== "unverified") return { kind: "unknown" };
+          if (!this.canResend(original)) {
+            // A cancelled resend says nothing about the first delivery.
+            if (action === "confirm") {
+              this.unresolved.delete(key.blueprintId);
+              await this.save();
+            }
+            return { kind: "unknown" };
+          }
+        } finally {
+          finish?.();
+        }
       }
-      const response = await this.send(initial ? request : this.request("operation.read", {
+      const response = await this.send(submit ? request : this.request("operation.read", {
         operation: request.operation, operation_id: request.body.operation_id,
       }));
       // Reconnection can replace the operation, and a resend replaces its request.
@@ -252,11 +267,11 @@ export class ArchitectPublication {
       if (response.type === "error") {
         // A correlated receipt proves registration, even if an older lookup arrives late.
         if (original.receipt === "observed") return { kind: "unknown" };
-        if (!initial && response.code === "not_found" && this.canResend(original)) {
+        if (!submit && response.code === "not_found" && this.canResend(original)) {
           original.receipt = "missing";
           return { kind: "resend" };
         }
-        if (!initial || response.retryable) return { kind: "unknown" };
+        if (!submit || response.retryable) return { kind: "unknown" };
         this.unresolved.delete(key.blueprintId);
         await this.save?.();
         return { kind: "rejected", code: response.code };

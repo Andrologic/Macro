@@ -3,6 +3,7 @@ import type { MandatePort } from './operateMandates';
 import { type LaunchJournal, validLaunchAnswer } from './operateLaunches';
 import { identifier, persistOperateJournal, type RevocationStorage } from './operateRevocationJournal';
 import { scheduleKey } from './operateSchedules';
+import { launchReservations } from './launchJournalReservations';
 
 export function persistentLaunches(storage: RevocationStorage, binding: Binding, port: MandatePort) {
   const journal: LaunchJournal = new Map();
@@ -31,5 +32,12 @@ export function persistentLaunches(storage: RevocationStorage, binding: Binding,
       journal.set(key, entry);
     }
   });
-  return { journal, ...persistence };
+  return {
+    journal,
+    save: persistence.save,
+    async restore() {
+      await launchReservations.wait(binding);
+      await persistence.restore();
+    },
+  };
 }

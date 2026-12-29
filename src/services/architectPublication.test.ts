@@ -214,22 +214,80 @@ it("blocks confirmation on a competing CAS and refuses a damaged journal", async
   expect(test.calls).toHaveLength(1);
 });
 
-it("waits for the outgoing write on rebind without sending from the old session", async () => {
+it("withdraws an unsent confirmation before rebinding and allows fresh consent in the new session", async () => {
   const test = await durableSetup();
+  const saving = Promise.withResolvers<void>();
   const delayed = Promise.withResolvers<void>();
   const write = test.storage.dbCompareAndSwapAppSetting;
   test.storage.dbCompareAndSwapAppSetting = async params => {
+    saving.resolve();
     await delayed.promise;
     return write(params);
   };
   const submission = test.activate();
-  const rebound = test.store.getState().bindPublication(test.transport);
+  await saving.promise;
+  // Reopening the dialog must not turn a still-local request into a resend.
+  test.reply(test.read);
+  const whileSaving = await test.store.getState().publication!.receipt(key);
+  const session_id = "session-new";
+  const rebound = test.store.getState().bindPublication({ ...test.transport, session_id });
   expect(test.store.getState().publication).toBeNull();
   delayed.resolve();
   await rebound;
+  expect(whileSaving).toEqual({ kind: "unknown" });
   expect(await submission).toEqual({ kind: "unknown" });
-  expect(test.store.getState().publication!.pendingVersion(key)).toBe(key.number);
+  expect(test.store.getState().publication!.pendingVersion(key)).toBeUndefined();
+  const next = (await test.restart({ session_id })).getState().publication!;
+  expect(next.pendingVersion(key)).toBeUndefined();
   expect(test.calls).toHaveLength(1);
+  test.reply(async () => ready);
+  const prepared = await next.prepare(key, new Map());
+  if (prepared.kind !== "ready") throw new Error("Expected a new plan");
+  test.reply(async request => {
+    const response = structuredClone(applied);
+    response.result.receipt.actor.session_id = session_id;
+    response.result.receipt.operation_id = request.body.operation_id;
+    return response;
+  });
+  expect(await next.confirm(key, prepared.review, confirm.body.approvals)).toMatchObject({ kind: "applied" });
+  expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.prepare", "publication.confirm"]);
+  expect(test.calls[2].body.operation_id).not.toBe(confirm.body.operation_id);
+  expect(test.invalid).toEqual([]);
+});
+
+it("keeps the original confirmation uncertain when a resend is disconnected before dispatch", async () => {
+  const test = await durableSetup();
+  await test.activate();
+  const service = test.store.getState().publication!;
+  test.reply(test.read);
+  expect(await service.receipt(key)).toEqual({ kind: "resend" });
+  const retry = service.resend(key);
+  await test.store.getState().bindPublication(null);
+  expect(await retry).toEqual({ kind: "unknown" });
+  const next = (await test.restart({ session_id: "session-new" })).getState().publication!;
+  expect(await next.receipt(key)).toEqual({ kind: "unknown" });
+  expect(next.pendingVersion(key)).toBe(key.number);
+  expect(await next.resend(key)).toEqual({ kind: "unknown" });
+  expect(await next.confirm(key, test.review, confirm.body.approvals)).toEqual({ kind: "unknown" });
+  expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.confirm", "operation.read", "operation.read"]);
+  expect(test.calls[3].body.operation_id).toBe(test.calls[1].body.operation_id);
+});
+
+it("preserves another system's uncertain confirmation when withdrawing an unsent one", async () => {
+  const test = await durableSetup();
+  await test.activate();
+  const before = [...test.storage.values];
+  const other = { ...key, blueprintId: "another-system" };
+  const review = structuredClone(test.review);
+  review.plan.source.system_id = other.blueprintId;
+  review.plan_sha256 = contract.planDigest(review.plan);
+  const service = test.store.getState().publication!;
+  const submission = service.confirm(other, review, confirm.body.approvals);
+  expect(service.pendingVersion(other)).toBe(other.number);
+  await test.store.getState().bindPublication(null);
+  expect(await submission).toEqual({ kind: "unknown" });
+  expect([...test.storage.values]).toEqual(before);
+  expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.confirm"]);
 });
 
 it("refuses a script from another agent or changed whitespace before consent", async () => {

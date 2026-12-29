@@ -2,6 +2,7 @@ import { CONTRACT, operationPolicy, type Wire } from '../../contracts/macro-pilo
 import type { MandatePort } from './operateMandates';
 import { scheduleKey } from './operateSchedules';
 import type { Binding, Deployment } from './operateServerInbox';
+import { launchReservations } from './launchJournalReservations';
 
 type Attempt = { request: Wire; response: Wire | null };
 type Entry = { actor: Binding; attempts: Attempt[] };
@@ -74,15 +75,19 @@ export function operateLaunches(port: MandatePort, binding: Binding, current: ()
     const original = entry.attempts[0];
     try {
       if (submit) {
-        changed();
-        if (save) await save();
-        if (!live() || !submit()) {
-          // No transport call was made. Only this connection can retract the reservation.
-          if (current() && journal.get(key(item)) === entry) {
+        const finish = save && launchReservations.begin(binding, entry);
+        try {
+          changed();
+          if (save) await save();
+          if (journal.get(key(item)) !== entry) return false;
+          if (!live() || !submit()) {
+            // The original call never reached the transport, even if its session closed.
             journal.delete(key(item));
             if (save) await save();
+            return false;
           }
-          return false;
+        } finally {
+          finish?.();
         }
         await exchange(entry, original, live);
       }
