@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 
 import { createHash } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import os from 'node:os';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   formatCoverageSummary,
@@ -30,7 +31,7 @@ const productionConditionTestFiles = new Set([
 const testTimeoutMs = 30_000;
 
 export function normalizePath(file) {
-  return file.replace(/^\.\//, '').replaceAll('\\', '/');
+  return file.replaceAll('\\', '/').replace(/^\.\//, '');
 }
 
 export function isIgnoredPath(normalized) {
@@ -168,13 +169,35 @@ export function filterFiles(files, filters) {
   return files.filter((file) => lowercaseFilters.some((filter) => file.toLowerCase().includes(filter)));
 }
 
-export function selectFilesForOptions(files, options) {
-  if (options.only.length === 0) {
-    return filterFiles(files, options.filters);
-  }
-  const available = new Set(files.map(normalizePath));
-  const requested = [...new Set(options.only.map(normalizePath))].sort();
-  const missing = requested.filter((file) => !available.has(file));
+export function selectExactTestFiles(paths, root = '.') {
+  const requested = [...new Set(paths.map(normalizePath))].sort();
+  const directories = new Map();
+  const missing = requested.filter((file) => {
+    if (isIgnoredPath(file) || !isTestPath(file)) {
+      return true;
+    }
+    // Match Bun.Glob's case and dotfile rules and never follow a symlink.
+    const parts = file.split('/');
+    let directory = root;
+    return parts.some((part, index) => {
+      if (!part || part.startsWith('.') || part.includes(':')) {
+        return true;
+      }
+      if (!directories.has(directory)) {
+        const entries = readdirSync(directory, { withFileTypes: true });
+        directories.set(directory, new Map(entries.map((entry) => [entry.name, entry])));
+      }
+      const entry = directories.get(directory).get(part);
+      if (index === parts.length - 1) {
+        return !entry?.isFile();
+      }
+      if (!entry?.isDirectory()) {
+        return true;
+      }
+      directory = join(directory, part);
+      return false;
+    });
+  });
   if (missing.length > 0) {
     throw new Error(`Exact test file not found: ${missing.join(', ')}`);
   }
@@ -267,8 +290,8 @@ function reportFailures(failures) {
 async function main() {
   const repositoryRoot = resolve('.');
   const options = parseRunOptions(process.argv.slice(2));
-  const allFiles = await collectTestFiles();
-  const files = selectFilesForOptions(allFiles, options);
+  const allFiles = options.only.length ? null : await collectTestFiles();
+  const files = allFiles ? filterFiles(allFiles, options.filters) : selectExactTestFiles(options.only);
 
   if (files.length === 0) {
     console.error(options.filters.length > 0
@@ -326,7 +349,7 @@ async function main() {
       const { summary } = await writeCoverageArtifacts({
         repositoryRoot,
         selectedTestFiles: files,
-        availableTestFiles: allFiles.length,
+        availableTestFiles: (allFiles ?? await collectTestFiles()).length,
         completedTestFiles: completed,
         failedTestFiles: failures.map((failure) => failure.file),
         coverageDirectoryFor,
