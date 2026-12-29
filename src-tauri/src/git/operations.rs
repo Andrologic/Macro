@@ -5922,7 +5922,7 @@ mod read_reference_tests {
             std::fs::write(root.join("nested").join(name), b"new").unwrap();
         }
 
-        let output = std::process::Command::new("git")
+        let output = crate::core::process::background_command("git")
             .current_dir(root)
             .args(["-c", "status.showUntrackedFiles=no"])
             .args(WSL_STATUS_ARGS)
