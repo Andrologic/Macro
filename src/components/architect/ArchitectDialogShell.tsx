@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { Dialog } from "../ui/Dialog";
+import "../agsdl/agsdl.css";
 
 /** The shared frame of Architect's dialogs: same header, scrolling body and footer as the component cards. */
 export function ArchitectDialogShell({ title, subtitle, locked = false, wide = false, bodyClassName = "space-y-3", footer, children, onClose }: {
