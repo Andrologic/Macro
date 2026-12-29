@@ -29,7 +29,7 @@ interface OperateTabsStore {
   open: (taskId: string, surface: OperateSurface, current?: OperateSurface[]) => void;
   /** Null shows the panel's home view and keeps the tabs. */
   activate: (taskId: string, id: string | null) => void;
-  close: (taskId: string, id: string) => void;
+  close: (taskId: string, id: string, onClosed?: (previous: TabGroup) => void) => void;
   attachWindows: (taskId: string) => void;
   clearTask: (taskId: string) => void;
 }
@@ -50,22 +50,33 @@ export const useOperateTabsStore = create<OperateTabsStore>((set, get) => {
       return { tabs: tabs.some(tab => tab.id === surface.id) ? tabs : [...tabs, surface], activeId: surface.id };
     }),
     activate: (taskId, activeId) => update(taskId, group => ({ ...group, activeId })),
-    close: (taskId, id) => update(taskId, group => {
-      const index = group.tabs.findIndex(tab => tab.id === id);
-      if (index < 0) return group;
-      const tab = group.tabs[index];
-      if (tab.kind === 'browser') tab.session.close();
-      const tabs = group.tabs.filter(tab => tab.id !== id);
-      return { tabs, activeId: group.activeId === id ? (tabs[index] ?? tabs.at(-1))?.id ?? null : group.activeId };
-    }),
+    close: (taskId, id, onClosed) => {
+      const tab = get().byTask.get(taskId)?.tabs.find(tab => tab.id === id);
+      const remove = () => {
+        const previous = get().byTask.get(taskId) ?? EMPTY_OPERATE_TABS;
+        update(taskId, group => {
+          const index = group.tabs.findIndex(tab => tab.id === id);
+          if (index < 0) return group;
+          const tabs = group.tabs.filter(tab => tab.id !== id);
+          return { tabs, activeId: group.activeId === id ? (tabs[index] ?? tabs.at(-1))?.id ?? null : group.activeId };
+        });
+        onClosed?.(previous);
+      };
+      if (tab?.kind === 'browser') tab.session.close(remove);
+      else remove();
+    },
     attachWindows: taskId => {
       for (const tab of get().byTask.get(taskId)?.tabs ?? []) {
         if (tab.kind === 'browser') tab.session.setDetached(false);
       }
     },
-    clearTask: taskId => update(taskId, group => {
-      for (const tab of group.tabs) if (tab.kind === 'browser') tab.session.close();
-      return EMPTY_OPERATE_TABS;
-    }),
+    clearTask: taskId => {
+      const browsers = get().byTask.get(taskId)?.tabs.filter(tab => tab.kind === 'browser') ?? [];
+      update(taskId, group => ({
+        tabs: browsers,
+        activeId: browsers.some(tab => tab.id === group.activeId) ? group.activeId : null,
+      }));
+      for (const tab of browsers) get().close(taskId, tab.id);
+    },
   };
 });

@@ -77,7 +77,6 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
 
   const { followedRun } = useOperateSelection();
   const rows: OperateQueueRow[] = [];
-  const completed = new Set(sections.finished.map(run => run.key));
   // Identical titles across executions need an equally visible run name.
   const ownerByTitle = new Map<string, string>();
   const repeated = new Set<string>();
@@ -100,7 +99,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
     if (listed.has(thread.key)) return;
     listed.add(thread.key);
     represented.add(thread.runKey);
-    const done = completed.has(thread.runKey) || (thread.idle === 'done' && !thread.reason);
+    const done = isFinishedOperateRun(thread.runStatus) || (thread.idle === 'done' && !thread.reason);
     rows.push({ id: 'thread:' + thread.key, priority, activityAt: thread.activityAtMs ?? undefined, deadline: thread.responseDeadlineMs,
       status: thread.reason === 'snoozed' ? 'snoozed' : done ? 'completed' : 'in_progress',
       content: <OperateThreadRowView thread={thread} runFinished={done}
@@ -122,7 +121,7 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   }
   for (const thread of sections.snoozed) addThread(thread, 3);
   for (const run of [...sections.active, ...sections.finished]) {
-    const done = completed.has(run.key);
+    const done = isFinishedOperateRun(run.status);
     // During live follow-up, keep the current work near the top without changing
     // the filter. Requests with a deadline still take precedence in the queue.
     const live = followedRun && !filter.runKey && run.status === 'active' && !run.stale && matchesOperateRun(followedRun, run);

@@ -98,6 +98,17 @@ const fleet = () => [
   run('run-c', { status: 'succeeded', facts: facts({ startedAtMs: now - 2 * HOUR, finishedAtMs: now - 10 * MINUTE }) }),
 ];
 
+it('keeps a hidden error in the completed filter when only the agent matches the search', async () => {
+  const failed = run('failed', { status: 'failed', facts: facts({ finishedAtMs: now - MINUTE }),
+    threads: [thread('writer-1', 'Writer', { reason: 'error' })] });
+  await mount({ runs: [failed], hidden: ['writer'], initial: { query: 'Writer' } });
+
+  await act(async () => { useViewFilterStore.getState().setImplementStatusFilter('completed'); });
+  expect(rowTitles(host)).toEqual(['Writer']);
+  await act(async () => { useViewFilterStore.getState().setImplementStatusFilter('in_progress'); });
+  expect(rowTitles(host)).toEqual([]);
+});
+
 it('lists each conversation once without nesting or truncating requests', async () => {
   await mount({ runs: fleet() });
   expect(rowTitles(host)).toEqual(['Writer', 'Run run-c', 'Reviewer']);

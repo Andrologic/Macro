@@ -238,16 +238,18 @@ function WorkspacePanel({ owner, label, home, actions, notice, onRefresh, onEmpt
   };
   const activate = (next: string | null) => useOperateTabsStore.getState().activate(owner, next);
   const closeTab = (surface: OperateSurface) => {
-    const index = tabs.findIndex(tab => tab.surface.id === surface.id);
-    const next = activeId === surface.id ? (tabs[index + 1] ?? tabs[index - 1])?.surface.id ?? null : activeId;
-    useOperateTabsStore.getState().close(owner, surface.id);
-    activate(next);
-    if (surface.kind === 'terminal') {
-      void useTerminalStore.getState().closeTab(surface.id).catch(error =>
-        notify.error(error instanceof Error ? error.message : t('common.error')));
-    }
-    if (next || home) focusTab(next ?? HOME);
-    else if (tabs.length === 1) onEmpty?.();
+    useOperateTabsStore.getState().close(owner, surface.id, previous => {
+      const strip = panelSurfaces(previous.tabs, ownedTerminals(useTerminalStore.getState(), owner));
+      const index = strip.findIndex(tab => tab.id === surface.id);
+      const next = previous.activeId === surface.id ? (strip[index + 1] ?? strip[index - 1])?.id ?? null : previous.activeId;
+      activate(next);
+      if (surface.kind === 'terminal') {
+        void useTerminalStore.getState().closeTab(surface.id).catch(error =>
+          notify.error(error instanceof Error ? error.message : t('common.error')));
+      }
+      if (next || home) focusTab(next ?? HOME);
+      else if (strip.length === 1) onEmpty?.();
+    });
   };
   const strip = [...(home ? [null] : []), ...tabs.map(tab => tab.surface.id)];
   const moveFocus = (event: KeyboardEvent, current: string | null) => {

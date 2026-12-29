@@ -72,6 +72,47 @@ it('retries an initial failure and preserves a new request received during a fai
   } finally { session.close(); }
 });
 
+for (const replace of [false, true]) {
+  it(`stops a delayed native creation and ${replace ? 'preserves the next navigation' : 'keeps the tab empty'}`, async () => {
+    const calls: unknown[] = [];
+    let created!: () => void;
+    mockIPC(async (command, args) => {
+      if (command === 'operate_browser_sync') {
+        calls.push(args);
+        if (calls.length === 1) await new Promise<void>(resolve => { created = resolve; });
+      } else if (command === 'operate_browser_navigate') {
+        calls.push(args);
+        return { url: first, canGoBack: false, canGoForward: false };
+      }
+    }, { shouldMockEvents: true });
+    const session = new OperateBrowserSession(first, true);
+    try {
+      session.present(layout);
+      await tick();
+      await session.navigate('stop');
+      if (replace) session.load(second);
+      created();
+      await tick();
+      expect(calls[1]).toEqual({ label: session.label, action: 'stop' });
+      await emit(session.label, { kind: 'finished', url: first });
+      if (replace) {
+        expect(calls[2]).toMatchObject({ url: second });
+        expect(session.state.getState()).toMatchObject({ phase: 'loading', target: second, location: '' });
+        await emit(session.label, { kind: 'finished', url: second });
+        await tick();
+        expect(session.state.getState()).toMatchObject({ phase: 'ready', location: second });
+      } else {
+        await session.navigate('status');
+        expect(session.state.getState()).toMatchObject({ phase: 'empty', target: '', location: '' });
+        session.load(first);
+        await tick();
+        await emit(session.label, { kind: 'finished', url: first });
+        expect(session.state.getState()).toMatchObject({ phase: 'ready', location: first });
+      }
+    } finally { session.close(); }
+  });
+}
+
 it('coalesces repeated layouts and never navigates a hidden page or restores an unloaded tab by itself', async () => {
   const call = mock((_cmd: string, _args: unknown) => undefined);
   mockIPC(call, { shouldMockEvents: true });

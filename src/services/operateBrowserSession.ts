@@ -44,7 +44,9 @@ export class OperateBrowserSession {
   private dirty = false;
   private closed = false;
   private created = false;
-  private release = false;
+  private stopOnCreate = false;
+  private stoppedUrl?: string;
+  private release?: { close?: () => void };
   private unlisten?: () => void;
   private timeout?: ReturnType<typeof setTimeout>;
   private generation = 0;
@@ -126,11 +128,16 @@ export class OperateBrowserSession {
       return;
     }
     if (action === 'stop') {
+      if (!this.created && this.running) {
+        this.stopOnCreate = true;
+        this.dirty = true;
+      }
       this.request = undefined;
       clearTimeout(this.timeout);
       this.state.setState({ phase: this.state.getState().location ? 'ready' : 'empty', target: '' });
     }
     const visible = this.desired || this.state.getState().detached;
+    if (action === 'status' && this.state.getState().phase === 'empty') return;
     if (!this.created || this.release || (action === 'status' && (!visible || this.polling || this.running))) return;
     if (action === 'status') this.polling = true;
     else this.generation++;
@@ -139,7 +146,7 @@ export class OperateBrowserSession {
       const { url, canGoBack, canGoForward } = await navigateOperateBrowser(this.label, action);
       if (generation !== this.generation || this.closed) return;
       const state = this.state.getState();
-      const location = (!state.target && url && parseBrowserAddress(url)) || state.location;
+      const location = (!state.target && url && url !== this.stoppedUrl && parseBrowserAddress(url)) || state.location;
       if (state.location !== location) this.endPreview();
       if (state.location !== location || state.canGoBack !== canGoBack || state.canGoForward !== canGoForward) {
         this.state.setState({ location, canGoBack, canGoForward });
@@ -157,7 +164,7 @@ export class OperateBrowserSession {
 
   setDetached(enabled: boolean) {
     const { detached, phase } = this.state.getState();
-    if (enabled === Boolean(detached) || !this.native || this.closed || this.release) return;
+    if (enabled === Boolean(detached) || !this.native || this.closed || (enabled && this.release)) return;
     if (enabled && (!this.created || phase !== 'ready')) return;
     this.endPreview();
     this.desired = null;
@@ -175,12 +182,12 @@ export class OperateBrowserSession {
   }
 
   private receive = (event: OperateBrowserEvent) => {
-    if (this.closed || this.release) return;
+    if (this.closed) return;
     if (event.kind === 'attach') {
       if (event.id === this.state.getState().detached) this.setDetached(false);
       return;
     }
-    if (this.request) return;
+    if (this.request || this.stopOnCreate || this.state.getState().phase === 'empty') return;
     if (event.kind === 'title') {
       this.state.setState({ title: event.title });
     } else if (event.kind === 'popup') {
@@ -193,6 +200,10 @@ export class OperateBrowserSession {
     } else if ('url' in event) {
       const url = parseBrowserAddress(event.url);
       if (!url) return;
+      if (url === this.stoppedUrl) {
+        if (event.kind !== 'started' || this.state.getState().phase !== 'ready') return;
+        this.stoppedUrl = undefined;
+      }
       if (event.kind === 'started' || this.state.getState().location !== url) this.endPreview();
       this.generation++;
       if (event.kind === 'started') {
@@ -215,19 +226,39 @@ export class OperateBrowserSession {
   }
 
   suspend() {
-    this.endPreview();
-    this.generation++;
-    clearTimeout(this.timeout);
-    this.release = true;
-    this.request = undefined;
-    this.desired = null;
-    this.state.setState({ ...noHistory, detached: null, title: '', phase: 'suspended', popup: null, issue: null });
-    this.schedule();
+    this.requestRelease();
   }
 
-  close() {
-    this.closed = true;
-    this.suspend();
+  close(onClosed: () => void = () => undefined) {
+    this.requestRelease(onClosed);
+  }
+
+  private requestRelease(close?: () => void) {
+    if (this.closed) return;
+    if (this.release) {
+      this.release.close ??= close;
+      return;
+    }
+    this.endPreview();
+    this.release = { close };
+    if (this.native) this.schedule();
+    else this.finishRelease();
+  }
+
+  private finishRelease() {
+    const close = this.release?.close;
+    this.release = undefined;
+    this.closed = Boolean(close);
+    this.generation++;
+    clearTimeout(this.timeout);
+    this.request = undefined;
+    this.desired = null;
+    this.created = false;
+    this.applied = null;
+    void Promise.resolve(this.unlisten?.()).catch(() => undefined);
+    this.unlisten = undefined;
+    this.state.setState({ ...noHistory, detached: null, title: '', phase: 'suspended', popup: null, issue: null });
+    close?.();
   }
 
   // Coalesce resizes while a native operation is pending. A newer intent
@@ -244,12 +275,15 @@ export class OperateBrowserSession {
       while (this.dirty) {
         this.dirty = false;
         if (this.release) {
-          void Promise.resolve(this.unlisten?.()).catch(() => undefined);
-          this.unlisten = undefined;
-          if (this.created) await closeOperateBrowser(this.label);
-          this.created = false;
-          this.applied = null;
-          this.release = false;
+          try {
+            if (this.created) await closeOperateBrowser(this.label);
+          } catch {
+            // The window still owns the live view and can request attachment.
+            this.release = undefined;
+            this.state.setState({ issue: 'window' });
+            continue;
+          }
+          this.finishRelease();
         }
         if (this.closed) break;
         const { detached } = this.state.getState();
@@ -262,6 +296,8 @@ export class OperateBrowserSession {
         }
         if (request) {
           this.request = undefined;
+          this.stopOnCreate = false;
+          if (!this.created || request.url === this.stoppedUrl) this.stoppedUrl = undefined;
           this.loading();
         }
         try {
@@ -274,6 +310,12 @@ export class OperateBrowserSession {
           const shown = !this.applied && layout;
           this.created = true;
           this.applied = layout;
+          if (this.stopOnCreate && request && !this.release) {
+            this.stopOnCreate = false;
+            this.stoppedUrl = request.url;
+            // Stop only the native load. navigate('stop') would discard a queued replacement.
+            await navigateOperateBrowser(this.label, 'stop');
+          }
           if ((shown || request) && !this.dirty && this.state.getState().phase === 'ready') {
             queueMicrotask(() => { void this.navigate('status'); });
           }
@@ -283,7 +325,7 @@ export class OperateBrowserSession {
             this.state.setState({ issue: 'window' });
             continue;
           }
-          if (!this.request && !this.release) {
+          if (!this.request && !this.release && !this.stopOnCreate) {
             clearTimeout(this.timeout);
             this.state.setState({ phase: 'failed', issue: 'failed' });
           }
