@@ -1,4 +1,13 @@
 {
+  "taskAgent": {
+    "desktop": "Ouvrez l’application de bureau Macro pour discuter de cette tâche.",
+    "placeholder": "Écrire à propos de cette tâche…",
+    "chat": "Conversation de la tâche",
+    "controls": "Détails et commandes de l’exécution",
+    "noRun": "Aucune exécution visible pour le moment.",
+    "storage": "Impossible de synchroniser cette conversation.",
+    "model": "Aucune réponse. Vérifiez le modèle sélectionné et la connexion."
+  },
   "deploy": {
     "saveAndDeploy": "Enregistrer et déployer",
     "localLaunch": "Lancer en local",

@@ -25,6 +25,20 @@ it('embeds a dedicated HTTPS relay only for explicit preproduction builds', asyn
   }
 });
 
+it('limits the opt-in task agent to development and dedicated pilot builds', async () => {
+  if (typeof viteConfig !== 'function') throw new Error('Expected Vite config factory');
+  const flag = 'import.meta.env.VITE_MACRO_TASK_AGENT';
+  const previous = process.env.VITE_MACRO_TASK_AGENT;
+  try {
+    process.env.VITE_MACRO_TASK_AGENT = '1';
+    expect((await viteConfig({ command: 'build', mode: 'production' })).define?.[flag]).toBe('""');
+    expect((await viteConfig({ command: 'serve', mode: 'development' })).define?.[flag]).toBe('"1"');
+  } finally {
+    if (previous === undefined) delete process.env.VITE_MACRO_TASK_AGENT;
+    else process.env.VITE_MACRO_TASK_AGENT = previous;
+  }
+});
+
 it('assigns shared startup helpers and deferred modules to their designated chunks', async () => {
   if (typeof viteConfig !== 'function') throw new Error('Expected Vite config factory');
   const config = await viteConfig({ command: 'build', mode: 'production' });

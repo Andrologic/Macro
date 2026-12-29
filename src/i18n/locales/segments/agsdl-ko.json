@@ -1,4 +1,13 @@
 {
+  "taskAgent": {
+    "desktop": "이 작업에 대해 대화하려면 Macro 데스크톱 앱을 여세요.",
+    "placeholder": "이 작업에 대해 질문하세요…",
+    "chat": "작업 대화",
+    "controls": "실행 세부 정보 및 제어",
+    "noRun": "아직 표시할 실행이 없습니다.",
+    "storage": "대화를 동기화할 수 없습니다.",
+    "model": "응답이 없습니다. 선택한 모델과 연결을 확인하세요."
+  },
   "deploy": {
     "saveAndDeploy": "저장 후 배포",
     "localLaunch": "로컬에서 실행",

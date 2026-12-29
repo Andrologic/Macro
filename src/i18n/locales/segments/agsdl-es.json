@@ -1,4 +1,13 @@
 {
+  "taskAgent": {
+    "desktop": "Abre Macro en el escritorio para hablar sobre esta tarea.",
+    "placeholder": "Pregunta sobre esta tarea…",
+    "chat": "Conversación de la tarea",
+    "controls": "Detalles y controles de ejecución",
+    "noRun": "Aún no hay ejecuciones visibles.",
+    "storage": "No se pudo sincronizar la conversación.",
+    "model": "Sin respuesta. Comprueba el modelo seleccionado y la conexión."
+  },
   "deploy": {
     "saveAndDeploy": "Guardar y desplegar",
     "localLaunch": "Ejecutar en local",

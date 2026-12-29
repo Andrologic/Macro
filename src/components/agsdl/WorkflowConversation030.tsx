@@ -1,3 +1,7 @@
+import { TaskConversation } from '../operate/TaskConversation';
+import { taskAgentEnabled } from '../../services/operateAgent/task';
+import { localTask } from '../../services/operateAgent/local';
+import { workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChatConversationPanel, ChatFooter, ChatHeader, ChatSurface, ChatTranscript, ChatTranscriptContent, ChatWorkflowBadge, chatComposerWidthClass, chatTranscriptPaddingClass } from '../chat/ChatLayout';
 import { Icon } from '../ui/Icon';
@@ -31,7 +35,8 @@ function readingState(access: RunInspectionAccess030, key: string) {
   return state;
 }
 
-export function WorkflowConversation030({ access, run, target, runName, systemLabel, local, stale, refresh, openInstance, openAgent, hiddenAgents, renderHumans }: {
+export function WorkflowConversation030({ access, privatePrompt, run, target, runName, systemLabel, local, stale, refresh, openInstance, openAgent, hiddenAgents, renderHumans }: {
+  privatePrompt?: boolean;
   access: RunInspectionAccess030;
   run: RunInspection030;
   target: WorkflowRunTarget030;
@@ -72,6 +77,11 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
   const unstarted = !instance && !agentName && local && !state.verdict ? messageTargets030(run).filter(agent =>
     (showHidden || !hiddenAgents?.has(agent)) && !state.instances.some(item => item.agent === agent && item.selectorKind === 'shared')) : [];
   const overview = !instanceId && !agentName;
+  const [details, setDetails] = useState(false);
+  // A directed activation or human request must always reach its own responder.
+  const accessible = taskAgentEnabled && local && !privatePrompt && !instanceId && !activationId && !requestId
+    && !agentName && !retainedRunValue030(state.humans)?.some(item => item.state.kind === 'open');
+  const task = accessible ? localTask(access, state.scope) : undefined;
   // The run shows one update. The full transcript stays in the corresponding agent's chat.
   const visible = new Set(agents.map(item => item.id));
   const waiting = overview && !state.verdict && current && !current.unlinkedRequests.length
@@ -122,7 +132,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
       panel.removeEventListener('scroll', onScroll);
       reading.top = atBottom() ? undefined : panel.scrollTop;
     };
-  }, [reading]);
+  }, [reading, task?.scope, details]);
   useLayoutEffect(() => {
     if (!activationId) return;
     const row = Array.from(transcript.current?.querySelectorAll<HTMLElement>('[data-activation]') ?? [])
@@ -143,6 +153,8 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1 text-xs">
+          {task && <PanelHeaderIconButton icon={details ? 'message-circle' : 'list-todo'}
+            label={t(details ? 'agsdl.taskAgent.chat' : 'agsdl.taskAgent.controls')} onClick={() => setDetails(!details)} />}
           {instance && <RunOperatorControls030 run={run} local={local} stale={stale} instance={instance} conversationId={target.conversationId} />}
           <PanelHeaderIconButton icon="x" label={t('common.close', { ns: 'translation', defaultValue: 'Close' })} onClick={() => {
             if (!leftOpen) useAppStore.getState().setLeftPanelOpen(true);
@@ -150,6 +162,8 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
           }} />
         </div>
       </ChatHeader>
+      {task && !details ? <TaskConversation key={task.scope} task={task} read={() =>
+        workflowRunTargetSnapshot030() === target ? localTask(access, state.scope) : undefined} /> : <>
       <ChatTranscript ref={transcript} className={`flex-1 ${chatTranscriptPaddingClass}`}>
         <ChatTranscriptContent className="space-y-4">
           {showPicker && <section className="space-y-2" aria-label={t('agsdl.run030.instances')}>
@@ -229,6 +243,7 @@ export function WorkflowConversation030({ access, run, target, runName, systemLa
       <ChatFooter className="shrink-0 px-3 empty:hidden">
         <div ref={setComposer} className={`${chatComposerWidthClass} space-y-2`} />
       </ChatFooter>
+      </>}
     </ChatConversationPanel>
   </ChatSurface>;
 }

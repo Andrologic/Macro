@@ -1,7 +1,12 @@
+import { TaskConversation } from './TaskConversation';
+import { ChatConversationHeader, ChatConversationPanel } from '../chat/ChatLayout';
+import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
+import { taskAgentEnabled } from '../../services/operateAgent/task';
+import { serverTask } from '../../services/operateAgent/server';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { selectOperateServerRows, type OperateServerRow } from '../../services/operateServerInbox';
 import { selectedServerRow, serverTarget, sameServerBinding, type ServerTarget } from '../../services/operateServerSelection';
-import { closeServerItem, openServerItem } from '../../services/operateWorkspace';
+import { closeServerItem, openServerItem, operateSelectionSnapshot } from '../../services/operateWorkspace';
 import { useMacroServerStore, type OperateServerConnection } from '../../stores/useMacroServerStore';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
@@ -63,6 +68,7 @@ function ServerContent({ connection, target }: { connection: OperateServerConnec
   const rows = selectOperateServerRows(inbox, {}, Math.max(now, Date.now()), titles);
   const row = selectedServerRow(rows, target);
   const current = inbox.current.some(binding => sameServerBinding(binding, target.binding));
+  const [details, setDetails] = useState(false);
   const [reading, setReading] = useState(!row && current);
   useEffect(() => connection.watch(), [connection]);
   useEffect(() => {
@@ -79,6 +85,19 @@ function ServerContent({ connection, target }: { connection: OperateServerConnec
     {current && !reading && <Button variant="secondary" size="sm" onClick={() => setReading(true)}>{t('agsdl.retry')}</Button>}
   </div>;
 
+  const task = taskAgentEnabled && (row.kind === 'deployment' || row.kind === 'run') ? serverTask(connection, target) : undefined;
+  if (task && !details) {
+    return <ChatConversationPanel>
+      <ChatConversationHeader title={row.label} subtitle={row.serverLabel} icon={<Icon name="server" size={16} />}>
+        <PanelHeaderIconButton icon="list-todo" label={t('agsdl.taskAgent.controls')} onClick={() => setDetails(true)} />
+      </ChatConversationHeader>
+      <TaskConversation key={task.scope} task={task} read={() => {
+        const selection = operateSelectionSnapshot();
+        if (selection.kind !== 'server' || selection.server !== target || useMacroServerStore.getState().operate !== connection) return;
+        return serverTask(connection, target);
+      }} />
+    </ChatConversationPanel>;
+  }
   const kind = row.kind === 'request' ? t(`agsdl.inbox.reason.${row.reason}`) : t(`agsdl.inbox.server.panel.${row.kind}`);
   const visibleRun = (id: string) => {
     const run = rows.find(item => item.kind === 'run' && item.binding === row.binding && item.runId === id);
@@ -86,7 +105,8 @@ function ServerContent({ connection, target }: { connection: OperateServerConnec
   };
   const key = row.kind === 'deployment' ? [row.key, row.revision, row.mandateId, row.mandateRevision] : [row.key];
   const timestamp = (ms: number) => new Date(ms).toLocaleString(i18n.resolvedLanguage, { timeZoneName: 'short' });
-  return <>
+  return <div className="space-y-5 overflow-y-auto">
+    {task && <Button size="sm" variant="ghost" onClick={() => setDetails(false)}>{t('agsdl.taskAgent.chat')}</Button>}
     <header className="space-y-2 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <Icon name="server" size={14} /><span>{row.serverLabel} · {kind}</span>
@@ -110,7 +130,7 @@ function ServerContent({ connection, target }: { connection: OperateServerConnec
       <Button variant="ghost" size="sm" onClick={() => setReading(true)} disabled={reading}
         leftIcon={<Icon name="refresh-cw" size={13} />}>{t('agsdl.inbox.server.panel.refresh')}</Button>
     </footer>
-  </>;
+  </div>;
 }
 
 export default function OperateServerPanel({ target }: { target: ServerTarget }) {
@@ -132,7 +152,9 @@ export default function OperateServerPanel({ target }: { target: ServerTarget })
   };
   return <section ref={pane} tabIndex={-1} aria-label={t('agsdl.inbox.server.panel.title')}
     className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain focus:outline-none">
-    <div className="mx-auto w-full max-w-3xl space-y-5 px-4 pb-8 pt-3 text-foreground sm:px-6">
+    <div className={taskAgentEnabled
+      ? 'mx-auto flex h-full w-full max-w-4xl flex-col items-stretch gap-2 px-4 py-2 text-foreground [&>button]:self-start'
+      : 'mx-auto w-full max-w-3xl space-y-5 px-4 pb-8 pt-3 text-foreground sm:px-6'}>
       <Button variant="ghost" size="sm" leftIcon={<Icon name="arrow-left" size={14} />} onClick={back}>
         {t('agsdl.inbox.server.panel.back')}
       </Button>

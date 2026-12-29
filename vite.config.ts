@@ -509,6 +509,9 @@ export default defineConfig(({ command, mode }): UserConfig => {
         connectPreproductionOrigin(mode, process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN),
       ),
       ...publicDefines,
+      'import.meta.env.VITE_MACRO_TASK_AGENT': JSON.stringify(
+        (command === 'serve' || mode === 'macro-preproduction') && loadedEnv.VITE_MACRO_TASK_AGENT === '1' ? '1' : '',
+      ),
       'import.meta.env.VITE_MACRO_DEMO': JSON.stringify(
         command === 'build' ? '' : loadedEnv.VITE_MACRO_DEMO ?? '',
       ),

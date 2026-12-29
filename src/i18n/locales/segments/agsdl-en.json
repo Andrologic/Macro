@@ -1,4 +1,13 @@
 {
+  "taskAgent": {
+    "desktop": "Open Macro Desktop to chat about this task.",
+    "placeholder": "Ask about this task…",
+    "chat": "Task conversation",
+    "controls": "Execution details and controls",
+    "noRun": "No visible runs yet.",
+    "storage": "Could not sync this conversation.",
+    "model": "No reply. Check the selected model and the connection."
+  },
   "deploy": {
     "saveAndDeploy": "Save and deploy",
     "localLaunch": "Launch locally",

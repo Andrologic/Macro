@@ -148,6 +148,7 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     {chat && target && exact && inspection ? <WorkflowConversation030
       key={JSON.stringify([runCaptureKey030(inspection.state.scope), target.machineId, initialInstanceId, target.agentName])}
       access={access} run={inspection} target={target} runName={runName} systemLabel={bundle.systemLabel}
+      privatePrompt={privatePrompts.some(prompt => matchesOperatePrivateAccess(prompt, inspection.state.scope))}
       local={local} stale={stale} refresh={refresh} openInstance={openInstance} openAgent={openAgent}
       hiddenAgents={hiddenAgents?.(inspection.state.scope)}
       renderHumans={conversation => humans(inspection, false, stale || !local, undefined, instanceActivations, conversation)} />
