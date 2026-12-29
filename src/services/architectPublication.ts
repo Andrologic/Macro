@@ -169,19 +169,39 @@ export class ArchitectPublication {
     }
     const staged = await t.stage(key);
     if (!this.available()) return { kind: "rejected", code: "capability_unavailable" };
-    const response = await this.send(this.request("publication.prepare", { publication_id: staged.publication_id, configuration }));
-    if (response.type === "error" && response.retryable) throw new Error("publication_unavailable");
-    if (response.type === "error") return { kind: "rejected", code: response.code };
-    const { plan, plan_sha256, blockers } = response.result;
-    if (response.result.outcome === "blocked") return { kind: "blocked", blockers };
-    if (plan.space_id !== t.space_id || plan.source.library_id !== t.library_id || plan.source.system_id !== key.blueprintId
-      || plan.source.version !== key.number || plan.usage !== t.capabilities.result.usage
-      || plan.version.archive_sha256 !== staged.archive_sha256 || plan.version.settings_sha256 !== staged.settings_sha256
-      || plan.deployment.base_revision !== (target?.revision ?? null)
-      || (target && plan.deployment.deployment_id !== target.deployment_id)) return { kind: "rejected", code: "plan_changed" };
-    const commands = approvedScripts(plan.permissions, scripts);
-    if (!commands) return { kind: "rejected", code: "plan_changed" };
-    return { kind: "ready", review: { configuration, plan, plan_sha256, commands } };
+    let keep = false;
+    try {
+      const response = await this.send(this.request("publication.prepare", { publication_id: staged.publication_id, configuration }));
+      if (response.type === "error" && response.retryable) throw new Error("publication_unavailable");
+      if (response.type === "error") return { kind: "rejected", code: response.code };
+      const { plan, plan_sha256, blockers } = response.result;
+      if (response.result.outcome === "blocked") return { kind: "blocked", blockers };
+      if (plan.space_id !== t.space_id || plan.source.library_id !== t.library_id || plan.source.system_id !== key.blueprintId
+        || plan.source.version !== key.number || plan.usage !== t.capabilities.result.usage
+        || plan.version.archive_sha256 !== staged.archive_sha256 || plan.version.settings_sha256 !== staged.settings_sha256
+        || plan.deployment.base_revision !== (target?.revision ?? null)
+        || (target && plan.deployment.deployment_id !== target.deployment_id)) return { kind: "rejected", code: "plan_changed" };
+      const commands = approvedScripts(plan.permissions, scripts);
+      if (!commands) return { kind: "rejected", code: "plan_changed" };
+      keep = true;
+      return { kind: "ready", review: { configuration, plan, plan_sha256, commands } };
+    } finally {
+      if (!keep) await this.releaseTransfer(staged.publication_id);
+    }
+  }
+
+  private async releaseTransfer(publication_id: string) {
+    try {
+      if (!this.available()) return;
+      await this.send(this.request("publication.abort", { publication_id, operation_id: this.transport.id() }));
+    } catch {
+      // A lost connection leaves cleanup to the server's transfer expiry.
+    }
+  }
+
+  async discard(review: Review) {
+    if (this.pendingVersion({ blueprintId: review.plan.source.system_id }) !== undefined) return;
+    await this.releaseTransfer(review.plan.publication_id);
   }
 
   async confirm(key: VersionKey, review: Review, approvals: string[]): Promise<PublicationState> {

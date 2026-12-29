@@ -37,6 +37,11 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
     const current = service.inventoryBinding();
     return !!current && !!binding && sameServerBinding(binding, current);
   };
+  function close() {
+    if (busy) return;
+    if (review) void service.discard(review);
+    onClose();
+  }
   function viewDeployment() {
     if (!binding || state?.kind !== "applied") return;
     if (!canView()) { setUnavailable(true); return; }
@@ -59,11 +64,11 @@ export function ArchitectPublicationDialog({ service, version, name, onClose }: 
       setBusy(false);
     }
   }
-  return <ArchitectDialogShell wide locked={busy} onClose={onClose}
+  return <ArchitectDialogShell wide locked={busy} onClose={close}
     title={t(checking ? "agsdl.deploy.check" : target ? "agsdl.deploy.update" : "agsdl.deploy.action")}
     subtitle={`${name} · v${version.number}`}
     footer={<>
-      <button type="button" disabled={busy} onClick={onClose}>{t("agsdl.close")}</button>
+      <button type="button" disabled={busy} onClick={close}>{t("agsdl.close")}</button>
       {state?.kind === "applied" && canView() &&
         <button type="button" className="is-primary" onClick={viewDeployment}>{t("agsdl.deploy.viewInOperate")}</button>}
       {(!state || connections || review || checking || state.kind === "resend") && <button type="submit" disabled={disabled} onClick={submit}>

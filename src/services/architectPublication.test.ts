@@ -300,3 +300,31 @@ it("refuses a script from another agent or changed whitespace before consent", a
     expect(test.calls.some(call => call.operation === "publication.confirm")).toBe(false);
   }
 });
+
+it("releases closed and blocked transfers without cancelling a confirmation in doubt", async () => {
+  const test = await setup();
+  const aborted = (await import("../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-abort.json")).default;
+  const blocked = (await import("../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-blocked.json")).default;
+  test.reply(async request => {
+    if (request.operation === "publication.prepare") return blocked;
+    const response = structuredClone(aborted);
+    const { receipt } = response.result;
+    receipt.operation_id = request.body.operation_id;
+    receipt.parameters_sha256 = contract.parametersDigest(request);
+    receipt.result.publication_id = request.body.publication_id;
+    return response;
+  });
+  await test.service.discard(test.review);
+  expect(test.calls.at(-1)?.body.publication_id).toBe(plan.publication_id);
+  expect(await test.service.prepare(key, new Map())).toMatchObject({ kind: "blocked" });
+  expect(test.calls.map(call => call.operation)).toEqual([
+    "publication.prepare", "publication.abort", "publication.prepare", "publication.abort",
+  ]);
+  expect(test.invalid).toEqual([]);
+
+  const uncertain = await setup();
+  uncertain.reply(async () => { throw new Error("offline"); });
+  await uncertain.activate();
+  await uncertain.service.discard(uncertain.review);
+  expect(uncertain.calls.some(call => call.operation === "publication.abort")).toBe(false);
+});

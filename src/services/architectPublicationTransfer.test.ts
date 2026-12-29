@@ -41,6 +41,7 @@ function setup(loss?: "begin" | "before" | "after" | "final", alter?: (transfer:
         return reply({ receipt, replayed: false });
       }
       if (operation === "publication.prepare") return reply(blocked.result);
+      if (operation === "publication.abort") throw new Error("lost cleanup response");
       if (operation === "operation.read") return reply({ receipt });
       if (operation === "publication.status") {
         alter?.(transfer);
@@ -157,7 +158,7 @@ it("binds the Desktop reader only on demand and keeps local launch available acr
     expect(calls).toHaveLength(0);
     expect(await service.prepare(key, new Map())).toEqual({ kind: "blocked", blockers: blocked.result.blockers });
     expect(archive).toHaveBeenCalledWith(key, source.artifactId, source.settingsSha256);
-    expect(calls.map(c => c.operation)).toEqual(["publication.begin", ...Array(4).fill("publication.chunk"), "publication.prepare"]);
+    expect(calls.map(c => c.operation)).toEqual(["publication.begin", ...Array(4).fill("publication.chunk"), "publication.prepare", "publication.abort"]);
     calls.length = 0;
     const pending = service.prepare(key, new Map());
     store.bindPublication(null);
