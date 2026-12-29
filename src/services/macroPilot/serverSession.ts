@@ -190,6 +190,21 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
         // and request ID, even if the rights endpoint returns another error.
         if (error instanceof PilotClientError) failure = error;
       }
+      // Older instances can refuse the sealed envelope for an unknown option.
+      // Verify availability independently. The ordinary read cannot answer the
+      // original target lookup, so only its caller can decide to fall back.
+      if (grant && failure?.code === 'unavailable' && request.operation === 'inventory.read'
+        && request.body?.publication_source) {
+        const probe = { ...request, request_id: crypto.randomUUID(), body: {} };
+        const answer = await deliver(probe, grant);
+        const rights = answer.result?.rights;
+        if (!current() || !contract.validateExchange(probe, answer).valid || answer.type !== 'response'
+          || answer.result.space_id !== grant.binding.space_id || rights?.session_id !== grant.scope.session_id
+          || rights.device_id !== grant.scope.device_id || rights.generation !== grant.generation
+          || !['server.read', 'deployments.read', 'deployments.publish', 'deployments.activate']
+            .every(permission => rights.permissions.includes(permission))) throw new PilotClientError('invalid_response');
+        throw failure;
+      }
       if (!response && grant && request.operation !== 'operation.read' && request.body?.operation_id) uncertain?.();
       const published = await io.publishedRights(confirmed.binding.instance_id).catch(() => null);
       if (!current()) throw new PilotClientError('context_changed');

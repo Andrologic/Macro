@@ -401,3 +401,26 @@ it('explains a missing action permission, reads the remaining grant and never re
   expect(remote.sent.map(item => item.message.operation ?? item.route)).toEqual(['rights.set', 'rights', 'rights.read', 'capabilities.read']);
   stop();
 });
+
+it('checks ordinary inventory before marking an older publication server offline', async () => {
+  const { remote, phase, shown, stop } = await associate();
+  const server = shown.server!;
+  const request = { contract: 'macro-server-1', type: 'request', operation: 'inventory.read', request_id: 'request-legacy-01',
+    account_id: server.scope.account_id, instance_id: server.binding.instance_id, rights_generation: server.generation,
+    body: { publication_source: { library_id: 'library-test', system_id: 'system-test', version: 1 } } };
+  remote.test.answer = message => message.operation === 'inventory.read' ? { result: {
+    space_id: server.binding.space_id, server_label: 'Synthetic', observed_at: new Date(remote.test.now).toISOString(),
+    rights: { account_id: server.scope.account_id, session_id: server.scope.session_id, device_id: server.scope.device_id,
+      instance_id: server.binding.instance_id, generation: server.generation, state: 'granted', permissions: server.permissions },
+    deployments: [], runs: [], runs_truncated: false,
+  } } : undefined;
+  remote.test.intercept = (message, reply) => message.request_id === request.request_id
+    ? { contract: request.contract, outcome: 'refused', code: 'forbidden' } : reply;
+  try {
+    await expect(server.sealed(request)).rejects.toThrow('unavailable');
+    expect(phase()).toBe('online');
+    const reads = remote.opened.filter(message => message.operation === 'inventory.read');
+    expect(reads.map(message => message.body)).toEqual([request.body, {}]);
+    expect(reads[1].request_id).not.toBe(request.request_id);
+  } finally { stop(); }
+});
