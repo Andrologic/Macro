@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,32 @@ describe('pre-push policy', () => {
       remoteRef: 'refs/heads/feature/a',
       remoteSha: '000',
     }]);
+  });
+
+  test('checks every release destination before running any tag preflight', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'macro-release-hook-'));
+    try {
+      const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+      git('init', '-b', 'main');
+      mkdirSync(join(cwd, 'dev/release'), { recursive: true });
+      writeFileSync(join(cwd, 'dev/release/preflight.mjs'), "console.log('stub', ...process.argv.slice(2));\n");
+      git('add', 'dev/release/preflight.mjs');
+      git('-c', 'user.name=Macro Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'Stub preflight');
+      const head = git('rev-parse', 'HEAD');
+      const hook = (input: string) => spawnSync(process.execPath, [fileURLToPath(new URL('./pre-push.mjs', import.meta.url))],
+        { cwd, encoding: 'utf8', input });
+      const zero = '0'.repeat(40);
+      const valid = `refs/tags/v1.0.0 ${head} refs/tags/v1.0.0 ${zero}\n`;
+      for (const source of ['refs/heads/main', 'HEAD', 'refs/tags/v1.0.0']) {
+        const result = hook(valid + `${source} ${head} refs/tags/v2.0.0 ${zero}\n`);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('Release destination refs/tags/v2.0.0');
+        expect(result.stdout).not.toContain('stub');
+      }
+      const result = hook(valid + `refs/tags/v1.0.0 ${head} refs/tags/archive ${zero}\n`);
+      expect(result.status).toBe(0);
+      expect(result.stdout.trim()).toBe('stub --tag v1.0.0');
+    } finally { rmSync(cwd, { force: true, recursive: true }); }
   });
 
   test('validates explicit HEAD pushes by destination and refuses to check a different revision', () => {
