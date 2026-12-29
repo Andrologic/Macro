@@ -252,8 +252,19 @@ pub async fn set_suspended(
     .bind(to)
     .bind(deployment_id)
     .bind(from)
-    .execute(db)
+    .execute(&mut *db)
     .await?;
+    if suspended && changed.rows_affected() == 1 {
+        // A resume may precede the launcher's admission check. Cancel the
+        // reservation in this transaction, preserving runs already admitted.
+        sqlx::query(
+            "UPDATE server_departures SET state = 'failed', code = 'SCHEDULE_CANCELLED'
+             WHERE deployment_id = ? AND state = 'reserved' AND system_id IS NULL",
+        )
+        .bind(deployment_id)
+        .execute(db)
+        .await?;
+    }
     Ok(changed.rows_affected() == 1)
 }
 

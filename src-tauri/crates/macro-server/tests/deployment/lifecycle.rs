@@ -402,3 +402,47 @@ async fn the_lifecycle_scenarios_give_the_expected_decision() {
     }
     assert_eq!(replayed, 17);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn resume_does_not_revive_a_departure_in_preparation() {
+    if !is_child("lifecycle::resume_does_not_revive_a_departure_in_preparation") {
+        return;
+    }
+    let provider = Provider::start(|_| None);
+    let (mut fixture, deployment) = Fixture::changing(&provider).await;
+    fixture
+        .schedule(
+            "operation-hourly",
+            &deployment,
+            FIRST,
+            Repeat::Hourly { hours: 1 },
+        )
+        .await;
+    let mut planner = fixture.planner();
+    let (reached, waiting) = mpsc::channel();
+    let (release, resume) = mpsc::channel();
+    *fixture.prepared.lock().unwrap() = Some(Box::new(move || {
+        reached.send(()).unwrap();
+        resume.recv_timeout(Duration::from_secs(30)).unwrap();
+    }));
+    fixture.set_clock(FIRST);
+    let pass = tokio::spawn(async move { planner.tick().await });
+    tokio::task::spawn_blocking(move || waiting.recv_timeout(Duration::from_secs(30)).unwrap())
+        .await
+        .unwrap();
+    fixture
+        .changed(SUSPEND, "operation-suspend-1", &deployment)
+        .await;
+    fixture
+        .changed(RESUME, "operation-resume-1", &deployment)
+        .await;
+    release.send(()).unwrap();
+    let report = pass.await.unwrap();
+    assert!(report.failures.is_empty());
+    assert_eq!(fixture.server.count("server_runs").await, 0);
+    assert_eq!(
+        fixture.departures().await,
+        [("failed SCHEDULE_CANCELLED".into(), FIRST, None)]
+    );
+    assert!(provider.requests().is_empty());
+}

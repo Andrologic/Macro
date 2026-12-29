@@ -457,6 +457,28 @@ impl ScheduleTransaction for SqliteTransaction<'_> {
         .execute(self.db())
         .await
         .map_err(storage)?;
+        // Suspension can finalize an unlinked reservation while its launcher
+        // is preparing. Only acknowledge that terminal cancellation on failure.
+        if written.rows_affected() == 0 && matches!(outcome, Outcome::Failed { .. }) {
+            let cancelled: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM server_departures
+                 WHERE schedule_id = ? AND due_at_ms = ? AND deployment_id = ? AND revision = ?
+                 AND state = 'failed' AND code = 'SCHEDULE_CANCELLED' AND system_id IS NULL)",
+            )
+            .bind(&occurrence.schedule_id)
+            .bind(occurrence.due_at_ms)
+            .bind(&occurrence.scope.deployment_id)
+            .bind(
+                i64::try_from(occurrence.scope.deployment_revision)
+                    .map_err(|_| unreadable(&occurrence.schedule_id))?,
+            )
+            .fetch_one(self.db())
+            .await
+            .map_err(storage)?;
+            if cancelled {
+                return Ok(());
+            }
+        }
         once(written.rows_affected(), &occurrence.schedule_id)
     }
 
