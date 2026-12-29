@@ -4,7 +4,32 @@
 
 ## Suivi des corrections
 
-**Les 38 fiches XS sont corrigées.** Les 26 fiches S et les 3 fiches M restent ouvertes. Les constats, les priorités et les références de lignes ci-dessous décrivent la révision auditée.
+**Les 67 fiches sont corrigées** dans le code à la révision `58806179b`. Les vérifications locales et leurs limites sont détaillées pour chaque lot. Les constats, les priorités et les références de lignes de l’audit initial décrivent la révision `7e8e4dc0b`.
+
+### Deuxième lot · 26 fiches S et 3 fiches M
+
+| Fiches | Changements | Commit |
+| --- | --- | --- |
+| 01, 02, 06, 10, 54 | Fusion des appels d’outil, arrêt en cours d’admission, résultat des transferts Pilot, suppression de fils et navigation depuis une alerte | `910a350dc` |
+| 11, 18, 19, 20 | Archivage confirmé, annulation du centrage périmé, lecture pendant la génération et clés stables de la liste virtuelle | `e02836701` |
+| 04, 23, 24 | Suppression ciblée des profils de dictée, arrêt spontané et reprise de la seule lecture après création | `81c26c61f` |
+| 03, 12, 26, 31, 32 | Conflits Architect, dossier de lancement vérifié, consentement, nouvelle tentative de sauvegarde et inspection des liaisons dépliées | `e06c16d5c` |
+| 33, 36, 37 | Statut des tâches terminées, arrêt du premier chargement et maintien de l’onglet après un refus de fermeture | `0fbffbc11` |
+| 38, 39, 45 | Résultat du catalogue des modèles, découverte MCP et dernière valeur confirmée du nombre de tours | `c0d26c9ce` |
+| 55 | Fermeture et nouvelle tentative après un échec de chargement des réglages, de la visionneuse ou du dialogue de lancement | `c63327531` |
+| 61 | Fermeture contrôlée après un échec d’ouverture de SQLite antérieur à toute récupération du moteur | `69831ecd6` |
+| 05, 56, 57, 60 | Consentement avant arrêt des exécutions, conservation du paquet, canal confirmé et distinction des installations en cours ou non confirmées | `58806179b` |
+
+#### Vérifications du deuxième lot
+
+- Les **36 reproductions Bun** des deux lots passent sur une copie de la révision corrigée. Les scénarios 02, 19, 55, 57 et 58 utilisent désormais le marqueur d’arrêt relu après admission, le saut volontaire, le nouveau chargeur, la publication du canal et le résultat structuré d’installation. Les assertions sont conservées.
+- **1 607 tests Bun** passent dans les **72 fichiers** sélectionnés. Les deux scénarios d’historique portable désactivés par défaut ont aussi réussi séparément avec des bases synthétiques. Le contrôle complémentaire de normalisation vérifie les huit requêtes produites par les sérialiseurs Rust.
+- **58 tests Rust ciblés**, **5 tests natifs d’historique portable** et **2 tests de conformité du moteur Argentic** passent. Les essais de transport utilisent un serveur simulé en boucle locale.
+- Le typage de l’application et du pont Copilot, ESLint, le formatage Rust, les traductions des six langues, les frontières d’architecture, les versions, les contrats générés de configuration et d’IPC et la compilation de production de l’interface ont réussi.
+
+Les contrôles ont utilisé macOS, des composants React en environnement de test, des données synthétiques et des doublures. La détection du processus d’installation et son test ont passé une vérification de compilation isolée pour Windows x64. La session Windows, le programme d’installation et la boîte de dialogue native de confirmation n’ont pas été exercés en conditions réelles. Aucune application interactive, aucun microphone physique et aucun fournisseur distant n’ont été sollicités.
+
+### Premier lot · 38 fiches XS
 
 | Fiches XS | Changements | Commit |
 | --- | --- | --- |
@@ -16,7 +41,7 @@
 | 64, 65 | Sélection des tests après suppression et vérification de la destination des tags | `11fd28d0b` |
 | 66, 67 | Configuration d’Argentic au premier lancement et compilation du binaire auxiliaire avant les tests Rust | `05238664a` |
 
-### Vérifications après correction
+#### Vérifications du premier lot
 
 - Les **20 reproductions Bun** du lot XS passent. Pour la fiche 27, le scénario fournit désormais l’instant initial à la fonction de lecture du formulaire. Pour la fiche 42, il utilise la commande de reprise distincte du retour aux messages récents. Les résultats attendus sont inchangés. Des tests React vérifient également les clics dans les deux interfaces.
 - Les **88 fichiers de tests Bun** concernés totalisent **1 974 réussites** dans le profil courant. Les deux scénarios d’historique portable désactivés par défaut ont réussi séparément sur données synthétiques. Le test de normalisation reproduit les citations d’une ancienne version et simule la relecture des images à partir des données produites par le moteur natif (`dc7db5500`).
