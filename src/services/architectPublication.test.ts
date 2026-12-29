@@ -1,16 +1,27 @@
-import { ready, confirm, applied, unknown, scripts } from "./architectPublication.testSupport";
+import { ready, confirm, applied, refused, unknown, scripts } from "./architectPublication.testSupport";
 import { expect, it } from "bun:test";
 import { createArchitectLaunchStore } from "../stores/useArchitectLaunchStore";
 import { database } from "./operateServerInbox.testSupport";
+import { interruptedDelivery } from "./macroPilot/serverSession.testSupport";
 import { macroServerContract as contract } from "../../contracts/macro-pilot/v2/macro-server/validate.mjs";
 import type { Wire } from "../../contracts/macro-pilot/v2/macro-server/rules.mjs";
 import capabilities from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-capabilities-personal.json";
 import prepare from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/request-publication-prepare-ready.json";
+import aborted from "../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-abort.json";
 import { ArchitectPublication, type PublicationJournal, type PublicationTransport } from "./architectPublication";
 
 const { plan } = ready.result;
 const key = { blueprintId: plan.source.system_id, number: plan.source.version };
 const { actor } = applied.result.receipt;
+
+function abortReply(request: Wire) {
+  const response = structuredClone(aborted);
+  const { receipt } = response.result;
+  receipt.operation_id = request.body.operation_id;
+  receipt.parameters_sha256 = contract.parametersDigest(request);
+  receipt.result.publication_id = request.body.publication_id;
+  return response;
+}
 
 async function setup(baseRevision: number | null = null) {
   const prepared = structuredClone(ready);
@@ -255,6 +266,73 @@ it("withdraws an unsent confirmation before rebinding and allows fresh consent i
   expect(test.invalid).toEqual([]);
 });
 
+for (const at of ["deviceKey", "send"] as const) {
+  it(`restores only a possibly dispatched confirmation after disconnect during ${at}`, async () => {
+    const test = await durableSetup();
+    const delivery = interruptedDelivery(at);
+    const service = test.store.getState().publication!;
+    service.transport.exchange = delivery.sealed;
+    const submission = test.activate();
+    await delivery.paused;
+    expect([...test.storage.values.values()][0]).toContain(confirm.body.operation_id);
+    const session_id = "session-new";
+    const rebound = test.store.getState().bindPublication({ ...test.transport, session_id });
+    if (at === "send") await rebound;
+    else await new Promise(resolve => setTimeout(resolve, 0));
+    delivery.disconnect();
+    expect(await submission).toEqual({ kind: "unknown" });
+    await rebound;
+    expect(delivery.sent.map(message => message.operation)).toEqual(at === "send" ? ["publication.confirm"] : []);
+    const pending = at === "send" ? key.number : undefined;
+    expect(test.store.getState().publication!.pendingVersion(key)).toBe(pending);
+    const next = (await test.restart({ session_id })).getState().publication!;
+    expect(next.pendingVersion(key)).toBe(pending);
+    if (at === "send") {
+      test.reply(test.read);
+      expect(await next.receipt(key)).toEqual({ kind: "unknown" });
+      expect(next.pendingVersion(key)).toBe(key.number);
+      expect(test.calls.at(-1)?.body.operation_id).toBe(confirm.body.operation_id);
+    }
+    expect(test.calls.some(call => call.operation === "publication.abort")).toBe(false);
+  });
+}
+
+it("rejects a withdrawn confirmation and releases its transfer when rights renew during persistence", async () => {
+  const test = await durableSetup();
+  const service = test.store.getState().publication!;
+  const write = test.storage.dbCompareAndSwapAppSetting;
+  test.storage.dbCompareAndSwapAppSetting = async params => {
+    if (params.expectedValueJson === null) service.transport.rights_generation++;
+    return write(params);
+  };
+  test.reply(async request => abortReply(request));
+  expect(await test.activate()).toEqual({ kind: "rejected", code: "capability_unavailable" });
+  expect(service.pendingVersion(key)).toBeUndefined();
+  expect((await test.restart()).getState().publication!.pendingVersion(key)).toBeUndefined();
+  expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.abort"]);
+  expect(test.calls[1]).toMatchObject({ rights_generation: 2, body: { publication_id: plan.publication_id } });
+  expect(test.invalid).toEqual([]);
+});
+
+it("releases an unsent transfer with publish permission alone when the channel fails before delivery", async () => {
+  const test = await durableSetup();
+  const delivery = interruptedDelivery("deviceKey");
+  const service = test.store.getState().publication!;
+  const exchange = service.transport.exchange;
+  service.transport.exchange = (request, dispatch) => request.operation === "publication.confirm"
+    ? delivery.sealed(request, dispatch) : exchange(request);
+  test.reply(async request => abortReply(request));
+  const submission = test.activate();
+  await delivery.paused;
+  service.transport.permissions = ["deployments.publish"];
+  delivery.disconnect();
+  expect(await submission).toEqual({ kind: "rejected", code: "capability_unavailable" });
+  expect(delivery.sent).toEqual([]);
+  expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.abort"]);
+  expect(test.invalid).toEqual([]);
+  expect((await test.restart()).getState().publication!.pendingVersion(key)).toBeUndefined();
+});
+
 it("keeps the original confirmation uncertain when a resend is disconnected before dispatch", async () => {
   const test = await durableSetup();
   await test.activate();
@@ -303,17 +381,8 @@ it("refuses a script from another agent or changed whitespace before consent", a
 
 it("releases closed and blocked transfers without cancelling a confirmation in doubt", async () => {
   const test = await setup();
-  const aborted = (await import("../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-abort.json")).default;
   const blocked = (await import("../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-publication-prepare-blocked.json")).default;
-  test.reply(async request => {
-    if (request.operation === "publication.prepare") return blocked;
-    const response = structuredClone(aborted);
-    const { receipt } = response.result;
-    receipt.operation_id = request.body.operation_id;
-    receipt.parameters_sha256 = contract.parametersDigest(request);
-    receipt.result.publication_id = request.body.publication_id;
-    return response;
-  });
+  test.reply(async request => request.operation === "publication.prepare" ? blocked : abortReply(request));
   await test.service.discard(test.review);
   expect(test.calls.at(-1)?.body.publication_id).toBe(plan.publication_id);
   expect(await test.service.prepare(key, new Map())).toMatchObject({ kind: "blocked" });
@@ -327,4 +396,46 @@ it("releases closed and blocked transfers without cancelling a confirmation in d
   await uncertain.activate();
   await uncertain.service.discard(uncertain.review);
   expect(uncertain.calls.some(call => call.operation === "publication.abort")).toBe(false);
+});
+
+for (const lookup of [false, true]) {
+  it(`releases the transfer after a verified rejection from ${lookup ? "operation.read" : "publication.confirm"}`, async () => {
+    const test = await durableSetup();
+    if (lookup) await test.activate();
+    test.reply(async request => {
+      if (request.operation === "publication.abort") return abortReply(request);
+      return lookup ? { ...unknown, result: { receipt: refused.result.receipt } } : refused;
+    });
+    const service = test.store.getState().publication!;
+    expect(await (lookup ? service.receipt(key) : test.activate())).toEqual({ kind: "rejected", code: "plan_changed" });
+    expect(test.calls.at(-1)).toMatchObject({ operation: "publication.abort", body: { publication_id: plan.publication_id } });
+    expect(test.invalid).toEqual([]);
+    expect((await test.restart()).getState().publication!.pendingVersion(key)).toBeUndefined();
+  });
+}
+
+it("keeps the first attempt and its transfer when only a resend is refused", async () => {
+  const test = await durableSetup();
+  const service = test.store.getState().publication!;
+  await test.activate();
+  test.reply(test.read);
+  expect(await service.receipt(key)).toEqual({ kind: "resend" });
+  test.reply(async () => ({ ...missing, operation: "publication.confirm", code: "forbidden" }));
+  expect(await service.resend(key)).toEqual({ kind: "unknown" });
+  expect(test.invalid).toEqual([]);
+  expect(test.calls.some(call => call.operation === "publication.abort")).toBe(false);
+  expect((await test.restart()).getState().publication!.pendingVersion(key)).toBe(key.number);
+});
+
+it("keeps the transfer on a conflicting operation or an unrelated rejection", async () => {
+  const unrelated = structuredClone(refused);
+  unrelated.result.receipt.actor.device_id = "device-other";
+  for (const response of [unrelated, { ...missing, operation: "publication.confirm", code: "operation_conflict" }]) {
+    const test = await durableSetup();
+    test.reply(async () => response);
+    expect(await test.activate()).toEqual({ kind: "unknown" });
+    expect(test.invalid).toEqual([]);
+    expect(test.calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.confirm"]);
+    expect((await test.restart()).getState().publication!.pendingVersion(key)).toBe(key.number);
+  }
 });

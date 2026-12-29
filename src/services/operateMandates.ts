@@ -1,5 +1,6 @@
 import { CONTRACT, operationPolicy, type MacroServerContract, type Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import type { Binding, Deployment } from './operateServerInbox';
+import type { ServerDispatch } from './macroPilot/serverTransport';
 
 // The authenticated adapter owns sealing, live grants and capability freshness.
 export interface MandatePort {
@@ -8,7 +9,7 @@ export interface MandatePort {
   isCurrent(binding: Binding): boolean;
   permissions: readonly string[];
   capabilities: readonly string[];
-  sealed(request: Wire): Promise<Wire>;
+  sealed(request: Wire, dispatch?: ServerDispatch): Promise<Wire>;
   relay(request: Wire): Promise<Wire>;
 }
 

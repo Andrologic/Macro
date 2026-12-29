@@ -38,7 +38,7 @@ function desktopTransport(port: PublicationPort, get: () => ArchitectLaunchState
     blueprintId: id => port.blueprintId?.(id),
     describe: key => port.describe(key),
     ...(port.load && { load: (key: VersionKey) => port.load!(key) }),
-    exchange: request => port.exchange(request),
+    exchange: (request, dispatch) => port.exchange(request, dispatch),
   };
   return withPublicationTransfer(bound, readArchivedPublication);
 }

@@ -1,7 +1,7 @@
 import { CONTRACT, DEVICE_RIGHTS_EXTENSION, validateDeviceRights, canonicalJson, operationPolicy, sealedAssociatedData, type MacroServerContract, type Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { parseStoredJsonStrict } from '../../../contracts/macro-pilot/v2/strict-json.mjs';
 import { PilotClientError } from './clientError';
-import type { ServerIdentity, ServerTransport } from './serverTransport';
+import type { ServerDispatch, ServerIdentity, ServerTransport } from './serverTransport';
 
 const SUITE = 'hpke-auth-x25519-hkdf-sha256-chacha20poly1305';
 const REQUEST_MS = 60_000;
@@ -39,7 +39,8 @@ export function createServerChannel(transport: Pick<ServerTransport, 'negotiate'
     return answer;
   }
 
-  async function sealed(request: Wire, binding: Wire): Promise<Wire> {
+  async function sealed(request: Wire, binding: Wire, dispatch?: ServerDispatch): Promise<Wire> {
+    dispatch?.preparing();
     if (operationPolicy(request)?.plane !== 'instance' || !contract.validateMessage(request).valid
       || request.instance_id !== binding.instance_id) throw new PilotClientError('invalid_configuration');
     const deviceKey = await transport.deviceKey(context, false);
@@ -63,7 +64,9 @@ export function createServerChannel(transport: Pick<ServerTransport, 'negotiate'
       { actor, binding, deviceEncryptionPublicKey: deviceKey, now: now() }).valid;
     if (!check(envelope, request)) throw new PilotClientError('invalid_configuration');
 
-    const reply = record(await transport.send(context, 'deliveries', envelope));
+    if (dispatch && !dispatch.eligible()) throw new PilotClientError('context_changed');
+    const send = () => transport.send(context, 'deliveries', envelope, dispatch);
+    const reply = record(await (dispatch ? dispatch.delegate(send) : send()));
     if (reply?.contract !== CONTRACT) throw new PilotClientError('invalid_response');
     // Nothing authenticates a refusal: never read it as an answer.
     if (reply.outcome !== 'answered') throw new PilotClientError(reply.outcome === 'refused' ? 'unavailable' : 'invalid_response');

@@ -3,6 +3,7 @@ import type { MandatePort } from './operateMandates';
 import { scheduleKey } from './operateSchedules';
 import type { Binding, Deployment } from './operateServerInbox';
 import { launchReservations } from './launchJournalReservations';
+import { ServerDispatch } from './macroPilot/serverTransport';
 
 type Attempt = { request: Wire; response: Wire | null };
 type Entry = { actor: Binding; attempts: Attempt[] };
@@ -57,9 +58,10 @@ export function operateLaunches(port: MandatePort, binding: Binding, current: ()
       runId: error?.active_run_id, unresolved };
   }
 
-  async function exchange(entry: Entry, attempt: Attempt, live: () => boolean) {
+  async function exchange(entry: Entry, attempt: Attempt, live: () => boolean, dispatch?: ServerDispatch) {
     try {
-      const response = await port.sealed(attempt.request);
+      const send = () => port.sealed(attempt.request, dispatch);
+      const response = await (dispatch ? dispatch.delegate(send) : send());
       if (!live() || !allowed(attempt.request) || !validLaunchAnswer(port, entry, { ...attempt, response })) return;
       attempt.response = response;
     } catch {
@@ -75,21 +77,22 @@ export function operateLaunches(port: MandatePort, binding: Binding, current: ()
     const original = entry.attempts[0];
     try {
       if (submit) {
-        const finish = save && launchReservations.begin(binding, entry);
+        const finish = launchReservations.begin(binding, entry);
+        const dispatch = new ServerDispatch(finish, () => journal.get(key(item)) === entry && live() && submit());
         try {
           changed();
           if (save) await save();
-          if (journal.get(key(item)) !== entry) return false;
-          if (!live() || !submit()) {
-            // The original call never reached the transport, even if its session closed.
-            journal.delete(key(item));
-            if (save) await save();
+          if (dispatch.eligible()) await exchange(entry, original, live, dispatch);
+          if (dispatch.unsent) {
+            if (journal.get(key(item)) === entry) {
+              journal.delete(key(item));
+              if (save) await save();
+            }
             return false;
           }
         } finally {
-          finish?.();
+          finish();
         }
-        await exchange(entry, original, live);
       }
       const lost = !original.response?.result && !port.contract.inspectRelaunch(entry.attempts).valid;
       if (live() && readable() && (!submit || lost)) {

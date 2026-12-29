@@ -5,9 +5,11 @@ import { associationTranscript, sealedAssociatedData, type Wire } from '../../..
 import offerFixture from '../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-association-read.json';
 import capabilitiesFixture from '../../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-capabilities-inventory.json';
 import rightsFixture from '../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-rights-read.json';
+import confirmed from '../../../contracts/macro-pilot/v2/macro-server/fixtures/valid/response-association-confirm.json';
 import { PilotClientError } from './clientError';
 import { desktopServerContract as contract } from './macroServerContract';
-import type { ServerIdentity, ServerTransport } from './serverTransport';
+import { createServerChannel } from './serverChannel';
+import type { ServerDispatch, ServerIdentity, ServerTransport } from './serverTransport';
 
 export const key = (byte: number) => Buffer.alloc(32, byte).toString('base64url');
 const iso = (time: number) => new Date(time).toISOString();
@@ -154,4 +156,28 @@ export async function until(condition: () => unknown, what = 'condition') {
     await new Promise(resolve => setTimeout(resolve, 1));
   }
   throw new Error(`Timed out waiting for ${what}`);
+}
+
+/** Interrupt the same real channel on either side of the dispatch boundary. */
+export function interruptedDelivery(at: 'deviceKey' | 'send') {
+  const { transport, test, vault } = syntheticServer();
+  const { actor, result: { binding } } = confirmed.result.receipt;
+  const context = { ...transport.context()!, accountId: actor.account_id, sessionId: actor.session_id, deviceId: actor.device_id };
+  const paused = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const sent: Wire[] = [];
+  vault.set('key', key(7));
+  const interrupt = async () => {
+    paused.resolve();
+    await resume.promise;
+    throw new PilotClientError('context_changed');
+  };
+  if (at === 'deviceKey') transport.deviceKey = interrupt;
+  transport.send = async (_, route, message) => {
+    if (route === 'deliveries') sent.push(message);
+    return interrupt();
+  };
+  const channel = createServerChannel(transport, context, contract, () => test.now);
+  return { sent, paused: paused.promise, disconnect: resume.resolve,
+    sealed: (request: Wire, dispatch?: ServerDispatch) => channel.sealed(request, binding, dispatch) };
 }

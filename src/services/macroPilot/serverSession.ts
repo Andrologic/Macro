@@ -8,7 +8,7 @@ import {
   associationPin, associationRecord, confirmationRequest, parseAssociationLink,
   type ConfirmedAssociation, type PendingConfirmation,
 } from './serverRecord';
-import type { ServerIdentity, ServerTransport } from './serverTransport';
+import type { ServerDispatch, ServerIdentity, ServerTransport } from './serverTransport';
 
 const RENEW_MS = 60_000;
 const RETRY_MS = 15_000;
@@ -27,7 +27,7 @@ export interface LiveServer {
   capabilities: Wire;
   isCurrent(): boolean;
   relay(request: Wire): Promise<Wire>;
-  sealed(request: Wire): Promise<Wire>;
+  sealed(request: Wire, dispatch?: ServerDispatch): Promise<Wire>;
 }
 
 export interface ServerSurfaces {
@@ -172,7 +172,8 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
       }
     }
 
-    async function deliver(request: Wire, grant?: LiveServer): Promise<Wire> {
+    async function deliver(request: Wire, grant?: LiveServer, dispatch?: ServerDispatch): Promise<Wire> {
+      dispatch?.preparing();
       if (!confirmed || !owner || owner !== active || (grant && !grant.isCurrent())) throw new PilotClientError('context_changed');
       const association = owner.association;
       if (grant && ['offline', 'stale', 'unsupported'].includes(association.snapshot().phase)) throw new PilotClientError('offline');
@@ -180,12 +181,12 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
       let response: Wire | undefined;
       let failure: PilotClientError | undefined;
       try {
-        response = await io.sealed(request, confirmed.binding);
+        response = await io.sealed(request, confirmed.binding, dispatch);
         if (!current()) throw new PilotClientError('context_changed');
         if (response.type !== 'error' || !['forbidden', 'stale_rights'].includes(response.code)
           || !contract.validateExchange(request, response).valid) return response;
       } catch (error) {
-        if (!current() || (error instanceof PilotClientError && ['invalid_configuration', 'extension_unavailable'].includes(error.code))) throw error;
+        if (dispatch?.unsent || !current() || (error instanceof PilotClientError && ['invalid_configuration', 'extension_unavailable'].includes(error.code))) throw error;
         // The extra read only updates the UI. Keep the delivery's own status
         // and request ID, even if the rights endpoint returns another error.
         if (error instanceof PilotClientError) failure = error;
@@ -265,7 +266,7 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
               contract, scope: scopeFields(identity), binding: confirmed.binding, label: confirmed.machine.label, ...next,
               isCurrent: () => transport.isCurrent(identity) && !!owner && owner === active && owner.server === grant,
               relay: message => grant.isCurrent() ? io.relay(message) : Promise.reject(new PilotClientError('context_changed')),
-              sealed: message => deliver(message, grant),
+              sealed: (message, dispatch) => deliver(message, grant, dispatch),
             };
             live = grant;
           }

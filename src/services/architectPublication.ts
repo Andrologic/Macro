@@ -7,6 +7,7 @@ import type { MacroServerContract, Wire } from "../../contracts/macro-pilot/v2/m
 import type { Binding } from "./operateServerInbox";
 import type { VersionKey } from "./ipc/architectLibrary";
 import { publicationReservations } from "./launchJournalReservations";
+import { ServerDispatch } from "./macroPilot/serverTransport";
 
 type Field = { key: string; type: "boolean" | "number" | "text" };
 type Configuration = {
@@ -80,7 +81,7 @@ export interface PublicationTransport {
   /** Read what `describe` needs before a publication opens. */
   load?(version: VersionKey): Promise<void>;
   stage(version: VersionKey): Promise<{ publication_id: string; archive_sha256: string; settings_sha256: string }>;
-  exchange(request: Wire): Promise<Wire>;
+  exchange(request: Wire, dispatch?: ServerDispatch): Promise<Wire>;
 }
 
 export type Pending = {
@@ -138,10 +139,10 @@ export class ArchitectPublication {
     return publicationRequest(this.transport, operation, body);
   }
 
-  private async send(request: Wire) {
+  private async send(request: Wire, dispatch?: ServerDispatch) {
     const t = this.transport;
     if (!t.contract.validateMessage(request).valid) throw new Error("validation_failed");
-    const response = await t.exchange(request);
+    const response = await (dispatch ? dispatch.delegate(() => t.exchange(request, dispatch)) : t.exchange(request));
     if (!t.contract.validateExchange(request, response).valid) throw new Error("invalid_response");
     return response;
   }
@@ -192,7 +193,12 @@ export class ArchitectPublication {
 
   private async releaseTransfer(publication_id: string) {
     try {
-      if (!this.available()) return;
+      const t = this.transport;
+      if (!this.active() || publicationScope(t) !== this.scope || !t.permissions.includes("deployments.publish")
+        || !hasCapability(t, "macro-server-publication-1")) return;
+      for (const pending of this.unresolved.values()) {
+        if (pending.request.body.publication_id === publication_id) return;
+      }
       await this.send(this.request("publication.abort", { publication_id, operation_id: this.transport.id() }));
     } catch {
       // A lost connection leaves cleanup to the server's transfer expiry.
@@ -251,6 +257,28 @@ export class ArchitectPublication {
     return this.resolveReceipt(key, "resend");
   }
 
+  private async submit(blueprintId: string, original: Pending, first: boolean) {
+    const { request } = original;
+    const owns = () => this.unresolved.get(blueprintId) === original && original.request === request
+      && original.receipt === "unverified";
+    const finish = first ? publicationReservations.begin(this.scope, original) : () => {};
+    const dispatch = new ServerDispatch(finish, () => owns() && this.canResend(original));
+    try {
+      if (this.save) await this.save();
+      if (dispatch.eligible()) {
+        try { return await this.send(request, dispatch); }
+        catch (error) { if (!dispatch.unsent) throw error; }
+      }
+      // Cancelling a resend says nothing about the original delivery.
+      if (!first || !owns()) throw new Error("outcome_unknown");
+      this.unresolved.delete(blueprintId);
+      await this.save?.();
+      return null;
+    } finally {
+      finish();
+    }
+  }
+
   private async resolveReceipt(key: VersionKey, action: "confirm" | "resend" | "read"): Promise<PublicationState> {
     const original = this.unresolved.get(key.blueprintId);
     if (!original || publicationReservations.has(original)) return { kind: "unknown" };
@@ -258,27 +286,15 @@ export class ArchitectPublication {
     const { request, version } = original;
     const submit = action !== "read";
     try {
-      if (submit && this.save) {
-        const finish = action === "confirm" ? publicationReservations.begin(this.scope, original) : undefined;
-        try {
-          await this.save();
-          if (this.unresolved.get(key.blueprintId) !== original
-            || original.request !== request || original.receipt !== "unverified") return { kind: "unknown" };
-          if (!this.canResend(original)) {
-            // A cancelled resend says nothing about the first delivery.
-            if (action === "confirm") {
-              this.unresolved.delete(key.blueprintId);
-              await this.save();
-            }
-            return { kind: "unknown" };
-          }
-        } finally {
-          finish?.();
-        }
+      const response = submit ? await this.submit(key.blueprintId, original, action === "confirm")
+        : await this.send(this.request("operation.read", {
+          operation: request.operation, operation_id: request.body.operation_id,
+        }));
+      if (!response) {
+        if (!this.active() || publicationScope(this.transport) !== this.scope) return { kind: "unknown" };
+        await this.releaseTransfer(request.body.publication_id);
+        return { kind: "rejected", code: "capability_unavailable" };
       }
-      const response = await this.send(submit ? request : this.request("operation.read", {
-        operation: request.operation, operation_id: request.body.operation_id,
-      }));
       // Reconnection can replace the operation, and a resend replaces its request.
       if (!this.active() || publicationScope(this.transport) !== this.scope
         || this.unresolved.get(key.blueprintId) !== original || original.request !== request) {
@@ -291,9 +307,10 @@ export class ArchitectPublication {
           original.receipt = "missing";
           return { kind: "resend" };
         }
-        if (!submit || response.retryable) return { kind: "unknown" };
+        if (action !== "confirm" || response.retryable || response.code === "operation_conflict") return { kind: "unknown" };
         this.unresolved.delete(key.blueprintId);
         await this.save?.();
+        await this.releaseTransfer(request.body.publication_id);
         return { kind: "rejected", code: response.code };
       }
       const { receipt } = response.result;
@@ -309,6 +326,7 @@ export class ArchitectPublication {
       if (receipt.state === "rejected") {
         this.unresolved.delete(key.blueprintId);
         await this.save?.();
+        await this.releaseTransfer(request.body.publication_id);
         return { kind: "rejected", code: receipt.failure };
       }
       const deployment = receipt.result.deployment;

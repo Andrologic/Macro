@@ -34,7 +34,7 @@ function bind(...responses: (Wire | null)[]) {
     relayOrigin: "https://relay.example", ...applied.result.receipt.actor,
     permissions: ["deployments.publish", "deployments.activate"],
     instance_id: plan.instance_id, library_id: plan.source.library_id,
-    space_id: plan.space_id, rights_generation: 1, now: () => Date.parse(plan.prepared_at), id: () => ids.shift()!,
+    space_id: plan.space_id, rights_generation: 1, now: () => Date.parse(plan.prepared_at), id: () => ids.shift() ?? crypto.randomUUID(),
     describe: () => ({ scripts, requiresMessage: false, configuration: { start_message: null, inputs: [], connections: prepare.body.configuration.connections },
       missing: describeVersion({ startMessageRequired: false, launchFields: { version: "macro-launch-fields/1", fields: [
         { key: "boutique", label: "Shop name", type: "text", required: true },
@@ -245,7 +245,7 @@ it("resends only on explicit approval after not_found, keeping the operation ID"
 });
 
 it("keeps a required message while retrying unavailable preparation", async () => {
-  const { transport, calls } = bind(null, blocked);
+  const { transport, calls } = bind(null, null, blocked);
   const describe = transport.describe;
   transport.describe = version => ({ ...describe(version), requiresMessage: true, missing: [] });
   await open();
@@ -254,7 +254,9 @@ it("keeps a required message while retrying unavailable preparation", async () =
   await click(byText("button", "Prepare plan"));
   expect(document.body.textContent).toContain("Server unavailable");
   await click(byText("button", "Retry"));
-  expect(calls.map(call => call.body.configuration.start_message)).toEqual(["Orders today", "Orders today"]);
+  expect(calls.map(call => call.operation)).toEqual(["publication.prepare", "publication.abort", "publication.prepare", "publication.abort"]);
+  expect(calls.filter(call => call.operation === "publication.prepare").map(call => call.body.configuration.start_message))
+    .toEqual(["Orders today", "Orders today"]);
 });
 
 it("does not accept an applied receipt from another device", async () => {
@@ -276,7 +278,7 @@ it("requires both publish and activation rights before staging", () => {
 });
 
 it("keeps a newer uncertain confirmation when the old reply arrives after reconnect", async () => {
-  const { transport, calls } = bind(ready, { ...recovered, result: { receipt: refused.result.receipt } }, ready, null);
+  const { transport, calls } = bind(ready, { ...recovered, result: { receipt: refused.result.receipt } }, null, ready, null);
   const first = useArchitectLaunchStore.getState().publication!;
   const values = new Map(prepare.body.configuration.inputs.map(input => [input.key, String(input.value)]));
   const initial = await first.prepare(key, values);
@@ -298,7 +300,8 @@ it("keeps a newer uncertain confirmation when the old reply arrives after reconn
   const next = await current.prepare(key, values);
   if (next.kind !== "ready") throw new Error("Expected a new plan");
   expect(await current.confirm(key, next.review, confirm.body.approvals)).toEqual({ kind: "unknown" });
-  expect(calls[4].body.operation_id).not.toBe(confirm.body.operation_id);
+  expect(calls[3].operation).toBe("publication.abort");
+  expect(calls[5].body.operation_id).not.toBe(confirm.body.operation_id);
   expect(current.pendingVersion(key)).toBe(key.number);
 
   deliver({ ...refused, request_id: confirm.request_id });
@@ -353,7 +356,8 @@ it("offers the guest's own MCP authorization for a missing connection without pu
   expect(document.body.textContent).toContain("Access active");
   expect(byText("button", "Prepare plan")).toBeDefined();
   expect(byText("button", "Confirm deployment")).toBeUndefined();
-  expect(calls).toEqual([prepare]);
+  expect(calls).toEqual([prepare, expect.objectContaining({ operation: "publication.abort",
+    body: { publication_id: plan.publication_id, operation_id: expect.any(String) } })]);
 });
 
 it("shows the frozen entry instruction and appends the deployment message to it", async () => {

@@ -1,6 +1,6 @@
 import { expect, it } from 'bun:test';
 import { MacroPilotNativeClient, type PilotClientDependencies } from './nativeClient';
-import { SERVER_PATHS } from './serverTransport';
+import { SERVER_PATHS, ServerDispatch } from './serverTransport';
 
 const secret = (byte: number) => Buffer.alloc(32, byte).toString('base64url');
 const account = { contract_version: '1.0', type: 'account', account_id: 'account:github:583231',
@@ -71,6 +71,30 @@ it('uses the Connect session on fixed routes and never exposes its token', async
   expect(send.get('authorization')).toBe(`Bearer ${secret(1)}`);
   expect(send.has('x-instance-key')).toBe(false);
   expect(send.get('x-request-id')).toBe(message.request_id);
+});
+
+it('distinguishes a withdrawn delivery during credential lookup from a lost HTTP reply', async () => {
+  const { transport, context, state, requests } = await setup();
+  let eligible = true;
+  let sent = 0;
+  const dispatch = () => new ServerDispatch(() => { sent++; }, () => eligible);
+  const deliver = (attempt: ServerDispatch) =>
+    attempt.delegate(() => transport.send(context, 'deliveries', message, attempt));
+  const withdrawn = dispatch();
+  const cancelled = deliver(withdrawn);
+  eligible = false;
+  await expect(cancelled).rejects.toThrow('context_changed');
+  expect(requests).toHaveLength(0);
+  expect(withdrawn.unsent).toBe(true);
+  expect(sent).toBe(0);
+
+  eligible = true;
+  state.reply = () => { throw new Error('lost'); };
+  const lost = dispatch();
+  await expect(deliver(lost)).rejects.toThrow('offline');
+  expect(requests).toHaveLength(1);
+  expect(lost.unsent).toBe(false);
+  expect(sent).toBe(1);
 });
 
 it.each([[403, 'forbidden'], [404, 'not_found'], [503, 'unavailable']])('rejects an HTTP %i refusal', async (status, code) => {

@@ -937,12 +937,18 @@ export class MacroPilotNativeClient {
         this.checkConsumerContext(context);
         return data;
       },
-      send: async (context, route, message) => {
+      send: async (context, route, message, dispatch) => {
+        dispatch?.preparing();
         this.checkConsumerContext(context);
         const saved = structuredClone(message);
         try {
-          const { data, status } = await this.sendRequest('POST', SERVER_PATHS[route], saved,
-            { authenticated: true, beforeSend: async () => { this.checkConsumerContext(context); } }, 'server', saved.request_id);
+          const { data, status } = await this.sendRequest('POST', SERVER_PATHS[route], saved, {
+            authenticated: true, onDispatch: dispatch?.dispatched,
+            beforeSend: async () => {
+              this.checkConsumerContext(context);
+              if (dispatch && !dispatch.eligible()) throw new PilotClientError('context_changed');
+            },
+          }, 'server', saved.request_id);
           this.checkConsumerContext(context);
           if (route === 'rights' && status !== 200) throw new PilotClientError('invalid_response', status);
           return data;

@@ -9,6 +9,7 @@ import pending from '../../contracts/macro-pilot/v2/macro-server/fixtures/launch
 import unknown from '../../contracts/macro-pilot/v2/macro-server/fixtures/launch/valid/response-operation-read-launch-unknown.json';
 import busy from '../../contracts/macro-pilot/v2/macro-server/fixtures/launch/valid/error-launch-deployment-busy.json';
 import { database, observed, serverExample } from '../services/operateServerInbox.testSupport';
+import { interruptedDelivery } from '../services/macroPilot/serverSession.testSupport';
 import { selectOperateServerRows } from '../services/operateServerInbox';
 import type { MandatePort } from '../services/operateMandates';
 import { createOperateServerInboxStore } from './operateServerInboxStore';
@@ -240,6 +241,41 @@ it('withdraws a launch disconnected during persistence before another session re
   expect(calls.map(call => call.operation)).toEqual(['run.launch']);
   expect(calls[0].body.operation_id).not.toBe(operationId);
 });
+
+for (const at of ['deviceKey', 'send'] as const) {
+  it(`restores only a possibly dispatched launch after disconnect during ${at}`, async () => {
+    const { stream, store, row, storage, server, calls, binding, snapshot, open, mandates } = setup();
+    const { active_run_id: _, ...error } = busy;
+    server.read = { ...error, code: 'not_found' };
+    await stream.refresh();
+    const delivery = interruptedDelivery(at);
+    const sealed = mandates.sealed;
+    mandates.sealed = delivery.sealed;
+    const submission = stream.launch(row());
+    await delivery.paused;
+    const operationId = row().launch!.operationId;
+    expect([...storage.values.values()][0]).toContain(operationId);
+    stream.close();
+    snapshot.rights.session_id = binding.session_id = 'session-alice-02';
+    mandates.sealed = sealed;
+    const rebound = open(store);
+    const refresh = rebound.stream.refresh();
+    // A dispatched operation can already be looked up while its reply is outstanding.
+    if (at === 'send') await refresh;
+    else await new Promise(resolve => setTimeout(resolve, 0));
+    delivery.disconnect();
+    expect(await submission).toBe(false);
+    expect(await refresh).toBe(true);
+    expect(delivery.sent.map(message => message.operation)).toEqual(at === 'send' ? ['run.launch'] : []);
+    expect(rebound.row().canLaunch).toBe(at === 'deviceKey');
+    expect(rebound.row().launch?.operationId).toBe(at === 'send' ? operationId : undefined);
+    expect(calls.map(request => request.operation)).toEqual(at === 'send' ? ['operation.read'] : []);
+    const restart = open();
+    await restart.stream.refresh();
+    expect(restart.row().canLaunch).toBe(at === 'deviceKey');
+    expect(restart.row().launch?.operationId).toBe(at === 'send' ? operationId : undefined);
+  });
+}
 
 it('ignores a late reply on loss and reads the original receipt on reconnect', async () => {
   const { stream, row, calls, server } = setup();

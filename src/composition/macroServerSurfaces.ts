@@ -61,7 +61,7 @@ export function createServerSurfaces({ storage, architect, preview, mcpSource, s
         return fresh(live) ? capabilities : capabilities.filter((name: string) => RELAY_CAPABILITIES.includes(name));
       },
       isCurrent,
-      sealed: request => live.sealed(request),
+      sealed: (request, dispatch) => live.sealed(request, dispatch),
       relay: request => live.relay(request),
     };
     // The instance applies revocations itself, before each renewal.
@@ -159,8 +159,8 @@ export function createServerSurfaces({ storage, architect, preview, mcpSource, s
             throw error;
           }
         },
-        async exchange(request: Wire) {
-          const response = await live.sealed(request);
+        async exchange(request: Wire, dispatch) {
+          const response = await live.sealed(request, dispatch);
           if (!live.contract.validateExchange(request, response).valid || response.type !== 'response') return response;
           if (request.operation === 'publication.prepare') await targets.planned(response.result);
           // Show the new revision, which is also the target of the next update.
