@@ -1,5 +1,13 @@
 {
   "taskAgent": {
+    "choose": "Which request would you like to answer?",
+    "prepare": "Prepare a local run",
+    "prepared": "Review the inputs in the launch window. Nothing has started yet.",
+    "confirmed": "Command acknowledged. Follow progress in this conversation.",
+    "unconfirmed": "No confirmation. Check the receipt or status before doing anything else.",
+    "changed": "The target or permissions changed. No command was sent.",
+    "declined": "Cancelled. No command was sent.",
+    "stopEffect": "Stop this run only. Future departures are unchanged. Existing effects remain.",
     "desktop": "Open Macro Desktop to chat about this task.",
     "placeholder": "Ask about this task…",
     "chat": "Task conversation",

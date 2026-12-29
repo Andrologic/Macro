@@ -5,7 +5,7 @@ import * as ipc from './tauriIpc';
 
 export type RevocationStorage = Pick<typeof ipc, 'dbGetAppSetting' | 'dbCompareAndSwapAppSetting'>;
 
-export function desktopRevocationStorage() {
+export function desktopRevocationStorage(): RevocationStorage | undefined {
   return ipc.isTauriAvailable() ? ipc : undefined;
 }
 

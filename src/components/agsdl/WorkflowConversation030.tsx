@@ -1,6 +1,7 @@
 import { TaskConversation } from '../operate/TaskConversation';
 import { taskAgentEnabled } from '../../services/operateAgent/task';
 import { localTask } from '../../services/operateAgent/local';
+import type { VersionKey } from '../../services/ipc/architectLibrary';
 import { workflowRunTargetSnapshot030 } from '../../services/operateWorkspace';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChatConversationPanel, ChatFooter, ChatHeader, ChatSurface, ChatTranscript, ChatTranscriptContent, ChatWorkflowBadge, chatComposerWidthClass, chatTranscriptPaddingClass } from '../chat/ChatLayout';
@@ -35,7 +36,8 @@ function readingState(access: RunInspectionAccess030, key: string) {
   return state;
 }
 
-export function WorkflowConversation030({ access, privatePrompt, run, target, runName, systemLabel, local, stale, refresh, openInstance, openAgent, hiddenAgents, renderHumans }: {
+export function WorkflowConversation030({ access, version, privatePrompt, run, target, runName, systemLabel, local, stale, refresh, openInstance, openAgent, hiddenAgents, renderHumans }: {
+  version?: VersionKey;
   privatePrompt?: boolean;
   access: RunInspectionAccess030;
   run: RunInspection030;
@@ -79,9 +81,10 @@ export function WorkflowConversation030({ access, privatePrompt, run, target, ru
   const overview = !instanceId && !agentName;
   const [details, setDetails] = useState(false);
   // A directed activation or human request must always reach its own responder.
-  const accessible = taskAgentEnabled && local && !privatePrompt && !instanceId && !activationId && !requestId
-    && !agentName && !retainedRunValue030(state.humans)?.some(item => item.state.kind === 'open');
-  const task = accessible ? localTask(access, state.scope) : undefined;
+  const accessible = taskAgentEnabled && local && !privatePrompt && overview && !activationId;
+  const context030 = { label: name, version, conversationId: target.conversationId };
+  const task = accessible ? localTask(access, state.scope, context030) : undefined;
+  const questions = retainedRunValue030(state.humans)?.filter(item => item.state.kind === 'open') ?? [];
   // The run shows one update. The full transcript stays in the corresponding agent's chat.
   const visible = new Set(agents.map(item => item.id));
   const waiting = overview && !state.verdict && current && !current.unlinkedRequests.length
@@ -162,8 +165,14 @@ export function WorkflowConversation030({ access, privatePrompt, run, target, ru
           }} />
         </div>
       </ChatHeader>
-      {task && !details ? <TaskConversation key={task.scope} task={task} read={() =>
-        workflowRunTargetSnapshot030() === target ? localTask(access, state.scope) : undefined} /> : <>
+      {task && !details ? <TaskConversation key={task.scope} task={task} responding={!!questions.length}
+        responderRef={setComposer} read={() => workflowRunTargetSnapshot030() === target ? localTask(access, state.scope, context030) : undefined}>
+        {!!questions.length && renderHumans({
+          composer, title, requestId: questions.some(item => item.id === preferred) ? preferred : undefined,
+          onRequestSelect: selected => setSelection({ requested: requestId, selected }),
+          renderTranscript: (entries, notice) => <>{notice}{entries.filter(item => item.request.state.kind === 'open').map(item => item.content)}</>,
+        })}
+      </TaskConversation> : <>
       <ChatTranscript ref={transcript} className={`flex-1 ${chatTranscriptPaddingClass}`}>
         <ChatTranscriptContent className="space-y-4">
           {showPicker && <section className="space-y-2" aria-label={t('agsdl.run030.instances')}>

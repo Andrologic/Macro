@@ -1,3 +1,4 @@
+import { LaunchPermissions } from './LaunchPermissions';
 import { OperateDepartures, type VisibleRun } from './OperateDepartures';
 import { useRef, useState } from 'react';
 import { ConfirmPromptModal } from '../ui/ConfirmPromptModal';
@@ -18,7 +19,6 @@ export type ServerActions = Pick<Stream, 'createDaily' | 'scheduleReceipt' | 'la
 type DeploymentRow = Extract<OperateServerRow, { kind: 'deployment' }>;
 
 const departureLink = 'min-h-6 text-foreground underline decoration-muted-foreground underline-offset-2 hover:decoration-current disabled:opacity-50';
-const capabilities = ['models', 'remote_mcp', 'private_files', 'custom_scripts', 'local_network', 'browser_automation'];
 
 // A new grant, deployment or approved plan must dismiss an open confirmation.
 function consentKey(row: DeploymentRow, ...details: (string | undefined)[]) {
@@ -40,8 +40,6 @@ function DepartureButton({ row, daily, submit, disabled, primary }: {
   const retry = daily && 'start' in daily;
   const label = retry ? t('agsdl.inbox.server.resendSchedule')
     : daily ? t('agsdl.inbox.server.daily') : t('agsdl.inbox.server.launchNow');
-  const models = row.launchContext?.models ?? [];
-  const allowed = capabilities.filter(code => row.launchContext?.capabilities.includes(code));
   async function confirm() {
     if (submitting.current || disabled) return;
     submitting.current = true;
@@ -66,16 +64,7 @@ function DepartureButton({ row, daily, submit, disabled, primary }: {
       <div className="space-y-1 text-sm [overflow-wrap:anywhere]">
         <p className="font-medium">{row.label} · v{row.version} · {row.serverLabel}</p>
         {daily && row.scheduleRecovery?.action === 'replace' && <p>{t('agsdl.inbox.server.replaceSchedule')}</p>}
-        {!row.launchContext && <p>{t('agsdl.inbox.server.consent.unavailable')}</p>}
-        {models.length > 0 && <ul dir="ltr">
-          {models.map(model => <li key={model}>{model}</li>)}
-        </ul>}
-        {allowed.length > 0 && <>
-          <p className="pt-1 text-muted-foreground">{t('agsdl.inbox.server.consent.permissions')}</p>
-          <ul className="list-disc pl-5">
-            {allowed.map(code => <li key={code}>{t(`agsdl.inbox.server.consent.${code}`)}</li>)}
-          </ul>
-        </>}
+        <LaunchPermissions context={row.launchContext} />
       </div>
     </ConfirmPromptModal>}
   </>;

@@ -1,5 +1,13 @@
 {
   "taskAgent": {
+    "choose": "À quelle demande souhaitez-vous répondre ?",
+    "prepare": "Préparer un lancement local",
+    "prepared": "Vérifiez les entrées dans la fenêtre de lancement. Rien n’a encore démarré.",
+    "confirmed": "Commande confirmée. Suivez son avancement dans ce fil.",
+    "unconfirmed": "Confirmation non reçue. Vérifiez le reçu ou l’état avant toute autre action.",
+    "changed": "La cible ou les droits ont changé. Aucune commande envoyée.",
+    "declined": "Action annulée. Aucune commande envoyée.",
+    "stopEffect": "Arrêter ce passage uniquement. Les prochains départs restent prévus et les effets déjà produits subsistent.",
     "desktop": "Ouvrez l’application de bureau Macro pour discuter de cette tâche.",
     "placeholder": "Écrire à propos de cette tâche…",
     "chat": "Conversation de la tâche",

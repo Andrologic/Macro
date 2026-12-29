@@ -1,5 +1,13 @@
 {
   "taskAgent": {
+    "choose": "Welche Anfrage möchtest du beantworten?",
+    "prepare": "Lokalen Start vorbereiten",
+    "prepared": "Eingaben im Startfenster prüfen. Es wurde noch nichts gestartet.",
+    "confirmed": "Befehl bestätigt. Der Fortschritt wird hier angezeigt.",
+    "unconfirmed": "Keine Bestätigung. Vor weiteren Aktionen den Beleg oder Status prüfen.",
+    "changed": "Ziel oder Rechte geändert. Kein Befehl gesendet.",
+    "declined": "Abgebrochen. Kein Befehl gesendet.",
+    "stopEffect": "Nur diesen Lauf stoppen. Weitere Starts und bisherige Auswirkungen bleiben bestehen.",
     "desktop": "Öffne Macro Desktop für diese Unterhaltung.",
     "placeholder": "Frage zu dieser Aufgabe…",
     "chat": "Aufgabenunterhaltung",

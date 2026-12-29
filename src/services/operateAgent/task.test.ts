@@ -9,6 +9,7 @@ import { localTask } from './local';
 import { serverTask } from './server';
 import { invalidTool, readTools, taskMcp } from './task';
 import { runTaskTurn } from './turn';
+import { actionTools, decision } from './actions';
 
 function deployment() {
   const example = serverExample();
@@ -44,6 +45,11 @@ it('reads a finished command without any remaining agent, and keeps independent 
   expect(await task.report(state.scope.systemStartId)).toEqual({ text: '50 orders', partial: false });
   expect(task.scope).not.toEqual(localTask(access, other.state.scope)?.scope);
   expect(localTask(access, { ...state.scope, snapshotId: 'other' })).toBeUndefined();
+  const failed = { ...occurrence, activation: { ...occurrence.activation,
+    callResultJson: JSON.stringify({ kind: 'failed', error: { code: 'CALL_FAILED', message: 'private details' } }) } };
+  const failure = monitorFixture030({ ...run, state: { ...state, verdict: 'failed',
+    occurrences: ready([state.occurrences.kind === 'ready' ? state.occurrences.value[0] : occurrence, failed]) } });
+  expect(await localTask(failure, state.scope)?.report(state.scope.systemStartId)).toEqual({ text: 'CALL_FAILED', partial: true });
 });
 
 it('shares a deployment conversation across versions and linked runs only', async () => {
@@ -107,4 +113,70 @@ it('keeps drafts and visible turns after reopening, rejects conflicting writers'
   await expect(b.save({ turns: [], draft: 'other' })).rejects.toThrow('conflict');
   expect(await taskHistory(db, 'a').read()).toEqual(data);
   expect(await taskHistory(db, 'b').read()).toEqual({ turns: [], draft: '' });
+});
+
+it('restricts proposals to the current plan and invalidates a decision on a version, grant, capability or session change', async () => {
+  for (const change of ['decline', 'version', 'mandate', 'context', 'session', 'offline', 'target']) {
+    const { read, example, item, connection } = deployment();
+    let sent = 0;
+    connection.stream.launch = async () => { sent++; return true; };
+    const task = read()!;
+    const launch = task.commands!.find(c => c.kind === 'launch')!;
+    const decide = decision(() => change === 'target' ? undefined : read(), task.scope, launch);
+    if (change === 'version') item.version++;
+    if (change === 'mandate') item.mandateRead.mandate.revision++;
+    if (change === 'context') item.launchContext = { models: ['other'], capabilities: ['private_files'] };
+    if (change === 'session') example.current[0].generation++;
+    if (change === 'offline') example.reads[0].online = false;
+    expect(await decide(change !== 'decline')).toBe(change === 'decline' ? 'declined' : 'changed');
+    expect(await decide(true)).toBe('changed');
+    expect(sent).toBe(0);
+  }
+});
+
+it('exposes stop only for the active run, keeps human decisions private and never advertises schedule changes', async () => {
+  const { read, example, item, connection } = deployment();
+  const source = example.reads[0];
+  const active = source.snapshot.runs[1];
+  Object.assign(active, { deploymentId: item.deployment_id });
+  item.activeRunId = active.id;
+  item.schedule = { nextAtMs: observed + 60000, timeZone: 'UTC' };
+  source.lifecycleAvailable = ['deployment.suspend', 'deployment.resume', 'schedule.clear'];
+  const task = read()!;
+  const tools = actionTools(task, () => { throw new Error('unexpected approval'); });
+  expect(tools.map(t => t.definition.name).sort()).toEqual(['propose_revoke', 'propose_stop', 'propose_suspend']);
+  const mcp = taskMcp(tools, read, task.scope, new AbortController().signal);
+  expect(await mcp.onToolCall('mcp__macro_operate__answer', { request_id: 'a', accept: true })).toEqual(invalidTool);
+  const stop = task.commands!.find(c => c.kind === 'stop')!;
+  let stopped: string | undefined;
+  connection.stream.stop = async row => { stopped = row.runId; return true; };
+  expect(await decision(read, task.scope, stop)(true)).toBe('confirmed');
+  expect(stopped).toBe(active.id);
+  item.state = 'suspended';
+  expect(read()?.commands?.map(c => c.kind)).toContain('resume');
+  item.activeRunId = undefined;
+  expect(await decision(read, task.scope, stop)(true)).toBe('changed');
+});
+
+it('does not equate an accepted but pending mandate withdrawal with its application', async () => {
+  const { read, item, connection } = deployment();
+  connection.stream.revoke = async () => { item.localRevocation = 'pending'; return true; };
+  const task = read()!;
+  const revoke = task.commands!.find(c => c.kind === 'revoke')!;
+  expect(await decision(read, task.scope, revoke)(true)).toBe('unconfirmed');
+  expect(read()?.commands?.some(c => c.kind === 'launch')).toBe(false);
+});
+
+it('offers local controls only for live captures, and a new launch form only for an archived version', () => {
+  const fixture = inspectionFixture030();
+  const run = { ...fixture, state: { ...fixture.state, stopping: false },
+    capture: { ...fixture.capture, versions: { ...fixture.capture.versions, contract: 'agsdl-0.5.0' as const } } };
+  const context = { label: 'Sample', version: { blueprintId: 'id', number: 2 } };
+  const kinds = () => localTask(monitorFixture030(run), run.state.scope, context)?.commands?.map(c => c.kind);
+  expect(kinds()).toEqual(['stop', 'pauseRun']);
+  run.state.paused = true;
+  expect(kinds()).toEqual(['stop', 'resumeRun']);
+  run.state.verdict = 'succeeded';
+  expect(kinds()).toEqual(['prepare']);
+  expect(localTask(monitorFixture030(run), run.state.scope, { label: 'Sample' })?.commands).toEqual([]);
 });

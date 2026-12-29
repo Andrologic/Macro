@@ -2,6 +2,7 @@ import type { OperateRunStatus } from '../operateInboxModel';
 import type { ToolCallResolution } from '../ai/contracts';
 import { buildMCPToolId } from '../mcp/identifiers';
 import type { MCPTool } from '../../types';
+import type { Command, PendingReceipt } from './actions';
 
 // Explicit opt-in for the pilot, including a packaged QA WebView.
 export const taskAgentEnabled = import.meta.env.VITE_MACRO_TASK_AGENT === '1';
@@ -22,6 +23,10 @@ export interface TaskSnapshot {
   observedAtMs?: number;
   stale?: boolean;
   state: string;
+  commands?: Command[];
+  receipts?: PendingReceipt[];
+  launch?: { state: string; runId?: string };
+  mandate?: string;
   runs: Passage[];
   truncated?: boolean;
   report(id: string): Promise<{ text: string; partial: boolean } | undefined>;
@@ -52,7 +57,8 @@ export const invalidTool: ToolCallResolution = {
 export function readTools(): TaskTool[] {
   return [
     tool('task_status', 'Read this task, its selected run and observation time.', async (_, task) => ({
-      kind: 'result', result: JSON.stringify({ state: task.state, selected_run: task.focus, observed_at_ms: task.observedAtMs, stale: task.stale }),
+      kind: 'result', result: JSON.stringify({ state: task.state, selected_run: task.focus, observed_at_ms: task.observedAtMs,
+        stale: task.stale, launch: task.launch, mandate: task.mandate, pending_receipts: task.receipts?.map(item => item.kind) }),
     })),
     tool('list_runs', 'List observed runs for this task. Use the exact returned id for read_report. Missing dates do not imply order.', async (_, task) => ({
       kind: 'result', result: JSON.stringify({

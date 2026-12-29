@@ -43,3 +43,40 @@ distants. Vérifier les chiffres dans les rapports d’origine. Fermer et rouvri
 Desktop avec un brouillon. Changer de tâche, puis de compte, et contrôler
 l’isolation. Vérifier également le cas sans modèle, le refus de lecture, la
 perte de connexion et une réponse tardive après retrait des droits.
+
+## Propositions et décisions
+
+Le catalogue ajoute uniquement les propositions disponibles sur la tâche
+ouverte. Une proposition interrompt le tour de l’agent. La zone de réponse
+montre l’action, la cible et, pour un départ distant, les capacités et modèles
+du plan. Seule la personne devant Macro peut valider. Chaque décision est
+utilisable une fois. Le changement de session, de cible, de version, de mandat
+ou de plan invalide la proposition. La fermeture du fil abandonne la proposition
+en attente. Le brouillon peut être repris sans déclencher un nouvel envoi.
+
+Un lancement local depuis une archive ouvre la fenêtre de lancement de cette
+version. L’utilisateur y vérifie les entrées avant le départ. Un arrêt vise un
+passage précis. La suspension d’un déploiement et le retrait de son mandat
+empêchent de futurs départs et laissent le passage courant se poursuivre.
+Les outils de consultation des reçus utilisent les journaux existants et
+n’envoient aucune nouvelle commande. Une commande confirmée ne garantit pas
+la réussite du travail.
+
+Les demandes du moteur utilisent les composants de réponse de Macro. Une
+demande locale garde sa révision. Sur le serveur, l’identifiant du passage,
+le fil, la demande et l’observation servent au contrôle de validité. Le serveur
+peut rejeter une décision périmée. Si plusieurs demandes sont ouvertes,
+choisir celle à traiter. Ces réponses ne passent pas par le modèle.
+
+## Points de contrôle
+
+- Dans le profil de recette, vérifier une commande autorisée et une commande
+  en échec. Le fil reste disponible sans agent métier. Pour un appel en échec,
+  le code du moteur est visible et la lecture est marquée partielle.
+- Demander un seul lancement distant. Vérifier le refus, le double clic,
+  une modification du plan pendant la confirmation et une réponse perdue.
+  Après réouverture, seule la lecture du reçu initial est attendue.
+- Contrôler une décision traitée ailleurs et la séparation entre le brouillon
+  de conversation et le champ de réponse humaine. Les cas automatisés se
+  trouvent dans `TaskConversation.test.tsx`, `task.test.ts`,
+  `operateLaunches.test.ts` et `operateControls.test.ts`.

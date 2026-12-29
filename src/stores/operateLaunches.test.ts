@@ -13,6 +13,10 @@ import { interruptedDelivery } from '../services/macroPilot/serverSession.testSu
 import { selectOperateServerRows } from '../services/operateServerInbox';
 import type { MandatePort } from '../services/operateMandates';
 import { createOperateServerInboxStore } from './operateServerInboxStore';
+import { serverTarget } from '../services/operateServerSelection';
+import { serverTask } from '../services/operateAgent/server';
+import { actionTools, decision, type Proposal } from '../services/operateAgent/actions';
+import { invalidTool, taskMcp } from '../services/operateAgent/task';
 
 function setup(storage = database()) {
   const { current: [binding], reads: [{ snapshot }] } = serverExample();
@@ -56,6 +60,36 @@ function setup(storage = database()) {
   }
   return { ...open(), open, server, calls, mandates, item, snapshot, binding, storage };
 }
+
+it('uses the same launch journal from a task turn and only reads the lost receipt after reopening', async () => {
+  const { stream, row, store, server, calls, open } = setup();
+  server.submit = server.read = null;
+  await stream.refresh();
+  const target = serverTarget(row());
+  const read = () => serverTask({ stream, inbox: store.inbox, watch: () => () => {} }, target, observed);
+  const task = read()!;
+  const proposals: Proposal[] = [];
+  const mcp = taskMcp(actionTools(task, p => proposals.push(p)), read, task.scope, new AbortController().signal);
+  const launch = 'mcp__macro_operate__propose_launch';
+  expect(await mcp.onToolCall(launch, { approved: true })).toEqual(invalidTool);
+  expect(await mcp.onToolCall(launch, {})).toMatchObject({ kind: 'interrupt' });
+  expect(await mcp.onToolCall(launch, {})).toEqual(invalidTool);
+  expect(calls).toHaveLength(0);
+  const confirm = decision(read, task.scope, proposals[0]);
+  expect(await Promise.all([confirm(true), confirm(true)])).toEqual(['unconfirmed', 'changed']);
+  expect(read()?.commands?.some(c => c.kind === 'launch')).toBe(false);
+  stream.close();
+  const next = open();
+  await next.stream.refresh();
+  const reopened = () => serverTask({ stream: next.stream, inbox: next.store.inbox, watch: () => () => {} }, target, observed);
+  server.read = applied;
+  const recovery = taskMcp(actionTools(reopened()!, () => { throw new Error('unexpected proposal'); }),
+    reopened, task.scope, new AbortController().signal);
+  expect(await recovery.onToolCall('mcp__macro_operate__check_launch_receipt', {})).toMatchObject({ result: 'confirmed' });
+  expect(reopened()?.launch).toEqual({ state: 'applied', runId: 'run-0001' });
+  expect(calls.filter(c => c.operation === 'run.launch')).toHaveLength(1);
+  expect(calls.slice(1).every(c => c.operation === 'operation.read' && c.body.operation_id === calls[0].body.operation_id)).toBe(true);
+});
 
 it('persists before sending, seals only the displayed revision once and leaves the schedule alone', async () => {
   const { stream, row, server, storage, item, calls } = setup();

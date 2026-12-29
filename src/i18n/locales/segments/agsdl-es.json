@@ -1,5 +1,13 @@
 {
   "taskAgent": {
+    "choose": "¿Qué solicitud quieres responder?",
+    "prepare": "Preparar una ejecución local",
+    "prepared": "Revisa los datos en la ventana de inicio. Aún no se ha iniciado nada.",
+    "confirmed": "Orden confirmada. Sigue su progreso en esta conversación.",
+    "unconfirmed": "Sin confirmación. Consulta el recibo o el estado antes de continuar.",
+    "changed": "El destino o los permisos cambiaron. No se envió ninguna orden.",
+    "declined": "Cancelado. No se envió ninguna orden.",
+    "stopEffect": "Detener solo esta ejecución. Se mantienen los próximos inicios y los efectos anteriores.",
     "desktop": "Abre Macro en el escritorio para hablar sobre esta tarea.",
     "placeholder": "Pregunta sobre esta tarea…",
     "chat": "Conversación de la tarea",

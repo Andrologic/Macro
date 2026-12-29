@@ -16,6 +16,15 @@ import { OperateServerRowView } from './OperateServerRow';
 import { useServerTitles } from './useServerTitles';
 
 type RunRow = Extract<OperateServerRow, { kind: 'run' }>;
+type RequestRow = Extract<OperateServerRow, { kind: 'request' }>;
+
+export function taskRequests(row: OperateServerRow, rows: OperateServerRow[], target: ServerTarget) {
+  if (row.kind === 'request') return [row];
+  // Resolving one question must never redirect an answer to a sibling.
+  if (target.kind === 'request' || row.kind === 'receipt') return [];
+  return rows.filter((item): item is RequestRow => item.kind === 'request' && item.binding === row.binding &&
+    (row.kind === 'deployment' ? item.deploymentId === row.deploymentId : item.runId === row.runId));
+}
 
 function RelatedItems({ row, rows }: { row: OperateServerRow; rows: OperateServerRow[] }) {
   const { t, i18n } = useAgsdlTranslation();
@@ -85,17 +94,29 @@ function ServerContent({ connection, target }: { connection: OperateServerConnec
     {current && !reading && <Button variant="secondary" size="sm" onClick={() => setReading(true)}>{t('agsdl.retry')}</Button>}
   </div>;
 
-  const task = taskAgentEnabled && (row.kind === 'deployment' || row.kind === 'run') ? serverTask(connection, target) : undefined;
+  const task = taskAgentEnabled ? serverTask(connection, target) : undefined;
   if (task && !details) {
+    const questions = taskRequests(row, rows, target);
+    const question = questions.length === 1 ? questions[0] : undefined;
     return <ChatConversationPanel>
       <ChatConversationHeader title={row.label} subtitle={row.serverLabel} icon={<Icon name="server" size={16} />}>
         <PanelHeaderIconButton icon="list-todo" label={t('agsdl.taskAgent.controls')} onClick={() => setDetails(true)} />
       </ChatConversationHeader>
-      <TaskConversation key={task.scope} task={task} read={() => {
+      <TaskConversation key={task.scope} task={task} responding={!!questions.length} read={() => {
         const selection = operateSelectionSnapshot();
         if (selection.kind !== 'server' || selection.server !== target || useMacroServerStore.getState().operate !== connection) return;
         return serverTask(connection, target);
-      }} />
+      }}>
+        {question ? <OperateServerRowView expanded row={question} actions={connection.stream}
+          key={JSON.stringify([question.key, question.reason, question.version, question.title])} />
+          : questions.length > 1 && <div className="space-y-2 text-sm">
+            <p>{t('agsdl.taskAgent.choose')}</p>
+            {questions.map((item, index) => <button key={item.key} type="button" className="block text-left underline"
+              onClick={() => openServerItem(serverTarget(item))}>
+              {index + 1} · {t(`agsdl.inbox.reason.${item.reason}`)} · {item.title || item.threadId}
+            </button>)}
+          </div>}
+      </TaskConversation>
     </ChatConversationPanel>;
   }
   const kind = row.kind === 'request' ? t(`agsdl.inbox.reason.${row.reason}`) : t(`agsdl.inbox.server.panel.${row.kind}`);

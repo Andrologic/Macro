@@ -1,0 +1,80 @@
+import type { Deployment } from '../operateServerInbox';
+import { invalidTool, tool, type ReadTask, type TaskSnapshot, type TaskTool } from './task';
+
+const descriptions = {
+  launch: 'Launch the current server version once. Never schedule or retry a launch.',
+  prepare: 'Open the local launch form for this archived version. Only the user can launch it.',
+  stop: 'Stop the single current run. Future departures are unaffected.',
+  suspend: 'Suspend future server departures. The active run continues.',
+  resume: 'Resume departures for the suspended deployment. This does not start a manual run.',
+  revoke: 'Revoke the departure mandate of this deployment. This does not stop a running job.',
+  pauseRun: 'Pause this local run.',
+  resumeRun: 'Continue this paused local run.',
+};
+
+export type Change = keyof typeof descriptions;
+export type Outcome = 'confirmed' | 'unconfirmed' | 'prepared' | 'declined' | 'changed';
+export interface Command {
+  kind: Change;
+  /** Includes volatile authority and parameters. Never serialize into an exchange or tool result. */
+  key: string;
+  label: string;
+  server?: string;
+  version?: number;
+  runId?: string;
+  launchContext?: Deployment['launchContext'];
+  perform(): Promise<Outcome>;
+}
+export type Proposal = Omit<Command, 'perform'>;
+export interface PendingReceipt {
+  kind: Change;
+  key: string;
+  check(): Promise<Outcome>;
+}
+
+function matching(task: TaskSnapshot | undefined, proposal: Proposal) {
+  return task?.commands?.find(item => item.kind === proposal.kind && item.key === proposal.key);
+}
+
+// A model call can only interrupt the turn. No handler has an argument that
+// accepts a decision, target, tool name or user-provided operation id.
+export function actionTools(initial: TaskSnapshot, propose: (proposal: Proposal) => void): TaskTool[] {
+  let proposed = false;
+  const tools = (initial.commands ?? []).map(command => tool('propose_' + command.kind,
+    'Request human confirmation. ' + descriptions[command.kind], async (_, current) => {
+      if (proposed || !matching(current, command)) return invalidTool;
+      proposed = true;
+      const { kind, key, label, version, runId, server, launchContext } = command;
+      propose({ kind, key, label, version, runId, server, launchContext });
+      return { kind: 'interrupt', result: 'Awaiting human consent. No change made.', visibleContent: 'Pending' };
+    }));
+  for (const receipt of initial.receipts ?? []) {
+    let checked = false;
+    tools.push(tool('check_' + receipt.kind + '_receipt', 'Read an existing receipt once, without resending the command.',
+      async (_, task) => {
+        const current = task.receipts?.find(r => r.kind === receipt.kind && r.key === receipt.key);
+        if (!current || checked) return invalidTool;
+        checked = true;
+        try { return { kind: 'result', result: await current.check() }; }
+        catch { return { kind: 'result', result: 'unconfirmed' }; }
+      }));
+  }
+  return tools;
+}
+
+// Created only by the owning view, never passed to streamChat. Consume before
+// any asynchronous work. A lost response must be reconciled via the journal.
+export function decision(read: ReadTask, scope: string, proposal: Proposal) {
+  let used = false;
+  return async (accept: boolean): Promise<Outcome> => {
+    if (used) return 'changed';
+    used = true;
+    if (!accept) return 'declined';
+    const current = read();
+    if (!current || current.offline || current.stale || current.scope !== scope) return 'changed';
+    const command = matching(current, proposal);
+    if (!command) return 'changed';
+    try { return await command.perform(); }
+    catch { return 'unconfirmed'; }
+  };
+}

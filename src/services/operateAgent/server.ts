@@ -4,6 +4,7 @@ import { selectedServerRow, type ServerTarget } from '../operateServerSelection'
 import type { DetailCursor } from '../operateRunDetail';
 import type { TaskSnapshot } from './task';
 import { freshControls } from '../operateControls';
+import { serverActions } from './serverActions';
 
 type Run = Extract<OperateServerRow, { kind: 'run' }>;
 
@@ -37,6 +38,8 @@ export function serverTask(connection: OperateServerConnection, target: ServerTa
   const { origin, account_id, instance_id, space_id } = selected.binding;
   const focus = selected.kind === 'deployment' ? undefined : selected.runId;
   const deploymentId = selected.deploymentId;
+  const deployment = rows.find((row): row is Extract<OperateServerRow, { kind: 'deployment' }> =>
+    row.kind === 'deployment' && row.binding === selected.binding && row.deploymentId === deploymentId);
   const related = rows.filter((item): item is Run => item.kind === 'run' && item.binding === selected.binding &&
     (deploymentId ? item.deploymentId === deploymentId : item.runId === focus));
   related.sort((a, b) => (b.startedAtMs ?? 0) - (a.startedAtMs ?? 0));
@@ -45,6 +48,9 @@ export function serverTask(connection: OperateServerConnection, target: ServerTa
     // Previously read content must not be shown under reduced rights.
     [...read.snapshot.rights.permissions].sort(), !!read.canReadDetail]);
   return {
+    ...serverActions(connection, deployment, related.find(run => run.runId === (focus ?? deployment?.activeRun?.id)), now),
+    mandate: deployment?.mandate,
+    launch: deployment?.launch && { state: deployment.launch.state, runId: deployment.launch.runId },
     scope, focus, state: selected.kind === 'deployment' ? selected.state : selected.kind === 'run' ? selected.status : selected.reason,
     offline: selected.offline, observedAtMs: selected.observedAtMs, truncated: read.snapshot.runsTruncated,
     stale: !freshControls(selected.observedAtMs, now),
