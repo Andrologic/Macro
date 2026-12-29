@@ -2,10 +2,22 @@
 
 29 décembre 2026 · Révision `a87b1fcad` · 75 améliorations proposées
 
-> **Suivi des corrections** — Les 44 fiches XS ont été traitées dans les
-> commits `2077677c6`, `577825329`, `0fdfd1eb6` et `89a8ef7d1`. Il reste
-> 27 fiches S et 4 fiches M, dont les pistes à confirmer. Les observations
-> et les numéros de ligne ci-dessous décrivent la révision initiale.
+> **75 fiches traitées** — Les 44 fiches XS ont été traitées dans les commits
+> `2077677c6`, `577825329`, `0fdfd1eb6` et `89a8ef7d1`. Les 27 fiches S et
+> les 4 fiches M ont ensuite été corrigées et testées. Les constats, les
+> priorités et les numéros de ligne se rapportent à la révision initiale.
+
+| Fiches S et M | Changements | Commit |
+| --- | --- | --- |
+| 08, 15, 46, 52, 53, 67 | Notifications, panneaux, terminal et ouverture des fenêtres | `159e8bfab` |
+| 09, 11, 14, 16, 17, 19 | Catalogues, lancement et reports | `ca593157a` |
+| 10, 28, 34, 36, 37, 40, 51, 58, 68 | Archives, modèles, dictée, mises à jour et Pilot | `b930c75f1` |
+| 24, 65 | Erreurs de génération et estimation du contexte | `ee7a24568` |
+| 30, 70, 73, 74 | Navigation, citations, coloration et brouillons | `1aa511653` |
+| 60, 66, 75 | Conversations, fournisseurs et fermeture native | `477afa7a9` |
+| 72 | Sélection des tests ciblés | `49baad1db` |
+
+## Priorités de l’audit initial
 
 **Commencer par les rappels, les archives et la dictée (01 à 03).** Les trois
 défauts sont reproductibles et chacun se corrige à un endroit précis. Ils
@@ -17,7 +29,7 @@ Une notification peut disparaître sans laisser de trace (08). Au lancement
 d’un système, une saisie destinée à une version peut partir avec une autre
 (09). Ces deux corrections demandent de tester plusieurs transitions.
 
-## Ordre de travail conseillé
+## Ordre de travail initial
 
 1. **Corriger les gestes courants (01 à 07).** Chaque correction peut être
    livrée séparément avec un test ciblé. Dans les archives, associer 02 à 21
@@ -37,7 +49,7 @@ d’un système, une saisie destinée à une version peut partir avec une autre
 | Chat et fichiers | [21 · Recherche en attente](#21--recherche-sans-faux-négatif) · [22 · Erreur de file](#22--erreur-de-file-périmée) · [23 · Contexte dépassé](#23--budget-de-contexte-dépassé) · [25 · Annulation immédiate](#25--interruption-avant-le-démarrage) · [64 · Petits fichiers](#64--petites-pièces-jointes) |
 | Modèles et clavier | [32 · Catalogue en cours de chargement](#32--chargement-du-catalogue) · [35 · Suggestion résiduelle](#35--suggestion-réactivée-au-retour) · [42 · Conflit de raccourcis](#42--raccourci-déjà-réattribué) · [43 · Retour après renommage](#43--retour-après-renommage) · [44 · Retour à la cloche](#44--retour-à-la-cloche) |
 
-## Comment lire les constats
+## Comment lire les constats initiaux
 
 - **Reproduit** · 34 comportements observés dans des scénarios isolés avec
   données synthétiques, dont 19 corrections estimées XS. Les tests emploient
@@ -46,7 +58,8 @@ d’un système, une saisie destinée à une version peut partir avec une autre
 - **Lecture du code** · 38 points étayés par les chemins d’exécution, parfois
   par un calcul ou un essai isolé de la primitive concernée. Leur effet complet
   dans l’application reste à vérifier.
-- **À confirmer** · 3 hypothèses avec une expérience à mener avant de décider.
+- **À confirmer** · Les trois hypothèses initiales ont fait l’objet des essais
+  et contrôles décrits dans les fiches 73 à 75.
 - **Effort estimé** · XS désigne une modification locale avec son test
   (44 points), S une correction impliquant plusieurs états ou composants
   (27 points), M une intervention transversale ou nécessitant des essais
@@ -62,20 +75,24 @@ regroupées par domaine. Les liens indiquent les lignes de la révision auditée
 - [Navigation, clavier et accessibilité](#navigation-clavier-et-accessibilité) · 42 à 51
 - [Terminal, intégrations et fiabilité du bureau](#terminal-intégrations-et-fiabilité-du-bureau) · 52 à 63
 - [Performances et outillage](#performances-et-outillage) · 64 à 72
-- [Pistes à vérifier en conditions réelles](#pistes-à-vérifier-en-conditions-réelles) · 73 à 75
+- [Pistes examinées après l’audit](#pistes-examinées-après-laudit) · 73 à 75
 
 ## Vérifications et limites
 
-Les deux séries ciblées de `bun run test --concurrency=3 --only …` ont réussi
-sur 34 fichiers de tests existants. L’audit `bun run i18n:audit` a réussi pour
-les six langues du dépôt. Ces contrôles ne couvrent pas tous les scénarios
-ci-dessous. Des essais temporaires complémentaires ont exercé les composants,
-les services et les états locaux, notamment avec un DOM simulé, React Profiler
-et un terminal de test.
+L’audit initial a exercé 34 fichiers de tests ciblés. Après les corrections,
+la suite Bun a réussi sur 542 fichiers. Les contrôles TypeScript, ESLint,
+d’architecture, de traduction dans les six langues et de cohérence des
+empreintes Connect ont réussi. La compilation de production respecte les
+budgets de taille.
 
-L’audit ne comprend ni essai visuel du bureau Tauri, ni utilisation d’un
-microphone réel, ni exécution de la suite Rust complète. Les contrôles
-proposés dans chaque fiche indiquent comment vérifier la correction.
+La suite Rust a compté 1 717 tests réussis et 47 ignorés par défaut. Après
+la mise à jour des empreintes Connect et le dernier ajustement de la fermeture,
+22 tests Rust ciblés ont été rejoués avec succès.
+
+Les contrôles de l’interface utilisent un DOM simulé. Les mesures de rendu
+portent sur des scénarios synthétiques. L’affichage dans le bureau Tauri,
+les annonces d’un lecteur d’écran, la dictée avec un microphone physique et
+la séquence de fermeture sur chaque système restent à vérifier en situation réelle.
 
 ## Premières corrections
 
@@ -141,7 +158,7 @@ Si la fenêtre perd le focus pendant le glissement, un simple mouvement au retou
 
 Dans le test, ouvrir le centre de notifications pendant un envoi « Bureau uniquement » a annulé l’envoi. Quand le canal est devenu indisponible, il ne restait ni notification à l’écran ni entrée dans l’historique.
 
-**Correction et contrôle** — À l’ouverture, fermer les toasts visibles sans annuler les envois exclusifs au bureau. Vérifier le repli en cas d’échec et conserver l’annulation des événements explicitement résolus.
+**Corrigé** — Ouvrir le centre masque les notifications visibles et laisse les envois au bureau se terminer. En cas d’échec, le message reste consultable. Une annulation explicite interrompt toujours l’envoi. [Tests](../src/components/ui/Toaster.test.ts)
 
 ### 09 · Lancement · Séparer les entrées par version
 
@@ -149,7 +166,7 @@ Dans le test, ouvrir le centre de notifications pendant un envoi « Bureau uniqu
 
 Un texte saisi pour la V1 reste dans le champ de la V2. Dans le parcours texte libre ou JSON, il peut partir avec la nouvelle version. Les champs structurés sont déjà réinitialisés.
 
-**Correction et contrôle** — Isoler la saisie par version ou la vider avec confirmation si elle est renseignée. Passer de V1 à V2, puis simuler une erreur sur V2 et conserver sa saisie pour la relance.
+**Corrigé** — Chaque version de chaque blueprint garde son propre brouillon de texte ou de JSON, y compris après un échec. La découverte d’une version plus récente lors d’un nouvel essai ne change plus la version choisie. [Tests](../src/components/operate/ArchitectLaunchDialog.test.tsx)
 
 ### 10 · Historique · Éviter les rendus sans changement
 
@@ -157,7 +174,7 @@ Un texte saisi pour la V1 reste dans le champ de la V2. Dans le parcours texte l
 
 Dix modifications du seul brouillon ont provoqué dix nouveaux rendus d’une ligne de conversation isolée. La ligne s’abonne à tout l’état du chat pour lire cinq fonctions.
 
-**Correction et contrôle** — Sélectionner les cinq actions avec `useShallow` ou des sélecteurs individuels. Refaire la mesure avec React Profiler, puis vérifier le renommage, la suppression et les exports.
+**Corrigé** — La ligne ne s’abonne qu’aux cinq actions utilisées. React Profiler ne relève plus aucun rendu supplémentaire de la ligne isolée pour dix modifications du brouillon. [Tests](../src/components/chat/ConversationArchive.test.tsx)
 
 ## Architect et Operate
 
@@ -167,7 +184,7 @@ Dix modifications du seul brouillon ont provoqué dix nouveaux rendus d’une li
 
 Avec deux sélections rapides, B termine sa lecture, puis A répond. Le cache de A reste en état `loading` malgré sa réponse. L’arbre utilise ce cache.
 
-**Correction et contrôle** — Publier le résultat dans le cache du projet selon son propre compteur. Réserver le compteur global à la sélection. Vérifier A puis B avec réponses inversées et deux lectures successives de A.
+**Corrigé** — Chaque projet actualise son propre cache. Le résultat tardif de A ne remplace ni la sélection de B ni une lecture plus récente de A. [Tests](../src/stores/useArchitectLibraryStore.projects.test.ts)
 
 ### 12 · Adaptation en arrière-plan
 
@@ -191,7 +208,7 @@ Après suppression de la V2, si seule la V1 reste, la fenêtre propose la V2. Le
 
 Si la lecture des versions du système A échoue, le lanceur écarte aussi le système B dont les versions ont été chargées.
 
-**Correction et contrôle** — Recueillir les succès et les erreurs par projet et par système. Laisser lancer B, signaler la liste partielle et proposer de recharger A. Distinguer une liste vide d’un échec total.
+**Corrigé** — Le catalogue conserve les systèmes accessibles et propose de recharger les données manquantes. Un échec total et un catalogue vide ont des messages distincts. [Tests](../src/components/operate/ArchitectLaunchDialog.test.tsx)
 
 ### 15 · Place laissée à la conversation
 
@@ -199,7 +216,7 @@ Si la lecture des versions du système A échoue, le lanceur écarte aussi le sy
 
 À 700 px de largeur, Operate accepte un panneau droit de 600 px. En comptant le séparateur de 6 px, le centre ne dispose plus que de 94 px avant les autres marges.
 
-**Correction et contrôle** — Pour le graphe d’Operate, reprendre le plafond temporaire d’Architect. Vérifier une largeur de 350 px à 700 px, puis le retour aux 600 px enregistrés quand la fenêtre s’élargit.
+**Corrigé** — Dans une fenêtre de 700 px, le panneau du graphe est limité à 350 px. Il reprend les 600 px enregistrés quand la fenêtre atteint 1 500 px. [Tests](../src/App.test.tsx)
 
 ### 16 · Heure locale inexistante
 
@@ -207,7 +224,7 @@ Si la lecture des versions du système A échoue, le lanceur écarte aussi le sy
 
 Dans le fuseau Europe/Paris, le 28 mars 2027, 2 h 30 et 3 h 30 donnent le même instant. Une saisie peut ainsi être décalée sans avertissement.
 
-**Correction et contrôle** — Relire les composantes locales après construction de la date. Signaler une heure inexistante et accepter 3 h 30. Préserver les heures valides des jours ordinaires.
+**Corrigé** — Le dialogue refuse 2 h 30 le 28 mars 2027 à Paris et signale l’heure inexistante. Le même horaire la veille et 3 h 30 le jour du changement restent valides. [Tests](../src/components/operate/operateColumnModel.test.ts)
 
 ### 17 · Avertissement de report
 
@@ -215,7 +232,7 @@ Dans le fuseau Europe/Paris, le 28 mars 2027, 2 h 30 et 3 h 30 donnent le même 
 
 Pour une échéance dans 61 minutes, ouvrir le menu, attendre deux minutes puis reporter d’une heure dépasse la limite. Le pictogramme utilise l’heure d’ouverture, le report utilise l’heure du clic.
 
-**Correction et contrôle** — Actualiser les choix au franchissement de l’échéance et revérifier au clic. Tester avec une horloge simulée en laissant le choix possible.
+**Corrigé** — Le pictogramme apparaît quand un report d’une heure atteint l’échéance. Si le minuteur tarde, le clic affiche l’avertissement et applique le report demandé. [Tests](../src/components/operate/OperateColumn.test.tsx)
 
 ### 18 · Recherche dans les diagnostics
 
@@ -231,7 +248,7 @@ L’explication traduite est affichée mais absente du filtre. Une recherche sur
 
 Le lanceur regroupe les systèmes de tous les projets sous leur seul nom. Deux projets avec un système « Revue » produisent des choix visuellement identiques.
 
-**Correction et contrôle** — Conserver le nom du projet dans le catalogue et l’ajouter aux choix ambigus. Vérifier que chacun des deux choix lance le système du bon projet.
+**Corrigé** — Pour des systèmes homonymes, le sélecteur précise le projet. Si les noms de projets coïncident aussi, il ajoute l’identifiant du système. Les deux choix lancent leur propre version. [Tests](../src/components/operate/ArchitectLaunchDialog.test.tsx)
 
 ### 20 · Terminer le premier exercice
 
@@ -273,7 +290,7 @@ Un diagnostic à 125 % est présenté comme 100 % dans l’infobulle. On ne voit
 
 Dans la boucle d’outils, un échec du fournisseur suivi d’un échec d’enregistrement remonte seulement la seconde erreur. La cause utile au diagnostic disparaît.
 
-**Correction et contrôle** — Conserver les deux causes en respectant les règles d’arrêt et de persistance. Vérifier que l’erreur du fournisseur reste identifiable et que l’échec d’écriture reste visible.
+**Corrigé** — Une erreur composée conserve les deux causes. Les diagnostics d’arrêt et la consigne de ne pas réessayer après un refus d’admission sont conservés. [Tests](../src/services/ai/toolCallingLoop.test.ts)
 
 ### 25 · Interruption avant le démarrage
 
@@ -305,7 +322,7 @@ Pendant un import, la zone intercepte un second dépôt puis l’ignore. L’uti
 
 Si l’enregistrement du titre échoue, la fenêtre de renommage ne traite pas le rejet de la promesse et ne signale pas l’erreur.
 
-**Correction et contrôle** — Conserver le texte, afficher l’erreur dans le dialogue et empêcher le double envoi. Simuler un rejet puis une réussite.
+**Corrigé** — Un seul renommage part à la fois. Après un refus, le dialogue garde le texte saisi et affiche une erreur traduite. Un nouvel essai réussi ferme le dialogue. [Tests](../src/components/chat/ConversationArchive.test.tsx)
 
 ### 29 · Nettoyage après suppression
 
@@ -321,7 +338,7 @@ Après suppression réussie, une erreur de nettoyage de l’archive est écrite 
 
 Les deux rappels d’animation du saut en bas d’un fil restent programmés quand le fil change. Le premier peut déplacer le suivant ou effacer sa demande de défilement.
 
-**Correction et contrôle** — Annuler les deux rappels au nettoyage de l’effet et valider l’identité du fil. Basculer de A à B entre les deux images et ouvrir ensuite un résultat de recherche.
+**Corrigé** — Le changement de fil annule le rappel en attente. Chaque étape du défilement vérifie encore le fil courant et laisse la priorité au résultat de recherche demandé. [Tests](../src/components/chat/ChatZone.test.tsx)
 
 ### 31 · Singulier dans les archives
 
@@ -355,7 +372,7 @@ En l’absence de fournisseur utilisable ou de modèle activé, le sélecteur la
 
 Avec un filtre et trois modèles concernés, un échec sur le deuxième interrompt la boucle. Le premier a déjà été traité et le troisième ne l’est jamais.
 
-**Correction et contrôle** — Afficher le bilan exact et permettre de reprendre les éléments restants. Vérifier trois cibles, un échec au milieu et un modèle exclu par le filtre.
+**Corrigé** — L’opération continue après un échec et affiche le bilan cumulé. La reprise ne concerne que les modèles en échec qui correspondent encore au filtre et restent à modifier. [Tests](../src/components/settings/views/ai/ModelsSettings.test.tsx)
 
 ### 35 · Suggestion réactivée au retour
 
@@ -371,7 +388,7 @@ Choisir une suggestion avec la flèche, quitter le champ, y revenir et presser E
 
 Une initialisation lente peut réafficher Stable après l’enregistrement d’Aperçu. Le test obtient une préférence enregistrée différente du choix visible.
 
-**Correction et contrôle** — Dissocier la lecture du canal de l’initialisation et empêcher qu’une lecture ancienne écrase un choix récent. Vérifier les deux ordres de résolution.
+**Corrigé** — Le canal enregistré est lu indépendamment du démarrage du service. Dans les deux ordres de résolution, un choix plus récent garde la priorité. [Tests](../src/components/settings/views/UpdateChannelSettings.test.tsx)
 
 ### 37 · Durée de dictée mémorisée
 
@@ -379,7 +396,7 @@ Une initialisation lente peut réafficher Stable après l’enregistrement d’A
 
 Après être passé d’un service réglé à 300 s à un autre plafonné à 120 s, on retrouve le premier réglé à 120 s.
 
-**Correction et contrôle** — Stocker la préférence et calculer la limite effective par service. Vérifier 300 → 120 → 300 après changement et redémarrage.
+**Corrigé** — La durée effective tient compte du plafond de chaque service. Une préférence de 300 s est retrouvée après un passage à 120 s et un redémarrage simulé. [Tests](../src/services/preferences.test.ts)
 
 ### 38 · Étape réelle de la dictée
 
@@ -403,7 +420,7 @@ En cas d’erreur de lecture, les actions affichées invitent à remplacer le do
 
 Si le nettoyage du paquet échoue, la fenêtre se ferme et les contrôles suivants sont bloqués. Les deux boutons de téléchargement ne traitent pas le rejet de `reset()`.
 
-**Correction et contrôle** — Gérer le rejet aux deux entrées et proposer de relancer le nettoyage. Vérifier la reprise après un échec, puis le contrôle du canal.
+**Corrigé** — Une erreur de nettoyage reste visible. La fenêtre de mise à jour et les réglages permettent de relancer le nettoyage avant tout nouveau téléchargement, y compris après deux échecs. [Tests](../src/stores/useAppUpdateStore.test.ts)
 
 ### 41 · Notes de version
 
@@ -453,7 +470,7 @@ Le menu compact surveille les clics extérieurs. Le bouton n’annonce pas l’o
 
 Dans Chat, à 900 px avec le panneau gauche ouvert, le bouton d’ouverture du panneau droit replie le panneau gauche. Le raccourci `Mod+]` laisse les deux panneaux ouverts.
 
-**Correction et contrôle** — Faire passer les deux gestes par le même gestionnaire. Vérifier les deux panneaux après ouverture et après agrandissement, en conservant le cas spécifique d’Operate.
+**Corrigé** — Le bouton et le raccourci de Chat utilisent le même gestionnaire. À 900 px, le panneau gauche se replie puis revient après agrandissement. Operate conserve sa commande spécifique. [Tests](../src/App.test.tsx)
 
 ### 47 · Contraste du mode actif
 
@@ -493,7 +510,7 @@ Haut et Bas activent un autre onglet même dans une barre horizontale. Ces évé
 
 Le formulaire de transcription envoie les erreurs de sauvegarde au système de notifications placé à la racine. Le dialogue rend le contenu extérieur inerte et le masque aux technologies d’assistance.
 
-**Correction et contrôle** — Afficher l’erreur pertinente dans la fenêtre active avec une seule annonce. Simuler un rejet, vérifier le DOM accessible, puis contrôler avec un lecteur d’écran.
+**Corrigé** — Les erreurs de validation, d’enregistrement ou de suppression produisent une seule alerte dans le dialogue actif. Le contrôle porte sur le DOM accessible. L’annonce vocale reste à vérifier avec un lecteur d’écran. [Tests](../src/components/settings/views/ai/SpeechSettings.test.tsx)
 
 ## Terminal, intégrations et fiabilité du bureau
 
@@ -503,7 +520,7 @@ Le formulaire de transcription envoie les erreurs de sauvegarde au système de n
 
 Avec un terminal de dix colonnes, `12345678abcdef` est coupé après `ab`. Rechercher `abcd` ne donne rien, alors que `cdef` est trouvé.
 
-**Correction et contrôle** — Joindre uniquement les lignes marquées `isWrapped`, en gardant les coordonnées des cellules. Tester un vrai saut de ligne et des caractères larges.
+**Corrigé** — La recherche joint uniquement les lignes de continuation marquées `isWrapped`. Les [tests de régression](../src/services/terminalSearch.test.ts) vérifient que la sélection conserve les coordonnées des cellules sur plusieurs lignes, y compris avec des caractères larges, et que la recherche ne franchit pas un vrai saut de ligne.
 
 ### 53 · Dimensions après reconnexion
 
@@ -511,7 +528,7 @@ Avec un terminal de dix colonnes, `12345678abcdef` est coupé après `ab`. Reche
 
 Le terminal mémorise une taille même lorsque le panneau n’a pas encore de session active pour la transmettre. La même taille peut ensuite être ignorée au moment de la reconnexion.
 
-**Correction et contrôle** — Invalider la dernière taille transmise lors du passage à une session active et redemander un ajustement. Vérifier que le pseudo-terminal reçoit une seule fois les dimensions si elles restent constantes.
+**Corrigé** — Le terminal transmet ses dimensions uniquement lorsque la session est active. À chaque reconnexion, il oublie la taille précédente et recalcule les dimensions. Le [test de régression](../src/services/terminalRuntime.test.ts) vérifie un seul envoi à taille constante, à la première connexion après montage puis à la reconnexion.
 
 ### 54 · Recherche des outils MCP
 
@@ -551,7 +568,7 @@ Une erreur de sélection reste prioritaire sur une éventuelle nouvelle erreur d
 
 Le bouton de reprise reste actif pendant la tentative. Chaque clic réinitialise l’identité et peut interrompre la synchronisation précédente.
 
-**Correction et contrôle** — Partager la promesse en cours et désactiver le bouton avec un état « Reconnexion… ». Tester le double clic et le retour à l’état disponible après échec.
+**Corrigé** — Pilot partage une tentative de reconnexion entre les appels simultanés. Le bouton indique « Reconnexion… » et redevient disponible après un échec. [Tests](../src/services/macroPilot/runtime.test.ts)
 
 ### 59 · Position après fermeture annulée
 
@@ -567,7 +584,7 @@ Une fermeture moins de 500 ms après un déplacement annule la sauvegarde diffé
 
 La requête SQLite appliquée à un identifiant absent modifie zéro ligne. La fonction renvoie tout de même un succès, et le client peut afficher le titre localement.
 
-**Correction et contrôle** — Contrôler `rows_affected()` et signaler la disparition de la conversation. Couvrir un titre identique, un titre différent et un identifiant absent.
+**Corrigé** — Le dépôt vérifie le nombre de lignes concernées. Il accepte un titre changé ou identique et signale un identifiant absent. [Tests](../src-tauri/src/db/repository.rs)
 
 ### 61 · Diagnostic de disponibilité de Claude
 
@@ -609,7 +626,7 @@ Importer un fichier texte de 5 Kio a provoqué deux lectures de 5 120 octets par
 
 Avec une instruction système et un seul message court, `estimateSerializedPayloadTokens` a reçu quatre fois les mêmes messages en mode `pre_send`. Ce compteur mesure des calculs locaux, sans indiquer le nombre de requêtes facturées.
 
-**Correction et contrôle** — Réutiliser `preflightFootprint` pour la première estimation si tous les paramètres coïncident. Recalculer après modification du contexte. Comparer les appels et les décisions de compression sur les mêmes entrées.
+**Correction vérifiée** — L’orchestrateur réutilise `preflightFootprint` pour les mêmes paramètres. Le [test avant envoi](../src/services/contextCompactionOrchestrator.test.ts) mesure désormais un seul appel au lieu de quatre pour le message court. Il en mesure deux lorsqu’une ancienne lecture est élaguée ou qu’un résumé est créé. Dans le premier cas, la lecture récente est conservée et l’élagage suffit pour envoyer le contexte sans résumé. Le [test du diagnostic](../src/services/contextCompaction.test.ts) vérifie que le motif de dépassement est réévalué même lorsque les messages restent identiques.
 
 ### 66 · Lecture d’un seul fournisseur
 
@@ -617,7 +634,7 @@ Avec une instruction système et un seul message court, `estimateSerializedPaylo
 
 À l’admission d’un message, `get_provider_config` construit et trie la liste entière. Lorsque le gestionnaire de configuration est actif, chaque définition non supprimée entraîne une vérification séquentielle de disponibilité de la clé.
 
-**Correction et contrôle** — Partager la conversion avec la liste et ne charger que le fournisseur demandé. Comparer le nombre de lectures avec un puis vingt fournisseurs fictifs. Respecter les configurations anciennes, désactivées et supprimées.
+**Corrigé** — La requête SQL cible un seul fournisseur. Avec une ou vingt définitions fictives, une seule vérification de disponibilité de clé a lieu. Le gestionnaire construit encore le document de configuration entier en mémoire. [Tests](../src-tauri/src/db/repository.rs)
 
 ### 67 · Fenêtres fermées au démarrage
 
@@ -625,7 +642,7 @@ Avec une instruction système et un seul message court, `estimateSerializedPaylo
 
 Les réglages et la visionneuse de code sont montés dès l’affichage de la fenêtre principale. Les imports dynamiques sont donc sollicités avant que chaque composant teste son ouverture.
 
-**Correction et contrôle** — Conditionner leur montage à l’état d’ouverture et conserver les contrôleurs de mise à jour actifs. Mesurer les modules évalués au démarrage à froid et le délai à la première ouverture.
+**Corrigé** — À froid, aucun des deux modules de fenêtre n’est demandé. Les réglages et la visionneuse sont chargés à la première ouverture, les contrôleurs de mise à jour restent actifs. Le test utilise des modules simulés et ne mesure pas la latence du bureau. [Tests](../src/App.test.tsx)
 
 ### 68 · Filtrage du catalogue de modèles
 
@@ -633,7 +650,7 @@ Les réglages et la visionneuse de code sont montés dès l’affichage de la fe
 
 Le sélecteur parcourt tous les modèles actifs et cherche leurs métadonnées à chaque rendu, même fermé ou avec une recherche vide.
 
-**Correction et contrôle** — Éviter la recherche de métadonnées sans terme et mémoriser les choix. Mesurer les appels avec un grand catalogue. Vérifier l’ordre, la sélection au clavier dès l’ouverture et la recherche par famille.
+**Corrigé** — Sur 501 modèles, le scénario de recherche et de navigation sollicite 501 fois chacune des deux fonctions de recherche. Fermer le menu, vider la recherche ou naviguer au clavier ne relance pas ces calculs. [Tests](../src/components/ai/ModelDropdown.test.tsx)
 
 ### 69 · Compteurs de diagnostics
 
@@ -649,7 +666,7 @@ Le sélecteur parcourt tous les modèles actifs et cherche leurs métadonnées �
 
 Quand les citations changent, chaque ligne de réponse montée parcourt la liste jusqu’à trouver une carte système ou atteindre la fin.
 
-**Correction et contrôle** — Partager un ensemble des identifiants de messages associés à `macro-system-artifact:` tant que les citations restent identiques. Vérifier ajout, retrait et citation ordinaire sur plusieurs réponses visibles.
+**Corrigé** — La liste des citations partage un ensemble d’identifiants entre les réponses. L’ajout et le retrait d’une carte système mettent à jour cet ensemble, sans y inclure les citations ordinaires. [Tests](../src/services/agsdl/conversationArtifacts.test.ts)
 
 ### 71 · Tri de la recherche dans les fichiers
 
@@ -663,11 +680,11 @@ Le parcours limite déjà la liste à 600 candidats au maximum. Chaque dossier r
 
 **S · Lecture du code** · [run-tests.mjs L56](../dev/run-tests.mjs#L56) · [run-tests.mjs L270](../dev/run-tests.mjs#L270)
 
-Même avec un seul chemin exact dans `--only`, le lanceur parcourt le dépôt pour chacune des extensions `.test.ts` et `.test.tsx` avant de filtrer.
+Avec Bun 1.3.14, la médiane de 11 mesures de découverte pour `dev/run-tests.test.ts` passe de 301 ms pour le parcours complet (542 fichiers de test) à 0,07 ms pour la sélection exacte, hors démarrage de Bun et exécution des tests.
 
-**Correction et contrôle** — Mesurer le temps de découverte. Pour un chemin exact, valider directement le fichier dans le dépôt en conservant les exclusions. Comparer `--list` avec chemins Unix et Windows, filtre partiel et sélection complète.
+**Corrigé** — `--only` lit uniquement les dossiers des chemins demandés et écarte les liens symboliques, les chemins masqués et les répertoires exclus. Les [tests du lanceur](../dev/run-tests.test.ts) comparent les listes obtenues avec les séparateurs Unix et Windows, un filtre partiel et la découverte complète. Avec `--coverage`, le rapport conserve le décompte global grâce à un parcours après les tests.
 
-## Pistes à vérifier en conditions réelles
+## Pistes examinées après l’audit
 
 ### 73 · Coloration du code pendant la réponse
 
@@ -675,7 +692,7 @@ Même avec un seul chemin exact dans `--only`, le lanceur parcourt le dépôt po
 
 Pour un bloc sans langage reconnu, `highlightAuto` est recalculé quand son contenu change. Il reste à mesurer la fréquence réelle pendant une réponse progressive.
 
-**Expérience proposée** — Profiler un long bloc reçu par fragments. Si la détection domine le temps de rendu, afficher le texte échappé pendant la réception et colorer à la fin. Vérifier la copie et le rendu final.
+**Corrigé** — Pour un bloc sans langage reconnu reçu en 32 fragments, la détection automatique intervient une fois à la fin. Le texte intermédiaire est échappé et reste copiable. Les langages reconnus gardent leur coloration pendant la réception. [Tests](../src/components/chat/MarkdownRichContent.test.tsx)
 
 ### 74 · Sauvegardes de brouillons identiques
 
@@ -683,7 +700,7 @@ Pour un bloc sans langage reconnu, `highlightAuto` est recalculé quand son cont
 
 Une écriture différée de 250 ms et l’événement `pagehide` peuvent soumettre le même brouillon. La sauvegarde clone l’ensemble des brouillons avant de traiter les écritures.
 
-**Expérience proposée** — Compter les copies et écritures pour un texte inchangé après la temporisation. Ignorer uniquement les instantanés déjà confirmés, en conservant l’ordre d’utilisation, les pièces jointes et la reprise après échec.
+**Corrigé** — Deux sauvegardes identiques de texte simple, la première déjà confirmée, ne nécessitent plus qu’une copie complète. Le stockage local recevait déjà une seule écriture. Les pièces jointes, le changement d’ordre et les échecs gardent le traitement complet. [Tests](../src/stores/useChatStore.test.ts)
 
 ### 75 · Fermeture sans fenêtre principale
 
@@ -691,4 +708,4 @@ Une écriture différée de 250 ms et l’événement `pagehide` peuvent soumett
 
 Dans une branche de sortie implicite, le code bloque la sortie avant de rechercher la fenêtre principale. La possibilité que cette fenêtre ait déjà disparu reste à établir sur les plateformes prises en charge.
 
-**Expérience proposée** — Tracer les événements de fermeture, de disparition de la dernière fenêtre et de sortie explicite. Si le cas existe, assurer une sortie contrôlée qui exécute une seule fois les nettoyages et respecte les refus de fermeture.
+**Corrigé** — Wry peut demander une sortie implicite après la destruction de la dernière fenêtre. Macro attend l’accord de la fenêtre principale uniquement si elle existe. Un seul des événements de sortie déclenche le nettoyage. Les tests couvrent la décision et la transition d’état, sans manipulation du bureau. [Tests](../src-tauri/src/lib.rs)
