@@ -317,7 +317,7 @@ describe('app update store', () => {
       availableUpdate: { version: update.version },
       checkInProgress: false,
     });
-    expect(store.getState().error).toBeTruthy();
+    expect(store.getState().error).toBeNull();
     expect(await store.getState().installAndRestart()).toBe(false);
     store.getState().closeDetails();
     expect(await store.getState().checkForUpdates({ explicit: false })).toBe('error');

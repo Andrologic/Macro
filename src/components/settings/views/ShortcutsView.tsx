@@ -100,7 +100,7 @@ export const ShortcutsView: React.FC = () => {
     [localizedShortcutDefinitions]
   );
 
-  const applyBinding = React.useCallback((id: ShortcutId, binding: string | null) => {
+  const applyBinding = React.useCallback((id: ShortcutId, binding: string | null, recorder?: HTMLButtonElement | null) => {
     const conflict = binding && shortcutDefinitions.find(shortcut =>
       shortcut.id !== id && bindings[shortcut.id] === binding && shortcutsCanConflict(id, shortcut.id)
     );
@@ -116,6 +116,7 @@ export const ShortcutsView: React.FC = () => {
     }
     setBindingError(null);
     setBinding(id, binding);
+    recorder?.focus();
   }, [bindings, setBinding, shortcutDefinitions, shortcutLabelsById, t]);
 
   useEffect(() => {
@@ -255,6 +256,7 @@ export const ShortcutsView: React.FC = () => {
                 const label = id === 'chat.secondarySend' ? alternateAction : shortcut.label;
                 const binding = contextualKey ?? bindings[id];
                 const display = formatBindingForDisplay(binding);
+                const recorder = React.createRef<HTMLButtonElement>();
                 const isRecording = recordingId === id;
                 const defaultBinding = shortcut.defaultBinding ? normalizeBinding(shortcut.defaultBinding) : null;
                 const custom = binding !== defaultBinding;
@@ -294,20 +296,21 @@ export const ShortcutsView: React.FC = () => {
                             {custom && (
                               <button title={resetLabel} aria-label={`${resetLabel} · ${label}`}
                                 className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                onClick={() => applyBinding(id, defaultBinding)}>
+                                onClick={() => applyBinding(id, defaultBinding, recorder.current)}>
                                 <Icon name="rotate-ccw" size={14} />
                               </button>
                             )}
                             {binding && (
                               <button title={disableLabel} aria-label={`${disableLabel} · ${label}`}
                                 className="rounded-md p-1.5 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-                                onClick={() => applyBinding(id, null)}>
+                                onClick={() => applyBinding(id, null, recorder.current)}>
                                 <Icon name="minus" size={14} />
                               </button>
                             )}
                           </>
                         )}
                         <button
+                          ref={recorder}
                           title={recordLabel}
                           aria-label={`${recordLabel} · ${label} · ${display}`}
                           aria-description={detail}

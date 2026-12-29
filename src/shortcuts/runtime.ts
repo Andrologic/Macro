@@ -129,8 +129,8 @@ const createRuntimeDefinition = (
 
 const builtinShortcutRuntimeDefinitions: Record<ShortcutId, ShortcutRuntimeDefinition> = {
   'app.openSettings': createRuntimeDefinition('app.openSettings', {
-    constraints: {},
-    contextHints: [],
+    constraints: { settingsOpen: false },
+    contextHints: ['outsideSettings'],
     handler: ({ appState }) => {
       appState.openSettings();
       return true;

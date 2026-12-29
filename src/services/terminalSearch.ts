@@ -18,6 +18,11 @@ interface SearchRow {
   textLength: number;
 }
 
+function foldSearchText(text: string): string {
+  // Lowercasing Σ depends on word boundaries. Both forms occupy one UTF-16 unit.
+  return text.toLowerCase().replaceAll('ς', 'σ');
+}
+
 function getCellOffsets(rows: SearchRow[], cols: number, reusable: IBufferCell) {
   const starts: number[] = [];
   const ends: number[] = [];
@@ -48,8 +53,7 @@ export const findTerminalSearchMatches = (
   terminal: Pick<Terminal, 'buffer' | 'cols'>,
   query: string
 ): TerminalSearchMatch[] => {
-  const trimmedQuery = query.trim();
-  const normalizedQuery = trimmedQuery.toLowerCase();
+  const normalizedQuery = foldSearchText(query.trim());
   if (!normalizedQuery) {
     return [];
   }
@@ -73,7 +77,7 @@ export const findTerminalSearchMatches = (
       line = buffer.getLine(row);
     } while (line?.isWrapped);
 
-    const foldedText = text.toLowerCase();
+    const foldedText = foldSearchText(text);
     if (!foldedText.includes(normalizedQuery)) continue;
     const cells = getCellOffsets(rows, cols, reusable);
     let searchFrom = 0;

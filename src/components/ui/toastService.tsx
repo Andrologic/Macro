@@ -879,6 +879,7 @@ const emitTemplatedToastChannel = (
           title={payload.title}
           description={payload.description}
           actions={payload.actions ?? []}
+          showDismissButton={payload.closeButton !== false}
         />
       ) : (
         <InformationalNotificationToastBody

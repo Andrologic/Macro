@@ -646,6 +646,18 @@ describe('toast wrapper', () => {
     }, expect.any(AbortSignal));
   });
 
+  it('hides only the dismiss button on actionable notifications when closeButton is false', () => {
+    notify.actionRequired('Review pending', {
+      category: 'task_attention_required',
+      closeButton: false,
+      actions: [{ label: 'Open review', onClick: () => undefined }],
+    });
+
+    const markup = renderCustomToastAt();
+    expect(markup).toContain('Open review');
+    expect(markup).not.toContain('Dismiss notification');
+  });
+
   it('can hide the custom dismiss button when closeButton is false', () => {
     notify.info('Hidden dismiss', {
       description: 'No dismiss affordance',

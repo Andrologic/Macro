@@ -52,3 +52,15 @@ test('counts wide glyph padding and maps expanded lowercase text across multiple
     expect(findTerminalSearchMatches(terminal, 'bcde')).toEqual([{ row: 1, column: 3, length: 4 }]);
   });
 });
+
+test('matches both Greek sigma forms at and across a soft wrap', async () => {
+  await withTerminal(5, 'ΑΒΓΟΣΑ\r\nος', terminal => {
+    const matches = [
+      { row: 0, column: 3, length: 2 },
+      { row: 2, column: 0, length: 2 },
+    ];
+    expect(findTerminalSearchMatches(terminal, 'ΟΣ')).toEqual(matches);
+    expect(findTerminalSearchMatches(terminal, 'οσ')).toEqual(matches);
+    expect(findTerminalSearchMatches(terminal, 'ςα')).toEqual([{ row: 0, column: 4, length: 2 }]);
+  });
+});

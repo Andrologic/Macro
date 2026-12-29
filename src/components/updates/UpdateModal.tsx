@@ -33,7 +33,6 @@ export const UpdateModal: React.FC = () => {
     phase,
     update,
     errorOperation,
-    error,
     checkInProgress,
     detailsOpen,
     closeDetails,
@@ -45,7 +44,6 @@ export const UpdateModal: React.FC = () => {
       state.phase,
       state.availableUpdate,
       state.errorOperation,
-      state.error,
       state.checkInProgress,
       state.detailsOpen,
       state.closeDetails,
@@ -106,22 +104,14 @@ export const UpdateModal: React.FC = () => {
         }
         return installAndRestart();
       }, releaseShutdownGate, macroPilotRuntime);
-      if (installed) return;
+      if (installed || useAppUpdateStore.getState().phase === 'ready') return;
     } catch {
       if (!prepared) {
         notify.error(t('updates.prepareFailed', 'Macro could not prepare the restart'));
         return;
       }
-      notify.error(t('updates.installFailed', 'The update could not be installed'), {
-        description: useAppUpdateStore.getState().error ?? undefined,
-      });
-      return;
     }
-    if (useAppUpdateStore.getState().phase !== 'ready') {
-      notify.error(t('updates.installFailed', 'The update could not be installed'), {
-        description: useAppUpdateStore.getState().error ?? undefined,
-      });
-    }
+    notify.error(t('updates.installFailed', 'The update could not be installed'));
   };
 
   const requestInstall = () => {
@@ -216,7 +206,9 @@ export const UpdateModal: React.FC = () => {
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
           {cleanupFailed && (
-            <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>
+            <p role="alert" className="mb-3 text-sm text-destructive">
+              {t('updates.cleanupFailed', 'The previous update package could not be removed.')}
+            </p>
           )}
           {update.notes.trim() ? (
             <MarkdownRenderer content={update.notes} />

@@ -44,9 +44,13 @@ describe('ShortcutsView', () => {
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
     expect(container.querySelector('[role="status"]')).toBeNull();
     expect(current()).toBe(original);
+    find('Disable shortcut').focus();
     await act(async () => find('Disable shortcut').click());
+    expect(document.activeElement === find('Record shortcut')).toBe(true);
     expect(current()).toBeNull();
+    find('Reset to default').focus();
     await act(async () => find('Reset to default').click());
+    expect(document.activeElement === find('Record shortcut')).toBe(true);
     expect(current()).toBe(original);
   });
 

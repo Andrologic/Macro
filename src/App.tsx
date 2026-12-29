@@ -378,6 +378,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   }, [operating, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   const handleToggleRight = React.useCallback(() => {
+    if (!hasRightPanel) return;
     const nextState = !isRightOpen;
     setRightOpen(nextState);
     autoCollapseRef.current.right = false; // Manually toggled, clear memory
@@ -387,7 +388,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       autoCollapseRef.current.left = true;
       setLeftOpen(false);
     }
-  }, [graphLayout, dualPanelWidth, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+  }, [graphLayout, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   useGlobalShortcuts(handleToggleLeft, handleToggleRight);
 
@@ -591,7 +592,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
               <ModeRouter panel="left" />
             </div>
             <PanelResizer
-              onResize={(delta) => resizeActiveLeftPanel(Math.min(leftLimit, visibleLeftWidth + delta))}
+              onResize={(delta) => {
+                const width = Math.min(leftLimit, visibleLeftWidth + delta);
+                if (width !== visibleLeftWidth) resizeActiveLeftPanel(width);
+              }}
               className="hidden sm:flex"
               ariaLabel={t("common.resizeLeftPanel", "Resize left panel")}
             />
@@ -607,7 +611,10 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         {hasRightPanel && (isRightOpen || showCompactVersion) && (
           <>
             {isRightOpen && <PanelResizer
-              onResize={(delta) => setRightPanelWidth(Math.min(rightLimit, visibleRightWidth - delta))}
+              onResize={(delta) => {
+                const width = Math.min(rightLimit, visibleRightWidth - delta);
+                if (width !== visibleRightWidth) setRightPanelWidth(width);
+              }}
               className="hidden sm:flex"
               ariaLabel={t("common.resizeRightPanel", "Resize right panel")}
             />}

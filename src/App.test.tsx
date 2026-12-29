@@ -448,6 +448,14 @@ describe('App layout containment', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
       await act(async () => { root?.render(<App />); });
       expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('350px');
+      const handle = container.querySelector('[role="separator"]');
+      if (!handle) throw new Error('Missing graph resize handle');
+      await act(async () => {
+        handle.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+        );
+      });
+      expect(appState.setRightPanelWidth).not.toHaveBeenCalled();
       await act(async () => {
         Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1500 });
         window.dispatchEvent(new Event('resize'));
@@ -500,6 +508,35 @@ describe('App layout containment', () => {
       expect(container.querySelector<HTMLElement>('[data-tour-id="left-panel"]')?.style.width).toBe('420px');
       expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('600px');
       expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
+    } finally {
+      if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
+  });
+
+  it('ignores the right panel shortcut in a two-pane Chat view', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    appState.isRightPanelOpen = false;
+    appState.setLeftPanelOpen = mock();
+    appState.setRightPanelOpen = mock();
+    const { default: App } = await loadApp();
+    const views = await import('./composition/workspaceViews');
+    const resolve = views.resolveWorkspaceView;
+    spyOn(views, 'resolveWorkspaceView').mockImplementation((session) => {
+      const view = resolve(session);
+      return view && { ...view, panels: { left: view.panels.left, center: view.panels.center } };
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 900 });
+      await act(async () => { root?.render(<App />); });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+      expect(toggleRightFromShortcut).toBeDefined();
+      await act(async () => { toggleRightFromShortcut?.(); });
+      expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
+      expect(appState.setRightPanelOpen).not.toHaveBeenCalled();
     } finally {
       if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
       else Reflect.deleteProperty(window, 'innerWidth');

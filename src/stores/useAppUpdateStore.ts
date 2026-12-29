@@ -1,5 +1,4 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
-import i18n from '../i18n';
 import {
   appUpdaterClient,
   appUpdateErrorDetail,
@@ -94,7 +93,7 @@ export const createAppUpdateStore = (
           phase: 'error',
           checkInProgress: false,
           errorOperation: 'cleanup',
-          error: i18n.t('updates.cleanupFailed', 'The previous update package could not be removed.'),
+          error: null,
         });
         throw beforeResetError ?? error;
       }

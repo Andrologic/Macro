@@ -14,6 +14,7 @@ const saveUpdateChannelMock = mock(async (_channel?: 'stable' | 'preview') => un
 const notifyErrorMock = mock(() => undefined);
 const notifyActionRequiredMock = mock(() => undefined);
 
+let french = false;
 let updateState: Record<string, unknown>;
 
 const useAppUpdateStoreMock = Object.assign(
@@ -28,6 +29,9 @@ mock.module('react-i18next', () => ({
       fallbackOrOptions?: string | Record<string, unknown>,
       maybeOptions?: Record<string, unknown>,
     ) => {
+      if (french && key === 'updates.cleanupFailed') {
+        return 'Impossible de supprimer le paquet de la mise à jour précédente.';
+      }
       const fallback = typeof fallbackOrOptions === 'string'
         ? fallbackOrOptions
         : String(fallbackOrOptions?.defaultValue ?? key);
@@ -87,6 +91,7 @@ describe('UpdateChannelSettings', () => {
   let root: Root;
 
   beforeEach(() => {
+    french = false;
     updateState = {
       phase: 'ready',
       currentVersion: '0.1.1',
@@ -269,13 +274,19 @@ describe('UpdateChannelSettings', () => {
   it('offers another cleanup attempt before checking for updates after a failed discard', async () => {
     Object.assign(updateState, { phase: 'error', errorOperation: 'install' });
     resetMock.mockImplementationOnce(async () => {
-      Object.assign(updateState, { availableUpdate: null, errorOperation: 'cleanup', error: 'Cleanup failed' });
+      Object.assign(updateState, { availableUpdate: null, errorOperation: 'cleanup', error: null });
       throw new Error('cache busy');
     });
     await renderSettings();
     await act(async () => buttonByText('Download again')?.click());
     await renderSettings();
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Cleanup failed');
+    const alertText = () => container.querySelector('[role="alert"]')?.textContent;
+    expect(alertText()).toContain('The previous update package could not be removed.');
+    french = true;
+    await renderSettings();
+    expect(alertText()).toContain('Impossible de supprimer le paquet de la mise à jour précédente.');
+    expect(alertText()).not.toContain('The previous update package could not be removed.');
+    expect(resetMock).toHaveBeenCalledTimes(1);
     expect(checkForUpdatesMock).not.toHaveBeenCalled();
     await act(async () => buttonByText('Retry')?.click());
     expect(resetMock).toHaveBeenCalledTimes(2);

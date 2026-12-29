@@ -9,9 +9,10 @@ const resetMock = mock(async () => undefined);
 const checkForUpdatesMock = mock(async () => 'ready' as const);
 const flushMock = mock(async () => undefined);
 const savePreferenceMock = mock(async () => undefined);
-const notifyErrorMock = mock(() => undefined);
+const notifyErrorMock = mock((_title: string, _options?: { description?: string }) => undefined);
 
 let restartSafetySnapshot: RestartSafetySnapshot;
+let french = false;
 let updateState: Record<string, unknown>;
 let shutdownGateActive = false;
 
@@ -23,6 +24,9 @@ const useAppUpdateStoreMock = Object.assign(
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
     t: (_key: string, fallbackOrOptions?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+      if (french && _key === 'updates.cleanupFailed') {
+        return 'Impossible de supprimer le paquet de la mise à jour précédente.';
+      }
       const fallback = typeof fallbackOrOptions === 'string'
         ? fallbackOrOptions
         : String(fallbackOrOptions?.defaultValue ?? _key);
@@ -103,6 +107,7 @@ describe('UpdateModal', () => {
   beforeEach(() => {
     restartSafetySnapshot = emptySafetySnapshot();
     shutdownGateActive = false;
+    french = false;
     updateState = {
       phase: 'ready',
       availableUpdate: {
@@ -233,13 +238,19 @@ describe('UpdateModal', () => {
   it('offers another cleanup attempt before checking for updates after a failed discard', async () => {
     Object.assign(updateState, { phase: 'error', errorOperation: 'install' });
     resetMock.mockImplementationOnce(async () => {
-      Object.assign(updateState, { errorOperation: 'cleanup', error: 'Cleanup failed' });
+      Object.assign(updateState, { errorOperation: 'cleanup', error: null });
       throw new Error('cache busy');
     });
     await renderModal();
     await act(async () => buttonByText('Download again')?.click());
     await renderModal();
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain('Cleanup failed');
+    const alertText = () => document.querySelector('[role="alert"]')?.textContent;
+    expect(alertText()).toContain('The previous update package could not be removed.');
+    french = true;
+    await renderModal();
+    expect(alertText()).toContain('Impossible de supprimer le paquet de la mise à jour précédente.');
+    expect(alertText()).not.toContain('The previous update package could not be removed.');
+    expect(resetMock).toHaveBeenCalledTimes(1);
     expect(checkForUpdatesMock).not.toHaveBeenCalled();
     await act(async () => buttonByText('Retry')?.click());
     expect(resetMock).toHaveBeenCalledTimes(2);
@@ -248,14 +259,14 @@ describe('UpdateModal', () => {
 
   it('releases the shutdown gate when native activation cannot start', async () => {
     installAndRestartMock.mockImplementationOnce(async () => {
-      updateState.phase = 'error';
+      Object.assign(updateState, { phase: 'error', error: 'The update could not be installed' });
       return false;
     });
     await renderModal();
     await act(async () => buttonByText('Install now')?.click());
     expect(installAndRestartMock).toHaveBeenCalledTimes(1);
     expect(shutdownGateActive).toBe(false);
-    expect(notifyErrorMock).toHaveBeenCalledTimes(1);
+    expect(notifyErrorMock.mock.calls).toEqual([['The update could not be installed']]);
   });
 
   it('releases the shutdown gate without an error when native confirmation is declined', async () => {
@@ -270,7 +281,10 @@ describe('UpdateModal', () => {
     it(`resumes Pilot and releases the gate after ${failure}`, async () => {
       if (failure === 'flush') flushMock.mockImplementationOnce(async () => { throw Error('Flush failed'); });
       else installAndRestartMock.mockImplementationOnce(async () => {
-        if (failure === 'throw') throw Error('Install failed');
+        if (failure === 'throw') {
+          updateState.error = 'The update could not be installed';
+          throw Error('Install failed');
+        }
         return false;
       });
       await renderModal();
@@ -278,7 +292,9 @@ describe('UpdateModal', () => {
       expect(startPilotMock).toHaveBeenCalledTimes(1);
       expect(shutdownGateActive).toBe(false);
       if (failure === 'false') expect(notifyErrorMock).not.toHaveBeenCalled();
-      else expect(notifyErrorMock).toHaveBeenCalled();
+      else if (failure === 'throw') {
+        expect(notifyErrorMock.mock.calls).toEqual([['The update could not be installed']]);
+      } else expect(notifyErrorMock).toHaveBeenCalled();
       if (failure === 'flush') expect(installAndRestartMock).not.toHaveBeenCalled();
     });
   }

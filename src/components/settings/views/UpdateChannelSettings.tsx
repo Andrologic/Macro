@@ -167,6 +167,9 @@ export const UpdateChannelSettings: React.FC = () => {
   const downloading = phase === 'downloading';
   const busy = checkInProgress || checking || downloading || saving || phase === 'installing';
   const cleanupFailed = errorOperation === 'cleanup';
+  const errorDetail = cleanupFailed
+    ? t('updates.cleanupFailed', 'The previous update package could not be removed.')
+    : error;
   const hasUpdateError = phase === 'error' && !channelRefreshError;
   const hasStatus = checking || downloading || phase === 'ready' || phase === 'upToDate' || hasUpdateError;
   const channelOptions: Array<{
@@ -310,7 +313,7 @@ export const UpdateChannelSettings: React.FC = () => {
                       ? t('updates.checkFailed', 'Unable to check for updates')
                       : t('updates.updateFailed', 'The update could not be completed')}
                   </p>
-                  {error ? <p className="max-w-xl break-words text-xs text-muted-foreground">{error}</p> : null}
+                  {errorDetail ? <p className="max-w-xl break-words text-xs text-muted-foreground">{errorDetail}</p> : null}
                 </div>
               </div>
             ) : null}

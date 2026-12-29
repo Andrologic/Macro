@@ -320,6 +320,20 @@ describe('useGlobalShortcuts', () => {
     expect(appState.openSettings.mock.calls).toEqual([[]]);
   });
 
+  it('opens and closes settings with the same binding', async () => {
+    shortcutsState.bindings['app.closeSettings'] = shortcutsState.bindings['app.openSettings'];
+    await renderHook();
+
+    expect((await dispatchShortcut('app.openSettings')).defaultPrevented).toBe(true);
+    expect(appState.openSettings).toHaveBeenCalledTimes(1);
+    expect(appState.closeSettings).not.toHaveBeenCalled();
+
+    await act(async () => useAppStore.setState({ settingsOpen: true }));
+    expect((await dispatchShortcut('app.openSettings')).defaultPrevented).toBe(true);
+    expect(appState.openSettings).toHaveBeenCalledTimes(1);
+    expect(appState.closeSettings).toHaveBeenCalledTimes(1);
+  });
+
   it('closes settings when settings are open', async () => {
     appState.settingsOpen = true;
     await renderHook();
