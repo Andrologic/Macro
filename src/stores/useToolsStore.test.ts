@@ -356,6 +356,53 @@ describe('useToolsStore chat toolbox policy', () => {
     expect(services.updateMCPServerSettings).not.toHaveBeenCalled();
   });
 
+  it.each(['status snapshot', 'connection edit'])('handles a pending MCP discovery during a %s', async (change) => {
+    const { useToolsStore } = await loadUseToolsStore();
+    await useToolsStore.getState().loadSettings();
+    const { services } = await import('../services');
+    const github = useToolsStore.getState().mcpServers[0]!;
+    const transport = { type: 'streamable_http' as const, url: 'https://example.test/mcp' };
+    useToolsStore.setState({ mcpServers: [{ ...github, transport }] });
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const refresh = services.mcpRuntimeRefreshCatalog;
+    services.mcpRuntimeRefreshCatalog = mock(async (key) => {
+      started.resolve();
+      await release.promise;
+      return refresh(key);
+    });
+
+    const pending = useToolsStore.getState().refreshMCPServerTools(github.id);
+    await started.promise;
+    if (change === 'status snapshot') {
+      services.mcpRuntimeGetSnapshot = mock(async () => ({
+        generatedAt: 'synthetic',
+        servers: [{
+          key: { serverId: github.id, projectId: null, projectIds: [], configGeneration: 1 },
+          status: 'reconnecting' as const, updatedAt: 'synthetic',
+        }],
+      }));
+      await useToolsStore.getState().refreshMCPRuntimeSnapshot();
+      expect(useToolsStore.getState().mcpServers[0]?.status).toBe('degraded');
+    } else {
+      await useToolsStore.getState().upsertMCPServer({
+        ...github, transport: { ...transport, url: 'https://other.test/mcp' },
+      });
+    }
+    release.resolve();
+    await pending;
+
+    const server = useToolsStore.getState().mcpServers[0]!;
+    if (change === 'status snapshot') {
+      expect(server.tools?.map((tool: Tool) => tool.id)).toEqual(['mcp__github__list_issues']);
+      expect(server.status).toBe('online');
+    } else {
+      expect(server.tools).toEqual([]);
+      expect(server.status).toBe('offline');
+    }
+    expect(useToolsStore.getState().saving).toBe(false);
+  });
+
   it.each(['url', 'headers', 'oauth', 'rename'])('handles a discovered MCP catalog after a %s edit', async (edit) => {
     const { useToolsStore } = await loadUseToolsStore();
     await useToolsStore.getState().loadSettings();

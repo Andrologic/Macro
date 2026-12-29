@@ -431,14 +431,16 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
     set({ saving: true, lastError: null });
     const currentServers = get().mcpServers;
     const server = currentServers.find((s) => s.id === serverId);
-    const isCurrentRefresh = () => refreshVersion === settingsMutationVersion
-      && mcpRefreshTokens.get(serverId) === token
-      && get().mcpServers.find((candidate) => candidate.id === serverId) === server;
     if (!server) {
       mcpRefreshTokens.delete(serverId);
       set({ saving: mcpRefreshTokens.size > 0 });
       return;
     }
+    const isCurrentRefresh = () => refreshVersion === settingsMutationVersion
+      && mcpRefreshTokens.get(serverId) === token
+      && get().mcpServers.some((candidate) => candidate.id === serverId
+        && isMCPServerEnabled(candidate) === isMCPServerEnabled(server)
+        && sameMCPConnection(candidate, server));
 
     try {
       const snapshot = await services.mcpRuntimeConnect({ serverId, projectIds: [] });
@@ -505,6 +507,7 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
     set({ saving: true, lastError: null });
     try {
       await services.mcpOAuthLogout({ serverId, projectIds: [] });
+      mcpRefreshTokens.delete(serverId);
       set((state) => ({
         mcpServers: state.mcpServers.map((server) =>
           server.id === serverId

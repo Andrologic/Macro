@@ -692,15 +692,26 @@ describe('useProviderStore secret resolution', () => {
     });
   }
 
+  it('reports an endpoint failure even when cached models are available', async () => {
+    const store = await setupModelPreferences();
+    const cached = store.getState().modelsByProvider['provider-openai'];
+    probeModelsEndpointMock.mockResolvedValueOnce({
+      success: false, status: 'unreachable', source: 'models_endpoint', message: 'Unavailable', models: [],
+    });
+    const result = await store.getState().scanModelsForProviderWithResult('provider-openai');
+    expect(result).toEqual({ status: 'error', message: 'Unavailable', fallback: cached });
+    expect(store.getState().modelsByProvider['provider-openai']).toBe(cached);
+  });
+
   it('discards a scan response started before a preference commit', async () => {
     const store = await setupModelPreferences();
     const probe = deferred<Awaited<ReturnType<typeof probeModelsEndpointMock>>>();
     probeModelsEndpointMock.mockImplementationOnce(() => probe.promise);
-    const scan = store.getState().scanModelsForProvider('provider-openai');
+    const scan = store.getState().scanModelsForProviderWithResult('provider-openai');
     await flushAsyncWork();
     await store.getState().setProviderModelEnabled('provider-openai', 'model-a', false);
     probe.resolve({ success: true, status: 'reachable', source: 'models_endpoint', message: '', models: [] });
-    await scan;
+    expect((await scan).status).toBe('cancelled');
     expect(upsertProviderModelsMock).not.toHaveBeenCalled();
     expect(store.getState().providerReachabilityById['provider-openai']?.status).not.toBe('checking');
     expect(store.getState().connectionStatus['provider-openai']).not.toBe('checking');

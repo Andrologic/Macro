@@ -19,6 +19,7 @@ let saveMetadataModelConfigMock: ReturnType<typeof mock>;
 let addManualModelMock: ReturnType<typeof mock>;
 let updateManualModelMock: ReturnType<typeof mock>;
 let listProviderCatalogModelsMock: ReturnType<typeof mock>;
+let scanMock: ReturnType<typeof mock>;
 let refreshCatalogMock: ReturnType<typeof mock>;
 let refreshLoadedCatalogMock: ReturnType<typeof mock>;
 let catalogStatus: {
@@ -79,7 +80,7 @@ const loadModelsSettings = async () => {
       resetProviderModelContextOverflowLimit: mock(async () => undefined),
       setProviderModelContextWindowOverride: mock(async () => undefined),
       updateProviderSettings: mock(async () => undefined),
-      scanModelsForProvider: mock(async () => []),
+      scanModelsForProviderWithResult: scanMock,
       refreshLoadedModelContextCatalog: refreshLoadedCatalogMock,
       getAvailableReasoningEfforts: () => [],
     })),
@@ -241,6 +242,7 @@ describe('ModelsSettings metadata model config', () => {
       stale: true,
       error: null,
     };
+    scanMock = mock(async () => ({ status: 'success', models: [] }));
     refreshCatalogMock = mock(async () => ({
       lastFetchedAt: '2026-09-05T08:00:00.000Z',
       source: 'network' as const,
@@ -300,6 +302,29 @@ describe('ModelsSettings metadata model config', () => {
     expect(notifySuccess).toHaveBeenCalledWith('Models refreshed');
     expect(notifyError).toHaveBeenCalledTimes(1);
     expect(liveProviderStore!.getState().lastError).toBeNull();
+  });
+
+  it('keeps cancelled scans silent and reports endpoint errors with cached models', async () => {
+    providerConfigs = [provider('provider-a')];
+    const cached = modelsByProvider['provider-a'];
+    scanMock.mockResolvedValueOnce({ status: 'cancelled', models: cached })
+      .mockResolvedValueOnce({ status: 'error', message: 'Unavailable', fallback: cached });
+    const { ModelsSettings } = await loadModelsSettings();
+    await act(async () => {
+      root = createRoot(container!);
+      root.render(<ModelsSettings />);
+      await flush();
+    });
+    const sync = Array.from(container!.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Sync',
+    )!;
+    await act(async () => { sync.click(); await flush(); });
+    expect(scanMock).toHaveBeenCalledWith('provider-a');
+    expect(notifyError).not.toHaveBeenCalled();
+    expect(notifySuccess).not.toHaveBeenCalled();
+    await act(async () => { sync.click(); await flush(); });
+    expect(notifyError).toHaveBeenCalledWith('Unavailable');
+    expect(notifySuccess).not.toHaveBeenCalled();
   });
 
   it('registers the manual model menu with Dialog and preserves keyboard focus', async () => {

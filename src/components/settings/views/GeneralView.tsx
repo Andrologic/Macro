@@ -27,6 +27,7 @@ export const GeneralView: React.FC = () => {
         String(CHAT_MAX_TURNS_DEFAULT)
     );
     const [chatMaxTurnsLoaded, setChatMaxTurnsLoaded] = useState(false);
+    const confirmedLimitRef = useRef({ enabled: true, maxTurns: CHAT_MAX_TURNS_DEFAULT });
     const chatMaxTurnsSaveRevisionRef = useRef(0);
     const [isChatMaxTurnsEnabled, setIsChatMaxTurnsEnabled] = useState(true);
 
@@ -36,18 +37,20 @@ export const GeneralView: React.FC = () => {
         });
     };
 
-    const persistChatMaxTurns = async (
-        value: ChatMaxTurnsPreference,
-        previous: { enabled: boolean; maxTurns: number; draft: string }
-    ) => {
+    const persistChatMaxTurns = async (value: ChatMaxTurnsPreference) => {
         const revision = ++chatMaxTurnsSaveRevisionRef.current;
         try {
             await savePreference(PREF_KEYS.CHAT_MAX_TURNS, value);
+            confirmedLimitRef.current = {
+                enabled: value !== CHAT_MAX_TURNS_DISABLED,
+                maxTurns: value ?? confirmedLimitRef.current.maxTurns,
+            };
         } catch (error) {
             if (chatMaxTurnsSaveRevisionRef.current === revision) {
+                const previous = confirmedLimitRef.current;
                 setIsChatMaxTurnsEnabled(previous.enabled);
                 setChatMaxTurns(previous.maxTurns);
-                setChatMaxTurnsDraft(previous.draft);
+                setChatMaxTurnsDraft(String(previous.maxTurns));
             }
             reportSaveFailure(error);
         }
@@ -63,14 +66,10 @@ export const GeneralView: React.FC = () => {
 
             setChatMaxTurnsLoaded(true);
             const normalizedMaxTurns = normalizeChatMaxTurns(maxTurns);
-            if (normalizedMaxTurns === CHAT_MAX_TURNS_DISABLED) {
-                setIsChatMaxTurnsEnabled(false);
-                setChatMaxTurnsDraft(String(CHAT_MAX_TURNS_DEFAULT));
-                return;
-            }
-
+            const enabled = normalizedMaxTurns !== CHAT_MAX_TURNS_DISABLED;
             const committedMaxTurns = normalizedMaxTurns ?? CHAT_MAX_TURNS_DEFAULT;
-            setIsChatMaxTurnsEnabled(true);
+            confirmedLimitRef.current = { enabled, maxTurns: committedMaxTurns };
+            setIsChatMaxTurnsEnabled(enabled);
             setChatMaxTurns(committedMaxTurns);
             setChatMaxTurnsDraft(String(committedMaxTurns));
         });
@@ -99,42 +98,32 @@ export const GeneralView: React.FC = () => {
         }
 
         const nextValue = normalizeChatMaxTurns(numericValue) ?? CHAT_MAX_TURNS_DEFAULT;
-        const previous = {
-            enabled: isChatMaxTurnsEnabled,
-            maxTurns: chatMaxTurns,
-            draft: String(chatMaxTurns),
-        };
         setChatMaxTurns(nextValue);
         setChatMaxTurnsDraft(String(nextValue));
         if (nextValue !== chatMaxTurns) {
-            void persistChatMaxTurns(nextValue, previous);
+            void persistChatMaxTurns(nextValue);
         }
     };
 
     const updateChatMaxTurnsEnabled = (enabled: boolean) => {
-        const previous = {
-            enabled: isChatMaxTurnsEnabled,
-            maxTurns: chatMaxTurns,
-            draft: chatMaxTurnsDraft,
-        };
         setIsChatMaxTurnsEnabled(enabled);
         if (enabled) {
             const nextValue = normalizeChatMaxTurns(chatMaxTurns);
             if (nextValue === CHAT_MAX_TURNS_DISABLED) {
                 setChatMaxTurns(CHAT_MAX_TURNS_DEFAULT);
                 setChatMaxTurnsDraft(String(CHAT_MAX_TURNS_DEFAULT));
-                void persistChatMaxTurns(CHAT_MAX_TURNS_DEFAULT, previous);
+                void persistChatMaxTurns(CHAT_MAX_TURNS_DEFAULT);
                 return;
             }
 
             setChatMaxTurns(nextValue);
             setChatMaxTurnsDraft(String(nextValue));
-            void persistChatMaxTurns(nextValue, previous);
+            void persistChatMaxTurns(nextValue);
             return;
         }
 
         setChatMaxTurnsDraft(String(chatMaxTurns));
-        void persistChatMaxTurns(CHAT_MAX_TURNS_DISABLED, previous);
+        void persistChatMaxTurns(CHAT_MAX_TURNS_DISABLED);
     };
 
     const handleChatMaxTurnsKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {

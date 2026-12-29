@@ -484,6 +484,40 @@ describe('GeneralView', () => {
     expect(notifyErrorMock).toHaveBeenCalledTimes(1);
   });
 
+  for (const firstSucceeds of [false, true]) {
+    const expected = firstSucceeds ? '12' : '50';
+    it(`restores ${expected} turns when the first save ${firstSucceeds ? 'succeeds' : 'fails'} and the second fails`, async () => {
+      loadPreferenceMock.mockImplementation(async (key) =>
+        key === 'chatMaxTurns' ? 50 : 'automatic'
+      );
+      let finishFirst!: () => void;
+      let rejectSecond!: () => void;
+      savePreferenceMock
+        .mockImplementationOnce(() => new Promise<undefined>((resolve, reject) => {
+          finishFirst = () => firstSucceeds ? resolve(undefined) : reject(new Error('first write rejected'));
+        }))
+        .mockImplementationOnce(() => new Promise<undefined>((_, reject) => {
+          rejectSecond = () => reject(new Error('second write rejected'));
+        }));
+      const { GeneralView } = await loadGeneralView();
+      await act(async () => { root?.render(<GeneralView />); });
+
+      const input = container!.querySelector<HTMLInputElement>('#chat-max-turns')!;
+      expect(input.value).toBe('50');
+      for (const value of ['12', '20']) {
+        await act(async () => setInputValue(input, value));
+        await act(async () => pressEnter(input));
+      }
+      expect(savePreferenceMock.mock.calls).toEqual([['chatMaxTurns', 12], ['chatMaxTurns', 20]]);
+
+      await act(async () => finishFirst());
+      expect(input.value).toBe('20');
+      await act(async () => rejectSecond());
+      expect(input.value).toBe(expected);
+      expect(notifyErrorMock).toHaveBeenCalledTimes(firstSucceeds ? 1 : 2);
+    });
+  }
+
   it('clamps max agent turns on blur and restores empty drafts without saving', async () => {
     loadPreferenceMock.mockImplementation(async (key?: string) =>
       key === 'chatMaxTurns' ? 11 : 'automatic'

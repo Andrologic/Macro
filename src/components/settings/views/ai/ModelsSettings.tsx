@@ -141,7 +141,7 @@ export const ModelsSettings: React.FC = () => {
     resetProviderModelContextOverflowLimit,
     setProviderModelContextWindowOverride,
     updateProviderSettings,
-    scanModelsForProvider,
+    scanModelsForProviderWithResult,
     refreshLoadedModelContextCatalog,
     getAvailableReasoningEfforts,
   } = useProviderStore();
@@ -234,9 +234,14 @@ export const ModelsSettings: React.FC = () => {
   const syncProvider = async (providerId: string) => {
     setSyncingProvider(providerId);
     try {
-      await refreshCatalog(providerId);
-      await scanModelsForProvider(providerId);
-      notify.success(t('models.modelsRefreshed', 'Models refreshed'));
+      const catalog = await refreshCatalog(providerId);
+      const result = await scanModelsForProviderWithResult(providerId);
+      if (result.status === 'cancelled') return;
+      if (result.status === 'error') {
+        notify.error(result.message || t('models.refreshFailed', 'Failed to refresh models'));
+      } else if (!catalog.error) {
+        notify.success(t('models.modelsRefreshed', 'Models refreshed'));
+      }
     } catch (error) {
       notify.error(getErrorMessage(error, t('models.refreshFailed', 'Failed to refresh models')));
     } finally {
