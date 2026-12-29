@@ -102,17 +102,24 @@ Tauri de développement. Les mesures de rendu restent synthétiques.
 | macOS · Audio | Dans WebKit, une piste silencieuse générée en mémoire remplace l’entrée physique. Une seule demande d’arrêt précède le décodage. La sortie WAV est mono, en PCM 16 bits à 16 kHz. |
 | macOS · Operate | Après un démarrage direct dans Operate, le dialogue a un fond opaque. Avec un catalogue vide, « Lancer » est désactivé et aucune vérification ne reste affichée. Échap ferme le dialogue. |
 | macOS · Mises à jour | Sans serveur de mise à jour configuré, le message d’échec apparaît une seule fois. Il suit le changement de langue du français à l’anglais puis le retour au français. |
-| macOS · Fermeture | Macro quitte avec le code 0 dans les trois cas testés, via le bouton de fermeture, via la commande Quitter du menu de l’application et après destruction de la dernière fenêtre. |
+| macOS · Fermeture | Le bouton de fermeture, la commande Quitter, le raccourci ⌘Q sur clavier AZERTY et la destruction de la dernière fenêtre donnent tous le code de sortie 0. Le raccourci a déclenché une seule demande de fermeture AppKit. |
 | Linux ARM64 · Fermeture | Sous Xvfb et D-Bus, deux passages de chaque scénario ont abouti au code 0, par fermeture normale comme par destruction de la dernière fenêtre. |
+| Windows x64 · Fermeture | Dans une session graphique, WebView2 a affiché la fenêtre de Macro avec l’espace de travail configuré. La fermeture normale et la destruction de la dernière fenêtre ont chacune donné le code de sortie 0. |
 
 Pour le cas où la fenêtre disparaît, un test d’intégration temporaire appelle
 `destroy()` sur la fenêtre Tauri visible. Le journal confirme sa destruction
-avant la demande de sortie. Sur les deux systèmes, chaque service contrôlé
+avant la demande de sortie. Sur les trois systèmes, chaque service contrôlé
 (MCP, Connect, opérations sur les secrets et surveillance des fichiers)
 démarre et termine son nettoyage une seule fois par sortie. Sous Linux,
 le premier passage a signalé un avertissement FUSE du portail de fichiers.
 Le second passage, avec un répertoire d’exécution privé, a réussi sans cet
 avertissement.
+
+Sous Windows, le premier essai en session SSH sans affichage a échoué à la
+création de la fenêtre WebView2. Les deux scénarios ont été rejoués dans la
+session graphique avec un profil temporaire valide. Le test utilise un binaire
+x64 compilé avec LLVM-MinGW. La chaîne MSVC et l’installateur de distribution
+restent hors du périmètre de cet essai.
 
 Les vérifications natives ont révélé trois défauts. Les commits `9b0308040`
 et `7ce8a907b` corrigent le faux message de vérification, le doublon de traduction
@@ -120,10 +127,8 @@ et les styles manquants du dialogue. Les trois parcours ont été rejoués sur
 macOS. Les 542 fichiers de tests Bun ont de nouveau réussi, de même que les
 contrôles TypeScript, ESLint et de taille des fichiers compilés.
 
-**Limites** — La fermeture sous Windows reste à tester sur une machine équipée
-de Bun, Rust et des outils de compilation Visual Studio. Les annonces vocales
-de VoiceOver, la capture au microphone et la transcription de la voix restent
-à vérifier. Le raccourci ⌘Q n’a pas pu être confirmé séparément du menu.
+**Limites** — Les annonces vocales de VoiceOver, la capture au microphone et
+la transcription de la voix restent à vérifier.
 Le contrôle des mises à jour couvre l’affichage de l’échec, sans
 téléchargement ni installation.
 
@@ -741,4 +746,4 @@ Une écriture différée de 250 ms et l’événement `pagehide` peuvent soumett
 
 Dans une branche de sortie implicite, le code bloque la sortie avant de rechercher la fenêtre principale. La possibilité que cette fenêtre ait déjà disparu reste à établir sur les plateformes prises en charge.
 
-**Corrigé** — Wry peut demander une sortie implicite après la destruction de la dernière fenêtre. Macro attend l’accord de la fenêtre principale uniquement si elle existe. Un seul des événements de sortie déclenche le nettoyage. Ce scénario a été vérifié dans Tauri sur macOS et Linux ARM64. [Tests](../src-tauri/src/lib.rs)
+**Corrigé** — Wry peut demander une sortie implicite après la destruction de la dernière fenêtre. Macro attend l’accord de la fenêtre principale uniquement si elle existe. Un seul des événements de sortie déclenche le nettoyage. Ce scénario a été vérifié dans Tauri sur macOS, Linux ARM64 et Windows x64. [Tests](../src-tauri/src/lib.rs)
