@@ -134,6 +134,7 @@ bun run version:check
 bun run typecheck
 bun run lint
 bun run test
+bun run build:ai-runtime
 cargo test --manifest-path src-tauri/Cargo.toml
 bun run build
 ```

@@ -57,7 +57,11 @@ Si deux fenêtres modifient le même brouillon, Architect affiche le numéro de 
 
 ## 4. Tester la version dans Operate
 
-Dans **Architect**, ouvrez **Version 1** sous « Actions de réunion » et cliquez sur **Lancer**. Dans **Message de départ**, collez cette note fictive.
+Dans **Architect**, ouvrez **Version 1** sous « Actions de réunion » et cliquez sur **Lancer**.
+
+Si le blueprint utilise Argentic et que Macro vous demande une configuration, sélectionnez le fichier JSON de vos fournisseurs Argentic sous **Importer le fichier de configuration Argentic**. Macro relance automatiquement les vérifications. Si aucun autre problème ne bloque le lancement, le bouton **Lancer dans Operate** ou **Continuer** devient actif.
+
+Dans **Message de départ**, collez cette note fictive.
 
 > Léa enverra le compte rendu. Sam réservera la salle. Il reste à préparer l’ordre du jour.
 
