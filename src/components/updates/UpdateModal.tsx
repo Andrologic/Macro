@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppUpdateStore } from '../../stores/useAppUpdateStore';
@@ -19,7 +19,11 @@ import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { notify } from '../ui/toastService';
+import { updateFailureLabel } from './updateFailureLabel';
 import { UpdateImpactList } from './UpdateImpactList';
+
+// Roots share the staged package, but each dialog owns its own consent and cancellation.
+const preparingUpdates = new WeakMap<AppUpdateMetadata, symbol>();
 
 export const UpdateModal: React.FC = () => {
   const update = useAppUpdateStore((state) => state.detailsOpen ? state.availableUpdate : null);
@@ -51,7 +55,6 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
   const [pending, setPending] = useState<'checking' | 'preparing' | null>(null);
   const attemptRef = useRef<symbol | null>(null);
   useEffect(() => () => { attemptRef.current = null; }, []);
-  const closeActionRef = useRef<HTMLButtonElement>(null);
 
   const redownload = async () => {
     try {
@@ -62,7 +65,7 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
     }
     const outcome = await checkForUpdates({ explicit: true });
     if (outcome === 'error') {
-      notify.error(t('updates.downloadFailed', 'The update could not be downloaded'));
+      notify.error(updateFailureLabel(useAppUpdateStore.getState().errorOperation, (key, fallback) => t(key, fallback)));
     }
   };
 
@@ -74,13 +77,16 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
 
   const warning = phase === 'ready' && !isInstalling ? restartWarning : null;
   const impactId = useId();
-  const statusRef = useRef<HTMLDivElement>(null);
+  // Keep Dialog registered across phase changes while its focus target swaps.
+  const initialFocusRef = useRef<HTMLElement | null>(null);
+  const setFocusTarget = useCallback((element: HTMLElement | null) => {
+    initialFocusRef.current = element;
+  }, []);
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // A changed set of activities requires a new decision, including for keyboard users.
     if (warning && bodyRef.current) bodyRef.current.scrollTop = 0;
-    if (isInstalling) statusRef.current?.focus();
-    else closeActionRef.current?.focus();
+    initialFocusRef.current?.focus();
   }, [warning, isInstalling]);
 
   const close = () => {
@@ -92,7 +98,7 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
   };
 
   const requestInstall = async (approved?: RestartSafetySnapshot) => {
-    if (attemptRef.current || phase !== 'ready') return;
+    if (attemptRef.current || phase !== 'ready' || preparingUpdates.has(update)) return;
     const attempt = Symbol();
     attemptRef.current = attempt;
     setPending('checking');
@@ -111,6 +117,9 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
         return;
       }
 
+      // Another root may have claimed preparation during the initial safety read.
+      if (preparingUpdates.has(update)) return;
+      preparingUpdates.set(update, attempt);
       await runWithPotentialShutdown(async () => {
         if (cancelled()) return false;
         const current = await readRestartSafetySnapshot(useChatStore.getState);
@@ -155,6 +164,7 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
       });
       else if (!cancelled()) notify.error(t('updates.prepareFailed', 'Macro could not prepare the restart'));
     } finally {
+      if (preparingUpdates.get(update) === attempt) preparingUpdates.delete(update);
       if (attemptRef.current === attempt) {
         attemptRef.current = null;
         setPending(null);
@@ -176,7 +186,7 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
       ariaDescribedBy={warning ? impactId : undefined}
       onClose={close}
       closeOnEscape={!isInstalling}
-      initialFocusRef={closeActionRef}
+      initialFocusRef={initialFocusRef}
       backdropClassName="fixed inset-0 z-[12500] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm"
     >
       <article className="flex max-h-[min(86vh,720px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl ring-1 ring-white/5">
@@ -215,7 +225,7 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
               <UpdateImpactList snapshot={warning} />
             </>
           ) : isInstalling ? (
-            <div ref={statusRef} role="status" tabIndex={-1} className="text-sm text-muted-foreground outline-none">
+            <div ref={setFocusTarget} role="status" tabIndex={-1} className="text-sm text-muted-foreground outline-none">
               <span className="sr-only">{heading} · Macro v{update.version}. </span>
               {t('updates.restartRequired', 'Macro will reopen after the update is installed.')}
             </div>
@@ -260,7 +270,7 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
               </Button>
             )}
             <Button
-              ref={closeActionRef}
+              ref={setFocusTarget}
               type="button"
               size="sm"
               variant={warning ? 'primary' : 'ghost'}

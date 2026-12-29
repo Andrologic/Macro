@@ -8,7 +8,7 @@ import type { AppInstallResult } from '../../stores/useAppUpdateStore';
 const closeDetailsMock = mock(() => undefined);
 const installAndRestartMock = mock(async (_runs: string[]): Promise<AppInstallResult> => ({ outcome: 'started' }));
 const resetMock = mock(async () => undefined);
-const checkForUpdatesMock = mock(async () => 'ready' as const);
+const checkForUpdatesMock = mock(async (): Promise<'ready' | 'error'> => 'ready');
 const flushMock = mock(async () => undefined);
 const savePreferenceMock = mock(async () => undefined);
 const notifyErrorMock = mock((_title: string, _options?: { description?: string }) => undefined);
@@ -243,6 +243,23 @@ describe('UpdateModal', () => {
     expect(installAndRestartMock).not.toHaveBeenCalled();
   });
 
+  it('keeps focus on the status when opened during installation and restores the opener', async () => {
+    const opener = document.createElement('button');
+    container.before(opener);
+    try {
+      opener.focus();
+      updateState.phase = 'installing';
+      await renderModal();
+      expect(document.activeElement?.getAttribute('role')).toBe('status');
+
+      updateState.detailsOpen = false;
+      await renderModal();
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
+
   it('replaces the warning with installation status, then offers recovery if unconfirmed', async () => {
     activeRunsMock.mockResolvedValue(['running']);
     await renderModal();
@@ -250,6 +267,7 @@ describe('UpdateModal', () => {
     updateState.phase = 'installing';
     await renderModal();
     const status = document.querySelector('[role="status"]');
+    expect(document.activeElement).toBe(status);
     expect(status?.textContent).toContain('Installing update');
     expect(status?.textContent).toContain('Macro will reopen');
     expect(document.querySelector('article button')).toBeNull();
@@ -360,6 +378,18 @@ describe('UpdateModal', () => {
     expect(checkForUpdatesMock).toHaveBeenCalledWith({ explicit: true });
     expect(installAndRestartMock).toHaveBeenCalledTimes(0);
   });
+  it('identifies a failed check before a replacement download starts', async () => {
+    updateState.phase = 'error';
+    updateState.errorOperation = 'install';
+    checkForUpdatesMock.mockImplementationOnce(async () => {
+      updateState.errorOperation = 'check';
+      return 'error' as const;
+    });
+    await renderModal();
+    await act(async () => buttonByText('Download again')?.click());
+    expect(notifyErrorMock).toHaveBeenCalledWith('Unable to check for updates');
+  });
+
   it('offers another cleanup attempt before checking for updates after a failed discard', async () => {
     Object.assign(updateState, { phase: 'error', errorOperation: 'install' });
     resetMock.mockImplementationOnce(async () => {
@@ -417,4 +447,34 @@ describe('UpdateModal', () => {
       ]);
     });
   }
+
+  it('installs once without a preparation error when two modals share the update', async () => {
+    let finishFlush!: () => void;
+    flushMock.mockImplementationOnce(() => new Promise<undefined>(resolve => {
+      finishFlush = () => resolve(undefined);
+    }));
+    const otherContainer = document.createElement('div');
+    document.body.append(otherContainer);
+    const otherRoot = createRoot(otherContainer);
+    try {
+      await renderModal();
+      await act(async () => otherRoot.render(<UpdateModal />));
+      const buttons = Array.from(document.querySelectorAll('button'))
+        .filter(button => button.textContent === 'Install now');
+      expect(buttons).toHaveLength(2);
+
+      await act(async () => buttons[0].click());
+      expect(isAppShutdownGateActive()).toBe(true);
+      await act(async () => buttons[1].click());
+      expect(installAndRestartMock).not.toHaveBeenCalled();
+      await act(async () => finishFlush());
+
+      expect(flushMock).toHaveBeenCalledTimes(1);
+      expect(installAndRestartMock).toHaveBeenCalledTimes(1);
+      expect(notifyErrorMock).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => otherRoot.unmount());
+      otherContainer.remove();
+    }
+  });
 });

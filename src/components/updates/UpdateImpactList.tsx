@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RestartSafetySnapshot } from '../../services/restartSafety';
-import { readRestartExecutionTitle } from '../../services/restartExecutionTitles';
+import { loadRestartExecutionTitles } from '../../services/restartExecutionTitles';
 import { Icon } from '../ui/Icon';
 
 export const UpdateImpactList = ({ snapshot }: { snapshot: RestartSafetySnapshot }) => {
@@ -10,18 +10,8 @@ export const UpdateImpactList = ({ snapshot }: { snapshot: RestartSafetySnapshot
   const { activeAgents, activeExecutions } = snapshot;
 
   useEffect(() => {
-    let cancelled = false;
-    // Resolve one capture at a time without delaying the warning or the safe action.
-    const resolveTitles = async () => {
-      for (const run of activeExecutions ?? []) {
-        if (run.title) continue;
-        const title = await readRestartExecutionTitle(run.id);
-        if (cancelled) return;
-        if (title) setTitles(previous => new Map(previous).set(run.id, title));
-      }
-    };
-    void resolveTitles();
-    return () => { cancelled = true; };
+    const ids = (activeExecutions ?? []).filter(run => !run.title).map(run => run.id);
+    return loadRestartExecutionTitles(ids, setTitles);
   }, [activeExecutions]);
 
   const counts = new Map<string, number>();
