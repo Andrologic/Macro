@@ -239,6 +239,7 @@
       "mcpRemoteUnsupported": "This version of Macro cannot use the remote tool server “{{subject}}” when running a blueprint.",
       "mcpRemoteDeclaredSecrets": "Declared credentials: {{names}}.",
       "mcpIsolationUnavailable": "Macro cannot run the tool “{{subject}}” in a protected space on this computer, so it will not start it.",
+      "commandWorkspaceRequired": "Local commands require the approved “workspace” permission for AgSDL on this computer and write access to the project. Check these permissions before trying again.",
       "mcpWorkspaceRequired": "The tool “{{subject}}” needs permission to work in the run’s folder, and the current permission settings do not allow it.",
       "mcpRetainedProgramRequired": "The tool “{{subject}}” relies on a program that is not shipped with the blueprint, so Macro cannot be sure what it would run.",
       "mcpAbsoluteInterpreterRequired": "The tool “{{subject}}” starts a script without saying exactly which program runs it, so Macro cannot start it safely.",

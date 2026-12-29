@@ -37,6 +37,14 @@ autorisé pour ces données. Les services MCP tiers restent indépendants.
 
 ## Recette de lecture
 
+Pour une tâche locale réduite à une commande comme `echo 50 orders`, vérifier
+d’abord que le mode de lecture seule bloque le départ sans créer d’exécution.
+Dans un profil de recette isolé, le lancement nécessite le réglage utilisateur
+`tools.agsdlHostPermissions` approuvé à `"workspace"` et un projet accessible
+en écriture. Une modification externe encore en attente ne suffit pas.
+Revérifier les droits dans la fenêtre de lancement, puis lancer une seule fois.
+Rétablir la lecture seule et vérifier que le fil peut toujours relire la sortie.
+
 Ouvrir une tâche locale sans agent métier puis un déploiement avec deux
 passages datés. Demander le dernier résultat puis comparer les deux rapports
 distants. Vérifier les chiffres dans les rapports d’origine. Fermer et rouvrir

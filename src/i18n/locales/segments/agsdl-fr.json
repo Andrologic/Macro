@@ -239,6 +239,7 @@
       "mcpRemoteUnsupported": "Cette version de Macro ne peut pas utiliser le serveur d’outils distant « {{subject}} » pour exécuter un blueprint.",
       "mcpRemoteDeclaredSecrets": "Identifiants déclarés : {{names}}.",
       "mcpIsolationUnavailable": "Macro ne peut pas faire tourner l’outil « {{subject}} » dans un espace protégé sur cet ordinateur ; il ne le démarrera donc pas.",
+      "commandWorkspaceRequired": "Les commandes locales nécessitent l’autorisation AgSDL « workspace » approuvée sur cet ordinateur et un accès en écriture au projet. Vérifiez ces droits avant de réessayer.",
       "mcpWorkspaceRequired": "L’outil « {{subject}} » doit pouvoir travailler dans le dossier de l’exécution, et les réglages de permissions actuels ne le permettent pas.",
       "mcpRetainedProgramRequired": "L’outil « {{subject}} » s’appuie sur un programme qui n’est pas fourni avec le blueprint ; Macro ne peut donc pas savoir avec certitude ce qu’il lancerait.",
       "mcpAbsoluteInterpreterRequired": "L’outil « {{subject}} » démarre un script sans indiquer précisément quel programme l’exécute ; Macro ne peut donc pas le démarrer en sécurité.",

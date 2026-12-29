@@ -937,6 +937,15 @@ fn requirements(
             )
         )
         && !crate::core::tool_policy::agsdl_native_read_only(policy);
+    // Shell calls run on the host without an agent whose permissions could
+    // authorize them. Check the effective policy at preview and again at Start.
+    if !workspace_calls
+        && preview.direct_calls.iter().any(|call| {
+            call.usage == Usage::Reachable && matches!(call.target, CallTarget::Shell { .. })
+        })
+    {
+        blockers.push(Blocker::new("commandWorkspaceRequired", ""));
+    }
     for (id, server) in &preview.mcp_servers {
         let qualified = launch_mcp.qualification.get(id).ok_or_else(storage_error)?;
         if !qualified.is_used() {

@@ -239,6 +239,7 @@
       "mcpRemoteUnsupported": "このバージョンの Macro は、ブループリントの実行でリモートツールサーバー「{{subject}}」を使用できません。",
       "mcpRemoteDeclaredSecrets": "宣言されている認証情報は {{names}} です。",
       "mcpIsolationUnavailable": "この端末ではツール「{{subject}}」を保護された環境で実行できないため、Macro は起動しません。",
+      "commandWorkspaceRequired": "ローカルコマンドを実行するには、このコンピューターで AgSDL の「workspace」権限が承認され、プロジェクトに書き込める必要があります。権限を確認してから再試行してください。",
       "mcpWorkspaceRequired": "ツール「{{subject}}」は実行用フォルダーで作業する必要がありますが、現在の権限設定では許可されていません。",
       "mcpRetainedProgramRequired": "ツール「{{subject}}」はブループリントに含まれていないプログラムに依存しているため、Macro は何が実行されるか確実に判断できません。",
       "mcpAbsoluteInterpreterRequired": "ツール「{{subject}}」はスクリプトをどのプログラムで実行するかを正確に示していないため、Macro は安全に起動できません。",

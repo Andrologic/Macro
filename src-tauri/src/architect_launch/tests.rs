@@ -1137,6 +1137,35 @@ async fn manual_launch_creates_distinct_folders_and_does_not_remember_an_overrid
 }
 
 #[tokio::test]
+async fn shell_only_launch_requires_approved_workspace_access_before_start() {
+    let data = tempfile::tempdir().unwrap();
+    let mut doc = manifest();
+    doc["agents"] = json!({});
+    doc["flow"] = json!({"entry":"report","steps":{
+        "report":{"type":"call","command":"echo 50 orders"}
+    }});
+    let (pool, version) = archive_fixture(data.path(), doc).await;
+    let manager = manager_for_test(data.path()).await;
+    let blocked = preview(&manager, &pool, data.path(), version.clone(), None).await;
+    assert_eq!(blocked.blockers[0].code, "commandWorkspaceRequired");
+    set_host_ceiling(&manager, json!("workspace")).await;
+    let ready = preview(&manager, &pool, data.path(), version.clone(), None).await;
+    assert!(ready.blockers.is_empty());
+    // Permissions can be withdrawn after the user has seen the plan.
+    set_host_ceiling(&manager, json!("read-only")).await;
+    let host = HostState::new();
+    let refusal = start::launch(
+        runtime(&host, &manager, &pool, data.path()),
+        request(version, ready.consent_token),
+    )
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(refusal.code, "commandWorkspaceRequired");
+    assert!(run_systems(&pool).await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn mcp_requirements_use_reachable_calls_and_refuse_unqualified_launch() {
     let data = tempfile::tempdir().unwrap();
     let mut doc = manifest();

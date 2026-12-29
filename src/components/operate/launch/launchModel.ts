@@ -66,6 +66,7 @@ type Blocker = LaunchPreview["blockers"][number];
 export type BlockerView =
   | { kind: "model"; agent: string }
   | { kind: "folder" }
+  | { kind: "commandPolicy" }
   | { kind: "mcpRemote"; server: string; technical: string; textKey: string }
   | ({ kind: "codex"; technical: string } & CodexBlocker)
   | { kind: "author"; textKey: string; subject: string; technical: string };
@@ -79,6 +80,7 @@ export function classifyBlocker({ code, subject, codexPlatform }: Blocker): Bloc
   const technical = [code, subject].filter(Boolean).join(" · ");
   if (code === "modelUnavailable") return { kind: "model", agent: subject };
   if (code === "workingFolderRequired") return { kind: "folder" };
+  if (code === "commandWorkspaceRequired") return { kind: "commandPolicy" };
   if (["mcpRemoteUnsupported", "mcpEndpointUnsupported", "mcpSecretDeliveryRequired", "mcpSecretHeader", "mcpSecretHeaderConflict",
     "mcpPrivateNetworkRequired", "mcpAddressScopeMismatch", "mcpAddressUnsupported"].includes(code))
     return { kind: "mcpRemote", server: subject, technical, textKey: code };
@@ -95,7 +97,7 @@ export function isRecheckFailure(code: string): boolean {
   return ["WORKING_FOLDER_IN_USE", "WORKING_FOLDER_CHANGED", "WORKING_FOLDER_UNAVAILABLE", "workingFolderRequired",
     "CONSENT_REQUIRED", "MODEL_UNAVAILABLE", "MCP_SECRETS_UNAVAILABLE", "ARGENTIC_PROVIDER_CONFIG",
     // Launch admission returns the preview blocker code when a provider changed.
-    "modelUnavailable", "codexUnavailable",
+    "modelUnavailable", "codexUnavailable", "commandWorkspaceRequired",
     "mcpSecretDeliveryRequired", "mcpSecretHeader", "mcpSecretHeaderConflict",
     "mcpPrivateNetworkRequired", "mcpAddressScopeMismatch", "mcpAddressUnsupported"].includes(code) ||
     code.startsWith("CODEX_");

@@ -239,6 +239,7 @@
       "mcpRemoteUnsupported": "Diese Macro-Version kann den entfernten Werkzeugserver „{{subject}}“ beim Ausführen eines Blueprints nicht verwenden.",
       "mcpRemoteDeclaredSecrets": "Angegebene Zugangsdaten: {{names}}.",
       "mcpIsolationUnavailable": "Macro kann das Werkzeug „{{subject}}“ auf diesem Computer nicht in einem geschützten Bereich ausführen und startet es daher nicht.",
+      "commandWorkspaceRequired": "Lokale Befehle erfordern die genehmigte AgSDL-Berechtigung „workspace“ auf diesem Computer und Schreibzugriff auf das Projekt. Prüfe diese Rechte vor einem neuen Versuch.",
       "mcpWorkspaceRequired": "Das Werkzeug „{{subject}}“ muss im Ordner der Ausführung arbeiten dürfen, und die aktuellen Berechtigungseinstellungen erlauben das nicht.",
       "mcpRetainedProgramRequired": "Das Werkzeug „{{subject}}“ stützt sich auf ein Programm, das nicht mit dem Blueprint geliefert wird; Macro kann daher nicht sicher wissen, was es ausführen würde.",
       "mcpAbsoluteInterpreterRequired": "Das Werkzeug „{{subject}}“ startet ein Skript, ohne genau anzugeben, welches Programm es ausführt; Macro kann es daher nicht sicher starten.",

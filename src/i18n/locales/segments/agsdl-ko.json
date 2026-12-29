@@ -239,6 +239,7 @@
       "mcpRemoteUnsupported": "이 버전의 Macro는 블루프린트 실행에서 원격 도구 서버 “{{subject}}”를 사용할 수 없습니다.",
       "mcpRemoteDeclaredSecrets": "선언된 인증 정보는 {{names}}입니다.",
       "mcpIsolationUnavailable": "이 컴퓨터에서는 도구 “{{subject}}”를 보호된 공간에서 실행할 수 없어 Macro가 시작하지 않습니다.",
+      "commandWorkspaceRequired": "로컬 명령을 실행하려면 이 컴퓨터에서 AgSDL의 “workspace” 권한을 승인하고 프로젝트 쓰기 권한을 부여해야 합니다. 권한을 확인한 후 다시 시도하세요.",
       "mcpWorkspaceRequired": "도구 “{{subject}}”는 실행 폴더에서 작업할 수 있어야 하지만 현재 권한 설정이 이를 허용하지 않습니다.",
       "mcpRetainedProgramRequired": "도구 “{{subject}}”는 블루프린트에 포함되지 않은 프로그램에 의존하므로 Macro가 무엇이 실행될지 확신할 수 없습니다.",
       "mcpAbsoluteInterpreterRequired": "도구 “{{subject}}”는 어떤 프로그램이 스크립트를 실행하는지 정확히 밝히지 않아 Macro가 안전하게 시작할 수 없습니다.",
