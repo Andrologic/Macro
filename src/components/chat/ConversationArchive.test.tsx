@@ -689,6 +689,44 @@ describe('ConversationArchive', () => {
     expect(useChatStore.getState().selectedConversationId).toBe(active.id);
   });
 
+  it.each([true, false])('keeps the confirmed archive state and retries only metadata when archived=%s', async (archived) => {
+    const conversation = useChatStore.getState().conversations[0];
+    const initialIds = archived ? [] : [conversation.id];
+    const key = PREF_KEYS.CHAT_ARCHIVED_CONVERSATION_IDS;
+    stateValues[key] = initialIds;
+    useConversationArchiveStore.getState().replaceArchivedConversationIds(initialIds);
+    useViewFilterStore.setState({ chat: { version: 1, showArchived: !archived } });
+    const refresh = mock(async () => {}).mockRejectedValueOnce(new Error('metadata unavailable'));
+    const discard = mock(() => {});
+    useChatStore.setState({ refreshConversationMetadata: refresh, discardComposerDraftForConversation: discard });
+    const prompt = spyOn(notify, 'actionRequired').mockReturnValue('refresh');
+    try {
+      await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[aria-label="Conversation actions"]')!.click();
+        await flushRender();
+      });
+      const action = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[data-conversation-actions-menu] button'))
+        .find((button) => button.textContent?.trim() === (archived ? 'Archive' : 'Restore'));
+      await act(async () => { action!.click(); await flushRender(); });
+
+      expect(useConversationArchiveStore.getState().archivedConversationIds.has(conversation.id)).toBe(archived);
+      expect(useViewFilterStore.getState().chat.showArchived).toBe(false);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(prompt).toHaveBeenCalledTimes(1);
+      const { actions } = prompt.mock.calls[0][1];
+      expect(actions.map(({ label }) => label)).toEqual([en.common.refresh]);
+      await act(async () => { await actions[0].onClick(); await flushRender(); });
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect(discard).toHaveBeenCalledTimes(archived ? 1 : 0);
+      expect(invokeMock.mock.calls.filter(([command, payload]) =>
+        command === 'state_set_value' && payload?.key === key)).toHaveLength(1);
+      expect(stateValues[key]).toEqual(archived ? [conversation.id] : []);
+    } finally {
+      prompt.mockRestore();
+    }
+  });
+
   it('keeps a restored conversation archived when preference persistence fails', async () => {
     const active = useChatStore.getState().conversations[0];
     const archived = { ...active, id: 'conversation-2', title: 'Archive' };
@@ -904,6 +942,46 @@ describe('ConversationArchive', () => {
     expect(Array.from(container!.querySelectorAll('[data-message-search-result]'), el => el.getAttribute('data-message-search-result')))
       .toEqual(['first', 'second']);
     expect(countLabel()).toBe(lng === 'fr' ? '2 messages correspondants' : '2 matching messages');
+  });
+
+  it.each(['loading', 'first frame', 'second frame'])('drops stale message focus when search is cleared during %s', async (stage) => {
+    const selection = createDeferred<boolean>();
+    const selectConversation = mock(() => selection.promise);
+    useChatStore.setState({ selectConversation });
+    await renderLocalizedArchive('en');
+    const input = await openSearch();
+    invokeMock.mockImplementation(async () => ({
+      results: [{
+        conversationId: 'conversation-1', conversationTitle: 'Conversation active',
+        messageId: 'match', snippet: 'needle', role: 'user', createdAt: '2026-08-16T10:00:00.000Z',
+      }],
+      nextOffset: null,
+    }));
+    await changeInput(input, 'needle');
+    await waitForSearch();
+    const focus = mock(() => {});
+    window.addEventListener('macro:focus-message', focus);
+    const frames: FrameRequestCallback[] = [];
+    const raf = spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    try {
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-message-search-result="match"]')!.click();
+      });
+      expect(selectConversation).toHaveBeenCalledWith('conversation-1');
+      if (stage !== 'loading') {
+        await act(async () => { selection.resolve(true); });
+        if (stage === 'second frame') frames.shift()!(0);
+        expect(frames).toHaveLength(1);
+      }
+      await changeInput(input, '');
+      if (stage === 'loading') await act(async () => { selection.resolve(true); });
+      else frames.shift()!(0);
+      expect(frames).toHaveLength(0);
+      expect(focus).not.toHaveBeenCalled();
+    } finally {
+      raf.mockRestore();
+      window.removeEventListener('macro:focus-message', focus);
+    }
   });
 
   it('opens an indexed message result and focuses the message after loading its conversation', async () => {

@@ -5,7 +5,7 @@
  * Provides simplified API for virtualizing lists with variable or fixed heights.
  */
 
-import { useRef, useCallback } from "react";
+import { useRef, useCallback, useMemo } from "react";
 import {
   useVirtualizer,
   type VirtualItem,
@@ -74,14 +74,16 @@ export function useVirtualList<T>({
 }: UseVirtualListOptions<T>): UseVirtualListResult<T> {
   const internalParentRef = useRef<HTMLDivElement>(null);
   const parentRef = externalParentRef ?? internalParentRef;
+  const getKeyByIndex = useMemo(
+    () => getItemKey ? (index: number) => getItemKey(items[index]!, index) : undefined,
+    [getItemKey, items]
+  );
 
   const virtualizerOptions: Partial<VirtualizerOptions<HTMLDivElement, Element>> = {
     count: items.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => estimateSize,
-    getItemKey: getItemKey
-      ? (index: number) => getItemKey(items[index]!, index)
-      : undefined,
+    getItemKey: getKeyByIndex,
     overscan,
     gap,
   };

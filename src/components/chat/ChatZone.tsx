@@ -295,6 +295,7 @@ const ComposerFallbackStatus: React.FC = () => (
 
 const EMPTY_RENDER_MESSAGES: ChatMessage[] = [];
 const CHAT_TRANSCRIPT_ITEM_GAP = 24;
+const getTranscriptItemKey = (item: ChatTranscriptItem) => item.key;
 const CHAT_ARCHITECT_ACTION_ITEM_GAP_REDUCTION = 16;
 const CHAT_COMPACTION_ROW_ESTIMATED_SIZE = 40;
 const CHAT_COMPACTION_AFTER_ASSISTANT_GAP_REDUCTION = CHAT_TRANSCRIPT_ITEM_GAP;
@@ -1907,7 +1908,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const activePrivateCall = mode === 'Chat' && !isSelectedConversationArchived && privateCall?.conversationId === selectedConversationId
     ? privateCall : null;
   // Scroll magnetism: auto-scroll while assistant work can append visible status rows.
-  const { scrollContainerRef, separatorState } = useScrollMagnet(
+  const { scrollContainerRef, separatorState, detachForMessageJump } = useScrollMagnet(
     isTranscriptActivityActive,
     [transcriptItems, activePrivateCall],
   );
@@ -1919,7 +1920,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     scrollToIndex: scrollToMessageIndex,
   } = useVirtualMessages(transcriptItems, {
     parentRef: scrollContainerRef,
-    getItemKey: (item) => item.key,
+    getItemKey: getTranscriptItemKey,
     estimateSize: 220,
     overscan: isTranscriptActivityActive ? 10 : 6,
     dynamicHeight: true,
@@ -2933,6 +2934,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       const targetIndex = messageIndexById.get(messageId);
       if (typeof targetIndex === 'number') {
         pendingConversationJumpRef.current = null;
+        detachForMessageJump();
         scrollToMessageIndex(targetIndex, { align: 'center' });
       }
 
@@ -2952,7 +2954,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     return () => {
       window.removeEventListener('macro:focus-message', handleFocusMessage as EventListener);
     };
-  }, [messageIndexById, scrollToMessageIndex]);
+  }, [detachForMessageJump, messageIndexById, scrollToMessageIndex]);
 
   const modelControls = (
     <div className="flex w-full min-w-0 flex-wrap items-center gap-2" data-tour-id="chat-control-row">

@@ -520,6 +520,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   const [isMessageSearchLoading, setIsMessageSearchLoading] = useState(false);
   const [messageSearchError, setMessageSearchError] = useState<string | null>(null);
   const messageSearchRequestRef = useRef(0);
+  const messageActivationRef = useRef(0);
   const archivedIds = useConversationArchiveStore((state) => state.archivedConversationIds);
   const hydrateArchivedConversationIds = useConversationArchiveStore(
     (state) => state.hydrateArchivedConversationIds
@@ -670,6 +671,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     return () => {
       window.clearTimeout(timeout);
       messageSearchRequestRef.current += 1;
+      messageActivationRef.current += 1;
     };
   }, [runMessageSearch, searchQuery, searchableConversationIds]);
 
@@ -699,10 +701,14 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   }, [chatConversationTitles, visibleMessageSearchResults]);
 
   const activateMessageSearchResult = useCallback(async (result: MessageSearchResult) => {
+    const activation = ++messageActivationRef.current;
     if (!(await selectConversation(result.conversationId))) return;
+    if (activation !== messageActivationRef.current) return;
     setFocusedSearchMessageId(result.messageId);
     window.requestAnimationFrame(() => {
+      if (activation !== messageActivationRef.current) return;
       window.requestAnimationFrame(() => {
+        if (activation !== messageActivationRef.current) return;
         window.dispatchEvent(new CustomEvent('macro:focus-message', {
           detail: { messageId: result.messageId },
         }));
@@ -855,6 +861,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
       const idsToUpdate = new Set(normalizedIds);
       archiveMutationVersionRef.current += 1;
       const mutationVersion = archiveMutationVersionRef.current;
+      const nativeArchive = isTauriAvailable();
       let archiveWriteCommitted = false;
       const previousArchivedIds = archivedIdsRef.current;
       const nextArchivedIds = new Set(previousArchivedIds);
@@ -876,16 +883,40 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
       try {
         return await commitArchivedConversationMutation({
           write: async () => {
-            if (isTauriAvailable()) {
+            if (nativeArchive) {
               await persistConversationArchives(normalizedIds, shouldArchive);
-              archiveWriteCommitted = true;
-              await useChatStore.getState().refreshConversationMetadata();
-            } else {
-              if (!(await persistArchivedConversationIds(nextArchivedIds))) throw new Error('archive preference write failed');
-              archiveWriteCommitted = true;
+            } else if (!(await persistArchivedConversationIds(nextArchivedIds))) {
+              throw new Error('archive preference write failed');
             }
+            archiveWriteCommitted = true;
           },
           onCommitted: async () => {
+            const confirmation =
+              shouldArchive
+                ? normalizedIds.length === 1
+                  ? t('chat.conversationArchived', 'Conversation archived')
+                  : t('chat.conversationsArchived', '{{count}} conversations archived', {
+                      count: normalizedIds.length,
+                    })
+                : normalizedIds.length === 1
+                  ? t('chat.conversationRestored', 'Conversation restored')
+                  : t('chat.conversationsRestored', '{{count}} conversations restored', {
+                      count: normalizedIds.length,
+                    });
+            let refreshFailed = false;
+            if (nativeArchive) {
+              const refresh = () => useChatStore.getState().refreshConversationMetadata();
+              try {
+                await refresh();
+              } catch {
+                refreshFailed = true;
+                notify.actionRequired(confirmation, {
+                  tone: 'warning',
+                  description: t('chat.archivePreferenceLoadFailed', 'Unable to load archived conversations.'),
+                  actions: [{ label: t('common.refresh', 'Refresh'), onClick: refresh }],
+                });
+              }
+            }
             // Every committed archive owns its draft cleanup, even when a newer
             // mutation now owns the selection and view.
             if (shouldArchive) {
@@ -909,30 +940,16 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
               previousActiveConversationIdRef.current = selectedConversationId;
               setChatShowArchived(false);
             }
-            notify.success(
-              shouldArchive
-                ? normalizedIds.length === 1
-                  ? t('chat.conversationArchived', 'Conversation archived')
-                  : t('chat.conversationsArchived', '{{count}} conversations archived', {
-                      count: normalizedIds.length,
-                    })
-                : normalizedIds.length === 1
-                  ? t('chat.conversationRestored', 'Conversation restored')
-                  : t('chat.conversationsRestored', '{{count}} conversations restored', {
-                      count: normalizedIds.length,
-                    })
-            );
+            if (!refreshFailed) notify.success(confirmation);
           },
           onFailure: async (error) => {
             if (
+              !archiveWriteCommitted &&
               archiveMutationVersionRef.current === mutationVersion &&
               areConversationIdSetsEqual(archivedIdsRef.current, nextArchivedIds)
             ) {
               archivedIdsRef.current = previousArchivedIds;
               replaceSharedArchivedConversationIds(previousArchivedIds);
-              if (archiveWriteCommitted) {
-                await persistArchivedConversationIds(previousArchivedIds);
-              }
             }
             if (!(error instanceof Error && error.message === 'archive preference write failed')) {
               notify.error(t('chat.archiveConversationFailed', 'Unable to update the archived conversation.'), {

@@ -389,6 +389,7 @@ const markdownRendererContentMock = mock(
   (_content: string, _isStreaming: boolean) => undefined,
 );
 const scrollMagnetActiveValues: boolean[] = [];
+const detachForMessageJump = mock(() => undefined);
 let composerEditorValue = '';
 let messageEditEditorValue = '';
 let composerEditorSetTextCalls: string[] = [];
@@ -491,6 +492,7 @@ const loadChatZoneModule = async (
       return {
         scrollContainerRef,
         separatorState: 'hidden',
+        detachForMessageJump,
       };
     },
   }));
@@ -945,6 +947,7 @@ const resetState = () => {
   composerEditorFocusCalls = 0;
   latestComposerProps = null;
   scrollMagnetActiveValues.length = 0;
+  detachForMessageJump.mockClear();
 };
 
 describe('ChatZone', () => {
@@ -1273,6 +1276,7 @@ describe('ChatZone', () => {
     await tick();
     await tick();
     expect(center).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+    expect(detachForMessageJump).toHaveBeenCalledTimes(1);
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
