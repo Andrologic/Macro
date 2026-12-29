@@ -137,6 +137,19 @@ lecture, le modèle a daté le rapport du 28 au lieu du 29 décembre. Il a
 corrigé la date en comparant les deux passages. Les horodatages du serveur
 et ceux affichés par Operate concordaient dès la première lecture.
 
+### Relire les sorties après restauration du service
+
+L’ancien serveur de recette présentait les rapports des agents mais omettait
+les sorties des commandes approuvées. Le contrôle en lecture seule a retrouvé
+les deux sorties dans les exécutions d’origine. Après mise à jour du seul
+serveur de recette, Operate a affiché `50 orders` dans le résumé et le détail
+des deux passages. Les deux rapports planifiés des 28 et 29 décembre sont
+restés lisibles. Aucun redémarrage de tâche n’a été nécessaire.
+
+Le serveur comptait toujours huit déploiements, douze passages terminés et
+aucun horaire. Les protections du service sont restées actives. Cette
+vérification de lecture ne valide pas le lancement sous Bubblewrap.
+
 ## Préproduction locale de Macro `abb53ccb4`
 
 Cette révision réunit Desktop, Connect et le serveur personnel avec Argentic

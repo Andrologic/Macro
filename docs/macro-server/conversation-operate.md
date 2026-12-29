@@ -36,6 +36,13 @@ l’approbation permet une exécution sans fournisseur déclaré. Après réouve
 approuvée du flux principal réussi, avec les mêmes filtres que les rapports.
 Les réponses MCP et les diagnostics internes ne constituent pas un rapport.
 
+Si une exécution réussie apparaît sans rapport, comparer le résumé du fil et
+la vue détaillée avec la version de serveur réellement en service. Les versions
+antérieures à `167535226` savent lire les rapports des agents mais ne présentent
+pas la sortie de ces commandes. Après mise à jour, rouvrir le passage existant
+sans relancer la commande. Pour vérifier une réponse du chat, contrôler la
+lecture de chaque rapport indépendamment de l’historique de la conversation.
+
 ## Commandes à préserver pendant la transition
 
 | Action | Effet et décision | Couverture de référence |
@@ -59,7 +66,8 @@ en écriture. Une modification externe encore en attente ne suffit pas.
 Revérifier les droits dans la fenêtre de lancement, puis lancer une seule fois.
 Rétablir la lecture seule et vérifier que le fil peut toujours relire la sortie.
 
-Sur macOS, garder le même binaire de recette pour les essais de reconnexion.
+Sur macOS, conserver le même profil isolé et la même
+[identité de signature](../macos-pilot-qa-signing.md) entre deux compilations.
 Si le trousseau demande une autorisation, rouvrir les réglages pendant
 l’attente et vérifier que la reprise reste visible sans déclencher une seconde
 demande. Plusieurs lectures peuvent être nécessaires pour une même reprise.
