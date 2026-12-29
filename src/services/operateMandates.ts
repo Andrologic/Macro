@@ -1,6 +1,5 @@
 import { CONTRACT, operationPolicy, type MacroServerContract, type Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import type { Binding, Deployment } from './operateServerInbox';
-import { sameServerBinding } from './operateServerSelection';
 
 // The authenticated adapter owns sealing, live grants and capability freshness.
 export interface MandatePort {
@@ -76,8 +75,11 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
 
   function retryId(item: Deployment): string | undefined {
     const entry = journal.get(key(item));
+    // The journal key scopes the account and target. Connect checks the current
+    // grant separately from the session and device that own the operation.
     if (entry && missing.has(entry) && !busy.has(entry) && !item.revocation && canRevoke()
-      && sameServerBinding(entry.actor, binding)
+      && entry.actor.session_id === binding.session_id && entry.actor.device_id === binding.device_id
+      && generation >= entry.actor.generation
       && entry.request.body.mandate_revision === item.mandateRead.mandate.revision) return entry.request.request_id;
   }
 
@@ -151,6 +153,7 @@ export function operateMandates(port: MandatePort, binding: Binding, current: ()
     if (!entry || entry.state === 'applied' || busy.has(entry)) return false;
     if (!resend) return resolve(key(item), entry, 'receipt');
     if (!retryId(item)) return false;
+    entry.actor = binding;
     entry.request = request('mandate.revoke', entry.request.body);
     return submit(key(item), entry, 'resend');
   }

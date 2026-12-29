@@ -9,9 +9,10 @@ import { selectOperateServerRows } from '../services/operateServerInbox';
 import type { MandatePort } from '../services/operateMandates';
 import { createOperateServerInboxStore } from './operateServerInboxStore';
 
-function setup(storage: ReturnType<typeof database> | null = null) {
+function setup(storage: ReturnType<typeof database> | null = null, generation = 1) {
   const store = createOperateServerInboxStore(() => observed, storage);
   const { current: [binding], reads: [{ snapshot }] } = serverExample();
+  binding.generation = snapshot.rights.generation = generation;
   const calls: Wire[] = [];
   const read = structuredClone(active);
   const deployment = snapshot.deployments[0];
@@ -137,9 +138,51 @@ it('rechecks receipt access after persisting a relay retry and keeps the origina
   expect(row().revocationRetryId).toBeDefined();
 });
 
-it('does not offer a relay retry after a mismatched lookup, grant or mandate revision change', async () => {
+it('retries a missing revocation explicitly with renewed rights and the same operation', async () => {
+  const storage = database();
+  const { stream, store, port, calls, relay, row } = setup(storage);
+  await stream.refresh();
+  relay.lose = relay.missing = true;
+  expect(await stream.revoke(row())).toBe(false);
+  const prior = row();
+  const original = calls[1];
+  stream.close();
+
+  const snapshot = await port.read();
+  port.binding.generation = snapshot.rights.generation = 2;
+  const next = store.connect({ ...port, read: async () => snapshot });
+  expect(await next.refresh()).toBe(true);
+  expect(await next.receipt(row())).toBe(false);
+  expect(calls.slice(3).map(c => [c.operation, c.rights_generation])).toEqual([
+    ['operation.read', 2], ['mandate.read', 2], ['operation.read', 2],
+  ]);
+  const missing = row();
+  expect(missing).toMatchObject({ mandate: 'pending', canLaunch: false, canRevoke: false,
+    revocationRetryId: original.request_id });
+  expect(await next.revoke(missing)).toBe(false);
+  expect(await next.resend(prior)).toBe(false);
+
+  relay.lose = false;
+  const retry = next.resend(missing);
+  expect(await next.resend(missing)).toBe(false);
+  expect(await retry).toBe(true);
+  const submissions = calls.filter(c => c.operation === 'mandate.revoke');
+  expect(submissions).toHaveLength(2);
+  const resent = submissions[1];
+  expect(resent.body).toEqual(original.body);
+  expect(resent.request_id).not.toBe(original.request_id);
+  expect(resent.rights_generation).toBe(2);
+  expect(JSON.parse([...storage.values.values()][0]).entries).toMatchObject([
+    { generation: 2, request_id: resent.request_id, operation_id: original.body.operation_id, state: 'pending' },
+  ]);
+  relay.missing = false;
+  expect(await next.receipt(row())).toBe(true);
+  expect(row().mandate).toBe('revoked');
+});
+
+it('blocks relay retries for a mismatched lookup, different actor, older grant or changed mandate revision', async () => {
   for (const change of ['lookup', 'session', 'generation', 'device', 'revision']) {
-    const { stream, store, port, calls, row, relay, read } = setup();
+    const { stream, store, port, calls, row, relay, read } = setup(null, 2);
     await stream.refresh();
     relay.lose = relay.missing = true;
     await stream.revoke(row());
@@ -150,7 +193,7 @@ it('does not offer a relay retry after a mismatched lookup, grant or mandate rev
       ({ ...await deliver(request), request_id: 'other-request' });
     if (change === 'session') port.binding.session_id = 'session-next';
     if (change === 'device') port.binding.device_id = 'device-next';
-    if (change === 'generation') port.binding.generation++;
+    if (change === 'generation') port.binding.generation--;
     if (change === 'revision') read.result.mandate.revision++;
     const { session_id, device_id, generation } = port.binding;
     Object.assign(snapshot.rights, { session_id, device_id, generation });
