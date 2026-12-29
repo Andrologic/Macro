@@ -138,6 +138,12 @@ export class MicrophoneRecorder {
       throw error;
     }
     const recorder = this.recorder;
+    let autoStopNotified = false;
+    const notifyAutoStop = () => {
+      if (autoStopNotified || this.stopRequested) return;
+      autoStopNotified = true;
+      onAutoStop?.();
+    };
     recorder.addEventListener('dataavailable', (event) => {
       if (this.recorder === recorder && event.data.size > 0) this.chunks.push(event.data);
     });
@@ -174,7 +180,9 @@ export class MicrophoneRecorder {
             error instanceof Error ? error : new Error('The microphone recording could not be decoded.'),
           );
         });
-    });
+      // Let the consumer claim the pending audio before decoding finishes and cleanup runs.
+      notifyAutoStop();
+    }, { once: true });
     this.stopPromise = new Promise<RecordedAudio>((resolve, reject) => {
       this.resolveStop = resolve;
       this.rejectStop = reject;
@@ -189,7 +197,7 @@ export class MicrophoneRecorder {
     }
     this.maxDurationTimer = setTimeout(() => {
       if (this.recorder?.state === 'recording') {
-        if (onAutoStop) onAutoStop();
+        if (onAutoStop) notifyAutoStop();
         else this.recorder.stop();
       }
     }, Math.max(10, maxDurationSeconds) * 1000);

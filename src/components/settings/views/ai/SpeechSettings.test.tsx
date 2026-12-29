@@ -3,6 +3,10 @@ import { act } from 'react';
 import type React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { SpeechProviderConfig } from '../../../../types';
+import { useSpeechToTextStore } from '../../../../stores/useSpeechToTextStore';
+import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../../../test-utils/tauriRuntime';
+
+const realSpeechStore = useSpeechToTextStore;
 
 let container: HTMLDivElement;
 let root: Root | null;
@@ -27,7 +31,7 @@ const provider: SpeechProviderConfig = {
   updatedAt: '2026-09-05T00:00:00.000Z',
 };
 
-const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true, service = provider } = {}) => {
+const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true, service = provider, realStore = false } = {}) => {
   mock.restore();
   failRecording = undefined;
   transcribeMock = mock(async () => ({ text: 'Fake transcription result' }));
@@ -43,7 +47,7 @@ const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true, 
     }),
   }));
   mock.module('../../../../stores/useSpeechToTextStore', () => ({
-    useSpeechToTextStore: () => ({
+    useSpeechToTextStore: realStore ? realSpeechStore : () => ({
       providers: configured ? [service] : [],
       selectedProviderId: configured ? service.id : null,
       language: 'en',
@@ -149,6 +153,57 @@ describe('SpeechSettings', () => {
     expect(container.textContent).toContain('Add service');
     expect(container.textContent).not.toContain('Test microphone');
     expect(container.querySelector('input[type=number]')).toBeNull();
+  });
+
+  it('closes the saved speech editor and retries only the catalog read', async () => {
+    const initial = realSpeechStore.getState();
+    const created = { ...provider, baseUrl: 'https://speech.example.test/v1', isLocal: false };
+    const commands: string[] = [];
+    let reads = 0;
+    installTauriRuntimeMock(async command => {
+      commands.push(command);
+      if (command === 'speech_create_provider_config') return created;
+      if (command === 'speech_list_provider_configs') {
+        if (++reads < 3) throw new Error('Catalog unavailable');
+        return [{ ...created, name: 'Refreshed service' }];
+      }
+      throw new Error(command);
+    });
+    realSpeechStore.setState({ isInitialized: true, providerSelectionDisabled: true });
+    const click = async (label: string) => {
+      await act(async () => button(label)!.click());
+    };
+    try {
+      const { SpeechSettings } = await loadSpeechSettings({ realStore: true });
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<SpeechSettings />);
+      });
+      await click('Add service');
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      for (const [selector, value] of [['form input', created.name], ['input[type=url]', created.baseUrl]]) {
+        const field = container.querySelector<HTMLInputElement>(selector)!;
+        await act(async () => {
+          setValue.call(field, value);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      }
+      await click('Save');
+      expect(container.querySelector('form')).toBeNull();
+      expect(realSpeechStore.getState().providers).toEqual([created]);
+      expect(container.querySelector('[role=alert]')?.textContent).toContain('Catalog unavailable');
+      await click('Reload');
+      expect(realSpeechStore.getState().providers).toEqual([created]);
+      await click('Reload');
+      expect(container.querySelector('[role=alert]')).toBeNull();
+      expect(container.textContent).toContain('Refreshed service');
+      expect(commands).toEqual(['speech_create_provider_config', ...Array(3).fill('speech_list_provider_configs')]);
+    } finally {
+      act(() => root?.unmount());
+      root = null;
+      removeTauriRuntimeMock();
+      realSpeechStore.setState(initial, true);
+    }
   });
 
   it('identifies remote audio destinations even when they allow keyless access', async () => {

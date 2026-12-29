@@ -42,6 +42,8 @@ interface SpeechToTextState {
   isLoading: boolean;
   error: string | null;
   initialize: () => Promise<void>;
+  catalogRefreshError: string | null;
+  refreshAfterCreate: () => Promise<void>;
   reloadProviders: () => Promise<void>;
   selectProvider: (id: string | null) => Promise<void>;
   setLanguage: (language: string) => Promise<void>;
@@ -73,6 +75,7 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   isInitialized: false,
   isLoading: false,
   error: null,
+  catalogRefreshError: null,
 
   initialize: async () => {
     if (get().isInitialized) return;
@@ -114,6 +117,7 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
     const nextProviderId = resolveSpeechProviderSelection(providers, providerSelectionDisabled ? '' : selectedProviderId);
     set({
       providers,
+      catalogRefreshError: null,
       selectedProviderId: nextProviderId,
       ...resolveSpeechDuration(nextProviderId, preferredDurationSeconds),
     });
@@ -149,8 +153,19 @@ export const useSpeechToTextStore = create<SpeechToTextState>((set, get) => ({
   },
 
   createProvider: async (input) => {
-    await createSpeechProviderConfig(input);
-    await get().reloadProviders();
+    const created = await createSpeechProviderConfig(input);
+    set(({ providers }) => ({
+      providers: [...providers.filter(provider => provider.id !== created.id), created],
+    }));
+    await get().refreshAfterCreate();
+  },
+
+  refreshAfterCreate: async () => {
+    try {
+      await get().reloadProviders();
+    } catch (error) {
+      set({ catalogRefreshError: error instanceof Error ? error.message : String(error) });
+    }
   },
 
   updateProvider: async (id, input) => {

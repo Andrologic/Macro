@@ -86,6 +86,22 @@ async fn patch_speech_providers(
     manager: &ConfigManager,
     providers: serde_json::Map<String, Value>,
 ) -> CommandResult<()> {
+    patch_speech_config(
+        manager,
+        JsonPatchOperation {
+            op: "add".to_string(),
+            path: "/speechProviders".to_string(),
+            from: None,
+            value: Some(Value::Object(providers)),
+        },
+    )
+    .await
+}
+
+async fn patch_speech_config(
+    manager: &ConfigManager,
+    operation: JsonPatchOperation,
+) -> CommandResult<()> {
     let document = manager
         .get_document(ConfigDocumentKind::Providers, ConfigScope::User)
         .await
@@ -95,12 +111,7 @@ async fn patch_speech_providers(
             kind: ConfigDocumentKind::Providers,
             scope: ConfigScope::User,
             expected_etag: document.etag,
-            patch: vec![JsonPatchOperation {
-                op: "add".to_string(),
-                path: "/speechProviders".to_string(),
-                from: None,
-                value: Some(Value::Object(providers)),
-            }],
+            patch: vec![operation],
             source: ConfigChangeSource::UserInterface,
         })
         .await
@@ -325,6 +336,53 @@ mod tests {
     use super::{is_managed_provider, validate_provider_fields};
     use crate::ai::macro_ai;
 
+    #[tokio::test]
+    async fn deleting_speech_provider_preserves_concurrent_profile_edit() {
+        use super::{
+            delete_speech_provider, patch_speech_providers, ConfigDocumentKind, ConfigManager,
+        };
+        use tokio::sync::Barrier;
+
+        let temp = tempfile::tempdir().unwrap();
+        let manager = ConfigManager::initialize(temp.path().join("config"))
+            .await
+            .unwrap();
+        let document = manager
+            .effective_user_document(ConfigDocumentKind::Providers)
+            .await;
+        let mut providers = document["speechProviders"].as_object().unwrap().clone();
+        let template = providers["openai-speech"].clone();
+        providers.insert("speech-a".into(), template.clone());
+        providers.insert("speech-b".into(), template);
+        patch_speech_providers(&manager, providers.clone())
+            .await
+            .unwrap();
+
+        let barrier = Barrier::new(2);
+        let deletion = delete_speech_provider(&manager, "speech-a", async {
+            barrier.wait().await;
+            barrier.wait().await;
+            Ok(())
+        });
+        let edit = async {
+            barrier.wait().await;
+            providers.get_mut("speech-b").unwrap()["model"] = "updated-model".into();
+            patch_speech_providers(&manager, providers).await?;
+            barrier.wait().await;
+            Ok(())
+        };
+        tokio::try_join!(deletion, edit).unwrap();
+
+        let document = manager
+            .effective_user_document(ConfigDocumentKind::Providers)
+            .await;
+        assert!(document["speechProviders"].get("speech-a").is_none());
+        assert_eq!(
+            document["speechProviders"]["speech-b"]["model"],
+            "updated-model"
+        );
+    }
+
     #[test]
     fn rejects_plain_http_for_remote_speech_providers() {
         let error = validate_provider_fields(
@@ -400,37 +458,61 @@ pub async fn speech_delete_provider_config(
     let lock = provider_mutation_lock(&secret_id(&id));
     let _guard = lock.lock_owned().await;
     crate::secrets::blocking::with_guard(_guard, async {
-    configured_speech_providers(config_manager.inner())
-        .await?
-        .into_iter()
-        .find(|provider| provider.id == id)
-        .ok_or_else(|| command_error(format!("Speech provider {id} not found.")))?;
-    let document = config_manager
-        .effective_user_document(ConfigDocumentKind::Providers)
+        let key = secret_id(&id);
+        let mut removed_secret = None;
+        let result = delete_speech_provider(config_manager.inner(), &id, async {
+            let previous = secrets::get_api_key_async(&key).await.map_err(|error| {
+                command_error(format!("Failed to access speech provider API key: {error}"))
+            })?;
+            secrets::delete_api_key_async(&key)
+                .await
+                .map_err(|error| command_error(format!("Failed to delete speech secret: {error}")))?;
+            removed_secret = previous;
+            Ok(())
+        })
         .await;
-    let mut providers = document
-        .get("speechProviders")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    providers.remove(&id);
-    let previous_secret = secrets::get_api_key_async(&secret_id(&id)).await.map_err(|error| {
-        command_error(format!("Failed to access speech provider API key: {error}"))
-    })?;
-    secrets::delete_api_key_async(&secret_id(&id)).await
-        .map_err(|error| command_error(format!("Failed to delete speech secret: {error}")))?;
-    if let Err(error) = patch_speech_providers(config_manager.inner(), providers).await {
-        if let Some(previous_secret) = previous_secret.as_deref() {
-            if let Err(restore_error) = secrets::set_api_key_async(&secret_id(&id), previous_secret).await {
-                tracing::error!(
-                    "Failed to restore speech secret for {id} after failed config update: {restore_error}"
-                );
+        if result.is_err() {
+            if let Some(previous) = removed_secret {
+                if let Err(error) = secrets::set_api_key_async(&key, &previous).await {
+                    tracing::error!(
+                        "Failed to restore speech secret for {id} after failed config update: {error}"
+                    );
+                }
             }
         }
-        return Err(error);
+        result
+    })
+    .await
+}
+
+async fn delete_speech_provider(
+    manager: &ConfigManager,
+    id: &str,
+    delete_secret: impl std::future::Future<Output = CommandResult<()>>,
+) -> CommandResult<()> {
+    let document = manager
+        .effective_user_document(ConfigDocumentKind::Providers)
+        .await;
+    if document
+        .get("speechProviders")
+        .and_then(|providers| providers.get(id))
+        .is_none()
+    {
+        return Err(command_error(format!("Speech provider {id} not found.")));
     }
-    Ok(())
-    }).await
+
+    delete_secret.await?;
+    let escaped = id.replace('~', "~0").replace('/', "~1");
+    patch_speech_config(
+        manager,
+        JsonPatchOperation {
+            op: "remove".to_string(),
+            path: format!("/speechProviders/{escaped}"),
+            from: None,
+            value: None,
+        },
+    )
+    .await
 }
 
 #[tauri::command]

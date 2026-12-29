@@ -40,8 +40,9 @@ export function SpeechSettings() {
   const {
     providers, selectedProviderId, language, maxDurationSeconds, enhancementEnabled,
     isLoading, error, initialize, selectProvider, setLanguage, setMaxDurationSeconds,
-    setEnhancementEnabled, transcribe,
+    setEnhancementEnabled, transcribe, catalogRefreshError, refreshAfterCreate,
   } = useSpeechToTextStore();
+  const [refreshing, setRefreshing] = useState(false);
   const [editing, setEditing] = useState<SpeechProviderConfig | 'new' | null>(null);
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const [testPhase, setTestPhase] = useState<'idle' | 'requesting' | 'recording' | 'transcribing'>('idle');
@@ -214,6 +215,19 @@ export function SpeechSettings() {
 
   return (
     <div className="space-y-5 animate-fade-in">
+      {catalogRefreshError != null && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+          <span className="min-w-0 break-words">
+            {t('models.catalogRefreshError', 'Latest catalog refresh failed: {{error}}', { error: catalogRefreshError })}
+          </span>
+          <Button size="sm" variant="secondary" disabled={refreshing || testing} onClick={() => {
+            setRefreshing(true);
+            void refreshAfterCreate().finally(() => setRefreshing(false));
+          }}>
+            {t('settings.configuration.reload', 'Reload')}
+          </Button>
+        </div>
+      )}
       {enabled.length > 0 && (
         <section className="settings-group">
           <div className="settings-row min-h-14">
