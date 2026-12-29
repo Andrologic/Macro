@@ -173,5 +173,5 @@ export function operateLifecycle(port: MandatePort, binding: Binding, current: (
       if (id === scheduleKey(binding, entry.deployment_id) && readable(entry.operation)) await resolve(id, entry, live);
     }
   }
-  return { available, status, change, resume, reconcile };
+  return { available, status, change, resume, reconcile, pending: (item: Deployment) => journal.has(key(item)) };
 }

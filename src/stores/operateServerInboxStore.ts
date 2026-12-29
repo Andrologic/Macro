@@ -125,7 +125,7 @@ export function createOperateServerInboxStore(now = Date.now,
             ? launches.status(item) : undefined;
           const showRun = adapter?.permissions.includes('runs.read') && snapshot.rights.permissions.includes('runs.read');
           return { ...item, launch: launch && { ...launch, runId: showRun ? launch.runId : undefined },
-            localRevocation: localRevocation(journal, binding, item), lifecycle: lifecycle?.status(item),
+            localRevocation: localRevocation(journal, binding, item), lifecycle: lifecycle?.status(item), lifecyclePending: lifecycle?.pending(item),
             revocationRetryId: mandates?.retryId(item), missingSchedule: schedules?.missingSchedule(item),
             schedulePending: status === 'pending', schedule: item.schedule ?? (status === 'pending' ? undefined : status) };
         }) } };

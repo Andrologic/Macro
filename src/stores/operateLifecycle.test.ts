@@ -236,3 +236,21 @@ it('blocks departures from stale controls until a missing suspension is resolved
   expect(await stream.createDaily(before, { firstAtMs: next.nextAtMs, timeZone: next.timeZone })).toBeUndefined();
   expect(sent(calls)).toEqual(['deployment.suspend', 'operation.read']);
 });
+
+it('keeps unresolved changes blocking departures when receipt access is lost', async () => {
+  const { stream, row, open, server, calls, item, snapshot, binding, mandates } = setup(database());
+  item.schedule = undefined;
+  await stream.refresh();
+  server.drop = true;
+  await stream.changeDeployment(row(), 'deployment.suspend');
+  stream.close();
+  binding.generation++;
+  snapshot.rights.generation = binding.generation;
+  mandates.permissions = snapshot.rights.permissions = snapshot.rights.permissions.filter(p => p !== 'deployments.activate');
+  const later = open();
+  await later.stream.refresh();
+  expect(later.row()).toMatchObject({ canLaunch: false, canSchedule: false, lifecycle: undefined });
+  expect(await later.stream.launch(later.row())).toBe(false);
+  expect(await later.stream.createDaily(later.row(), { firstAtMs: next.nextAtMs, timeZone: next.timeZone })).toBeUndefined();
+  expect(sent(calls)).toEqual(['deployment.suspend', 'operation.read']);
+});

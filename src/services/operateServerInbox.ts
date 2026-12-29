@@ -27,10 +27,11 @@ export interface Departure {
 }
 
 export function lifecycleSettled(item: Deployment) {
-  return !item.lifecycle || item.lifecycle.state === 'stale' || item.lifecycle.state === 'refused';
+  return !item.lifecyclePending && (!item.lifecycle || item.lifecycle.state === 'stale' || item.lifecycle.state === 'refused');
 }
 
 export interface Deployment {
+  lifecyclePending?: boolean;
   departureHistory?: readonly Departure[];
   deployment_id: string;
   revision: number;
