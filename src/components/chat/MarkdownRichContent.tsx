@@ -340,6 +340,8 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#039;');
 }
 
+const MarkdownStreamingContext = React.createContext(false);
+
 interface CodeBlockProps {
   content: string;
   language?: string;
@@ -348,6 +350,7 @@ interface CodeBlockProps {
 
 const CodeBlock: React.FC<CodeBlockProps> = ({ content, language = 'text', blockKey }) => {
   const { t } = useTranslation();
+  const isStreaming = React.useContext(MarkdownStreamingContext);
   const [copied, setCopied] = useState(false);
 
   const normalizedLang = useMemo(() => {
@@ -355,21 +358,18 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ content, language = 'text', block
     return LANGUAGE_ALIASES[lang] || lang || 'text';
   }, [language]);
 
+  const autoDetect = normalizedLang === 'text' || !hljs.getLanguage(normalizedLang);
+  const deferDetection = autoDetect && isStreaming;
   const highlighted = useMemo(() => {
-    if (normalizedLang === 'text' || !hljs.getLanguage(normalizedLang)) {
-      try {
-        return hljs.highlightAuto(content).value;
-      } catch {
-        return escapeHtml(content);
-      }
-    }
-
+    if (deferDetection) return escapeHtml(content);
     try {
-      return hljs.highlight(content, { language: normalizedLang }).value;
+      return autoDetect
+        ? hljs.highlightAuto(content).value
+        : hljs.highlight(content, { language: normalizedLang }).value;
     } catch {
       return escapeHtml(content);
     }
-  }, [content, normalizedLang]);
+  }, [content, normalizedLang, autoDetect, deferDetection]);
 
   const handleCopy = useCallback(async () => {
     setCopied(false);
@@ -465,6 +465,7 @@ const MarkdownCode: NonNullable<Components['code']> = ({ className, children, ..
 
 export interface MarkdownRichContentProps {
   content: string;
+  isStreaming?: boolean;
 }
 
 const VIDEO_MEDIA_EXTENSION = /\.(?:mp4|webm|ogv|mov)(?:[?#].*)?$/i;
@@ -554,7 +555,7 @@ const MarkdownMedia: React.FC<MarkdownMediaProps> = ({ src, alt, title }) => {
   );
 };
 
-const MarkdownRichContentBase: React.FC<MarkdownRichContentProps> = ({ content }) => {
+const MarkdownRichContentBase: React.FC<MarkdownRichContentProps> = ({ content, isStreaming = false }) => {
   const normalizedContent = useMemo(() => normalizeLatexBracketMath(content), [content]);
   const components = useMemo<Components>(() => ({
     a: ({ href, children, ...props }) => {
@@ -684,21 +685,20 @@ const MarkdownRichContentBase: React.FC<MarkdownRichContentProps> = ({ content }
   }), []);
 
   return (
-    <ReactMarkdown
-      urlTransform={(url) => url.startsWith('macro-context://') ? url : defaultUrlTransform(url)}
-      remarkPlugins={[remarkGfm, remarkMath]}
-      rehypePlugins={[rehypeKatex]}
-      skipHtml
-      components={components}
-    >
-      {normalizedContent}
-    </ReactMarkdown>
+    <MarkdownStreamingContext.Provider value={isStreaming}>
+      <ReactMarkdown
+        urlTransform={(url) => url.startsWith('macro-context://') ? url : defaultUrlTransform(url)}
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
+        skipHtml
+        components={components}
+      >
+        {normalizedContent}
+      </ReactMarkdown>
+    </MarkdownStreamingContext.Provider>
   );
 };
 
-export const MarkdownRichContent = React.memo(
-  MarkdownRichContentBase,
-  (prev, next) => prev.content === next.content
-);
+export const MarkdownRichContent = React.memo(MarkdownRichContentBase);
 
 export default MarkdownRichContent;

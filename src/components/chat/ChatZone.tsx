@@ -34,6 +34,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
 import { useConversationArchiveStore } from '../../stores/useConversationArchiveStore';
+import { selectSystemArtifactMessageIds } from '../../services/agsdl/conversationArtifacts';
 import { useCitationsStore } from '../../stores/useCitationsStore';
 import { ActionableErrorCallout } from '../shared/ActionableErrorCallout';
 import { presentServiceError, resolveDegradedErrorPresentation } from '../../services/degradedErrorPresentation';
@@ -733,9 +734,9 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
   const { t } = useTranslation();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const message = virtualMessage.item.message;
-  const hasSystemCard = useCitationsStore(state => message.role === 'assistant' && state.citations.some(citation =>
-    citation.messageId === message.id && citation.source.startsWith('macro-system-artifact:'),
-  ));
+  const hasSystemCard = useCitationsStore(state =>
+    message.role === 'assistant' && selectSystemArtifactMessageIds(state.citations).has(message.id),
+  );
   const historicalDate = message.portable_history ? messageDisplayDate(message) : null;
   const observedRow = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => retainArchiveImages(messageImages), [messageImages]);
@@ -2010,13 +2011,20 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
     };
 
-    requestAnimationFrame(() => {
+    const isCurrentJump = () =>
+      pendingConversationJumpRef.current === pendingConversationId &&
+      useChatStore.getState().selectedConversationId === pendingConversationId;
+
+    let frame = requestAnimationFrame(() => {
+      if (!isCurrentJump()) return;
       jumpToBottom();
-      requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!isCurrentJump()) return;
         jumpToBottom();
         pendingConversationJumpRef.current = null;
       });
     });
+    return () => cancelAnimationFrame(frame);
   }, [transcriptItems.length, scrollContainerRef, scrollToMessageIndex, selectedConversationId]);
 
   const attachmentContextChanged = useCallback(() => new Error(t(
@@ -2920,6 +2928,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
       const targetIndex = messageIndexById.get(messageId);
       if (typeof targetIndex === 'number') {
+        pendingConversationJumpRef.current = null;
         scrollToMessageIndex(targetIndex, { align: 'center' });
       }
 

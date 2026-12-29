@@ -1,6 +1,7 @@
 import { buildProviderErrorTranscriptMarkdown, resolveChatErrorPresentation } from '../../services/chatErrorPresentation';
 import { describe, expect, it, spyOn } from 'bun:test';
 import { act } from 'react';
+import hljs from 'highlight.js/lib/core';
 import { createRoot } from 'react-dom/client';
 import { notify } from '../ui/toastService';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -258,6 +259,43 @@ describe('MarkdownRichContent context references', () => {
   });
 });
 
+
+describe('MarkdownRichContent streaming code', () => {
+  it.each(['', 'unknown-lang'])('defers detection for "%s" and copies literal code', async (language) => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const detect = spyOn(hljs, 'highlightAuto');
+    const copy = spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const code = 'const value = "<b> & </b>";';
+    const start = '~~~' + language + '\n';
+    const content = start + code + '\n~~~';
+    try {
+      await act(async () => { root.render(<MarkdownRichContent content={start + 'const'} isStreaming />); });
+      await act(async () => { root.render(<MarkdownRichContent content={content} isStreaming />); });
+      expect(detect).not.toHaveBeenCalled();
+      expect(container.querySelector('code')?.textContent).toBe(code);
+      expect(container.querySelector('code *')).toBeNull();
+      await act(async () => { container.querySelector('button')!.click(); });
+      expect(copy).toHaveBeenCalledWith(code);
+
+      await act(async () => { root.render(<MarkdownRichContent content={content} isStreaming={false} />); });
+      expect(detect).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('code span')).not.toBeNull();
+      expect(container.querySelector('code')?.textContent).toBe(code);
+    } finally {
+      copy.mockRestore();
+      detect.mockRestore();
+      await act(async () => root.unmount());
+    }
+  });
+
+  it('keeps highlighting recognized languages while streaming', () => {
+    const markup = renderToStaticMarkup(
+      <MarkdownRichContent content={'~~~js\nconst value = 42;\n~~~'} isStreaming />
+    );
+    expect(markup).toContain('hljs-keyword');
+  });
+});
 
 describe('MarkdownRichContent clipboard', () => {
   it('makes the code copy button visible on keyboard focus without hover', async () => {

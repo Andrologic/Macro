@@ -311,7 +311,7 @@ const MarkdownRendererBase: React.FC<MarkdownRendererProps> = ({
           return (
             <ThinkingBlock key={`thinking-${index}`} content={block.content} blockKey={index}>
               <Suspense fallback={<PlainMarkdownFallback content={block.content} />}>
-                <MarkdownRichContent content={block.content} />
+                <MarkdownRichContent content={block.content} isStreaming={isStreaming} />
               </Suspense>
             </ThinkingBlock>
           );
@@ -331,7 +331,7 @@ const MarkdownRendererBase: React.FC<MarkdownRendererProps> = ({
 
         return (
           <Suspense key={`text-${index}`} fallback={<PlainMarkdownFallback content={block.content} />}>
-            <MarkdownRichContent content={block.content} />
+            <MarkdownRichContent content={block.content} isStreaming={isStreaming} />
           </Suspense>
         );
       })}

@@ -1,4 +1,4 @@
-import { activateComposerDraftWriter, drainComposerDraftWrites, readComposerDraftsFromStorage } from './chat/chatLocalSessionState';
+import { activateComposerDraftWriter, drainComposerDraftWrites, readComposerDraftsFromStorage, saveComposerDraftsToStorage } from './chat/chatLocalSessionState';
 import { reservePilotAction } from '../services/macroPilot/actionReservations';
 import { createLifecycleScope } from '../services/lifecycleScope';
 import { registerToolApprovalRecoveryScenarios } from './__tests__/toolApprovalRecovery.scenarios';
@@ -2488,6 +2488,80 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     expect(admissionInspections).toHaveLength(0);
     expect(window.localStorage.getItem('macro_chat_questionnaire_drafts')).toBe('{unknown');
     expect(streamChatMock).not.toHaveBeenCalled();
+  });
+
+  it('skips a repeated pagehide snapshot after the delayed composer save succeeds', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const key = 'context:Chat::none';
+    const draft = { text: 'unchanged', images: [], contextRefs: [] };
+    const clone = spyOn(globalThis, 'structuredClone');
+    const write = spyOn(localStorageMock, 'setItem');
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    save(key, draft);
+    await drainComposerDraftWrites();
+    const confirmed = useChatStore.getState().composerDraftsByContextKey;
+    save(key, { ...draft, images: [], contextRefs: [] });
+    await drainComposerDraftWrites();
+    expect(write.mock.calls.filter(([name]) => name === 'macro_chat_composer_drafts_v1')).toHaveLength(1);
+    expect(clone.mock.calls.filter(([value]) => value && typeof value === 'object' && key in value)).toHaveLength(1);
+    expect(useChatStore.getState().composerDraftsByContextKey).toBe(confirmed);
+  });
+
+  it('queues the active snapshot behind a pending replacement of the confirmed bytes', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    const key = 'context:Chat::none';
+    const draft = { text: 'active', images: [], contextRefs: [] };
+    save(key, draft);
+    await drainComposerDraftWrites();
+    const pending = saveComposerDraftsToStorage({ [key]: { ...draft, text: 'replacement' } });
+    save(key, draft);
+    expect(await pending).toBe(true);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()[key]).toEqual(draft);
+  });
+
+  it('retries identical composer saves after failure, including a retry already queued', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    const key = 'context:Chat::none';
+    const draft = { text: 'retry', images: [], contextRefs: [] };
+    const write = spyOn(localStorageMock, 'setItem');
+    write.mockImplementationOnce(() => { throw new Error('quota'); });
+    save(key, draft);
+    await expect(drainComposerDraftWrites()).rejects.toThrow('not been saved');
+    write.mockImplementationOnce(() => { throw new Error('quota'); });
+    save(key, draft);
+    save(key, draft);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()[key]).toEqual(draft);
+    localStorageMock.clear();
+    save(key, draft);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()[key]).toEqual(draft);
+  });
+
+  it('promotes an unchanged older draft and persists image changes with identical text', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    const draft = { text: 'same', images: [], contextRefs: [] };
+    save('context:a', draft);
+    save('context:b', draft);
+    await drainComposerDraftWrites();
+    save('context:a', draft);
+    await drainComposerDraftWrites();
+    expect(Object.keys(useChatStore.getState().composerDraftsByContextKey)).toEqual(['context:b', 'context:a']);
+    const image = { id: 'image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AA==', createdAt: '2026-01-01' };
+    save('context:a', { ...draft, images: [image] });
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()['context:a'].images).toEqual([image]);
+    save('context:a', draft);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()['context:a']).toEqual(draft);
   });
 
   it('inspects ordinary composer drafts through their shared writer and preserves transient handoffs', async () => {

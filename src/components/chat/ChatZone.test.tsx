@@ -418,6 +418,7 @@ const hadInitialRequestAnimationFrame = Object.prototype.hasOwnProperty.call(
   'requestAnimationFrame',
 );
 const initialRequestAnimationFrame = globalThis.requestAnimationFrame;
+const initialCancelAnimationFrame = globalThis.cancelAnimationFrame;
 
 const resetNotifyMocks = () => {
   notifyInfoMock.mockClear();
@@ -1183,6 +1184,7 @@ describe('ChatZone', () => {
     if (!globalThis.requestAnimationFrame) {
       globalThis.requestAnimationFrame = (callback: FrameRequestCallback) =>
         setTimeout(() => callback(performance.now()), 0) as unknown as number;
+      globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
     }
 
     await loadChatZoneModule();
@@ -1217,11 +1219,61 @@ describe('ChatZone', () => {
     } else {
       Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
     }
+    if (typeof initialCancelAnimationFrame === 'function') {
+      globalThis.cancelAnimationFrame = initialCancelAnimationFrame;
+    } else {
+      Reflect.deleteProperty(globalThis, 'cancelAnimationFrame');
+    }
     mock.restore();
   });
 
   afterAll(() => {
     mock.restore();
+  });
+
+  it('cancels the old bottom jump and lets a search result take priority in the new conversation', async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextId = 0;
+    globalThis.requestAnimationFrame = (callback) => {
+      frames.set(++nextId, callback);
+      return nextId;
+    };
+    globalThis.cancelAnimationFrame = (id) => { frames.delete(id); };
+    const tick = async () => {
+      await act(async () => {
+        for (const [id, callback] of [...frames]) {
+          if (frames.delete(id)) callback(performance.now());
+        }
+      });
+    };
+    chatState.conversations = [buildConversation(), { ...buildConversation(), id: 'conv-2' }];
+    chatState.messages = [buildMessage({ id: 'result', conversation_id: 'conv-2' })];
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    const scrollTo = mock(() => undefined);
+    scrollContainerRef.current!.scrollTo = scrollTo;
+    await tick();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    const oldFrames = [...frames.values()];
+    expect(oldFrames.length).toBeGreaterThan(0);
+    await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-2' }); });
+    for (const callback of oldFrames) {
+      expect([...frames.values()]).not.toContain(callback);
+      callback(performance.now());
+    }
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    scrollTo.mockClear();
+    await tick();
+    expect(scrollTo).toHaveBeenCalledWith({ top: scrollContainerRef.current!.scrollHeight, behavior: 'auto' });
+    const center = mock(() => undefined);
+    requireContainer().querySelector<HTMLElement>('#chat-message-result')!.scrollIntoView = center;
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('macro:focus-message', { detail: { messageId: 'result' } }));
+    });
+    scrollTo.mockClear();
+    await tick();
+    await tick();
+    expect(center).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('keeps AgSDL context removable, scoped to its blueprint, and includes it only on explicit send', async () => {

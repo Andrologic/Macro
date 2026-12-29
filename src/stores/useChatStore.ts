@@ -265,6 +265,7 @@ import {
   removeUnsavedAssistantResponseFromStorage,
   readUnsavedAssistantResponsesFromStorage,
   saveComposerDraftsToStorage,
+  isConfirmedComposerTextSnapshot,
   readComposerDraftsFromStorage,
   activateComposerDraftWriter,
   retireComposerDraftWriter,
@@ -8630,7 +8631,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
         return;
       }
       set((state) => {
-        const next = { ...state.composerDraftsByContextKey };
+        const drafts = state.composerDraftsByContextKey;
+        // Saving an older context still promotes it to the most recently used position.
+        if (draft.text.length > 0 && !draft.images.length && !draft.contextRefs.length &&
+            drafts[contextKey]?.text === draft.text && Object.keys(drafts).at(-1) === contextKey &&
+            isConfirmedComposerTextSnapshot(drafts)) return state;
+        const next = { ...drafts };
         if (
           draft.text.length === 0 &&
           draft.images.length === 0 &&

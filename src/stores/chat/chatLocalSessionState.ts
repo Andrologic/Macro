@@ -446,10 +446,26 @@ export const readComposerDraftsFromStorage = (): Record<string, PersistedCompose
 let composerWrites: Promise<boolean> = Promise.resolve(true);
 let composerWriterGeneration = 0;
 let composerWriterRetired = false;
+let confirmedComposerWrite: Promise<boolean> | undefined;
+
+// Only plain text snapshots have the same shape in memory and on disk.
+// Check the actual bytes too, since another window may have changed storage.
+export const isConfirmedComposerTextSnapshot = (
+  drafts: Record<string, { text: string; images: readonly unknown[]; contextRefs: readonly unknown[] }>,
+): boolean => {
+  if (confirmedComposerWrite !== composerWrites ||
+      Object.values(drafts).some(draft => draft.images.length || draft.contextRefs.length)) return false;
+  try {
+    return window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY) === JSON.stringify(drafts);
+  } catch {
+    return false; // Let the writer handle unavailable storage and report failures.
+  }
+};
 const composerFailedContexts = new Set<string>();
 export const activateComposerDraftWriter = (): void => {
   composerWriterRetired = false;
   composerWriterGeneration += 1;
+  confirmedComposerWrite = undefined;
 };
 export const drainComposerDraftWrites = async (conversationId?: string): Promise<void> => {
   let pending: Promise<boolean>;
@@ -464,6 +480,7 @@ export const drainComposerDraftWrites = async (conversationId?: string): Promise
 export const retireComposerDraftWriter = async (): Promise<void> => {
   composerWriterRetired = true;
   composerWriterGeneration += 1;
+  confirmedComposerWrite = undefined;
   let pending: Promise<boolean>;
   do { pending = composerWrites; await pending; } while (pending !== composerWrites);
 };
@@ -538,6 +555,11 @@ export const saveComposerDraftsToStorage = (
     return false;
   });
   composerWrites = write;
+  void write.then(saved => {
+    if (saved && generation === composerWriterGeneration && composerWrites === write) {
+      confirmedComposerWrite = write;
+    }
+  });
   return write;
 };
 
