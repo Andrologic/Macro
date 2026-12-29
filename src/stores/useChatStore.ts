@@ -730,6 +730,7 @@ interface ChatStore {
       replaceStructuredFields?: boolean;
       clearQuestionnaireSession?: boolean;
       regenerate?: boolean;
+      previousImages?: MessageImageAttachment[];
       interruptedTurnId?: string;
     },
   ) => Promise<void>;
@@ -6108,6 +6109,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
       }
     } catch (error) {
       const normalized = toServiceError(error);
+      if (normalized.code === "CHAT_ADMISSION_REPLAY_CHANGED") throw error;
       set({ lastError: normalized.message, sendState: "error" });
       throw buildSendError(
         `Failed to trim the conversation before retrying: ${normalized.message}`,
@@ -6146,7 +6148,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
     abortController: AbortController;
     replayRecovery?: {
       replayId: string;
-      onLaunched: () => Promise<void>;
       onProgress: () => Promise<void>;
       onFailedBeforeProgress: () => Promise<void>;
     };
@@ -6264,7 +6265,6 @@ export const useChatStore = create<ChatStore>((set, get) => {
           conversationId: params.conversationId,
           replayId: params.replayRecovery.replayId,
         });
-        await params.replayRecovery.onLaunched();
       }
 
       const started = startAssistantStream({
@@ -9835,9 +9835,18 @@ export const useChatStore = create<ChatStore>((set, get) => {
           .getState()
           .citations.filter((citation) => citation.conversationId === conversationId),
       };
+      // The composer stages images before calling editMessage. A later stream
+      // failure must restore the attachments that belonged to the original text.
+      if (options.previousImages) {
+        if (options.previousImages.length) {
+          replayLocalSnapshot.messageImagesByMessageId[messageId] = options.previousImages;
+        } else {
+          delete replayLocalSnapshot.messageImagesByMessageId[messageId];
+        }
+      }
       let providerAdmission: ProviderAdmission | undefined;
       let handedToStream = false;
-      let replayPrepared = false;
+      const nativeReplay = tauriIpc.isTauriAvailable();
       let replayRecoveryActive = false;
       const abortController = new AbortController();
       const executionContextAtEdit = resolveConversationExecutionContext(conversationId);
@@ -9870,7 +9879,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         );
       };
       const restoreReplayRecovery = async (): Promise<void> => {
-        if (!replayRecoveryActive) return;
+        if (!replayRecoveryActive || deletedConversationIds.has(conversationId)) return;
         const runtime = getConversationRuntimeSnapshot(
           get().conversationRuntimeById,
           conversationId,
@@ -9881,7 +9890,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           runtime.turnId === turnId;
         if (!ownsReplayFence) return;
         try {
-          const restored = await tauriIpc.dbRestoreConversationReplay({
+          const restored = !nativeReplay || await tauriIpc.dbRestoreConversationReplay({
             conversationId,
             replayId,
             sessionId,
@@ -9955,6 +9964,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
               sessionCompactionEventsByConversationId: nextCompactionEvents,
             };
           });
+          persistMessageImageCache(get().messageImagesByMessageId);
           const currentCitations = useCitationsStore.getState().citations;
           useCitationsStore.setState({
             citations: [
@@ -9978,14 +9988,12 @@ export const useChatStore = create<ChatStore>((set, get) => {
 
       try {
         providerAdmission = await beginChatAdmission(conversationId, turnId, sessionId);
-        if (!isCurrentPreparation()) return;
+        if (!isCurrentPreparation()) throw new ChatTurnSupersededError();
         const resolvedApiKey =
           providerConfig.isLocal || providerHasAuthSession(providerConfig)
             ? providerConfig.apiKey
             : await providerStateAtEdit.resolveProviderApiKey(selectedProviderId);
-        if (!isCurrentPreparation()) {
-          return;
-        }
+        if (!isCurrentPreparation()) throw new ChatTurnSupersededError();
         const providerConfigForUse = {
           ...providerConfig,
           apiKey: resolvedApiKey,
@@ -9999,7 +10007,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
         const nextProviderInputItems = options?.replaceStructuredFields
           ? cloneProviderInputItems(options.providerInputItems)
           : target.provider_input_items;
-        if (!tauriIpc.isTauriAvailable()) {
+        if (!nativeReplay) {
           assertEditedUserWrite();
           await persistEditedUserMessage({
             messageId,
@@ -10010,9 +10018,10 @@ export const useChatStore = create<ChatStore>((set, get) => {
             providerInputItems: options?.providerInputItems,
             replaceStructuredFields: options?.replaceStructuredFields,
           });
+          replayRecoveryActive = true;
         }
-        if (!isCurrentPreparation()) return;
-        const updatedTargetMessage: ChatMessage = tauriIpc.isTauriAvailable()
+        if (!isCurrentPreparation()) throw new ChatTurnSupersededError();
+        const updatedTargetMessage: ChatMessage = nativeReplay
           ? {
               ...target,
               content: newContent,
@@ -10023,52 +10032,32 @@ export const useChatStore = create<ChatStore>((set, get) => {
             }
           : get().messages.find((message) => message.id === messageId) ?? target;
 
-        try {
-          await trimConversationAfterMessage({
-            conversationId,
-            messageId,
-            clearQuestionnaireSession: options?.clearQuestionnaireSession,
-            updatedMessage: updatedTargetMessage,
-            assertUserWrite: assertEditedUserWrite,
-            replayRecovery: tauriIpc.isTauriAvailable()
-              ? {
-                  sessionId,
-                  turnId,
-                  interruptedTurnId,
-                  replayId,
-                  content: newContent,
-                  hiddenContext: nextHiddenContext,
-                  contextRefs: options?.contextRefs ?? target.context_refs,
-                  providerInputItems: nextProviderInputItems,
-                }
-              : undefined,
-          });
-          replayPrepared = tauriIpc.isTauriAvailable();
-          replayRecoveryActive = replayPrepared;
-        } catch (trimError) {
-          if (!tauriIpc.isTauriAvailable()) {
-            await persistEditedUserMessage({
-              messageId,
-              turnId: getMessageTurnId(target),
-              content: target.content,
-              hiddenContext: target.hidden_context,
-              contextRefs: target.context_refs,
-              providerInputItems: target.provider_input_items,
-              replaceStructuredFields: true,
-            });
-          }
-          throw trimError;
-        }
-        if (!isCurrentPreparation()) {
-          return;
-        }
+        await trimConversationAfterMessage({
+          conversationId,
+          messageId,
+          clearQuestionnaireSession: options?.clearQuestionnaireSession,
+          updatedMessage: updatedTargetMessage,
+          assertUserWrite: assertEditedUserWrite,
+          replayRecovery: nativeReplay
+            ? {
+                sessionId,
+                turnId,
+                interruptedTurnId,
+                replayId,
+                content: newContent,
+                hiddenContext: nextHiddenContext,
+                contextRefs: options?.contextRefs ?? target.context_refs,
+                providerInputItems: nextProviderInputItems,
+              }
+            : undefined,
+        });
+        replayRecoveryActive = true;
+        if (!isCurrentPreparation()) throw new ChatTurnSupersededError();
 
-        if (replayPrepared) {
+        if (nativeReplay) {
           await tauriIpc.dbCompleteConversationReplay({ conversationId, replayId });
         }
-        if (!isCurrentPreparation()) {
-          return;
-        }
+        if (!isCurrentPreparation()) throw new ChatTurnSupersededError();
 
         const replayLaunched = await restartAssistantFromEditedMessage({
           providerAdmission,
@@ -10086,12 +10075,9 @@ export const useChatStore = create<ChatStore>((set, get) => {
           providerSupportsNativeToolCalling:
             providerStateAtEdit.selectedSupportsNativeToolCalling(),
           abortController,
-          replayRecovery: replayPrepared
+          replayRecovery: nativeReplay
             ? {
                 replayId,
-                onLaunched: async () => {
-                  replayPrepared = false;
-                },
                 onProgress: async () => {
                   replayRecoveryActive = false;
                 },
@@ -10101,7 +10087,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
               }
             : undefined,
         });
-        handedToStream = replayLaunched;
+        if (!replayLaunched) throw new ChatTurnSupersededError();
+        handedToStream = true;
       } catch (error) {
         await restoreReplayRecovery();
         if (isCurrentPreparation()) {
@@ -10109,7 +10096,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
           if (!providerAdmission && (code === "CHAT_ADMISSION_INTERRUPTED_RESPONSE" ||
             code === "CHAT_ADMISSION_EFFECT_UNRECONCILED")) {
             setConversationRuntime(conversationId, null);
-            if (code !== "CHAT_ADMISSION_INTERRUPTED_RESPONSE" || !regenerating || interruptedTurnId ||
+            if (!regenerating) throw buildSendError(i18n.t("chat.interruptedBlocked"));
+            if (code !== "CHAT_ADMISSION_INTERRUPTED_RESPONSE" || interruptedTurnId ||
               !canReplaceInterruptedResponse(conversationId)) {
               notify.warning(i18n.t("chat.interruptedTitle"), { description: i18n.t("chat.interruptedBlocked") });
               return;
@@ -10139,6 +10127,7 @@ export const useChatStore = create<ChatStore>((set, get) => {
           }
           if (code === "CHAT_ADMISSION_REPLAY_CHANGED") {
             setConversationRuntime(conversationId, null);
+            if (!regenerating) throw buildSendError(i18n.t("chat.interruptedChanged"));
             notify.warning(i18n.t("chat.interruptedChanged"));
             return;
           }
@@ -10146,10 +10135,8 @@ export const useChatStore = create<ChatStore>((set, get) => {
             setSendState: true,
           });
         }
+        if (!regenerating) throw error;
       } finally {
-        if (!handedToStream && replayRecoveryActive) {
-          await restoreReplayRecovery();
-        }
         if (!handedToStream && providerAdmission?.kind === 'globalChat') {
           try { await closeChatPreparation(providerAdmission.context, conversationId); }
           catch (error) { set({ lastError: toServiceError(error).message }); }

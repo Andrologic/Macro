@@ -3352,6 +3352,7 @@ describe('ChatZone', () => {
     await clickSendButton();
 
     expect(chatState.editMessage).toHaveBeenCalledWith('msg-user-1', 'Edited image message', {
+      previousImages: [image],
       skipAgentCodeReplayCheck: undefined,
       contextRefs: [], hiddenContext: undefined, providerInputItems: undefined, replaceStructuredFields: true,
     });

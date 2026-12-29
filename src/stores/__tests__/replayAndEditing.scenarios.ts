@@ -1,4 +1,7 @@
-import { describe, expect, it, spyOn } from 'bun:test';
+import { describe, expect, it, mock, spyOn } from 'bun:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { useMessageReplay } from '../../components/chat/useMessageReplay';
 import type { CompactionPass, Conversation } from '../../types';
 import type { UseChatStoreScenarioContext } from '../useChatStore.test';
 
@@ -405,6 +408,52 @@ export const registerReplayAndEditingScenarios = (
       expect(context.appSettingValues.get('agentCodeCheckpoints:chat-conv')).toBe(stored);
     });
 
+    for (const code of ['CHAT_ADMISSION_INTERRUPTED_RESPONSE', 'CHAT_ADMISSION_EFFECT_UNRECONCILED']) {
+      it(`keeps the editor open and restores message images when admission refuses an edit: ${code}`, async () => {
+        context.tauriAvailable = true;
+        appState.mode = 'Chat';
+        const { useChatStore } = await loadChatStore();
+        const conversationId = 'interrupted-chat';
+        const user = {
+          id: 'original-user', conversation_id: conversationId, task_id: '', turn_id: 'original-turn',
+          role: 'user' as const, content: 'Original request', timestamp: '2026-04-14T10:00:00.000Z',
+        };
+        const messages = [user, {
+          ...user, id: 'empty-response', role: 'assistant' as const, content: '', timestamp: '2026-04-14T10:01:00.000Z',
+        }];
+        const original = {
+          id: 'original-image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AA==', createdAt: user.timestamp,
+        };
+        useChatStore.setState(createIdleChatStoreState({
+          conversations: [{ ...createConversation(conversationId), project_id: null, group_id: null }],
+          messages: structuredClone(messages),
+          selectedConversationId: conversationId,
+          selectedConversationIdsByMode: { Chat: conversationId },
+          messageImagesByMessageId: { [user.id]: [original] },
+        }));
+        chatAdmissionBeginMock.mockRejectedValueOnce({ code, message: 'Admission refused' });
+        const state = useChatStore.getState();
+        const onEditCommitted = mock(() => {});
+        let replay!: ReturnType<typeof useMessageReplay>;
+        function ReplayProbe() {
+          replay = useMessageReplay({ ...state, onEditCommitted });
+          return null;
+        }
+        renderToStaticMarkup(createElement(ReplayProbe));
+
+        await expect(replay({
+          kind: 'edit', messageId: user.id, content: 'Edited request', replaceStructuredFields: true,
+          images: [{ ...original, id: 'replacement-image', dataUrl: 'data:image/png;base64,AQ==' }],
+        })).rejects.toBeDefined();
+        expect(chatAdmissionBeginMock).toHaveBeenCalledTimes(1);
+        expect(onEditCommitted).not.toHaveBeenCalled();
+        expect(state.getMessageImages(user.id)).toEqual([original]);
+        expect(useChatStore.getState().messages).toEqual(messages);
+        expect(dbPrepareConversationReplayMock).not.toHaveBeenCalled();
+        expect(streamChatMock).not.toHaveBeenCalled();
+      });
+    }
+
     for (const scenario of ['confirmed', 'switched conversation', 'switched model', 'saved copy', 'unreconciled effect'] as const) {
       it(`guards regeneration after interrupted admission: ${scenario}`, async () => {
         context.tauriAvailable = true;
@@ -434,6 +483,7 @@ export const registerReplayAndEditingScenarios = (
           message: 'Admission refused',
         });
         const notice = spyOn(notify, 'actionRequired').mockReturnValue('interrupted-response');
+        const warning = spyOn(notify, 'warning').mockReturnValue('blocked-response');
         try {
           await useChatStore.getState().editMessage(user.id, user.content, { regenerate: true });
           await flushAsyncWork();
@@ -444,6 +494,7 @@ export const registerReplayAndEditingScenarios = (
           expect(dbPrepareConversationReplayMock).not.toHaveBeenCalled();
           expect(streamChatMock).not.toHaveBeenCalled();
           if (scenario === 'unreconciled effect') {
+            expect(warning).toHaveBeenCalledTimes(1);
             expect(notice).not.toHaveBeenCalled();
             return;
           }
@@ -483,6 +534,7 @@ export const registerReplayAndEditingScenarios = (
           }));
           expect(streamChatMock).toHaveBeenCalledTimes(1);
         } finally {
+          warning.mockRestore();
           notice.mockRestore();
         }
       });
@@ -528,7 +580,8 @@ export const registerReplayAndEditingScenarios = (
         composerContextRefs: [],
       });
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request');
+      await expect(useChatStore.getState().editMessage('replay-user', 'Updated request'))
+        .rejects.toThrow('injected replay trim failure');
 
       expect(dbPrepareConversationReplayMock).toHaveBeenCalledTimes(1);
       expect(
@@ -574,7 +627,8 @@ export const registerReplayAndEditingScenarios = (
         sessionCompactionEventsByConversationId: { 'chat-conv': [] },
       }));
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request');
+      await expect(useChatStore.getState().editMessage('replay-user', 'Updated request'))
+        .rejects.toThrow('injected placeholder persistence failure');
 
       expect(dbRestoreConversationReplayMock).toHaveBeenCalledWith(
         expect.objectContaining({ conversationId: 'chat-conv' }),
@@ -590,6 +644,10 @@ export const registerReplayAndEditingScenarios = (
     it('immediately restores a launched replay when the provider fails before its first token', async () => {
       context.tauriAvailable = true;
       appState.mode = 'Chat';
+      const previousImages = [{
+        id: 'original-image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AA==',
+        createdAt: '2026-04-14T10:00:00.000Z',
+      }];
       streamChatMock.mockImplementationOnce((async (...args: unknown[]) => {
         const options = (args[0] ?? {}) as { onError?: (error: Error) => void };
         options.onError?.(new Error('injected provider failure before first token'));
@@ -626,9 +684,10 @@ export const registerReplayAndEditingScenarios = (
         sessionCompactionEventsByConversationId: { 'chat-conv': originalCompactionEvents },
       }));
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request');
+      await useChatStore.getState().editMessage('replay-user', 'Updated request', { previousImages });
       await flushAsyncWork();
 
+      expect(useChatStore.getState().getMessageImages('replay-user')).toEqual(previousImages);
       expect(dbMarkConversationReplayLaunchedMock).toHaveBeenCalledTimes(1);
       expect(dbRestoreConversationReplayMock).toHaveBeenCalledWith(
         expect.objectContaining({ conversationId: 'chat-conv' }),
@@ -788,7 +847,8 @@ export const registerReplayAndEditingScenarios = (
         sessionCompactionEventsByConversationId: { 'chat-conv': [] },
       }));
 
-      await useChatStore.getState().editMessage('replay-user', 'Updated request');
+      await expect(useChatStore.getState().editMessage('replay-user', 'Updated request'))
+        .rejects.toThrow('injected replay completion failure');
 
       expect(createMessageMock).not.toHaveBeenCalled();
       expect(streamChatMock).not.toHaveBeenCalled();

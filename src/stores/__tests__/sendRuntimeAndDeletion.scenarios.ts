@@ -1830,7 +1830,7 @@ export const registerSendRuntimeAndDeletionScenarios = (
 
       useChatStore.getState().stopConversationStream('chat-conv');
       credential.resolve(undefined);
-      await firstEdit;
+      await expect(firstEdit).rejects.toMatchObject({ name: 'ChatTurnSupersededError' });
 
       expect(useChatStore.getState().getConversationRuntime('chat-conv').phase).toBe('idle');
       expect(useChatStore.getState().getConversationMessages('chat-conv')).toHaveLength(1);
@@ -1888,11 +1888,12 @@ export const registerSendRuntimeAndDeletionScenarios = (
           content: '',
         }),
       );
-      await edit;
+      await expect(edit).rejects.toMatchObject({ name: 'ChatTurnSupersededError' });
 
       expect(
         useChatStore.getState().getConversationMessages('chat-conv'),
       ).not.toContainEqual(expect.objectContaining({ id: 'deferred-assistant' }));
+      expect(useChatStore.getState().getConversationMessages('chat-conv')[0]?.content).toBe('Original request');
       expect(deleteMessagesAfterMock).toHaveBeenCalledWith('chat-conv', 'user-1');
     });
 
