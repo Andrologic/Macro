@@ -2,25 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { create } from 'zustand';
 
 const initializeMock = mock(async () => undefined);
 const checkForUpdatesMock = mock(async () => 'upToDate' as const);
 const openDetailsMock = mock(() => undefined);
-const resetMock = mock(async (beforeReset?: () => Promise<void>) => {
-  await beforeReset?.();
-});
+const reset = async (beforeReset?: () => Promise<'stable' | 'preview' | void>) => {
+  const channel = await beforeReset?.();
+  if (channel) useAppUpdateStoreMock.setState({ channel });
+};
+const resetMock = mock(reset);
 const loadUpdateChannelMock = mock(async (): Promise<'stable' | 'preview'> => 'preview');
-const saveUpdateChannelMock = mock(async (_channel?: 'stable' | 'preview') => undefined);
+const saveUpdateChannelMock = mock(async (_channel?: 'stable' | 'preview'): Promise<void> => undefined);
 const notifyErrorMock = mock(() => undefined);
 const notifyActionRequiredMock = mock(() => undefined);
 
 let french = false;
-let updateState: Record<string, unknown>;
-
-const useAppUpdateStoreMock = Object.assign(
-  (selector: (state: Record<string, unknown>) => unknown) => selector(updateState),
-  { getState: () => updateState },
-);
+const useAppUpdateStoreMock = create<Record<string, unknown>>(() => ({}));
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
@@ -92,7 +90,8 @@ describe('UpdateChannelSettings', () => {
 
   beforeEach(() => {
     french = false;
-    updateState = {
+    useAppUpdateStoreMock.setState({
+      channel: null,
       phase: 'ready',
       currentVersion: '0.1.1',
       availableUpdate: { version: '0.1.2-nightly.20260828.6' },
@@ -104,12 +103,13 @@ describe('UpdateChannelSettings', () => {
       checkForUpdates: checkForUpdatesMock,
       openDetails: openDetailsMock,
       reset: resetMock,
-    };
+    }, true);
     initializeMock.mockClear();
     checkForUpdatesMock.mockClear();
     openDetailsMock.mockClear();
     resetMock.mockClear();
     loadUpdateChannelMock.mockClear();
+    loadUpdateChannelMock.mockImplementation(async () => 'preview');
     saveUpdateChannelMock.mockClear();
     notifyErrorMock.mockClear();
     notifyActionRequiredMock.mockClear();
@@ -156,7 +156,7 @@ describe('UpdateChannelSettings', () => {
 
   it('shows the saved channel before updater initialization finishes', async () => {
     let finish!: () => void;
-    updateState.initialize = () => new Promise<void>((resolve) => { finish = resolve; });
+    useAppUpdateStoreMock.setState({ initialize: () => new Promise<void>((resolve) => { finish = resolve; }) });
     await renderSettings();
     expect(buttonByText('Preview')?.getAttribute('aria-checked')).toBe('true');
 
@@ -179,6 +179,29 @@ describe('UpdateChannelSettings', () => {
     await act(async () => finish('stable'));
     expect(buttonByText('Preview')?.getAttribute('aria-checked')).toBe('true');
   });
+
+  for (const succeeds of [true, false]) {
+    it(`tracks the confirmed channel after reopening while a save ${succeeds ? 'succeeds' : 'fails'}`, async () => {
+      loadUpdateChannelMock.mockImplementation(async () => 'stable');
+      let finish!: () => void;
+      saveUpdateChannelMock.mockImplementationOnce(async () => {
+        await new Promise<void>((resolve) => { finish = resolve; });
+        if (!succeeds) throw new Error('preference write denied');
+      });
+      await renderSettings();
+      await act(async () => buttonByText('Preview')!.click());
+      expect(saveUpdateChannelMock).toHaveBeenCalledWith('preview');
+
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await renderSettings();
+      expect(buttonByText('Stable')?.getAttribute('aria-checked')).toBe('true');
+
+      await act(async () => finish());
+      expect(buttonByText('Stable')?.getAttribute('aria-checked')).toBe(String(!succeeds));
+      expect(buttonByText('Preview')?.getAttribute('aria-checked')).toBe(String(succeeds));
+    });
+  }
 
   it('keeps only the ready update and its actions below the channel control', async () => {
     await renderSettings();
@@ -212,6 +235,10 @@ describe('UpdateChannelSettings', () => {
 
     expect(saveUpdateChannelMock).toHaveBeenCalledWith('stable');
     expect(resetMock).toHaveBeenCalledTimes(1);
+    expect(buttonByText('Stable')?.getAttribute('aria-checked')).toBe('true');
+
+    await act(async () => useAppUpdateStoreMock.setState({ channel: 'preview' }));
+    expect(buttonByText('Preview')?.getAttribute('aria-checked')).toBe('true');
   });
 
   it('supports arrow-key navigation between channel choices', async () => {
@@ -236,7 +263,7 @@ describe('UpdateChannelSettings', () => {
   it('keeps the saved channel visible and retries the updater refresh when reset fails', async () => {
     loadUpdateChannelMock.mockImplementation(async () => 'stable');
     resetMock.mockImplementationOnce(async (beforeReset): Promise<void> => {
-      await beforeReset?.();
+      await reset(beforeReset);
       throw new Error('cache reset denied');
     });
     await renderSettings(true);
@@ -272,9 +299,9 @@ describe('UpdateChannelSettings', () => {
   });
 
   it('offers another cleanup attempt before checking for updates after a failed discard', async () => {
-    Object.assign(updateState, { phase: 'error', errorOperation: 'install' });
+    useAppUpdateStoreMock.setState({ phase: 'error', errorOperation: 'install' });
     resetMock.mockImplementationOnce(async () => {
-      Object.assign(updateState, { availableUpdate: null, errorOperation: 'cleanup', error: null });
+      useAppUpdateStoreMock.setState({ availableUpdate: null, errorOperation: 'cleanup', error: null });
       throw new Error('cache busy');
     });
     await renderSettings();
@@ -316,13 +343,28 @@ describe('UpdateChannelSettings', () => {
     expect(notifyErrorMock).not.toHaveBeenCalled();
   });
 
+  it('distinguishes an active installer from an unconfirmed installation', async () => {
+    useAppUpdateStoreMock.setState({ phase: 'installing', availableUpdate: { version: '2.0.0', activationPhase: 'activating' } });
+    await renderSettings();
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('Installing update');
+    expect(container.textContent).not.toContain('Install now');
+    await act(async () => useAppUpdateStoreMock.setState({
+      phase: 'error', errorOperation: 'install', error: 'Installation failed',
+      availableUpdate: { version: '2.0.0', activationPhase: 'unconfirmed' },
+    }));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Macro could not confirm the installation.');
+    expect(container.textContent).toContain('Download again');
+    expect(container.textContent).not.toContain('Install now');
+  });
+
   it('shows a failed manual check next to the button without a notification', async () => {
-    Object.assign(updateState, { phase: 'idle', availableUpdate: null });
+    useAppUpdateStoreMock.setState({ phase: 'idle', availableUpdate: null });
     await renderSettings();
     await act(async () => buttonByText('Search')!.click());
     expect(checkForUpdatesMock).toHaveBeenCalledWith({ explicit: true });
-    Object.assign(updateState, { phase: 'error', errorOperation: 'check', error: 'Connection timed out' });
-    await renderSettings();
+    await act(async () => {
+      useAppUpdateStoreMock.setState({ phase: 'error', errorOperation: 'check', error: 'Connection timed out' });
+    });
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Unable to check for updates');
     expect(alert?.textContent).toContain('Connection timed out');

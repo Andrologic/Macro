@@ -30,13 +30,13 @@ export const UpdateChannelSettings: React.FC = () => {
   const { t } = useTranslation();
   const [initialChannel, setInitialChannel] = useState<UpdateChannel>('stable');
   const [selectedChannel, setSelectedChannel] = useState<UpdateChannel | null>(null);
-  const channel = selectedChannel ?? initialChannel;
   const [saving, setSaving] = useState(false);
   const [channelSaveError, setChannelSaveError] = useState<string | null>(null);
   const [channelRefreshError, setChannelRefreshError] = useState<string | null>(null);
   const [pendingStableConfirmation, setPendingStableConfirmation] = useState(false);
   const mountedRef = useRef(true);
   const [
+    confirmedChannel,
     phase,
     update,
     downloadedBytes,
@@ -49,6 +49,7 @@ export const UpdateChannelSettings: React.FC = () => {
     openDetails,
     reset,
   ] = useAppUpdateStore(useShallow((state) => [
+    state.channel,
     state.phase,
     state.availableUpdate,
     state.downloadedBytes,
@@ -61,6 +62,7 @@ export const UpdateChannelSettings: React.FC = () => {
     state.openDetails,
     state.reset,
   ]));
+  const channel = selectedChannel ?? confirmedChannel ?? initialChannel;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -87,12 +89,13 @@ export const UpdateChannelSettings: React.FC = () => {
   }, [checkForChannel, reset]);
 
   useEffect(() => {
+    if (confirmedChannel !== null) return;
     let cancelled = false;
     void loadUpdateChannel().then((value) => {
       if (!cancelled) setInitialChannel(value);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [confirmedChannel]);
 
   useEffect(() => {
     void initialize();
@@ -109,6 +112,7 @@ export const UpdateChannelSettings: React.FC = () => {
       await reset(async () => {
         await saveUpdateChannel(nextChannel);
         channelSaved = true;
+        return nextChannel;
       });
       await checkForChannel();
       if (mountedRef.current) setChannelRefreshError(null);
@@ -118,11 +122,13 @@ export const UpdateChannelSettings: React.FC = () => {
         setChannelRefreshError(getErrorMessage(changeError));
         return;
       }
-      setSelectedChannel(selectedChannel);
       setChannelRefreshError(null);
       setChannelSaveError(getErrorMessage(changeError));
     } finally {
-      if (mountedRef.current) setSaving(false);
+      if (mountedRef.current) {
+        setSelectedChannel(null);
+        setSaving(false);
+      }
     }
   };
 
@@ -165,13 +171,15 @@ export const UpdateChannelSettings: React.FC = () => {
   const progress = getProgress(downloadedBytes, totalBytes);
   const checking = phase === 'checking';
   const downloading = phase === 'downloading';
-  const busy = checkInProgress || checking || downloading || saving || phase === 'installing';
+  const installing = phase === 'installing';
+  const busy = checkInProgress || checking || downloading || saving || installing;
   const cleanupFailed = errorOperation === 'cleanup';
+  const unconfirmed = errorOperation === 'install' && update?.activationPhase === 'unconfirmed';
   const errorDetail = cleanupFailed
     ? t('updates.cleanupFailed', 'The previous update package could not be removed.')
     : error;
   const hasUpdateError = phase === 'error' && !channelRefreshError;
-  const hasStatus = checking || downloading || phase === 'ready' || phase === 'upToDate' || hasUpdateError;
+  const hasStatus = checking || downloading || installing || phase === 'ready' || phase === 'upToDate' || hasUpdateError;
   const channelOptions: Array<{
     value: UpdateChannel;
     label: string;
@@ -294,6 +302,10 @@ export const UpdateChannelSettings: React.FC = () => {
                   ? t('updates.downloading', 'Downloading update')
                   : t('updates.downloadingProgress', 'Downloading update: {{progress}}%', { progress })}
               </p>
+            ) : installing ? (
+              <p role="status" className="text-sm font-medium text-foreground">
+                {t('updates.installing', 'Installing update')}
+              </p>
             ) : phase === 'ready' && update ? (
               <>
                 <p className="break-words text-sm font-medium text-foreground">
@@ -309,11 +321,13 @@ export const UpdateChannelSettings: React.FC = () => {
                 <Icon name="alert-circle" size={14} className="mt-0.5 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground">
-                    {errorOperation === 'check'
+                    {unconfirmed
+                      ? t('updates.installUnconfirmed', 'Macro could not confirm the installation.')
+                      : errorOperation === 'check'
                       ? t('updates.checkFailed', 'Unable to check for updates')
                       : t('updates.updateFailed', 'The update could not be completed')}
                   </p>
-                  {errorDetail ? <p className="max-w-xl break-words text-xs text-muted-foreground">{errorDetail}</p> : null}
+                  {errorDetail && !unconfirmed ? <p className="max-w-xl break-words text-xs text-muted-foreground">{errorDetail}</p> : null}
                 </div>
               </div>
             ) : null}

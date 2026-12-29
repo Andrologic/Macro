@@ -211,6 +211,7 @@
     "cleanupFailed": "No se pudo eliminar el paquete de la actualización anterior.",
     "downloadAgain": "Volver a descargar",
     "installFailed": "No se pudo instalar la actualización",
+    "installUnconfirmed": "Macro no pudo confirmar la instalación.",
     "activeWorkTitle": "Todavía hay agentes activos",
     "activeWorkDescription_one": "{{count}} tarea activa puede perder su salida actual si Macro se cierra ahora.",
     "activeWorkDescription_other": "{{count}} tareas activas pueden perder su salida actual si Macro se cierra ahora.",

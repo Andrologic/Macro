@@ -854,7 +854,7 @@ pub fn run() {
                     setup_pending_downgrade_activation.store(true, Ordering::Release);
                 }
                 Ok(false) => {
-                    if let Err(error) = app_updates::activate_staged_update(app.handle(), false) {
+                    if let Err(error) = app_updates::activate_staged_update(app.handle()) {
                         tracing::error!(%error, "Failed to activate staged application update");
                     }
                 }
@@ -1267,7 +1267,7 @@ pub fn run() {
                 // The native dialog's blocking API must run off Tauri's main thread.
                 let update_app = app_handle.clone();
                 std::thread::spawn(move || {
-                    if let Err(error) = app_updates::activate_staged_update(&update_app, false) {
+                    if let Err(error) = app_updates::activate_staged_update(&update_app) {
                         tracing::error!(%error, "Failed to activate staged application update");
                     }
                 });

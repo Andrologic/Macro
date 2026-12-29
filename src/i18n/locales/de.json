@@ -211,6 +211,7 @@
     "cleanupFailed": "Das vorherige Update-Paket konnte nicht entfernt werden.",
     "downloadAgain": "Erneut herunterladen",
     "installFailed": "Das Update konnte nicht installiert werden",
+    "installUnconfirmed": "Macro konnte die Installation nicht bestätigen.",
     "activeWorkTitle": "Agenten sind noch aktiv",
     "activeWorkDescription_one": "Beim Schließen kann die aktuelle Ausgabe von {{count}} aktiven Aufgabe verloren gehen.",
     "activeWorkDescription_other": "Beim Schließen können die aktuellen Ausgaben von {{count}} aktiven Aufgaben verloren gehen.",

@@ -1,20 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { RestartSafetySnapshot } from '../../services/restartSafety';
+import { isAppShutdownGateActive, resetAppShutdownGateForTests } from '../../services/appShutdownGate';
+import type { RestartSafetySelectorInput } from '../../services/restartSafety';
+import type { AppInstallResult } from '../../stores/useAppUpdateStore';
 
 const closeDetailsMock = mock(() => undefined);
-const installAndRestartMock = mock(async () => true);
+const installAndRestartMock = mock(async (_runs: string[]): Promise<AppInstallResult> => ({ outcome: 'started' }));
 const resetMock = mock(async () => undefined);
 const checkForUpdatesMock = mock(async () => 'ready' as const);
 const flushMock = mock(async () => undefined);
 const savePreferenceMock = mock(async () => undefined);
 const notifyErrorMock = mock((_title: string, _options?: { description?: string }) => undefined);
 
-let restartSafetySnapshot: RestartSafetySnapshot;
+const activeRunsMock = mock(async (): Promise<string[]> => []);
+let chatState: RestartSafetySelectorInput;
 let french = false;
 let updateState: Record<string, unknown>;
-let shutdownGateActive = false;
 
 const useAppUpdateStoreMock = Object.assign(
   (selector: (state: Record<string, unknown>) => unknown) => selector(updateState),
@@ -47,34 +49,16 @@ mock.module('../../stores/useAppStore', () => ({
 }));
 
 mock.module('../../stores/useChatStore', () => ({
-  useChatStore: { getState: () => ({}) },
+  useChatStore: { getState: () => chatState },
 }));
 
-mock.module('../../services/restartSafety', () => ({
-  selectRestartSafetySnapshot: () => restartSafetySnapshot,
-  hasUnapprovedRestartSafetyActivity: (
-    approved: RestartSafetySnapshot,
-    current: RestartSafetySnapshot,
-  ) => {
-    const approvedKeys = new Set([
-      ...approved.activeAgents,
-      ...(approved.activeExecutions ?? []),
-    ].map((activity) => `${activity.kind}:${activity.id}`));
-    return [...current.activeAgents, ...(current.activeExecutions ?? [])]
-      .some((activity) => !approvedKeys.has(`${activity.kind}:${activity.id}`));
-  },
+mock.module('../../services/tauriIpc', () => ({
+  appShutdownActiveRuns: activeRunsMock,
 }));
 
-const startPilotMock = mock(async () => { expect(shutdownGateActive).toBe(false); });
+const startPilotMock = mock(async () => { expect(isAppShutdownGateActive()).toBe(false); });
 mock.module('../../composition/macroPilotDesktop', () => ({
   macroPilotRuntime: { isStarted: () => true, stop: async () => undefined, start: startPilotMock },
-}));
-mock.module('../../services/appShutdownGate', () => ({
-  beginAppShutdownGate: () => {
-    shutdownGateActive = true;
-    return () => { shutdownGateActive = false; };
-  },
-  isAppShutdownGateActive: () => shutdownGateActive,
 }));
 
 mock.module('../../services/preferences', () => ({
@@ -93,20 +77,15 @@ mock.module('../ui/toastService', () => ({
 
 const { default: UpdateModal } = await import('./UpdateModal');
 
-const emptySafetySnapshot = (): RestartSafetySnapshot => ({
-  activeAgents: [],
-  activeAgentCount: 0,
-  activeWorkCount: 0,
-  hasActiveWork: false,
-});
-
 describe('UpdateModal', () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
-    restartSafetySnapshot = emptySafetySnapshot();
-    shutdownGateActive = false;
+    chatState = { conversations: [], conversationRuntimeById: {} };
+    activeRunsMock.mockReset();
+    activeRunsMock.mockImplementation(async () => []);
+    resetAppShutdownGateForTests();
     french = false;
     updateState = {
       phase: 'ready',
@@ -126,7 +105,7 @@ describe('UpdateModal', () => {
     };
     closeDetailsMock.mockClear();
     installAndRestartMock.mockClear();
-    installAndRestartMock.mockImplementation(async () => true);
+    installAndRestartMock.mockImplementation(async () => ({ outcome: 'started' }));
     resetMock.mockClear();
     checkForUpdatesMock.mockClear();
     startPilotMock.mockClear();
@@ -141,6 +120,7 @@ describe('UpdateModal', () => {
 
   afterEach(async () => {
     await act(async () => root.unmount());
+    resetAppShutdownGateForTests();
     document.querySelectorAll('[data-macro-dialog-root]').forEach((element) => element.remove());
     container.remove();
   });
@@ -158,6 +138,8 @@ describe('UpdateModal', () => {
     await act(async () => buttonByText('Install now')?.click());
 
     expect(flushMock).toHaveBeenCalledTimes(1);
+    expect(activeRunsMock).toHaveBeenCalledTimes(2);
+    expect(installAndRestartMock).toHaveBeenCalledWith([]);
     expect(savePreferenceMock).toHaveBeenCalledWith('releaseNotesPendingUpdate', {
       version: '0.1.1',
       content: '## Changes',
@@ -166,30 +148,26 @@ describe('UpdateModal', () => {
     expect(startPilotMock).not.toHaveBeenCalled();
   });
 
-  it('blocks new work before preparing the restart', async () => {
+  it('blocks new work and rechecks even an initially idle process after flushing', async () => {
     flushMock.mockImplementationOnce(async () => {
-      expect(shutdownGateActive).toBe(true);
+      expect(isAppShutdownGateActive()).toBe(true);
+      activeRunsMock.mockResolvedValueOnce(['late-run']);
     });
     await renderModal();
 
     await act(async () => buttonByText('Install now')?.click());
 
     expect(flushMock).toHaveBeenCalledTimes(1);
-    expect(installAndRestartMock).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain('late-run');
+    expect(installAndRestartMock).not.toHaveBeenCalled();
+    expect(isAppShutdownGateActive()).toBe(false);
+    expect(startPilotMock).toHaveBeenCalledTimes(1);
   });
 
   it('warns about active agents and keeps waiting as the safe action', async () => {
-    restartSafetySnapshot = {
-      ...emptySafetySnapshot(),
-      activeAgents: [{
-        id: 'conversation-1',
-        kind: 'agent',
-        phase: 'streaming',
-        title: 'Release agent',
-      }],
-      activeAgentCount: 1,
-      activeWorkCount: 1,
-      hasActiveWork: true,
+    chatState = {
+      conversations: [{ id: 'conversation-1', title: 'Release agent' }],
+      conversationRuntimeById: { 'conversation-1': { phase: 'streaming', sessionId: 'session' } },
     };
     await renderModal();
 
@@ -203,25 +181,102 @@ describe('UpdateModal', () => {
     expect(closeDetailsMock).toHaveBeenCalledTimes(1);
   });
 
-  it('allows an explicit forced restart after the warning', async () => {
-    restartSafetySnapshot = {
-      ...emptySafetySnapshot(),
-      activeExecutions: [{
-        id: 'run-1',
-        kind: 'execution',
-        phase: 'running',
-        title: 'Native checks',
-      }],
-      activeWorkCount: 1,
-      hasActiveWork: true,
-    };
+  it('lists native runs without Chat and lets the user wait without shutting down', async () => {
+    activeRunsMock.mockResolvedValue(['native-run']);
+    await renderModal();
+    await act(async () => buttonByText('Install now')?.click());
+    expect(document.body.textContent).toContain('native-run');
+    expect(document.body.textContent).toContain('shutdown.executionInterrupted');
+    await act(async () => buttonByText('Wait')?.click());
+    expect(closeDetailsMock).toHaveBeenCalledTimes(1);
+    expect(isAppShutdownGateActive()).toBe(false);
+    expect(flushMock).not.toHaveBeenCalled();
+    expect(savePreferenceMock).not.toHaveBeenCalled();
+    expect(installAndRestartMock).not.toHaveBeenCalled();
+  });
+
+  it('prepares only approved runs still present after the flush, before installation', async () => {
+    activeRunsMock.mockResolvedValueOnce(['finished', 'running']).mockResolvedValueOnce(['running']);
+    installAndRestartMock.mockImplementationOnce(async () => {
+      expect(isAppShutdownGateActive()).toBe(true);
+      expect(flushMock).toHaveBeenCalledTimes(1);
+      return { outcome: 'started' };
+    });
     await renderModal();
     await act(async () => buttonByText('Install now')?.click());
     await act(async () => buttonByText('Install anyway')?.click());
+    expect(installAndRestartMock.mock.calls).toEqual([[['running']]]);
+    expect(installAndRestartMock).toHaveBeenCalledTimes(1);
+    expect(startPilotMock).not.toHaveBeenCalled();
+  });
 
-    expect(flushMock).toHaveBeenCalledTimes(1);
+  it('requires fresh consent when a different native run appears during preparation', async () => {
+    activeRunsMock.mockResolvedValueOnce(['first']).mockResolvedValueOnce(['replacement']);
+    await renderModal();
+    await act(async () => buttonByText('Install now')?.click());
+    await act(async () => buttonByText('Install anyway')?.click());
+    expect(document.body.textContent).toContain('replacement');
+    expect(document.body.textContent).not.toContain('first');
+    expect(isAppShutdownGateActive()).toBe(false);
+    expect(startPilotMock).toHaveBeenCalledTimes(1);
+    await act(async () => buttonByText('Wait')?.click());
+    expect(installAndRestartMock).not.toHaveBeenCalled();
+  });
+
+  it('honors Wait while the final native read is pending', async () => {
+    let finish!: (runs: string[]) => void;
+    activeRunsMock.mockResolvedValueOnce(['run']).mockImplementationOnce(
+      () => new Promise(resolve => { finish = resolve; }),
+    );
+    await renderModal();
+    await act(async () => buttonByText('Install now')?.click());
+    await act(async () => buttonByText('Install anyway')?.click());
+    await act(async () => buttonByText('Wait')?.click());
+    await act(async () => finish(['run']));
+    expect(isAppShutdownGateActive()).toBe(false);
+    expect(installAndRestartMock).not.toHaveBeenCalled();
+    expect(notifyErrorMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late result for a replaced update and allows a new attempt', async () => {
+    let finish!: (runs: string[]) => void;
+    activeRunsMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await renderModal();
+    await act(async () => buttonByText('Install now')?.click());
+    updateState.availableUpdate = { version: '0.1.2', notes: '' };
+    await renderModal();
+    await act(async () => finish([]));
+    expect(installAndRestartMock).not.toHaveBeenCalled();
+    await act(async () => buttonByText('Install now')?.click());
     expect(installAndRestartMock).toHaveBeenCalledTimes(1);
   });
+
+  it('does not retire work for a package replaced while saving the release notes', async () => {
+    savePreferenceMock.mockImplementationOnce(async () => {
+      updateState.availableUpdate = { version: '0.1.2', notes: '' };
+    });
+    await renderModal();
+    await act(async () => buttonByText('Install now')?.click());
+    expect(installAndRestartMock).not.toHaveBeenCalled();
+    expect(isAppShutdownGateActive()).toBe(false);
+    expect(startPilotMock).toHaveBeenCalledTimes(1);
+  });
+
+  for (const stage of ['initial', 'final', 'prepare', 'flush'] as const) {
+    it(`blocks installation and restores admission on a reversible ${stage} failure`, async () => {
+      if (stage === 'initial') activeRunsMock.mockRejectedValueOnce(Error('read failed'));
+      if (stage === 'final') activeRunsMock.mockResolvedValueOnce([]).mockRejectedValueOnce(Error('read failed'));
+      if (stage === 'prepare') installAndRestartMock.mockResolvedValueOnce({ outcome: 'prepareFailed', shutdownStarted: false });
+      if (stage === 'flush') flushMock.mockRejectedValueOnce(Error('flush failed'));
+      await renderModal();
+      await act(async () => buttonByText('Install now')?.click());
+      expect(isAppShutdownGateActive()).toBe(false);
+      expect(startPilotMock).toHaveBeenCalledTimes(stage === 'initial' ? 0 : 1);
+      expect(installAndRestartMock).toHaveBeenCalledTimes(stage === 'prepare' ? 1 : 0);
+      expect(savePreferenceMock).toHaveBeenCalledTimes(stage === 'prepare' ? 1 : 0);
+      expect(notifyErrorMock.mock.calls).toEqual([['Macro could not prepare the restart']]);
+    });
+  }
 
   it('discards a failed staged package before downloading it again', async () => {
     updateState.phase = 'error';
@@ -257,46 +312,39 @@ describe('UpdateModal', () => {
     expect(checkForUpdatesMock).toHaveBeenCalledWith({ explicit: true });
   });
 
-  it('releases the shutdown gate when native activation cannot start', async () => {
-    installAndRestartMock.mockImplementationOnce(async () => {
-      Object.assign(updateState, { phase: 'error', error: 'The update could not be installed' });
-      return false;
-    });
+  it('keeps admission closed when retirement is incomplete', async () => {
+    installAndRestartMock.mockResolvedValueOnce({ outcome: 'prepareFailed', shutdownStarted: true });
     await renderModal();
     await act(async () => buttonByText('Install now')?.click());
-    expect(installAndRestartMock).toHaveBeenCalledTimes(1);
-    expect(shutdownGateActive).toBe(false);
-    expect(notifyErrorMock.mock.calls).toEqual([['The update could not be installed']]);
+    expect(isAppShutdownGateActive()).toBe(true);
+    expect(startPilotMock).not.toHaveBeenCalled();
+    expect(notifyErrorMock.mock.calls).toEqual([['shutdown.retirementPending']]);
   });
 
-  it('releases the shutdown gate without an error when native confirmation is declined', async () => {
-    installAndRestartMock.mockImplementationOnce(async () => false);
+  it('restores admission and Pilot on native downgrade refusal', async () => {
+    installAndRestartMock.mockResolvedValueOnce({ outcome: 'cancelled' });
     await renderModal();
     await act(async () => buttonByText('Install now')?.click());
-    expect(shutdownGateActive).toBe(false);
+    expect(isAppShutdownGateActive()).toBe(false);
+    expect(startPilotMock).toHaveBeenCalledTimes(1);
     expect(notifyErrorMock).not.toHaveBeenCalled();
   });
 
-  for (const failure of ['false', 'throw', 'flush'] as const) {
-    it(`resumes Pilot and releases the gate after ${failure}`, async () => {
-      if (failure === 'flush') flushMock.mockImplementationOnce(async () => { throw Error('Flush failed'); });
-      else installAndRestartMock.mockImplementationOnce(async () => {
-        if (failure === 'throw') {
-          updateState.error = 'The update could not be installed';
-          throw Error('Install failed');
-        }
-        return false;
+  for (const failure of ['reported failure', 'throw'] as const) {
+    it(`keeps Pilot stopped and reports an install failure once after ${failure}`, async () => {
+      installAndRestartMock.mockImplementationOnce(async () => {
+        Object.assign(updateState, { phase: 'error', error: 'The update could not be installed' });
+        if (failure === 'throw') throw Error('Install failed');
+        return { outcome: 'installFailed', shutdownStarted: true };
       });
       await renderModal();
       await act(async () => buttonByText('Install now')?.click());
-      expect(startPilotMock).toHaveBeenCalledTimes(1);
-      expect(shutdownGateActive).toBe(false);
-      if (failure === 'false') expect(notifyErrorMock).not.toHaveBeenCalled();
-      else if (failure === 'throw') {
-        expect(notifyErrorMock.mock.calls).toEqual([['The update could not be installed']]);
-      } else expect(notifyErrorMock).toHaveBeenCalled();
-      if (failure === 'flush') expect(installAndRestartMock).not.toHaveBeenCalled();
+      expect(installAndRestartMock).toHaveBeenCalledTimes(1);
+      expect(startPilotMock).not.toHaveBeenCalled();
+      expect(isAppShutdownGateActive()).toBe(true);
+      expect(notifyErrorMock.mock.calls).toEqual([
+        ['The update could not be installed', { description: 'shutdown.retirementPending' }],
+      ]);
     });
   }
-
 });

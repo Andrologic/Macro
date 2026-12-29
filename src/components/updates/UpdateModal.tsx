@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppUpdateStore } from '../../stores/useAppUpdateStore';
 import { useChatStore } from '../../stores/useChatStore';
+import type { AppUpdateMetadata } from '../../services/appUpdater';
 import {
+  approvedExecutionIds,
   hasUnapprovedRestartSafetyActivity,
-  selectRestartSafetySnapshot,
+  readRestartSafetySnapshot,
   type RestartSafetySnapshot,
 } from '../../services/restartSafety';
 import { beginAppShutdownGate } from '../../services/appShutdownGate';
@@ -18,23 +20,17 @@ import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { notify } from '../ui/toastService';
 
-const getRestartSafetySnapshot = (): RestartSafetySnapshot => {
-  const chatState = useChatStore.getState();
-  return selectRestartSafetySnapshot({
-    conversations: chatState.conversations,
-    conversationRuntimeById: chatState.conversationRuntimeById,
-    conversationCompactionStatusById: chatState.conversationCompactionStatusById,
-  });
+export const UpdateModal: React.FC = () => {
+  const update = useAppUpdateStore((state) => state.detailsOpen ? state.availableUpdate : null);
+  return update ? <UpdateDetails key={update.version} update={update} /> : null;
 };
 
-export const UpdateModal: React.FC = () => {
+const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
   const { t } = useTranslation();
   const [
     phase,
-    update,
     errorOperation,
     checkInProgress,
-    detailsOpen,
     closeDetails,
     installAndRestart,
     reset,
@@ -42,10 +38,8 @@ export const UpdateModal: React.FC = () => {
   ] = useAppUpdateStore(
     useShallow((state) => [
       state.phase,
-      state.availableUpdate,
       state.errorOperation,
       state.checkInProgress,
-      state.detailsOpen,
       state.closeDetails,
       state.installAndRestart,
       state.reset,
@@ -53,9 +47,10 @@ export const UpdateModal: React.FC = () => {
     ]),
   );
   const [restartWarning, setRestartWarning] = useState<RestartSafetySnapshot | null>(null);
+  const [pending, setPending] = useState<'checking' | 'preparing' | null>(null);
+  const attemptRef = useRef<symbol | null>(null);
+  useEffect(() => () => { attemptRef.current = null; }, []);
   const closeActionRef = useRef<HTMLButtonElement>(null);
-
-  if (!detailsOpen || !update) return null;
 
   const redownload = async () => {
     try {
@@ -71,27 +66,50 @@ export const UpdateModal: React.FC = () => {
   };
 
   const cleanupFailed = errorOperation === 'cleanup';
+  const unconfirmed = errorOperation === 'install' && update.activationPhase === 'unconfirmed';
   const needsRedownload = phase === 'error' && (errorOperation === 'install' || cleanupFailed);
-  const isInstalling = phase === 'installing';
+  const isInstalling = phase === 'installing' || pending === 'preparing';
+  const installPending = pending !== null || isInstalling;
 
   const close = () => {
+    if (isInstalling) return;
+    attemptRef.current = null;
+    setPending(null);
     setRestartWarning(null);
     closeDetails();
   };
 
-  const install = async (approvedSafety: RestartSafetySnapshot) => {
-    const releaseShutdownGate = beginAppShutdownGate();
-    const currentSafety = getRestartSafetySnapshot();
-    if (hasUnapprovedRestartSafetyActivity(approvedSafety, currentSafety)) {
-      releaseShutdownGate();
-      setRestartWarning(currentSafety);
-      return;
-    }
-
-    let prepared = false;
+  const requestInstall = async (approved?: RestartSafetySnapshot) => {
+    if (attemptRef.current || phase !== 'ready') return;
+    const attempt = Symbol();
+    attemptRef.current = attempt;
+    setPending('checking');
+    const cancelled = () => {
+      const current = useAppUpdateStore.getState();
+      return attemptRef.current !== attempt || !current.detailsOpen
+        || current.phase !== 'ready' || current.availableUpdate !== update;
+    };
+    let retirementStarted = false;
+    let installRequested = false;
     try {
-      const installed = await runWithPotentialShutdown(async () => {
-        prepared = true;
+      const safety = approved ?? await readRestartSafetySnapshot(useChatStore.getState);
+      if (cancelled()) return;
+      if (!approved && safety.hasActiveWork) {
+        setRestartWarning(safety);
+        return;
+      }
+
+      await runWithPotentialShutdown(async () => {
+        if (cancelled()) return false;
+        const current = await readRestartSafetySnapshot(useChatStore.getState);
+        if (cancelled()) return false;
+        if (hasUnapprovedRestartSafetyActivity(safety, current)) {
+          setRestartWarning(current);
+          return false;
+        }
+
+        setPending('preparing');
+        setRestartWarning(null);
         if (update.notes.trim()) {
           try {
             await savePreference(PREF_KEYS.RELEASE_NOTES_PENDING_UPDATE, {
@@ -102,36 +120,43 @@ export const UpdateModal: React.FC = () => {
             // Release notes are useful after relaunch, but never block a verified update.
           }
         }
-        return installAndRestart();
-      }, releaseShutdownGate, macroPilotRuntime);
-      if (installed || useAppUpdateStore.getState().phase === 'ready') return;
+        if (cancelled()) return false;
+        // Native asks for any downgrade confirmation before retiring approved runs.
+        // Treat a lost response as irreversible until the engine proves otherwise.
+        installRequested = true;
+        retirementStarted = true;
+        const result = await installAndRestart(approvedExecutionIds(current));
+        if (result.outcome === 'started') return true;
+        retirementStarted = 'shutdownStarted' in result && result.shutdownStarted;
+        if (result.outcome === 'prepareFailed') {
+          notify.error(retirementStarted ? t('shutdown.retirementPending')
+            : t('updates.prepareFailed', 'Macro could not prepare the restart'));
+        } else if (result.outcome === 'installFailed') {
+          notify.error(t('updates.installFailed', 'The update could not be installed'),
+            retirementStarted ? { description: t('shutdown.retirementPending') } : undefined);
+        }
+        return false;
+      }, beginAppShutdownGate(), macroPilotRuntime, () => retirementStarted);
     } catch {
-      if (!prepared) {
-        notify.error(t('updates.prepareFailed', 'Macro could not prepare the restart'));
-        return;
+      if (installRequested) notify.error(t('updates.installFailed', 'The update could not be installed'), {
+        description: t('shutdown.retirementPending'),
+      });
+      else if (!cancelled()) notify.error(t('updates.prepareFailed', 'Macro could not prepare the restart'));
+    } finally {
+      if (attemptRef.current === attempt) {
+        attemptRef.current = null;
+        setPending(null);
       }
     }
-    notify.error(t('updates.installFailed', 'The update could not be installed'));
   };
-
-  const requestInstall = () => {
-    const safety = getRestartSafetySnapshot();
-    if (safety.hasActiveWork) {
-      setRestartWarning(safety);
-      return;
-    }
-    void install(safety);
-  };
-
-  const activeItems = restartWarning
-    ? restartWarning.activeAgents
-    : [];
 
   if (restartWarning) {
+    const executions = restartWarning.activeExecutions ?? [];
+    const activeItems = [...restartWarning.activeAgents, ...executions];
     return (
       <Dialog
         title={t('updates.activeWorkTitle', 'Agents are still running')}
-        onClose={isInstalling ? () => undefined : close}
+        onClose={close}
         initialFocusRef={closeActionRef}
       >
         <article className="w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl">
@@ -144,6 +169,9 @@ export const UpdateModal: React.FC = () => {
                 count: restartWarning.activeWorkCount,
               })}
             </p>
+            {executions.length > 0 && (
+              <p className="mt-1 text-sm text-muted-foreground">{t('shutdown.executionInterrupted')}</p>
+            )}
           </header>
           <ul className="max-h-64 space-y-2 overflow-y-auto px-5 py-4">
             {activeItems.map((activity) => (
@@ -156,7 +184,7 @@ export const UpdateModal: React.FC = () => {
             <Button ref={closeActionRef} type="button" size="sm" variant="primary" onClick={close}>
               {t('updates.wait', 'Wait')}
             </Button>
-            <Button type="button" size="sm" variant="error" onClick={() => void install(restartWarning)}>
+            <Button type="button" size="sm" variant="error" isLoading={installPending} disabled={phase !== 'ready'} onClick={() => void requestInstall(restartWarning)}>
               {t('updates.restartAnyway', 'Install anyway')}
             </Button>
           </footer>
@@ -168,7 +196,7 @@ export const UpdateModal: React.FC = () => {
   return (
     <Dialog
       title={t('updates.dialogTitle', 'Macro update')}
-      onClose={isInstalling ? () => undefined : close}
+      onClose={close}
       initialFocusRef={closeActionRef}
       backdropClassName="fixed inset-0 z-[12500] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm"
     >
@@ -181,7 +209,8 @@ export const UpdateModal: React.FC = () => {
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-                  {t('updates.available', 'Update available')}
+                  {unconfirmed ? t('updates.installUnconfirmed', 'Macro could not confirm the installation.')
+                    : t('updates.available', 'Update available')}
                 </p>
                 <h2 className="mt-1 text-lg font-semibold text-foreground">
                   Macro v{update.version}
@@ -196,6 +225,7 @@ export const UpdateModal: React.FC = () => {
             <button
               type="button"
               onClick={close}
+              disabled={isInstalling}
               className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label={t('common.close', 'Close')}
             >
@@ -229,7 +259,7 @@ export const UpdateModal: React.FC = () => {
                 {cleanupFailed ? t('common.retry', 'Retry') : t('updates.downloadAgain', 'Download again')}
               </Button>
             ) : (
-              <Button type="button" size="sm" variant="primary" isLoading={isInstalling} onClick={requestInstall}>
+              <Button type="button" size="sm" variant="primary" isLoading={installPending} disabled={phase !== 'ready'} onClick={() => void requestInstall()}>
                 {t('updates.installNow', 'Install now')}
               </Button>
             )}

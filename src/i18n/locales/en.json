@@ -211,6 +211,7 @@
     "cleanupFailed": "The previous update package could not be removed.",
     "downloadAgain": "Download again",
     "installFailed": "The update could not be installed",
+    "installUnconfirmed": "Macro could not confirm the installation.",
     "activeWorkTitle": "Agents are still running",
     "activeWorkDescription_one": "{{count}} active task may lose its current output if Macro closes now.",
     "activeWorkDescription_other": "{{count}} active tasks may lose their current output if Macro closes now.",

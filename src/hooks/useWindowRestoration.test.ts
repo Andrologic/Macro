@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, jest, mock } from 'bun:tes
 import React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { RestartSafetySelectorInput } from '../services/restartSafety';
 
 const closeNotificationMock = mock((_title: string, _options: { description?: string; actions: { onClick: () => void | Promise<void> }[] }) => undefined);
 const startPilotMock = mock(async () => undefined);
@@ -51,13 +50,11 @@ let moveRegistration: (() => Promise<() => void>) | null = null;
 let resizedListener: (() => void) | null = null;
 
 const registerWindowRestorationMocks = async () => {
-  const safety = await import(`../services/restartSafety.ts?fixture=${importCounter + 1}`);
-  mock.module('../services/restartSafety', () => ({
-    ...safety,
-    selectRestartSafetySnapshot: (input: RestartSafetySelectorInput) => safety.selectRestartSafetySnapshot({
-      ...input,
+  mock.module('../stores/useChatStore', () => ({
+    useChatStore: { getState: () => ({
+      conversations: [],
       conversationRuntimeById: activeSyntheticWork ? { synthetic: { phase: 'streaming', sessionId: 'synthetic' } } : {},
-    }),
+    }) },
   }));
   mock.module('@tauri-apps/plugin-dialog', () => ({ ask: (...args: unknown[]) => confirmCloseMock(...args) }));
   const actualPreferences = await import(

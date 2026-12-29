@@ -211,6 +211,7 @@
     "cleanupFailed": "Impossible de supprimer le paquet de la mise à jour précédente.",
     "downloadAgain": "Télécharger à nouveau",
     "installFailed": "La mise à jour n’a pas pu être installée",
+    "installUnconfirmed": "Macro n’a pas pu confirmer l’installation.",
     "activeWorkTitle": "Des agents sont encore actifs",
     "activeWorkDescription_one": "{{count}} tâche active risque de perdre sa sortie actuelle si Macro se ferme maintenant.",
     "activeWorkDescription_other": "{{count}} tâches actives risquent de perdre leur sortie actuelle si Macro se ferme maintenant.",

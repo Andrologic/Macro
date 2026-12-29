@@ -211,6 +211,7 @@
     "cleanupFailed": "이전 업데이트 패키지를 삭제하지 못했습니다.",
     "downloadAgain": "다시 다운로드",
     "installFailed": "업데이트를 설치할 수 없습니다",
+    "installUnconfirmed": "Macro에서 설치를 확인하지 못했습니다.",
     "activeWorkTitle": "실행 중인 에이전트가 있습니다",
     "activeWorkDescription_one": "지금 Macro를 닫으면 {{count}}개의 실행 중인 작업 출력이 손실될 수 있습니다.",
     "activeWorkDescription_other": "지금 Macro를 닫으면 {{count}}개의 실행 중인 작업 출력이 손실될 수 있습니다.",

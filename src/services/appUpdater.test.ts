@@ -3,9 +3,9 @@ import {
   TauriAppUpdaterClient,
   type NativeUpdaterBindings,
 } from './appUpdater';
-import type { NativeAppUpdateSnapshotDto } from './tauriIpc';
+import type { NativeStagedUpdateDto } from './tauriIpc';
 
-const snapshot = (currentVersion = '0.1.0'): NativeAppUpdateSnapshotDto => ({
+const snapshot = (currentVersion = '0.1.0', overrides: Partial<NativeStagedUpdateDto> = {}) => ({
   currentVersion,
   update: {
     currentVersion,
@@ -18,7 +18,8 @@ const snapshot = (currentVersion = '0.1.0'): NativeAppUpdateSnapshotDto => ({
     phase: 'staged',
     activationAttempts: 0,
     error: null,
-  },
+    ...overrides,
+  } satisfies NativeStagedUpdateDto,
 });
 
 const createFixture = (currentVersion = '0.1.0') => {
@@ -64,6 +65,7 @@ describe('TauriAppUpdaterClient', () => {
         date: '2026-08-19T10:20:30Z',
         notes: '## Changes',
         activationAttempts: 0,
+        activationPhase: 'staged',
         activationError: null,
       },
     });
@@ -76,11 +78,44 @@ describe('TauriAppUpdaterClient', () => {
     expect(fixture.unlisten).toHaveBeenCalledTimes(1);
   });
 
+  test.each([
+    ['unconfirmed', 'activating', 'UPDATE_ACTIVATION_UNCONFIRMED', 'UPDATE_ACTIVATION_UNCONFIRMED'],
+    ['activating', 'activating', null, null],
+    ['failed', 'failed', null, 'UPDATE_ACTIVATION_FAILED'],
+  ] as const)('preserves the %s state on both snapshot paths', async (
+    activationPhase, phase, error, activationError,
+  ) => {
+    const fixture = createFixture();
+    const result = snapshot('0.1.0', { phase, error, activationAttempts: 1 });
+    const client = new TauriAppUpdaterClient(async () => ({
+      ...fixture.bindings,
+      status: async () => result,
+      checkAndStage: async () => result,
+    }));
+
+    for (const response of [await client.status(), await client.checkAndDownload(() => {})]) {
+      expect(response.update).toMatchObject({ activationPhase, activationError, activationAttempts: 1 });
+    }
+    expect(fixture.installNow).not.toHaveBeenCalled();
+  });
+
+  test('drops an activation once the requested version is running', async () => {
+    const fixture = createFixture();
+    const result = snapshot('0.1.0', { phase: 'activating' });
+    result.currentVersion = result.update.version;
+    const client = new TauriAppUpdaterClient(async () => ({
+      ...fixture.bindings,
+      status: async () => result,
+    }));
+    expect(await client.status()).toEqual({ currentVersion: '0.2.0', update: null });
+  });
+
   test('delegates installation and discard to the native updater', async () => {
     const fixture = createFixture();
     const client = new TauriAppUpdaterClient(async () => fixture.bindings);
 
-    expect(await client.installAndRelaunch()).toBe(true);
+    expect(await client.installAndRelaunch('0.2.0', ['approved'])).toBe(true);
+    expect(fixture.installNow).toHaveBeenCalledWith('0.2.0', ['approved']);
     await client.reset();
 
     expect(fixture.installNow).toHaveBeenCalledTimes(1);

@@ -106,6 +106,9 @@ export const UpdateStatusButton: React.FC = () => {
     (key, fallback, options) => t(key, { defaultValue: fallback, ...options }),
   );
   const isBusy = phase === 'installing';
+  const label = errorOperation === 'install' && update?.activationPhase === 'unconfirmed'
+    ? t('updates.installUnconfirmed', 'Macro could not confirm the installation.')
+    : presentation.label;
 
   const handleClick = async () => {
     if (
@@ -135,8 +138,8 @@ export const UpdateStatusButton: React.FC = () => {
         presentation.emphasis === 'ready' && 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary',
         presentation.emphasis === 'error' && 'text-amber-400 hover:text-amber-300',
       )}
-      aria-label={presentation.label}
-      title={presentation.label}
+      aria-label={label}
+      title={label}
       disabled={isBusy}
       onClick={() => void handleClick()}
       data-tauri-drag-region="false"

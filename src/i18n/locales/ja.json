@@ -211,6 +211,7 @@
     "cleanupFailed": "前回の更新パッケージを削除できませんでした。",
     "downloadAgain": "もう一度ダウンロード",
     "installFailed": "更新をインストールできませんでした",
+    "installUnconfirmed": "Macro はインストールを確認できませんでした。",
     "activeWorkTitle": "実行中のエージェントがあります",
     "activeWorkDescription_one": "今すぐ閉じると、{{count}} 件の実行中タスクの出力が失われる可能性があります。",
     "activeWorkDescription_other": "今すぐ閉じると、{{count}} 件の実行中タスクの出力が失われる可能性があります。",

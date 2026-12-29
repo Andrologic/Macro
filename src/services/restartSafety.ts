@@ -7,6 +7,7 @@ import {
   type ConversationCompactionStatus,
 } from "./contextCompactionSession";
 import { isConversationRuntimeActive } from "../stores/chat/chatRuntimeState";
+import { appShutdownActiveRuns } from "./tauriIpc";
 
 export type RestartSafetyActivityKind = "agent" | "execution";
 
@@ -52,6 +53,22 @@ export interface RestartSafetySelectorInput {
   /** Complete process-owned run ids read through the native shutdown port. */
   executionIds?: ReadonlyArray<string>;
 }
+
+/** Read Chat last so work started during native IPC is included too. */
+export const readRestartSafetySnapshot = async (
+  getChatState: () => Omit<RestartSafetySelectorInput, "executionIds">,
+): Promise<RestartSafetySnapshot> => {
+  // A failed native read must never be treated as an idle process.
+  const executionIds = await appShutdownActiveRuns();
+  const { conversations, conversationRuntimeById, conversationCompactionStatusById } = getChatState();
+  return selectRestartSafetySnapshot({
+    conversations, conversationRuntimeById, conversationCompactionStatusById, executionIds,
+  });
+};
+
+/** Native admission checks the approved identities again before retiring work. */
+export const approvedExecutionIds = (approved: RestartSafetySnapshot): string[] =>
+  (approved.activeExecutions ?? []).map(activity => activity.id);
 
 const hasUsableId = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
