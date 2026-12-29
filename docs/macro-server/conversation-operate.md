@@ -47,7 +47,7 @@ Les réponses MCP et les diagnostics internes ne constituent pas un rapport.
 | Arrêter un passage ou répondre | Confirmer l’arrêt ou répondre personnellement à la demande précise | `operateControls.test.ts`, `HumanRequests030.test.tsx` |
 | Suspendre ou reprendre un déploiement | Changer les futurs départs | `operateLifecycle.test.ts` |
 | Retirer le mandat | Confirmer le retrait des droits de départ | `operateMandates.test.ts` |
-| Modifier un horaire | Conserver le parcours existant et sa confirmation | `operateServerInboxStore.test.ts`, `OperateServerPanel.test.tsx` |
+| Modifier un horaire | Montrer l’ancien et le nouveau passage avant confirmation | `operateSchedules.test.ts`, `operateLifecycle.test.ts`, `task.test.ts` |
 
 ## Recette de lecture
 
@@ -98,6 +98,28 @@ demande locale garde sa révision. Sur le serveur, l’identifiant du passage,
 le fil, la demande et l’observation servent au contrôle de validité. Le serveur
 peut rejeter une décision périmée. Si plusieurs demandes sont ouvertes,
 choisir celle à traiter. Ces réponses ne passent pas par le modèle.
+
+## Horaires dans le fil de la tâche
+
+Interroger `task_status` pour connaître le prochain passage et son fuseau.
+Distinguer une échéance suspendue, une lecture périmée et un départ confirmé.
+Le modèle peut demander `propose_schedule`, `propose_reschedule` ou
+`propose_clear_schedule` selon les droits et la capacité du serveur à vérifier
+l’horaire affiché. L’identifiant de l’horaire reste dans Macro. Les outils de
+suspension et de reprise s’appliquent au déploiement.
+
+Pour « Chaque matin à 8 h », le poste calcule le premier départ dans son fuseau.
+Pour « Décale à 9 h sauf le dimanche », la proposition montre la date, le fuseau
+et les jours retenus. Le serveur compare la révision et l’horaire avant tout
+remplacement. Une réponse perdue se vérifie par le reçu, sans second envoi.
+Une ancienne instance ou plusieurs horaires simultanés permettent la lecture
+du prochain passage, sans modification depuis le chat.
+
+Un passage unique demande une date explicite et une heure future. La proposition
+refuse une heure inexistante et retient la première occurrence d’une heure
+doublée. Une récurrence saute les heures inexistantes. Le chat ne programme
+que les passages uniques, quotidiens ou hebdomadaires dans le fuseau du poste.
+Les fréquences horaires et mensuelles restent hors de ce parcours.
 
 ## Points de contrôle
 

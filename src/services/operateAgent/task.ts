@@ -2,6 +2,7 @@ import type { OperateRunStatus } from '../operateInboxModel';
 import type { ToolCallResolution } from '../ai/contracts';
 import { buildMCPToolId } from '../mcp/identifiers';
 import type { MCPTool } from '../../types';
+import type { Deployment } from '../operateServerInbox';
 import type { Command, PendingReceipt } from './actions';
 
 // Explicit opt-in for the pilot, including a packaged QA WebView.
@@ -27,6 +28,7 @@ export interface TaskSnapshot {
   receipts?: PendingReceipt[];
   launch?: { state: string; runId?: string };
   mandate?: string;
+  schedule?: (NonNullable<Deployment['schedule']> & { departure?: 'next' | 'held' | 'unconfirmed' }) | null;
   runs: Passage[];
   truncated?: boolean;
   report(id: string): Promise<{ text: string; partial: boolean } | undefined>;
@@ -56,8 +58,13 @@ export const invalidTool: ToolCallResolution = {
 
 export function readTools(): TaskTool[] {
   return [
-    tool('task_status', 'Read this task, its selected run and observation time.', async (_, task) => ({
+    tool('task_status', 'Read the selected task, schedule, next passage and observation time. A held or unconfirmed deadline is not a promised launch.', async (_, task) => ({
       kind: 'result', result: JSON.stringify({ state: task.state, selected_run: task.focus, observed_at_ms: task.observedAtMs,
+        local_time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now: new Date().toISOString(),
+        schedule: task.schedule && {
+          next_at: new Date(task.schedule.nextAtMs).toISOString(), time_zone: task.schedule.timeZone,
+          departure: task.schedule.departure, repeat: task.schedule.repeat,
+        },
         stale: task.stale, launch: task.launch, mandate: task.mandate, pending_receipts: task.receipts?.map(item => item.kind) }),
     })),
     tool('list_runs', 'List observed runs for this task. Use the exact returned id for read_report. Missing dates do not imply order.', async (_, task) => ({

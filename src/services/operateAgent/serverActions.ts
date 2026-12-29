@@ -25,8 +25,23 @@ export function serverActions(connection: OperateServerConnection, row: Deployme
       row.activeRun?.id, row.launch?.operationId, row.state, row.lifecycle, row.schedule]);
     const add = (kind: Change, perform: Command['perform']) => {
       if (fresh) commands.push({ kind, key, label: row.label, version: row.version, server: row.serverLabel,
-        launchContext: kind === 'launch' ? row.launchContext : undefined, runId: row.activeRun?.id, perform });
+        launchContext: ['launch', 'schedule', 'reschedule'].includes(kind) ? row.launchContext : undefined,
+        previous: ['reschedule', 'clear_schedule'].includes(kind) ? row.schedule : undefined,
+        runId: row.activeRun?.id, perform });
     };
+    if (row.canSetSchedule && (!row.schedule || (row.schedule.timeZone === Intl.DateTimeFormat().resolvedOptions().timeZone
+      && ['daily', 'weekly', 'once'].includes(row.schedule.repeat?.kind ?? '')))) {
+      add(row.schedule ? 'reschedule' : 'schedule', async timing =>
+        timing && await stream.setSchedule(row, timing) ? 'confirmed' : 'unconfirmed');
+    }
+    if (row.canReadScheduleReceipt) receipts.push({ kind: 'schedule', key,
+      check: async () => await stream.scheduleReceipt(row) ? 'confirmed' : 'unconfirmed' });
+    if (item.scheduleGuarded && row.schedule?.scheduleId && row.lifecycleActions.includes('schedule.clear')) {
+      add('clear_schedule', () => result(stream.changeDeployment(row, 'schedule.clear')));
+    }
+    if (row.canReadLifecycleReceipt && row.lifecycle?.operation === 'schedule.clear') {
+      receipts.push({ kind: 'clear_schedule', key, check: () => result(stream.changeDeployment(row, 'receipt')) });
+    }
     if (row.canLaunch) add('launch', () => result(stream.launch(row)));
     if (row.canReadLaunchReceipt) receipts.push({ kind: 'launch', key, check: () => result(stream.launchReceipt(row)) });
     for (const kind of ['suspend', 'resume'] as const) {

@@ -464,3 +464,125 @@ async fn the_schedule_scenarios_give_the_expected_decision() {
     }
     assert_eq!(replayed, 9);
 }
+
+#[tokio::test]
+async fn a_move_requires_the_observed_schedule_and_rolls_back_on_refusal() {
+    if !is_child("remote::a_move_requires_the_observed_schedule_and_rolls_back_on_refusal") {
+        return;
+    }
+    let provider = Provider::working();
+    let (mut fixture, deployment) = Fixture::remote(&provider).await;
+    fixture
+        .server
+        .capabilities
+        .extend([Capability::Inventory, Capability::Lifecycle]);
+    fixture
+        .grant(&[
+            Permission::ServerRead,
+            Permission::DeploymentsRead,
+            Permission::SchedulesManage,
+            Permission::DeploymentsActivate,
+        ])
+        .await;
+    let relay = Relay::open();
+    let request = |operation: &str, op: &str, revision: i64, expected: Value, timing: Value| {
+        let mut body = json!({"deployment_id": deployment["deployment_id"], "operation_id": op,
+            "expected_revision": revision, "expected_schedule_id": expected});
+        if !timing.is_null() {
+            body["timing"] = timing;
+        }
+        fixture.server.request(operation, body)
+    };
+    let create = "schedule.create";
+    let clear = "schedule.clear";
+    let first = request(create, "operation-first", 1, Value::Null, daily(FIRST));
+    let created = fixture.send(&first, &relay).await.unwrap();
+    let old = &created["receipt"]["result"]["schedule_id"];
+    let show = async || {
+        let answer = fixture
+            .answer_with(json!({"include_schedule_details":true}))
+            .await;
+        answer.value()["result"]["deployments"][0]["schedule"].clone()
+    };
+    let before = show().await;
+    assert_eq!(before["details"]["schedule_id"], *old);
+    assert_eq!(before["details"]["repeat"]["kind"], "daily");
+    assert!(fixture.inventory().await["deployments"][0]["schedule"]
+        .get("details")
+        .is_none());
+    let mut weekly = daily(FIRST + HOUR);
+    weekly["repeat"] = json!({"kind":"weekly","weekdays":[0,1,2,3,4,5]});
+    let mut invalid = weekly.clone();
+    invalid["repeat"]["weekdays"] = json!([6]); // The first departure is a Saturday.
+    for refused in [
+        request(
+            create,
+            "operation-duplicate",
+            1,
+            Value::Null,
+            weekly.clone(),
+        ),
+        request(create, "operation-revision", 2, old.clone(), weekly.clone()),
+        request(create, "operation-invalid", 1, old.clone(), invalid),
+    ] {
+        assert!(fixture.send(&refused, &relay).await.is_err());
+        assert_eq!(show().await, before);
+    }
+    // Keep both actual runs within the initial mandate. The planner uses
+    // the test clock, without waiting a day or renewing rights artificially.
+    let mut planner = fixture.planner();
+    fixture.set_clock(FIRST);
+    let morning = started(&planner.tick().await.settled, FIRST);
+    assert_eq!(fixture.verdict().await, "succeeded");
+    fixture.finish().await;
+    assert_eq!(show().await["next_at_ms"], FIRST + DAY);
+    let change = request(create, "operation-move", 1, old.clone(), weekly.clone());
+    let applied = fixture.send(&change, &relay).await.unwrap();
+    let new = &applied["receipt"]["result"]["schedule_id"];
+    assert_ne!(new, old);
+    let next = show().await;
+    assert_eq!(next["details"]["schedule_id"], *new);
+    assert_eq!(next["details"]["repeat"], weekly["repeat"]);
+    assert_eq!(next["next_at_ms"], FIRST + HOUR);
+    assert_eq!(
+        fixture.send(&change, &relay).await.unwrap()["replayed"],
+        true
+    );
+    for stale in [
+        request(create, "operation-late", 1, old.clone(), daily(FIRST)),
+        request(clear, "operation-late-clear", 1, old.clone(), Value::Null),
+    ] {
+        assert_eq!(fixture.send(&stale, &relay).await, Err("stale_revision"));
+    }
+    assert_eq!(fixture.schedules().await, 1);
+    for (operation, id) in [
+        ("deployment.suspend", "operation-hold"),
+        ("deployment.resume", "operation-resume"),
+    ] {
+        let control = fixture.server.request(operation, json!({
+            "operation_id": id, "deployment_id": deployment["deployment_id"], "expected_revision": 1,
+        }));
+        let response = fixture.send(&control, &relay).await.unwrap();
+        assert_eq!(response["receipt"]["state"], "applied");
+        assert_eq!(show().await, next);
+    }
+    fixture.set_clock(FIRST + HOUR);
+    let moved = started(&planner.tick().await.settled, FIRST + HOUR);
+    assert_ne!(morning, moved);
+    assert_eq!(fixture.verdict().await, "succeeded");
+    fixture.finish().await;
+    assert!(planner.tick().await.settled.is_empty());
+    let monday = FIRST + HOUR + 2 * DAY;
+    assert_eq!(show().await["next_at_ms"], monday);
+    let remove = request(clear, "operation-clear", 1, new.clone(), Value::Null);
+    fixture.send(&remove, &relay).await.unwrap();
+    assert!(show().await.is_null());
+    assert_eq!(fixture.schedules().await, 0);
+    for due in [FIRST + DAY, monday] {
+        fixture.set_clock(due);
+        let pass = planner.tick().await;
+        assert!(pass.settled.is_empty() && pass.refused.is_empty() && pass.failures.is_empty());
+    }
+    assert_eq!(fixture.server.count("engine_flow030_runs").await, 2);
+    assert_eq!(provider.requests().len(), 4);
+}

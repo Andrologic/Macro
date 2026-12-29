@@ -175,6 +175,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     const installed = deployments ?? [];
     if (runs === null && (truncated || installed.some(item => item.last_result !== null || item.active_run_id !== null || item.departures))) return 'inventory_rights';
     const listed = runs ?? [];
+    if (!has('schedules.manage') && installed.some(item => item.schedule?.details)) return 'inventory_rights';
     if ((!has('runs.launch') && !has('schedules.manage') && installed.some(item => item.launch_context))
       || (deployments === null && listed.some(item => item.deployment_id))) return 'inventory_rights';
     if (listed.some(run => ('version' in run) !== ('started_at_ms' in run)
@@ -485,6 +486,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
       'providers.revoke': () => same(result, body, ['operation_id', 'connection_id']),
       'inventory.read': () => result.rights.generation === request.rights_generation
         && ('publication_source' in body) === ('publication_target' in result)
+        && (body.include_schedule_details || !(result.deployments ?? []).some(item => item.schedule?.details))
         && (body.include_departures || !(result.deployments ?? []).some(item => item.departures))
         && (body.include_context || !(result.deployments ?? []).some(item => item.launch_context))
         && (result.runs ?? []).every(run => ('version' in run) === (body.include_context === true)),
@@ -665,6 +667,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
   function inspectSchedule(request, state) {
     const departure = inspectDeployment(request, 'schedule.create', state);
     if (!departure.valid) return departure;
+    if ('expected_schedule_id' in request.body && request.body.expected_schedule_id !== state.scheduleId) return fail('stale_revision');
     return request.body.timing.first_at_ms > state.now ? ok() : fail('schedule_date');
   }
 
@@ -675,6 +678,7 @@ export function createMacroServerContract({ shape, sha256Hex }) {
     if (!validateMessage(request).valid || !LIFECYCLE_OPERATIONS.includes(request.operation)) return fail('validation_failed');
     if (!targets(request, deployment)) return fail('not_found');
     const changes = { 'deployment.suspend': deployment.state === 'active', 'deployment.resume': deployment.state === 'suspended', 'schedule.clear': scheduled === true };
+    if ('expected_schedule_id' in request.body && request.body.expected_schedule_id !== state.scheduleId) return fail('stale_revision');
     if (deployment.deployment_revision !== request.body.expected_revision || !changes[request.operation]) return fail('stale_revision');
     return request.operation === 'deployment.resume' ? inspectMandate(deployment, state) : ok();
   }

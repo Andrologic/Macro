@@ -229,3 +229,23 @@ it('keeps departures on the previous server version and never retries a refused 
     expect(count).toBe(1);
   }
 });
+
+it('requests the unique schedule only for managers and falls back to read-only deadlines on older servers', async () => {
+  const { port, binding, calls, inventory } = setup(full);
+  const schedule = inventory.result.deployments[0].schedule;
+  schedule.details = { schedule_id: 'schedule-001', repeat: { kind: 'weekly', weekdays: [0, 4] } };
+  const result = await readOperateInventory(port, binding, true);
+  expect(calls[0].body.include_schedule_details).toBe(true);
+  expect(result.deployments[0]).toMatchObject({ scheduleGuarded: true,
+    schedule: { scheduleId: 'schedule-001', repeat: schedule.details.repeat } });
+  await expect(readOperateInventory(port, binding)).rejects.toThrow();
+  delete schedule.details;
+  const original = port.sealed;
+  port.sealed = async request => {
+    if (request.body.include_schedule_details) throw new PilotClientError('unavailable');
+    return original(request);
+  };
+  const legacy = await readOperateInventory(port, binding, true);
+  expect(legacy.deployments[0].schedule?.nextAtMs).toBe(schedule.next_at_ms);
+  expect(legacy.deployments[0].scheduleGuarded).toBeUndefined();
+});

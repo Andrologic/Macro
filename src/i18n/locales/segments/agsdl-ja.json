@@ -1,5 +1,7 @@
 {
   "taskAgent": {
+    "interval": "{{duration}}ごと",
+    "reschedule": "スケジュールを置き換える",
     "choose": "どの依頼に回答しますか？",
     "prepare": "ローカル実行を準備",
     "prepared": "起動画面で入力を確認してください。まだ実行されていません。",

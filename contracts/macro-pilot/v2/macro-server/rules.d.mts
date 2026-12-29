@@ -42,8 +42,8 @@ export interface MacroServerContract {
   inspectRetry(stored: Wire | null, request: Wire, actor: Device): Checked<{ action: 'execute' | 'replay' }>;
   inspectChunk(transfer: Wire, request: unknown, now: number): Checked<{ action: 'append' | 'replay' }>;
   inspectConfirmation(request: unknown, state: { plan: Wire; currentRevision: number | null; now: number }): Checked;
-  inspectSchedule(request: unknown, state: { deployment: Wire | null; mandate: Wire | null; now: number; lastObservedAt: number }): Checked;
-  inspectLifecycle(request: unknown, state: { deployment: Wire | null; mandate: Wire | null; scheduled: boolean; now: number; lastObservedAt: number }): Checked;
+  inspectSchedule(request: unknown, state: { scheduleId?: string | null; deployment: Wire | null; mandate: Wire | null; now: number; lastObservedAt: number }): Checked;
+  inspectLifecycle(request: unknown, state: { scheduleId?: string | null; deployment: Wire | null; mandate: Wire | null; scheduled: boolean; now: number; lastObservedAt: number }): Checked;
   inspectLaunch(request: unknown, state: { deployment: Wire | null; mandate: Wire | null; occupied: boolean; now: number; lastObservedAt: number }): Checked;
   inspectStop(request: unknown, state: { run: RunState | null }): Checked;
   inspectAnswer(request: unknown, state: { run: RunState | null; pending: PendingRequest | null }): Checked;

@@ -53,7 +53,7 @@ impl Fixture {
         self.answer_with(json!({})).await
     }
 
-    async fn answer_with(&self, body: Value) -> Message {
+    pub(super) async fn answer_with(&self, body: Value) -> Message {
         let request = self.server.request("inventory.read", body);
         let store = self.server.store.clone();
         let clock = self.server.clock.clone();

@@ -2,7 +2,8 @@ import { freshControls, operateControls, persistentControls, type Answer, type C
 import { operateLaunches, type LaunchJournal } from '../services/operateLaunches';
 import { operateLifecycle, persistentLifecycle, type LifecycleJournal, type LifecycleOperation } from '../services/operateLifecycle';
 import { persistentLaunches } from '../services/operateLaunchJournal';
-import { operateSchedules, type DailyTiming, type ScheduleJournal } from '../services/operateSchedules';
+import { taskAgentEnabled } from '../services/operateAgent/task';
+import { operateSchedules, type DailyTiming, type TaskTiming, type ScheduleJournal } from '../services/operateSchedules';
 import { persistentSchedules } from '../services/operateScheduleJournal';
 import { desktopRevocationStorage, persistentRevocations, type RevocationStorage } from '../services/operateRevocationJournal';
 import { canReadOperateInventory, readOperateInventory, type OperateInventory } from '../services/operateInventory';
@@ -178,7 +179,7 @@ export function createOperateServerInboxStore(now = Date.now,
           const live = port.mandates;
           // Existing injected readers can also supply snapshots without inventory.read.
           const checkGrant = canReadOperateInventory(live, binding, live.permissions);
-          const inventory = await (port.read ? port.read() : readOperateInventory(live, binding));
+          const inventory = await (port.read ? port.read() : readOperateInventory(live, binding, taskAgentEnabled));
           if (!active() || request !== epoch) return false;
           if (!matchesServerSnapshot(binding, inventory) || inventory.rights.state === 'revoked') {
             close();
@@ -242,11 +243,21 @@ export function createOperateServerInboxStore(now = Date.now,
       if (item) return { current, item, permissions: snapshot.rights.permissions };
     }
 
-    async function schedule(row: DeploymentRow, action: DailyTiming | 'receipt' | 'resend') {
+    async function schedule(row: DeploymentRow, action: DailyTiming | TaskTiming | 'receipt' | 'resend') {
       const match = target(row);
       if (!schedules || !match?.permissions.includes('schedules.manage') || match.current.offline) return;
       const { current, item } = match;
-      if (action === 'receipt') return schedules.resume(item);
+      if (action === 'receipt') {
+        const confirmed = await schedules.resume(item);
+        if (confirmed && item.scheduleGuarded && active()) await refresh();
+        return confirmed;
+      }
+      if (typeof action === 'object' && 'repeat' in action) {
+        if (!row.canSetSchedule || !current.canSetSchedule || current.schedule?.scheduleId !== row.schedule?.scheduleId) return;
+        const confirmed = await schedules.setSchedule(item, action);
+        if (confirmed && active()) await refresh();
+        return confirmed;
+      }
       const recovery = current.scheduleRecovery;
       if (recovery?.requestId !== row.scheduleRecovery?.requestId || recovery?.action !== row.scheduleRecovery?.action
         || recovery?.firstAtMs !== row.scheduleRecovery?.firstAtMs || recovery?.timeZone !== row.scheduleRecovery?.timeZone) return;
@@ -295,7 +306,8 @@ export function createOperateServerInboxStore(now = Date.now,
         if (action === 'receipt' ? !current.canReadLifecycleReceipt : !current.canResendLifecycle) return false;
         applied = await lifecycle.resume(item, live, action === 'resend');
       } else {
-        if (!current.lifecycleActions.includes(action)) return false;
+        if (!current.lifecycleActions.includes(action)
+          || (action === 'schedule.clear' && current.schedule?.scheduleId !== row.schedule?.scheduleId)) return false;
         applied = await lifecycle.change(item, action, live, () => {
           const read = inbox.getState().reads[0];
           return !!read?.online && read.snapshot.observedAtMs <= now() && read.snapshot.deployments.some(d =>
@@ -356,6 +368,7 @@ export function createOperateServerInboxStore(now = Date.now,
       changeDeployment, readDetail,
       launch: (row: DeploymentRow) => launch(row),
       launchReceipt: (row: DeploymentRow) => launch(row, true),
+      setSchedule: (row: DeploymentRow, timing: TaskTiming) => schedule(row, timing),
       createDaily: (row: DeploymentRow, timing: DailyTiming) => schedule(row, timing),
       scheduleReceipt: (row: DeploymentRow) => schedule(row, 'receipt'),
       resendSchedule: (row: DeploymentRow) => schedule(row, 'resend'),

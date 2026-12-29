@@ -22,7 +22,7 @@ export function canReadOperateInventory(port: MandatePort, binding: Binding, per
     && samePermissions(permissions, live);
 }
 
-export async function readOperateInventory(port: MandatePort, binding: Binding): Promise<OperateInventory> {
+export async function readOperateInventory(port: MandatePort, binding: Binding, scheduleDetails = false): Promise<OperateInventory> {
   const scope = { ...binding };
   const { account_id, instance_id, generation, origin } = scope;
   const permissions = [...port.permissions];
@@ -31,8 +31,8 @@ export async function readOperateInventory(port: MandatePort, binding: Binding):
   const context = runsReadable || (deploymentsReadable &&
     (permissions.includes('runs.launch') || permissions.includes('schedules.manage')));
 
-  async function read(withContext: boolean, withDepartures: boolean): Promise<Wire> {
-    const body = { ...(withContext && { include_context: true }), ...(withDepartures && { include_departures: true }) };
+  async function read(withContext: boolean, withDepartures: boolean, details = false): Promise<{ result: Wire; guarded: boolean }> {
+    const body = { ...(details && { include_schedule_details: true }), ...(withContext && { include_context: true }), ...(withDepartures && { include_departures: true }) };
     const request = { contract: CONTRACT, type: 'request', operation, request_id: crypto.randomUUID(),
       account_id, instance_id, rights_generation: generation, body };
     if (!canReadOperateInventory(port, scope, permissions) || !port.contract.validateMessage(request).valid) {
@@ -45,15 +45,18 @@ export async function readOperateInventory(port: MandatePort, binding: Binding):
       // Older servers reject unknown fields when opening a sealed request. Drop
       // one extension at a time, checking the same grant and using a fresh id.
       if (!(error instanceof PilotClientError) || error.code !== 'unavailable'
-        || (!withContext && !withDepartures) || !canReadOperateInventory(port, scope, permissions)) throw error;
+        || (!details && !withContext && !withDepartures) || !canReadOperateInventory(port, scope, permissions)) throw error;
+      if (details) return read(withContext, withDepartures);
       return read(false, withContext && withDepartures);
     }
     if (!canReadOperateInventory(port, scope, permissions) || !port.contract.validateExchange(request, response).valid
       || response.type !== 'response') throw new Error('invalid_response');
-    return response.result;
+    return { result: response.result, guarded: details };
   }
 
-  const { space_id, server_label, observed_at, rights, deployments, runs, runs_truncated } = await read(context, runsReadable && deploymentsReadable);
+  const { result, guarded } = await read(context, runsReadable && deploymentsReadable,
+    scheduleDetails && deploymentsReadable && permissions.includes('schedules.manage'));
+  const { space_id, server_label, observed_at, rights, deployments, runs, runs_truncated } = result;
   const observedAtMs = Date.parse(observed_at);
   const identity = { origin, space_id, rights };
   if (!matchesServerSnapshot(scope, identity) || !matchesServerSnapshot(binding, identity)
@@ -70,7 +73,9 @@ export async function readOperateInventory(port: MandatePort, binding: Binding):
           firstDueAtMs: entry.first_due_at_ms, dueAtMs: entry.due_at_ms, reason: entry.reason,
           ...(entry.blocking_run_id && { blockingRunId: entry.blocking_run_id }),
         })) }),
-        ...(schedule && { schedule: { nextAtMs: schedule.next_at_ms, timeZone: schedule.time_zone } }),
+        ...(guarded && { scheduleGuarded: true }),
+        ...(schedule && { schedule: { nextAtMs: schedule.next_at_ms, timeZone: schedule.time_zone,
+          ...(schedule.details && { scheduleId: schedule.details.schedule_id, repeat: schedule.details.repeat }) } }),
         ...(last_result && { lastResult: last_result }), ...(active_run_id && { activeRunId: active_run_id }) };
     }),
     runs: (runs ?? []).map((run: Wire) => ({

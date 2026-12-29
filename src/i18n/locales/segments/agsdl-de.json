@@ -1,5 +1,7 @@
 {
   "taskAgent": {
+    "interval": "Intervall von {{duration}}",
+    "reschedule": "Zeitplan ersetzen",
     "choose": "Welche Anfrage möchtest du beantworten?",
     "prepare": "Lokalen Start vorbereiten",
     "prepared": "Eingaben im Startfenster prüfen. Es wurde noch nichts gestartet.",

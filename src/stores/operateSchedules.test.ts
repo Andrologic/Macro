@@ -341,3 +341,41 @@ it('does not send after disconnect during the durable write', async () => {
   expect(await pending).toBeUndefined();
   expect(calls).toEqual([]);
 });
+
+it('binds a weekly move to the observed schedule, and checks its receipt after a disconnect without creating twice', async () => {
+  const { item, stream, row, calls, server, open } = setup(database());
+  item.scheduleGuarded = true;
+  item.schedule = { ...expected, scheduleId: 'schedule-before', repeat: { kind: 'daily' } };
+  const repeat = { kind: 'weekly' as const, weekdays: [0, 1, 2, 3, 4, 5, 6] };
+  await stream.refresh();
+  const old = row();
+  expect(old.canSetSchedule).toBe(true);
+  server.lose = server.offline = true;
+  expect(await stream.setSchedule(old, { ...timing, repeat })).toBeUndefined();
+  expect(calls[0].body).toMatchObject({ expected_revision: old.revision, expected_schedule_id: 'schedule-before',
+    timing: { repeat } });
+  expect(row().canSetSchedule).toBe(false);
+  expect(row().canReadScheduleReceipt).toBe(true);
+  stream.close();
+  server.offline = false;
+  item.schedule = { ...expected, repeat };
+  const restored = open();
+  expect(await restored.stream.refresh()).toBe(true);
+  expect(restored.row().schedule).toEqual(item.schedule);
+  expect(restored.row().canSetSchedule).toBe(true);
+  await restored.stream.setSchedule(old, { ...timing, repeat });
+  expect(calls.map(c => c.operation)).toEqual(['schedule.create', 'operation.read', 'operation.read']);
+});
+
+it('preserves one-shot intent and never offers a daily retry after a missing receipt', async () => {
+  const { item, stream, row, calls, server } = setup();
+  item.scheduleGuarded = true;
+  server.lose = server.missing = true;
+  await stream.refresh();
+  await stream.setSchedule(row(), { ...timing, repeat: { kind: 'once' } });
+  expect(calls[0].body).toMatchObject({ expected_schedule_id: null, timing: { repeat: { kind: 'once' } } });
+  expect(row().scheduleRecovery).toBeUndefined();
+  await stream.resendSchedule(row());
+  await stream.createDaily(row(), timing);
+  expect(calls.map(c => c.operation)).toEqual(['schedule.create', 'operation.read']);
+});

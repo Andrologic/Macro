@@ -250,6 +250,14 @@ horaire existant ou une révocation en attente empêche une nouvelle création.
 Le client affiche le fuseau IANA du poste avant confirmation et le transmet avec l’heure du premier départ.
 Lors d’une heure répétée, il affiche le premier départ confirmé par le serveur.
 
+Dans la [conversation de tâche](conversation-operate.md#horaires-dans-le-fil-de-la-tâche),
+la première programmation exige une absence d’horaire vérifiée et le déplacement
+exige un horaire unique. Le serveur compare son identifiant et la révision
+avant de remplacer l’horaire dans une seule transaction. Le même contrôle
+protège le retrait demandé depuis le fil. Une réponse incertaine conduit
+à une lecture du reçu. Le formulaire quotidien ne reprend jamais une demande
+ponctuelle ou hebdomadaire.
+
 Le [journal local](../../src/services/operateScheduleJournal.ts) conserve
 la demande avant envoi. Si la réponse se perd, Operate lit le reçu par
 `operation.read` sous enveloppe scellée. Un renvoi explicite réutilise la

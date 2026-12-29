@@ -134,7 +134,7 @@ it('restricts proposals to the current plan and invalidates a decision on a vers
   }
 });
 
-it('exposes stop only for the active run, keeps human decisions private and never advertises schedule changes', async () => {
+it('scopes stop to the active run, protects human decisions and keeps legacy schedules read-only', async () => {
   const { read, example, item, connection } = deployment();
   const source = example.reads[0];
   const active = source.snapshot.runs[1];
@@ -179,4 +179,65 @@ it('offers local controls only for live captures, and a new launch form only for
   run.state.verdict = 'succeeded';
   expect(kinds()).toEqual(['prepare']);
   expect(localTask(monitorFixture030(run), run.state.scope, { label: 'Sample' })?.commands).toEqual([]);
+});
+
+it('previews a weekly replacement in the task chat, rechecks its target and consumes human consent once', async () => {
+  const { read, example, item, connection } = deployment();
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  item.scheduleGuarded = true;
+  item.schedule = { scheduleId: 'schedule-original', nextAtMs: observed + 60000, timeZone: zone, repeat: { kind: 'daily' } };
+  example.reads[0].lifecycleAvailable = ['schedule.clear'];
+  const initial = read()!;
+  const args = { time_zone: zone, time: '09:00', repeat: 'weekly', weekdays: [0, 1, 2, 3, 4, 5] };
+  let sent = 0;
+  connection.stream.setSchedule = async (target, timing) => {
+    sent++;
+    expect(target.schedule?.scheduleId).toBe('schedule-original');
+    expect(timing.repeat).toEqual({ kind: 'weekly', weekdays: args.weekdays });
+    return { scheduleId: 'schedule-new', nextAtMs: timing.firstAtMs, timeZone: zone };
+  };
+  const propose = () => runTaskTurn({ read, scope: initial.scope, question: 'Décale à 9 h sauf le dimanche',
+    turns: [], signal: new AbortController().signal, token() {}, allowProposals: true },
+  async () => ({ providerId: 'test', providerType: 'test', modelId: 'test', baseUrl: '' }),
+  async options => {
+    const call = (name: string, input = {}) => options.onToolCall!('mcp__macro_operate__' + name, input);
+    const status = await call('task_status');
+    if (!status || typeof status === 'string') throw new Error();
+    expect(JSON.parse(status.result).schedule).toMatchObject({ time_zone: zone, departure: 'next', repeat: { kind: 'daily' } });
+    expect(status.result).not.toContain('schedule-original');
+    expect(await call('propose_schedule', args)).toEqual(invalidTool);
+    expect(await call('propose_reschedule', { ...args, accept: true })).toEqual(invalidTool);
+    expect(await call('propose_reschedule', args)).toMatchObject({ kind: 'interrupt' });
+    expect(await call('propose_clear_schedule')).toEqual(invalidTool);
+    options.onComplete({ visibleContent: 'ignored', toolTraces: [] });
+  });
+  const first = (await propose()).proposal!;
+  expect(first.kind).toBe('reschedule');
+  expect(first.previous?.repeat?.kind).toBe('daily');
+  expect(new Date(first.timing!.firstAtMs).getHours()).toBe(9);
+  expect(await decision(read, initial.scope, first)(false)).toBe('declined');
+  const stale = decision(read, initial.scope, (await propose()).proposal!);
+  item.schedule.scheduleId = 'other-schedule';
+  expect(await stale(true)).toBe('changed');
+  item.schedule.scheduleId = 'schedule-original';
+  const confirm = decision(read, initial.scope, (await propose()).proposal!);
+  expect(sent).toBe(0);
+  expect(await confirm(true)).toBe('confirmed');
+  expect(await confirm(true)).toBe('changed');
+  expect(sent).toBe(1);
+});
+
+it('offers only guarded creation and keeps a one-shot distinct from recurrence', async () => {
+  const { read, item } = deployment();
+  expect(read()?.commands?.some(c => c.kind === 'schedule')).toBe(false);
+  item.scheduleGuarded = true;
+  const task = read()!;
+  const tools = actionTools(task, () => {});
+  const mcp = taskMcp(tools, read, task.scope, new AbortController().signal);
+  const local = { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, time: '08:00' };
+  const schedule = (args: object) => mcp.onToolCall('mcp__macro_operate__propose_schedule', { ...local, ...args });
+  for (const bad of [{}, { repeat: 'weekly' }, { repeat: 'once' }, { repeat: 'once', date: '2040-02-31' },
+    { repeat: 'daily', date: '2040-01-02' }, { repeat: 'weekly', weekdays: [1, 1] }, { repeat: 'monthly' },
+    { repeat: 'once', date: '2040-01-02', time_zone: '+09:00' }]) expect(await schedule(bad)).toEqual(invalidTool);
+  expect(await schedule({ repeat: 'once', date: '2040-01-02' })).toMatchObject({ kind: 'interrupt' });
 });

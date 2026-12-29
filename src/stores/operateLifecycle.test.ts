@@ -1,3 +1,7 @@
+import { actionTools, decision, type Proposal } from '../services/operateAgent/actions';
+import { serverTask } from '../services/operateAgent/server';
+import { readTools, taskMcp } from '../services/operateAgent/task';
+import { serverTarget } from '../services/operateServerSelection';
 import { interruptedDelivery } from '../services/macroPilot/serverSession.testSupport';
 import { expect, it } from 'bun:test';
 import { macroServerContract as contract } from '../../contracts/macro-pilot/v2/macro-server/validate.mjs';
@@ -56,7 +60,15 @@ function setup(storage: ReturnType<typeof database> | null = null) {
         if (operation === 'deployment.suspend') item.state = 'suspended';
         if (operation === 'deployment.resume') item.state = 'active';
         if (operation === 'schedule.clear') item.schedule = undefined;
-        if (operation === 'schedule.create') item.schedule = next;
+        if (operation === 'schedule.create') {
+          item.schedule = next;
+          if ('expected_schedule_id' in body) {
+            const scheduleId = 'schedule-' + receipts.size;
+            const { first_at_ms, time_zone, repeat } = body.timing;
+            item.schedule = { scheduleId, nextAtMs: first_at_ms, timeZone: time_zone, repeat };
+            Object.assign(receipt.result, { schedule_id: scheduleId, first_at_ms });
+          }
+        }
         server.now += 1000;
       }
       if (server.lose) throw new Error('lost');
@@ -73,7 +85,7 @@ function setup(storage: ReturnType<typeof database> | null = null) {
       if (first?.kind !== 'deployment') throw new Error('Missing deployment');
       return first;
     };
-    return { stream, row };
+    return { stream, row, inbox: store.inbox };
   }
   return { ...open(), open, server, calls, mandates, item, snapshot, binding };
 }
@@ -313,4 +325,68 @@ it('keeps a late suspension blocked when only its resend is refused', async () =
   server.offline = false;
   expect(await stream.changeDeployment(row(), 'receipt')).toBe(true);
   expect(row()).toMatchObject({ state: 'suspended', lifecycle: undefined });
+});
+
+it('clears only the displayed schedule and keeps the guarded request across a lost response', async () => {
+  const { stream, row, item, server, calls, open } = setup(database());
+  item.scheduleGuarded = true;
+  item.schedule = { ...next, scheduleId: 'schedule-initial', repeat: { kind: 'daily' } };
+  await stream.refresh();
+  const stale = row();
+  item.schedule.scheduleId = 'schedule-newer';
+  await stream.refresh();
+  expect(await stream.changeDeployment(stale, 'schedule.clear')).toBe(false);
+  expect(calls).toHaveLength(0);
+  server.lose = server.offline = true;
+  await stream.changeDeployment(row(), 'schedule.clear');
+  expect(calls[0].body.expected_schedule_id).toBe('schedule-newer');
+  stream.close();
+  server.offline = false;
+  const restored = open();
+  expect(await restored.stream.refresh()).toBe(true);
+  expect(restored.row().schedule).toBeUndefined();
+  expect(sent(calls)).toEqual(['schedule.clear', 'operation.read', 'operation.read']);
+});
+
+it('runs the confirmed task MCP schedule lifecycle through the real store and journals', async () => {
+  const { item, stream, inbox, row, calls, server } = setup(database());
+  item.scheduleGuarded = true;
+  item.schedule = undefined;
+  await stream.refresh();
+  const target = serverTarget(row());
+  const read = () => serverTask({ stream, inbox, watch: () => () => {} }, target, server.now);
+  async function propose(name: string, args: Record<string, unknown> = {}, accept = true) {
+    const task = read()!;
+    const before = calls.length;
+    let proposal: Proposal | undefined;
+    const tools = actionTools(task, value => { proposal = value; });
+    const mcp = taskMcp(tools, read, task.scope, new AbortController().signal);
+    expect(await mcp.onToolCall('mcp__macro_operate__propose_' + name, args)).toMatchObject({ kind: 'interrupt' });
+    expect(calls.length).toBe(before);
+    expect(await decision(read, task.scope, proposal!)(accept)).toBe(accept ? 'confirmed' : 'declined');
+  }
+  const time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  await propose('schedule', { time_zone, time: '08:00', repeat: 'daily' });
+  const first = row().schedule!;
+  expect(new Date(first.nextAtMs).getHours()).toBe(8);
+  const move = { time_zone, time: '09:00', repeat: 'weekly', weekdays: [0, 1, 2, 3, 4, 5] };
+  await propose('reschedule', move, false);
+  expect(row().schedule).toEqual(first);
+  await propose('reschedule', move);
+  expect(calls[1].body.expected_schedule_id).toBe(first.scheduleId);
+  const second = row().schedule!;
+  const task = read()!;
+  const status = await taskMcp(readTools(), read, task.scope, new AbortController().signal)
+    .onToolCall('mcp__macro_operate__task_status', {});
+  if (status.kind !== 'result') throw new Error();
+  expect(JSON.parse(status.result).schedule).toMatchObject({ next_at: new Date(second.nextAtMs).toISOString(),
+    repeat: { kind: 'weekly', weekdays: move.weekdays }, departure: 'next' });
+  await propose('suspend');
+  expect(row().departure).toBe('held');
+  await propose('resume');
+  expect(row().departure).toBe('next');
+  await propose('clear_schedule');
+  expect(row().schedule).toBeUndefined();
+  expect(calls.at(-1)?.body.expected_schedule_id).toBe(second.scheduleId);
+  expect(sent(calls)).toEqual(['schedule.create', 'schedule.create', 'deployment.suspend', 'deployment.resume', 'schedule.clear']);
 });

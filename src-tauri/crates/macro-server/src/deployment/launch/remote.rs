@@ -116,6 +116,21 @@ where
         if let Some(answer) = replay(&mut tx, Family::Schedule, request, caller.device).await? {
             return Ok(answer);
         }
+        // A missing field keeps legacy semantics. Explicit null requires no
+        // pending departure. Replacement, revision check, cancellation of a
+        // reservation and receipt share this transaction or all roll back.
+        if let Some(expected) = request.value()["body"].get("expected_schedule_id") {
+            let id = command.deployment_id();
+            super::super::inventory::expect_schedule(&mut tx, id, expected.as_str()).await?;
+            if matches!(command, Command::Create(_)) && expected.is_string() {
+                check(
+                    super::rows::clear_schedules(&mut tx, id)
+                        .await
+                        .map_err(refused)?,
+                    "stale_revision",
+                )?;
+            }
+        }
         let (now, result) = match command {
             Command::Create(schedule) => {
                 let inserted = self

@@ -70,6 +70,21 @@ for (const [requestName] of manifest.exchanges) {
 }
 
 const scenarios = roots.flatMap(root => read(`${root}scenarios.json`));
+{
+  const [request, state] = structuredClone(scenarios.find(s => s.check === 'inspectSchedule' && s.expected.valid).args);
+  const initial = contract.parametersDigest(request);
+  request.body.expected_schedule_id = null;
+  assert.notEqual(contract.parametersDigest(request), initial);
+  assert.equal(contract.inspectSchedule(request, { ...state, scheduleId: null }).valid, true);
+  assert.equal(contract.inspectSchedule(request, { ...state, scheduleId: 'schedule-new' }).code, 'stale_revision');
+  request.body.expected_schedule_id = 'schedule-seen';
+  assert.equal(contract.inspectSchedule(request, { ...state, scheduleId: 'schedule-seen' }).valid, true);
+  assert.equal(contract.inspectSchedule(request, { ...state, scheduleId: 'schedule-new' }).code, 'stale_revision');
+  delete request.body.timing;
+  request.operation = 'schedule.clear';
+  assert.equal(contract.inspectLifecycle(request, { ...state, scheduled: true, scheduleId: 'schedule-new' }).code, 'stale_revision');
+  assert.equal(contract.inspectLifecycle(request, { ...state, scheduled: true, scheduleId: 'schedule-seen' }).valid, true);
+}
 for (const { name, check, args, expected } of scenarios) assert.deepEqual(contract[check](...args), expected, name);
 assert.equal(new Set(scenarios.map(item => item.name)).size, scenarios.length);
 

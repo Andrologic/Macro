@@ -173,6 +173,11 @@ impl Timing {
         self.time_zone.name()
     }
 
+    /// Recurrence approved by the author, independent of the next deadline.
+    pub fn repeat(&self) -> &Repeat {
+        &self.repeat
+    }
+
     /// First deadline strictly after the last handled one, or the very first.
     pub fn next_after(&self, handled_ms: Option<i64>) -> Option<i64> {
         let Some(after) = handled_ms.filter(|after| *after >= self.first_at_ms) else {

@@ -1,7 +1,12 @@
+import { scheduleFields, taskTiming } from './schedule';
+import type { TaskTiming } from '../operateSchedules';
 import type { Deployment } from '../operateServerInbox';
 import { invalidTool, tool, type ReadTask, type TaskSnapshot, type TaskTool } from './task';
 
 const descriptions = {
+  schedule: 'Set a new schedule. Read task_status first. Choose once, daily or weekly explicitly.',
+  reschedule: 'Replace the observed schedule atomically. Preserve its recurrence unless the user changes it. Read task_status first.',
+  clear_schedule: 'Remove the observed schedule. This does not stop work already running.',
   launch: 'Launch the current server version once. Never schedule or retry a launch.',
   prepare: 'Open the local launch form for this archived version. Only the user can launch it.',
   stop: 'Stop the single current run. Future departures are unaffected.',
@@ -23,9 +28,10 @@ export interface Command {
   version?: number;
   runId?: string;
   launchContext?: Deployment['launchContext'];
-  perform(): Promise<Outcome>;
+  previous?: Deployment['schedule'];
+  perform(timing?: TaskTiming): Promise<Outcome>;
 }
-export type Proposal = Omit<Command, 'perform'>;
+export type Proposal = Omit<Command, 'perform'> & { timing?: TaskTiming };
 export interface PendingReceipt {
   kind: Change;
   key: string;
@@ -40,14 +46,18 @@ function matching(task: TaskSnapshot | undefined, proposal: Proposal) {
 // accepts a decision, target, tool name or user-provided operation id.
 export function actionTools(initial: TaskSnapshot, propose: (proposal: Proposal) => void): TaskTool[] {
   let proposed = false;
-  const tools = (initial.commands ?? []).map(command => tool('propose_' + command.kind,
-    'Request human confirmation. ' + descriptions[command.kind], async (_, current) => {
+  const tools = (initial.commands ?? []).map(command => {
+    const { kind, key, label, version, runId, server, launchContext, previous } = command;
+    const schedules = kind === 'schedule' || kind === 'reschedule';
+    return tool('propose_' + kind, 'Request human confirmation. ' + descriptions[kind], async (args, current) => {
       if (proposed || !matching(current, command)) return invalidTool;
+      const timing = schedules ? taskTiming(args, previous) : undefined;
+      if (schedules && !timing) return invalidTool;
       proposed = true;
-      const { kind, key, label, version, runId, server, launchContext } = command;
-      propose({ kind, key, label, version, runId, server, launchContext });
+      propose({ kind, key, label, version, runId, server, launchContext, previous, timing });
       return { kind: 'interrupt', result: 'Awaiting human consent. No change made.', visibleContent: 'Pending' };
-    }));
+    }, schedules ? scheduleFields : {}, schedules ? ['time', 'time_zone', 'repeat'] : []);
+  });
   for (const receipt of initial.receipts ?? []) {
     let checked = false;
     tools.push(tool('check_' + receipt.kind + '_receipt', 'Read an existing receipt once, without resending the command.',
@@ -74,7 +84,9 @@ export function decision(read: ReadTask, scope: string, proposal: Proposal) {
     if (!current || current.offline || current.stale || current.scope !== scope) return 'changed';
     const command = matching(current, proposal);
     if (!command) return 'changed';
-    try { return await command.perform(); }
+    if ((command.kind === 'schedule' || command.kind === 'reschedule') &&
+      (!proposal.timing || proposal.timing.firstAtMs <= Date.now())) return 'changed';
+    try { return await command.perform(proposal.timing); }
     catch { return 'unconfirmed'; }
   };
 }

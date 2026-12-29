@@ -5,8 +5,11 @@ import { sameServerBinding } from './operateServerSelection';
 
 export type SchedulePort = Omit<MandatePort, 'relay'>;
 export type DailyTiming = { firstAtMs: number; timeZone: string };
+export type TaskRepeat = { kind: 'daily' | 'once' } | { kind: 'weekly'; weekdays: number[] };
+export type ScheduleRepeat = TaskRepeat | { kind: 'hourly'; hours: number } | { kind: 'monthly' };
+export type TaskTiming = DailyTiming & { repeat: TaskRepeat };
 export type MissingSchedule = DailyTiming & { requestId: string; sameGrantAndRevision: boolean };
-export type ConfirmedSchedule = { scheduleId: string; nextAtMs: number; timeZone: string };
+export type ConfirmedSchedule = { scheduleId: string; nextAtMs: number; timeZone: string; repeat?: TaskRepeat };
 export type ScheduleAttempt = { actor: Binding; request: Wire };
 type Entry = ScheduleAttempt & {
   previous?: ScheduleAttempt[];
@@ -17,11 +20,13 @@ export type ScheduleJournal = Map<string, Entry>;
 
 // Use the workstation's calendar, including short and long days. Skip a
 // nonexistent wall time instead of silently shifting the requested hour.
-export function localDailyTiming(hour: number, minute: number, now = Date.now()): DailyTiming | undefined {
+export function localDailyTiming(hour: number, minute: number, now = Date.now(), weekdays?: number[]): DailyTiming | undefined {
   if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) return;
   const today = new Date(now);
-  for (let day = 0; day <= 2; day++) {
+  // Up to two weeks if the only chosen weekday falls in the spring gap.
+  for (let day = 0; day <= (weekdays ? 14 : 2); day++) {
     const first = new Date(today.getFullYear(), today.getMonth(), today.getDate() + day, hour, minute);
+    if (weekdays && !weekdays.includes((first.getDay() + 6) % 7)) continue;
     if (first.getTime() > now && first.getHours() === hour && first.getMinutes() === minute) {
       return { firstAtMs: first.getTime(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
     }
@@ -42,7 +47,9 @@ export function validScheduleReceipt(port: SchedulePort, entry: ScheduleAttempt,
 function confirmed(entry: Entry): ConfirmedSchedule | undefined {
   if (entry.state !== 'applied') return;
   const { schedule_id, first_at_ms } = entry.receipt!.result;
-  return { scheduleId: schedule_id, nextAtMs: first_at_ms, timeZone: entry.request.body.timing.time_zone };
+  const { timing, expected_schedule_id } = entry.request.body;
+  return { scheduleId: schedule_id, nextAtMs: first_at_ms, timeZone: timing.time_zone,
+    ...(expected_schedule_id !== undefined && { repeat: timing.repeat }) };
 }
 
 export function operateSchedules(port: SchedulePort, binding: Binding, current: () => boolean,
@@ -65,11 +72,14 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
   const lookup = { operation: 'operation.read', body: { operation: 'schedule.create' } };
   const available = () => allowed({ operation: 'schedule.create' }) && allowed(lookup);
   function eligible(item: Deployment, message: Wire) {
-    if (!available() || !canSubmit(item) || item.schedule || item.localRevocation || item.revocation
+    const guarded = 'expected_schedule_id' in message.body;
+    if (guarded ? !item.scheduleGuarded || (item.schedule && !item.schedule.scheduleId) : item.schedule) return false;
+    if (!available() || !canSubmit(item) || item.localRevocation || item.revocation
       || item.mandateRead.departures !== 'allowed' || item.mandateRead.mandate.mandate_id !== item.mandate_id) return false;
     return port.contract.inspectSchedule(message, {
       deployment: { account_id, instance_id, space_id, deployment_id: item.deployment_id,
         deployment_revision: item.revision, plan_sha256: item.plan_sha256, state: item.state },
+      scheduleId: item.schedule?.scheduleId ?? null,
       mandate: item.mandateRead.mandate, now: now(), lastObservedAt: Date.parse(item.mandateRead.observed_at),
     }).valid;
   }
@@ -81,6 +91,9 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
     const entry = journal.get(key(item));
     if (!entry || !missing.has(entry) || busy.has(entry)) return;
     const { request_id, body } = entry.request;
+    // The existing recovery form displays a daily creation only. Never
+    // relabel a replacement or one-shot as a daily request.
+    if ('expected_schedule_id' in body) return;
     return { requestId: request_id, firstAtMs: body.timing.first_at_ms, timeZone: body.timing.time_zone,
       sameGrantAndRevision: sameServerBinding(entry.actor, binding) && body.expected_revision === item.revision };
   }
@@ -134,8 +147,13 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
     }
   }
 
-  async function createDaily(item: Deployment, { firstAtMs, timeZone }: DailyTiming, replaceRequestId?: string) {
-    const prior = journal.get(key(item));
+  async function create(item: Deployment, timing: DailyTiming | TaskTiming, replaceRequestId?: string) {
+    const { firstAtMs, timeZone } = timing;
+    const guarded = 'repeat' in timing;
+    const existing = journal.get(key(item));
+    // A confirmed schedule is the baseline for a new guarded operation.
+    // An unresolved operation keeps its identity until its receipt arrives.
+    const prior = guarded && existing?.state === 'applied' ? undefined : existing;
     if (!timeZone || prior?.request.request_id !== replaceRequestId) return;
     if (prior) {
       const absent = missingSchedule(item);
@@ -151,7 +169,8 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
       // consent: a delayed original and a replacement must never both take effect.
       operation_id: prior?.request.body.operation_id ?? crypto.randomUUID(),
       deployment_id: item.deployment_id, expected_revision: item.revision,
-      timing: { first_at_ms: firstAtMs, time_zone: timeZone, repeat: { kind: 'daily' } },
+      ...(guarded && { expected_schedule_id: item.schedule?.scheduleId ?? null }),
+      timing: { first_at_ms: firstAtMs, time_zone: timeZone, repeat: guarded ? timing.repeat : { kind: 'daily' } },
     });
     if (!eligible(item, message)) return;
     const entry: Entry = { actor: binding, request: message, state: 'unverified' };
@@ -188,5 +207,9 @@ export function operateSchedules(port: SchedulePort, binding: Binding, current: 
     journal.delete(key(item));
     if (save) await save();
   }
-  return { createDaily, resume, status, missingSchedule, available, forgetCleared };
+  return {
+    createDaily: (item: Deployment, timing: DailyTiming, id?: string) => create(item, timing, id),
+    setSchedule: (item: Deployment, timing: TaskTiming) => create(item, timing),
+    resume, status, missingSchedule, available, forgetCleared,
+  };
 }

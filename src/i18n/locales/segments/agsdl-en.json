@@ -1,5 +1,7 @@
 {
   "taskAgent": {
+    "interval": "Interval of {{duration}}",
+    "reschedule": "Replace schedule",
     "choose": "Which request would you like to answer?",
     "prepare": "Prepare a local run",
     "prepared": "Review the inputs in the launch window. Nothing has started yet.",

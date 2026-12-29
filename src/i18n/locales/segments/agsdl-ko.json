@@ -1,5 +1,7 @@
 {
   "taskAgent": {
+    "interval": "{{duration}} 간격",
+    "reschedule": "일정 교체",
     "choose": "어떤 요청에 답하시겠어요?",
     "prepare": "로컬 실행 준비",
     "prepared": "실행 창에서 입력을 확인하세요. 아직 시작되지 않았습니다.",

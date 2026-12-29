@@ -15,7 +15,7 @@ export function persistentSchedules(storage: RevocationStorage, binding: Binding
     const request = { contract: CONTRACT, type: 'request', operation: 'schedule.create',
       account_id, instance_id, rights_generation: generation, request_id, body };
     if (!identifier(session_id) || !identifier(device_id) || !port.contract.validateMessage(request).valid
-      || body.timing.repeat.kind !== 'daily') throw new Error('invalid_schedule_entry');
+      || !('expected_schedule_id' in body ? ['once', 'daily', 'weekly'] : ['daily']).includes(body.timing.repeat.kind)) throw new Error('invalid_schedule_entry');
     return { actor, request };
   }
   const persistence = persistOperateJournal(storage, binding, 'schedules', scope => {

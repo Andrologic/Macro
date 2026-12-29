@@ -1858,6 +1858,22 @@
                 },
                 "time_zone": {
                   "$ref": "#/$defs/timeZone"
+                },
+                "details": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "schedule_id",
+                    "repeat"
+                  ],
+                  "properties": {
+                    "schedule_id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "repeat": {
+                      "$ref": "#/$defs/repeat"
+                    }
+                  }
                 }
               }
             },
@@ -6306,6 +6322,16 @@
             },
             "timing": {
               "$ref": "#/$defs/timing"
+            },
+            "expected_schedule_id": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         }
@@ -6477,6 +6503,9 @@
             },
             "expected_revision": {
               "$ref": "#/$defs/revision"
+            },
+            "expected_schedule_id": {
+              "$ref": "#/$defs/id"
             }
           }
         }
@@ -7650,6 +7679,9 @@
             },
             "publication_source": {
               "$ref": "#/$defs/source"
+            },
+            "include_schedule_details": {
+              "const": true
             }
           }
         }

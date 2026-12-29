@@ -9,14 +9,18 @@ import { ChatTextComposer } from '../chat/ChatTextComposer';
 import { ChatTextTurn } from '../chat/ChatTextTurn';
 import { decision, type Proposal } from '../../services/operateAgent/actions';
 import { Button } from '../ui/Button';
+import { serverScheduleStamp } from './operateColumnModel';
 import { LaunchPermissions } from './LaunchPermissions';
 
 const labels = {
+  schedule: 'agsdl.schedule.action', reschedule: 'agsdl.taskAgent.reschedule', clear_schedule: 'agsdl.inbox.server.lifecycle.clear',
   launch: 'agsdl.inbox.server.launchNow', prepare: 'agsdl.taskAgent.prepare', stop: 'agsdl.inbox.server.control.stop',
   revoke: 'agsdl.inbox.server.confirmRevoke', suspend: 'agsdl.inbox.server.lifecycle.suspend',
   resume: 'agsdl.inbox.server.lifecycle.resume', pauseRun: 'agsdl.operator.pauseRun', resumeRun: 'agsdl.operator.resumeRun',
 };
 const effects = {
+  schedule: 'agsdl.inbox.server.consent.warning', reschedule: 'agsdl.inbox.server.consent.warning',
+  clear_schedule: 'agsdl.inbox.server.lifecycle.clearEffect',
   launch: 'agsdl.inbox.server.consent.warning', prepare: 'agsdl.taskAgent.prepared', stop: 'agsdl.taskAgent.stopEffect',
   revoke: 'agsdl.inbox.server.revokeEffect', suspend: 'agsdl.inbox.server.lifecycle.suspendEffect',
   resume: 'agsdl.inbox.server.lifecycle.resumeEffect', pauseRun: 'agsdl.operator.approvalsExpiring', resumeRun: '',
@@ -39,6 +43,22 @@ export function TaskConversation({ task, read, children, responding, responderRe
   const turn = useRef<AbortController | undefined>(undefined);
   const panel = useRef<HTMLDivElement>(null);
   const scope = task.scope;
+
+  function scheduleText({ previous, timing }: Proposal) {
+    const language = i18n.resolvedLanguage;
+    const describe = (item: NonNullable<Proposal['previous']>) => {
+      const { repeat } = item;
+      const weekday = (day: number) => new Date(Date.UTC(2024, 0, 1 + day))
+        .toLocaleDateString(language, { weekday: 'short', timeZone: 'UTC' });
+      const recurrence = repeat?.kind === 'weekly' ? repeat.weekdays.map(weekday).join(', ')
+        : repeat?.kind === 'hourly' ? t('agsdl.taskAgent.interval', {
+          duration: new Intl.NumberFormat(language, { style: 'unit', unit: 'hour', unitDisplay: 'long' }).format(repeat.hours),
+        }) : repeat ? t(`agsdl.schedule.${repeat.kind}`) : '';
+      return [recurrence, serverScheduleStamp(item, language, 'full')].filter(Boolean).join(' · ');
+    };
+    return [previous && describe(previous), timing && describe({ ...timing, nextAtMs: timing.firstAtMs })]
+      .filter(Boolean).join(' → ');
+  }
 
   useLayoutEffect(() => {
     const storage = desktopRevocationStorage();
@@ -120,7 +140,7 @@ export function TaskConversation({ task, read, children, responding, responderRe
       setProgress(null);
       const outcome = await review.decide(accept);
       const answer = [t(labels[proposal.kind]), proposal.label, proposal.version && 'v' + proposal.version,
-        proposal.server, t(`agsdl.taskAgent.${outcome}`)].filter(Boolean).join(' · ');
+        proposal.server, scheduleText(proposal), t(`agsdl.taskAgent.${outcome}`)].filter(Boolean).join(' · ');
       const next = { turns: [...history.turns, { question: history.draft, answer, runId: proposal.runId }], draft: '' };
       if (session.current === owner) setHistory(next);
       await owner.save(next).catch(() => { if (owner === session.current) setError('storage'); });
@@ -167,7 +187,8 @@ export function TaskConversation({ task, read, children, responding, responderRe
           <p className="font-medium">{[t(labels[change.kind]), change.label, change.version && 'v' + change.version, change.server, change.runId].filter(Boolean).join(' · ')}</p>
           {!valid ? <p role="status">{t('agsdl.taskAgent.changed')}</p> : <>
             {effects[change.kind] && <p>{t(effects[change.kind])}</p>}
-            {change.kind === 'launch' && <LaunchPermissions context={change.launchContext} />}
+            {(change.timing || change.previous) && <p>{scheduleText(change)}</p>}
+            {(change.kind === 'launch' || change.timing) && <LaunchPermissions context={change.launchContext} />}
           </>}
           <div className="flex gap-2">
             <Button size="sm" variant="ghost" onClick={() => void resolve(false)}>{t('agsdl.cancel')}</Button>

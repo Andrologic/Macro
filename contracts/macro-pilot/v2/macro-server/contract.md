@@ -276,8 +276,9 @@ la taille du message.
 
 `schedule.create` crée un horaire pour la révision en vigueur d’un déploiement
 personnel confirmé. Elle ne lance aucun travail et ne prolonge aucun mandat.
-L’[effacer](#suspension-et-retour-à-la-demande) passe par une autre opération.
-Modifier un horaire reste à définir. Son prochain départ se lit dans l’[inventaire](#inventaire).
+Le même message peut remplacer un horaire en donnant son identifiant attendu.
+Le [retrait](#suspension-et-retour-à-la-demande) reste une opération distincte.
+Le prochain départ se lit dans l’[inventaire](#inventaire).
 
 L’opération exige `schedules.manage` et la capacité `macro-server-schedules-1`.
 Un espace invité ne peut ni l’annoncer (`capability_forbidden`) ni l’utiliser
@@ -289,6 +290,7 @@ les clients à jour.
 | --- | --- |
 | `operation_id` | Identifiant durable, conservé pour toute répétition. |
 | `deployment_id`, `expected_revision` | Révision que l’utilisateur a sous les yeux, jamais `null`. |
+| `expected_schedule_id` | Avec `null`, créer uniquement en l’absence d’horaire à venir. Avec un identifiant, remplacer cet unique horaire. Champ omis pour les créations historiques. |
 | `timing.first_at_ms` | Premier départ, en millisecondes Unix entières. Une seule écriture par instant garde l’empreinte stable. |
 | `timing.time_zone` | Nom IANA du poste. Un décalage comme `+01:00` est refusé. |
 | `timing.repeat` | `{kind}` pour `once`, `daily` ou `monthly`, `{kind, hours}` pour `hourly`, `{kind, weekdays}` pour `weekly`. Les jours vont de lundi (0) à dimanche (6) et comprennent celui du premier départ. |
@@ -304,11 +306,25 @@ demande. La cible traite celle-ci dans cet ordre, sous un même verrou d’écri
    changement d’heure est ramenée à sa première occurrence, qui doit rester future.
 5. L’écriture de l’horaire et de son reçu dans la même transaction.
 
+Après la recherche du reçu, la cible vérifie l’horaire attendu sous le même
+verrou que la révision. Un horaire changé ou plusieurs horaires encore actifs
+donnent `stale_revision`. Un passage unique déjà traité ne compte plus.
+Le remplacement annule les réservations encore sans exécution, conserve les
+passages et donne un nouvel identifiant à l’horaire. Tout refus, même tardif,
+annule la transaction entière et conserve la programmation précédente.
+
+Avec `include_schedule_details: true`, `inventory.read` fournit
+`schedule.details` contenant `schedule_id` et `repeat` pour un horaire unique,
+sous réserve du droit `schedules.manage`. Les autres lectures gardent le format
+initial. Si une ancienne instance refuse cette option, le client peut relire
+l’inventaire simple. Il ne doit jamais retirer la précondition d’une écriture
+pour la faire accepter par une ancienne instance.
+
 Le résultat contient `schedule_id`, `deployment_id`, `deployment_revision`,
 `first_at_ms` et `run_started: false`. `first_at_ms` est le premier départ retenu.
 Il peut précéder celui de la demande, jamais le suivre. Afficher cette valeur.
 
-Un refus arrive dans un message `error`, sans reçu ni horaire. Le même
+Un refus arrive dans un message `error`, sans reçu ni nouvel horaire. Le même
 `operation_id` peut donc resservir. Les motifs internes, comme
 `deployment_suspended`, `mandate_expired` ou `schedule_date`, deviennent
 `validation_failed` sur le réseau. Après une réponse perdue, renvoyer la même
@@ -325,6 +341,10 @@ continuent, et l’historique reste.
 | `deployment.suspend` | `deployments.activate` | Refuse les nouveaux départs, même manuels. Garde l’horaire. | `state: "suspended"` |
 | `deployment.resume` | `deployments.activate` | Admet les départs à partir du prochain horaire. | `state: "active"`, `run_started: false` |
 | `schedule.clear` | `schedules.manage` | Efface tous les horaires du déploiement, suspendu ou non. | `schedule: "none"` |
+
+Pour `schedule.clear`, le champ facultatif `expected_schedule_id` cible
+l’unique horaire observé. Un identifiant périmé ou ambigu entraîne un refus.
+Les anciennes demandes sans ce champ conservent le retrait global.
 
 Elles exigent la capacité `macro-server-lifecycle-1`, distincte de celle des
 horaires. Un serveur peut donc créer un horaire sans proposer ces opérations. Les

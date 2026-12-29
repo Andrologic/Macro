@@ -12,6 +12,7 @@ const unresolved = ['uncertain', 'pending', 'unknown'] as const;
 // Only commands whose effect is still unknown are kept. The inventory gives the confirmed state.
 type Entry = {
   operation: LifecycleOperation; operation_id: string; deployment_id: string; expected_revision: number;
+  expected_schedule_id?: string;
   state: typeof unresolved[number];
 };
 export type LifecycleJournal = Map<string, Entry>;
@@ -25,16 +26,17 @@ function envelope({ account_id, instance_id, generation }: Binding, operation: s
     account_id, instance_id, rights_generation: generation, body };
 }
 
-function command(binding: Binding, { operation, operation_id, deployment_id, expected_revision }: Entry) {
-  return envelope(binding, operation, { operation_id, deployment_id, expected_revision });
+function command(binding: Binding, { operation, operation_id, deployment_id, expected_revision, expected_schedule_id }: Entry) {
+  return envelope(binding, operation, { operation_id, deployment_id, expected_revision,
+    ...(expected_schedule_id !== undefined && { expected_schedule_id }) });
 }
 
 export function persistentLifecycle(storage: RevocationStorage, binding: Binding, port: MandatePort) {
   const journal: LifecycleJournal = new Map();
   const persistence = persistOperateJournal(storage, binding, 'lifecycle',
     scope => JSON.stringify({ scope, entries: [...journal.values()] }), entries => {
-      for (const { operation, operation_id, deployment_id, expected_revision, state } of entries) {
-        const entry = { operation, operation_id, deployment_id, expected_revision, state };
+      for (const { operation, operation_id, deployment_id, expected_revision, expected_schedule_id, state } of entries) {
+        const entry = { operation, operation_id, deployment_id, expected_revision, expected_schedule_id, state };
         const key = scheduleKey(binding, deployment_id);
         if (!operations.includes(operation) || !unresolved.includes(state) || journal.has(key) || !identifier(operation_id)
           || !port.contract.validateMessage(command(binding, entry)).valid) throw new Error('invalid_lifecycle_entry');
@@ -81,7 +83,7 @@ export function operateLifecycle(port: MandatePort, binding: Binding, current: (
       && port.contract.inspectLifecycle(message, {
         deployment: { account_id, instance_id, space_id, deployment_id: item.deployment_id,
           deployment_revision: item.revision, plan_sha256: item.plan_sha256, state: item.state },
-        mandate, scheduled: !!item.schedule, now: now(), lastObservedAt: Date.parse(observed_at),
+        mandate, scheduled: !!item.schedule, scheduleId: item.schedule?.scheduleId, now: now(), lastObservedAt: Date.parse(observed_at),
       }).valid;
   }
 
@@ -173,7 +175,9 @@ export function operateLifecycle(port: MandatePort, binding: Binding, current: (
   async function change(item: Deployment, operation: LifecycleOperation, live: () => boolean, canSend: () => boolean) {
     const id = key(item);
     const entry: Entry = { operation, operation_id: crypto.randomUUID(), deployment_id: item.deployment_id,
-      expected_revision: item.revision, state: 'uncertain' };
+      expected_revision: item.revision, state: 'uncertain',
+      ...(operation === 'schedule.clear' && item.scheduleGuarded && item.schedule?.scheduleId
+        && { expected_schedule_id: item.schedule.scheduleId }) };
     const submit = () => available().includes(operation) && canSend() && eligible(item, command(binding, entry));
     if (journal.has(id) || !live() || !submit()) return false;
     refusals.delete(id);

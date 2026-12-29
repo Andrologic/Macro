@@ -300,6 +300,10 @@ impl Message {
                         || items(&result["deployments"])
                             .iter()
                             .all(|d| d.get("launch_context").is_none()))
+                    && (body["include_schedule_details"] == true
+                        || items(&result["deployments"])
+                            .iter()
+                            .all(|d| d["schedule"].get("details").is_none()))
                     && (body["include_departures"] == true
                         || items(&result["deployments"])
                             .iter()
@@ -749,6 +753,10 @@ fn check_inventory(result: &Value) -> Check {
             || deployments
                 .iter()
                 .all(|d| d.get("launch_context").is_none()))
+            && (has(Permission::SchedulesManage)
+                || deployments
+                    .iter()
+                    .all(|d| d["schedule"].get("details").is_none()))
             && (linked || runs.iter().all(|run| run.get("deployment_id").is_none())),
         "inventory_rights",
     )?;

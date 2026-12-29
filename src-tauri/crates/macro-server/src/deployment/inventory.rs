@@ -139,7 +139,10 @@ impl<C: Clock + Send + Sync> Inventory<C> {
         let deployments = if has(Permission::DeploymentsRead) {
             let show_plan =
                 context && (has(Permission::RunsLaunch) || has(Permission::SchedulesManage));
-            let mut found = deployments(&mut tx, &scope.binding.instance_id, show_plan).await?;
+            let details = has(Permission::SchedulesManage)
+                && request.value()["body"]["include_schedule_details"] == true;
+            let mut found =
+                deployments(&mut tx, &scope.binding.instance_id, show_plan, details).await?;
             if let Some(runs) = &runs {
                 if request.value()["body"]["include_departures"] == true {
                     departures(&mut tx, &scope.binding.instance_id, &mut found, runs).await?;
@@ -610,6 +613,7 @@ async fn deployments(
     db: &mut SqliteConnection,
     instance: &str,
     show_plan: bool,
+    schedule_details: bool,
 ) -> Check<Vec<Value>> {
     // Those revoked before the space kept its mandates have none to read.
     let rows = sqlx::query(concat!(
@@ -641,7 +645,7 @@ async fn deployments(
     if rows.len() > MAX_DEPLOYMENTS {
         return Err(Code("resource_limit"));
     }
-    let mut schedules = schedules(db).await?;
+    let mut schedules = schedules(db, None).await?;
     let mut found = Vec::with_capacity(rows.len());
     for row in rows {
         let mandate: Option<&str> = row.try_get("mandate_id")?;
@@ -655,7 +659,7 @@ async fn deployments(
             "label": label(row.try_get("label")?, &id),
             "plan_sha256": row.try_get::<&str, _>("plan_sha256")?,
             "mandate_id": mandate.ok_or_else(unavailable)?,
-            "schedule": schedules.remove(&id).transpose()?.flatten(),
+            "schedule": schedules.remove(&id).transpose()?.flatten().map(|s| s.shown(schedule_details)),
             "last_result": null,
             "active_run_id": null,
         });
@@ -742,47 +746,92 @@ async fn departures(
     Ok(())
 }
 
-/// Next departure not handled yet, for each deployment that has a schedule. The
-/// date comes from the timing, like that of the planner. A schedule that the
-/// planner cannot read is an error, only for its deployment.
-async fn schedules(db: &mut SqliteConnection) -> Check<BTreeMap<String, Check<Option<Value>>>> {
+// More than one pending schedule is possible with older clients. Keep the
+// nearest date visible but never present it as a unique target for editing.
+struct NextSchedule {
+    at: i64,
+    timing: Timing,
+    unique_id: Option<String>,
+}
+
+impl NextSchedule {
+    fn shown(self, details: bool) -> Value {
+        let mut shown = json!({ "next_at_ms": self.at, "time_zone": self.timing.time_zone() });
+        if let Some(id) = self.unique_id.filter(|_| details) {
+            shown["details"] = json!({ "schedule_id": id, "repeat": self.timing.repeat() });
+        }
+        shown
+    }
+}
+
+/// Compare the same pending schedules that the author could see. Exhausted
+/// one-shots no longer count. An ambiguous set never matches, even for clear.
+pub(super) async fn expect_schedule(
+    db: &mut SqliteConnection,
+    deployment: &str,
+    expected: Option<&str>,
+) -> Check {
+    let current = schedules(db, Some(deployment))
+        .await?
+        .remove(deployment)
+        .transpose()?
+        .flatten();
+    let matches = match current {
+        None => expected.is_none(),
+        Some(next) => expected.is_some() && next.unique_id.as_deref() == expected,
+    };
+    super::check(matches, "stale_revision")
+}
+
+/// An unreadable schedule invalidates only its deployment.
+async fn schedules(
+    db: &mut SqliteConnection,
+    target: Option<&str>,
+) -> Check<BTreeMap<String, Check<Option<NextSchedule>>>> {
     let rows = sqlx::query(
-        "SELECT d.deployment_id, a.timing_json, b.handled_through_ms,
+        "SELECT d.deployment_id, b.schedule_id, a.timing_json, b.handled_through_ms,
                 a.blueprint_id = r.blueprint_id AND a.number = r.number AS current
          FROM server_schedules b
          JOIN architect_launch_schedules a ON a.id = b.schedule_id
          JOIN server_deployments d ON d.deployment_id = b.deployment_id
          JOIN server_deployment_revisions r
            ON r.deployment_id = d.deployment_id AND r.revision = d.active_revision
-         WHERE d.state <> 'removed'",
+         WHERE d.state <> 'removed' AND (? IS NULL OR d.deployment_id = ?)",
     )
+    .bind(target)
+    .bind(target)
     .fetch_all(db)
     .await?;
-    let mut found: BTreeMap<String, Check<Option<(i64, &'static str)>>> = BTreeMap::new();
+    let mut found: BTreeMap<String, Check<Option<NextSchedule>>> = BTreeMap::new();
     for row in rows {
-        let timing: Option<Timing> = serde_json::from_str(row.try_get("timing_json")?).ok();
-        let handled: Option<i64> = row.try_get("handled_through_ms")?;
-        let next = match timing {
-            Some(timing) if row.try_get("current")? => Ok(timing
-                .next_after(handled)
-                .map(|at| (at, timing.time_zone()))),
-            _ => Err(unavailable()),
-        };
-        let nearest = found
+        let entry = found
             .entry(row.try_get("deployment_id")?)
             .or_insert(Ok(None));
-        *nearest = match (*nearest, next) {
-            (Err(code), _) | (_, Err(code)) => Err(code),
-            (Ok(left), Ok(right)) => Ok(left.into_iter().chain(right).min()),
+        let timing: Option<Timing> = serde_json::from_str(row.try_get("timing_json")?).ok();
+        let current: bool = row.try_get("current")?;
+        let Some(timing) = timing.filter(|_| current) else {
+            *entry = Err(unavailable());
+            continue;
         };
+        let Ok(nearest) = entry else { continue };
+        let Some(at) = timing.next_after(row.try_get("handled_through_ms")?) else {
+            continue;
+        };
+        if let Some(previous) = nearest {
+            previous.unique_id = None;
+            if (at, timing.time_zone()) < (previous.at, previous.timing.time_zone()) {
+                previous.at = at;
+                previous.timing = timing;
+            }
+        } else {
+            *nearest = Some(NextSchedule {
+                at,
+                timing,
+                unique_id: Some(row.try_get("schedule_id")?),
+            });
+        }
     }
-    Ok(found
-        .into_iter()
-        .map(|(id, next)| {
-            let shown = |(at, zone)| json!({ "next_at_ms": at, "time_zone": zone });
-            (id, next.map(|next| next.map(shown)))
-        })
-        .collect())
+    Ok(found)
 }
 
 /// Result of the last finished run of a deployment, even if the list of runs no

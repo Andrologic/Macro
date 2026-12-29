@@ -191,6 +191,10 @@ export function createServerSession({ transport, contract, storage, surfaces, pu
         // and request ID, even if the rights endpoint returns another error.
         if (error instanceof PilotClientError) failure = error;
       }
+      // The inventory reader retries this optional read without schedule details.
+      // Keep the grant alive for that read, which still checks the full identity.
+      if (grant && failure?.code === 'unavailable' && request.operation === 'inventory.read'
+        && request.body?.include_schedule_details) throw failure;
       // Older instances can refuse the sealed envelope for an unknown option.
       // Verify availability independently. The ordinary read cannot answer the
       // original target lookup, so only its caller can decide to fall back.

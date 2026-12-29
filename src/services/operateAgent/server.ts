@@ -50,6 +50,7 @@ export function serverTask(connection: OperateServerConnection, target: ServerTa
   return {
     ...serverActions(connection, deployment, related.find(run => run.runId === (focus ?? deployment?.activeRun?.id)), now),
     mandate: deployment?.mandate,
+    schedule: deployment && (deployment.schedule ? { ...deployment.schedule, departure: deployment.departure } : null),
     launch: deployment?.launch && { state: deployment.launch.state, runId: deployment.launch.runId },
     scope, focus, state: selected.kind === 'deployment' ? selected.state : selected.kind === 'run' ? selected.status : selected.reason,
     offline: selected.offline, observedAtMs: selected.observedAtMs, truncated: read.snapshot.runsTruncated,

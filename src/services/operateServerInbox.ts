@@ -2,7 +2,7 @@ import { operationPolicy } from '../../contracts/macro-pilot/v2/macro-server/rul
 import { freshControls, unresolved, type Controls, type ControlStatus } from './operateControls';
 import type { LaunchStatus } from './operateLaunches';
 import type { LifecycleOperation, LifecycleStatus } from './operateLifecycle';
-import type { DailyTiming, MissingSchedule } from './operateSchedules';
+import type { DailyTiming, MissingSchedule, ScheduleRepeat } from './operateSchedules';
 import type { OperateInboxFilter, OperateRunStatus } from './operateInboxModel';
 import { isFinishedOperateRun, searchKey } from './operateInboxModel';
 
@@ -62,7 +62,8 @@ export interface Deployment {
   lifecycle?: LifecycleStatus;
   schedulePending?: boolean;
   missingSchedule?: MissingSchedule;
-  schedule?: { nextAtMs: number; timeZone: string };
+  scheduleGuarded?: boolean;
+  schedule?: { nextAtMs: number; timeZone: string; scheduleId?: string; repeat?: ScheduleRepeat };
   lastResult?: OperateRunStatus;
   activeRunId?: string;
 }
@@ -147,7 +148,7 @@ export type OperateServerRow = Summary & (
       activeRun?: { id: string; label: string };
       launch?: LaunchStatus; canReadLaunchReceipt: boolean;
       preparingLaunch?: boolean; preparingSchedule?: boolean;
-      canLaunch: boolean; canSchedule: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean;
+      canLaunch: boolean; canSchedule: boolean; canSetSchedule?: boolean; canReadScheduleReceipt: boolean; canRevoke: boolean;
       scheduleRecovery?: DailyTiming & { requestId: string; action: 'resend' | 'replace' };
       canReadRevocationReceipt: boolean; revocationRetryId?: string;
       lifecycle?: LifecycleStatus; lifecycleActions: readonly LifecycleOperation[];
@@ -213,8 +214,9 @@ export function selectOperateServerRows(
       const ready = mandate === 'allowed' && item.state === 'active';
       const launch = has('runs.launch') && canReadLaunchReceipt ? item.launch : undefined;
       const launchable = ready && !!instanceCanLaunch && !item.activeRunId && !item.launch?.unresolved && has('runs.launch');
-      const schedulable = ready && !!instanceCanSchedule && !item.schedule && has('schedules.manage');
-      const canReadScheduleReceipt = online && schedulable && !!item.schedulePending;
+      const manages = !!instanceCanSchedule && has('schedules.manage');
+      const schedulable = ready && manages && !item.schedule;
+      const canReadScheduleReceipt = online && manages && !!item.schedulePending;
       const missing = canReadScheduleReceipt && item.missingSchedule;
       const canReadRevocationReceipt = mandate === 'pending' && item.localRevocation === 'pending'
         && !!relayCanReadRevocation && has('mandates.revoke');
@@ -248,6 +250,8 @@ export function selectOperateServerRows(
         ...(refreshing && settled && schedulable && !item.schedulePending && { preparingSchedule: true }),
         canLaunch: online && settled && launchable,
         canSchedule: online && settled && schedulable && !item.schedulePending,
+        canSetSchedule: online && settled && ready && manages && !item.schedulePending && !!item.scheduleGuarded
+          && (!item.schedule || !!item.schedule.scheduleId),
         canReadScheduleReceipt,
         scheduleRecovery: settled && missing ? {
           requestId: missing.requestId, firstAtMs: missing.firstAtMs, timeZone: missing.timeZone,
