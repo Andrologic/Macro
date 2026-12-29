@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { createTranslationMock, installReactI18nextMock } from './test-utils/reactI18nextMock';
+import { modalLoaders } from './components/modals/modalLoaders';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { inspectionFixture030 } from './services/agsdl/runInspection030.testSupport';
@@ -12,6 +13,7 @@ const modalImports: string[] = [];
 
 type AppStoreState = {
   settingsOpen: boolean;
+  closeSettings: () => void;
   mode: 'Chat' | 'Architect' | 'Implement';
   selectedTaskId: string | null;
   isLeftPanelOpen: boolean;
@@ -194,6 +196,7 @@ describe('App layout containment', () => {
     });
     appState = {
       settingsOpen: false,
+      closeSettings: () => { appState.settingsOpen = false; },
       mode: 'Chat',
       selectedTaskId: null,
       isLeftPanelOpen: true,
@@ -267,6 +270,43 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="mock-viewer"]')).toBeNull();
     expect(container.querySelector('[data-testid="mock-update-controller"]')).toBe(controller);
     expect(container.querySelector('[data-testid="mock-release-notes"]')).toBe(notes);
+  });
+
+  it('keeps the workspace mounted when settings fail, close, reopen and retry', async () => {
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container, { onCaughtError: () => undefined });
+    const render = async () => act(async () => { root?.render(<App />); });
+    await render();
+    const center = container.querySelector('[data-testid="panel-center"]');
+    expect(center).not.toBeNull();
+
+    const load = spyOn(modalLoaders, 'settings')
+      .mockRejectedValueOnce(new Error('Settings chunk unavailable'))
+      .mockRejectedValueOnce(new Error('Settings chunk still unavailable'));
+    const click = async (label: string) => {
+      const button = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+        .find(element => element.textContent === label);
+      expect(button).toBeDefined();
+      await act(async () => { button?.click(); });
+    };
+
+    appState.settingsOpen = true;
+    await render();
+    expect(container.querySelector('[data-testid="panel-center"]')).toBe(center);
+    await click('Close');
+    expect(appState.settingsOpen).toBe(false);
+    await render();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    appState.settingsOpen = true;
+    await render();
+    expect(load).toHaveBeenCalledTimes(2);
+    await click('Retry');
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(container.querySelector('[data-testid="mock-settings"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="panel-center"]')).toBe(center);
   });
 
   it('renders the app shell and primary wrappers with overflow confinement classes', async () => {

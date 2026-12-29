@@ -2,6 +2,8 @@ import { isTauri as isNativeWebView } from '@tauri-apps/api/core';
 import { createLifecycleScope, type LifecycleScope } from './services/lifecycleScope';
 import React, { useEffect, useRef, Suspense, lazy, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { modalLoaders } from "./components/modals/modalLoaders";
+import { LazyModal } from "./components/modals/LazyModal";
 import { Header } from "./components/layout/Header";
 import { useWindowRestoration } from "./hooks/useWindowRestoration";
 import { useUiZoom } from "./hooks/useUiZoom";
@@ -43,11 +45,6 @@ import { BROWSER_RUNTIME_SESSION_REPLACED_EVENT } from "./services/browserRuntim
 // =============================================================================
 // These modals are not needed immediately on startup and can be loaded on-demand
 
-const ArchitectLaunchDialog = lazy(() => import("./components/operate/ArchitectLaunchDialog"));
-const SettingsModal = lazy(() => import("./components/settings/SettingsModal"));
-const CodeFileViewerModal = lazy(
-  () => import("./components/modals/CodeFileViewerModal"),
-);
 const ReleaseNotesModal = lazy(
   () => import("./components/modals/ReleaseNotesModal"),
 );
@@ -73,13 +70,20 @@ const ConnectAttentionNotifications = lazy(() =>
 );
 
 const OnDemandModals = () => {
+  const { t } = useTranslation();
   const settingsOpen = useAppStore((state) => state.settingsOpen);
   const viewerOpen = useCodeFileStore((state) => state.isOpen);
 
   return (
     <>
-      {settingsOpen && <Suspense fallback={null}><SettingsModal /></Suspense>}
-      {viewerOpen && <Suspense fallback={null}><CodeFileViewerModal /></Suspense>}
+      {settingsOpen && (
+        <LazyModal load={modalLoaders.settings} modalProps={{}} title={t("settings.title", "Settings")}
+          onClose={() => useAppStore.getState().closeSettings()} />
+      )}
+      {viewerOpen && (
+        <LazyModal load={modalLoaders.codeFileViewer} modalProps={{}} title={t("codeViewer.title", "Code file")}
+          onClose={() => useCodeFileStore.getState().closeFileViewer()} />
+      )}
     </>
   );
 };
@@ -634,9 +638,11 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       </div>
 
       {/* Keep the current workspace visible until the manual launch succeeds. */}
-      {launch && <Suspense fallback={null}>
-        <ArchitectLaunchDialog key={JSON.stringify(launch.version ?? null)} initialVersion={launch.version} />
-      </Suspense>}
+      {launch && (
+        <LazyModal key={JSON.stringify(launch.version ?? null)} load={modalLoaders.architectLaunch}
+          modalProps={{ initialVersion: launch.version }} title={t("agsdl.launch.title", { ns: "agsdl" })}
+          onClose={() => useArchitectLaunchStore.getState().close()} />
+      )}
 
       <OnDemandModals />
       <Suspense fallback={null}>
