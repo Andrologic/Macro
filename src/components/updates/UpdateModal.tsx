@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppUpdateStore } from '../../stores/useAppUpdateStore';
@@ -19,6 +19,7 @@ import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { notify } from '../ui/toastService';
+import { UpdateImpactList } from './UpdateImpactList';
 
 export const UpdateModal: React.FC = () => {
   const update = useAppUpdateStore((state) => state.detailsOpen ? state.availableUpdate : null);
@@ -70,6 +71,17 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
   const needsRedownload = phase === 'error' && (errorOperation === 'install' || cleanupFailed);
   const isInstalling = phase === 'installing' || pending === 'preparing';
   const installPending = pending !== null || isInstalling;
+
+  const warning = phase === 'ready' && !isInstalling ? restartWarning : null;
+  const impactId = useId();
+  const statusRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A changed set of activities requires a new decision, including for keyboard users.
+    if (warning && bodyRef.current) bodyRef.current.scrollTop = 0;
+    if (isInstalling) statusRef.current?.focus();
+    else closeActionRef.current?.focus();
+  }, [warning, isInstalling]);
 
   const close = () => {
     if (isInstalling) return;
@@ -150,121 +162,131 @@ const UpdateDetails = ({ update }: { update: AppUpdateMetadata }) => {
     }
   };
 
-  if (restartWarning) {
-    const executions = restartWarning.activeExecutions ?? [];
-    const activeItems = [...restartWarning.activeAgents, ...executions];
-    return (
-      <Dialog
-        title={t('updates.activeWorkTitle', 'Agents are still running')}
-        onClose={close}
-        initialFocusRef={closeActionRef}
-      >
-        <article className="w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl">
-          <header className="border-b border-border px-5 py-5">
-            <h2 className="text-lg font-semibold text-foreground">
-              {t('updates.activeWorkTitle', 'Agents are still running')}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {t('updates.activeWorkDescription', '{{count}} active task may lose its current output if Macro closes now.', {
-                count: restartWarning.activeWorkCount,
-              })}
-            </p>
-            {executions.length > 0 && (
-              <p className="mt-1 text-sm text-muted-foreground">{t('shutdown.executionInterrupted')}</p>
-            )}
-          </header>
-          <ul className="max-h-64 space-y-2 overflow-y-auto px-5 py-4">
-            {activeItems.map((activity) => (
-              <li key={`${activity.kind}:${activity.id}`} className="rounded-lg border border-border bg-background/45 px-3 py-2 text-sm">
-                {activity.title ?? activity.id}
-              </li>
-            ))}
-          </ul>
-          <footer className="flex justify-end gap-2 border-t border-border px-5 py-4">
-            <Button ref={closeActionRef} type="button" size="sm" variant="primary" onClick={close}>
-              {t('updates.wait', 'Wait')}
-            </Button>
-            <Button type="button" size="sm" variant="error" isLoading={installPending} disabled={phase !== 'ready'} onClick={() => void requestInstall(restartWarning)}>
-              {t('updates.restartAnyway', 'Install anyway')}
-            </Button>
-          </footer>
-        </article>
-      </Dialog>
-    );
-  }
+  const heading = phase === 'installing' ? t('updates.installing', 'Installing update')
+    : isInstalling ? t('updates.preparingRestart', 'Preparing to restart')
+    : needsRedownload ? t('updates.dialogTitle', 'Macro update')
+    : t('updates.available', 'Update available');
+  const impact = warning && t('updates.restartImpact', 'Restarting may interrupt {{count}} activities', {
+    count: warning.activeWorkCount,
+  });
 
   return (
     <Dialog
-      title={t('updates.dialogTitle', 'Macro update')}
+      title={`${heading} · Macro v${update.version}`}
+      ariaDescribedBy={warning ? impactId : undefined}
       onClose={close}
+      closeOnEscape={!isInstalling}
       initialFocusRef={closeActionRef}
       backdropClassName="fixed inset-0 z-[12500] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm"
     >
       <article className="flex max-h-[min(86vh,720px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl ring-1 ring-white/5">
-        <header className="border-b border-border px-5 py-5 sm:px-6">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="rounded-lg bg-primary/10 p-2 text-primary">
-                <Icon name="download" size={18} />
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-                  {unconfirmed ? t('updates.installUnconfirmed', 'Macro could not confirm the installation.')
-                    : t('updates.available', 'Update available')}
-                </p>
-                <h2 className="mt-1 text-lg font-semibold text-foreground">
-                  Macro v{update.version}
-                </h2>
-                {update.date ? (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {new Date(update.date).toLocaleDateString()}
-                  </p>
-                ) : null}
-              </div>
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-5 sm:px-6">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="shrink-0 rounded-lg bg-primary/10 p-2.5 text-primary">
+              <Icon name={isInstalling ? 'refresh-cw' : 'download'} size={19} className={isInstalling ? 'motion-safe:animate-spin' : undefined} />
             </div>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">{heading}</p>
+              <h2 className="mt-1 text-lg font-semibold text-foreground">Macro v{update.version}</h2>
+              {update.date && !isInstalling && (
+                <p className="mt-1 text-xs text-muted-foreground">{new Date(update.date).toLocaleDateString()}</p>
+              )}
+            </div>
+          </div>
+          {!isInstalling && (
             <button
               type="button"
               onClick={close}
-              disabled={isInstalling}
               className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label={t('common.close', 'Close')}
             >
               <Icon name="x" size={16} />
             </button>
-          </div>
+          )}
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
-          {cleanupFailed && (
-            <p role="alert" className="mb-3 text-sm text-destructive">
-              {t('updates.cleanupFailed', 'The previous update package could not be removed.')}
-            </p>
-          )}
-          {update.notes.trim() ? (
-            <MarkdownRenderer content={update.notes} />
+        <div ref={bodyRef} className="min-h-0 overflow-y-auto px-5 py-5 sm:px-6" tabIndex={warning ? 0 : undefined}>
+          {warning ? (
+            <>
+              <p id={impactId} role="status" className="mb-3 flex items-start gap-2 text-sm font-semibold text-foreground">
+                <Icon name="triangle-alert" size={16} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+                {impact}
+              </p>
+              <UpdateImpactList snapshot={warning} />
+            </>
+          ) : isInstalling ? (
+            <div ref={statusRef} role="status" tabIndex={-1} className="text-sm text-muted-foreground outline-none">
+              <span className="sr-only">{heading} · Macro v{update.version}. </span>
+              {t('updates.restartRequired', 'Macro will reopen after the update is installed.')}
+            </div>
+          ) : needsRedownload ? (
+            <div role="alert" className="flex items-start gap-3 text-sm">
+              <Icon name="alert-circle" size={17} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+              <div>
+                <p className="font-medium text-foreground">
+                  {cleanupFailed ? t('updates.cleanupFailed', 'The previous update package could not be removed.')
+                    : unconfirmed ? t('updates.installUnconfirmed', 'Macro could not confirm the installation.')
+                    : t('updates.installFailed', 'The update could not be installed')}
+                </p>
+                {!cleanupFailed && (
+                  <p className="mt-1 text-muted-foreground">
+                    {t('updates.retryHint', 'Download this version again to retry the installation.')}
+                  </p>
+                )}
+              </div>
+            </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {t('updates.noNotes', 'No release notes were provided for this update.')}
-            </p>
+            <>
+              {update.notes.trim() && <div className="mb-4"><MarkdownRenderer content={update.notes} /></div>}
+              <p className="text-sm text-muted-foreground">
+                {t('updates.restartHint', 'Macro will restart to install this version.')}
+              </p>
+            </>
           )}
         </div>
 
-        <footer className="flex items-center justify-end gap-3 border-t border-border bg-background/30 px-5 py-4 sm:px-6">
-          <div className="flex shrink-0 gap-2">
-            <Button ref={closeActionRef} type="button" size="sm" variant="ghost" disabled={isInstalling} onClick={close}>
-              {t('common.close', 'Close')}
+        {!isInstalling && (
+          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-background/30 px-5 py-4 sm:px-6">
+            {warning && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                isLoading={installPending}
+                leftIcon={<Icon name="refresh-cw" size={14} />}
+                onClick={() => void requestInstall(warning)}
+              >
+                {t('updates.restartAnyway', 'Stop work and install')}
+              </Button>
+            )}
+            <Button
+              ref={closeActionRef}
+              type="button"
+              size="sm"
+              variant={warning ? 'primary' : 'ghost'}
+              aria-describedby={warning ? impactId : undefined}
+              onClick={close}
+            >
+              {needsRedownload ? t('common.close', 'Close') : t('updates.later', 'Later')}
             </Button>
             {needsRedownload ? (
-              <Button type="button" size="sm" variant="primary" disabled={checkInProgress} onClick={() => void redownload()}>
+              <Button type="button" size="sm" disabled={checkInProgress} onClick={() => void redownload()}>
                 {cleanupFailed ? t('common.retry', 'Retry') : t('updates.downloadAgain', 'Download again')}
               </Button>
-            ) : (
-              <Button type="button" size="sm" variant="primary" isLoading={installPending} disabled={phase !== 'ready'} onClick={() => void requestInstall()}>
+            ) : !warning && (
+              <Button
+                type="button"
+                size="sm"
+                isLoading={installPending}
+                disabled={phase !== 'ready'}
+                leftIcon={<Icon name="refresh-cw" size={14} />}
+                onClick={() => void requestInstall()}
+              >
                 {t('updates.installNow', 'Install now')}
               </Button>
             )}
-          </div>
-        </footer>
+          </footer>
+        )}
       </article>
     </Dialog>
   );

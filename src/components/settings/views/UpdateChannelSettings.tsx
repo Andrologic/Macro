@@ -179,7 +179,8 @@ export const UpdateChannelSettings: React.FC = () => {
     ? t('updates.cleanupFailed', 'The previous update package could not be removed.')
     : error;
   const hasUpdateError = phase === 'error' && !channelRefreshError;
-  const hasStatus = checking || downloading || installing || phase === 'ready' || phase === 'upToDate' || hasUpdateError;
+  const showInstallation = installing || (hasUpdateError && unconfirmed);
+  const hasStatus = checking || downloading || phase === 'ready' || phase === 'upToDate' || hasUpdateError;
   const channelOptions: Array<{
     value: UpdateChannel;
     label: string;
@@ -289,8 +290,32 @@ export const UpdateChannelSettings: React.FC = () => {
         </SettingsNotice>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
-        {hasStatus ? (
+      <div className={cn(
+        'flex flex-wrap items-center justify-between gap-2',
+        !showInstallation ? 'border-t border-border/60 pt-2'
+          : installing ? 'rounded-lg border border-primary/20 bg-primary/5 p-3'
+          : 'rounded-lg border border-border bg-muted/30 p-3',
+      )}>
+        {showInstallation ? (
+          <div role={installing ? 'status' : 'alert'} className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+            <span className={cn('shrink-0 rounded-md p-2', installing ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive')}>
+              <Icon name={installing ? 'refresh-cw' : 'alert-circle'} size={16} className={installing ? 'motion-safe:animate-spin' : undefined} />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <p className="text-sm font-medium text-foreground">
+                  {installing ? t('updates.installing', 'Installing update')
+                    : t('updates.installUnconfirmed', 'Macro could not confirm the installation.')}
+                </p>
+                {update && <span className="rounded border border-border bg-card/60 px-1.5 py-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">v{update.version}</span>}
+              </div>
+              <p className="text-xs leading-5 text-muted-foreground">
+                {installing ? t('updates.restartRequired', 'Macro will reopen after the update is installed.')
+                  : t('updates.retryHint', 'Download this version again to retry the installation.')}
+              </p>
+            </div>
+          </div>
+        ) : hasStatus ? (
           <div className="min-w-0 space-y-0.5">
             {checking ? (
               <p className="text-sm font-medium text-foreground">
@@ -301,10 +326,6 @@ export const UpdateChannelSettings: React.FC = () => {
                 {progress === null
                   ? t('updates.downloading', 'Downloading update')
                   : t('updates.downloadingProgress', 'Downloading update: {{progress}}%', { progress })}
-              </p>
-            ) : installing ? (
-              <p role="status" className="text-sm font-medium text-foreground">
-                {t('updates.installing', 'Installing update')}
               </p>
             ) : phase === 'ready' && update ? (
               <>
@@ -321,60 +342,63 @@ export const UpdateChannelSettings: React.FC = () => {
                 <Icon name="alert-circle" size={14} className="mt-0.5 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground">
-                    {unconfirmed
-                      ? t('updates.installUnconfirmed', 'Macro could not confirm the installation.')
-                      : errorOperation === 'check'
+                    {errorOperation === 'check'
                       ? t('updates.checkFailed', 'Unable to check for updates')
                       : t('updates.updateFailed', 'The update could not be completed')}
                   </p>
-                  {errorDetail && !unconfirmed ? <p className="max-w-xl break-words text-xs text-muted-foreground">{errorDetail}</p> : null}
+                  {errorDetail ? <p className="max-w-xl break-words text-xs text-muted-foreground">{errorDetail}</p> : null}
                 </div>
               </div>
             ) : null}
-            {downloading ? (
-              <div className="mt-2 h-1.5 w-full max-w-md overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progress ?? undefined} aria-valuemin={0} aria-valuemax={100}>
+            {downloading && progress !== null ? (
+              <div className="mt-2 h-1.5 w-full max-w-md overflow-hidden rounded-full bg-muted" role="progressbar"
+                aria-label={t('updates.downloading', 'Downloading update')} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
                 <div
                   className="h-full rounded-full bg-primary transition-[width] duration-200 ease-out motion-reduce:transition-none"
-                  style={{ width: `${progress ?? 12}%` }}
+                  style={{ width: `${progress}%` }}
                 />
               </div>
             ) : null}
           </div>
         ) : <span className="text-sm font-medium">{t('settings.updates', 'Updates')}</span>}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {(phase === 'ready' || (hasUpdateError && (update || cleanupFailed))) ? (
-            <Button
-              type="button"
-              size="sm"
-              variant={phase === 'ready' ? 'primary' : 'ghost'}
-              className={cn(
-                'h-9 whitespace-nowrap px-4 active:translate-y-px',
-                phase === 'error' && 'border border-border/70 bg-card hover:bg-accent',
-              )}
-              leftIcon={<Icon name={phase === 'ready' ? 'download' : 'rotate-ccw'} size={13} />}
-              disabled={busy}
-              onClick={phase === 'ready' ? openDetails : () => void redownload()}
-            >
-              {phase === 'ready'
-                ? t('updates.installNow', 'Install now')
-                : cleanupFailed
-                  ? t('common.retry', 'Retry')
-                  : t('updates.downloadAgain', 'Download again')}
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            aria-label={t('updates.check', 'Check for updates')}
-            disabled={busy || phase === 'ready' || cleanupFailed}
-            isLoading={checking || (checkInProgress && !downloading)}
-            leftIcon={<Icon name="refresh-cw" size={13} />}
-            onClick={() => void check()}
-          >
-            {hasStatus ? t('updates.check', 'Check for updates') : t('common.search', 'Search')}
-          </Button>
-        </div>
+        {!installing && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {(phase === 'ready' || (hasUpdateError && (update || cleanupFailed))) ? (
+              <Button
+                type="button"
+                size="sm"
+                variant={phase === 'ready' ? 'primary' : 'ghost'}
+                className={cn(
+                  'h-9 whitespace-nowrap px-4 active:translate-y-px',
+                  phase === 'error' && 'border border-border/70 bg-card hover:bg-accent',
+                )}
+                leftIcon={<Icon name={phase === 'ready' ? 'download' : 'rotate-ccw'} size={13} />}
+                disabled={busy}
+                onClick={phase === 'ready' ? openDetails : () => void redownload()}
+              >
+                {phase === 'ready'
+                  ? t('updates.installNow', 'Install now')
+                  : cleanupFailed
+                    ? t('common.retry', 'Retry')
+                    : t('updates.downloadAgain', 'Download again')}
+              </Button>
+            ) : null}
+            {!showInstallation && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                aria-label={t('updates.check', 'Check for updates')}
+                disabled={busy || phase === 'ready' || cleanupFailed}
+                isLoading={checking || (checkInProgress && !downloading)}
+                leftIcon={<Icon name="refresh-cw" size={13} />}
+                onClick={() => void check()}
+              >
+                {hasStatus ? t('updates.check', 'Check for updates') : t('common.search', 'Search')}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <ConfirmPromptModal

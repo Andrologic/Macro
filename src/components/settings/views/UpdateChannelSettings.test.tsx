@@ -346,15 +346,33 @@ describe('UpdateChannelSettings', () => {
   it('distinguishes an active installer from an unconfirmed installation', async () => {
     useAppUpdateStoreMock.setState({ phase: 'installing', availableUpdate: { version: '2.0.0', activationPhase: 'activating' } });
     await renderSettings();
-    expect(container.querySelector('[role="status"]')?.textContent).toBe('Installing update');
+    const notice = container.querySelector('[role="status"]');
+    expect(notice?.textContent).toContain('Installing update');
+    expect(notice?.textContent).toContain('v2.0.0');
+    expect(notice?.textContent).toContain('Macro will reopen');
+    expect(buttonByText('Check for updates')).toBeUndefined();
     expect(container.textContent).not.toContain('Install now');
     await act(async () => useAppUpdateStoreMock.setState({
       phase: 'error', errorOperation: 'install', error: 'Installation failed',
       availableUpdate: { version: '2.0.0', activationPhase: 'unconfirmed' },
     }));
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Macro could not confirm the installation.');
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Macro could not confirm the installation.');
+    expect(alert?.textContent).toContain('v2.0.0');
+    expect(buttonByText('Check for updates')).toBeUndefined();
     expect(container.textContent).toContain('Download again');
     expect(container.textContent).not.toContain('Install now');
+  });
+
+  it('only displays a percentage when the download size is known', async () => {
+    useAppUpdateStoreMock.setState({ phase: 'downloading', downloadedBytes: 25, totalBytes: null });
+    await renderSettings();
+    expect(container.textContent).toContain('Downloading update');
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
+    await act(async () => useAppUpdateStoreMock.setState({ totalBytes: 100 }));
+    const progress = container.querySelector('[role="progressbar"]');
+    expect(progress?.getAttribute('aria-valuenow')).toBe('25');
+    expect(progress?.getAttribute('aria-label')).toBe('Downloading update');
   });
 
   it('shows a failed manual check next to the button without a notification', async () => {

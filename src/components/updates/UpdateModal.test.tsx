@@ -13,6 +13,7 @@ const flushMock = mock(async () => undefined);
 const savePreferenceMock = mock(async () => undefined);
 const notifyErrorMock = mock((_title: string, _options?: { description?: string }) => undefined);
 
+const readCaptureMock = mock(async (_id: string): Promise<{ authoredSource: string }> => { throw Error('Run not found'); });
 const activeRunsMock = mock(async (): Promise<string[]> => []);
 let chatState: RestartSafetySelectorInput;
 let french = false;
@@ -54,6 +55,13 @@ mock.module('../../stores/useChatStore', () => ({
 
 mock.module('../../services/tauriIpc', () => ({
   appShutdownActiveRuns: activeRunsMock,
+  readExecutionSnapshot030: readCaptureMock,
+}));
+
+mock.module('../../services/workflowRunAccess', () => ({
+  workflowRunAccessSnapshot030: () => [{
+    archiveRuns: new Map([['library-run', { runName: 'Prepare release', systemLabel: 'Release flow' }]]),
+  }],
 }));
 
 const startPilotMock = mock(async () => { expect(isAppShutdownGateActive()).toBe(false); });
@@ -83,6 +91,7 @@ describe('UpdateModal', () => {
 
   beforeEach(() => {
     chatState = { conversations: [], conversationRuntimeById: {} };
+    readCaptureMock.mockClear();
     activeRunsMock.mockReset();
     activeRunsMock.mockImplementation(async () => []);
     resetAppShutdownGateForTests();
@@ -173,11 +182,14 @@ describe('UpdateModal', () => {
 
     await act(async () => buttonByText('Install now')?.click());
 
-    expect(document.body.textContent).toContain('Agents are still running');
+    expect(document.body.textContent).toContain('Macro v0.1.1');
+    expect(document.body.textContent).toContain('Restarting may interrupt 1');
+    expect(document.body.textContent).toContain('The current reply may be incomplete.');
+    expect(document.activeElement).toBe(buttonByText('Later')!);
     expect(document.body.textContent).toContain('Release agent');
     expect(installAndRestartMock).not.toHaveBeenCalled();
 
-    await act(async () => buttonByText('Wait')?.click());
+    await act(async () => buttonByText('Later')?.click());
     expect(closeDetailsMock).toHaveBeenCalledTimes(1);
   });
 
@@ -186,13 +198,68 @@ describe('UpdateModal', () => {
     await renderModal();
     await act(async () => buttonByText('Install now')?.click());
     expect(document.body.textContent).toContain('native-run');
-    expect(document.body.textContent).toContain('shutdown.executionInterrupted');
-    await act(async () => buttonByText('Wait')?.click());
+    expect(document.body.textContent).toContain('You may not be able to resume this run.');
+    await act(async () => buttonByText('Later')?.click());
     expect(closeDetailsMock).toHaveBeenCalledTimes(1);
     expect(isAppShutdownGateActive()).toBe(false);
     expect(flushMock).not.toHaveBeenCalled();
     expect(savePreferenceMock).not.toHaveBeenCalled();
     expect(installAndRestartMock).not.toHaveBeenCalled();
+  });
+
+  it('explains each risk and resolves local names without changing the approved identities', async () => {
+    chatState = {
+      conversations: [{ id: 'one', title: 'Review' }, { id: 'two', title: 'Plan' }],
+      conversationRuntimeById: { one: { phase: 'persisting', sessionId: 'session' } },
+      conversationCompactionStatusById: { two: { phase: 'compacting' } },
+    };
+    activeRunsMock.mockResolvedValue(['library-run', 'project-run']);
+    readCaptureMock.mockResolvedValueOnce({ authoredSource: '{"title":"Build installer"}' });
+    await renderModal();
+    await act(async () => buttonByText('Install now')?.click());
+    expect(document.querySelector('[role="status"]')?.textContent).toContain('4 activities');
+    const rows = Array.from(document.querySelectorAll('article li'), el => el.textContent);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toMatch(/Review.*latest messages may not be saved/);
+    expect(rows[1]).toMatch(/Plan.*summary may be interrupted/);
+    expect(rows[2]).toMatch(/Prepare release.*may not be able to resume/);
+    expect(rows[3]).toMatch(/Build installer.*may not be able to resume/);
+    expect(readCaptureMock.mock.calls).toEqual([['project-run']]);
+    await act(async () => buttonByText('Stop work and install')?.click());
+    expect(installAndRestartMock.mock.calls).toEqual([[['library-run', 'project-run']]]);
+  });
+
+  it('distinguishes identical titles and keeps a missing title visible without blocking Later', async () => {
+    let finish!: (value: { authoredSource: string }) => void;
+    activeRunsMock.mockResolvedValue(['library-run', 'second', 'pending']);
+    readCaptureMock.mockResolvedValueOnce({ authoredSource: '{"title":"Prepare release"}' })
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await renderModal();
+    await act(async () => buttonByText('Install now')?.click());
+    expect(Array.from(document.querySelectorAll<HTMLElement>('li code'), el => el.title)).toEqual(['library-run', 'second', 'pending']);
+    await act(async () => buttonByText('Later')?.click());
+    await act(async () => finish({ authoredSource: '{"title":"Late result"}' }));
+    expect(document.body.textContent).not.toContain('Late result');
+    expect(installAndRestartMock).not.toHaveBeenCalled();
+  });
+
+  it('replaces the warning with installation status, then offers recovery if unconfirmed', async () => {
+    activeRunsMock.mockResolvedValue(['running']);
+    await renderModal();
+    await act(async () => buttonByText('Install now')?.click());
+    updateState.phase = 'installing';
+    await renderModal();
+    const status = document.querySelector('[role="status"]');
+    expect(status?.textContent).toContain('Installing update');
+    expect(status?.textContent).toContain('Macro will reopen');
+    expect(document.querySelector('article button')).toBeNull();
+    expect(document.querySelector('article li')).toBeNull();
+    Object.assign(updateState, { phase: 'error', errorOperation: 'install',
+      availableUpdate: { version: '0.1.1', notes: '', activationPhase: 'unconfirmed' } });
+    await renderModal();
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('Macro could not confirm the installation.');
+    expect(buttonByText('Download again')?.disabled).toBe(false);
+    expect(buttonByText('Stop work and install')).toBeUndefined();
   });
 
   it('prepares only approved runs still present after the flush, before installation', async () => {
@@ -204,7 +271,7 @@ describe('UpdateModal', () => {
     });
     await renderModal();
     await act(async () => buttonByText('Install now')?.click());
-    await act(async () => buttonByText('Install anyway')?.click());
+    await act(async () => buttonByText('Stop work and install')?.click());
     expect(installAndRestartMock.mock.calls).toEqual([[['running']]]);
     expect(installAndRestartMock).toHaveBeenCalledTimes(1);
     expect(startPilotMock).not.toHaveBeenCalled();
@@ -214,24 +281,27 @@ describe('UpdateModal', () => {
     activeRunsMock.mockResolvedValueOnce(['first']).mockResolvedValueOnce(['replacement']);
     await renderModal();
     await act(async () => buttonByText('Install now')?.click());
-    await act(async () => buttonByText('Install anyway')?.click());
+    const confirm = buttonByText('Stop work and install')!;
+    confirm.focus();
+    await act(async () => confirm.click());
     expect(document.body.textContent).toContain('replacement');
+    expect(document.activeElement).toBe(buttonByText('Later')!);
     expect(document.body.textContent).not.toContain('first');
     expect(isAppShutdownGateActive()).toBe(false);
     expect(startPilotMock).toHaveBeenCalledTimes(1);
-    await act(async () => buttonByText('Wait')?.click());
+    await act(async () => buttonByText('Later')?.click());
     expect(installAndRestartMock).not.toHaveBeenCalled();
   });
 
-  it('honors Wait while the final native read is pending', async () => {
+  it('honors Later while the final native read is pending', async () => {
     let finish!: (runs: string[]) => void;
     activeRunsMock.mockResolvedValueOnce(['run']).mockImplementationOnce(
       () => new Promise(resolve => { finish = resolve; }),
     );
     await renderModal();
     await act(async () => buttonByText('Install now')?.click());
-    await act(async () => buttonByText('Install anyway')?.click());
-    await act(async () => buttonByText('Wait')?.click());
+    await act(async () => buttonByText('Stop work and install')?.click());
+    await act(async () => buttonByText('Later')?.click());
     await act(async () => finish(['run']));
     expect(isAppShutdownGateActive()).toBe(false);
     expect(installAndRestartMock).not.toHaveBeenCalled();
