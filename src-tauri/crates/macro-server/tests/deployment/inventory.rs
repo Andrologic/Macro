@@ -267,44 +267,48 @@ async fn publication_never_skips_an_unproven_restore() {
     fixture.grant(&PUBLISHER).await;
     let lookup = json!({"publication_source": source(3)});
     let mut expected = fixture.inventory().await;
-    expected["publication_target"] = update(&first["deployment"]);
-    assert_eq!(
-        fixture.answer_with(lookup.clone()).await.value()["result"],
-        expected
-    );
 
-    // A valid A -> B receipt lies behind each synthetic break. Even an in-place
-    // restore must prove the previous association before we can walk past it.
-    expected["publication_target"] = new();
-    for (state, source, account, relay) in [
-        ("unknown", B, "account-alice", RELAY),
-        ("succeeded", C, "account-alice", RELAY),
-        ("succeeded", B, "account-other", RELAY),
+    // Two in-place restores after A -> B. The first and last receipts agree
+    // even when the middle one breaks the chain.
+    let former = |id: &str| {
+        json!({
+            "instanceId": id, "accountId": "account-alice", "relayOrigin": RELAY, "mayStillRun": true,
+        })
+    };
+    let last = json!({"sourceSpaceId": B, "formerInstances": [former("instance-next")]});
+    let middle = json!({"sourceSpaceId": B, "formerInstances": [former("instance-previous")]});
+    let mut wrong_account = middle.clone();
+    wrong_account["formerInstances"][0]["accountId"] = "account-other".into();
+    let mut wrong_relay = middle.clone();
+    wrong_relay["formerInstances"][0]["relayOrigin"] = "https://other.example.test".into();
+    let mut disconnected = middle.clone();
+    disconnected["sourceSpaceId"] = C.into();
+    for (state, receipt, target) in [
+        ("succeeded", &middle, update(&first["deployment"])),
+        ("unknown", &middle, new()),
+        ("succeeded", &disconnected, new()),
+        ("succeeded", &wrong_account, new()),
+        ("succeeded", &wrong_relay, new()),
         (
             "succeeded",
-            B,
-            "account-alice",
-            "https://other.example.test",
+            &json!({"sourceSpaceId": B, "formerInstances": []}),
+            new(),
         ),
     ] {
-        let receipt = json!({
-            "sourceSpaceId": source,
-            "formerInstances": [{
-                "instanceId": "instance-previous", "accountId": account,
-                "relayOrigin": relay, "mayStillRun": true,
-            }],
-        });
         sqlx::query(
             "INSERT INTO server_operations
                  (operation_id, actor_id, kind, target_id, params_sha256, state, receipt_json, created_at_ms)
-             VALUES ('restore-break', 'local', 'space.restore', ?, printf('%064d', 0), ?, ?, 1)",
+             VALUES ('restore-middle', 'local', 'space.restore', ?1, printf('%064d', 0), ?2, ?3, 1),
+                    ('restore-last', 'local', 'space.restore', ?1, printf('%064d', 0), 'succeeded', ?4, 1)",
         )
         .bind(B)
         .bind(state)
         .bind(receipt.to_string())
+        .bind(last.to_string())
         .execute(fixture.server.store.pool())
         .await
         .unwrap();
+        expected["publication_target"] = target;
         assert_eq!(
             fixture.answer_with(lookup.clone()).await.value()["result"],
             expected,
@@ -312,7 +316,7 @@ async fn publication_never_skips_an_unproven_restore() {
         );
         fixture
             .server
-            .execute("DELETE FROM server_operations WHERE operation_id = 'restore-break'")
+            .execute("DELETE FROM server_operations WHERE operation_id IN ('restore-middle', 'restore-last')")
             .await;
     }
 }
