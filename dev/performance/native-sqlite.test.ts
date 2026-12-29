@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { sourceFingerprint, stageVerifiedBinary, validateNativeArgs, validateContentBaseline, validateCurrentContentBaseline, nativeContentFixture, currentNativeContentFixture, schema17ContentFixture, schema15ContentFixture, schema16ContentFixture, schema13ContentFixture } from './native-sqlite';
+import {
+  sourceFingerprint, stageVerifiedBinary, validateNativeArgs, validateContentBaseline, validateCurrentContentBaseline,
+  nativeContentFixture, currentNativeContentFixture, schema13ContentFixture, schema15ContentFixture,
+  schema16ContentFixture, schema17ContentFixture, schema55ContentFixture,
+} from './native-sqlite';
 
 test('native fingerprint detects untracked and tracked source changes, excludes Cargo outputs', () => {
   const root = mkdtempSync(join(tmpdir(), 'macro-native-provenance-'));
@@ -143,8 +147,18 @@ test('rejects audit adversaries starting with a valid content report', () => {
   }
 });
 
-function nativePilot(schema = 9) {
-  const fixture = schema === 4 ? schema13ContentFixture : schema === 5 ? nativeContentFixture : schema === 6 ? schema15ContentFixture : schema === 7 ? schema16ContentFixture : schema === 8 ? schema17ContentFixture : currentNativeContentFixture;
+const pilotFixtures = {
+  4: schema13ContentFixture,
+  5: nativeContentFixture,
+  6: schema15ContentFixture,
+  7: schema16ContentFixture,
+  8: schema17ContentFixture,
+  9: schema55ContentFixture,
+  10: currentNativeContentFixture,
+};
+
+function nativePilot(schema: keyof typeof pilotFixtures = 10) {
+  const fixture = pilotFixtures[schema];
   const legacy = contentPilot();
   const report = {...legacy, schema, fixture, percentile:'nearest-rank',
     raw_observation_order:'execution order, warmup excluded'};
@@ -158,10 +172,11 @@ function nativePilot(schema = 9) {
     if (schema >= 6) entry.runtime.migrations.push(15);
     if (schema >= 7) entry.runtime.migrations.push(16);
     if (schema >= 8) entry.runtime.migrations.push(17);
-    if (schema === 9) {
+    if (schema >= 9) {
       for (let version = 18; version <= 48; version++) entry.runtime.migrations.push(version);
       entry.runtime.migrations.push(52, 54, 55);
     }
+    if (schema === 10) entry.runtime.migrations.push(56, 57, 58, 59);
     Object.assign(entry.checks,{native_fields_positions_tokens:true,native_mutations_before_reset:true,
       native_admission_bytes:true,native_reopen:true});
     const size = entry.initial_messages;
@@ -185,7 +200,7 @@ function nativePilot(schema = 9) {
 
 test('keeps historical evidence valid and rejects mixed native protocol identities', () => {
   expect(()=>validateContentBaseline(contentPilot(),true)).not.toThrow();
-  expect(()=>validateCurrentContentBaseline(contentPilot(),true)).toThrow('protocol 9');
+  expect(()=>validateCurrentContentBaseline(contentPilot(),true)).toThrow('protocol 10');
   const valid = nativePilot();
   expect(()=>validateContentBaseline(valid,true)).not.toThrow();
   expect(()=>validateCurrentContentBaseline(valid,true)).not.toThrow();
@@ -193,7 +208,7 @@ test('keeps historical evidence valid and rejects mixed native protocol identiti
   expect(()=>validateCurrentContentBaseline(altered,true)).toThrow('hash');
   const oldRuntime = nativePilot(); oldRuntime.cases[0].runtime.migrations.pop();
   expect(()=>validateContentBaseline(oldRuntime,true)).toThrow('runtime');
-  const oldProtocol = nativePilot(); oldProtocol.schema=3;
+  const oldProtocol = { ...nativePilot(), schema: 3 };
   expect(()=>validateContentBaseline(oldProtocol,true)).toThrow('runtime');
   const oldFixture = nativePilot(); oldFixture.fixture = 'content-v2:synthetic;schema12';
   expect(()=>validateContentBaseline(oldFixture,true)).toThrow('fixture');
@@ -226,9 +241,9 @@ test('rejects missing native controls, truncated pages, unsafe tokens and byte/c
 test('keeps schema13 and schema14 reports historical without relabelling them', () => {
   const historical = nativePilot(4), current = nativePilot(5);
   expect(()=>validateContentBaseline(historical,true)).not.toThrow();
-  expect(()=>validateCurrentContentBaseline(historical,true)).toThrow('protocol 9');
+  expect(()=>validateCurrentContentBaseline(historical,true)).toThrow('protocol 10');
   expect(()=>validateContentBaseline(current,true)).not.toThrow();
-  expect(()=>validateCurrentContentBaseline(current,true)).toThrow('protocol 9');
+  expect(()=>validateCurrentContentBaseline(current,true)).toThrow('protocol 10');
   expect(current.fixture).not.toBe(historical.fixture);
   expect(current.fixture_sha256).not.toBe(historical.fixture_sha256);
   for (const original of [historical,current]) {
@@ -243,26 +258,39 @@ test('keeps schema13 and schema14 reports historical without relabelling them', 
   }
 });
 
-test('current schema55 identity refuses historical protocol, mixed migrations and stale fixture hashes', () => {
-  const current = nativePilot(9);
-  expect(()=>validateCurrentContentBaseline(current,true)).not.toThrow();
-  for (const schema of [4,5,6,7,8]) {
+test('current schema59 identity refuses historical protocols, mixed migrations and stale fixture hashes', () => {
+  const current = nativePilot(10);
+  expect(() => validateCurrentContentBaseline(current, true)).not.toThrow();
+  for (const schema of [4, 5, 6, 7, 8, 9] as const) {
     const report = nativePilot(schema);
-    expect(()=>validateContentBaseline(report,true)).not.toThrow();
-    expect(()=>validateCurrentContentBaseline(report,true)).toThrow('protocol 9');
+    expect(() => validateContentBaseline(report, true)).not.toThrow();
+    expect(() => validateCurrentContentBaseline(report, true)).toThrow('protocol 10');
   }
-  const historical = nativePilot(8);
+  const historical = nativePilot(9);
   const snapshot = JSON.stringify(historical);
-  validateContentBaseline(historical,true);
+  validateContentBaseline(historical, true);
   expect(JSON.stringify(historical)).toBe(snapshot);
-  for (const mutate of [
-    (v:typeof current)=>{v.fixture=nativeContentFixture;},
-    (v:typeof current)=>{v.fixture_sha256=historical.fixture_sha256;},
-    (v:typeof current)=>{v.cases[0].runtime.migrations.pop();},
-    (v:typeof current)=>{v.cases[1].runtime.migrations.splice(-3,0,49);},
-    (v:typeof current)=>{v.cases[2].runtime.migrations=historical.cases[2].runtime.migrations;},
-  ]) {const altered=structuredClone(current);mutate(altered);expect(()=>validateCurrentContentBaseline(altered,true)).toThrow();}
-  const source=readFileSync(new URL('../../src-tauri/examples/performance-sqlite/content_baseline.rs',import.meta.url),'utf8');
+  const mixed = structuredClone(historical);
+  mixed.cases[0].runtime.migrations = current.cases[0].runtime.migrations;
+  expect(() => validateContentBaseline(mixed, true)).toThrow('runtime');
+
+  const mutations: Array<(v: typeof current) => void> = [
+    v => { v.fixture = historical.fixture; },
+    v => { v.fixture_sha256 = historical.fixture_sha256; },
+    v => { v.cases[0].runtime.migrations.pop(); },
+    v => {
+      const versions = v.cases[1].runtime.migrations;
+      versions.splice(versions.indexOf(52), 0, 49);
+    },
+    v => { v.cases[1].runtime.migrations = v.cases[1].runtime.migrations.filter(version => version !== 56); },
+    v => { v.cases[2].runtime.migrations = historical.cases[2].runtime.migrations; },
+  ];
+  for (const mutate of mutations) {
+    const altered = structuredClone(current);
+    mutate(altered);
+    expect(() => validateCurrentContentBaseline(altered, true)).toThrow();
+  }
+  const source = readFileSync(new URL('../../src-tauri/examples/performance-sqlite/content_baseline.rs', import.meta.url), 'utf8');
   expect(source).toContain(currentNativeContentFixture);
-  expect(source).toContain('"schema":9,"mode":"content-baseline"');
+  expect(source).toContain('"schema":10,"mode":"content-baseline"');
 });

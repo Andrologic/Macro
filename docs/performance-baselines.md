@@ -984,8 +984,8 @@ superseded build failures remain outside Git.
 
 ### Historical content protocol 4 after native admission
 
-This section records the schema13 runner. New executions use protocol 5 below;
-its earlier observations and source hashes remain schema13 evidence.
+This section records the schema13 runner. Its earlier observations and source
+hashes remain schema13 evidence. New executions use protocol 10 below.
 
 `bun --no-install dev/performance/native-sqlite.ts --content-baseline --pilot`
 runs the current SQLite content pilot with one warmup and three retained samples
@@ -1045,9 +1045,9 @@ percentiles and A4 memory-port percentiles cannot be added to claim a complete
 path or global gain. This section defines the protocol; it does not announce a
 new accepted reference or a performance improvement.
 
-### Current content protocol 5 with catalogue migration14
+### Historical content protocol 5 with catalogue migration14
 
-The same `--content-baseline` and `--pilot` commands now require exact migrations
+Protocol 5 required exact migrations
 `[1,3,4,5,6,7,8,9,10,11,12,13,14]`, WAL/NORMAL and foreign keys. Protocol 5 has a
 distinct `content-v4-native-catalog` fixture identity and a new hash of that
 identity plus the complete Rust content module. Protocols 3 and 4 remain readable
@@ -1062,6 +1062,20 @@ catalogue IPC/page ports or prove a capture/network/UI/heap improvement. Those
 need separate measurements after their consumers are connected. The schema13
 reference cannot be pooled with this profile. No new accepted reference is
 announced by this tooling change, and no thresholds or resource limits change.
+
+### Current content protocol 10 with Macro Server migrations
+
+The `--content-baseline` runner uses the `content-v9-native-server-macro-ai`
+fixture. A fresh SQLite database must contain exactly migrations 1, 3–48, 52
+and 54–59, with WAL, NORMAL synchronisation and foreign keys enabled. The
+runner checks these settings again after reopening the database.
+
+The pilot runs on synthetic data and checks the measurement pipeline. Only
+protocol 10 can qualify a new run. Protocols 3–9 remain readable with their
+original migration sets, including protocol 9 on schema 55. Keep results from
+different schemas separate when comparing timings.
+
+### AgSDL and Macro Connect bundle measurements
 
 The AgSDL and Macro Connect integration was measured with the production Vite
 build after combining both branches. These are emitted bytes, not a runtime

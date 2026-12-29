@@ -21,7 +21,8 @@ export const nativeContentFixture = 'content-v4-native-catalog:mixed-256;assista
 export const schema15ContentFixture = 'content-v5-native-inactive-storage:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema15;metadata100;after50;window50';
 export const schema16ContentFixture = 'content-v6-native-source-capture:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema16;metadata100;after50;window50';
 export const schema17ContentFixture = 'content-v7-native-chat-admission:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema17;metadata100;after50;window50';
-export const currentNativeContentFixture = 'content-v8-native-argentic-recovery:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema55;metadata100;after50;window50';
+export const schema55ContentFixture = 'content-v8-native-argentic-recovery:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema55;metadata100;after50;window50';
+export const currentNativeContentFixture = 'content-v9-native-server-macro-ai:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema59;metadata100;after50;window50';
 
 // Keep each report tied to the exact fresh-pool migration set used for its measurements.
 const through = (last: number) => [1, ...Array.from({ length: last - 2 }, (_, i) => i + 3)];
@@ -32,7 +33,8 @@ const contentProtocols = new Map([
   [6, { fixture: schema15ContentFixture, migrations: through(15) }],
   [7, { fixture: schema16ContentFixture, migrations: through(16) }],
   [8, { fixture: schema17ContentFixture, migrations: through(17) }],
-  [9, { fixture: currentNativeContentFixture, migrations: [...through(48), 52, 54, 55] }],
+  [9, { fixture: schema55ContentFixture, migrations: [...through(48), 52, 54, 55] }],
+  [10, { fixture: currentNativeContentFixture, migrations: [...through(48), 52, 54, 55, 56, 57, 58, 59] }],
 ]);
 
 export function stageVerifiedBinary(source: string, destination: string, expected: BuildIdentity,
@@ -144,7 +146,7 @@ export function validateContentBaseline(value: unknown, pilot: boolean): void {
 
 /** The current executable cannot publish a historical report as a new run. */
 export function validateCurrentContentBaseline(value: unknown, pilot: boolean): void {
-  if (!value || typeof value !== 'object' || (value as Record<string, unknown>).schema !== 9) throw new Error('Current content run requires protocol 9');
+  if (!value || typeof value !== 'object' || (value as Record<string, unknown>).schema !== 10) throw new Error('Current content run requires protocol 10');
   validateContentBaseline(value, pilot);
   const fixtureHash = createHash('sha256').update(currentNativeContentFixture)
     .update(readFileSync(join(root, 'src-tauri/examples/performance-sqlite/content_baseline.rs'))).digest('hex');
