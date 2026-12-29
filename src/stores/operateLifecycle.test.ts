@@ -1,3 +1,4 @@
+import { interruptedDelivery } from '../services/macroPilot/serverSession.testSupport';
 import { expect, it } from 'bun:test';
 import { macroServerContract as contract } from '../../contracts/macro-pilot/v2/macro-server/validate.mjs';
 import type { Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
@@ -271,3 +272,27 @@ it('withdraws an unsent suspension before restoring with reduced rights', async 
   expect(later.row()).toMatchObject({ lifecycle: undefined, canLaunch: true, canSchedule: true });
   expect(calls).toEqual([]);
 });
+
+for (const at of ['deviceKey', 'send'] as const) {
+  it(`keeps only possibly sent suspensions on disconnect during ${at}`, async () => {
+    const { stream, row, open, item, mandates, calls } = setup(database());
+    item.schedule = undefined;
+    await stream.refresh();
+    const delivery = interruptedDelivery(at);
+    const sealed = mandates.sealed;
+    mandates.sealed = delivery.sealed;
+    const pending = stream.changeDeployment(row(), 'deployment.suspend');
+    await delivery.paused;
+    stream.close();
+    mandates.sealed = sealed;
+    const later = open();
+    const refresh = later.stream.refresh();
+    if (at === 'send') await refresh;
+    delivery.disconnect();
+    expect(await pending).toBe(false);
+    expect(await refresh).toBe(true);
+    expect(delivery.sent.map(message => message.operation)).toEqual(at === 'send' ? ['deployment.suspend'] : []);
+    expect(sent(calls)).toEqual(at === 'send' ? ['operation.read'] : []);
+    expect(later.row()).toMatchObject({ canLaunch: at === 'deviceKey', canSchedule: at === 'deviceKey' });
+  });
+}

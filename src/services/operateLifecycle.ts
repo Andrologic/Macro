@@ -1,3 +1,4 @@
+import { ServerDispatch } from './macroPilot/serverTransport';
 import { CONTRACT, operationPolicy, type Wire } from '../../contracts/macro-pilot/v2/macro-server/rules.mjs';
 import { lifecycleReservations } from './launchJournalReservations';
 import type { MandatePort } from './operateMandates';
@@ -90,11 +91,11 @@ export function operateLifecycle(port: MandatePort, binding: Binding, current: (
     await save?.();
   }
 
-  async function exchange(id: string, entry: Entry, message: Wire, live: () => boolean) {
+  async function exchange(id: string, entry: Entry, message: Wire, live: () => boolean, dispatch?: ServerDispatch) {
     const read = message.operation === 'operation.read';
     let response: Wire;
     try {
-      response = await port.sealed(message);
+      response = await (dispatch ? dispatch.delegate(() => port.sealed(message, dispatch)) : port.sealed(message));
     } catch {
       return; // The outcome stays unknown.
     }
@@ -136,19 +137,25 @@ export function operateLifecycle(port: MandatePort, binding: Binding, current: (
     changed();
     try {
       if (submit) {
-        const finish = fresh ? lifecycleReservations.begin(binding, entry) : undefined;
         const message = command(binding, entry);
+        const eligible = () => journal.get(id) === entry && live() && submit() && port.contract.validateMessage(message).valid;
+        const finish = fresh ? lifecycleReservations.begin(binding, entry) : undefined;
+        const dispatch = finish && new ServerDispatch(finish, eligible);
         try {
           await save?.();
-          if (!live() || !submit() || !port.contract.validateMessage(message).valid) {
-            // Nothing was sent now. An earlier attempt keeps its unknown outcome.
+          if (!eligible()) {
             if (fresh) await forget(id, entry);
+            return false;
+          }
+          if (await exchange(id, entry, message, live, dispatch)) return true;
+          // Only a first attempt can prove that no earlier delivery is pending.
+          if (dispatch?.unsent) {
+            await forget(id, entry);
             return false;
           }
         } finally {
           finish?.();
         }
-        if (await exchange(id, entry, message, live)) return true;
       }
       if (!live() || journal.get(id) !== entry || !readable(entry.operation)) return false;
       const { operation, operation_id } = entry;
