@@ -82,9 +82,23 @@ locales espacées de trois secondes ont toutes constaté un refus de connexion
 avant, pendant et après les 28,232 secondes de travail. Le serveur a enregistré
 une seule exécution, douze résultats conformes et un total de 50 commandes.
 L’échéance suivante tombait après l’expiration initiale du mandat et des droits
-de l’espace. Pour vérifier le renouvellement, comparer leurs dates de validation
-avant la reconnexion. Au retour du client, retirer l’horaire de recette et
-contrôler les deux départs et leurs rapports dans Operate.
+de l’espace.
+
+## Renouvellement et reconnexion après 24 heures
+
+Les 28 et 29 décembre 2026, le DGX a enregistré 366 relevés sans erreur
+de lecture. Les dates de validation du mandat et des droits de l’espace
+ont chacune progressé 52 fois avant le retour du client. Le deuxième départ
+a eu lieu 1,937 seconde après l’échéance, 24 heures après le premier créneau.
+Les douze lots et le total de 50 commandes étaient de nouveau conformes.
+
+Après rétablissement du tunnel, le même client a relu les quatre éléments
+du trousseau sans intervention ni nouvelle autorisation GitHub. Les deux
+rapports de 1 h 14, heure de Paris, étaient accessibles dans Operate.
+Après retrait de la récurrence, le serveur a confirmé deux exécutions
+distinctes et terminées pour cet essai, sans doublon ni horaire restant
+sur le déploiement. La liaison du DGX avec Connect est restée disponible
+pour renouveler les droits pendant l’absence du client.
 
 ## Préproduction locale de Macro `abb53ccb4`
 
