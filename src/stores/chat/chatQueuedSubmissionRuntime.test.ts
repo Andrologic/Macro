@@ -275,3 +275,21 @@ it('removes a persisted orphan copy through the removal classification without d
   expect(f.finish).toHaveBeenCalledWith({ kind: 'conversation' });
   expect(f.send).not.toHaveBeenCalled();
 });
+
+it('does not restore a removed message when a direction is invalidated during removal admission', async () => {
+  const f = setup();
+  const direction = entry('direction');
+  direction.direction = { userMessageId: 'user', target: { sessionId: 'session', turnId: 'turn', assistantMessageId: null } };
+  await f.queue.accept(entry('removed'));
+  await f.queue.accept(direction);
+  const entered = createDeferred<void>();
+  const admission = createDeferred<ChatIntentAdmission>();
+  f.admit.mockImplementationOnce(() => { entered.resolve(); return admission.promise; });
+  const removal = f.queue.removeEntry('removed');
+  await entered.promise;
+  const invalidation = f.queue.invalidateDirectionTurns(direction.input.conversationId, ['turn']);
+  admission.resolve({ kind: 'conversation' });
+  await removal;
+  await f.queue.finishDirectionDeletion(await invalidation);
+  expect(loadQueuedSubmissions()).toEqual([]);
+});

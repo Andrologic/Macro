@@ -267,7 +267,7 @@ export function createQueuedSubmissionRuntime(ports: QueuePorts) {
       if (!selected.size) return [];
       const ids = [...selected.keys()];
       // Reattach an active owner only as an invalidated record, never as a replayable direction.
-      const retained = [...entries, ...[...selected.values()].filter(entry => !entries.some(current => current.id === entry.id))];
+      const retained = [...selected.values()];
       // Refusal happens before DB deletion. A later cleanup refusal retains this marker on disk.
       await persist(current => [...current, ...retained.filter(item => !current.some(entry => entry.id === item.id))].map(entry => ids.includes(entry.id) && entry.direction ? {
         ...entry, direction: { ...entry.direction, deletionRequested: true },
