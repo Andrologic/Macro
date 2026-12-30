@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChatTextTurn } from '../chat/ChatTurn';
+import { ChatTextTurn } from '../chat/ChatTextTurn';
 import { ConversationDecision030, decisionLabels } from './ConversationDecision030';
 import { ChatTextComposer } from '../chat/ChatTextComposer';
 import type { RunAttestedHumanAnswer030, RunHumanOccurrence030, RunHumanRequest030, RunRead030 } from '../../types/agsdlRunUi030';

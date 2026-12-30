@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+
+# The spaces, their keys and their accounts are kept.
+if [ "$1" = remove ]; then
+    if [ -d /run/systemd/system ]; then
+        # The host first, or it could start a space again.
+        systemctl stop macro-server-host.socket macro-server-host.service
+        systemctl stop 'macro-server@*.service'
+    fi
+    for link in /etc/systemd/system/sockets.target.wants/macro-server-host.socket \
+        /etc/systemd/system/multi-user.target.wants/macro-server-host.service \
+        /etc/systemd/system/multi-user.target.wants/macro-server@*.service; do
+        if [ -L "$link" ]; then
+            systemctl disable "${link##*/}"
+        fi
+    done
+    # The units are stopped on purpose: no update is left to finish.
+    rm -f /var/lib/macro-server/host/upgrade
+fi

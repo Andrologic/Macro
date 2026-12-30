@@ -1,0 +1,28 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-0010",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.begin",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-publish-01",
+    "target": {
+      "kind": "new"
+    },
+    "source": {
+      "library_id": "library-alice-01",
+      "system_id": "controle-catalogue",
+      "version": 3
+    },
+    "archive": {
+      "bytes": 536870913,
+      "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b"
+    },
+    "settings": {
+      "bytes": 18,
+      "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+    }
+  }
+}

@@ -34,6 +34,13 @@ export interface BlueprintDraft extends BlueprintSummary {
 export interface BlueprintConversationResolution extends BlueprintSummary {
   draftRecovery?: { fromConversationId: string; toConversationId: string; owned: boolean } | null;
 }
+export interface PublicationSource {
+  key: VersionKey;
+  artifactId: string;
+  archiveSha256: string;
+  settingsSha256: string;
+  settings: string;
+}
 export interface BlueprintVersionSummary extends VersionKey {
   revision: number;
   note: string | null;
@@ -133,10 +140,12 @@ export interface ImportPreview {
     mcpServers: string[]; completionCheck: string | null; completionCheckChoices?: string[];
     completionCheckMaxFailures?: string;
   }>;
-  directCalls: { location: ProjectLocation; usage: Usage;
+  directCalls: { component?: string; location: ProjectLocation; usage: Usage;
     target: { type: "shell"; command: string } | { type: "mcp"; server: string; tool: string } }[];
   mcpServers: Record<string, { usage: Usage; transport: { type: "local"; command: string[] } | { type: "remote"; url: string };
-    packagedFiles: string[]; requiredSecrets: string[] }>;
+    packagedFiles: string[]; requiredSecrets: string[];
+    /** Whole readable content of a local service, as its approval covers it. */
+    review?: string | null }>;
   files: ProjectFileEntry[];
   externalReferences: { uri: string; kind: "content" | "skill" | "mcpEndpoint"; usage: Usage; location: ProjectLocation }[];
   warnings: { code: string; message: string; launchBlocker: boolean; location: ProjectLocation }[];
@@ -209,6 +218,9 @@ export const architectLibrary = {
     invoke<void>("architect_export_original_envelope", { blueprintId, revision, number, destination }),
   listVersions: (blueprintId: string) => invoke<BlueprintVersionSummary[]>("architect_list_versions", { blueprintId }),
   getVersion: (key: VersionKey) => invoke<OpenResponse<BlueprintVersion>>("architect_get_version", { key }).then(opened<BlueprintVersion>),
+  publicationSource: (key: VersionKey) => invoke<PublicationSource>("architect_publication_source", { key }),
+  publicationArchive: (key: VersionKey, artifactId: string, settingsSha256: string) =>
+    invoke<ArrayBuffer | number[]>("architect_publication_archive", { key, artifactId, settingsSha256 }),
   deleteVersion: (key: VersionKey) => invoke<void>("architect_delete_version", { key }),
   adaptRecoveryDraft: (blueprintId: string, expectedRevision: number, projectId: string, name: string) =>
     invoke<OpenResponse<BlueprintDraft>>("architect_adapt_recovery_draft", { blueprintId, expectedRevision, projectId, name }).then(opened<BlueprintDraft>),

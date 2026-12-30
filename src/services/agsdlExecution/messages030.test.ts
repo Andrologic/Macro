@@ -25,6 +25,10 @@ describe('AgSDL 0.3 exact selectors and media', () => {
     expect(selectValue030(raw, j('[]'), absent)).toMatchObject({ valueJson: encode(decode(raw)) });
     for (const path of ['["xs","0"]', '["xs",true]', '["xs",-1]', '["xs",0.5]', '["xs",9007199254740993]', '["xs",1e999999999999]', '["missing"]']) code(() => selectValue030(raw, j(path), absent), 'OPERAND');
   });
+  it('reports the escaped path through the first failing index with its authored spelling', () => {
+    expect(() => selectValue030(j('{"a~/b":[]}'), j('["a~/b",1e0,"tail"]'), absent))
+      .toThrow(expect.objectContaining({ code: 'OPERAND', pointer: '/a~0~1b/1e0' }));
+  });
   it('separates absent items from null and never adds an index to the message', () => {
     const item: ItemContext030 = { kind: 'element', index: '3', valueJson: j('null'), mission: false };
     expect(selectValue030(j('{}'), j('["item"]'), item)).toMatchObject({ valueJson: 'null' });

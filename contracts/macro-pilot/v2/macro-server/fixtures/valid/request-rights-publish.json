@@ -1,0 +1,19 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-0009",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "rights.publish",
+  "body": {
+    "rights": {
+      "account_id": "account-alice",
+      "session_id": "session-alice-02",
+      "device_id": "device-alice-02",
+      "instance_id": "instance-alice-01",
+      "generation": 2,
+      "state": "revoked",
+      "permissions": []
+    }
+  }
+}

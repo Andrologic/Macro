@@ -60,6 +60,15 @@ struct BootstrapResponse {
     context_window_tokens: i32,
 }
 
+impl BootstrapResponse {
+    fn supports_client(&self) -> bool {
+        // The gateway may offer more context than the client budgets locally.
+        !self.access_token.trim().is_empty()
+            && self.model == DEFAULT_MODEL_ID
+            && self.context_window_tokens >= CONTEXT_WINDOW_TOKENS
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct BootstrapError {
     error: Option<String>,
@@ -229,10 +238,7 @@ pub async fn provision(pool: &SqlitePool) -> Result<MacroAiProvisioningStatus, S
             .map_err(|error| {
                 format!("Macro AI returned an invalid activation response: {error}")
             })?;
-        if payload.access_token.trim().is_empty()
-            || payload.model != DEFAULT_MODEL_ID
-            || payload.context_window_tokens != CONTEXT_WINDOW_TOKENS
-        {
+        if !payload.supports_client() {
             return Err("Macro AI returned inconsistent activation metadata.".to_string());
         }
 
@@ -256,6 +262,29 @@ pub async fn provision(pool: &SqlitePool) -> Result<MacroAiProvisioningStatus, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn activation_accepts_larger_windows_without_changing_the_client_budget() {
+        let mut response = BootstrapResponse {
+            access_token: "test-token".into(),
+            model: DEFAULT_MODEL_ID.into(),
+            context_window_tokens: 200_000,
+        };
+        assert!(response.supports_client());
+        response.context_window_tokens = 262_144;
+        assert!(response.supports_client());
+        assert!(managed_models()
+            .iter()
+            .all(|m| m.context_window_tokens == Some(200_000)));
+        response.context_window_tokens = 199_999;
+        assert!(!response.supports_client());
+        response.context_window_tokens = 262_144;
+        response.model = "other".into();
+        assert!(!response.supports_client());
+        response.model = DEFAULT_MODEL_ID.into();
+        response.access_token = "   ".into();
+        assert!(!response.supports_client());
+    }
 
     #[tokio::test]
     async fn bootstrap_client_does_not_forward_installation_proof_on_redirect() {

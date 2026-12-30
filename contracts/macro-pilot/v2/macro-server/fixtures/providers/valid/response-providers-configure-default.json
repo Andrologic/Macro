@@ -1,0 +1,25 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-providers-03",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "providers.configure",
+  "result": {
+    "operation_id": "operation-providers-02",
+    "generation": 2,
+    "default_model": "second/synthetic-model",
+    "connections": [
+      {
+        "connection_id": "conn_first",
+        "generation": 1,
+        "active": true
+      },
+      {
+        "connection_id": "conn_second",
+        "generation": 1,
+        "active": true
+      }
+    ]
+  }
+}

@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, type ComponentProps } from 'react';
+import { useConnectedWorkspace, useProtectedText, type WorkspaceRow } from '../connect/ConnectedWorkspace';
+import { matchesLocalSearchQuery } from '../../services/localModeSearch';
+import { OperateCardLines, OperateTaskCard } from './OperateRow';
+import { operateRunPresentation } from './operateColumnModel';
+import { useSyncExternalStore, useRef, useCallback, useEffect, useMemo, type ComponentProps } from 'react';
 import {
   isFinishedOperateRun, operateAttentionTier, selectOperateInbox, type OperateThreadRow, type HiddenOperateAgents, type OperateInboxFilter, type OperateRunInput,
 } from '../../services/operateInboxModel';
@@ -7,6 +11,12 @@ import { ALL_PROJECTS_FILTER } from '../../services/viewFilterPreferences';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
 import { OperateQueue, type OperateQueueRow } from './OperateQueue';
 import { subscribeOperateInbox, useOperateInboxStore } from '../../stores/useOperateInboxStore';
+import { latestServerReads, selectOperateServerRows, type OperateServerInbox } from '../../services/operateServerInbox';
+import type { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
+import { selectedServerRow, type ServerTarget } from '../../services/operateServerSelection';
+import { OperateServerCard } from './OperateServerCard';
+import { useServerTitles } from './useServerTitles';
+import { OperateServerRowView, type ServerActions } from './OperateServerRow';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
 import { Skeleton } from '../shared/Skeleton';
@@ -15,6 +25,28 @@ import { Select } from '../ui/Select';
 import { operateRunLabels } from './operateColumnModel';
 import { OperateRunRowView } from './OperateRunRows';
 import { OperateRunAttentionRowView, OperateThreadRowView } from './OperateAttentionRows';
+
+function RemoteRun({ row }: { row: WorkspaceRow }) {
+  const { entry, panel } = row;
+  const workspace = useConnectedWorkspace();
+  const { t } = useAgsdlTranslation();
+  const guard = useProtectedText(panel);
+  const button = useRef<HTMLButtonElement>(null);
+  if (entry.mode !== 'Operate') return null;
+  const status = t(`agsdl.inbox.status.${entry.status}`);
+  const caption = [panel.label, status].filter(Boolean).join(' · ');
+  const open = () => { if (button.current) workspace?.selectEntry(row, button.current); };
+  return <div {...guard} onContextMenu={event => event.stopPropagation()}>
+    <OperateTaskCard selected={workspace?.active?.key === panel.key && panel.entry?.entry_id === entry.entry_id}
+      openLabel={[entry.name, caption].join(' · ')} openTitle={[entry.name, entry.project, entry.system, caption].join(' · ')} openRef={button}
+      onOpen={panel.passive || panel.phase !== 'ready' ? undefined : open}
+      badge={<span className="mr-2 flex size-9 shrink-0 items-center justify-center rounded-[5px] bg-muted">
+        <Icon name={operateRunPresentation[entry.status].icon} size={16} />
+      </span>}>
+      <OperateCardLines context={caption} title={entry.name} />
+    </OperateTaskCard>
+  </div>;
+}
 
 function TaskScopeSelect({ icon, ...props }: ComponentProps<typeof Select> & { icon: 'workflow' | 'play' }) {
   return <div className="relative">
@@ -32,10 +64,13 @@ export interface OperateColumnProps {
   loading: boolean;
   readFailed: boolean;
   setFilter: (filter: OperateInboxFilter) => void;
+  serverInbox?: OperateServerInbox;
+  serverActions?: ServerActions;
+  onOpenServer?: (target: ServerTarget) => void;
 }
 
 /** The column itself: classification comes from `selectOperateInbox`, never from here. */
-export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs }: OperateColumnProps) {
+export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed, setFilter, nowMs, serverInbox, serverActions, onOpenServer }: OperateColumnProps) {
   const { t, i18n } = useAgsdlTranslation();
   const projectId = useViewFilterStore(state => state.implement.projectId);
   const status = useViewFilterStore(state => state.implement.status);
@@ -75,8 +110,41 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
   if (filter.showHidden) activeFilters.push({ label: t('agsdl.inbox.chipHidden'),
     remove: () => setFilter({ ...filter, showHidden: false }) });
 
-  const { followedRun } = useOperateSelection();
+  const selection = useOperateSelection();
+  const { followedRun } = selection;
+  const titles = useServerTitles(serverInbox);
   const rows: OperateQueueRow[] = [];
+  if (allProjects && serverInbox) {
+    const visible = selectOperateServerRows(serverInbox, filter, nowMs, titles);
+    const selected = selection.kind === 'server' ? selectedServerRow(visible, selection.server) : null;
+    for (const row of visible) {
+      const visibleRun = (id: string) => {
+        const run = visible.find(candidate => candidate.kind === 'run'
+          && candidate.binding === row.binding && candidate.runId === id);
+        return run && { label: run.label, focus: () => document.getElementById(run.key)?.focus() };
+      };
+      const done = row.kind === 'run' && isFinishedOperateRun(row.status);
+      rows.push({ id: 'server:' + row.key, activityAt: row.kind === 'run' ? row.startedAtMs ?? row.observedAtMs : row.observedAtMs,
+        priority: row.kind === 'request' ? 0 : row === selected ? 1 : row.kind === 'deployment' ? 4 : done ? 5 : 3,
+        status: done ? 'completed' : 'in_progress',
+        content: onOpenServer ? <OperateServerCard row={row} open={onOpenServer} selected={row === selected} /> : <OperateServerRowView
+          key={row.kind === 'deployment' ? JSON.stringify([row.key, row.binding.session_id, row.binding.generation,
+            row.revision, row.mandateId, row.mandateRevision]) : row.key}
+          row={row} actions={serverActions}
+          visibleRun={visibleRun} /> });
+    }
+  }
+  const workspace = useConnectedWorkspace();
+  if (allProjects && !filtering) {
+    for (const row of workspace?.entries ?? []) {
+      const { entry, panel } = row;
+      if (entry.mode !== 'Operate' || !matchesLocalSearchQuery(query, [entry.name, entry.project, entry.system, panel.label])) continue;
+      const done = isFinishedOperateRun(entry.status);
+      const time = entry.finished_at ?? entry.started_at;
+      rows.push({ id: row.id, priority: done ? 5 : 3, status: done ? 'completed' : 'in_progress',
+        activityAt: time ? Date.parse(time) : undefined, content: <RemoteRun row={row} /> });
+    }
+  }
   // Identical titles across executions need an equally visible run name.
   const ownerByTitle = new Map<string, string>();
   const repeated = new Set<string>();
@@ -157,7 +225,14 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
       <Icon name={filter.showHidden ? 'check-square' : 'square'} size={14} className={filter.showHidden ? 'text-primary' : 'text-muted-foreground'} />
     </button>}
   </>;
+  const partial = allProjects && serverInbox && !filter.systemId && !filter.runKey
+    ? [...latestServerReads(serverInbox).values()].filter(({ snapshot }) => snapshot.runsTruncated
+      && snapshot.rights.state === 'granted' && snapshot.rights.permissions.includes('runs.read')) : [];
   const summary = <>
+    {partial.map(({ snapshot }) => <div key={JSON.stringify([snapshot.origin, snapshot.rights.account_id,
+      snapshot.rights.instance_id, snapshot.space_id])} className="px-3 py-1 text-[11px] text-muted-foreground">
+      {snapshot.serverLabel} · {t('agsdl.inbox.server.partialHistory')}
+    </div>)}
     {readFailed && <div role="alert" className="m-2 rounded-md bg-destructive/10 px-2 py-1.5 text-[11px] text-foreground">{t('agsdl.run030.readFailed')}</div>}
     {selectedRun && <div className="shrink-0 px-2 pt-1">
       <OperateRunRowView key={selectedRun.key} run={selectedRun} nowMs={nowMs} />
@@ -177,16 +252,37 @@ export function OperateColumn({ runs, filter, hiddenAgents, loading, readFailed,
         </div>
       : <PanelEmptyState compact icon="list-todo" description={t('implement.noTasks', { ns: 'translation' })} />;
   return <nav className="h-full min-h-0" aria-label={t('implement.tasks', { ns: 'translation' })}>
-    <OperateQueue {...{ rows, activeFilters, filters, summary, empty, projectCounts, onSelectable }}
+    <OperateQueue showRemote={allProjects && !filtering} {...{ rows, activeFilters, filters, summary, empty, projectCounts, onSelectable }}
       clearFilters={() => setFilter({ query: filter.query })}
       query={filter.query ?? ''} onQuery={value => setFilter({ ...filter, query: value || undefined })}
       onProjectChange={() => setFilter({ ...filter, systemId: undefined, runKey: undefined })} />
   </nav>;
 }
 
-export default function OperateNavigator() {
+interface OperateServer {
+  inbox: ReturnType<typeof createOperateServerInboxStore>['inbox'];
+  stream: ServerActions;
+}
+
+const noSubscription = () => () => {};
+const noSnapshot = () => undefined;
+
+export default function OperateNavigator({ server, onOpenServer }: { server?: OperateServer; onOpenServer?: OperateColumnProps['onOpenServer'] }) {
+  const serverInbox = useSyncExternalStore(server?.inbox.subscribe ?? noSubscription, server?.inbox.getState ?? noSnapshot);
   const state = useOperateInboxStore();
   useEffect(subscribeOperateInbox, []);
+  // The shared clock moves once a minute. A newer inventory would look like one
+  // from the future, whose commands stay unavailable until the next tick.
+  useEffect(() => {
+    if (!serverInbox?.reads.length) return;
+    const tick = () => useOperateInboxStore.setState({ nowMs: Date.now() });
+    tick();
+    const ahead = Math.max(...serverInbox.reads.map(read => read.snapshot.observedAtMs)) - Date.now();
+    if (!(ahead > 0 && ahead < 60_000)) return;
+    const timer = setTimeout(tick, ahead);
+    return () => clearTimeout(timer);
+  }, [serverInbox]);
   return <OperateColumn runs={state.runs} filter={state.filter} hiddenAgents={state.hiddenAgents} nowMs={state.nowMs}
+    serverInbox={serverInbox} serverActions={server?.stream} onOpenServer={onOpenServer}
     loading={state.loading} readFailed={state.readFailed} setFilter={state.setFilter} />;
 }

@@ -1,0 +1,11 @@
+{
+  "contract": "macro-server-1",
+  "type": "error",
+  "request_id": "request-connections-08",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "connections.read",
+  "code": "capability_unavailable",
+  "retryable": false,
+  "capability": "macro-server-connections-1"
+}

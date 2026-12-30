@@ -1,0 +1,27 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-connections-03",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "connections.add",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-connections-02",
+    "connection_id": "conn_stock",
+    "expected_generation": 2,
+    "declaration": {
+      "origin": "library-demo/report",
+      "server": "stock",
+      "secret_name": "STOCK_KEY",
+      "delivery": {
+        "kind": "header",
+        "name": "X-Api-Key"
+      },
+      "destination": "https://stock.example.test/mcp",
+      "protocol": "legacy",
+      "read_tools": []
+    },
+    "secret": "synthetic-secret-stock-0002"
+  }
+}

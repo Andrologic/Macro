@@ -1,0 +1,344 @@
+#!/bin/sh
+# Creates the owner's space, then starts the host service, which takes it over. See
+# docs/macro-server/spaces.md.
+set -eu
+umask 077
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+state=/var/lib/macro-server
+record=$state/host/owner-space
+imported=$state/host/owner-imported
+config=/etc/macro-server/host.json
+host=macro-server-host
+# Above the 16-bit and systemd ranges, below the first subordinate UID (100000).
+first_uid=70000
+last_uid=79999
+
+fail() {
+    echo "macro-server-setup: $*" >&2
+    exit 1
+}
+
+# directory PATH MODE: create a root directory, or check the existing one.
+directory() {
+    if [ ! -e "$1" ] && [ ! -L "$1" ]; then
+        mkdir -m "$2" -- "$1"
+    fi
+    require directory "$1" "0:0:$2"
+}
+
+# require TYPE PATH UID:GID:MODE: refuse a link, another type, owner or mode.
+require() {
+    [ ! -L "$2" ] || fail "$2 is a symbolic link"
+    [ "$(stat -c '%F:%u:%g:%a' -- "$2" 2>/dev/null)" = "$1:$3" ] ||
+        fail "$2 is missing, or its type, owner or mode is wrong (expected $1:$3)"
+}
+
+# replace TEMPORARY FINAL: never leave a partial file under the final name.
+replace() {
+    sync -- "$1"
+    mv -T -- "$1" "$2"
+    sync -- "$(dirname -- "$2")"
+}
+
+write_record() {
+    printf '%s %s\n' "$1" "$2" >"$record.new"
+    replace "$record.new" "$record"
+}
+
+# Read the state and identifier, recorded before anything else is created.
+read_record() {
+    require 'regular file' "$record" 0:0:600
+    read -r phase id extra <"$record" || fail "$record is not readable"
+    case $id in *[!a-z2-7]*) fail "$record is invalid" ;; esac
+    case $phase in provisioning | prepared) ;; *) fail "$record is invalid" ;; esac
+    [ "${#id}" -eq 26 ] && [ -z "$extra" ] || fail "$record is invalid"
+    account=ms-$id
+    root=$state/spaces/$id
+    key=$state/keys/$id.cred
+    policy=$state/policy/$id.json
+}
+
+next_uid() {
+    { getent passwd; getent group; } | awk -F: -v first=$first_uid -v last=$last_uid '
+        BEGIN { next_id = first }
+        $3 >= next_id && $3 <= last { next_id = $3 + 1 }
+        END { if (next_id > last) exit 1; print next_id }' ||
+        fail "no UID is left between $first_uid and $last_uid"
+}
+
+create_account() {
+    if ! getent group "$account" >/dev/null; then
+        new_gid=$(next_uid)
+        groupadd --gid "$new_gid" "$account"
+    fi
+    if ! getent passwd "$account" >/dev/null; then
+        new_uid=$(getent group "$account" | cut -d: -f3)
+        # --system avoids subordinate UIDs, but warns about the range.
+        useradd --system --uid "$new_uid" --gid "$new_uid" --no-create-home \
+            --home-dir "$root/home" --shell /usr/sbin/nologin "$account"
+    fi
+}
+
+read_account() {
+    entry=$(getent passwd "$account") || fail "the account $account is missing"
+    uid=$(printf '%s\n' "$entry" | cut -d: -f3)
+    [ "$uid" -ge "$first_uid" ] && [ "$uid" -le "$last_uid" ] &&
+        [ "$(printf '%s\n' "$entry" | cut -d: -f4,6,7)" = "$uid:$root/home:/usr/sbin/nologin" ] ||
+        fail "the account $account was not created by Macro Server"
+    [ "$(getent group "$account" | cut -d: -f3)" = "$uid" ] ||
+        fail "the group $account is missing or has the wrong GID"
+}
+
+# Build the root under a name that no space can have, then rename it. Once it
+# belongs to the space, root never creates or changes anything below it.
+create_root() {
+    [ ! -e "$root" ] && [ ! -L "$root" ] || return 0
+    new=$state/spaces/.new-$id
+    rm -rf -- "$new"
+    mkdir -- "$new"
+    for name in data config vault connect staging logs home; do
+        mkdir -- "$new/$name"
+    done
+    chown -R -- "$uid:$uid" "$new"
+    replace "$new" "$root"
+}
+
+# The clear key only goes through pipes. An existing key is never replaced: the
+# vault would become unreadable.
+create_key() {
+    [ ! -e "$key" ] && [ ! -L "$key" ] || return 0
+    new=$state/keys/.new-$id
+    rm -f -- "$new"
+    head -c 32 /dev/urandom | systemd-creds encrypt --name=space-kek - "$new"
+    [ "$(systemd-creds decrypt --name=space-kek "$new" - | wc -c)" -eq 32 ] ||
+        fail "the vault key could not be encrypted"
+    chmod 600 -- "$new"
+    replace "$new" "$key"
+}
+
+# No account is associated, so no departure is admitted.
+create_policy() {
+    [ ! -e "$policy" ] && [ ! -L "$policy" ] || return 0
+    new=$state/policy/.new-$id
+    rm -f -- "$new"
+    printf '{"v":1,"spaceId":"%s","revision":1,"kind":"owner","account":null,"admission":"closed","reason":"associationRequired"}\n' \
+        "$id" >"$new"
+    chown -- "0:$uid" "$new"
+    chmod 640 -- "$new"
+    replace "$new" "$policy"
+}
+
+prepare() {
+    directory "$state" 711
+    directory "$state/host" 700
+    exec 9<"$state/host"
+    flock -n 9 || fail "the host service or another setup is running"
+    directory "$state/keys" 700
+    directory "$state/policy" 711
+    directory "$state/spaces" 711
+
+    if [ -e "$imported" ] || [ -L "$imported" ]; then
+        require 'regular file' "$state/host/host.db" 0:0:600
+        [ ! -e "$record" ] && [ ! -L "$record" ] || fail "conflicting owner records"
+        record=$imported
+        read_record
+        [ "$phase" = prepared ] || fail "invalid imported owner record"
+    elif [ -e "$state/host/host.db" ] && [ ! -e "$record" ]; then
+        fail "host database exists without its owner record"
+    elif [ ! -e "$record" ] && [ ! -L "$record" ]; then
+        [ -z "$(ls -A -- "$state/keys" "$state/policy" "$state/spaces" | grep -v -e '^$' -e ':$')" ] ||
+            fail "spaces exist, but $record is missing"
+        write_record provisioning "$(head -c 17 /dev/urandom | base32 | tr A-Z a-z | cut -c1-26)"
+    fi
+    read_record
+    if [ "$phase" = provisioning ]; then
+        create_account
+        read_account
+        create_root
+        create_key
+        create_policy
+    fi
+    # Once prepared, a missing part means a loss or a withdrawal. Report it.
+    read_account
+    require directory "$root" "$uid:$uid:700"
+    for name in data config home; do
+        require directory "$root/$name" "$uid:$uid:700"
+    done
+    require 'regular file' "$key" 0:0:600
+    if [ "$record" = "$imported" ] && [ ! -e "$policy" ] && [ ! -L "$policy" ]; then
+        # The host may have put the policy aside to close admission.
+        require 'regular file' "$state/policy/.closed-$id" "0:$uid:640"
+    else
+        require 'regular file' "$policy" "0:$uid:640"
+    fi
+    [ "$phase" = prepared ] || write_record prepared "$id"
+    echo "The private space $id is ready."
+}
+
+# Show the link of a new offer and wait for its confirmation, or have the host start
+# a space that is already associated, under the account of the space and with its key. The output goes to the terminal, never to the journal:
+# the link holds a secret. Return the exit status of `macro-server associate`.
+associate() {
+    session=macro-server-associate-$id.service
+    # Left by a setup that was killed. It finishes a confirmation already accepted.
+    systemctl stop "$session" 2>/dev/null || true
+    # The host starts the unit again: do not reach its start limit.
+    systemctl reset-failed "$unit" 2>/dev/null || true
+    stopping=
+    trap 'stopping=1; systemctl stop "$session" || true' HUP INT TERM
+    systemd-run --quiet --pipe --wait --collect --unit="$session" \
+        -p User="$account" -p Group="$account" -p UMask=0077 \
+        -p LoadCredentialEncrypted="space-kek:$key" -p ReadWritePaths="$root" \
+        -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p LimitCORE=0 \
+        -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes \
+        -p RestrictAddressFamilies="AF_UNIX AF_INET AF_INET6 AF_NETLINK" -p TimeoutStopSec=180 \
+        /usr/lib/macro-server/macro-server associate --space-id "$id" --root "$root" </dev/null &
+    runner=$!
+    code=0
+    wait "$runner" || code=$?
+    # A signal only ends the wait. The command still has a status to give.
+    if [ -n "$stopping" ]; then
+        code=0
+        wait "$runner" || code=$?
+    fi
+    trap - HUP INT TERM
+    return "$code"
+}
+
+enable_host() {
+    systemctl enable "$host.socket" "$host.service"
+    echo "$host.service and $unit are running and will start with the machine."
+}
+
+# The host imports the space, writes its policy and starts its unit. This script
+# never starts a space itself: the host may have closed or withdrawn it.
+start() {
+    if [ -e "$imported" ] || [ -L "$imported" ]; then
+        record=$imported
+    fi
+    read_record
+    [ "$phase" = prepared ] || fail "the space is not prepared"
+    [ -e "$config" ] ||
+        fail "$config is missing. Create it as described in docs/macro-server/installation.md, then run: macro-server-setup start"
+    unit=macro-server@$id.service
+    was_running=
+    if systemctl is-active --quiet "$host.service"; then
+        was_running=1
+    fi
+    association=
+    # Returns once the host has tried to start every space.
+    if systemctl start "$host.service"; then
+        if systemctl is-active --quiet "$unit"; then
+            enable_host
+            return 0
+        fi
+        status=$(systemctl show --property=ExecMainStatus --value "$unit")
+        failed=$unit
+        # The service refuses a space that is not associated yet. systemd may have
+        # forgotten that refusal. A host that was already running does not start again
+        # an associated unit that was stopped: the same command asks it to, and never
+        # creates an offer once the host knows the instance.
+        wanted=
+        case $status in
+            78 | 0) ! grep -qF '"reason":"associationRequired"' "$policy" || wanted=1 ;;
+        esac
+        [ -z "$was_running" ] || ! grep -qF '"admission":"open"' "$policy" || wanted=1
+        if [ -n "$wanted" ]; then
+            association=0
+            associate || association=$?
+            if systemctl is-active --quiet "$unit"; then
+                enable_host
+                return 0
+            fi
+            [ "$association" != 69 ] || status=69
+        fi
+    else
+        status=
+        failed=$host.service
+    fi
+    # Leave nothing half started, but never stop a host that already served others.
+    if [ -z "$was_running" ]; then
+        systemctl stop "$host.socket" "$host.service"
+        systemctl disable "$host.socket" "$host.service"
+    fi
+    systemctl stop "$unit"
+    systemctl disable "$unit"
+    if [ "$status" = 69 ]; then
+        echo "macro-server-setup: this version of Macro Server cannot serve a space yet. The space is kept, $unit is stopped and there is no association link." >&2
+        exit 69
+    fi
+    case $association in
+        '' | 0) fail "$failed did not start. See: journalctl --unit=$failed" ;;
+        75)
+            echo "macro-server-setup: the space is kept, but not associated. For a new link, run: sudo macro-server-setup start" >&2
+            exit 75
+            ;;
+        *) fail "the association did not finish. Follow the message above, then run: macro-server-setup start" ;;
+    esac
+}
+
+# Run a command on the space, under its account, with the text of its standard
+# input. It needs no network.
+offline() {
+    systemd-run --quiet --pipe --wait --collect \
+        -p User="$account" -p Group="$account" -p UMask=0077 \
+        -p LoadCredentialEncrypted="space-kek:$key" -p ReadWritePaths="$root" \
+        -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p LimitCORE=0 \
+        -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes \
+        -p PrivateNetwork=yes -p RestrictAddressFamilies=AF_UNIX \
+        /usr/lib/macro-server/macro-server "$@"
+}
+
+# Let a new session of the owner in when none of their devices has access any more.
+# Only an open space of the same account accepts it, and Connect still has to accept
+# the account and the session: neither a withdrawn nor a suspended space opens again.
+recover_access() {
+    if [ -e "$imported" ] || [ -L "$imported" ]; then
+        record=$imported
+    fi
+    read_record
+    [ "$phase" = prepared ] || fail "the space is not prepared"
+    read_account
+    unit=macro-server@$id.service
+    echo "In Macro Desktop, open Settings, Macro Connect, and show the code of this computer."
+    echo "Paste that code here, then press Enter:"
+    IFS= read -r device || [ -n "$device" ] || fail "no code was given"
+    # Names the device and refuses a wrong code while the service still runs.
+    shown=$(printf '%s\n' "$device" | offline check-device --space-id "$id" --root "$root") ||
+        fail "nothing was changed"
+    printf '\nName and check of this computer:\n%s\n\n' "$shown"
+    echo "Continue only if Macro Desktop shows the same check. It gets full control of this server."
+    [ -z "${1-}" ] || echo "Every other device loses its access."
+    echo "The service restarts, which interrupts the work in progress. Type yes to continue:"
+    IFS= read -r consent || consent=
+    [ "$consent" = yes ] || fail "nothing was changed"
+    systemctl stop "$unit"
+    code=0
+    answer=$(printf '%s\n' "$device" | offline authorize-device --space-id "$id" --root "$root" ${1:+"$1"}) || code=$?
+    if [ "$code" -eq 0 ]; then
+        logger -t macro-server-setup "Access of a device of the owner recorded from this machine. Other devices revoked: $([ -n "${1-}" ] && echo yes || echo no)" || true
+        printf '\nPaste this answer in Macro Desktop:\n\n%s\n\n' "$answer"
+    fi
+    # The host decides whether the space runs, as for any other start.
+    (start) || {
+        [ "$code" -ne 0 ] || echo "macro-server-setup: the access is recorded, but the server did not start again." >&2
+        exit 1
+    }
+    [ "$code" -eq 0 ] || fail "the access was not recorded. Follow the message above"
+}
+
+[ "$(id -u)" -eq 0 ] || fail "run this command as root"
+case "$#:${1-}" in
+    1:prepare) prepare ;;
+    1:start) start ;;
+    1:recover-access) recover_access ;;
+    2:recover-access)
+        [ "$2" = --revoke-others ] || fail "unknown option"
+        recover_access --revoke-others
+        ;;
+    *)
+        echo "usage: macro-server-setup prepare | start | recover-access [--revoke-others]" >&2
+        exit 64
+        ;;
+esac

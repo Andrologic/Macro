@@ -2,7 +2,42 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import viteConfig, { isMacroPilotValidatorsImport, isPathInside, validatePublicSecretFiles } from './vite.config';
+import viteConfig, { connectPreproductionOrigin, isMacroPilotValidatorsImport, isPathInside, validatePublicSecretFiles } from './vite.config';
+
+it('embeds a dedicated HTTPS relay only for explicit preproduction builds', async () => {
+  if (typeof viteConfig !== 'function') throw new Error('Expected Vite config factory');
+  const key = 'import.meta.env.VITE_MACRO_CONNECT_PREPRODUCTION_ORIGIN';
+  const previous = process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN;
+  try {
+    process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN = 'https://pilot.test';
+    const config = await viteConfig({ command: 'build', mode: 'macro-preproduction' });
+    expect(config.define?.[key]).toBe('"https://pilot.test"');
+    const release = await viteConfig({ command: 'build', mode: 'production' });
+    expect(release.define?.[key]).toBe('""');
+    for (const origin of [undefined, '', 'http://pilot.test', 'https://user@pilot.test', 'https://pilot.test/',
+      'https://pilot.test:443', 'https://pilot.test:8444', 'https://pilot.test#x', 'https://pilot.test?key=value',
+      'https://127.0.0.1', 'https://localhost', 'https://-invalid.test', 'https://pilot.test\n']) {
+      expect(() => connectPreproductionOrigin('macro-preproduction', origin)).toThrow('HTTPS origin');
+    }
+  } finally {
+    if (previous === undefined) delete process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN;
+    else process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN = previous;
+  }
+});
+
+it('limits the opt-in task agent to development and dedicated pilot builds', async () => {
+  if (typeof viteConfig !== 'function') throw new Error('Expected Vite config factory');
+  const flag = 'import.meta.env.VITE_MACRO_TASK_AGENT';
+  const previous = process.env.VITE_MACRO_TASK_AGENT;
+  try {
+    process.env.VITE_MACRO_TASK_AGENT = '1';
+    expect((await viteConfig({ command: 'build', mode: 'production' })).define?.[flag]).toBe('""');
+    expect((await viteConfig({ command: 'serve', mode: 'development' })).define?.[flag]).toBe('"1"');
+  } finally {
+    if (previous === undefined) delete process.env.VITE_MACRO_TASK_AGENT;
+    else process.env.VITE_MACRO_TASK_AGENT = previous;
+  }
+});
 
 it('assigns shared startup helpers and deferred modules to their designated chunks', async () => {
   if (typeof viteConfig !== 'function') throw new Error('Expected Vite config factory');
@@ -15,6 +50,9 @@ it('assigns shared startup helpers and deferred modules to their designated chun
   expect(output.manualChunks('\0vite/preload-helper.js', graph)).toBe('utils-vendor');
   expect(output.manualChunks('\0macro-pilot-schema-validators', graph)).toBe('pilot-schema-validators');
   expect(output.manualChunks('/fixture/src/services/macroPilot/contentValidators.generated.js', graph)).toBe('nativeClient-content-validation');
+  expect(output.manualChunks('/fixture/src/services/macroPilot/macroServerShape.generated.mjs', graph)).toBe('macro-server-schema');
+  expect(output.manualChunks('/fixture/src/vendor/agsdl/v0.4/reader.mjs', graph)).toBe('agsdl-reader');
+  expect(output.manualChunks('/fixture/src/i18n/locales/segments/agsdl-fr.json', graph)).toBe('agsdl-locale-fr');
   expect(output.manualChunks('/fixture/src/services/markdownRenderProjection.ts', graph)).toBe('markdown-render-projection');
   for (const service of ['architectGitFlowService', 'architectPlanArtifactService', 'architectPlanService']) {
     expect(output.manualChunks(`/fixture/src/services/${service}.ts`, graph)).toBe('architect-plan');

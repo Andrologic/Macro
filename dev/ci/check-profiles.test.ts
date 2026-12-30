@@ -65,13 +65,29 @@ describe('local CI profiles', () => {
     ]);
   });
 
+  test('keeps host_restart and other integration binaries on ARM64 regardless of test order', () => {
+    const filter = (partition?: string) => {
+      const runtime = stepsForProfile('argentic-ci', { partition })
+        .find(check => check.args.includes('argentic-runtime') && check.args.includes('nextest'))!;
+      expect(runtime.args).toContain('--no-tests=fail');
+      expect(runtime.args).not.toContain('--partition');
+      expect(runtime.args.at(-2)).toBe('-E');
+      return runtime.args.at(-1)!;
+    };
+    const shared = filter();
+    const intel = filter('slice:1/2');
+    expect(intel.startsWith(`${shared} & (kind(lib) & test(/`)).toBe(true);
+    const libraryGroup = intel.slice(`${shared} & `.length);
+    expect(filter('slice:2/2')).toBe(`${shared} & not ${libraryGroup}`);
+  });
+
   test('splits the macOS runtime tests without duplicating or dropping the other Argentic checks', () => {
     const partitions = ['slice:1/2', 'slice:2/2'];
     const shared = stepsForProfile('argentic-ci');
     const runtime = shared.find(check => check.args.includes('argentic-runtime') && check.args.includes('nextest'))!;
     const dispatched = partitions.flatMap(partition => {
       const [first, ...other] = stepsForProfile('argentic-ci', { partition });
-      expect(first.args).toEqual([...runtime.args, '--partition', partition]);
+      expect(first.args.slice(0, -1)).toEqual(runtime.args.slice(0, -1));
       return other;
     });
     expect(dispatched.map(check => check.name).sort())
@@ -116,6 +132,8 @@ describe('local CI profiles', () => {
       'Verify native approval boundary',
       'Run locked Rust tests for all targets',
       'Run locked Rust doc tests',
+      'Test Macro Engine and Server without Desktop',
+      'Compare the Linux server binary with the Desktop reference',
       'Verify headless HTTP transport',
       'Verify native process interruption recovery',
     ]);

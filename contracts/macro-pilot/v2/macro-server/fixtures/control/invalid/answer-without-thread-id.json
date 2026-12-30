@@ -1,0 +1,19 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-control-02",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "question.answer",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-answer-01",
+    "run_id": "run-0001",
+    "request_id": "human-request-01",
+    "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+    "answer": {
+      "kind": "text",
+      "text": "Le lundi 12 janvier."
+    }
+  }
+}

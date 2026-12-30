@@ -38,11 +38,12 @@ describe("internalAgentProfile", () => {
 
   it("keeps plan explorer aligned with the Architect chat action surface", () => {
     const filtered = filterToolIdsForInternalAgentProfile(
-      ["strategy_update", "strategy_delete", "plan_create", "plan_get", "agsdl_get", "agsdl_update"],
+      ["strategy_update", "strategy_delete", "plan_create", "plan_get", "question", "agsdl_get", "agsdl_update"],
       "plan_explorer"
     );
 
     expect(filtered).toEqual([
+      "question",
       "agsdl_get",
       "agsdl_update",
     ]);

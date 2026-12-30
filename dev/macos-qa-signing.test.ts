@@ -1,21 +1,24 @@
 import { createHash } from 'node:crypto';
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   assertOutsideRepository,
+  configuredIdentity,
   IDENTITY_ENV,
+  main,
   QA_ARCHITECTURE,
   QA_BUNDLE_IDENTIFIER,
   resolveSigningIdentity,
+  signQaBundle,
   verifySameDesignatedRequirement,
 } from './macos-qa-signing.mjs';
 
 const certificate = Buffer.from('synthetic public signing certificate');
 const fingerprint = createHash('sha1').update(certificate).digest('hex').toUpperCase();
 const identityList = `  1) ${fingerprint} "Apple Development: Example (ABCDE12345)"\n     1 valid identities found`;
-const fixtureRoot = mkdtempSync(join(tmpdir(), 'macro-qa-signing-'));
+const fixtureRoot = realpathSync(mkdtempSync(join(tmpdir(), 'macro-qa-signing-')));
 const firstBundle = join(fixtureRoot, 'first.app');
 const secondBundle = join(fixtureRoot, 'second.app');
 const bundleAlias = join(fixtureRoot, 'bundle-alias.app');
@@ -40,6 +43,8 @@ function fakeTools({
     const appPath = command === 'plutil' ? dirname(dirname(args.at(-1))) : args.at(-1);
     inspected.push([command, ...args]);
     if (command === 'plutil') return bundleIdentifiers.get(appPath) || QA_BUNDLE_IDENTIFIER;
+    if (command === 'security') return identityList;
+    if (command === 'codesign' && args[0] === '--force') return '';
     if (args[0] === '--verify') return '';
     if (args[0] === '-dr') {
       return `Executable=Macro\ndesignated => ${requirements.get(appPath) || designatedRequirement}\n`;
@@ -60,6 +65,48 @@ function fakeTools({
 
 describe('macOS Macro Connect QA signing', () => {
   afterAll(() => rmSync(fixtureRoot, { recursive: true, force: true }));
+
+  test('uses the worktree pin only when the explicit identity is absent', () => {
+    const readPin = (command, args) => {
+      expect([command, ...args]).toEqual(['git', 'config', '--worktree', '--get', '--default', '', 'macro.qaSigningIdentity']);
+      return `${fingerprint}\n`;
+    };
+    expect(configuredIdentity({}, readPin)).toBe(fingerprint);
+    for (const value of ['-', '', 'A'.repeat(40)]) {
+      expect(configuredIdentity({ [IDENTITY_ENV]: value }, () => { throw Error('unexpected fallback'); })).toBe(value);
+    }
+    expect(() => resolveSigningIdentity(configuredIdentity({}, () => '\n'), fakeTools())).toThrow(IDENTITY_ENV);
+  });
+
+  test('signs the intended private QA bundle and verifies the installed certificate', () => {
+    const identifier = 'com.macro.desktop.qa.integration';
+    const inspected = [];
+    const bundleIdentifiers = new Map([[firstBundle, identifier], [secondBundle, identifier]]);
+    const requirements = new Map([firstBundle, secondBundle].map(path => [
+      path, `identifier "${identifier}" and anchor apple generic`,
+    ]));
+    const tools = fakeTools({ inspected, bundleIdentifiers, requirements });
+    signQaBundle(firstBundle, identifier, fingerprint, tools);
+    expect(inspected[2]).toEqual(['codesign', '--force', '--sign', fingerprint, '--timestamp=none', firstBundle]);
+    expect(inspected[3][1]).toBe('--verify');
+    expect(verifySameDesignatedRequirement(firstBundle, secondBundle, fingerprint, tools, identifier)).toHaveLength(2);
+    expect(() => signQaBundle(firstBundle, identifier, fingerprint, fakeTools({
+      bundleIdentifiers, requirements, certificates: new Map([[firstBundle, Buffer.from('unexpected')]]),
+    }))).toThrow('was signed by');
+  });
+
+  test('refuses production, mismatched and unpinned bundles before signing', () => {
+    expect(() => main(['sign', '--identifier', '--bundles', firstBundle])).toThrow('Missing value for --identifier');
+    expect(() => main(['sign', '--bundles', firstBundle])).toThrow('Usage');
+    const inspected = [];
+    const production = 'com.macro.desktop';
+    const tools = fakeTools({ inspected, bundleIdentifiers: new Map([[firstBundle, production]]) });
+    expect(() => signQaBundle(firstBundle, production, fingerprint, tools)).toThrow('isolated Macro QA');
+    expect(() => signQaBundle(firstBundle, QA_BUNDLE_IDENTIFIER, fingerprint, tools)).toThrow('bundle identifier');
+    expect(() => signQaBundle(secondBundle, QA_BUNDLE_IDENTIFIER, '-', tools)).toThrow(IDENTITY_ENV);
+    expect(() => signQaBundle(secondBundle, QA_BUNDLE_IDENTIFIER, 'F'.repeat(40), tools)).toThrow('not present');
+    expect(inspected.some(([command]) => command === 'codesign')).toBe(false);
+  });
 
   test('requires an explicit valid SHA-1 identity and rejects ad hoc signing', () => {
     const calls = [];

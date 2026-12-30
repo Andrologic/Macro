@@ -108,9 +108,13 @@ export const createDesktopActions = (ports: DesktopStorePorts): DesktopActions =
     let sendInvoked = false;
     try {
       gate.assertPreparing();
+      if (!ports.chat().conversations.some(candidate => candidate.id === conversationId)) {
+        await ports.chat().refreshConversationMetadata();
+        gate.assertPreparing();
+      }
       const chat = ports.chat();
       const conversation = chat.conversations.find(candidate => candidate.id === conversationId);
-      if (!conversation || conversation.scope_mode !== 'Chat' || conversation.task_id) return invalidReference();
+      if (!conversation || (conversation.scope_mode !== 'Chat' && conversation.scope_mode !== 'Architect') || conversation.task_id) return invalidReference();
       requireConversationProvider(conversation);
       const configuration = (value: typeof conversation) => stableJson({
         scope: value.scope_mode, task: value.task_id, project: value.project_id, group: value.group_id,
@@ -133,7 +137,7 @@ export const createDesktopActions = (ports: DesktopStorePorts): DesktopActions =
       sendInvoked = true;
       const result = await ports.chat().sendMessage({
         conversationId, content: content.trim(), contextRefs: [],
-        pilotTarget: { mode: 'Chat', actionToken: reservation.token, beforeEffect: async () => {
+        pilotTarget: { mode: conversation.scope_mode, actionToken: reservation.token, beforeEffect: async () => {
           assertTarget();
           await gate.beforeEffect();
           assertTarget();

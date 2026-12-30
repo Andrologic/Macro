@@ -194,7 +194,7 @@ export function operateAttentionTier(row: OperateAttentionRow): OperateAttention
   return row.reason === 'question' || row.reason === 'approval' ? 0
     : row.reason === 'error' || row.reason === 'interrupted' ? 1 : 2;
 }
-const searchKey = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+export const searchKey = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 function responseDeadline(requests: readonly RunHumanRequest030[]): number | null {
   const times = requests.flatMap(request => {

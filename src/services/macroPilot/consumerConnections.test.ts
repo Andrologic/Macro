@@ -1,3 +1,5 @@
+import reflections from '../../../contracts/macro-pilot/v2/fixtures/valid/response-conversation.reflections.read.json';
+import workspace from '../../../contracts/macro-pilot/v2/fixtures/valid/response-workspace.list.json';
 import { describe, expect, it } from 'bun:test';
 import { ConsumerConnections } from './consumerConnections';
 import { PilotClientError } from './clientError';
@@ -38,7 +40,7 @@ function harness(overrides: Partial<ConsumerLimits> = {}, policy = retry) {
   const terminal = (id: string, dispatch: ConsumerDispatch) => {
     const request = dispatch.request as { operation: ConsumerOperation; request_id: string };
     if (request.operation === 'instance.models') return { contract_version: '2.0', type: 'response', operation: request.operation, request_id: request.request_id, account_id: identity.accountId, result: { instance_id: id, observed_at: new Date(time).toISOString(), expires_at: new Date(time + 30000).toISOString(), models: [] } };
-    const source = { 'conversation.read': conversation, 'conversations.list': conversations, 'conversations.catalog': catalog, 'conversation.window': windowPage, 'projects.list': projects }[request.operation];
+    const source = { 'workspace.list': workspace, 'conversation.read': conversation, 'conversations.list': conversations, 'conversations.catalog': catalog, 'conversation.reflections.read': reflections, 'conversation.window': windowPage, 'projects.list': projects }[request.operation];
     const result = JSON.parse(JSON.stringify(source).replaceAll('instance-demo', id));
     result.account_id = identity.accountId; result.request_id = request.request_id;
     if (request.operation === 'conversation.read') result.result.items[0].text = `From ${id}`;
@@ -107,6 +109,27 @@ describe('shared consumer ownership', () => {
       expect(h.owner.diagnostics()).toMatchObject({ targets: 2, subscribers: 3, desiredReads: 0 });
     } finally { h.owner.dispose(); }
   });
+  it('keeps the transcript available when an optional reflection capture becomes stale', async () => {
+    const h = harness();
+    await h.owner.refreshDirectory();
+    const id = 'instance:a', lease = h.owner.acquire(id);
+    try {
+      await until(() => h.waiting.has(id));
+      const body = { ref: { ...ref(id), conversation_id: 'conversation-demo' }, message_id: 'assistant-demo' };
+      let stale = true;
+      h.read(async (target, dispatch) => {
+        if (stale) throw new PilotClientError('stale_revision');
+        return h.terminal(target, dispatch);
+      });
+      await expect(lease.read('conversation.reflections.read', body)).rejects.toMatchObject({ code: 'stale_revision' });
+      expect(lease.state().phase).toBe('ready');
+      stale = false;
+      const fresh = await lease.read('conversation.reflections.read', body);
+      expect(fresh.response.result.items[0].text).toBe(reflections.result.items[0].text);
+      await lease.read('conversation.window', { ref: ref(id) });
+    } finally { h.owner.dispose(); }
+  });
+
   it('detaches one shared cancellation and aborts only when the last reader leaves', async () => {
     const h = harness(); await h.owner.refreshDirectory(); const a = h.owner.acquire('instance:a'), a2 = h.owner.acquire('instance:a');
     try {
@@ -211,6 +234,9 @@ describe('shared consumer ownership', () => {
       await until(() => h.waiting.has('instance:a'));
       expect(a.state().catalogRevision).toBe(3); expect(a.state().resources[key].version).toBe(before);
       expect(h.waiting.get('instance:a')!.request.after_sequence).toBe(1);
+      h.emit('instance:a', [{ kind: 'conversation.interactions_changed', scope: ref('instance:a'), revision: 1 }]);
+      await until(() => h.waiting.has('instance:a'));
+      expect(a.state().resources[key]).toMatchObject({ version: before, interactionRevision: 1 });
       h.emit('instance:a', [{ kind: 'conversation.resource_changed', scope: ref('instance:a'), revision: 2 }, { kind: 'projects.changed', scope: { instance_id: 'instance:a' }, revision: 7 }]);
       await until(() => h.waiting.has('instance:a'));
       expect(a.state().resources[key]).toMatchObject({ revision: 2, invalidated: true }); expect(a.state().projectsRevision).toBe(7);

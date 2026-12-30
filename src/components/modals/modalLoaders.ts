@@ -1,5 +1,5 @@
 export const modalLoaders = {
   architectLaunch: () => import('../operate/ArchitectLaunchDialog'),
-  settings: () => import('../settings/SettingsModal'),
+  settings: () => import('../../composition/settings/ServerSettingsModal'),
   codeFileViewer: () => import('./CodeFileViewerModal'),
 };

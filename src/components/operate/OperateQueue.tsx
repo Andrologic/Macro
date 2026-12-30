@@ -1,3 +1,4 @@
+import { RemoteCatalogActions } from '../connect/ConnectedWorkspace';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
@@ -24,6 +25,7 @@ export interface OperateQueueRow {
 }
 
 interface OperateQueueProps {
+  showRemote?: boolean;
   rows: OperateQueueRow[];
   activeFilters: { label: string; description?: string; remove: () => void }[];
   clearFilters: () => void;
@@ -44,7 +46,7 @@ const byUrgency = (a: OperateQueueRow, b: OperateQueueRow) => a.priority - b.pri
 const rowKey = (row: OperateQueueRow) => row.id;
 
 /** Search, filters and order of the Operate column. `OperateColumn` decides what a row is. */
-export function OperateQueue({ rows, activeFilters: scopeFilters, clearFilters, query, onQuery, filters, summary, empty,
+export function OperateQueue({ showRemote, rows, activeFilters: scopeFilters, clearFilters, query, onQuery, filters, summary, empty,
   onProjectChange, projectCounts, onSelectable }: OperateQueueProps) {
   const { t } = useTranslation();
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
@@ -86,11 +88,14 @@ export function OperateQueue({ rows, activeFilters: scopeFilters, clearFilters, 
   const selectable = shown.length > 0;
   useEffect(() => { onSelectable(selectable); }, [onSelectable, selectable]);
 
+  // Mount short queues in full for keyboard navigation. Keep the same measured
+  // layout when the queue grows so crossing the threshold retains row heights.
+  const shortQueue = shown.length <= 60;
   const { parentRef, virtualItems, totalSize, measureElement } = useVirtualList({
-    items: shown, getItemKey: rowKey, estimateSize: 54, overscan: 8, dynamicHeight: true, gap: 8,
+    items: shown, getItemKey: rowKey, estimateSize: 50, overscan: shortQueue ? 60 : 8,
+    dynamicHeight: true, gap: 8, preserveVisibleRow: true,
   });
-  // Keep short queues in normal document flow for keyboard navigation.
-  const virtualized = shown.length > 60;
+  const virtualized = !shortQueue || virtualItems.length > 0;
   const visibleRows = virtualized ? virtualItems : shown.map((item, index) => ({ index, item, start: 0, key: item.id }));
 
   const count = (status: OperateQueueRow['status']) => rows.filter(row => row.status === status).length;
@@ -265,6 +270,7 @@ export function OperateQueue({ rows, activeFilters: scopeFilters, clearFilters, 
             ))}
           </div>
         </div>}
+        {showRemote && <RemoteCatalogActions />}
       </div>
     </aside>
   );

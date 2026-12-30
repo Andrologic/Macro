@@ -92,11 +92,13 @@ requires the jobs selected by the classifier to succeed:
 disjoint Argentic runtime partitions (macOS 15 Intel and macOS 26 ARM64).
 The ARM64 job runs the recovery tests on the same runner after its Argentic
 partition, even if that partition fails. The Intel job runs in parallel.
-The partitions share the remaining Argentic checks without duplication. The review
-project reads local instructions through Argentic's native content reader,
-which requires ARM64 on macOS. Its test runs outside the parallel slices on
-ARM64 and also runs on Linux. A failure or cancellation of either macOS job
-prevents the macOS check from passing.
+The `slice:1/2` and `slice:2/2` labels identify the jobs. The two architectures
+compile different test lists, so the jobs use complementary nextest filters.
+Intel runs selected portable library suites. ARM64 runs the remaining runtime
+tests, including the `host_restart` integration tests that load local prompts.
+The review project test and native reader harness run separately on ARM64 and
+Linux. The ARM64 reader check fails if native file access is unavailable.
+A failure or cancellation of either macOS job prevents the macOS check from passing.
 
 `Windows native check` requires all three Windows jobs. They cover generated
 contracts and headless HTTP, compilation of all native targets, and recovery

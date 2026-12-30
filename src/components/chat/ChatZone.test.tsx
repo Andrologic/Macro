@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from 'bun:test';
 import React from 'react';
+import { TranscriptPositionContext, type TranscriptPosition } from './transcriptPosition';
 import { act } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
@@ -1553,6 +1554,58 @@ describe('ChatZone', () => {
     expect(rows[19]?.getAttribute('data-index')).toBe('999');
     expect(requireContainer().textContent).toContain('History message 999');
     expect(chatState.messages).toHaveLength(1000);
+  });
+
+  it('keeps message offsets past an unmounted separator and resumes the local transcript after a remote view', async () => {
+    chatState = {
+      ...chatState,
+      messages: Array.from({ length: 42 }, (_, i) => buildMessage({
+        id: 'm' + i, role: 'assistant', content: 'Message ' + i,
+      })),
+      sessionCompactionEventsByConversationId: {
+        'conv-1': [buildCompactionEvent({ id: 'first', displayAfterMessageId: 'm3' })],
+      },
+    };
+    const slot = { position: null as TranscriptPosition | null, save: (value: TranscriptPosition | null) => { slot.position = value; } };
+    const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        if (this.hasAttribute('data-chat-compaction-boundary')) return 32;
+        return this.hasAttribute('data-index') ? 76 + parseFloat(this.style.paddingBottom || '0') : 400;
+      },
+    });
+    const renderLocal = async () => {
+      await act(async () => requireRoot().render(
+        <TranscriptPositionContext.Provider value={slot}><ChatZone /></TranscriptPositionContext.Provider>
+      ));
+      const el = scrollContainerRef.current!;
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 4208 });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 400 });
+      return el;
+    };
+    try {
+      const el = await renderLocal();
+      const move = async (top: number) => act(async () => {
+        el.scrollTop = top;
+        el.dispatchEvent(new Event('scroll'));
+      });
+      const position = () => requireContainer().querySelector<HTMLElement>('#chat-message-m12')!.style.transform;
+      await move(960);
+      expect(el.querySelector('[data-chat-compaction-boundary]')).not.toBeNull();
+      const before = position();
+      await move(1100);
+      expect(el.querySelector('[data-chat-compaction-boundary]')).toBeNull();
+      expect(position()).toBe(before);
+      await act(async () => requireRoot().render(<div>Remote</div>));
+      expect(slot.position?.position.offset).toBe(1100);
+      const restored = await renderLocal();
+      expect(restored.scrollTop).toBe(1100);
+      expect(position()).toBe(before);
+    } finally {
+      if (height) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', height);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight');
+    }
   });
 
   it('preserves compaction spacing when the bootstrap window omits older rows', async () => {

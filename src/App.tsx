@@ -1,3 +1,5 @@
+import { ConnectedWorkspace } from './components/connect/WorkspaceConnection';
+import { WorkspaceCenter } from './components/connect/ConnectedWorkspace';
 import { isTauri as isNativeWebView } from '@tauri-apps/api/core';
 import { createLifecycleScope, type LifecycleScope } from './services/lifecycleScope';
 import React, { useEffect, useRef, Suspense, lazy, useState } from "react";
@@ -175,40 +177,8 @@ const StartupErrorScreen: React.FC<{
 // APP COMPONENT
 // =============================================================================
 
-const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
+function WorkspaceLayout() {
   const { t } = useTranslation();
-  const platformChrome = getPlatformChromeState();
-  const titleBarLayout = getTitleBarLayout(platformChrome);
-
-  // Restore window size/position from preferences
-  useWindowRestoration();
-  useUiZoom();
-
-  const [initStatus, setInitStatus] = useState<AppBootstrapSnapshot>(
-    INITIAL_BOOTSTRAP_SNAPSHOT,
-  );
-  const [bootstrapImportError, setBootstrapImportError] = useState<{
-    message: string;
-    details?: string;
-  } | null>(null);
-  const [bootstrapRetryKey, setBootstrapRetryKey] = useState(0);
-  const [showArchitectImportDetails, setShowArchitectImportDetails] = useState(false);
-  const [browserRuntimeSessionReplaced, setBrowserRuntimeSessionReplaced] = useState(false);
-  const appBootstrapRef = useRef<AppBootstrapController | null>(null);
-  const viewOwnerRef = useRef<LifecycleScope | null>(null);
-  const retryPendingRef = useRef(false);
-  useEffect(() => {
-    const owner = createLifecycleScope();
-    viewOwnerRef.current = owner;
-    const stop = () => owner.stop();
-    application?.signal.addEventListener('abort', stop, { once: true });
-    if (application?.isActive() === false) stop();
-    return () => {
-      stop();
-      application?.signal.removeEventListener('abort', stop);
-    };
-  }, [application]);
-
   const [
     leftPanelOpen,
     panelOpen,
@@ -237,9 +207,9 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   const { view: workspaceView, hasRightPanel } = useWorkspaceShell();
   const operating = useAppStore(state => isOperateWorkspace(state.mode));
   const selection = useOperateSelection();
-  const launch = useArchitectLaunchStore(state => state.window);
-  const isRightOpen = operating ? !!selection.graphOpen : panelOpen;
-  const setRightOpen = operating ? setOperateGraphOpen : setPanelOpen;
+  const agentView = operating;
+  const isRightOpen = hasRightPanel && (agentView ? !!selection.graphOpen : panelOpen);
+  const setRightOpen = agentView ? setOperateGraphOpen : setPanelOpen;
   const architect = workspaceView?.leftWidthPreference === "architect";
   const activeLeftPanelWidth = architect ? architectLeftPanelWidth : leftPanelWidth;
   const resizeActiveLeftPanel = architect ? setArchitectLeftPanelWidth : setLeftPanelWidth;
@@ -258,51 +228,6 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   const rightLimit = graphLayout ? panelLimit(isLeftOpen ? activeLeftPanelWidth : 0) : Infinity;
   const visibleLeftWidth = Math.min(activeLeftPanelWidth, leftLimit);
   const visibleRightWidth = Math.min(rightPanelWidth, rightLimit);
-
-  useEffect(() => {
-    const archiveHydration = useConversationArchiveStore.getState().hydrateArchivedConversationIds(application);
-    void (application?.track(archiveHydration) ?? archiveHydration);
-    const owner = viewOwnerRef.current;
-    const filters = import("./stores/useViewFilterStore").then(({ useViewFilterStore, waitForViewFilterPersistence }) => {
-      if (application ? !application.isActive() : !owner?.isActive()) return;
-      application?.own(() => { void application.track(waitForViewFilterPersistence()); });
-      return useViewFilterStore.getState().hydrate(application);
-    });
-    void (application?.track(filters) ?? filters);
-  }, [bootstrapRetryKey, application]);
-
-  useEffect(() => {
-    if (!isBrowserRuntimeBridgeEnabled()) return;
-
-    const handleSessionReplaced = () => {
-      setBrowserRuntimeSessionReplaced(true);
-      if (!initStatus.critical) return;
-      notify.actionRequired(
-        t(
-          "startup.browserRuntimeSessionReplacedTitle",
-          "This browser session is no longer connected to Macro.",
-        ),
-        {
-          description: t(
-            "startup.browserRuntimeSessionReplacedDescription",
-            "Another browser tab took control of the desktop runtime. Reload this tab to continue.",
-          ),
-          tone: "warning",
-          notificationKey: BROWSER_RUNTIME_SESSION_REPLACED_EVENT,
-          actions: [
-            {
-              label: t("startup.browserRuntimeSessionReplacedReload", "Reload tab"),
-              onClick: () => window.location.reload(),
-            },
-          ],
-        },
-      );
-    };
-
-    window.addEventListener(BROWSER_RUNTIME_SESSION_REPLACED_EVENT, handleSessionReplaced);
-    return () =>
-      window.removeEventListener(BROWSER_RUNTIME_SESSION_REPLACED_EVENT, handleSessionReplaced);
-  }, [initStatus.critical, t]);
 
   // Ref to track panels that were auto-collapsed during resize
   const autoCollapseRef = useRef<{ left: boolean; right: boolean }>({
@@ -395,6 +320,160 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
   }, [graphLayout, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
   useGlobalShortcuts(handleToggleLeft, handleToggleRight);
+
+  return (
+    <>
+      <Header
+        isLeftOpen={isLeftOpen}
+        isRightOpen={isRightOpen}
+        onToggleLeft={handleToggleLeft}
+        onToggleRight={handleToggleRight}
+      />
+
+      <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
+        {/* Left Panel - Mode-specific content */}
+        {hasLeftPanel && isLeftOpen && (
+          <>
+            <div
+              className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
+              data-tour-id="left-panel"
+              style={{ width: visibleLeftWidth }}
+            >
+              <ModeRouter panel="left" />
+            </div>
+            <PanelResizer
+              onResize={(delta) => {
+                const width = Math.min(leftLimit, visibleLeftWidth + delta);
+                if (width !== visibleLeftWidth) resizeActiveLeftPanel(width);
+              }}
+              className="hidden sm:flex"
+              ariaLabel={t("common.resizeLeftPanel", "Resize left panel")}
+            />
+          </>
+        )}
+
+        {/* Center - Chat Zone (all modes use chat in center) */}
+        <WorkspaceCenter compact={showCompactVersion}><ModeRouter panel="center" /></WorkspaceCenter>
+
+        {/* Right Panel - Mode-specific content */}
+        {hasRightPanel && (isRightOpen || showCompactVersion) && (
+          <>
+            {isRightOpen && <PanelResizer
+              onResize={(delta) => {
+                const width = Math.min(rightLimit, visibleRightWidth - delta);
+                if (width !== visibleRightWidth) setRightPanelWidth(width);
+              }}
+              className="hidden sm:flex"
+              ariaLabel={t("common.resizeRightPanel", "Resize right panel")}
+            />}
+            <div
+              className={`h-full min-h-0 shrink-0 overflow-hidden ${
+                showCompactVersion
+                  ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
+                  : "hidden min-w-0 sm:flex sm:flex-col"
+              }`}
+              data-tour-id="right-panel"
+              style={{ width: visibleRightWidth }}
+            >
+              <ModeRouter panel="right" />
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
+  const { t } = useTranslation();
+  const platformChrome = getPlatformChromeState();
+  const titleBarLayout = getTitleBarLayout(platformChrome);
+
+  // Restore window size/position from preferences
+  useWindowRestoration();
+  useUiZoom();
+
+  const [initStatus, setInitStatus] = useState<AppBootstrapSnapshot>(
+    INITIAL_BOOTSTRAP_SNAPSHOT,
+  );
+  const [bootstrapImportError, setBootstrapImportError] = useState<{
+    message: string;
+    details?: string;
+  } | null>(null);
+  const [bootstrapRetryKey, setBootstrapRetryKey] = useState(0);
+  const [showArchitectImportDetails, setShowArchitectImportDetails] = useState(false);
+  const [browserRuntimeSessionReplaced, setBrowserRuntimeSessionReplaced] = useState(false);
+  const appBootstrapRef = useRef<AppBootstrapController | null>(null);
+  const viewOwnerRef = useRef<LifecycleScope | null>(null);
+  const retryPendingRef = useRef(false);
+  useEffect(() => {
+    const owner = createLifecycleScope();
+    viewOwnerRef.current = owner;
+    const stop = () => owner.stop();
+    application?.signal.addEventListener('abort', stop, { once: true });
+    if (application?.isActive() === false) stop();
+    return () => {
+      stop();
+      application?.signal.removeEventListener('abort', stop);
+    };
+  }, [application]);
+
+  const launch = useArchitectLaunchStore(state => state.window);
+
+  useEffect(() => {
+    const archiveHydration = useConversationArchiveStore.getState().hydrateArchivedConversationIds(application);
+    void (application?.track(archiveHydration) ?? archiveHydration);
+    const owner = viewOwnerRef.current;
+    const filters = import("./stores/useViewFilterStore").then(({ useViewFilterStore, waitForViewFilterPersistence }) => {
+      if (application ? !application.isActive() : !owner?.isActive()) return;
+      application?.own(() => { void application.track(waitForViewFilterPersistence()); });
+      return useViewFilterStore.getState().hydrate(application);
+    });
+    void (application?.track(filters) ?? filters);
+  }, [bootstrapRetryKey, application]);
+
+  useEffect(() => {
+    if (!isBrowserRuntimeBridgeEnabled()) return;
+
+    const handleSessionReplaced = () => {
+      setBrowserRuntimeSessionReplaced(true);
+      if (!initStatus.critical) return;
+      notify.actionRequired(
+        t(
+          "startup.browserRuntimeSessionReplacedTitle",
+          "This browser session is no longer connected to Macro.",
+        ),
+        {
+          description: t(
+            "startup.browserRuntimeSessionReplacedDescription",
+            "Another browser tab took control of the desktop runtime. Reload this tab to continue.",
+          ),
+          tone: "warning",
+          notificationKey: BROWSER_RUNTIME_SESSION_REPLACED_EVENT,
+          actions: [
+            {
+              label: t("startup.browserRuntimeSessionReplacedReload", "Reload tab"),
+              onClick: () => window.location.reload(),
+            },
+          ],
+        },
+      );
+    };
+
+    window.addEventListener(BROWSER_RUNTIME_SESSION_REPLACED_EVENT, handleSessionReplaced);
+    return () =>
+      window.removeEventListener(BROWSER_RUNTIME_SESSION_REPLACED_EVENT, handleSessionReplaced);
+  }, [initStatus.critical, t]);
+
+  useEffect(() => {
+    let active = true;
+    let stopSession: (() => void) | undefined;
+    void import("./composition/macroServerSession").then(({ startMacroServerSession }) => {
+      if (active && application?.isActive() !== false) stopSession = startMacroServerSession();
+    }).catch((error) => console.error("Personal server session unavailable:", error));
+    const stop = () => { active = false; stopSession?.(); stopSession = undefined; };
+    return application?.own(stop) ?? stop;
+  }, [application]);
 
   useEffect(() => {
     if (!initStatus.ready) return;
@@ -577,65 +656,9 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
         gridTemplateRows: `${titleBarLayout.titleBarHeightPx}px minmax(0, 1fr)`,
       }}
     >
-      <Header
-        isLeftOpen={isLeftOpen}
-        isRightOpen={isRightOpen}
-        onToggleLeft={handleToggleLeft}
-        onToggleRight={handleToggleRight}
-      />
-
-      <div className="relative flex h-full min-h-0 min-w-0 overflow-hidden">
-        {/* Left Panel - Mode-specific content */}
-        {hasLeftPanel && isLeftOpen && (
-          <>
-            <div
-              className="hidden h-full min-h-0 min-w-0 shrink-0 overflow-hidden sm:flex sm:flex-col"
-              data-tour-id="left-panel"
-              style={{ width: visibleLeftWidth }}
-            >
-              <ModeRouter panel="left" />
-            </div>
-            <PanelResizer
-              onResize={(delta) => {
-                const width = Math.min(leftLimit, visibleLeftWidth + delta);
-                if (width !== visibleLeftWidth) resizeActiveLeftPanel(width);
-              }}
-              className="hidden sm:flex"
-              ariaLabel={t("common.resizeLeftPanel", "Resize left panel")}
-            />
-          </>
-        )}
-
-        {/* Center - Chat Zone (all modes use chat in center) */}
-        <div className={`flex-1 h-full min-h-0 min-w-0 overflow-hidden ${showCompactVersion ? "max-sm:hidden" : ""}`} data-tour-id="center-panel">
-          <ModeRouter panel="center" />
-        </div>
-
-        {/* Right Panel - Mode-specific content */}
-        {hasRightPanel && (isRightOpen || showCompactVersion) && (
-          <>
-            {isRightOpen && <PanelResizer
-              onResize={(delta) => {
-                const width = Math.min(rightLimit, visibleRightWidth - delta);
-                if (width !== visibleRightWidth) setRightPanelWidth(width);
-              }}
-              className="hidden sm:flex"
-              ariaLabel={t("common.resizeRightPanel", "Resize right panel")}
-            />}
-            <div
-              className={`h-full min-h-0 shrink-0 overflow-hidden ${
-                showCompactVersion
-                  ? `flex min-w-full flex-col sm:min-w-0 ${isRightOpen ? "" : "sm:hidden"}`
-                  : "hidden min-w-0 sm:flex sm:flex-col"
-              }`}
-              data-tour-id="right-panel"
-              style={{ width: visibleRightWidth }}
-            >
-              <ModeRouter panel="right" />
-            </div>
-          </>
-        )}
-      </div>
+      <ConnectedWorkspace enabled>
+        <WorkspaceLayout />
+      </ConnectedWorkspace>
 
       {/* Keep the current workspace visible until the manual launch succeeds. */}
       {launch && (

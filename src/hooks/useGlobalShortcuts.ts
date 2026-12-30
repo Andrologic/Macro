@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useContext, useLayoutEffect } from 'react';
+import { WorkspaceNavigationContext } from '../composition/workspaceNavigation';
 import { CHAT_INPUT_SELECTOR, chatShortcutAvailability, commandRegistry, executeShortcut, isShortcutAvailable, selectedChatPhase } from '../shortcuts/runtime';
 import { bindingMatchesEvent, isEditableTarget } from '../shortcuts/utils';
 import { useShortcutsStore } from '../stores/useShortcutsStore';
@@ -14,9 +15,10 @@ export const useGlobalShortcuts = (onToggleLeftPanel?: () => void, onToggleRight
   const promptHistoryNavigationMode = useShortcutsStore((state) => state.promptHistoryNavigationMode);
   const settingsOpen = useAppStore((state) => state.settingsOpen);
   const mode = useAppStore((state) => state.mode);
-  const phase = useChatStore(selectedChatPhase);
+  const remote = useContext(WorkspaceNavigationContext);
+  const phase = useChatStore(state => remote ? (remote.stop ? 'streaming' : 'idle') : selectedChatPhase(state));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || event.defaultPrevented || isCompositionKeyEvent(event)) return;
       const dialogOpen = hasOpenDialog();
@@ -28,6 +30,7 @@ export const useGlobalShortcuts = (onToggleLeftPanel?: () => void, onToggleRight
         focusedElement instanceof HTMLElement && focusedElement.matches(CHAT_INPUT_SELECTOR);
 
       const availability = {
+        remote: Boolean(remote),
         editable,
         isChatInputFocused,
         ...chatShortcutAvailability(phase),
@@ -51,6 +54,7 @@ export const useGlobalShortcuts = (onToggleLeftPanel?: () => void, onToggleRight
       if (!matchingShortcut) return;
 
       const executed = executeShortcut(matchingShortcut.id, {
+        remote,
         appState: useAppStore.getState(),
         chatState: useChatStore.getState(),
         providerState: useProviderStore.getState(),
@@ -68,5 +72,5 @@ export const useGlobalShortcuts = (onToggleLeftPanel?: () => void, onToggleRight
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [bindings, phase, mode, onToggleLeftPanel, onToggleRightPanel, promptHistoryNavigationMode, settingsOpen]);
+  }, [bindings, phase, mode, onToggleLeftPanel, onToggleRightPanel, promptHistoryNavigationMode, remote, settingsOpen]);
 };

@@ -79,6 +79,45 @@ const createHarness = (responses: Array<Response | Error>) => {
 };
 
 describe('MacroPilotNativeClient', () => {
+  it('keeps the reader signed in across a local opt-out and blocks automatic provisioning after restart', async () => {
+    const h = createHarness([jsonResponse({ account, device_session: session }), jsonResponse({ account, device_session: session })]);
+    await h.client.initialize();
+    await h.client.setRemoteAccess(false);
+    Object.assign(h.values.macro_pilot_native_v1 as object, { relayOrigin: 'https://pilot.example.com', account, deviceSession: session });
+    h.secrets.set(`session_token:${session.ref.session_id}`, validSecret(8));
+    h.dependencies.deviceName = async () => 'Studio device';
+    const restored = new MacroPilotNativeClient(h.dependencies);
+    await restored.initialize();
+    expect(restored.getState()).toMatchObject({ status: 'connected', allowRemoteAccess: false });
+    expect(restored.consumerTransport().context().sessionId).toBe(session.ref.session_id);
+    await expect(restored.ensureDesktopInstance()).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(restored.request('POST', '/instances/test/deliveries/poll', {}, { producer: true })).rejects.toMatchObject({ code: 'unavailable' });
+    await restored.initialize();
+    expect(h.requests.map(r => new URL(r.url).pathname)).toEqual(['/pilot/v1/me', '/pilot/v1/me']);
+    await restored.logout();
+    expect((h.values.macro_pilot_native_v1 as Record<string, unknown>).allowRemoteAccess).toBe(false);
+  });
+
+  it('keeps a saved opt-out when an older settings snapshot arrives late and reports failed writes', async () => {
+    const h = createHarness([]);
+    await h.client.initialize();
+    const values = structuredClone(h.values);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let started!: () => void;
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    h.dependencies.getStateSnapshot = async () => { started(); await pending; return { schemaVersion: 1, values }; };
+    const refreshing = h.client.initialize();
+    await reading;
+    await h.client.setRemoteAccess(false);
+    release();
+    await refreshing;
+    expect(h.client.getState().allowRemoteAccess).toBe(false);
+    h.dependencies.setStateValue = async () => { throw new Error('Storage unavailable'); };
+    await expect(h.client.setRemoteAccess(true)).rejects.toMatchObject({ code: 'access_not_saved' });
+    expect(h.client.getState().allowRemoteAccess).toBe(false);
+  });
+
   it('provisions the restored desktop once using its system name and preserves an existing revoked grant', async () => {
     const instance = { contract_version: '1.0', type: 'instance', ref: { type: 'instance', instance_id: 'instance:auto' }, label: 'Studio device', connection_state: 'unreachable', supported_contract_versions: ['1.0'], revision: 1 };
     const access = { contract_version: '1.0', type: 'instance_access', ref: { type: 'instance_access', account_id: account.account_id, session_id: session.ref.session_id, instance_id: 'instance:auto' }, state: 'granted', permissions: ['supervise', 'respond', 'approve_tools', 'review'], granted_at: '2026-09-06T10:00:00Z', revision: 1 };
@@ -187,6 +226,16 @@ describe('MacroPilotNativeClient', () => {
       jsonResponse({ transport_version: '1.0', account, device_session: session, session_token: sessionSecret }),
     ]);
 
+    // Native invalidation can yield after advancing the generation. A cleanup
+    // activation in that window supersedes the lease before IPC returns.
+    let generation = 0;
+    harness.dependencies.vaultActivate = async () => ({ generation: String(++generation), status: 'ready' });
+    harness.dependencies.vaultInvalidate = async () => {
+      const current = ++generation;
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (current !== generation) throw new PilotClientError('context_changed');
+      return { generation: String(current), status: 'ready' };
+    };
     await harness.client.initialize();
     await harness.client.connect('https://pilot.example.com', 'Studio Mac');
     expect(await harness.client.pollAuth()).toEqual(account);
@@ -329,6 +378,82 @@ describe('MacroPilotNativeClient', () => {
     expect(restarted.getState()).toMatchObject({ status: 'connected', deviceSession: session, attempt: null });
     await new Promise(resolve => setTimeout(resolve, 0)); // Allow deferred credential cleanup.
     expect([...harness.secrets.keys()]).toEqual([`session_token:${session.ref.session_id}`]);
+  });
+
+  it('recovers a transient signed-out activation before the first write without repeating login', async () => {
+    const h = createHarness([jsonResponse({
+      transport_version: '1.0', attempt_id: 'attempt:server:01J8T', poll_secret: validSecret(7),
+      user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device',
+      expires_at: '2026-09-06T10:10:00Z', interval: 5,
+    }, 201)]);
+    h.values.macro_pilot_native_v1 = { configurationId: 'config:test', relayOrigin: 'https://pilot.example.com' };
+    let activations = 0;
+    h.dependencies.vaultActivate = async context => {
+      expect(context.owner_id).toBe('signed-out');
+      if (++activations === 1) throw 'vault_unavailable';
+      return { generation: '2', status: 'ready' };
+    };
+    await h.client.initialize();
+    await h.client.connect('https://pilot.example.com', 'Desktop');
+    expect(activations).toBe(2);
+    expect(h.requests).toHaveLength(1);
+    expect(h.events.filter(item => item.startsWith('secret:'))).toEqual(['secret:claim_secret', 'secret:poll_secret']);
+    expect(h.client.getState()).toMatchObject({ vaultStatus: 'ready', lastError: null });
+  });
+
+  it.each(['cancelled', 'intervention_required', 'suspended', 'vault_unavailable'] as const)(
+    'limits activation attempts for %s and leaves no cleanup work before a write', async reason => {
+      const h = createHarness([]);
+      let activations = 0;
+      h.dependencies.vaultActivate = async () => { activations++; throw reason; };
+      await h.client.initialize();
+      await expect(h.client.connect('https://pilot.example.com', 'Desktop')).rejects.toMatchObject({
+        code: reason === 'vault_unavailable' ? reason : `vault_${reason}`,
+      });
+      expect(activations).toBe(reason === 'vault_unavailable' ? 2 : 1);
+      expect(h.values.macro_pilot_native_v1).toMatchObject({ pendingSecretCleanup: [] });
+      expect(h.requests).toHaveLength(0);
+    },
+  );
+
+  it('does not retry a transient activation after logout invalidates its owner', async () => {
+    const h = createHarness([]);
+    let activations = 0;
+    h.dependencies.vaultActivate = async () => {
+      activations++;
+      await h.client.logout();
+      throw 'vault_unavailable';
+    };
+    await h.client.initialize();
+    await expect(h.client.connect('https://pilot.example.com', 'Desktop')).rejects.toMatchObject({ code: 'context_changed' });
+    expect(activations).toBe(1);
+    expect(h.requests).toHaveLength(0);
+    expect(h.secrets.size).toBe(0);
+    expect(h.client.getState().status).toBe('signed_out');
+  });
+
+  it('never retries a write with an uncertain result', async () => {
+    const h = createHarness([]);
+    let writes = 0;
+    h.dependencies.vaultActivate = async () => ({ generation: '1', status: 'ready' });
+    h.dependencies.secretWrite = async () => { writes++; throw 'vault_unavailable'; };
+    await h.client.initialize();
+    await expect(h.client.connect('https://pilot.example.com', 'Desktop')).rejects.toMatchObject({ code: 'vault_unavailable' });
+    expect(writes).toBe(1);
+    expect(h.requests).toHaveLength(0);
+    expect(h.values.macro_pilot_native_v1).toMatchObject({ pendingSecretCleanup: [{ kind: 'claim_secret' }] });
+  });
+
+  it('distinguishes a browser preview from an inaccessible native vault before sending a login request', async () => {
+    const harness = createHarness([]);
+    harness.dependencies.vaultActivate = async () => { throw new PilotClientError('native_desktop_required'); };
+    await harness.client.initialize();
+    await expect(harness.client.connect('https://pilot.example.com', 'Preview')).rejects.toMatchObject({
+      code: 'native_desktop_required',
+    });
+    expect(harness.client.getState()).toMatchObject({ status: 'signed_out', lastError: 'native_desktop_required' });
+    expect(harness.requests).toHaveLength(0);
+    expect(harness.secrets.size).toBe(0);
   });
 
   it('nettoie les deux secrets si la persistance de la tentative échoue', async () => {
@@ -563,6 +688,20 @@ describe('Pilot vault audit regressions', () => {
     expect(h.secrets.has(`session_token:${session.ref.session_id}`)).toBe(true);
     expect(h.secrets.has(`claim_secret:${attempt.attemptKey}`)).toBe(true);
     expect(h.secrets.has(`poll_secret:${attempt.attemptKey}`)).toBe(true);
+  });
+
+  it('does not republish a vault failure when a subscriber reads consumer identity', async () => {
+    const h = createHarness([]);
+    h.values.macro_pilot_native_v1 = { configurationId: 'config:synthetic', relayOrigin: 'https://pilot.example.com', account, deviceSession: session };
+    h.dependencies.vaultActivate = async () => ({ generation: '1', status: 'ready' });
+    h.dependencies.secretRead = async () => { throw 'vault_unavailable'; };
+    await h.client.initialize();
+    const consumer = h.client.consumerTransport();
+    let notifications = 0;
+    const stop = consumer.subscribe(() => { notifications++; });
+    expect(() => consumer.context()).toThrow('vault_unavailable');
+    stop();
+    expect(notifications).toBe(0);
   });
 
   it.each(['suspended', 'cancelled', 'intervention_required', 'vault_unavailable'] as const)(

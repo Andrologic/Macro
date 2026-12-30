@@ -170,7 +170,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/chatQuestionnaires.ts",
-    "sha256": "e0d24f440f148c54beddb83360823304ef7dd301c3568ce42ee0f545e79e9551"
+    "sha256": "db94c8543d40ea892691c1afa56c6426acca6fb65a035718d9695b2feda93765"
   },
   {
     "path": "src/services/chatQuickReplies.ts",
@@ -242,11 +242,11 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/services/mcp/display.ts",
-    "sha256": "63fbcf1a946ad5fa59b8faaac211c39c54a09b267cab56c0506f8467a7990ab9"
+    "sha256": "6b90bfc075a9c631b14c511e516772d8178b12d41e919b306b49409325b2c945"
   },
   {
     "path": "src/services/mcp/envSecrets.ts",
-    "sha256": "b699f92f7bec89c739f47eb8981b98875bd3b93527cba9993c731642091500e3"
+    "sha256": "3bbd5b3c6691d77840c1960ce78e51450a03626788972939e951f888961cdb87"
   },
   {
     "path": "src/services/mcp/identifiers.ts",
@@ -398,7 +398,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/vendor/agsdl/v0.4/graph.mjs",
-    "sha256": "b849d3b318bace275cd08c7ba59da5e8cdf6dbe0330db764bb271bbb48a2d634"
+    "sha256": "e2bcfb2f49cf1439f6ada2936fe6ad3db43a10c35cc8cbbc17863b2942cf8dcf"
   },
   {
     "path": "src/vendor/agsdl/v0.4/harnesses/claude-code/module.json",
@@ -426,7 +426,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/vendor/agsdl/v0.4/reader.mjs",
-    "sha256": "bc281f5d51e333d6a909c2d2fb5d19acef20d451354325257dffa7ef48efe182"
+    "sha256": "9a3cf3fa2b25397bb62e6f0f5e3610c67d85fdd99ccb6fa543184d6b24761d9f"
   },
   {
     "path": "src/vendor/agsdl/v0.4/schema/agsdl-050.schema.json",
@@ -446,7 +446,7 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/vendor/agsdl/v0.4/validator.mjs",
-    "sha256": "a44a730ceb5eeb3538acb65398bf414c4113e24f73904a13374c0ddaa440231b"
+    "sha256": "50396557ba4c9561655001a87e86fd051296eeea2734936381d729167d34cb85"
   },
   {
     "path": "src/vendor/agsdl/v0.4/values.mjs",
@@ -454,11 +454,11 @@ export const TRANSFER_RESOURCES = [
   },
   {
     "path": "src/vendor/agsdl/v0.4/valueschema.mjs",
-    "sha256": "eb7b211ef6f506cef483c705537e3c875306f3cd9a7218b229ee3f83fff3c721"
+    "sha256": "81c1b875168cad2adf1bf5586db1807c4e3f6206e9f3e78b8c966fd1cc601b62"
   }
 ] as const;
 export const TRANSFER_HELLO = {
   "version": "macro-connect-transfer-1",
   "portable_contract_sha256": "c6ae7440ed0fb4d0bdccdfb936c4bf6ac5c441c96b642c1d9ccbd270b62bdcc6",
-  "preparation_set_sha256": "731181178a7a7159b1cf3ec709fcbd78a63c975e1955d80d4fb6beb876ac6f7d"
+  "preparation_set_sha256": "57bdafc684a928152f014c52302a9e54bf9adaeecb7b6934de4cf396ddfa474b"
 } as const;

@@ -1,6 +1,7 @@
 import { operateSelectionSnapshot, useOperateSelection } from "../services/operateWorkspace";
 import { useArchitectLibraryStore } from "../stores/useArchitectLibraryStore";
-import { useSyncExternalStore } from 'react';
+import { WorkspaceNavigationContext } from './workspaceNavigation';
+import { useContext, useSyncExternalStore } from 'react';
 import { createWorkspaceSession, workspaceDefinitions, type WorkspaceSessionInput, type WorkspaceViewId } from '../domains/shell/workspace';
 import { useAppStore } from '../stores/useAppStore';
 import { useChatStore } from '../stores/useChatStore';
@@ -15,10 +16,12 @@ export function useWorkspaceShell() {
   const conversationId = useChatStore((state) => state.selectedConversationIdsByMode.Chat ?? null);
   const sessions = useWorkspaceSessionsStore((state) => state.sessions);
   const operate = useOperateSelection();
-  const input: WorkspaceSessionInput = { planId: blueprintId, runId: operate.target?.scope.systemStartId ?? null, conversationId };
+  const connection = useContext(WorkspaceNavigationContext);
+  const remote = connection?.selection;
+  const input: WorkspaceSessionInput = { remote, planId: blueprintId, runId: operate.target?.scope.systemStartId ?? null, conversationId };
   const session = createWorkspaceSession(workspaceDefinitions[mode], input);
   const view = resolveWorkspaceView(session, sessions[session.id]?.selectedViewId);
-  const hasRightPanel = Boolean(view?.panels.right)
+  const hasRightPanel = (session.executionTarget.kind === 'local' || (mode === 'Architect' && !!connection?.hasArchitectGraph)) && Boolean(view?.panels.right)
     && (mode !== 'Implement' || !!operate.target);
   const navigation = Object.values(workspaceDefinitions).flatMap((definition) => {
     const candidateSession = createWorkspaceSession(definition, input);
@@ -27,16 +30,17 @@ export function useWorkspaceShell() {
       .map((candidate) => ({ view: candidate, session: candidateSession, mode: definition.semanticMode }));
   });
 
-  return { session, view, hasRightPanel, navigation, selectView: selectWorkspaceView };
+  return { session, view, hasRightPanel, navigation, selectView: (id: WorkspaceViewId) => selectWorkspaceView(id, remote) };
 }
 
 /** Resolve again at dispatch time so a stale UI closure cannot select another session. */
-export function selectWorkspaceView(id: WorkspaceViewId): void {
+export function selectWorkspaceView(id: WorkspaceViewId, remote?: WorkspaceSessionInput['remote']): void {
   const contribution = workspaceViews.all().find((entry) => entry.id === id);
   const definition = Object.values(workspaceDefinitions).find((entry) => entry.id === contribution?.workspaceId);
   if (!definition) return;
   const readSession = () => {
     return createWorkspaceSession(definition, {
+      remote: remote?.mode === useAppStore.getState().mode ? remote : undefined,
       planId: useArchitectLibraryStore.getState().draft?.id ?? null,
       runId: operateSelectionSnapshot().target?.scope.systemStartId ?? null,
       conversationId: useChatStore.getState().selectedConversationIdsByMode.Chat ?? null,

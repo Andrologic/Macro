@@ -1,0 +1,122 @@
+{
+  "exchanges": [
+    [
+      "request-run-stop",
+      "response-run-stop-pending"
+    ],
+    [
+      "request-run-stop-replayed",
+      "response-run-stop-replayed"
+    ],
+    [
+      "request-run-stop-rejected",
+      "response-run-stop-rejected"
+    ],
+    [
+      "request-question-answer",
+      "response-question-answer"
+    ],
+    [
+      "request-question-answer-replayed",
+      "response-question-answer-replayed"
+    ],
+    [
+      "request-question-decline",
+      "response-question-decline"
+    ],
+    [
+      "request-approval-accept",
+      "response-approval-accept"
+    ],
+    [
+      "request-approval-refuse",
+      "response-approval-refuse"
+    ],
+    [
+      "request-approval-expired",
+      "response-approval-expired"
+    ],
+    [
+      "request-operation-read-stop",
+      "response-operation-read-stop"
+    ],
+    [
+      "request-operation-read-stop-unknown",
+      "response-operation-read-stop-unknown"
+    ],
+    [
+      "request-operation-read-answer",
+      "response-operation-read-answer"
+    ],
+    [
+      "request-operation-read-answer-pending",
+      "response-operation-read-answer-pending"
+    ],
+    [
+      "request-operation-read-approval",
+      "response-operation-read-approval"
+    ],
+    [
+      "request-capabilities-control",
+      "response-capabilities-control"
+    ],
+    [
+      "request-run-stop",
+      "error-stop-capability-absent"
+    ],
+    [
+      "request-run-stop",
+      "error-stop-stale"
+    ],
+    [
+      "request-run-stop",
+      "error-stop-outcome-unavailable"
+    ],
+    [
+      "request-question-answer",
+      "error-answer-stale"
+    ],
+    [
+      "request-question-answer",
+      "error-answer-unsupported"
+    ],
+    [
+      "request-approval-accept",
+      "error-approval-capability-absent"
+    ],
+    [
+      "request-approval-accept",
+      "error-approval-not-found"
+    ],
+    [
+      "request-operation-read-answer",
+      "error-operation-read-answer-forbidden"
+    ]
+  ],
+  "invalid": {
+    "stop-without-run": "invalid_shape",
+    "stop-single-thread": "invalid_shape",
+    "stop-actor-self-declared": "invalid_shape",
+    "stop-pending-with-result": "invalid_shape",
+    "stop-applied-without-run": "invalid_shape",
+    "answer-without-operation-id": "invalid_shape",
+    "answer-without-run-id": "invalid_shape",
+    "answer-without-thread-id": "invalid_shape",
+    "answer-without-request-id": "invalid_shape",
+    "answer-without-answer-salt": "invalid_shape",
+    "answer-without-answer": "invalid_shape",
+    "answer-blank": "invalid_input",
+    "answer-form": "invalid_shape",
+    "answer-decline-with-text": "invalid_shape",
+    "answer-short-salt": "invalid_shape",
+    "answer-approves": "invalid_shape",
+    "approval-with-text": "invalid_shape",
+    "approval-named-choice": "invalid_shape",
+    "approval-with-comment": "invalid_shape",
+    "receipt-with-answer": "invalid_shape",
+    "receipt-with-decision": "invalid_shape",
+    "receipt-with-salt": "invalid_shape",
+    "control-capability-invited-stop": "capability_forbidden",
+    "control-capability-invited-decisions": "capability_forbidden"
+  }
+}

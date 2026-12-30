@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { MCPServer } from '../../../types';
 import { installReactI18nextMock } from '../../../test-utils/reactI18nextMock';
+import { fillField } from '../../architect/architectLibrary.testSupport';
 import { SettingsSearchProvider } from '../search/SettingsSearch';
 
 installReactI18nextMock();
@@ -25,13 +26,14 @@ async function openCatalog(searchQuery: string) {
   root = createRoot(container);
   await act(async () => root.render(
     <SettingsSearchProvider>
-      <MCPServersPanel searchQuery={searchQuery}
+      <MCPServersPanel
         servers={[server, { ...server, id: 'other', name: 'Other', tools: [] }]}
         onToggleServer={noop} onUpsertServer={noop} onRemoveServer={noop}
         onRefreshServerTools={noop} onAuthorizeServer={noop} onLogoutServer={noop}
         onStoreOAuthClientSecret={async () => ''} onDeleteOAuthClientSecret={noop} />
     </SettingsSearchProvider>
   ));
+  await fillField(container.querySelector<HTMLInputElement>('input')!, searchQuery);
   expect(container.querySelector('li[aria-label="Other"]')).toBeNull();
   const button = container.querySelector<HTMLButtonElement>('li[aria-label="Notebook"] button[aria-haspopup="dialog"]')!;
   await act(async () => button.click());

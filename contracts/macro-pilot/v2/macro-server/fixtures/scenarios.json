@@ -1,0 +1,3312 @@
+[
+  {
+    "name": "association confirmée",
+    "check": "validateAssociation",
+    "args": [
+      {
+        "offer": {
+          "association_id": "association-01",
+          "machine": {
+            "machine_id": "machine-atelier",
+            "label": "Serveur atelier",
+            "signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+            "platform": "ubuntu-24.04",
+            "architecture": "aarch64"
+          },
+          "space": {
+            "space_id": "space-alice-01",
+            "usage": "personal",
+            "signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+            "encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+          },
+          "issued_at": "2026-01-10T06:55:00Z",
+          "expires_at": "2026-01-10T07:05:00Z"
+        },
+        "request": {
+          "contract": "macro-server-1",
+          "type": "request",
+          "request_id": "request-0002",
+          "account_id": "account-alice",
+          "operation": "association.confirm",
+          "body": {
+            "operation_id": "operation-associate-01",
+            "association_id": "association-01",
+            "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+            "device_encryption_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+            "confirmation_hmac": "611229d5b34e1caf2c7f9ab8f5a68dbd760ecf3362398241b88c7b55fb261a4f"
+          }
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "now": 1768028400000
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "association à l’expiration",
+    "check": "validateAssociation",
+    "args": [
+      {
+        "offer": {
+          "association_id": "association-01",
+          "machine": {
+            "machine_id": "machine-atelier",
+            "label": "Serveur atelier",
+            "signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+            "platform": "ubuntu-24.04",
+            "architecture": "aarch64"
+          },
+          "space": {
+            "space_id": "space-alice-01",
+            "usage": "personal",
+            "signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+            "encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+          },
+          "issued_at": "2026-01-10T06:55:00Z",
+          "expires_at": "2026-01-10T07:05:00Z"
+        },
+        "request": {
+          "contract": "macro-server-1",
+          "type": "request",
+          "request_id": "request-0002",
+          "account_id": "account-alice",
+          "operation": "association.confirm",
+          "body": {
+            "operation_id": "operation-associate-01",
+            "association_id": "association-01",
+            "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+            "device_encryption_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+            "confirmation_hmac": "611229d5b34e1caf2c7f9ab8f5a68dbd760ecf3362398241b88c7b55fb261a4f"
+          }
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "now": 1768028700000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "association_expired"
+    }
+  },
+  {
+    "name": "instance substituée par un tiers",
+    "check": "validateAssociation",
+    "args": [
+      {
+        "offer": {
+          "association_id": "association-01",
+          "machine": {
+            "machine_id": "machine-atelier",
+            "label": "Serveur atelier",
+            "signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+            "platform": "ubuntu-24.04",
+            "architecture": "aarch64"
+          },
+          "space": {
+            "space_id": "space-alice-01",
+            "usage": "personal",
+            "signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+            "encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+          },
+          "issued_at": "2026-01-10T06:55:00Z",
+          "expires_at": "2026-01-10T07:05:00Z"
+        },
+        "request": {
+          "contract": "macro-server-1",
+          "type": "request",
+          "request_id": "request-0002",
+          "account_id": "account-alice",
+          "operation": "association.confirm",
+          "body": {
+            "operation_id": "operation-associate-01",
+            "association_id": "association-01",
+            "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+            "device_encryption_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+            "confirmation_hmac": "611229d5b34e1caf2c7f9ab8f5a68dbd760ecf3362398241b88c7b55fb261a4f"
+          }
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+        },
+        "now": 1768028400000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "identity_mismatch"
+    }
+  },
+  {
+    "name": "deux comptes sur une machine",
+    "check": "validateBindings",
+    "args": [
+      [
+        {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        {
+          "association_id": "association-02",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-bruno",
+          "machine_id": "machine-atelier",
+          "space_id": "space-bruno-01",
+          "instance_id": "instance-bruno-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+          "instance_encryption_public_key": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0"
+        }
+      ]
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "deux instances pour un espace",
+    "check": "validateBindings",
+    "args": [
+      [
+        {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        {
+          "association_id": "association-02",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-bruno",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-bruno-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+          "instance_encryption_public_key": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0"
+        }
+      ]
+    ],
+    "expected": {
+      "valid": false,
+      "code": "identity_reused"
+    }
+  },
+  {
+    "name": "une instance pour deux espaces",
+    "check": "validateBindings",
+    "args": [
+      [
+        {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        {
+          "association_id": "association-02",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-bruno",
+          "machine_id": "machine-atelier",
+          "space_id": "space-bruno-01",
+          "instance_id": "instance-alice-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+          "instance_encryption_public_key": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0"
+        }
+      ]
+    ],
+    "expected": {
+      "valid": false,
+      "code": "identity_reused"
+    }
+  },
+  {
+    "name": "clé d’instance partagée",
+    "check": "validateBindings",
+    "args": [
+      [
+        {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        {
+          "association_id": "association-02",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-bruno",
+          "machine_id": "machine-atelier",
+          "space_id": "space-bruno-01",
+          "instance_id": "instance-bruno-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0"
+        }
+      ]
+    ],
+    "expected": {
+      "valid": false,
+      "code": "key_reused"
+    }
+  },
+  {
+    "name": "second espace personnel sur la machine",
+    "check": "validateBindings",
+    "args": [
+      [
+        {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        {
+          "association_id": "association-02",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-bruno",
+          "machine_id": "machine-atelier",
+          "space_id": "space-bruno-01",
+          "instance_id": "instance-bruno-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+          "instance_encryption_public_key": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0"
+        }
+      ]
+    ],
+    "expected": {
+      "valid": false,
+      "code": "personal_space_exists"
+    }
+  },
+  {
+    "name": "publication autorisée",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0010",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.begin",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-publish-01",
+          "target": {
+            "kind": "new"
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "archive": {
+            "bytes": 23,
+            "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b"
+          },
+          "settings": {
+            "bytes": 18,
+            "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "capacité de publication absente",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0010",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.begin",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-publish-01",
+          "target": {
+            "kind": "new"
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "archive": {
+            "bytes": 23,
+            "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b"
+          },
+          "settings": {
+            "bytes": 18,
+            "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "la lecture ne permet pas de publier",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0010",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.begin",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-publish-01",
+          "target": {
+            "kind": "new"
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "archive": {
+            "bytes": 23,
+            "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b"
+          },
+          "settings": {
+            "bytes": 18,
+            "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "la publication ne permet pas d’activer",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "deployments.publish"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "droits périmés",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0010",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.begin",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-publish-01",
+          "target": {
+            "kind": "new"
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "archive": {
+            "bytes": 23,
+            "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b"
+          },
+          "settings": {
+            "bytes": 18,
+            "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 2,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_rights"
+    }
+  },
+  {
+    "name": "droits révoqués",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0010",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.begin",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-publish-01",
+          "target": {
+            "kind": "new"
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "archive": {
+            "bytes": 23,
+            "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b"
+          },
+          "settings": {
+            "bytes": 18,
+            "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "revoked",
+          "permissions": []
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "instance d’un autre compte non révélée",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0010",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.begin",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-publish-01",
+          "target": {
+            "kind": "new"
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "archive": {
+            "bytes": 23,
+            "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b"
+          },
+          "settings": {
+            "bytes": 18,
+            "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-02",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-bruno",
+          "machine_id": "machine-atelier",
+          "space_id": "space-bruno-01",
+          "instance_id": "instance-bruno-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw",
+          "instance_encryption_public_key": "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "reçu relu sans le droit d’origine",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0018",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "operation.read",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "operation": "publication.confirm"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "octroi au-delà de ses propres droits",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0007",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "rights.set",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-rights-001",
+          "session_id": "session-alice-02",
+          "device_id": "device-alice-02",
+          "expected_generation": 0,
+          "permissions": [
+            "server.read",
+            "runs.read"
+          ],
+          "device_encryption_public_key": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "validation de mandat depuis un appareil",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "validation de mandat par l’instance",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "actor": {
+          "kind": "instance",
+          "active": true,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": null,
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "première demande",
+    "check": "inspectRetry",
+    "args": [
+      null,
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "kind": "session",
+        "active": true,
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "execute"
+    }
+  },
+  {
+    "name": "réponse perdue",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-activate-1",
+        "operation": "publication.confirm",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "f9e1e33ca33d2632c77e6b8b247abd149303669455f9e1a032c92551352289fd",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:00:10Z",
+        "completed_at": "2026-01-10T07:00:11Z",
+        "result": {
+          "publication_id": "publication-01",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment": {
+            "deployment_id": "deployment-01",
+            "revision": 1,
+            "version": 3,
+            "state": "active",
+            "schedule": "none",
+            "run_started": false
+          },
+          "mandate": {
+            "mandate_id": "mandate-0001",
+            "revision": 1,
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "deployment_id": "deployment-01",
+            "deployment_revision": 1,
+            "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+            "state": "active",
+            "validated_at": "2026-01-10T07:00:10Z",
+            "expires_at": "2026-01-11T07:00:10Z",
+            "revoked_at": null,
+            "applied_through_sequence": 0
+          }
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-confirm-retry",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "kind": "session",
+        "active": true,
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "replay"
+    }
+  },
+  {
+    "name": "identifiant réutilisé avec d’autres paramètres",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-activate-1",
+        "operation": "publication.confirm",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "f9e1e33ca33d2632c77e6b8b247abd149303669455f9e1a032c92551352289fd",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:00:10Z",
+        "completed_at": "2026-01-10T07:00:11Z",
+        "result": {
+          "publication_id": "publication-01",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment": {
+            "deployment_id": "deployment-01",
+            "revision": 1,
+            "version": 3,
+            "state": "active",
+            "schedule": "none",
+            "run_started": false
+          },
+          "mandate": {
+            "mandate_id": "mandate-0001",
+            "revision": 1,
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "deployment_id": "deployment-01",
+            "deployment_revision": 1,
+            "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+            "state": "active",
+            "validated_at": "2026-01-10T07:00:10Z",
+            "expires_at": "2026-01-11T07:00:10Z",
+            "revoked_at": null,
+            "applied_through_sequence": 0
+          }
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "kind": "session",
+        "active": true,
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant réutilisé par un autre appareil",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-activate-1",
+        "operation": "publication.confirm",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "f9e1e33ca33d2632c77e6b8b247abd149303669455f9e1a032c92551352289fd",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:00:10Z",
+        "completed_at": "2026-01-10T07:00:11Z",
+        "result": {
+          "publication_id": "publication-01",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment": {
+            "deployment_id": "deployment-01",
+            "revision": 1,
+            "version": 3,
+            "state": "active",
+            "schedule": "none",
+            "run_started": false
+          },
+          "mandate": {
+            "mandate_id": "mandate-0001",
+            "revision": 1,
+            "account_id": "account-alice",
+            "instance_id": "instance-alice-01",
+            "space_id": "space-alice-01",
+            "deployment_id": "deployment-01",
+            "deployment_revision": 1,
+            "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+            "state": "active",
+            "validated_at": "2026-01-10T07:00:10Z",
+            "expires_at": "2026-01-11T07:00:10Z",
+            "revoked_at": null,
+            "applied_through_sequence": 0
+          }
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "kind": "session",
+        "active": true,
+        "account_id": "account-alice",
+        "session_id": "session-alice-02",
+        "device_id": "device-alice-02"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "segment suivant",
+    "check": "inspectChunk",
+    "args": [
+      {
+        "publication_id": "publication-01",
+        "state": "receiving",
+        "archive": {
+          "bytes": 23,
+          "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+          "next_offset": 12,
+          "last_chunk": {
+            "offset": 0,
+            "bytes": 12,
+            "sha256": "be9e3e8009f87b3c271a96ee7a86a26e9c90eca4b085f6c0ee52d539d07aa0b7"
+          }
+        },
+        "settings": {
+          "bytes": 18,
+          "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+          "next_offset": 0,
+          "last_chunk": null
+        },
+        "expires_at": "2026-01-10T08:00:00Z"
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0012",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.chunk",
+        "rights_generation": 1,
+        "body": {
+          "publication_id": "publication-01",
+          "part": "archive",
+          "offset": 12,
+          "bytes": 11,
+          "sha256": "518bee844eb43786b401952b449f4d2aef2239528bb10f81c8336a33a7af8092",
+          "data": "c2RsLWFyY2hpdmU="
+        }
+      },
+      1768028420000
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "append"
+    }
+  },
+  {
+    "name": "segment répété",
+    "check": "inspectChunk",
+    "args": [
+      {
+        "publication_id": "publication-01",
+        "state": "receiving",
+        "archive": {
+          "bytes": 23,
+          "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+          "next_offset": 12,
+          "last_chunk": {
+            "offset": 0,
+            "bytes": 12,
+            "sha256": "be9e3e8009f87b3c271a96ee7a86a26e9c90eca4b085f6c0ee52d539d07aa0b7"
+          }
+        },
+        "settings": {
+          "bytes": 18,
+          "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+          "next_offset": 0,
+          "last_chunk": null
+        },
+        "expires_at": "2026-01-10T08:00:00Z"
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0011",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.chunk",
+        "rights_generation": 1,
+        "body": {
+          "publication_id": "publication-01",
+          "part": "archive",
+          "offset": 0,
+          "bytes": 12,
+          "sha256": "be9e3e8009f87b3c271a96ee7a86a26e9c90eca4b085f6c0ee52d539d07aa0b7",
+          "data": "c3ludGhldGljLWFn"
+        }
+      },
+      1768028420000
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "replay"
+    }
+  },
+  {
+    "name": "segment en avance",
+    "check": "inspectChunk",
+    "args": [
+      {
+        "publication_id": "publication-01",
+        "state": "receiving",
+        "archive": {
+          "bytes": 23,
+          "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+          "next_offset": 0,
+          "last_chunk": null
+        },
+        "settings": {
+          "bytes": 18,
+          "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+          "next_offset": 0,
+          "last_chunk": null
+        },
+        "expires_at": "2026-01-10T08:00:00Z"
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0012",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.chunk",
+        "rights_generation": 1,
+        "body": {
+          "publication_id": "publication-01",
+          "part": "archive",
+          "offset": 12,
+          "bytes": 11,
+          "sha256": "518bee844eb43786b401952b449f4d2aef2239528bb10f81c8336a33a7af8092",
+          "data": "c2RsLWFyY2hpdmU="
+        }
+      },
+      1768028420000
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "transfert expiré",
+    "check": "inspectChunk",
+    "args": [
+      {
+        "publication_id": "publication-01",
+        "state": "receiving",
+        "archive": {
+          "bytes": 23,
+          "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+          "next_offset": 12,
+          "last_chunk": {
+            "offset": 0,
+            "bytes": 12,
+            "sha256": "be9e3e8009f87b3c271a96ee7a86a26e9c90eca4b085f6c0ee52d539d07aa0b7"
+          }
+        },
+        "settings": {
+          "bytes": 18,
+          "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+          "next_offset": 0,
+          "last_chunk": null
+        },
+        "expires_at": "2026-01-10T08:00:00Z"
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0012",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.chunk",
+        "rights_generation": 1,
+        "body": {
+          "publication_id": "publication-01",
+          "part": "archive",
+          "offset": 12,
+          "bytes": 11,
+          "sha256": "518bee844eb43786b401952b449f4d2aef2239528bb10f81c8336a33a7af8092",
+          "data": "c2RsLWFyY2hpdmU="
+        }
+      },
+      1768032000000
+    ],
+    "expected": {
+      "valid": false,
+      "code": "transfer_expired"
+    }
+  },
+  {
+    "name": "plan confirmé",
+    "check": "inspectConfirmation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "plan": {
+          "plan_id": "plan-0001",
+          "publication_id": "publication-01",
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "usage": "personal",
+          "deployment": {
+            "deployment_id": "deployment-01",
+            "base_revision": null,
+            "next_revision": 1
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "version": {
+            "archive_bytes": 23,
+            "archive_sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+            "compilation_source_sha256": "b4ef283d35a2f6f4cf1dc32de95657cd0781fa73a979909b1e4982a76808fbd3",
+            "settings_sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          },
+          "configuration_sha256": "f5bfcb935a752877a28ee49cf48fbee9006f2263979c9f398451295733bcac88",
+          "models": [
+            {
+              "component": "agents/controleur",
+              "provider": "owner_provider",
+              "provider_id": "provider-demo",
+              "model_id": "model-demo",
+              "destination": "https://models.example.test/v1"
+            }
+          ],
+          "connections": [
+            {
+              "component": "agents/controleur",
+              "connection_id": "connection-catalogue",
+              "generation": 1,
+              "destination": "https://catalogue.example.test/mcp",
+              "secret_names": [
+                "CATALOGUE_TOKEN"
+              ]
+            }
+          ],
+          "permissions": [
+            {
+              "component": "agents/controleur",
+              "capability": "models",
+              "access": "call",
+              "destination": "https://models.example.test/v1",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "remote_mcp",
+              "access": "call",
+              "destination": "https://catalogue.example.test/mcp",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "private_files",
+              "access": "write",
+              "destination": null,
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "tools/rapport",
+              "capability": "custom_scripts",
+              "access": "execute",
+              "destination": null,
+              "subject_sha256": "e148e93bdab38059f8de9e42d99a3a5edb51f9371cff4069ffa0d5ae0d2c9445",
+              "approval_id": "approval-script-01"
+            }
+          ],
+          "changes": [],
+          "prepared_at": "2026-01-10T07:00:00Z",
+          "expires_at": "2026-01-10T07:30:00Z"
+        },
+        "currentRevision": null,
+        "now": 1768028420000
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "plan modifié après accord",
+    "check": "inspectConfirmation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "plan": {
+          "plan_id": "plan-0001",
+          "publication_id": "publication-01",
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "usage": "personal",
+          "deployment": {
+            "deployment_id": "deployment-01",
+            "base_revision": null,
+            "next_revision": 1
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "version": {
+            "archive_bytes": 23,
+            "archive_sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+            "compilation_source_sha256": "b4ef283d35a2f6f4cf1dc32de95657cd0781fa73a979909b1e4982a76808fbd3",
+            "settings_sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          },
+          "configuration_sha256": "d9298a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa",
+          "models": [
+            {
+              "component": "agents/controleur",
+              "provider": "owner_provider",
+              "provider_id": "provider-demo",
+              "model_id": "model-demo",
+              "destination": "https://models.example.test/v1"
+            }
+          ],
+          "connections": [
+            {
+              "component": "agents/controleur",
+              "connection_id": "connection-catalogue",
+              "generation": 1,
+              "destination": "https://catalogue.example.test/mcp",
+              "secret_names": [
+                "CATALOGUE_TOKEN"
+              ]
+            }
+          ],
+          "permissions": [
+            {
+              "component": "agents/controleur",
+              "capability": "models",
+              "access": "call",
+              "destination": "https://models.example.test/v1",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "remote_mcp",
+              "access": "call",
+              "destination": "https://catalogue.example.test/mcp",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "private_files",
+              "access": "write",
+              "destination": null,
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "tools/rapport",
+              "capability": "custom_scripts",
+              "access": "execute",
+              "destination": null,
+              "subject_sha256": "e148e93bdab38059f8de9e42d99a3a5edb51f9371cff4069ffa0d5ae0d2c9445",
+              "approval_id": "approval-script-01"
+            }
+          ],
+          "changes": [],
+          "prepared_at": "2026-01-10T07:00:00Z",
+          "expires_at": "2026-01-10T07:30:00Z"
+        },
+        "currentRevision": null,
+        "now": 1768028420000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "plan_changed"
+    }
+  },
+  {
+    "name": "plan expiré",
+    "check": "inspectConfirmation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "plan": {
+          "plan_id": "plan-0001",
+          "publication_id": "publication-01",
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "usage": "personal",
+          "deployment": {
+            "deployment_id": "deployment-01",
+            "base_revision": null,
+            "next_revision": 1
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "version": {
+            "archive_bytes": 23,
+            "archive_sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+            "compilation_source_sha256": "b4ef283d35a2f6f4cf1dc32de95657cd0781fa73a979909b1e4982a76808fbd3",
+            "settings_sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          },
+          "configuration_sha256": "f5bfcb935a752877a28ee49cf48fbee9006f2263979c9f398451295733bcac88",
+          "models": [
+            {
+              "component": "agents/controleur",
+              "provider": "owner_provider",
+              "provider_id": "provider-demo",
+              "model_id": "model-demo",
+              "destination": "https://models.example.test/v1"
+            }
+          ],
+          "connections": [
+            {
+              "component": "agents/controleur",
+              "connection_id": "connection-catalogue",
+              "generation": 1,
+              "destination": "https://catalogue.example.test/mcp",
+              "secret_names": [
+                "CATALOGUE_TOKEN"
+              ]
+            }
+          ],
+          "permissions": [
+            {
+              "component": "agents/controleur",
+              "capability": "models",
+              "access": "call",
+              "destination": "https://models.example.test/v1",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "remote_mcp",
+              "access": "call",
+              "destination": "https://catalogue.example.test/mcp",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "private_files",
+              "access": "write",
+              "destination": null,
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "tools/rapport",
+              "capability": "custom_scripts",
+              "access": "execute",
+              "destination": null,
+              "subject_sha256": "e148e93bdab38059f8de9e42d99a3a5edb51f9371cff4069ffa0d5ae0d2c9445",
+              "approval_id": "approval-script-01"
+            }
+          ],
+          "changes": [],
+          "prepared_at": "2026-01-10T07:00:00Z",
+          "expires_at": "2026-01-10T07:30:00Z"
+        },
+        "currentRevision": null,
+        "now": 1768030200000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "plan_expired"
+    }
+  },
+  {
+    "name": "déploiement modifié entre-temps",
+    "check": "inspectConfirmation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "plan": {
+          "plan_id": "plan-0001",
+          "publication_id": "publication-01",
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "usage": "personal",
+          "deployment": {
+            "deployment_id": "deployment-01",
+            "base_revision": null,
+            "next_revision": 1
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "version": {
+            "archive_bytes": 23,
+            "archive_sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+            "compilation_source_sha256": "b4ef283d35a2f6f4cf1dc32de95657cd0781fa73a979909b1e4982a76808fbd3",
+            "settings_sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          },
+          "configuration_sha256": "f5bfcb935a752877a28ee49cf48fbee9006f2263979c9f398451295733bcac88",
+          "models": [
+            {
+              "component": "agents/controleur",
+              "provider": "owner_provider",
+              "provider_id": "provider-demo",
+              "model_id": "model-demo",
+              "destination": "https://models.example.test/v1"
+            }
+          ],
+          "connections": [
+            {
+              "component": "agents/controleur",
+              "connection_id": "connection-catalogue",
+              "generation": 1,
+              "destination": "https://catalogue.example.test/mcp",
+              "secret_names": [
+                "CATALOGUE_TOKEN"
+              ]
+            }
+          ],
+          "permissions": [
+            {
+              "component": "agents/controleur",
+              "capability": "models",
+              "access": "call",
+              "destination": "https://models.example.test/v1",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "remote_mcp",
+              "access": "call",
+              "destination": "https://catalogue.example.test/mcp",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "private_files",
+              "access": "write",
+              "destination": null,
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "tools/rapport",
+              "capability": "custom_scripts",
+              "access": "execute",
+              "destination": null,
+              "subject_sha256": "e148e93bdab38059f8de9e42d99a3a5edb51f9371cff4069ffa0d5ae0d2c9445",
+              "approval_id": "approval-script-01"
+            }
+          ],
+          "changes": [],
+          "prepared_at": "2026-01-10T07:00:00Z",
+          "expires_at": "2026-01-10T07:30:00Z"
+        },
+        "currentRevision": 1,
+        "now": 1768028420000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "script non approuvé",
+    "check": "inspectConfirmation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "plan": {
+          "plan_id": "plan-0001",
+          "publication_id": "publication-01",
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "usage": "personal",
+          "deployment": {
+            "deployment_id": "deployment-01",
+            "base_revision": null,
+            "next_revision": 1
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "version": {
+            "archive_bytes": 23,
+            "archive_sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+            "compilation_source_sha256": "b4ef283d35a2f6f4cf1dc32de95657cd0781fa73a979909b1e4982a76808fbd3",
+            "settings_sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          },
+          "configuration_sha256": "f5bfcb935a752877a28ee49cf48fbee9006f2263979c9f398451295733bcac88",
+          "models": [
+            {
+              "component": "agents/controleur",
+              "provider": "owner_provider",
+              "provider_id": "provider-demo",
+              "model_id": "model-demo",
+              "destination": "https://models.example.test/v1"
+            }
+          ],
+          "connections": [
+            {
+              "component": "agents/controleur",
+              "connection_id": "connection-catalogue",
+              "generation": 1,
+              "destination": "https://catalogue.example.test/mcp",
+              "secret_names": [
+                "CATALOGUE_TOKEN"
+              ]
+            }
+          ],
+          "permissions": [
+            {
+              "component": "agents/controleur",
+              "capability": "models",
+              "access": "call",
+              "destination": "https://models.example.test/v1",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "remote_mcp",
+              "access": "call",
+              "destination": "https://catalogue.example.test/mcp",
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "agents/controleur",
+              "capability": "private_files",
+              "access": "write",
+              "destination": null,
+              "subject_sha256": null,
+              "approval_id": null
+            },
+            {
+              "component": "tools/rapport",
+              "capability": "custom_scripts",
+              "access": "execute",
+              "destination": null,
+              "subject_sha256": "e148e93bdab38059f8de9e42d99a3a5edb51f9371cff4069ffa0d5ae0d2c9445",
+              "approval_id": "approval-script-01"
+            }
+          ],
+          "changes": [],
+          "prepared_at": "2026-01-10T07:00:00Z",
+          "expires_at": "2026-01-10T07:30:00Z"
+        },
+        "currentRevision": null,
+        "now": 1768028420000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "départ juste avant 24 heures",
+    "check": "evaluateDeparture",
+    "args": [
+      {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "active",
+        "validated_at": "2026-01-10T07:00:10Z",
+        "expires_at": "2026-01-11T07:00:10Z",
+        "revoked_at": null,
+        "applied_through_sequence": 0
+      },
+      {
+        "scope": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2"
+        },
+        "now": 1768114809999,
+        "lastObservedAt": 1768114809999
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "départ à 24 heures",
+    "check": "evaluateDeparture",
+    "args": [
+      {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "active",
+        "validated_at": "2026-01-10T07:00:10Z",
+        "expires_at": "2026-01-11T07:00:10Z",
+        "revoked_at": null,
+        "applied_through_sequence": 0
+      },
+      {
+        "scope": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2"
+        },
+        "now": 1768114810000,
+        "lastObservedAt": 1768114810000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_expired"
+    }
+  },
+  {
+    "name": "horloge reculée après redémarrage",
+    "check": "evaluateDeparture",
+    "args": [
+      {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "active",
+        "validated_at": "2026-01-10T07:00:10Z",
+        "expires_at": "2026-01-11T07:00:10Z",
+        "revoked_at": null,
+        "applied_through_sequence": 0
+      },
+      {
+        "scope": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2"
+        },
+        "now": 1768114809000,
+        "lastObservedAt": 1768114810000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "clock_untrusted"
+    }
+  },
+  {
+    "name": "mandat révoqué",
+    "check": "evaluateDeparture",
+    "args": [
+      {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "revoked",
+        "validated_at": "2026-01-10T07:00:10Z",
+        "expires_at": "2026-01-11T07:00:10Z",
+        "revoked_at": "2026-01-10T08:00:00Z",
+        "applied_through_sequence": 0
+      },
+      {
+        "scope": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2"
+        },
+        "now": 1768114809999,
+        "lastObservedAt": 1768114809999
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_revoked"
+    }
+  },
+  {
+    "name": "mandat d’un autre déploiement",
+    "check": "evaluateDeparture",
+    "args": [
+      {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "active",
+        "validated_at": "2026-01-10T07:00:10Z",
+        "expires_at": "2026-01-11T07:00:10Z",
+        "revoked_at": null,
+        "applied_through_sequence": 0
+      },
+      {
+        "scope": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-02",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2"
+        },
+        "now": 1768114809999,
+        "lastObservedAt": 1768114809999
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_scope"
+    }
+  },
+  {
+    "name": "Connect valide un mandat à jour",
+    "check": "inspectMandateValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "authorized": true,
+        "revoked": false,
+        "revocationSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "Connect exige d’abord les révocations",
+    "check": "inspectMandateValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "authorized": true,
+        "revoked": true,
+        "revocationSequence": 1
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "revocations_pending"
+    }
+  },
+  {
+    "name": "Connect refuse un mandat révoqué",
+    "check": "inspectMandateValidation",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 1
+        }
+      },
+      {
+        "authorized": true,
+        "revoked": true,
+        "revocationSequence": 1
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_revoked"
+    }
+  },
+  {
+    "name": "renouvellement admis",
+    "check": "admitMandateValidation",
+    "args": [
+      {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "active",
+        "validated_at": "2026-01-10T07:00:10Z",
+        "expires_at": "2026-01-11T07:00:10Z",
+        "revoked_at": null,
+        "applied_through_sequence": 0
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z"
+        }
+      },
+      {
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "mandate": {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "active",
+        "validated_at": "2026-01-10T19:00:00Z",
+        "expires_at": "2026-01-11T19:00:00.000Z",
+        "revoked_at": null,
+        "applied_through_sequence": 0
+      }
+    }
+  },
+  {
+    "name": "une réponse lente ne prolonge pas le délai",
+    "check": "admitMandateValidation",
+    "args": [
+      {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "active",
+        "validated_at": "2026-01-10T07:00:10Z",
+        "expires_at": "2026-01-11T07:00:10Z",
+        "revoked_at": null,
+        "applied_through_sequence": 0
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z"
+        }
+      },
+      {
+        "requestStartedAt": 1768071595000,
+        "now": 1768071601000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "mandate": {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "active",
+        "validated_at": "2026-01-10T19:00:00Z",
+        "expires_at": "2026-01-11T18:59:55.000Z",
+        "revoked_at": null,
+        "applied_through_sequence": 0
+      }
+    }
+  },
+  {
+    "name": "révocation reçue pendant la validation",
+    "check": "admitMandateValidation",
+    "args": [
+      {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "active",
+        "validated_at": "2026-01-10T07:00:10Z",
+        "expires_at": "2026-01-11T07:00:10Z",
+        "revoked_at": null,
+        "applied_through_sequence": 0
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z"
+        }
+      },
+      {
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "appliedThroughSequence": 1
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "revocations_pending"
+    }
+  },
+  {
+    "name": "mandat révoqué non rétabli",
+    "check": "admitMandateValidation",
+    "args": [
+      {
+        "mandate_id": "mandate-0001",
+        "revision": 1,
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "space_id": "space-alice-01",
+        "deployment_id": "deployment-01",
+        "deployment_revision": 1,
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "state": "revoked",
+        "validated_at": "2026-01-10T07:00:10Z",
+        "expires_at": "2026-01-11T07:00:10Z",
+        "revoked_at": "2026-01-10T08:00:00Z",
+        "applied_through_sequence": 0
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "body": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-0023",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "mandate.validate",
+        "result": {
+          "mandate_id": "mandate-0001",
+          "mandate_revision": 1,
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "applied_through_sequence": 0,
+          "validated_at": "2026-01-10T19:00:00Z",
+          "expires_at": "2026-01-11T19:00:00Z"
+        }
+      },
+      {
+        "requestStartedAt": 1768071600000,
+        "now": 1768071601000,
+        "appliedThroughSequence": 0
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_revoked"
+    }
+  },
+  {
+    "name": "enveloppe ouverte cohérente",
+    "check": "validateOpened",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "sealed",
+        "direction": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "expires_at": "2026-01-10T07:01:00Z",
+        "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+        "sender_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "recipient_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+        "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ="
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "deviceEncryptionPublicKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "now": 1768028430000
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "opération différente sous l’enveloppe",
+    "check": "validateOpened",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "sealed",
+        "direction": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "expires_at": "2026-01-10T07:01:00Z",
+        "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+        "sender_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "recipient_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+        "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ="
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.begin",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-publish-01",
+          "target": {
+            "kind": "new"
+          },
+          "source": {
+            "library_id": "library-alice-01",
+            "system_id": "controle-catalogue",
+            "version": 3
+          },
+          "archive": {
+            "bytes": 23,
+            "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b"
+          },
+          "settings": {
+            "bytes": 18,
+            "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+          }
+        }
+      },
+      {
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "deviceEncryptionPublicKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "now": 1768028430000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "exchange_correlation"
+    }
+  },
+  {
+    "name": "clé d’appareil non confirmée",
+    "check": "validateOpened",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "sealed",
+        "direction": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "expires_at": "2026-01-10T07:01:00Z",
+        "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+        "sender_public_key": "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg",
+        "recipient_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+        "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ="
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "deviceEncryptionPublicKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "now": 1768028430000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "identity_mismatch"
+    }
+  },
+  {
+    "name": "enveloppe expirée",
+    "check": "validateOpened",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "sealed",
+        "direction": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "expires_at": "2026-01-10T07:01:00Z",
+        "suite": "hpke-auth-x25519-hkdf-sha256-chacha20poly1305",
+        "sender_public_key": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "recipient_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+        "encapsulated_key": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "ciphertext": "c3ludGhldGljLW9wYXF1ZS1jaXBoZXJ0ZXh0LW5vdC1lbmNyeXB0ZWQ="
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "deviceEncryptionPublicKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ",
+        "now": 1768028460000
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "message_expired"
+    }
+  },
+  {
+    "name": "reçu d’une autre opération",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-other-01",
+            "operation": "publication.confirm",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "f9e1e33ca33d2632c77e6b8b247abd149303669455f9e1a032c92551352289fd",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:00:10Z",
+            "completed_at": "2026-01-10T07:00:11Z",
+            "result": {
+              "publication_id": "publication-01",
+              "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+              "deployment": {
+                "deployment_id": "deployment-01",
+                "revision": 1,
+                "version": 3,
+                "state": "active",
+                "schedule": "none",
+                "run_started": false
+              },
+              "mandate": {
+                "mandate_id": "mandate-0001",
+                "revision": 1,
+                "account_id": "account-alice",
+                "instance_id": "instance-alice-01",
+                "space_id": "space-alice-01",
+                "deployment_id": "deployment-01",
+                "deployment_revision": 1,
+                "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+                "state": "active",
+                "validated_at": "2026-01-10T07:00:10Z",
+                "expires_at": "2026-01-11T07:00:10Z",
+                "revoked_at": null,
+                "applied_through_sequence": 0
+              }
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "reçu avec une autre empreinte",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-activate-1",
+          "publication_id": "publication-01",
+          "plan_id": "plan-0001",
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "deployment_id": "deployment-01",
+          "expected_revision": null,
+          "approvals": [
+            "approval-script-01"
+          ],
+          "confirmation": "activate_deployment"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-0016",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.confirm",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-activate-1",
+            "operation": "publication.confirm",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:00:10Z",
+            "completed_at": "2026-01-10T07:00:11Z",
+            "result": {
+              "publication_id": "publication-01",
+              "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+              "deployment": {
+                "deployment_id": "deployment-01",
+                "revision": 1,
+                "version": 3,
+                "state": "active",
+                "schedule": "none",
+                "run_started": false
+              },
+              "mandate": {
+                "mandate_id": "mandate-0001",
+                "revision": 1,
+                "account_id": "account-alice",
+                "instance_id": "instance-alice-01",
+                "space_id": "space-alice-01",
+                "deployment_id": "deployment-01",
+                "deployment_revision": 1,
+                "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+                "state": "active",
+                "validated_at": "2026-01-10T07:00:10Z",
+                "expires_at": "2026-01-11T07:00:10Z",
+                "revoked_at": null,
+                "applied_through_sequence": 0
+              }
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "accusé d’un autre segment",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-0012",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.chunk",
+        "rights_generation": 1,
+        "body": {
+          "publication_id": "publication-01",
+          "part": "archive",
+          "offset": 12,
+          "bytes": 11,
+          "sha256": "518bee844eb43786b401952b449f4d2aef2239528bb10f81c8336a33a7af8092",
+          "data": "c2RsLWFyY2hpdmU="
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-0012",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "publication.chunk",
+        "result": {
+          "publication_id": "publication-01",
+          "state": "receiving",
+          "archive": {
+            "bytes": 23,
+            "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+            "next_offset": 23,
+            "last_chunk": {
+              "offset": 12,
+              "bytes": 11,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "settings": {
+            "bytes": 18,
+            "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+            "next_offset": 0,
+            "last_chunk": null
+          },
+          "expires_at": "2026-01-10T08:00:00Z"
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  }
+]

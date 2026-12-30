@@ -10,10 +10,11 @@ import { stableJson } from './protocol';
 type ReadOptions = NonNullable<Parameters<PilotTargetClient['read']>[2]>;
 export type SharedConsumerReadOptions = Omit<ReadOptions, 'previous'> & { previous?: SharedConsumerReadPage };
 type Phase = 'connecting' | 'ready' | 'revalidating' | 'error' | 'offline';
-export interface ResourceState { revision: number | null; legacyRevision: number | null; removed: boolean; invalidated: boolean; version: number }
+export interface ResourceState { interactionRevision?: number; revision: number | null; legacyRevision: number | null; removed: boolean; invalidated: boolean; version: number }
 export interface ConsumerConnectionState {
   authority?: { deadline: number; valid: boolean };
   scope: ConsumerTargetScope;
+  canSendChat?: boolean;
   capabilities: readonly ConsumerCapability[];
   phase: Phase;
   version: number;
@@ -26,6 +27,7 @@ export interface ConsumerConnectionState {
 }
 export type SharedConsumerReadPage<O extends ConsumerOperation = ConsumerOperation> = ConsumerReadPage<O> & { resourceKey: string; ownerVersion: number };
 export interface ConsumerLease {
+  setupChat: PilotTargetClient['setupChat'];
   state(): ConsumerConnectionState;
   read<O extends ConsumerOperation>(operation: O, body: ContentRequest<O>['body'], options?: SharedConsumerReadOptions): Promise<SharedConsumerReadPage<O>>;
   setVisible(visible: boolean): void;
@@ -227,7 +229,14 @@ export class ConsumerConnections {
     target.subscribers.add(subscriber); this.subscriberCount++;
     this.updateDemand(target, demanded);
     return {
-      state: () => { this.current(target); if (subscriber.released) throw changed(); return { ...target.state, scope: target.client.scope(), capabilities: target.client.capabilities(), authority: this.presentationAuthority(target), resources: Object.fromEntries([...target.resources].map(([key, value]) => [key, { ...value }])) }; },
+      setupChat: (operation, body, signal, guard) => target.client.setupChat(operation, body,
+        AbortSignal.any([signal, target.controller.signal]), () => {
+          this.current(target, signal);
+          if (!subscriber.visible || subscriber.released || target.state.phase !== 'ready' ||
+              this.presentationAuthority(target)?.valid === false) throw changed();
+          guard();
+        }),
+      state: () => { this.current(target); if (subscriber.released) throw changed(); return { ...target.state, scope: target.client.scope(), canSendChat: target.client.canSendChat(), capabilities: target.client.capabilities(), authority: this.presentationAuthority(target), resources: Object.fromEntries([...target.resources].map(([key, value]) => [key, { ...value }])) }; },
       read: async (operation, body, options = {}) => this.request(target, subscriber, operation, body, options) as unknown as Promise<SharedConsumerReadPage<typeof operation>>,
       setVisible: visible => {
         this.current(target); if (subscriber.released || subscriber.visible === visible) return;
@@ -401,7 +410,11 @@ export class ConsumerConnections {
       }
     }
     job.subscribers.clear();
-    if (error && !job.controller.signal.aborted && !(error instanceof PilotClientError && error.code === 'context_changed')) {
+    // A generation can finish or change while its visible blocks are being read.
+    // These capture failures are local to the optional view. Authority errors still fence the target.
+    const retiredReflection = job.desired.operation === 'conversation.reflections.read' && error instanceof PilotClientError &&
+      ['stale_revision', 'snapshot_expired', 'resource_limit', 'not_found'].includes(error.code);
+    if (error && !retiredReflection && !job.controller.signal.aborted && !(error instanceof PilotClientError && error.code === 'context_changed')) {
       if (consumerRetryable(error) && entry.client.readAuthority()) this.offline(entry); else this.block(entry, error);
     }
     this.runNext(entry);
@@ -509,6 +522,11 @@ export class ConsumerConnections {
       else if (change.kind === 'conversations.changed') {
         if (change.revision > (entry.state.catalogRevision ?? -1)) { entry.state.catalogRevision = change.revision; entry.state.catalogVersion = ++entry.stamp; this.cancelDesired(entry, desired => desired.operation.startsWith('conversations.')); }
       }
+      // A replacement generation retires the stop action independently of the transcript.
+      else if (change.kind === 'conversation.interactions_changed') {
+        const state = entry.resources.get(stableJson(change.scope));
+        if (state) state.interactionRevision = Math.max(state.interactionRevision ?? -1, change.revision);
+      }
       else if ('conversation_id' in change.scope) {
         if (change.kind === 'conversation.removed') {
           entry.state.catalogRevision = Math.max(entry.state.catalogRevision ?? -1, change.revision);
@@ -555,7 +573,7 @@ export class ConsumerConnections {
     if (retireClocks) { entry.state.catalogRevision = null; entry.state.projectsRevision = null; } entry.state.catalogVersion = ++entry.stamp; entry.state.projectsVersion = ++entry.stamp;
     this.prune(entry);
     for (const subscriber of entry.subscribers) if (subscriber.resource && !entry.resources.has(subscriber.resource)) entry.resources.set(subscriber.resource, { revision: null, legacyRevision: null, removed: false, invalidated: true, version: ++entry.stamp });
-    for (const state of entry.resources.values()) { if (retireClocks) { state.revision = null; state.legacyRevision = null; state.removed = false; } state.invalidated = true; state.version = ++entry.stamp; }
+    for (const state of entry.resources.values()) { if (retireClocks) { state.revision = null; state.legacyRevision = null; state.interactionRevision = undefined; state.removed = false; } state.invalidated = true; state.version = ++entry.stamp; }
   }
   private fence(entry: Entry, preserveRead = false): void {
     entry.authorityValid = false; entry.authorityEpoch++; entry.presentationDeadline = null;

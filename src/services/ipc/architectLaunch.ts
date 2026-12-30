@@ -45,6 +45,7 @@ export interface LaunchPreview {
   version: VersionKey;
   note: string | null;
   startMessageRequired: boolean;
+  entryPrompt?: string;
   startMessageHint: string | null;
   launchFields?: LaunchFields;
   runInputSchema?: unknown;

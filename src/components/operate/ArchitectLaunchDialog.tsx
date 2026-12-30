@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { composeStartMessage } from "../../services/agsdl/startMessage";
+import { EntryPrompt } from "../agsdl/EntryPrompt";
 import { parseLaunchValues } from "../../services/agsdl/launchFields";
 import { openExternalUrl } from "../../services/externalUrlOpener";
 import { architectLaunch, type LaunchConfiguration, type LaunchModelOverrides, type LaunchPreview, type RemoteMcpSettings } from "../../services/ipc/architectLaunch";
@@ -11,6 +13,7 @@ import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore"
 import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import { DisclosureSummary } from "../agsdl/DisclosureSummary";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
+import { ArchitectPublicationDialog } from "../architect/ArchitectPublicationDialog";
 import { ArchitectDialogShell } from "../architect/ArchitectDialogShell";
 import { Skeleton } from "../shared/Skeleton";
 import { Button } from "../ui/Button";
@@ -110,7 +113,18 @@ export function ArchiveRunSecrets({ version, onClose }: { version: VersionKey; o
 
 interface Problem { message: string; technical: string; recheck: boolean }
 
-export default function ArchitectLaunchDialog({ initialVersion }: { initialVersion?: VersionKey }) {
+interface LaunchDialogProps {
+  initialVersion?: VersionKey;
+}
+
+export default function ArchitectLaunchDialog(props: LaunchDialogProps) {
+  const deployment = useArchitectLaunchStore(state => state.window?.deployment);
+  const close = useArchitectLaunchStore(state => state.close);
+  if (deployment) return <ArchitectPublicationDialog {...deployment} onClose={close} />;
+  return <LocalLaunchDialog {...props} />;
+}
+
+function LocalLaunchDialog({ initialVersion }: LaunchDialogProps) {
   const { t, i18n } = useAgsdlTranslation();
   const close = useArchitectLaunchStore(state => state.close);
   const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof loadLaunchSystems>>>();
@@ -215,6 +229,7 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
   const date = openedAt.toLocaleString(i18n.resolvedLanguage, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const suggestedName = selected && `${selected.name.slice(0, 76)} · ${(release || date).slice(0, 40)}`;
   const runName = name ?? suggestedName ?? "";
+  const entryPrompt = current?.runInputSchema ? undefined : current?.entryPrompt;
   const messageMissing = !fields && !!current?.startMessageRequired && !message.trim();
   const settled = !!current && !checking && !pending;
   const ready = settled && !busy && !messageMissing && launchValues !== null;
@@ -303,7 +318,7 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
         version: current.version,
         configuration: current.configuration,
         expectedAutomaticWorkingFolder: current.configuration.workingFolder === null ? current.automaticWorkingFolder ?? null : null,
-        startMessage: !fields && current.startMessageRequired ? message : null,
+        startMessage: !fields && current.startMessageRequired ? composeStartMessage(entryPrompt, message) : null,
         ...(launchValues ? { launchValues } : {}),
         name: runName.trim() || suggestedName || null,
         consentToken: consent ? current.consentToken : null,
@@ -442,6 +457,7 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
       {fields && current && <LaunchFieldsForm schema={fields} hint={current.startMessageHint} values={fieldInputs} disabled={busy}
         onChange={(key, value) => setFieldInputs(previous => new Map(previous).set(key, value))} />}
       {!fields && current?.startMessageRequired && <div className="space-y-1">
+        {entryPrompt && <EntryPrompt prompt={entryPrompt} />}
         <label htmlFor="launch-start-message" className="block font-medium">{t(current.runInputSchema ? "agsdl.launch.jsonInput" : "agsdl.launch.message")}</label>
         {current.startMessageHint && <p className="!m-0 whitespace-pre-wrap break-words text-[11px] text-muted-foreground">
           {t("agsdl.launch.authorHint", { hint: current.startMessageHint })}</p>}

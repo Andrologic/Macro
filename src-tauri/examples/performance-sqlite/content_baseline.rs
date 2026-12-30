@@ -18,7 +18,7 @@ const PREFIX: &str = "chat:assistant-visible-provenance:v1:";
 const COUNT: &str =
     "SELECT COUNT(*) FROM messages WHERE conversation_id = ? AND role IN ('user','assistant')";
 const FIXTURE: &str =
-    "content-v8-native-argentic-recovery:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema55;metadata100;after50;window50";
+    "content-v9-native-server-macro-ai:mixed-256;assistant-14-fields;receipt-v2;update-latest-marker-256+64*i;batch100;tail100;schema59;metadata100;after50;window50";
 
 #[derive(Default)]
 struct Cell {
@@ -413,11 +413,17 @@ pub(super) async fn check_runtime(pool: &SqlitePool, path: &std::path::Path) -> 
     let fk: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
         .fetch_one(pool)
         .await?;
-    // Pin protocol 9 to a fresh pool. Migration 2 is historical and Architect
+    // Pin protocol 10 to a fresh pool. Migration 2 is historical and Architect
     // installs 49–51 and 53 separately during cutover.
-    let expected = [1].into_iter().chain(3..=48).chain([52, 54, 55]);
-    if !versions.iter().copied().eq(expected) || journal != "wal" || sync != 1 || fk != 1 {
-        return Err("Content baseline requires exact schema55/WAL/NORMAL/FK runtime".into());
+    let expected = [1].into_iter().chain(3..=48).chain([52]).chain(54..=59);
+    if !versions.iter().copied().eq(expected) {
+        return Err(format!(
+            "Content protocol 10 requires fresh schema59, got migrations {versions:?}"
+        )
+        .into());
+    }
+    if journal != "wal" || sync != 1 || fk != 1 {
+        return Err("Content baseline requires WAL/NORMAL/FK runtime".into());
     }
     Ok(
         json!({"migrations":versions,"journal_mode":journal,"synchronous":sync,"foreign_keys":fk,
@@ -860,7 +866,7 @@ pub(super) async fn run(pilot: bool) -> Result<Value> {
         cases.push(finish_case(pool, directory, outcome).await?);
     }
     Ok(
-        json!({"schema":9,"mode":"content-baseline","pilot":pilot,"reference_eligible":!pilot,
+        json!({"schema":10,"mode":"content-baseline","pilot":pilot,"reference_eligible":!pilot,
         "warmup":warmup,"samples":samples,"percentile":"nearest-rank","raw_observation_order":"execution order, warmup excluded",
         "fixture_sha256":format!("{:x}",Sha256::digest([FIXTURE.as_bytes(),include_str!("content_baseline.rs").as_bytes()].concat())),"fixture":FIXTURE,
         "boundary":"real Rust repository/SQLx/on-disk SQLite; no IPC, transport, capture, app or provider",

@@ -47,6 +47,7 @@ describe('0.3 compiler wire plan', () => {
     const result = await compile(doc), plan = requirePlan(result);
     expect(plan.format).toBe('macro-agsdl-compiled-plan/2');
     expect(plan.versions.profile).toBe('macro-agsdl-030-v1');
+    expect(plan.versions.runtime).toBe('macro-agsdl-runtime/030.3');
     expect(plan.entry).toBeNull();
     expect(plan.steps).toEqual([]);
     expect(plan.documentJson).toContain('9007199254740993');

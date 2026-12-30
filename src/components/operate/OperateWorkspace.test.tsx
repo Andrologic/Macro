@@ -17,6 +17,14 @@ import { WorkflowConversation030 } from '../agsdl/WorkflowConversation030';
 import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../test-utils/tauriRuntime';
 import type { RunHumanRequest030 } from '../../types/agsdlRunUi030';
 import { useAppStore } from '../../stores/useAppStore';
+import { macroServerContract as contract } from '../../../contracts/macro-pilot/v2/macro-server/validate.mjs';
+import type { Wire } from '../../../contracts/macro-pilot/v2/macro-server/rules.mjs';
+import inventory from '../../../contracts/macro-pilot/v2/macro-server/fixtures/inventory/valid/response-inventory-read-runs.json';
+import answered from '../../../contracts/macro-pilot/v2/macro-server/fixtures/control/valid/response-question-answer.json';
+import { createOperateServerInboxStore } from '../../stores/operateServerInboxStore';
+import { inventoryResult, serverExample, observed } from '../../services/operateServerInbox.testSupport';
+import { localDailyTiming, type DailyTiming } from '../../services/operateSchedules';
+import type { ServerActions } from './OperateServerRow';
 import OperateNavigator from './OperateNavigator';
 import { useOperateInboxStore } from '../../stores/useOperateInboxStore';
 import OperateRunPanel from './OperateRunPanel';
@@ -32,6 +40,13 @@ let root: Root | undefined;
 let host: HTMLDivElement;
 // Each visible agent opens its own conversation from the flat list.
 const threadButtons = () => [...host.querySelectorAll<HTMLButtonElement>('nav [data-operate-open-thread]')];
+async function confirmDeparture(action: 'daily' | 'launchNow') {
+  const label = i18n.t(`agsdl.inbox.server.${action}`, { ns: 'agsdl' });
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  expect(dialog.textContent).toContain(i18n.t('agsdl.inbox.server.consent.warning', { ns: 'agsdl' }));
+  const button = [...dialog.querySelectorAll('button')].find(item => item.textContent === label)!;
+  await act(async () => button.click());
+}
 const originalApp = useAppStore.getState();
 const originalInbox = useOperateInboxStore.getState();
 afterEach(() => {
@@ -387,6 +402,254 @@ it('loads archive run threads from an empty registry without opening the graph',
       conversationId: owner.planId,
       instanceId: 'native-instance',
     });
+  } finally {
+    removeTauriRuntimeMock();
+  }
+});
+
+it('schedules at local wall time and checks an uncertain receipt without submitting again', async () => {
+  installTauriRuntimeMock(async command => command === 'architect_list_projects' ? [] : undefined);
+  const clock = spyOn(Date, 'now').mockReturnValue(observed);
+  const { inbox } = createOperateServerInboxStore();
+  const snapshot = serverExample();
+  const read = snapshot.reads[0];
+  const item = read.snapshot.deployments[0];
+  const confirmed = { scheduleId: 'schedule', nextAtMs: observed + 3600000, timeZone: 'Europe/Paris' };
+  const publish = () => inbox.setState(structuredClone(snapshot));
+  const calls: string[] = [];
+  let requested: DailyTiming | undefined;
+  read.instanceCanLaunch = false;
+  read.relayCanRevoke = false;
+  const stream: ServerActions = {
+    async revoke() { throw new Error('unexpected revocation'); },
+    async receipt() { throw new Error('unexpected revocation receipt'); },
+    async launch() { throw new Error('unexpected launch'); },
+    async launchReceipt() { throw new Error('unexpected launch receipt'); },
+    async createDaily(row, timing) {
+      calls.push(row.deploymentId);
+      requested = timing;
+      item.schedulePending = true;
+      publish();
+      return undefined;
+    },
+    async scheduleReceipt(row) {
+      calls.push('receipt:' + row.deploymentId);
+      item.schedulePending = false;
+      item.schedule = confirmed;
+      publish();
+      return confirmed;
+    },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const row = () => host.querySelector<HTMLElement>('[data-operate-server="deployment"]');
+  const button = () => row()?.querySelector('button');
+  try {
+    await act(async () => root!.render(<OperateNavigator />));
+    expect(row()).toBeNull();
+    publish();
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    const input = row()!.querySelector('input')!;
+    expect(input.value).toBe('08:00');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '13:45');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button()!.click());
+    expect(calls).toEqual([]);
+    await confirmDeparture('daily');
+    expect(calls).toEqual([item.deployment_id]);
+    expect(requested).toEqual(localDailyTiming(13, 45, observed));
+    expect(row()?.querySelector('input')).toBeNull();
+    expect(row()?.textContent).not.toContain('Europe/Paris');
+    expect(button()?.textContent).toBe(i18n.t('agsdl.inbox.server.checkReceipt', { ns: 'agsdl' }));
+    await act(async () => button()!.click());
+    expect(calls).toEqual([item.deployment_id, 'receipt:' + item.deployment_id]);
+    expect(row()?.textContent).toContain(new Date(confirmed.nextAtMs).toLocaleString(i18n.resolvedLanguage, { timeZone: confirmed.timeZone }));
+    expect(button()).toBeNull();
+    await act(async () => inbox.setState({ current: [], reads: [] }));
+    expect(row()).toBeNull();
+  } finally {
+    clock.mockRestore();
+    removeTauriRuntimeMock();
+  }
+});
+
+it('offers only a receipt check while a manual launch is uncertain and focuses a visible server run', async () => {
+  installTauriRuntimeMock(async command => command === 'architect_list_projects' ? [] : undefined);
+  const clock = spyOn(Date, 'now').mockReturnValue(observed);
+  const { inbox } = createOperateServerInboxStore();
+  const snapshot = serverExample();
+  const read = snapshot.reads[0];
+  read.instanceCanSchedule = false;
+  const item = read.snapshot.deployments[0];
+  const publish = () => inbox.setState(structuredClone(snapshot));
+  const calls: string[] = [];
+  read.relayCanRevoke = false;
+  const stream: ServerActions = {
+    async revoke() { throw new Error('unexpected revocation'); },
+    async receipt() { throw new Error('unexpected revocation receipt'); },
+    async createDaily() { throw new Error('unexpected schedule'); },
+    async scheduleReceipt() { throw new Error('unexpected schedule receipt'); },
+    async launch() {
+      calls.push('launch');
+      item.launch = { operationId: 'operation', state: 'uncertain', unresolved: true };
+      publish();
+      return false;
+    },
+    async launchReceipt() {
+      calls.push('read');
+      item.launch = { operationId: 'operation', state: 'applied', unresolved: false, runId: 'two' };
+      publish();
+      return true;
+    },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const buttons = () => Array.from(host.querySelectorAll<HTMLButtonElement>('[data-operate-server="deployment"] button'));
+  try {
+    publish();
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    expect(buttons()).toHaveLength(1);
+    await act(async () => buttons()[0].click());
+    expect(calls).toEqual([]);
+    await confirmDeparture('launchNow');
+    expect(buttons().map(b => b.textContent)).toEqual([i18n.t('agsdl.inbox.server.launchReceipt', { ns: 'agsdl' })]);
+    await act(async () => buttons()[0].click());
+    expect(calls).toEqual(['launch', 'read']);
+    await act(async () => buttons().find(b => b.textContent === 'two')!.click());
+    expect(document.activeElement?.getAttribute('data-operate-server')).toBe('run');
+    read.snapshot.rights.permissions = ['deployments.read'];
+    await act(async () => publish());
+    expect(buttons()).toHaveLength(0);
+  } finally {
+    clock.mockRestore();
+    removeTauriRuntimeMock();
+  }
+});
+
+it('shows translated missing titles and one partial history notice until a complete server read replaces it', async () => {
+  installTauriRuntimeMock(async command => command === 'architect_list_projects' ? [] : undefined);
+  const { inbox, connect } = createOperateServerInboxStore(() => observed, null);
+  const { current: [binding], reads: [{ snapshot }] } = serverExample();
+  snapshot.runsTruncated = true;
+  for (const request of snapshot.runs[1].requests) request.title = null;
+  const stream = connect({ binding, async syncRevocations() {}, async read() { return structuredClone(snapshot); } });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  try {
+    await stream.refresh();
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    const notice = i18n.t('agsdl.inbox.server.partialHistory', { ns: 'agsdl' });
+    expect(host.textContent?.split(notice)).toHaveLength(2);
+    for (const kind of ['question', 'approval']) {
+      expect(host.textContent).toContain(i18n.t(`agsdl.inbox.untitled.${kind}`, { ns: 'agsdl' }));
+    }
+    snapshot.runsTruncated = false;
+    await act(async () => { await stream.refresh(); });
+    expect(host.textContent).not.toContain(notice);
+  } finally {
+    removeTauriRuntimeMock();
+  }
+});
+
+it('shows a personal MCP question on refresh and sends one answer to its run and thread', async () => {
+  installTauriRuntimeMock(async command => command === 'architect_list_projects' ? [] : undefined);
+  const response = structuredClone(inventory);
+  const { rights, runs, observed_at } = response.result;
+  rights.permissions.push('decisions.respond');
+  const binding = { ...serverExample().current[0], generation: rights.generation };
+  const [question] = runs[0].requests;
+  runs[0].requests = [];
+  const now = Date.parse(observed_at);
+  const clock = spyOn(Date, 'now').mockReturnValue(now);
+  const { connect, inbox } = createOperateServerInboxStore(() => now, null);
+  const answers: Wire[] = [];
+  const stream = connect({
+    binding, async syncRevocations() {},
+    mandates: {
+      contract, usage: 'personal', permissions: rights.permissions, isCurrent: () => true,
+      capabilities: ['macro-server-inventory-1', 'macro-server-decisions-1', 'macro-server-receipts-1'],
+      async relay() { throw new Error('Unexpected relay request'); },
+      async sealed(request) {
+        if (request.operation === 'inventory.read') return { ...response, result: inventoryResult(request, response.result), request_id: request.request_id };
+        answers.push(request);
+        const reply = structuredClone(answered);
+        reply.request_id = request.request_id;
+        reply.result.receipt.operation_id = request.body.operation_id;
+        reply.result.receipt.parameters_sha256 = contract.parametersDigest(request);
+        return reply;
+      },
+    },
+  });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const row = () => host.querySelector<HTMLElement>('[data-operate-server="request"]');
+  try {
+    await stream.refresh();
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    expect(row()).toBeNull();
+    runs[0].requests = [{ ...question, title: 'Quel jour ?' }];
+    await act(async () => { expect(await stream.refresh()).toBe(true); });
+    expect(row()?.textContent).toContain('Quel jour ?');
+    const input = row()!.querySelector('input')!;
+    const send = [...row()!.querySelectorAll('button')].find(button =>
+      button.textContent === i18n.t('agsdl.inbox.server.control.send', { ns: 'agsdl' }))!;
+    expect(send.disabled).toBe(true);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Lundi');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => send.click());
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ operation: 'question.answer', body: {
+      run_id: runs[0].run_id, thread_id: question.thread_id, request_id: question.request_id,
+      answer: { kind: 'text', text: 'Lundi' },
+    } });
+    expect(contract.validateMessage(answers[0]).valid).toBe(true);
+    expect(row()?.textContent).toContain(i18n.t('agsdl.inbox.server.control.answered', { ns: 'agsdl' }));
+    runs[0].requests = [];
+    await act(async () => { await stream.refresh(); });
+    expect(row()).toBeNull();
+    expect(answers).toHaveLength(1);
+  } finally {
+    clock.mockRestore();
+    removeTauriRuntimeMock();
+  }
+});
+
+it('shows dated server departures, focuses the actual blocker and hides history without run access', async () => {
+  installTauriRuntimeMock(async command => command === 'architect_list_projects' ? [] : undefined);
+  const { inbox, connect } = createOperateServerInboxStore(() => observed, null);
+  const snapshot = serverExample();
+  const { deployments, rights } = snapshot.reads[0].snapshot;
+  deployments[0].departureHistory = [
+    { firstDueAtMs: observed, dueAtMs: observed, reason: 'deployment_busy', blockingRunId: 'two' },
+    { firstDueAtMs: observed - 2 * 86400000, dueAtMs: observed - 86400000, reason: 'schedule_missed' },
+  ];
+  const stream = connect({ binding: snapshot.current[0], async syncRevocations() {},
+    async read() { return structuredClone(snapshot.reads[0].snapshot); } });
+  await stream.refresh();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  try {
+    await act(async () => root!.render(<OperateNavigator server={{ inbox, stream }} />));
+    const details = host.querySelector<HTMLDetailsElement>('[data-operate-server="deployment"] details')!;
+    details.open = true;
+    expect(details.querySelectorAll('time')).toHaveLength(3);
+    expect(details.querySelector('time')?.dateTime).toBe(new Date(observed).toISOString());
+    expect(details.textContent).toContain(i18n.t('agsdl.inbox.server.departures.schedule_missed', { ns: 'agsdl' }));
+    expect(details.querySelector('button')?.textContent).toContain('Review');
+    await act(async () => details.querySelector('button')!.click());
+    expect(document.activeElement?.getAttribute('data-operate-server')).toBe('run');
+    rights.permissions = ['deployments.read'];
+    await act(async () => { await stream.refresh(); });
+    expect(host.querySelector('[data-operate-server="deployment"] details')).toBeNull();
   } finally {
     removeTauriRuntimeMock();
   }

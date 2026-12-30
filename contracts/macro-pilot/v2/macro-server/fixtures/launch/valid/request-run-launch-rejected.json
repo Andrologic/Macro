@@ -1,0 +1,14 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-launch-03",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "run.launch",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-launch-2",
+    "deployment_id": "deployment-01",
+    "expected_revision": 1
+  }
+}

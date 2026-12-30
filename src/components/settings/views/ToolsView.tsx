@@ -8,11 +8,9 @@ import type { ToolRiskLevel } from '../../../types';
 import { Button } from '../../ui/Button';
 import { SettingsNotice } from '../SettingsNotice';
 import { MCPServersPanel } from '../mcp/MCPServersPanel';
-import { useSettingsSearch } from '../search/SettingsSearch';
 
 export function ToolsView() {
   const { t } = useTranslation();
-  const { query } = useSettingsSearch();
   const {
     internalTools,
     isLoading,
@@ -82,7 +80,6 @@ export function ToolsView() {
       )}
       <MCPServersPanel
         servers={mcpServers}
-        searchQuery={query}
         onToggleServer={toggleMCPServer}
         onUpsertServer={upsertMCPServer}
         onRemoveServer={removeMCPServer}

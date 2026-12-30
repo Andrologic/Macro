@@ -1,0 +1,27 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-mandate-expired",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "mandate.read",
+  "result": {
+    "mandate": {
+      "mandate_id": "mandate-0001",
+      "revision": 1,
+      "account_id": "account-alice",
+      "instance_id": "instance-alice-01",
+      "space_id": "space-alice-01",
+      "deployment_id": "deployment-01",
+      "deployment_revision": 1,
+      "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+      "state": "active",
+      "validated_at": "2026-01-10T07:00:10Z",
+      "expires_at": "2026-01-11T07:00:10Z",
+      "revoked_at": null,
+      "applied_through_sequence": 0
+    },
+    "departures": "expired",
+    "observed_at": "2026-01-11T07:00:10Z"
+  }
+}

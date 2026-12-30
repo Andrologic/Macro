@@ -182,6 +182,13 @@ describe('value schemas', () => {
     expect(validate([n('1')], { type: 'array', enum: [[true]] }).length).toBe(1);
   });
 
+  test('requires a single valid enum member to contain the entire selection', () => {
+    const schema = exact('{"type":"object","required":["list"],"properties":{"list":{"type":"array","maxItems":1}},"enum":[{"list":[0]},{"list":[0,1]}]}');
+    expect(descend(schema, ['list', n('0.0')])).toEqual([true, null]);
+    expect(descend(schema, ['list', n('1e0')])).toEqual([false, 'no allowed enum value contains the selected path']);
+    expect(descend(schema, ['list', n('1e999999999')])[0]).toBe(false);
+  });
+
   test('selects mathematical indices without converting huge numbers', () => {
     const schema = { type: 'object', properties: { list: { type: 'array', maxItems: n('9007199254740993'), items: { type: 'string' } } }, additionalProperties: false };
     expect(descend(schema, ['list', n('1.0')])).toEqual([true, null]);

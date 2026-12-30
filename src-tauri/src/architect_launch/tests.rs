@@ -503,8 +503,10 @@ async fn launch_fields_are_versioned_and_validated_at_archive_admission() {
     observe_fixture(&manager);
     let old = preview(&manager, &pool, data.path(), previous, None).await;
     assert!(old.start_message_required && old.launch_fields.is_none());
+    assert_eq!(old.entry_prompt.as_deref(), Some("Respond with OK."));
     let plan = preview(&manager, &pool, data.path(), version.clone(), None).await;
     assert!(!plan.start_message_required);
+    assert!(plan.entry_prompt.is_none());
     assert_eq!(serde_json::to_value(&plan.launch_fields).unwrap(), schema);
     let adapted = storage
         .adapt_version(&pool, version.clone(), "demo".into(), "Adapted".into())
@@ -1192,6 +1194,35 @@ async fn manual_launch_creates_distinct_folders_and_does_not_remember_an_overrid
 }
 
 #[tokio::test]
+async fn shell_only_launch_requires_approved_workspace_access_before_start() {
+    let data = tempfile::tempdir().unwrap();
+    let mut doc = manifest();
+    doc["agents"] = json!({});
+    doc["flow"] = json!({"entry":"report","steps":{
+        "report":{"type":"call","command":"echo 50 orders"}
+    }});
+    let (pool, version) = archive_fixture(data.path(), doc).await;
+    let manager = manager_for_test(data.path()).await;
+    let blocked = preview(&manager, &pool, data.path(), version.clone(), None).await;
+    assert_eq!(blocked.blockers[0].code, "commandWorkspaceRequired");
+    set_host_ceiling(&manager, json!("workspace")).await;
+    let ready = preview(&manager, &pool, data.path(), version.clone(), None).await;
+    assert!(ready.blockers.is_empty());
+    // Permissions can be withdrawn after the user has seen the plan.
+    set_host_ceiling(&manager, json!("read-only")).await;
+    let host = HostState::new();
+    let refusal = start::launch(
+        runtime(&host, &manager, &pool, data.path()),
+        request(version, ready.consent_token),
+    )
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(refusal.code, "commandWorkspaceRequired");
+    assert!(run_systems(&pool).await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn mcp_requirements_use_reachable_calls_and_refuse_unqualified_launch() {
     let data = tempfile::tempdir().unwrap();
     let mut doc = manifest();
@@ -1747,6 +1778,83 @@ async fn remove_test_snapshot(pool: &SqlitePool, manager: &ConfigManager, id: &s
     .await
     .unwrap();
     resources::remove_snapshot(&manager.root().join("agsdl-snapshots").join(snapshot)).unwrap();
+}
+
+tokio::task_local! {
+    pub(super) static BEFORE_ADMISSION: fn(&Path);
+}
+
+#[tokio::test]
+async fn admission_preserves_folder_errors_after_identity_capture() {
+    fn replace(folder: &Path) {
+        // Keep the original inode alive so the replacement cannot reuse it.
+        fs::rename(folder, folder.with_extension("original")).unwrap();
+        fs::create_dir(folder).unwrap();
+    }
+    fn remove(folder: &Path) {
+        fs::remove_dir(folder).unwrap();
+    }
+
+    for (selected, change, expected) in [
+        (true, replace as fn(&Path), "WORKING_FOLDER_CHANGED"),
+        (true, remove, "WORKING_FOLDER_CHANGED"),
+        (false, replace, "CAPTURE_CHANGED"),
+    ] {
+        let data = tempfile::tempdir().unwrap();
+        let workspace = tempfile::tempdir().unwrap();
+        let (pool, version) = archive_fixture(data.path(), manifest()).await;
+        let manager = manager_for_test(data.path()).await;
+        observe_fixture(&manager);
+        let host = HostState::new();
+        let agent = Arc::new(ScriptedAgent::default());
+        agent.install(&host);
+        let automatic = AutomaticFolder {
+            path: workspace.path(),
+            create_default: false,
+        };
+        let chosen = workspace.path().join("chosen");
+        fs::create_dir(&chosen).unwrap();
+        let prepared = prepare_with_automatic_root(
+            &manager,
+            &pool,
+            data.path(),
+            version.clone(),
+            Some(LaunchConfiguration {
+                working_folder: selected.then_some(chosen),
+                ..Default::default()
+            }),
+            BTreeMap::new(),
+            Some(automatic),
+        )
+        .await
+        .unwrap();
+        assert!(prepared.blockers.is_empty());
+        let mut launch = request(version, prepared.consent_token);
+        launch.configuration = prepared.configuration;
+        launch.expected_automatic_working_folder = prepared.automatic_working_folder;
+        let error = BEFORE_ADMISSION
+            .scope(
+                change,
+                start::launch_in(
+                    runtime(&host, &manager, &pool, data.path()),
+                    launch,
+                    Some(automatic),
+                ),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, expected);
+        assert_eq!(error.pointer, "workingFolder");
+        assert_eq!(agent.starts.load(Ordering::SeqCst), 0);
+        let runs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM architect_launch_runs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(runs, 0);
+        resources::cleanup(&pool, data.path(), manager.root())
+            .await
+            .unwrap();
+    }
 }
 
 #[tokio::test]
@@ -2523,6 +2631,93 @@ async fn recovery_reauthorizes_archive_source_and_current_policy() {
     assert!(recovery::authorize(&pool, &manager, data.path(), &row)
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn macro_server_reference() {
+    // The test executable can run on a different machine from the compiler.
+    let project = tempfile::tempdir().unwrap();
+    fs::write(
+        project.path().join("agsdl.json"),
+        include_bytes!("../../tests/fixtures/macro-server/project/agsdl.json"),
+    )
+    .unwrap();
+    let scenario: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/macro-server/scenario.json"
+    ))
+    .unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let (pool, version) = import_archive_fixture(data.path(), project.path()).await;
+    let manager = manager_for_test(data.path()).await;
+    observe_fixture(&manager);
+    let prepared = preview(&manager, &pool, data.path(), version.clone(), None).await;
+    assert!(
+        prepared.blockers.is_empty(),
+        "{:?}",
+        serde_json::to_value(&prepared.blockers).unwrap()
+    );
+    let host = HostState::new();
+    let agent = Arc::new(ScriptedAgent {
+        submission: Some(scenario["submission"].to_string()),
+        ..Default::default()
+    });
+    agent.install(&host);
+    let mut launch = request(version, prepared.consent_token);
+    launch.start_message = Some(scenario["input"].to_string());
+    let run = start::launch(runtime(&host, &manager, &pool, data.path()), launch)
+        .await
+        .unwrap();
+    let id = &run.capture.identity.system_start_id;
+    tokio::time::timeout(Duration::from_secs(10), agent.wait(&host, id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(agent.starts.load(Ordering::SeqCst), 1);
+
+    let query = api::RuntimeProjectionQuery030 {
+        system_start_id: id.clone(),
+        source: run.capture.source.clone(),
+        snapshot_id: Some(run.capture.identity.snapshot_id.clone()),
+    };
+    let projection = host
+        .runtime_projection(&pool, query.clone(), None)
+        .await
+        .unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let other_pool = crate::db::create_pool(&other.path().join("launch.db"))
+        .await
+        .unwrap();
+    api::interrupt_previous_runs(&other_pool).await.unwrap();
+    let denied = HostState::new()
+        .runtime_projection(&other_pool, query, None)
+        .await
+        .unwrap_err();
+
+    // Compare committed events in revision order, excluding generated identities.
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind.key, kind.value FROM engine_flow030_events AS e,
+                json_each(e.event_json, '$.kind') AS kind
+         WHERE e.system_id=? AND e.invocation_id=? AND e.receipt_json IS NOT NULL
+         ORDER BY CAST(json_extract(e.receipt_json,'$.revision') AS INTEGER)",
+    )
+    .bind(id)
+    .bind(&run.capture.identity.flow_invocation_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let expected = &scenario["expected"];
+    let kinds: Vec<_> = events.iter().map(|(kind, _)| kind).collect();
+    assert_eq!(json!(kinds), expected["events"]);
+    let entry: Value = serde_json::from_str(&events[0].1).unwrap();
+    let message: Value = serde_json::from_str(entry["message_json"].as_str().unwrap()).unwrap();
+    assert_eq!(message["resources"]["input"]["value"], scenario["input"]);
+    let work: Value = serde_json::from_str(&events[1].1).unwrap();
+    let output: Value =
+        serde_json::from_str(work["result"]["Completed"]["output_json"].as_str().unwrap()).unwrap();
+    assert_eq!(output["results"]["report"], expected["report"]);
+    assert_eq!(projection.verdict.unwrap(), expected["verdict"]);
+    assert_eq!(denied.code, expected["foreignRead"]);
+    remove_test_snapshot(&pool, &manager, id).await;
 }
 
 #[tokio::test]

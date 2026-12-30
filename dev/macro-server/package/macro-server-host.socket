@@ -1,0 +1,15 @@
+# Local commands of the spaces. See docs/macro-server/spaces.md. The host answers
+# only root and the accounts of the spaces, that the kernel identifies.
+[Unit]
+Description=Macro Server host socket
+Documentation=https://github.com/Andrologic/Macro/tree/main/docs/macro-server
+AssertPathExists=/etc/macro-server/host.json
+
+[Socket]
+ListenStream=/run/macro-server/host.sock
+SocketMode=0666
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

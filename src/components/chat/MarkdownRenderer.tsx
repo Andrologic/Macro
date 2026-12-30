@@ -1,5 +1,6 @@
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ThinkingBlock } from './ThinkingBlock';
 import { cn } from '../../utils/cn';
 import { BUILT_IN_TOOLS } from '../../services/tools/builtInTools';
 import { normalizeArchitectToolId } from '../../services/architectToolNames';
@@ -57,46 +58,6 @@ const getToolTraceIconName = (toolName: string): IconName => {
     TOOL_TRACE_ICON_BY_NAME.get(toolName) ??
     TOOL_TRACE_ICON_BY_NAME.get(normalizedToolName) ??
     'tool'
-  );
-};
-
-const ThinkingBlock: React.FC<{ content: string; blockKey: number; children?: React.ReactNode }> = ({
-  content,
-  blockKey: _blockKey,
-  children,
-}) => {
-  const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false);
-
-  return (
-    <div className="my-3 rounded-lg border border-primary/20 bg-primary/5 overflow-hidden">
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-primary/10 transition-colors"
-      >
-        <Icon
-          name={isOpen ? 'chevron-down' : 'chevron-right'}
-          size={14}
-          className="text-primary/80 shrink-0"
-        />
-        <span className="text-xs font-medium text-primary/80">
-          {t('chat.thinking', 'Thinking...')}
-        </span>
-        {!isOpen && (
-          <span className="text-xs text-muted-foreground/60 truncate flex-1">
-            {content.slice(0, 80)}{content.length > 80 ? '...' : ''}
-          </span>
-        )}
-      </button>
-
-      {isOpen && (
-        <div className="px-3 pb-3 pt-1 border-t border-primary/10">
-          <div className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">
-            {children ?? content}
-          </div>
-        </div>
-      )}
-    </div>
   );
 };
 
@@ -309,7 +270,7 @@ const MarkdownRendererBase: React.FC<MarkdownRendererProps> = ({
       {blocks.map((block, index) => {
         if (block.type === 'thinking') {
           return (
-            <ThinkingBlock key={`thinking-${index}`} content={block.content} blockKey={index}>
+            <ThinkingBlock key={`thinking-${index}`} content={block.content}>
               <Suspense fallback={<PlainMarkdownFallback content={block.content} />}>
                 <MarkdownRichContent content={block.content} isStreaming={isStreaming} />
               </Suspense>

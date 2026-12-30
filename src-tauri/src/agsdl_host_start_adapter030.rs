@@ -1,5 +1,6 @@
 //! Macro capture and intent adapters for the native Start transaction.
 use crate::agsdl_host::HostState;
+use crate::agsdl_host_capture::DesktopCapture;
 use crate::agsdl_host_capture::{self as capture, CompilationCapture};
 use crate::config::ConfigManager;
 use crate::db::agsdl_execution::{

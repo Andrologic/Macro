@@ -85,12 +85,14 @@ export const registerQuestionnaireApprovalScenarios = (
     });
 
     const footer = requireContainer().querySelector('[data-testid="tool-approval-footer"]');
+    expect(footer?.querySelector('[data-tour-id="chat-control-row"]')).toBeNull();
+    expect(requireContainer().querySelector('[data-testid="model-dropdown"]')).toBeNull();
     expect(footer?.textContent).toContain('Tool approval');
     expect(footer?.textContent).toContain('Run a terminal command');
     expect(footer?.textContent).toContain('System');
     expect(footer?.textContent).not.toContain('terminal_run');
     expect(footer?.textContent).toContain('Allow once');
-    expect(footer?.textContent).toContain('Allow for this conversation');
+    expect(footer?.textContent).toContain('Allow similar requests in this conversation');
     expect(requireContainer().querySelector('[data-testid="composer-editor"]')).toBeNull();
   });
 
@@ -107,7 +109,7 @@ export const registerQuestionnaireApprovalScenarios = (
     const footer = requireContainer().querySelector('[data-testid="tool-approval-footer"]');
     expect(footer?.textContent).toContain('interrupted');
     expect(footer?.textContent).not.toContain('Allow once');
-    expect(footer?.textContent).not.toContain('Allow for this conversation');
+    expect(footer?.textContent).not.toContain('Allow similar requests in this conversation');
     const buttons = Array.from(footer?.querySelectorAll('button') ?? []);
     await act(async () => {
       buttons.find((button) => button.textContent?.includes('Resume with a new turn'))?.click();
@@ -173,7 +175,7 @@ export const registerQuestionnaireApprovalScenarios = (
       candidate.textContent?.includes('Allow once')
     );
     const allowConversationButton = Array.from(requireContainer().querySelectorAll('button')).find((candidate) =>
-      candidate.textContent?.includes('Allow for this conversation')
+      candidate.textContent?.includes('Allow similar requests in this conversation')
     );
     const denyButton = Array.from(requireContainer().querySelectorAll('button')).find((candidate) =>
       candidate.textContent?.includes('Refuse')

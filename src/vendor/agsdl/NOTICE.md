@@ -44,6 +44,10 @@ use, including the 0.4 checks for approval comments and fan-out selections
 from joins. The shared exact JSON reader keeps number lexemes and member order.
 Macro selects validation rules by the document marker to support both
 editions. Harness modules 2.0.0 retain the capabilities of module 1.0.0.
+Macro adapts enum selection, route and join checks to the locked Argentic
+runtime. The compiler requests Argentic's diagnostic locations and edition
+list. The editor keeps the published diagnostic locations and its own list
+of supported contracts.
 
 Schemas and harness modules retain the published bytes. The 0.4 corpus,
 examples, specification and development-only Python oracle are pinned under

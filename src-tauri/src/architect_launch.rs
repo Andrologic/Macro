@@ -2,7 +2,6 @@
 use crate::architect_library::{
     archive::{VersionArchive, ARCHIVE_FORMAT},
     editor_document::{MacroSettings, WorkingFolderMode},
-    launch_fields::LaunchFields,
     preview::{self, CallTarget, ImportPreview, McpServer, McpTransport, Usage},
     storage::Storage,
 };
@@ -13,6 +12,7 @@ use crate::db::{
 };
 use crate::secrets::archive_mcp::{self, ArchiveMcpKey};
 use argentic_runtime::{capture::ModelOverride, persistence::dto::EngineSourceRevision};
+use macro_engine::{settings::LaunchFields, FINISHED_RUN_SQL};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -176,6 +176,8 @@ pub(crate) struct LaunchPreview {
     note: Option<String>,
     pub(crate) start_message_required: bool,
     start_message_hint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entry_prompt: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) launch_fields: Option<LaunchFields>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -341,15 +343,15 @@ impl VersionInput {
     }
 
     fn run_input_schema(&self, preview: &ImportPreview) -> Result<Option<Value>> {
-        if !argentic_core::supports_run_input(&preview.contract) {
-            return Ok(None);
-        }
-        let document: Value = serde_json::from_str(self.archive.source().authored_json())?;
-        Ok(document.pointer("/flow/input").cloned())
+        Ok(macro_engine::requirements::run_input_schema(
+            self.archive.source(),
+            &preview.contract,
+        )?)
     }
 
     fn requires_start_message(&self, preview: &ImportPreview) -> bool {
-        preview.entry_point.is_some() && self.settings.start_message_required.unwrap_or(true)
+        self.settings
+            .requires_start_message(preview.entry_point.is_some())
     }
 
     fn secret_id(
@@ -805,13 +807,6 @@ fn folder_reuse_token(scope: &Value) -> Result<String> {
 
 // Argentic records interruption separately from the verdict. Release the folder
 // only when the same run would be eligible for deletion.
-const FINISHED_RUN_SQL: &str = "
-    (r.state_json ->> '$.verdict' IS NOT NULL OR
-        (r.plan_json ->> '$.versions.contract' IN ('agsdl-0.4.0', 'agsdl-0.5.0', 'agsdl-prototype-run-input')
-         AND EXISTS(SELECT 1 FROM engine_flow030_interruptions i WHERE i.system_id=r.system_id)))
-    AND NOT EXISTS(SELECT 1 FROM engine_stop_quarantine q WHERE q.system_id=r.system_id)
-    AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.activations') WHERE value ->> '$.physical'=1)";
-
 async fn folder_in_use(db: &mut SqliteConnection, scope: &Value) -> Result<bool> {
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS(SELECT 1 FROM architect_launch_runs launch
@@ -942,6 +937,15 @@ fn requirements(
             )
         )
         && !crate::core::tool_policy::agsdl_native_read_only(policy);
+    // Shell calls run on the host without an agent whose permissions could
+    // authorize them. Check the effective policy at preview and again at Start.
+    if !workspace_calls
+        && preview.direct_calls.iter().any(|call| {
+            call.usage == Usage::Reachable && matches!(call.target, CallTarget::Shell { .. })
+        })
+    {
+        blockers.push(Blocker::new("commandWorkspaceRequired", ""));
+    }
     for (id, server) in &preview.mcp_servers {
         let qualified = launch_mcp.qualification.get(id).ok_or_else(storage_error)?;
         if !qualified.is_used() {
@@ -1321,14 +1325,31 @@ async fn prepare_with_consent(
     let consent_token = consent_token(&mut db, &input, &summary, &machine).await?;
     let run_input_schema = input.run_input_schema(&permissions_preview)?;
     let launch_fields = if permissions_preview.entry_point.is_some() && run_input_schema.is_none() {
-        input.settings.launch_fields().map_err(library_error)?
+        input
+            .settings
+            .launch_fields()
+            .map_err(|error| library_error(error.into()))?
     } else {
         None
     };
+    let free_message = run_input_schema.is_none()
+        && launch_fields.is_none()
+        && input.requires_start_message(&permissions_preview);
+    // Read only literal text from the frozen version. Resolving resources and
+    // dynamic references belongs to the runtime, never to the preview.
+    let entry_prompt = permissions_preview
+        .entry_point
+        .as_deref()
+        .filter(|_| free_message)
+        .and_then(|entry| document["flow"]["steps"].get(entry))
+        .filter(|step| step["type"] == "agent")
+        .and_then(|step| step["prompt"].as_str())
+        .filter(|prompt| !prompt.trim().is_empty())
+        .map(str::to_owned);
     Ok((
         LaunchPreview {
-            start_message_required: run_input_schema.is_some()
-                || launch_fields.is_none() && input.requires_start_message(&permissions_preview),
+            start_message_required: run_input_schema.is_some() || free_message,
+            entry_prompt,
             launch_fields,
             run_input_schema,
             note: input.note,

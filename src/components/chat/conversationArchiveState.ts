@@ -81,10 +81,11 @@ export const getArchiveViewConversations = (
 
 export const filterConversationsByQuery = (
   conversations: Conversation[],
-  searchQuery: string
+  searchQuery: string,
+  messageMatches?: ReadonlyMap<string, unknown>,
 ): Conversation[] => {
   return conversations.filter((conversation) =>
-    matchesLocalSearchQuery(searchQuery, [
+    messageMatches?.has(conversation.id) || matchesLocalSearchQuery(searchQuery, [
       conversation.title,
       conversation.description,
     ])

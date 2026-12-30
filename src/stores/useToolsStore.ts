@@ -117,6 +117,7 @@ const runtimeStatusToServerStatus = (
 const mergeMCPRuntimeSnapshot = (
   servers: MCPServer[],
   runtimeSnapshot: MCPRuntimeSnapshotDto | null,
+  polledServers?: ReadonlySet<MCPServer>,
 ): MCPServer[] => {
   if (!runtimeSnapshot?.servers.length) return servers;
   const latestByServerId = new Map<string, MCPRuntimeServerSnapshot>();
@@ -129,6 +130,8 @@ const mergeMCPRuntimeSnapshot = (
   return servers.map((server) => {
     const snapshot = latestByServerId.get(server.id);
     if (!snapshot) return server;
+    // A background poll must not replace a server being checked or undo a newer result.
+    if (polledServers && (!polledServers.has(server) || mcpRefreshTokens.has(server.id))) return server;
     const snapshotHasError = Boolean(snapshot.lastErrorCode || snapshot.lastError);
     const recoveredRuntimeError = snapshot.status === 'ready'
       && (server.status === 'degraded'
@@ -297,9 +300,10 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
 
   refreshMCPRuntimeSnapshot: async () => {
     try {
+      const polledServers = new Set(get().mcpServers);
       const runtimeSnapshot = await services.mcpRuntimeGetSnapshot();
       set((state) => ({
-        mcpServers: mergeMCPRuntimeSnapshot(state.mcpServers, runtimeSnapshot),
+        mcpServers: mergeMCPRuntimeSnapshot(state.mcpServers, runtimeSnapshot, polledServers),
       }));
     } catch {
       // Remote runtimes may not expose persistent MCP snapshots.

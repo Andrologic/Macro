@@ -405,6 +405,14 @@ const manualVendorChunk = (moduleId: string): string | undefined => {
 const manualChunk = (id: string): string | undefined => {
   if (id === MACRO_PILOT_VALIDATORS_VIRTUAL_ID) return "pilot-schema-validators";
   const moduleId = id.replace(/\\/g, "/");
+  if (moduleId.endsWith("/src/services/macroPilot/macroServerShape.generated.mjs")) {
+    return "macro-server-schema";
+  }
+  // Keep the shared document readers separate from the desktop shell. Locale
+  // segments are still imported together by the deferred AgSDL namespace.
+  if (moduleId.includes("/src/vendor/agsdl/")) return "agsdl-reader";
+  const locale = moduleId.match(/\/src\/i18n\/locales\/segments\/agsdl-([a-z-]+)\.json$/);
+  if (locale) return `agsdl-locale-${locale[1]}`;
   // Keep content validation within the existing native-client transport budget,
   // independently of the account and vault orchestration that imports it.
   if (moduleId.endsWith("/src/services/macroPilot/contentValidators.generated.js")) {
@@ -471,6 +479,20 @@ const PUBLIC_VITE_ENV_KEYS = [
   'VITE_REMOTE_WORKSPACE_ID',
 ] as const;
 
+// An explicit build mode keeps staging out of releases, including on machines
+// that also build the test client. The address never comes from a link.
+export function connectPreproductionOrigin(mode: string, value: string | undefined): string {
+  if (mode !== 'macro-preproduction') return '';
+  const url = value && URL.canParse(value) ? new URL(value) : null;
+  const labels = url?.hostname.split('.') ?? [];
+  if (!url || url.protocol !== 'https:' || value !== url.origin || url.port
+    || url.hostname.length > 253 || labels.length < 2 || /^\d+$/.test(labels.at(-1)!)
+    || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) {
+    throw new Error('Set MACRO_CONNECT_PREPRODUCTION_ORIGIN to an HTTPS origin with a DNS name and no port or path.');
+  }
+  return url.origin;
+}
+
 export default defineConfig(({ command, mode }): UserConfig => {
   const appVersion = readPackageVersion(projectRoot);
   const loadedEnv = loadEnv(mode, projectRoot, '');
@@ -491,7 +513,13 @@ export default defineConfig(({ command, mode }): UserConfig => {
     envPrefix: '__MACRO_NO_PUBLIC_ENV__',
     define: {
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
+      'import.meta.env.VITE_MACRO_CONNECT_PREPRODUCTION_ORIGIN': JSON.stringify(
+        connectPreproductionOrigin(mode, process.env.MACRO_CONNECT_PREPRODUCTION_ORIGIN),
+      ),
       ...publicDefines,
+      'import.meta.env.VITE_MACRO_TASK_AGENT': JSON.stringify(
+        (command === 'serve' || mode === 'macro-preproduction') && loadedEnv.VITE_MACRO_TASK_AGENT === '1' ? '1' : '',
+      ),
       'import.meta.env.VITE_MACRO_DEMO': JSON.stringify(
         command === 'build' ? '' : loadedEnv.VITE_MACRO_DEMO ?? '',
       ),

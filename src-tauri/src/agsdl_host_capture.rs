@@ -69,19 +69,17 @@ pub(crate) fn metadata_root(workspace: &Path) -> Result<PathBuf> {
     }
 }
 
-pub(crate) struct CompilationCapture {
-    pub source: EngineSourceRevision,
-    pub authored_source: String,
-    pub native_registry_json: String,
-    pub display_cards_json: String,
-    pub native_catalogue: ModelCapture,
-    pub result: Value,
-    pub generation: String,
-    pub call_permissions_json: String,
-    pub call_scope_json: String,
-    pub(crate) permission_notice030: bool,
-    pub(crate) harnesses: HarnessRegistry030,
-    pub(crate) archive_host_permissions: Option<crate::agsdl_permissions::RequestedPermissions>,
+pub(crate) type CompilationCapture = macro_engine::CompilationCapture<ModelCapture>;
+use macro_engine::StartCaptureMaterial030;
+
+pub(crate) trait DesktopCapture {
+    fn public(&self) -> ExecutionPreflight;
+    fn start_material030(
+        &self,
+        locked: &LockedExecutionSource,
+        request: &EngineStartRequest,
+        generation: &str,
+    ) -> Result<StartCaptureMaterial030>;
 }
 
 #[cfg(test)]
@@ -434,6 +432,7 @@ pub(crate) async fn observation_with_harnesses(
             &source.revision.source_sha256,
             &scope,
             project.user_read_only || project.is_read_only,
+            &[host_permissions],
             &mut registry,
         )
         .await?;
@@ -587,22 +586,6 @@ pub(crate) async fn compile_input(
     })
 }
 
-/// Correlated material for 09 to turn into StartCapture030 after it creates
-/// native identity, private capture and authorization. No field is a grant.
-pub(crate) struct StartCaptureMaterial030 {
-    pub source: EngineSourceRevision,
-    pub versions: EngineVersions,
-    pub authored_source: String,
-    pub compiled_plan_json: String,
-    pub registry_json: String,
-    pub native_catalogue_json: String,
-    pub call_permissions_json: String,
-    pub call_scope_json: String,
-    pub display_cards_json: String,
-    pub entry_unassessed: Vec<String>,
-    pub generation: String,
-}
-
 /// Authored steps include composition declarations, not literal content values.
 pub(crate) use crate::agsdl_host_qualification030::declared_steps030;
 pub(crate) fn product_slice030(
@@ -642,10 +625,10 @@ fn product_diagnostic(
     }
 }
 
-impl CompilationCapture {
+impl DesktopCapture for CompilationCapture {
     /// Called only under the fresh metadata lock.
     /// This prepares data; the host still authenticates content and authority.
-    pub(crate) fn start_material030(
+    fn start_material030(
         &self,
         locked: &LockedExecutionSource,
         request: &EngineStartRequest,
@@ -660,281 +643,7 @@ impl CompilationCapture {
         )
     }
 
-    pub(crate) fn start_material030_checked(
-        &self,
-        locked_revision: &EngineSourceRevision,
-        locked_source: &str,
-        locked_cards: &str,
-        request: &EngineStartRequest,
-        generation: &str,
-    ) -> Result<StartCaptureMaterial030> {
-        let refuse = || {
-            failure(
-                "CORRELATION",
-                "capture",
-                "Start 0.3 capture is not correlated",
-            )
-        };
-        if generation.is_empty()
-            || self.generation != generation
-            || request.profile != "macro-agsdl-030-v1"
-            || request.source != self.source
-            || locked_revision != &self.source
-            || locked_source != self.authored_source
-            || locked_cards != self.display_cards_json
-            || format!("{:x}", Sha256::digest(self.authored_source.as_bytes()))
-                != self.source.source_sha256
-            || self
-                .result
-                .pointer("/static/valid")
-                .and_then(Value::as_bool)
-                != Some(true)
-            || self
-                .result
-                .pointer("/runtime/supported")
-                .and_then(Value::as_bool)
-                != Some(true)
-            || self
-                .result
-                .pointer("/runtime/profile")
-                .and_then(Value::as_str)
-                != Some("macro-agsdl-030-v1")
-            || self.result.pointer("/runtime/source") != Some(&serde_json::to_value(&self.source)?)
-        {
-            return Err(refuse());
-        }
-        let mut ticket = exact_json::value(&self.native_registry_json)?;
-        let expected_entry = serde_json::to_value(&request.entry)?;
-        if ticket.get("startEntry") != Some(&expected_entry)
-            || self.result.pointer("/entryValidation/messageJson")
-                != Some(expected_entry.get("messageJson").unwrap_or(&Value::Null))
-            || self
-                .result
-                .pointer("/entryValidation/shapeValid")
-                .and_then(Value::as_bool)
-                != Some(true)
-        {
-            return Err(refuse());
-        }
-        for (field, captured) in [
-            ("callPermissions", &self.call_permissions_json),
-            ("callScope", &self.call_scope_json),
-        ] {
-            let observed = ticket.get(field).ok_or_else(refuse)?.to_string();
-            if !crate::db::agsdl_execution::json_lexemes030::document_tokens_equal(
-                &observed, captured,
-            )? {
-                return Err(refuse());
-            }
-        }
-        let unassessed = self
-            .result
-            .pointer("/entryValidation/unassessed")
-            .and_then(Value::as_array)
-            .ok_or_else(refuse)?
-            .iter()
-            .map(|item| item.as_str().map(str::to_owned).ok_or_else(refuse))
-            .collect::<Result<Vec<_>>>()?;
-        let entry_valid = self
-            .result
-            .pointer("/entryValidation/valid")
-            .and_then(Value::as_bool)
-            .ok_or_else(refuse)?;
-        if entry_valid != unassessed.is_empty()
-            || unassessed.iter().any(|item| item.trim().is_empty())
-        {
-            return Err(refuse());
-        }
-        for field in [
-            "startEntry",
-            "deliveryInput",
-            "callInput",
-            "toolPolicyInput",
-            "callPermissions",
-            "callScope",
-        ] {
-            ticket.as_object_mut().ok_or_else(refuse)?.remove(field);
-        }
-        let registry_json = self
-            .result
-            .get("capturedRegistryJson")
-            .and_then(Value::as_str)
-            .ok_or_else(refuse)?;
-        if !crate::db::agsdl_execution::json_lexemes030::document_tokens_equal(
-            registry_json,
-            &ticket.to_string(),
-        )? {
-            return Err(refuse());
-        }
-        let registry = exact_json::value(registry_json)?;
-        let plan_json = self
-            .result
-            .get("compiledPlanJson")
-            .and_then(Value::as_str)
-            .ok_or_else(refuse)?;
-        let plan = exact_json::value(plan_json)?;
-        let versions: EngineVersions =
-            serde_json::from_value(plan.get("versions").cloned().ok_or_else(refuse)?)?;
-        let document = plan
-            .get("documentJson")
-            .and_then(Value::as_str)
-            .ok_or_else(refuse)?;
-        let authored = exact_json::value(&self.authored_source)?;
-        if registry.get("format").and_then(Value::as_str) != Some("macro-agsdl-registry/030")
-            || registry.get("version").and_then(Value::as_str) != Some(versions.registry.as_str())
-            || self
-                .result
-                .pointer("/runtime/registryVersion")
-                .and_then(Value::as_str)
-                != Some(versions.registry.as_str())
-            || plan.get("format").and_then(Value::as_str) != Some("macro-agsdl-compiled-plan/2")
-            || versions.snapshot != "2"
-            || !argentic_core::supports_contract(&versions.contract)
-            || versions.profile != request.profile
-            || authored.get("contract").and_then(Value::as_str) != Some(versions.contract.as_str())
-            || plan
-                .get("entry")
-                .is_none_or(|entry| entry.is_null() != request.entry.is_none())
-            || plan.get("source") != Some(&serde_json::to_value(&self.source)?)
-            || !crate::db::agsdl_execution::json_lexemes030::document_tokens_equal(
-                document,
-                &self.authored_source,
-            )?
-        {
-            return Err(refuse());
-        }
-        if let Some(diagnostic) = product_diagnostic(
-            &authored,
-            Some(plan_json),
-            self.archive_host_permissions.as_ref(),
-            &self.harnesses,
-        ) {
-            return Err(failure(
-                &diagnostic.code,
-                &diagnostic.pointer,
-                &diagnostic.message,
-            ));
-        }
-        Ok(StartCaptureMaterial030 {
-            source: self.source.clone(),
-            versions,
-            authored_source: self.authored_source.clone(),
-            compiled_plan_json: plan_json.to_owned(),
-            registry_json: registry_json.to_owned(),
-            native_catalogue_json: serde_json::to_string(&self.native_catalogue)?,
-            call_permissions_json: self.call_permissions_json.clone(),
-            call_scope_json: self.call_scope_json.clone(),
-            display_cards_json: self.display_cards_json.clone(),
-            entry_unassessed: unassessed,
-            generation: self.generation.clone(),
-        })
-    }
-}
-
-/// Use only the native observation retained before crossing the compiler host.
-/// A module declares version coverage; it never proves installation or a grant.
-fn local_harness_diagnostics030(authored: &str, registry_json: &str) -> Vec<PreflightDiagnostic> {
-    let Ok(document) = exact_json::value(authored) else {
-        return vec![];
-    };
-    let Ok(registry) = exact_json::value(registry_json) else {
-        return vec![];
-    };
-    if !document
-        .get("contract")
-        .and_then(Value::as_str)
-        .is_some_and(argentic_core::supports_contract)
-    {
-        return vec![];
-    }
-    let Some(agents) = document.get("agents").and_then(Value::as_object) else {
-        return vec![];
-    };
-    agents
-        .iter()
-        .filter_map(|(agent_name, agent)| {
-            let name = agent.get("harness").and_then(Value::as_str)?;
-            if !matches!(name, "opencode" | "pi") {
-                return None;
-            }
-            let observed = registry
-                .get("harnesses")
-                .and_then(Value::as_array)
-                .and_then(|entries| {
-                    entries
-                        .iter()
-                        .find(|entry| entry.get("harness").and_then(Value::as_str) == Some(name))
-                });
-            let (code, message) = match observed {
-                None => (
-                    "HARNESS_INSTALLATION_UNASSESSED",
-                    "The local harness installation could not be assessed.",
-                ),
-                Some(entry)
-                    if entry.get("installation").and_then(Value::as_str) == Some("missing") =>
-                {
-                    (
-                        "HARNESS_NOT_INSTALLED",
-                        "The named harness executable was not found in PATH.",
-                    )
-                }
-                Some(entry) => {
-                    let version = entry
-                        .get("version")
-                        .and_then(Value::as_str)
-                        .and_then(|s| semver::Version::parse(s).ok());
-                    let requirement = registry
-                        .get("modules")
-                        .and_then(Value::as_array)
-                        .and_then(|modules| {
-                            modules.iter().find(|module| {
-                                module.get("harness").and_then(Value::as_str) == Some(name)
-                            })
-                        })
-                        .and_then(|module| module.get("moduleJson").and_then(Value::as_str))
-                        .and_then(|module| exact_json::value(module).ok())
-                        .and_then(|module| {
-                            module
-                                .get("harnessVersions")
-                                .and_then(Value::as_str)
-                                .map(str::to_owned)
-                        })
-                        .and_then(|range| {
-                            semver::VersionReq::parse(
-                                &range.replace(" <", ", <").replace(" >", ", >"),
-                            )
-                            .ok()
-                        });
-                    match (version, requirement) {
-                        (Some(version), Some(range)) if !range.matches(&version) => (
-                            "HARNESS_VERSION_UNSUPPORTED",
-                            "The installed harness version is outside the bundled module range.",
-                        ),
-                        (Some(_), Some(_)) => (
-                            "HARNESS_ADAPTER_UNAVAILABLE",
-                            "No qualified native adapter is registered for this harness.",
-                        ),
-                        _ => (
-                            "HARNESS_VERSION_UNASSESSED",
-                            "The harness version or its supported range could not be assessed.",
-                        ),
-                    }
-                }
-            };
-            Some(PreflightDiagnostic {
-                code: code.into(),
-                pointer: format!(
-                    "/agents/{}/harness",
-                    agent_name.replace('~', "~0").replace('/', "~1")
-                ),
-                message: message.into(),
-            })
-        })
-        .collect()
-}
-
-impl CompilationCapture {
-    pub(crate) fn public(&self) -> ExecutionPreflight {
+    fn public(&self) -> ExecutionPreflight {
         let findings: Vec<_> = ["/static/diagnostics", "/runtime/diagnostics"]
             .into_iter()
             .flat_map(|path| {
@@ -1057,6 +766,108 @@ impl CompilationCapture {
                 == Some(true),
         }
     }
+}
+
+/// Use only the native observation retained before crossing the compiler host.
+/// A module declares version coverage; it never proves installation or a grant.
+fn local_harness_diagnostics030(authored: &str, registry_json: &str) -> Vec<PreflightDiagnostic> {
+    let Ok(document) = exact_json::value(authored) else {
+        return vec![];
+    };
+    let Ok(registry) = exact_json::value(registry_json) else {
+        return vec![];
+    };
+    if !document
+        .get("contract")
+        .and_then(Value::as_str)
+        .is_some_and(argentic_core::supports_contract)
+    {
+        return vec![];
+    }
+    let Some(agents) = document.get("agents").and_then(Value::as_object) else {
+        return vec![];
+    };
+    agents
+        .iter()
+        .filter_map(|(agent_name, agent)| {
+            let name = agent.get("harness").and_then(Value::as_str)?;
+            if !matches!(name, "opencode" | "pi") {
+                return None;
+            }
+            let observed = registry
+                .get("harnesses")
+                .and_then(Value::as_array)
+                .and_then(|entries| {
+                    entries
+                        .iter()
+                        .find(|entry| entry.get("harness").and_then(Value::as_str) == Some(name))
+                });
+            let (code, message) = match observed {
+                None => (
+                    "HARNESS_INSTALLATION_UNASSESSED",
+                    "The local harness installation could not be assessed.",
+                ),
+                Some(entry)
+                    if entry.get("installation").and_then(Value::as_str) == Some("missing") =>
+                {
+                    (
+                        "HARNESS_NOT_INSTALLED",
+                        "The named harness executable was not found in PATH.",
+                    )
+                }
+                Some(entry) => {
+                    let version = entry
+                        .get("version")
+                        .and_then(Value::as_str)
+                        .and_then(|s| semver::Version::parse(s).ok());
+                    let requirement = registry
+                        .get("modules")
+                        .and_then(Value::as_array)
+                        .and_then(|modules| {
+                            modules.iter().find(|module| {
+                                module.get("harness").and_then(Value::as_str) == Some(name)
+                            })
+                        })
+                        .and_then(|module| module.get("moduleJson").and_then(Value::as_str))
+                        .and_then(|module| exact_json::value(module).ok())
+                        .and_then(|module| {
+                            module
+                                .get("harnessVersions")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned)
+                        })
+                        .and_then(|range| {
+                            semver::VersionReq::parse(
+                                &range.replace(" <", ", <").replace(" >", ", >"),
+                            )
+                            .ok()
+                        });
+                    match (version, requirement) {
+                        (Some(version), Some(range)) if !range.matches(&version) => (
+                            "HARNESS_VERSION_UNSUPPORTED",
+                            "The installed harness version is outside the bundled module range.",
+                        ),
+                        (Some(_), Some(_)) => (
+                            "HARNESS_ADAPTER_UNAVAILABLE",
+                            "No qualified native adapter is registered for this harness.",
+                        ),
+                        _ => (
+                            "HARNESS_VERSION_UNASSESSED",
+                            "The harness version or its supported range could not be assessed.",
+                        ),
+                    }
+                }
+            };
+            Some(PreflightDiagnostic {
+                code: code.into(),
+                pointer: format!(
+                    "/agents/{}/harness",
+                    agent_name.replace('~', "~0").replace('/', "~1")
+                ),
+                message: message.into(),
+            })
+        })
+        .collect()
 }
 
 fn graphless_resource_support030(

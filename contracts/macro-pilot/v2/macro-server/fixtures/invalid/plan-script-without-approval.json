@@ -1,0 +1,94 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-0015",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.prepare",
+  "result": {
+    "outcome": "ready",
+    "plan": {
+      "plan_id": "plan-0001",
+      "publication_id": "publication-01",
+      "account_id": "account-alice",
+      "instance_id": "instance-alice-01",
+      "space_id": "space-alice-01",
+      "usage": "personal",
+      "deployment": {
+        "deployment_id": "deployment-01",
+        "base_revision": null,
+        "next_revision": 1
+      },
+      "source": {
+        "library_id": "library-alice-01",
+        "system_id": "controle-catalogue",
+        "version": 3
+      },
+      "version": {
+        "archive_bytes": 23,
+        "archive_sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+        "compilation_source_sha256": "b4ef283d35a2f6f4cf1dc32de95657cd0781fa73a979909b1e4982a76808fbd3",
+        "settings_sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558"
+      },
+      "configuration_sha256": "f5bfcb935a752877a28ee49cf48fbee9006f2263979c9f398451295733bcac88",
+      "models": [
+        {
+          "component": "agents/controleur",
+          "provider": "owner_provider",
+          "provider_id": "provider-demo",
+          "model_id": "model-demo",
+          "destination": "https://models.example.test/v1"
+        }
+      ],
+      "connections": [
+        {
+          "component": "agents/controleur",
+          "connection_id": "connection-catalogue",
+          "generation": 1,
+          "destination": "https://catalogue.example.test/mcp",
+          "secret_names": [
+            "CATALOGUE_TOKEN"
+          ]
+        }
+      ],
+      "permissions": [
+        {
+          "component": "agents/controleur",
+          "capability": "models",
+          "access": "call",
+          "destination": "https://models.example.test/v1",
+          "subject_sha256": null,
+          "approval_id": null
+        },
+        {
+          "component": "agents/controleur",
+          "capability": "remote_mcp",
+          "access": "call",
+          "destination": "https://catalogue.example.test/mcp",
+          "subject_sha256": null,
+          "approval_id": null
+        },
+        {
+          "component": "agents/controleur",
+          "capability": "private_files",
+          "access": "write",
+          "destination": null,
+          "subject_sha256": null,
+          "approval_id": null
+        },
+        {
+          "component": "tools/rapport",
+          "capability": "custom_scripts",
+          "access": "execute",
+          "destination": null,
+          "subject_sha256": "e148e93bdab38059f8de9e42d99a3a5edb51f9371cff4069ffa0d5ae0d2c9445",
+          "approval_id": null
+        }
+      ],
+      "changes": [],
+      "prepared_at": "2026-01-10T07:00:00Z",
+      "expires_at": "2026-01-10T07:30:00Z"
+    },
+    "plan_sha256": "af010d27fcea72b1917439e58d308e065a8e0845a7f080e05cf799db2ddb0210"
+  }
+}

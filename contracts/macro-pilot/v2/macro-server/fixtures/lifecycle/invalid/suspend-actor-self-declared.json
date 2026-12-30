@@ -1,0 +1,19 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-lifecycle-01",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "deployment.suspend",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-suspend-1",
+    "deployment_id": "deployment-01",
+    "expected_revision": 1,
+    "actor": {
+      "account_id": "account-alice",
+      "session_id": "session-alice-01",
+      "device_id": "device-alice-01"
+    }
+  }
+}

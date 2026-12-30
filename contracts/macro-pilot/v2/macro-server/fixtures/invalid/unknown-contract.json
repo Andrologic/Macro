@@ -1,0 +1,9 @@
+{
+  "contract": "macro-server-2",
+  "type": "request",
+  "request_id": "request-0006",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "rights.read",
+  "body": {}
+}

@@ -1,0 +1,13 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-0017",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.abort",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-abort-001",
+    "publication_id": "publication-03"
+  }
+}

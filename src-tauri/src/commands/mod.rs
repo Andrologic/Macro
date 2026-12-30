@@ -9,6 +9,7 @@ pub mod conversation_management;
 pub mod fs;
 pub mod http_resources;
 pub mod mcp;
+pub mod mcp_account;
 pub mod pilot_device;
 pub mod pilot_files;
 pub mod pilot_policy;

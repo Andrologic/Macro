@@ -1,0 +1,30 @@
+{
+  "projectFormat": "agsdl-project-2",
+  "contract": "agsdl-0.5.0",
+  "id": "daily-summary",
+  "agents": {
+    "analyst": {
+      "harness": "codex",
+      "permissions": "read-only",
+      "results": {
+        "report": { "required": true, "schema": { "type": "string" } }
+      }
+    }
+  },
+  "flow": {
+    "input": {
+      "type": "object",
+      "properties": { "orders": { "type": "integer" } },
+      "required": ["orders"],
+      "additionalProperties": false
+    },
+    "entry": "summarize",
+    "steps": {
+      "summarize": {
+        "type": "agent",
+        "agent": "analyst",
+        "prompt": "Report the number of orders for today."
+      }
+    }
+  }
+}

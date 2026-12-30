@@ -921,6 +921,8 @@ pub fn run() {
         })
         .invoke_handler(profile_handler![
             host_telemetry::host_telemetry_read,
+            commands::mcp_account::mcp_account_listen,
+            commands::mcp_account::mcp_account_answer,
             commands::pilot_device::pilot_device_name,
             commands::pilot_policy::pilot_content_policy,
             commands::pilot_secrets::pilot_vault_activate,
@@ -929,6 +931,9 @@ pub fn run() {
             commands::pilot_secrets::pilot_secret_read,
             commands::pilot_secrets::pilot_secret_write,
             commands::pilot_secrets::pilot_secret_delete,
+            commands::pilot_secrets::server::macro_server_device_key,
+            commands::pilot_secrets::server::macro_server_seal,
+            commands::pilot_secrets::server::macro_server_open,
             // Database commands
             commands::db_get_initialization_status,
             commands::db_retry_initialize,
@@ -1081,6 +1086,8 @@ pub fn run() {
             commands::architect_library::architect_save_version,
             commands::architect_library::architect_list_versions,
             commands::architect_library::architect_get_version,
+            commands::architect_library::architect_publication_source,
+            commands::architect_library::architect_publication_archive,
             commands::architect_library::architect_delete_version,
             commands::architect_library::architect_adapt_version,
             commands::architect_library::architect_adapt_recovery_draft,

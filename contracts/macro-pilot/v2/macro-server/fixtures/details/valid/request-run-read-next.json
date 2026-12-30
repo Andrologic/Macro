@@ -1,0 +1,18 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-detail-03",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "run.read",
+  "rights_generation": 1,
+  "body": {
+    "run_id": "run-0000",
+    "thread_id": null,
+    "cursor": {
+      "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "part": 0,
+      "offset": 30
+    }
+  }
+}

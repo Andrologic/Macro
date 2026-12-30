@@ -1,9 +1,10 @@
 # Systèmes agentiques : cahier des charges
 
-Statut : décisions produit du 22 novembre 2026, recalibrées le 23 novembre
-après la publication d'AgSDL 0.4.0 et 0.5.0 et l'ouverture des projets et des
-archives par Argentic. Base de code de référence : `main` à la révision
-`7523ec54`.
+Les décisions produit du 22 novembre 2026 ont été révisées le 23 novembre
+après la publication d’AgSDL 0.4.0 et 0.5.0 et la prise en charge des projets
+et archives par Argentic. La révision de référence était alors `7523ec54` sur
+`main`. Les mises à jour des 22 et 23 décembre 2026 précisent les
+déploiements, les accès et les capacités de [Macro Server](macro-server.md).
 
 Ce document fixe la cible de Macro après son recentrage sur les systèmes
 agentiques AgSDL. Il prévaut sur la [spécification fonctionnelle](functional-spec.md)
@@ -14,7 +15,7 @@ plus bas, car une grande partie de leur contenu concerne des fonctions retirées
 ## 1. Recentrage du produit
 
 Macro abandonne l'édition et le développement logiciel assistés par IA. Il sert
-désormais à concevoir, lancer, suivre et partager des systèmes agentiques décrits
+désormais à concevoir, lancer, déployer, suivre et partager des systèmes agentiques décrits
 en [AgSDL](agsdl-030.md) et exécutés par le moteur Argentic.
 
 Le public visé a un minimum de culture technique sans être développeur.
@@ -26,8 +27,8 @@ Macro garde trois modes :
 
 | Mode | Rôle |
 | --- | --- |
-| Architect | Concevoir un système, l’enregistrer en versions et préparer directement le lancement d’une version. |
-| Operate | Lancer des versions, suivre et déboguer les exécutions, répondre aux agents. |
+| Architect | Concevoir un système, enregistrer ses versions, préparer un lancement ponctuel ou déployer une version. |
+| Operate | Lancer des versions, programmer des départs sur le serveur, administrer les déploiements, suivre et déboguer les exécutions, répondre aux agents. |
 | Chat | Conversations indépendantes, inchangées par ce chantier. |
 
 Le mode Implement disparaît : Operate le remplace.
@@ -38,13 +39,16 @@ Le mode Implement disparaît : Operate le remplace.
 | --- | --- |
 | Projet | Classeur d'Architect qui range des blueprints, leurs versions et leurs exécutions. Une exécution suit le projet de son blueprint : le lancement ne demande pas de projet. Il n'est lié ni à un dépôt de code ni à un dossier choisi par l'utilisateur. |
 | Blueprint | Un système agentique en cours de conception : un brouillon modifiable et la liste de ses versions. |
-| Brouillon | Un dossier de projet AgSDL (`agsdl-project-1`) rangé dans les données de Macro : le manifeste `agsdl.json` et les fichiers des agents, du flow, des skills et des serveurs MCP. |
+| Brouillon | Un dossier de projet AgSDL contenant le manifeste `agsdl.json` et les fichiers des agents, du flow, des skills et des serveurs MCP. |
 | Version | Un état figé et numéroté d'un blueprint (v1, v2…), avec une note facultative. Elle prend la forme d'une archive. |
-| Archive | Le fichier `.agsdl` (`agsdl-archive-1`) d'une version : un zip standard qui contient tout ce qui doit voyager avec le système, avec un inventaire et une empreinte par fichier. |
+| Archive | Le fichier `.agsdl` d’une version, au format ZIP avec un inventaire et une empreinte par fichier. Les réglages Macro l’accompagnent séparément lors d’un déploiement. |
 | Réglages Macro | Ce que l'auteur règle pour Macro sans changer le document : threads masqués, indication du message de départ, mode de dossier, champs de lancement. Ils accompagnent chaque version dans un fichier propre à Macro. |
-| Exécution | Un lancement d'une version, sur une machine. Plusieurs exécutions d'un même blueprint peuvent tourner en parallèle. |
+| Espace privé | Sur un serveur personnel ou sur invitation, une instance Macro Connect réservée à un compte, avec ses données et ses accès. |
+| Déploiement | Installation durable d’une version dans un espace privé, avec ses accès et son historique. La première livraison prévoit un déploiement par système et par espace. |
+| Exécution | Un lancement ponctuel ou issu d’un déploiement. Chaque exécution conserve sa version et sa configuration effective sur la machine qui la réalise. |
 | Thread | La conversation d'une instance d'agent dans une exécution. |
-| Configuration de lancement | Les réglages propres à la machine qui lance un blueprint : dossier, modèles de remplacement, secrets, accord sur les permissions. |
+| Configuration de lancement | Les réglages propres à la machine d’exécution, dont le dossier, les modèles de remplacement, les références aux accès et l’accord sur les permissions. |
+| Programmation | Une règle de lancement différé ou périodique. Sur le serveur, elle appartient à un déploiement. |
 | Machine | Un ordinateur ou un serveur relié par Macro Connect, capable d'exécuter des systèmes. |
 
 ## 3. Décisions
@@ -62,9 +66,13 @@ Le mode Implement disparaît : Operate le remplace.
   modifiable.
 - Macro numérote lui-même ses versions. L'archive ne contient pas d'historique
   Git ; l'export avec historique, prévu par le format, viendra plus tard.
-- Une version utilisée par une exécution ne peut pas être supprimée.
-- Une exécution reste sur la version avec laquelle elle a été lancée. Un nouveau
-  lancement propose la dernière version et permet d'en choisir une autre.
+- Chaque machine protège les copies utilisées par ses exécutions, programmations
+  et déploiements. Une fois la publication confirmée, la cible conserve sa
+  propre copie vérifiée. Retirer une version de la bibliothèque d’origine
+  laisse les déploiements distants en service.
+- Une exécution reste sur la version avec laquelle elle a été lancée. Un lancement
+  ponctuel depuis la bibliothèque propose la dernière version et permet d’en choisir
+  une autre. Un déploiement utilise sa version active.
 - Adapter un blueprint crée une copie à partir d'une version précise, en
   conservant sa provenance.
 - Un brouillon doit être enregistré en version avant son lancement. Depuis
@@ -123,14 +131,15 @@ lorsqu’elle est déclarée dans le projet.
 | Dans l'archive | Manifeste et fichiers du projet ; contenus désignés par un chemin relatif ; skills complètes, avec tous leurs fichiers ; fichiers déclarés des serveurs MCP locaux ; noms des secrets attendus par chaque serveur. |
 | À côté de l'archive, dans Macro | Réglages Macro de la version ; fiche d'identité (nom, numéro, note, date). |
 | Déclaré, non inclus | Harnais et versions, modèles, programmes requis par les serveurs MCP, contenus désignés par une adresse absolue. |
-| Jamais transmis | Valeurs des secrets, comptes des fournisseurs, dossier de travail et données de l'utilisateur, historique des exécutions, préférences d'affichage locales. |
+| Exclus du transfert de version | Valeurs des secrets, comptes des fournisseurs, dossier de travail et données de l’utilisateur, historique des exécutions, préférences d’affichage locales. |
 
 Lors de l’ajout d’un serveur MCP dans Architect, l’auteur peut déclarer les noms
 des secrets requis. Macro les enregistre dans le fichier de déclarations lié au
-manifeste AgSDL. Dans Operate, la fenêtre de lancement recueille les valeurs
-manquantes. Pour un serveur HTTP, elle affiche l’adresse et l’en-tête choisi.
+manifeste AgSDL. Pour un lancement local, la fenêtre d’Operate recueille les
+valeurs manquantes. Pour un serveur HTTP, elle affiche l’adresse et l’en-tête choisi.
 Les valeurs sont enregistrées dans le coffre de la machine pour ce système et
-cette destination.
+cette destination. Pour un déploiement, l’utilisateur [connecte ses services](macro-server.md#connecter-un-service-depuis-macro-desktop)
+à son espace par une opération distincte du transfert de version.
 
 - Argentic lit l'archive, vérifie son inventaire et ses empreintes, et garde une
   copie privée pour chaque exécution. Un agent relit donc les mêmes contenus
@@ -154,21 +163,26 @@ cette destination.
   si une autre exécution l'utilise déjà. Ce réglage fait partie des réglages
   Macro.
 - **Harnais et modèles.** Macro vérifie que les harnais sont installés et
-  connectés. Si un modèle manque, l'utilisateur choisit un remplaçant pour cet
-  agent. Ce choix est enregistré dans l'exécution, pas dans la version.
+  connectés. En local, si un modèle manque, l’utilisateur choisit un remplaçant
+  pour cet agent. Ce choix vaut pour l’exécution. Sur le serveur, si le modèle
+  imposé par la version est indisponible dans l’espace de l’utilisateur, le
+  déploiement est bloqué.
 - **Secrets.** Leurs noms viennent des déclarations du projet. Macro ne demande
   que ceux des serveurs MCP réellement utilisables par le flow, compte tenu des
   permissions des agents et des appels directs. Un serveur déclaré mais
-  inutilisé ne demande rien. Les valeurs sont demandées au premier lancement et
-  rangées dans le coffre local, associées au blueprint et non à une version.
-  Elles sont modifiables depuis Operate.
-- **Serveurs MCP locaux.** Macro vérifie les programmes qu'ils requièrent. Il
-  lance leurs scripts depuis la copie qu'Argentic garde de la version, en
-  lecture seule, avec le dossier de l'exécution comme dossier de travail. Un
-  agent ne peut donc pas modifier ces scripts.
-- **Permissions.** Au premier lancement d'une version, Macro affiche un résumé
-  lisible de ce que le système pourra faire. L'accord est redemandé seulement si
-  une nouvelle version élargit les permissions.
+  inutilisé ne demande rien. En local, les valeurs sont demandées au premier
+  lancement et rangées dans le coffre local pour ce blueprint. Elles sont
+  modifiables depuis Operate. Sur le serveur, chaque déploiement reçoit des
+  droits explicites sur les connexions de l’espace de l’utilisateur.
+- **Serveurs MCP locaux.** Macro vérifie les programmes qu’ils requièrent.
+  En local, les scripts sont lancés depuis la copie en lecture seule
+  d’Argentic, avec le dossier de l’exécution comme dossier de travail.
+  Sur Macro Server, les [capacités des agents](macro-server.md#capacités-des-agents)
+  déterminent si les scripts sont autorisés.
+- **Permissions.** Au premier lancement local d’une version, Macro affiche
+  un résumé de ce que le système pourra faire. L’accord est redemandé si
+  une nouvelle version élargit les permissions. Sur le serveur, un changement
+  de fournisseur destinataire exige aussi un nouvel accord.
 
 Ces réglages forment la configuration de lancement du blueprint. Elle est
 réutilisée par défaut. Chaque exécution conserve une copie de ce qu'elle a
@@ -251,6 +265,7 @@ Chaque geste a un nom distinct :
 | --- | --- | --- |
 | Interrompre | Un agent | L'agent s'arrête en plein travail. Le travail reste ouvert. La tâche reste prioritaire avec le motif « Interrompu ». On le relance par un message ou par « Reprendre ». |
 | Mettre en pause | Une exécution, depuis le menu du graphe | Plus aucun travail ne démarre, les travaux en cours sont interrompus. « Reprendre » relance l'exécution là où elle s'était arrêtée. |
+| Suspendre le déploiement | Un déploiement | Tous ses nouveaux départs sont bloqués. Les exécutions déjà admises continuent. |
 | Reporter | Un thread | La tâche passe dans « Reportées » jusqu'au moment choisi. L'exécution n'est pas affectée. |
 | Terminer | Une exécution | Arrêt définitif, avec confirmation, par le Stop du moteur. |
 | Supprimer | Une exécution terminée | Efface ses threads, son dossier propre et la copie de la version gardée par Argentic si plus aucune exécution ne l'utilise. Un dossier choisi par l'utilisateur n'est jamais touché. |
@@ -292,39 +307,60 @@ Chaque geste a un nom distinct :
 
 ### 3.9 Lancements différés et périodiques
 
-Macro ne propose pas de lancement programmé : la fonction a été retirée parce
-qu'elle ajoutait trop de complexité pour l'instant. Chaque exécution part d'un
-lancement manuel. Les tables de la base restent en place, sans être utilisées,
-pour que les bases et les sauvegardes existantes continuent à s'ouvrir.
+Les lancements locaux sont manuels. Les anciennes tables de programmation
+restent en place pour que les bases et les sauvegardes continuent à s’ouvrir.
+Sur un serveur personnel, un déploiement peut démarrer chaque jour à heure fixe.
 
 Les attentes à l'intérieur d'un flow sont hors périmètre. Elles dépendent de
 [AgSDL#22](https://github.com/Andrologic/AgSDL/issues/22).
 
 ### 3.10 Serveur Macro
 
-La conception détaillée est dans [Le serveur Macro](macro-server.md).
+La [première version de Macro Server](macro-server.md#première-version)
+s’installe sur Linux en une commande et fournit un lien d’association
+à Macro Connect. Le service démarre automatiquement avec la machine.
+L’administration courante se fait dans Macro Desktop.
 
-- Le serveur est une machine de plus dans Macro Connect : un Macro sans
-  interface, toujours allumé.
-- Le choix « Où » de la fenêtre de lancement liste toutes les machines
-  connectées : cet ordinateur, le serveur, un autre ordinateur.
-- Une exécution vit sur la machine qui la fait tourner, conformément au principe
-  de Connect. Operate lit son contenu à distance.
-- Un lancement distant envoie l'archive, les réglages Macro, la configuration de lancement, les
-  secrets nécessaires, rangés dans le coffre de la machine cible, et l'accord sur
-  les permissions.
-- Sur un serveur, seul le dossier propre à l'exécution est disponible.
-- On réalise d'abord un Macro sans interface que chacun installe sur sa machine
-  ou son serveur. L'hébergement fourni par Macro viendra ensuite sur la même base.
-- L'authentification des fournisseurs sur un serveur est à traiter plus tard.
-  Des clés d'API sont préférables à des comptes personnels.
+- **Serveur personnel.** L’installation reste privée. Le propriétaire
+  configure ses fournisseurs d’IA et son modèle par défaut. Il peut autoriser
+  des scripts personnalisés et des accès précis au réseau local.
+- **Serveur sur invitation.** Seuls les serveurs explicitement autorisés par
+  l’exploitant de Macro peuvent accueillir des invités. L’administrateur
+  invite ou retire des comptes depuis Macro Desktop. Chaque invité utilise
+  **Macro AI** dans son espace privé, sans clé de fournisseur d’IA à fournir.
+  Il n’a accès ni aux tâches des autres utilisateurs ni au réseau local du
+  serveur. Les scripts personnalisés sont différés sur ces serveurs.
+
+Dans les deux cas, chacun connecte et révoque ses services MCP distants
+depuis Macro Desktop, sans confier ses identifiants à l’administrateur.
+Les agents disposent d’un dossier de travail isolé par exécution.
+L’automatisation d’un navigateur est différée.
+
+Dans **Architect**, « Déployer » reprend l’espace du compte, le nom du
+système et la version sélectionnée. L’utilisateur complète les entrées
+obligatoires manquantes et confirme les permissions. « Mettre à jour »
+conserve l’installation existante et son horaire.
+
+Dans **Operate**, le système se lance à la demande. Pour un passage quotidien,
+saisir l’heure suffit. Le serveur conserve le fuseau du poste au moment de la
+programmation. Le travail continue même si le poste est éteint. À son retour,
+l’utilisateur retrouve ses rapports, incidents et demandes dans la liste
+habituelle.
+
+Chaque système dispose d’une installation par espace et d’un seul horaire
+facultatif. Les [limites de la bêta sur invitation](macro-server.md#limites-et-coûts)
+s’appliquent par invité, sans réglage supplémentaire. Les calendriers avancés,
+les installations multiples dans un même espace et les réglages de consommation
+individuels sont différés.
 
 ### 3.11 Champs précis au lancement
 
 Dans les réglages de lancement d’Architect, l’auteur peut déclarer jusqu’à 16
 champs de type texte, nombre ou oui/non. Chaque champ a un libellé, une clé JSON
-unique et peut être obligatoire. Operate affiche le formulaire pour la version
-choisie. Le message de départ contient l’objet JSON dans son champ `prompt`.
+unique et peut être obligatoire. En local, Operate affiche le formulaire pour
+la version choisie. Pour le serveur, Architect demande les entrées obligatoires
+manquantes au déploiement. Le message de départ contient l’objet JSON dans
+son champ `prompt`.
 Les champs facultatifs laissés vides sont omis. En l’absence de schéma, les
 réglages de message libre s’appliquent.
 
@@ -337,11 +373,11 @@ lancement. Le manifeste `agsdl.json` utilise le marqueur de projet
 `agsdl-archive-2`. Macro continue à ouvrir les projets et archives créés
 pour l’expérience [AgSDL #23](https://github.com/Andrologic/AgSDL/issues/23).
 
-Operate affiche un champ de saisie JSON pour ces versions. La même validation
-s’applique au lancement. La valeur validée est
-transmise comme ressource `input` au moteur, qui la conserve dans le plan du
-run. Le formulaire de champs propre à Macro reste disponible pour les
-versions ordinaires.
+En local, Operate affiche un champ de saisie JSON pour ces versions. La même
+validation s’applique au lancement direct, au déploiement et à la programmation
+sur le serveur. La valeur validée est transmise comme ressource `input` au
+moteur, qui la conserve dans le plan du run. Le formulaire de champs propre
+à Macro reste disponible pour les versions ordinaires.
 
 ## 4. Plan de réalisation
 
@@ -366,12 +402,14 @@ les ouvrir. Le paquet maison prévu à l'origine disparaît.
 | G. Pause d'exécution | « Mettre en pause » depuis le menu du graphe, avec son travail dans Argentic. | 3.7 | |
 | H. Champs de lancement | Prototype de formulaire déclaré par l'auteur. | 3.11 | |
 
-La conception du serveur (section 3.10) est décrite dans
-[Le serveur Macro](macro-server.md). Sa réalisation vient après l'étape D.
+Le serveur partage le moteur de lancement et de supervision avec le poste local.
+Il gère lui-même les programmations. Son [ordre de réalisation et ses critères de recette](macro-server.md#ordre-de-réalisation-et-critères-de-recette)
+sont définis séparément.
 
 ## 5. Plus tard
 
-- Réalisation du serveur auto-hébergé, puis hébergement fourni par Macro.
+- Serveur personnel et accès sur invitation, automatisation dans la durée,
+  puis hébergement par Macro avec migration dans les deux sens.
 - Attentes à l'intérieur d'un flow.
 - Affichage d'un thread masqué dans une seule exécution.
 - Envoi de fichiers vers une exécution distante.

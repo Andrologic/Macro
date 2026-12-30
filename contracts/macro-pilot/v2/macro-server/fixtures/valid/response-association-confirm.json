@@ -1,0 +1,63 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-0002",
+  "account_id": "account-alice",
+  "operation": "association.confirm",
+  "result": {
+    "receipt": {
+      "operation_id": "operation-associate-01",
+      "operation": "association.confirm",
+      "actor": {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      },
+      "instance_id": "instance-alice-01",
+      "parameters_sha256": "d0fdeaba09576b18ba1ee370e6d645c9a0989a7a28a9fb5f6150aa125bebf8cd",
+      "state": "applied",
+      "recorded_at": "2026-01-10T07:00:10Z",
+      "completed_at": "2026-01-10T07:00:11Z",
+      "result": {
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        }
+      },
+      "failure": null
+    },
+    "replayed": false
+  }
+}

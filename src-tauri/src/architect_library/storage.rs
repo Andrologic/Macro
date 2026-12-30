@@ -34,6 +34,16 @@ pub(crate) const ORIGINAL: &str = "original-envelope.json";
 #[path = "storage_editor.rs"]
 pub(crate) mod editor;
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PublicationSource {
+    key: VersionKey,
+    pub(crate) artifact_id: Uuid,
+    archive_sha256: String,
+    pub(crate) settings: String,
+    pub(crate) settings_sha256: String,
+}
+
 #[derive(Clone)]
 pub(crate) struct Storage {
     root: PathBuf,
@@ -431,6 +441,70 @@ impl Storage {
             read_file(&path.join(ORIGINAL))?,
             read_json(&path.join("diagnostics.json"))?,
         ))
+    }
+
+    fn publication_settings(&self, artifact: &Artifact) -> Result<String> {
+        use macro_engine::settings::{DeploymentSettings, MAX_SETTINGS_BYTES};
+        use std::io::Read;
+
+        let path = self.checked_artifact_path(artifact)?.join(SETTINGS);
+        let mut settings = String::new();
+        open_regular_file(&path)?
+            .take(MAX_SETTINGS_BYTES as u64 + 1)
+            .read_to_string(&mut settings)?;
+        DeploymentSettings::parse(settings.as_bytes())?;
+        Ok(settings)
+    }
+
+    pub(crate) async fn publication_source(
+        &self,
+        pool: &SqlitePool,
+        key: VersionKey,
+    ) -> DbResult<PublicationSource> {
+        let _lease = self.lease(false).await?;
+        let row = index::version_row(pool, &key).await?;
+        let artifact = Artifact::from_row(&row, "blueprint_id")?;
+        if artifact.state != StorageState::Archive || key.number <= 0 {
+            return Err(Error::Storage("Expected an archived version".into()).into());
+        }
+        let settings = self.publication_settings(&artifact)?;
+        Ok(PublicationSource {
+            key,
+            artifact_id: artifact.id,
+            archive_sha256: artifact.sha256.ok_or(Error::DigestMismatch)?,
+            settings_sha256: format!("{:x}", Sha256::digest(settings.as_bytes())),
+            settings,
+        })
+    }
+
+    // Return the large file as binary IPC. Recheck the index and sidecar under
+    // the same lease as the archive snapshot, without pinning a remote transfer.
+    pub(crate) async fn publication_archive(
+        &self,
+        pool: &SqlitePool,
+        key: &VersionKey,
+        artifact_id: Uuid,
+        settings_sha256: &str,
+    ) -> DbResult<Vec<u8>> {
+        let lease = self.lease(false).await?;
+        let row = index::version_row(pool, key).await?;
+        let artifact = Artifact::from_row(&row, "blueprint_id")?;
+        let storage = self.clone();
+        let settings_sha256 = settings_sha256.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let _lease = lease;
+            if artifact.id != artifact_id || artifact.state != StorageState::Archive {
+                return Err(Error::Storage("Archived version changed".into()));
+            }
+            let settings = storage.publication_settings(&artifact)?;
+            if format!("{:x}", Sha256::digest(settings.as_bytes())) != settings_sha256 {
+                return Err(Error::Storage("Archived settings changed".into()));
+            }
+            storage.open_archive(&artifact)?.into_bytes()
+        })
+        .await
+        .map_err(|_| DbError::Validation("Archive read failed".into()))?
+        .map_err(Into::into)
     }
 
     /// Keep the library lease through admission so Delete cannot remove the

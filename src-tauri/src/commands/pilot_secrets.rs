@@ -10,6 +10,7 @@ mod flow;
 mod lifecycle;
 mod manager;
 mod native;
+pub(crate) mod server;
 #[cfg(any(target_os = "macos", test))]
 mod session;
 #[cfg(test)]
@@ -26,6 +27,10 @@ pub enum PilotSecretKind {
     InstanceKey,
     ClaimSecret,
     PollSecret,
+    /// Private X25519 key of this device. Never crosses IPC, see [`server`].
+    ServerDeviceKey,
+    /// Digest of the server association confirmed by this session.
+    ServerBinding,
 }
 
 #[derive(Clone, Deserialize)]
@@ -55,6 +60,8 @@ pub enum PilotSecretError {
     Cancelled,
     ContextChanged,
     Suspended,
+    /// A sealed message or its key was refused. Says nothing about the vault.
+    IntegrityFailed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -176,6 +183,14 @@ pub fn suspend(reason: &'static str) {
     }
 }
 
+/// The device key is generated, read and used natively only.
+fn exposed(scope: &PilotSecretScope) -> Result<(), PilotSecretError> {
+    match scope.kind {
+        PilotSecretKind::ServerDeviceKey => Err(PilotSecretError::InvalidScope),
+        _ => Ok(()),
+    }
+}
+
 async fn blocking<T: Send + 'static>(
     operation: impl FnOnce() -> Result<T, PilotSecretError> + Send + 'static,
 ) -> Result<T, PilotSecretError> {
@@ -221,6 +236,7 @@ pub async fn pilot_secret_read(
     scope: PilotSecretScope,
     generation: String,
 ) -> Result<Option<String>, PilotSecretError> {
+    exposed(&scope)?;
     let manager = manager()?;
     blocking(move || manager.read(&scope, &generation)).await
 }
@@ -231,6 +247,7 @@ pub async fn pilot_secret_write(
     secret: String,
     generation: String,
 ) -> Result<(), PilotSecretError> {
+    exposed(&scope)?;
     let manager = manager()?;
     blocking(move || manager.write(&scope, &generation, &secret)).await
 }

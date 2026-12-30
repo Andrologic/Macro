@@ -1,17 +1,18 @@
 import { invoke, isBrowserRuntimeBridgeEnabled } from '../tauriRuntimeBridge';
+import { PilotClientError } from '../macroPilot/clientError';
 
 export async function pilotDeviceName(): Promise<string> {
   return invoke('pilot_device_name');
 }
 
-export type PilotSecretKind = 'session_token' | 'instance_key' | 'claim_secret' | 'poll_secret';
+export type PilotSecretKind = 'session_token' | 'instance_key' | 'claim_secret' | 'poll_secret' | 'server_device_key' | 'server_binding';
 export interface PilotSecretScope {
   configuration_id: string;
   relay_origin: string;
   kind: PilotSecretKind;
   resource_id: string;
 }
-export type PilotSecretError = 'invalid_scope' | 'invalid_secret' | 'intervention_required' | 'cancelled' | 'vault_unavailable' | 'context_changed' | 'suspended';
+export type PilotSecretError = 'invalid_scope' | 'invalid_secret' | 'intervention_required' | 'cancelled' | 'vault_unavailable' | 'context_changed' | 'suspended' | 'integrity_failed';
 export type PilotVaultStatus = 'ready' | 'intervention_required' | 'cancelled' | 'vault_unavailable' | 'suspended';
 export interface PilotVaultContext {
   configuration_id: string;
@@ -23,7 +24,7 @@ export interface PilotVaultLease { generation: string; status: PilotVaultStatus 
 function requireNativePilotVault(): void {
   if (typeof window === 'undefined' || isBrowserRuntimeBridgeEnabled() ||
       typeof (window as Window & { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke !== 'function') {
-    throw new Error('Pilot credential storage requires the native desktop runtime.');
+    throw new PilotClientError('native_desktop_required');
   }
 }
 export async function pilotVaultActivate(context: PilotVaultContext, generation?: string): Promise<PilotVaultLease> {
@@ -48,6 +49,19 @@ export async function pilotSecretWrite(scope: PilotSecretScope, secret: string, 
 }
 export async function pilotSecretDelete(scope: PilotSecretScope, generation?: string): Promise<void> {
   requireNativePilotVault(); return invoke('pilot_secret_delete', { scope, generation });
+}
+/** Sealing for personal servers. The private key stays native: only the public
+ * key, envelopes and opened messages cross this boundary. */
+export async function macroServerDeviceKey(scope: PilotSecretScope, generation: string, create: boolean): Promise<string | null> {
+  requireNativePilotVault(); return invoke('macro_server_device_key', { scope, generation, create });
+}
+export interface MacroServerSealInput { recipientPublicKey: string; associatedData: string; message: string }
+export async function macroServerSeal(scope: PilotSecretScope, generation: string, input: MacroServerSealInput): Promise<{ encapsulatedKey: string; ciphertext: string }> {
+  requireNativePilotVault(); return invoke('macro_server_seal', { scope, generation, input });
+}
+export interface MacroServerOpenInput { senderPublicKey: string; encapsulatedKey: string; associatedData: string; ciphertext: string }
+export async function macroServerOpen(scope: PilotSecretScope, generation: string, input: MacroServerOpenInput): Promise<string> {
+  requireNativePilotVault(); return invoke('macro_server_open', { scope, generation, input });
 }
 export async function pilotContentPolicy(): Promise<string[]> {
   return invoke('pilot_content_policy');

@@ -110,6 +110,7 @@ test('only the ARM64 Argentic partition also runs macOS recovery', () => {
   expect(mac['runs-on']).toBe('${{ matrix.os }}');
   expect(mac.if).toContain("needs.classify.outputs.macos == 'true'");
   expect(mac.strategy['fail-fast']).toBe(false);
+  expect(mac.env.ARGENTIC_REQUIRE_NATIVE_READER).toBe('1');
   expect(mac.steps).toEqual(workflow.jobs.argentic.steps);
   expect(mac.strategy.matrix.include).toEqual([
     { os: 'macos-15-intel', partition: 'slice:1/2', recovery: false },

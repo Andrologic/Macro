@@ -1,0 +1,1910 @@
+[
+  {
+    "name": "suspension autorisée",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-lifecycle-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "suspendre n’exige que le droit d’activer",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "deployments.activate"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-lifecycle-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "programmer ne permet pas de suspendre",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "schedules.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-lifecycle-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "programmer ne permet pas de réactiver",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "schedules.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-lifecycle-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "activer ne permet pas d’effacer l’horaire",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.clear",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-clear-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "deployments.activate"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-lifecycle-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "effacer l’horaire n’exige que le droit de programmer",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.clear",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-clear-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "schedules.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-lifecycle-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "suspension sans la capacité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "suspension refusée dans un espace invité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-lifecycle-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "reprise demandée avec des droits périmés",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 2,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-lifecycle-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_rights"
+    }
+  },
+  {
+    "name": "reçu de suspension relu sans le droit d’activer",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "operation.read",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "operation": "deployment.suspend"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-lifecycle-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "suspension demandée une première fois",
+    "check": "inspectRetry",
+    "args": [
+      null,
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "execute"
+    }
+  },
+  {
+    "name": "réponse de suspension perdue",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-suspend-1",
+        "operation": "deployment.suspend",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "5288338b82000fba63e851aace15635954769b25b08a61313feef21914d9453a",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:05:00Z",
+        "completed_at": "2026-01-10T07:05:00Z",
+        "result": {
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "state": "suspended"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "replay"
+    }
+  },
+  {
+    "name": "identifiant de suspension réutilisé pour réactiver",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-suspend-1",
+        "operation": "deployment.suspend",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "5288338b82000fba63e851aace15635954769b25b08a61313feef21914d9453a",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:05:00Z",
+        "completed_at": "2026-01-10T07:05:00Z",
+        "result": {
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "state": "suspended"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant de suspension réutilisé sur une autre révision",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-suspend-1",
+        "operation": "deployment.suspend",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "5288338b82000fba63e851aace15635954769b25b08a61313feef21914d9453a",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:05:00Z",
+        "completed_at": "2026-01-10T07:05:00Z",
+        "result": {
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "state": "suspended"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 2
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant de suspension réutilisé par un autre appareil",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-suspend-1",
+        "operation": "deployment.suspend",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "5288338b82000fba63e851aace15635954769b25b08a61313feef21914d9453a",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:05:00Z",
+        "completed_at": "2026-01-10T07:05:00Z",
+        "result": {
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "state": "suspended"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-02"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "suspendre un déploiement actif",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "suspendre malgré un mandat expiré",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768114810000,
+        "lastObservedAt": 1768114810000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "suspendre un déploiement déjà suspendu",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "suspendre une ancienne révision",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 2
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "suspendre un déploiement absent",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": null,
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "réactiver un déploiement suspendu",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "réactiver un déploiement à la demande",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": false
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "réactiver un déploiement déjà actif",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "réactiver une ancienne révision",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 2
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "réactiver sans mandat",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": null,
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_missing"
+    }
+  },
+  {
+    "name": "réactiver avec un mandat révoqué",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "revoked",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": "2026-01-10T07:04:00Z",
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_revoked"
+    }
+  },
+  {
+    "name": "réactiver avec un mandat expiré",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768114810000,
+        "lastObservedAt": 1768114810000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_expired"
+    }
+  },
+  {
+    "name": "réactiver avec le mandat d’un autre plan",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "mandate_scope"
+    }
+  },
+  {
+    "name": "effacer un horaire",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.clear",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-clear-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "effacer l’horaire d’un déploiement suspendu",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.clear",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-clear-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "suspended"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "effacer un horaire absent",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.clear",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-clear-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": false
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "effacer l’horaire d’une ancienne révision",
+    "check": "inspectLifecycle",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "schedule.clear",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-clear-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 2
+        }
+      },
+      {
+        "deployment": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active"
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        },
+        "now": 1768028700000,
+        "lastObservedAt": 1768028700000,
+        "scheduled": true
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "suspension appliquée à un autre déploiement",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-suspend-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-lifecycle-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.suspend",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-suspend-1",
+            "operation": "deployment.suspend",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "5288338b82000fba63e851aace15635954769b25b08a61313feef21914d9453a",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:05:00Z",
+            "completed_at": "2026-01-10T07:05:00Z",
+            "result": {
+              "deployment_id": "deployment-02",
+              "deployment_revision": 1,
+              "state": "suspended"
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "reprise d’une autre révision",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-resume-1",
+          "deployment_id": "deployment-01",
+          "expected_revision": 1
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-lifecycle-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "deployment.resume",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-resume-1",
+            "operation": "deployment.resume",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "940524a1f86b8691a982b210875271083b53c4821034a809d172274d41d8e13d",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:06:00Z",
+            "completed_at": "2026-01-10T07:06:00Z",
+            "result": {
+              "deployment_id": "deployment-01",
+              "deployment_revision": 2,
+              "state": "active",
+              "run_started": false
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  }
+]

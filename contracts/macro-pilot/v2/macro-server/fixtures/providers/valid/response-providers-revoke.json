@@ -1,0 +1,13 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-providers-05",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "providers.revoke",
+  "result": {
+    "operation_id": "operation-providers-04",
+    "connection_id": "conn_second",
+    "generation": 2
+  }
+}

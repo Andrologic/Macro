@@ -1,0 +1,13 @@
+# Ubuntu 24.04 denies user namespaces to unconfined programs. This profile grants
+# them to Macro Server only, so that it can start Bubblewrap for its tools. It
+# confines nothing by itself and leaves the system-wide restriction in place.
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile macro-server /usr/lib/macro-server/macro-server flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides. See local/README for details.
+  include if exists <local/macro-server>
+}

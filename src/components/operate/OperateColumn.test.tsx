@@ -12,6 +12,9 @@ import type { OperateRunFacts } from '../../types/generated/ipc';
 import { humanFixture030 } from '../agsdl/HumanRequests030.test-fixtures';
 import { controlOperateRun } from '../../stores/useOperateInboxStore';
 import { notify } from '../ui/toastService';
+import { serverExample, observed } from '../../services/operateServerInbox.testSupport';
+import { selectOperateServerRows } from '../../services/operateServerInbox';
+import { OperateServerRowView, type ServerActions } from './OperateServerRow';
 import { OperateColumn } from './OperateNavigator';
 import { useViewFilterStore } from '../../stores/useViewFilterStore';
 
@@ -97,6 +100,34 @@ const fleet = () => [
   threads: [thread('scribe-1', 'Scribe')] }, 'watch'),
   run('run-c', { status: 'succeeded', facts: facts({ startedAtMs: now - 2 * HOUR, finishedAtMs: now - 10 * MINUTE }) }),
 ];
+
+it('retains measured task positions across the 60-row keyboard navigation threshold', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get() { return this.hasAttribute('data-index') ? 66 : 600; },
+  });
+  try {
+    const runs = Array.from({ length: 61 }, (_, i) => run('task-' + i, { facts: facts({ startedAtMs: now - i * MINUTE }) }));
+    await mount({ runs: runs.slice(0, 60) });
+    const list = host.querySelector<HTMLElement>('.operate-scroll')!;
+    expect(rowTitles(host)).toHaveLength(60);
+    await act(async () => {
+      list.scrollTop = 42 * 74 + 10;
+      list.dispatchEvent(new Event('scroll'));
+    });
+    const position = () => list.querySelector<HTMLElement>('[data-index="42"]')?.style.transform;
+    expect(position()).toBe('translateY(3108px)');
+    for (const count of [61, 60]) {
+      await act(async () => root!.render(<Harness runs={runs.slice(0, count)} />));
+      expect(position()).toBe('translateY(3108px)');
+      expect(list.scrollTop).toBe(3118);
+    }
+  } finally {
+    if (descriptor) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', descriptor);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight');
+  }
+});
 
 it('keeps a hidden error in the completed filter when only the agent matches the search', async () => {
   const failed = run('failed', { status: 'failed', facts: facts({ finishedAtMs: now - MINUTE }),
@@ -717,4 +748,419 @@ it('keeps two runs of the same system distinct, and long names whole in their to
   expect(titles[0].className).toContain('truncate');
   expect(titles[0].title).toContain(`Articles · ${long.trim()}`);
   expect(titles[1].title).toContain('Articles · Short');
+});
+
+it('renders dated server summaries and clears them when the account changes', async () => {
+  const inbox = serverExample();
+  inbox.reads[0].online = false;
+  inbox.reads[0].snapshot.deployments[0].schedule = { nextAtMs: observed + HOUR, timeZone: 'Europe/Paris' };
+  const render = (serverInbox: typeof inbox) => <OperateColumn runs={[]} filter={{}} nowMs={observed}
+    loading={false} readFailed={false} setFilter={() => {}} serverInbox={serverInbox} />;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(render(inbox)));
+  const deployment = host.querySelector('[data-operate-server="deployment"]');
+  expect(deployment?.textContent).toContain('daily-summary · v3');
+  expect(deployment?.textContent).toContain('Europe/Paris');
+  expect(deployment?.textContent).toContain(text('server.offline'));
+  expect(deployment?.textContent).toContain('2026');
+  expect(host.textContent).toContain('Orders today: 3.');
+  expect(host.textContent).toContain('Which day?');
+  expect(host.querySelector('[data-operate-server] button')).toBeNull();
+  inbox.reads[0].snapshot.deployments[0].schedule = { nextAtMs: observed + HOUR, timeZone: 'Unknown/Zone' };
+  await act(async () => root!.render(render(inbox)));
+  expect(host.textContent).toContain('UTC (Unknown/Zone)');
+  expect(host.textContent).toContain('Orders today: 3.');
+  await act(async () => root!.render(render({ ...inbox, current: [{ ...inbox.current[0], account_id: 'other' }] })));
+  expect(host.querySelector('[data-operate-server]')).toBeNull();
+  expect(host.textContent).not.toContain('Server A');
+});
+
+it('shows 08:00 Paris across both clock changes with a pending revocation and last confirmed result', async () => {
+  const inbox = serverExample();
+  const item = inbox.reads[0].snapshot.deployments[0];
+  item.revocation = 'pending';
+  inbox.reads[0].online = false;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  for (const utc of ['2026-03-28T07:00:00Z', '2026-03-29T06:00:00Z', '2026-10-24T06:00:00Z', '2026-10-25T07:00:00Z']) {
+    item.schedule = { nextAtMs: Date.parse(utc), timeZone: 'Europe/Paris' };
+    await act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed}
+      loading={false} readFailed={false} setFilter={() => {}} serverInbox={inbox} />));
+    const detail = host.querySelector('[data-operate-server="deployment"]')?.textContent;
+    const parisMorning = new Date(utc.slice(0, 10) + 'T08:00:00Z').toLocaleString(i18n.resolvedLanguage, { timeZone: 'UTC' });
+    expect(detail).toContain(`${text('server.panel.lastSchedule')} ${parisMorning} (Europe/Paris)`);
+    expect(detail).not.toContain(text('server.next'));
+    expect(detail).toContain(text('server.pending'));
+    expect(detail).toContain(text('status.succeeded'));
+    expect(detail).toContain(new Date(observed).toLocaleString(i18n.resolvedLanguage));
+  }
+});
+
+async function mountDeparture() {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  const item = read.snapshot.deployments[0];
+  const calls: unknown[] = [];
+  const actions: ServerActions = {
+    launch: async () => { calls.push('launch'); return true; },
+    launchReceipt: async () => { calls.push('launchReceipt'); return true; },
+    createDaily: async (_, timing) => { calls.push(timing); return undefined; },
+    scheduleReceipt: async () => { calls.push('scheduleReceipt'); return undefined; },
+    resendSchedule: async row => { calls.push(row.scheduleRecovery?.requestId); return undefined; },
+    revoke: async () => false, receipt: async () => false,
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const render = (capabilities?: string[]) => act(async () => {
+    const row = selectOperateServerRows(inbox, {}, observed).find(r => r.kind === 'deployment');
+    if (row && capabilities) row.launchContext = { models: ['Provider / Model'], capabilities };
+    root!.render(row && <OperateServerRowView row={row} actions={actions} />);
+  });
+  await render();
+  const button = (key: string) => buttonByText(host, text('server.' + key));
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  return { inbox, read, item, render, button, dialog, calls };
+}
+
+it('asks for one real launch, invalidates a changed plan and reads an uncertain receipt directly', async () => {
+  const { render, button, dialog, calls, item } = await mountDeparture();
+  await click(button('launchNow'));
+  expect(dialog().textContent).toContain(text('server.consent.once'));
+  expect(dialog().textContent).toContain(text('server.consent.warning'));
+  expect(dialog().textContent).toContain('daily-summary · v3 · Server A');
+  expect(dialog().textContent).toContain(text('server.consent.unavailable'));
+  expect(dialog().textContent).not.toContain(text('server.consent.permissions'));
+  await click(buttonByText(dialog(), i18n.t('agsdl.cancel', { ns: 'agsdl' })));
+  expect(dialog()).toBeNull();
+  await render(['models']);
+  await click(button('launchNow'));
+  await render(['models', 'remote_mcp']);
+  expect(dialog()).toBeNull();
+  await click(button('launchNow'));
+  expect(dialog().textContent).toContain('Provider / Model');
+  expect(dialog().textContent).not.toContain(text('server.consent.unavailable'));
+  expect(dialog().textContent).toContain(text('server.consent.remote_mcp'));
+  expect(calls).toEqual([]);
+  const confirm = buttonByText(dialog(), text('server.launchNow'));
+  await act(async () => { confirm.click(); confirm.click(); });
+  expect(dialog()).toBeNull();
+  expect(calls).toEqual(['launch']);
+  item.launch = { operationId: 'launch-1', state: 'uncertain', unresolved: true };
+  await render();
+  expect(button('launchNow')).toBeUndefined();
+  await click(button('launchReceipt'));
+  expect(dialog()).toBeNull();
+  expect(calls).toEqual(['launch', 'launchReceipt']);
+});
+
+it('confirms the selected daily time and zone, and never repeats a pending schedule', async () => {
+  const { render, button, dialog, calls, item } = await mountDeparture();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  await typeInto(host.querySelector('input[type="time"]')!, '16:35');
+  await click(button('daily'));
+  expect(dialog().textContent).toContain(text('server.consent.daily', { time: '16:35', timeZone }));
+  expect(dialog().textContent).toContain(text('server.consent.warning'));
+  await click(buttonByText(dialog(), i18n.t('agsdl.cancel', { ns: 'agsdl' })));
+  await click(button('daily'));
+  expect(calls).toEqual([]);
+  const confirm = buttonByText(dialog(), text('server.daily'));
+  await act(async () => { confirm.click(); confirm.click(); });
+  expect(calls).toEqual([{ timeZone, firstAtMs: expect.any(Number) }]);
+  const first = new Date((calls[0] as { firstAtMs: number }).firstAtMs);
+  expect([first.getHours(), first.getMinutes()]).toEqual([16, 35]);
+  item.schedulePending = true;
+  await render();
+  expect(button('daily')).toBeUndefined();
+  await click(button('checkReceipt'));
+  expect(dialog()).toBeNull();
+  expect(calls[1]).toBe('scheduleReceipt');
+});
+
+it('confirms the original daily time and zone before retrying and requests new consent after expiry', async () => {
+  const { render, button, dialog, calls, item } = await mountDeparture();
+  item.schedulePending = true;
+  const original = { requestId: 'schedule-request', timeZone: 'Asia/Tokyo', firstAtMs: observed + 500, sameGrantAndRevision: true };
+  item.missingSchedule = original;
+  await render();
+  expect(host.querySelector('input[type="time"]')).toBeNull();
+  await click(button('checkReceipt'));
+  await click(button('resendSchedule'));
+  const start = new Date(original.firstAtMs).toLocaleString(i18n.resolvedLanguage, { timeZone: original.timeZone }) + ' (Asia/Tokyo)';
+  expect(dialog().textContent).toContain(text('server.consent.resendSchedule', { start }));
+  expect(dialog().textContent).toContain(text('server.consent.warning'));
+  await click(buttonByText(dialog(), i18n.t('agsdl.cancel', { ns: 'agsdl' })));
+  expect(calls).toEqual(['scheduleReceipt']);
+  await click(button('resendSchedule'));
+  const confirm = buttonByText(dialog(), text('server.resendSchedule'));
+  await act(async () => { confirm.click(); confirm.click(); });
+  expect(calls).toEqual(['scheduleReceipt', original.requestId]);
+  await click(button('resendSchedule'));
+  item.missingSchedule = { ...original, requestId: 'new-request', firstAtMs: observed };
+  await render();
+  expect(dialog()).toBeNull();
+  expect(button('resendSchedule')).toBeUndefined();
+  expect(host.textContent).toContain(text('server.replaceSchedule'));
+  await typeInto(host.querySelector('input[type="time"]')!, '12:34');
+  await click(button('daily'));
+  expect(dialog().textContent).toContain('12:34');
+  expect(dialog().textContent).toContain(text('server.replaceSchedule'));
+  expect(calls).toHaveLength(2);
+  item.missingSchedule.requestId = 'another-request';
+  await render();
+  expect(dialog()).toBeNull();
+  await click(button('daily'));
+  await click(buttonByText(dialog(), text('server.daily')));
+  expect(calls[2]).toEqual({ firstAtMs: expect.any(Number), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+});
+
+it('preserves the daily time during a routine refresh while blocking confirmation until the new read', async () => {
+  const { render, read, button, dialog, calls } = await mountDeparture();
+  await typeInto(host.querySelector('input[type="time"]')!, '09:42');
+  await click(button('daily'));
+  read.online = false;
+  read.refreshing = true;
+  await render();
+  const confirm = buttonByText(dialog(), text('server.daily'));
+  expect(confirm.hasAttribute('disabled')).toBe(true);
+  expect(dialog().textContent).toContain('09:42');
+  await act(async () => { confirm.click(); });
+  expect(calls).toEqual([]);
+  read.online = true;
+  read.refreshing = false;
+  await render();
+  expect(buttonByText(dialog(), text('server.daily'))).toBe(confirm);
+  expect(confirm.hasAttribute('disabled')).toBe(false);
+  await click(confirm);
+  expect(calls).toHaveLength(1);
+  const first = new Date((calls[0] as { firstAtMs: number }).firstAtMs);
+  expect([first.getHours(), first.getMinutes()]).toEqual([9, 42]);
+});
+
+it('dismisses pending consent when the mandate, grant, connectivity or account changes', async () => {
+  const { render, button, dialog, calls, item, inbox, read } = await mountDeparture();
+  await click(button('daily'));
+  item.mandateRead.mandate.revision++;
+  await render();
+  expect(dialog()).toBeNull();
+  await click(button('launchNow'));
+  inbox.current[0].generation++;
+  read.snapshot.rights.generation++;
+  await render();
+  expect(dialog()).toBeNull();
+  await click(button('launchNow'));
+  read.online = false;
+  await render();
+  expect(dialog()).toBeNull();
+  expect(button('launchNow')).toBeUndefined();
+  read.online = true;
+  await render();
+  await click(button('daily'));
+  item.localRevocation = 'pending';
+  await render();
+  expect(dialog()).toBeNull();
+  expect(button('daily')).toBeUndefined();
+  item.localRevocation = undefined;
+  await render();
+  await click(button('daily'));
+  inbox.current = [];
+  await render();
+  expect(dialog()).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+it('confirms relay revocation offline and only checks the receipt after a lost response', async () => {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  const item = read.snapshot.deployments[0];
+  read.relayCanRevoke = read.relayCanReadRevocation = true;
+  const calls: string[] = [];
+  const actions = {
+    launch: async () => false, launchReceipt: async () => false,
+    createDaily: async () => undefined, scheduleReceipt: async () => undefined,
+    revoke: async () => {
+      calls.push('revoke');
+      item.localRevocation = 'pending';
+      render();
+      return false;
+    },
+    receipt: async () => {
+      calls.push('receipt');
+      if (calls.length === 2) return false;
+      item.localRevocation = 'applied';
+      render();
+      return true;
+    },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  function render() {
+    root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed} loading={false}
+      readFailed={false} setFilter={() => {}} serverInbox={inbox} serverActions={actions} />);
+  }
+  const button = (label: string) => [...host.querySelectorAll('[data-operate-server="deployment"] button')]
+    .find(element => element.textContent === label);
+  const revoke = text('server.revoke');
+  const confirm = text('server.confirmRevoke');
+  const receipt = text('server.revocationReceipt');
+  await act(async () => render());
+  expect(host.querySelector('input[type="time"]')?.parentElement?.textContent)
+    .toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  read.online = false;
+  await act(async () => render());
+  expect(host.querySelector('input[type="time"]')).toBeNull();
+  await click(button(revoke));
+  expect(host.textContent).toContain(text('server.revokeEffect'));
+  item.activeRunId = 'two';
+  await act(async () => render());
+  expect(button(confirm)).toBeUndefined();
+  await click(button(revoke));
+  expect(host.querySelector('[data-operate-server="deployment"]')?.textContent).toContain('Review');
+  await click(button(i18n.t('agsdl.cancel', { ns: 'agsdl' })));
+  await click(button(revoke));
+  item.mandateRead.mandate.revision++;
+  await act(async () => render());
+  expect(button(confirm)).toBeUndefined();
+  await click(button(revoke));
+  expect(calls).toEqual([]);
+  await click(button(confirm));
+  expect(host.textContent).toContain(text('server.pending'));
+  expect(host.textContent).not.toContain(text('server.revokeFailed'));
+  expect(button(revoke)).toBeUndefined();
+  await click(button(receipt));
+  expect(host.textContent).toContain(text('server.receiptUnavailable'));
+  await click(button(receipt));
+  expect(calls).toEqual(['revoke', 'receipt', 'receipt']);
+  expect(host.textContent).toContain(text('server.revoked'));
+  expect(button(receipt)).toBeUndefined();
+  expect(button(revoke)).toBeUndefined();
+});
+
+it('requires explicit server actions and withholds positive answers for incomplete prompts', async () => {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  const calls: unknown[] = [];
+  const actions = {
+    launch: async () => false, launchReceipt: async () => false,
+    createDaily: async () => undefined, scheduleReceipt: async () => undefined,
+    revoke: async () => false, receipt: async () => false,
+    stop: async () => { calls.push('stop'); return false; },
+    answer: async (_row: unknown, answer: unknown) => { calls.push(answer); return true; },
+    controlReceipt: async () => { calls.push('receipt'); return true; },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const render = () => act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed}
+    loading={false} readFailed={false} setFilter={() => {}} serverInbox={inbox} serverActions={actions} />));
+  const button = (key: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-operate-server] button')]
+    .find(element => element.textContent === text('server.' + key));
+  await render();
+  expect(button('control.send')?.disabled).toBe(true);
+  await click(button('control.stop'));
+  expect(calls).toEqual([]);
+  await click(button('control.confirmStop'));
+  await click(button('control.accept'));
+  const [q, a] = read.snapshot.runs[1].requests;
+  q.title = 'x'.repeat(200);
+  a.title = null;
+  await render();
+  expect(button('control.accept')).toBeUndefined();
+  expect(button('control.send')).toBeUndefined();
+  await click(button('control.decline'));
+  await click(button('control.refuse'));
+  read.controls!.statuses.push({ operation: 'run.stop', operation_id: 'stop-0001', run_id: 'two', state: 'pending' });
+  await render();
+  expect(host.textContent).not.toContain(text('server.control.stopped'));
+  await click(button('checkReceipt'));
+  expect(calls).toEqual(['stop', { kind: 'accept' }, { kind: 'decline' }, { kind: 'refuse' }, 'receipt']);
+});
+
+it('keeps the answer being typed while the inventory is read again, without letting it leave', async () => {
+  const inbox = serverExample();
+  const calls: unknown[] = [];
+  const actions = {
+    launch: async () => false, launchReceipt: async () => false,
+    createDaily: async () => undefined, scheduleReceipt: async () => undefined,
+    revoke: async () => false, receipt: async () => false,
+    answer: async (_row: unknown, answer: unknown) => { calls.push(answer); return true; },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const render = () => act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed}
+    loading={false} readFailed={false} setFilter={() => {}} serverInbox={inbox} serverActions={actions} />));
+  const field = () => host.querySelector<HTMLInputElement>(`input[aria-label="${text('server.control.reply')}"]`);
+  const button = (key: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-operate-server] button')]
+    .find(element => element.textContent === text('server.' + key));
+  await render();
+  const typed = field()!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(typed, 'Lundi');
+    typed.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  inbox.reads[0].online = false;
+  await render();
+  expect(field()).toBe(typed);
+  expect(typed.value).toBe('Lundi');
+  expect(button('control.send')?.disabled).toBe(true);
+  expect(button('control.decline')?.disabled).toBe(true);
+  inbox.reads[0].online = true;
+  await render();
+  await click(button('control.send'));
+  expect(calls).toEqual([{ kind: 'text', text: 'Lundi' }]);
+  // Another question never inherits the draft.
+  inbox.reads[0].snapshot.runs[1].requests[0].title = 'Which month?';
+  await render();
+  expect(field()?.value).toBe('');
+});
+
+it('suspends, resumes and clears a server schedule, and only checks an unconfirmed command', async () => {
+  const inbox = serverExample();
+  const read = inbox.reads[0];
+  read.lifecycleAvailable = ['deployment.suspend', 'deployment.resume', 'schedule.clear'];
+  const item = read.snapshot.deployments[0];
+  item.schedule = { nextAtMs: observed + 3600000, timeZone: 'Europe/Paris' };
+  const calls: string[] = [];
+  const actions = {
+    launch: async () => false, launchReceipt: async () => false,
+    createDaily: async () => undefined, scheduleReceipt: async () => undefined,
+    revoke: async () => false, receipt: async () => false,
+    changeDeployment: async (_row: unknown, action: string) => { calls.push(action); return false; },
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const render = () => act(async () => root!.render(<OperateColumn runs={[]} filter={{}} nowMs={observed}
+    loading={false} readFailed={false} setFilter={() => {}} serverInbox={inbox} serverActions={actions} />));
+  const button = (key: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-operate-server="deployment"] button')]
+    .find(element => element.textContent === text('server.' + key));
+  await render();
+  expect(button('lifecycle.resume')).toBeUndefined();
+  expect(button('lifecycle.suspend')?.title).toBe(text('server.lifecycle.suspendEffect'));
+  await click(button('lifecycle.suspend'));
+  await click(button('lifecycle.clear'));
+  item.lifecycle = { operation: 'deployment.suspend', state: 'uncertain' };
+  await render();
+  expect(host.textContent).toContain(text('server.lifecycle.uncertain'));
+  expect(host.textContent).not.toContain(text('server.suspended') + ' ·');
+  expect(button('lifecycle.suspend')).toBeUndefined();
+  await click(button('checkReceipt'));
+  item.lifecycle = { operation: 'deployment.suspend', state: 'missing' };
+  await render();
+  await click(button('lifecycle.resend'));
+  item.lifecycle = undefined;
+  item.state = 'suspended';
+  await render();
+  expect(host.textContent).toContain(text('server.suspended'));
+  expect(button('launchNow')).toBeUndefined();
+  await click(button('lifecycle.resume'));
+  expect(calls).toEqual(['deployment.suspend', 'schedule.clear', 'receipt', 'resend', 'deployment.resume']);
+  read.online = false;
+  await render();
+  expect(button('lifecycle.resume')).toBeUndefined();
 });

@@ -1,0 +1,13 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-control-04",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "run.stop",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-stop-01",
+    "run_id": "run-0001"
+  }
+}

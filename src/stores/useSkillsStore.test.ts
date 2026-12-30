@@ -124,18 +124,17 @@ const loadSkillsStore = async (skills: SkillManifest[]) => {
       }),
     },
   }));
-  mock.module('../services/configDocuments', () => ({
-    patchUserConfigTopLevel: mock(async (_kind: string, key: string, value: unknown) => {
-      if (key === 'permissions') {
-        configuredPermissions = value as Record<string, unknown>;
-      }
-      return { status: 'applied' };
-    }),
-  }));
+  const patchUserConfigTopLevel = mock(async (_kind: string, key: string, value: unknown) => {
+    if (key === 'permissions') {
+      configuredPermissions = value as Record<string, unknown>;
+    }
+    return { status: 'applied' };
+  });
+  mock.module('../services/configDocuments', () => ({ patchUserConfigTopLevel }));
 
   importCounter += 1;
   const module = await import(`./useSkillsStore.ts?skills-store-test=${importCounter}`);
-  return { useSkillsStore: module.useSkillsStore, services };
+  return { useSkillsStore: module.useSkillsStore, services, patchUserConfigTopLevel };
 };
 
 describe('useSkillsStore', () => {
@@ -190,11 +189,17 @@ describe('useSkillsStore', () => {
     });
   });
 
-  it('imports local skills as enabled with scripts disabled', async () => {
-    const skill = buildSkill('global:agents:formatter:aaa111', { name: 'formatter' });
+  it('enables the discovered skill after import, with scripts disabled', async () => {
+    const skill = buildSkill('global:agents:formatter:aaa111', {
+      name: 'formatter', location: { kind: 'local', uri: '/real/formatter' },
+    });
     const { useSkillsStore, services } = await loadSkillsStore([skill]);
+    const installed = { ...skill, id: 'global:global-default:formatter', rootPath: '/real/formatter' };
+    services.installSkillFromLocalPath.mockImplementationOnce(async () => installed);
 
-    await useSkillsStore.getState().installSkillFromLocalPath('/tmp/formatter');
+    const result = await useSkillsStore.getState().installSkillFromLocalPath('/tmp/formatter');
+    expect(result).toEqual({ status: 'activated', skill });
+    expect(configuredPermissions[installed.id]).toBeUndefined();
 
     expect(services.installSkillFromLocalPath).toHaveBeenCalledWith({
       sourcePath: '/tmp/formatter',
@@ -209,20 +214,67 @@ describe('useSkillsStore', () => {
     });
   });
 
+  it('does not enable a different copy or a changed skill when refreshing after installation', async () => {
+    const installed = buildSkill('global:global-default:formatter', { name: 'formatter' });
+    const copy = { ...installed, rootPath: '/other/formatter', skillFilePath: '/other/formatter/SKILL.md' };
+    const changed = { ...installed, id: 'global:agents:formatter', contentHash: 'changed' };
+    const { useSkillsStore, services } = await loadSkillsStore([copy, changed]);
+    services.installSkillFromLocalPath.mockImplementationOnce(async () => installed);
+
+    expect(await useSkillsStore.getState().installSkillFromLocalPath('/tmp/formatter'))
+      .toEqual({ status: 'installed', reason: 'source' });
+    expect(useSkillsStore.getState().skills).toEqual([copy, changed]);
+    expect(useSkillsStore.getState().lastError).toBeNull();
+    expect(configuredPermissions).toEqual({});
+  });
+
+  it('distinguishes a failed copy from refresh and permission failures after a successful copy', async () => {
+    const skill = buildSkill('global:agents:demo');
+    const { useSkillsStore, services, patchUserConfigTopLevel } = await loadSkillsStore([skill]);
+    const install = () => useSkillsStore.getState().installSkillFromLocalPath('/tmp/demo');
+    const reject = async () => { throw new Error('Failure'); };
+    services.installSkillFromLocalPath.mockImplementationOnce(reject);
+    expect(await install()).toEqual({ status: 'failed', error: 'Failure' });
+    services.listSkills.mockImplementationOnce(reject);
+    expect(await install()).toEqual({ status: 'installed', reason: 'refresh', error: 'Failure', skill });
+    patchUserConfigTopLevel.mockImplementationOnce(reject);
+    expect(await install()).toEqual({ status: 'installed', reason: 'permission', error: 'Failure' });
+    expect(useSkillsStore.getState().getSkillSettings(skill.id).enabled).toBe(false);
+    expect(useSkillsStore.getState().saving).toBe(false);
+  });
+
+  it('keeps healthy skills available and clears source errors on a successful refresh', async () => {
+    const skill = buildSkill('global:agents:demo');
+    const { useSkillsStore, services } = await loadSkillsStore([skill]);
+    services.listSkills.mockImplementationOnce(async () => ({
+      skills: [skill], sourceErrors: { team: 'Failed to read' }, projectRoots: [],
+    }));
+    await useSkillsStore.getState().loadSettings();
+    expect(useSkillsStore.getState().sourceErrors).toEqual({ team: 'Failed to read' });
+    expect(useSkillsStore.getState().skills).toEqual([skill]);
+    await useSkillsStore.getState().refreshSkills();
+    expect(useSkillsStore.getState().sourceErrors).toEqual({});
+  });
+
   it('creates skill templates with a destination and opens skill locations through the service', async () => {
-    const skill = buildSkill('project:project-1:agents:new-skill:aaa111', {
+    const skill = buildSkill('global:agents:new-skill', {
       name: 'new-skill',
     });
     const { useSkillsStore, services } = await loadSkillsStore([skill]);
+    services.createSkillTemplate.mockImplementationOnce(async () => ({
+      skill: { ...skill, id: 'global:global-default:new-skill' },
+      folderPath: skill.rootPath!,
+      skillFilePath: skill.skillFilePath!,
+    }));
 
     const created = await useSkillsStore.getState().createSkillTemplate({
       name: 'new-skill',
       description: 'Use when Macro needs focused guidance.',
       destinationKind: 'global',
     });
-    const opened = await useSkillsStore.getState().openSkillLocation(skill.id, 'skillFile');
-
-    expect(created).toEqual(skill);
+    expect(created).toEqual({ status: 'activated', skill });
+    if (created.status !== 'activated') throw new Error('Missing created skill');
+    const opened = await useSkillsStore.getState().openSkillLocation(created.skill.id, 'skillFile');
     expect(services.createSkillTemplate).toHaveBeenCalledWith({
       name: 'new-skill',
       description: 'Use when Macro needs focused guidance.',
@@ -239,7 +291,36 @@ describe('useSkillsStore', () => {
     expect(opened).toBe(true);
   });
 
-  it('returns null without refreshing when creation itself fails', async () => {
+  it('removes the previous trust grant when script permission is revoked', async () => {
+    const skill = buildSkill('global:agents:formatter');
+    const { useSkillsStore } = await loadSkillsStore([skill]);
+    const store = useSkillsStore.getState();
+    await store.loadSettings();
+    await store.setSkillScriptsEnabled(skill.id, true);
+    expect(store.getSkillSettings(skill.id).trust?.contentHash).toBe(skill.contentHash);
+    await store.setSkillScriptsEnabled(skill.id, false);
+    expect(configuredPermissions[skill.id]).toEqual({ enabled: false, scriptsEnabled: false });
+  });
+
+  it('restores persisted permissions when saving fails and preserves newer changes', async () => {
+    const skill = buildSkill('global:agents:formatter');
+    const { useSkillsStore, patchUserConfigTopLevel } = await loadSkillsStore([skill]);
+    const store = useSkillsStore.getState();
+    await store.loadSettings();
+    await store.setSkillEnabled(skill.id, true);
+    const reject = async () => { throw new Error('Write failed'); };
+    patchUserConfigTopLevel.mockImplementationOnce(reject);
+    await store.setSkillScriptsEnabled(skill.id, true);
+    expect(store.getSkillSettings(skill.id)).toEqual({ enabled: true, scriptsEnabled: false });
+    expect(useSkillsStore.getState().lastError).toBe('Write failed');
+
+    patchUserConfigTopLevel.mockImplementationOnce(reject);
+    await Promise.all([store.setSkillEnabled(skill.id, true), store.setSkillEnabled(skill.id, false)]);
+    expect(store.getSkillSettings(skill.id).enabled).toBe(false);
+    expect(useSkillsStore.getState().lastError).toBeNull();
+  });
+
+  it('reports failure without refreshing when creation itself fails', async () => {
     const { useSkillsStore, services } = await loadSkillsStore([]);
     services.createSkillTemplate.mockRejectedValueOnce(new Error('Folder already exists'));
 
@@ -249,8 +330,8 @@ describe('useSkillsStore', () => {
       destinationKind: 'global',
     });
 
-    expect(created).toBeNull();
-    expect(useSkillsStore.getState()).toMatchObject({ saving: false, lastError: 'Folder already exists' });
+    expect(created).toEqual({ status: 'failed', error: 'Folder already exists' });
+    expect(useSkillsStore.getState().saving).toBe(false);
     expect(services.listSkills).not.toHaveBeenCalled();
   });
 
@@ -265,16 +346,12 @@ describe('useSkillsStore', () => {
       destinationKind: 'global',
     });
 
-    expect(created).toEqual(skill);
-    expect(useSkillsStore.getState()).toMatchObject({
-      skills: [skill],
-      saving: false,
-      lastError: 'Catalog unavailable',
-    });
-    expect(configuredPermissions[skill.id]).toMatchObject({ enabled: true, scriptsEnabled: false });
+    expect(created).toEqual({ status: 'installed', reason: 'refresh', skill, error: 'Catalog unavailable' });
+    expect(useSkillsStore.getState().saving).toBe(false);
+    expect(configuredPermissions[skill.id]).toBeUndefined();
 
     await useSkillsStore.getState().refreshSkills();
-    expect(useSkillsStore.getState().lastError).toBeNull();
+    expect(useSkillsStore.getState().skills).toEqual([skill]);
     expect(services.listSkills).toHaveBeenCalledTimes(2);
     expect(services.createSkillTemplate).toHaveBeenCalledTimes(1);
   });

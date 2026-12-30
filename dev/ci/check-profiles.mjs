@@ -12,6 +12,7 @@ const architectureCheck = step('Check domain import boundaries', 'bun', ['run', 
 const copilotTypecheck = step('Typecheck Copilot bridge', 'bun', ['run', 'typecheck:copilot']);
 
 const frontendChecks = [
+  step('Validate Macro Server Connect contract', 'bun', ['contracts/macro-pilot/v2/macro-server/test.mjs']),
   architectureCheck,
   step('Check embedded Connect identities', 'bun', ['dev/generate-connect-transfer-identities.mjs', '--check']),
   step('Typecheck frontend', 'bun', ['run', 'typecheck']),
@@ -40,6 +41,15 @@ function withNextest(check, runnerArgs = []) {
     ...runnerArgs,
   ]);
 }
+// Test the standalone graph without unifying features with Desktop.
+const serverTestCheck = step('Test Macro Engine and Server without Desktop', 'cargo', [
+  'test', '--manifest-path', 'src-tauri/Cargo.toml', '--locked',
+  '-p', 'macro-engine', '-p', 'macro-server',
+]);
+const serverReferenceCheck = step('Compare the Linux server binary with the Desktop reference', 'cargo', [
+  'test', '--manifest-path', 'src-tauri/Cargo.toml', '--locked',
+  '-p', 'macro-server', '--features', 'reference', '--lib', '--test', 'reference',
+]);
 const rustDocTestCheck = step('Run locked Rust doc tests', 'cargo', [
   'test',
   '--manifest-path',
@@ -80,12 +90,25 @@ const isolatedArgenticTests = [
   // The reviewer reads instructions.md. On macOS only ARM64 qualifies the native reader.
   'engine::host::runtime_tests::codex_continuity::official_review_project_runs_with_a_scripted_reviewer_without_granting_issues',
 ];
-const argenticCiChecks = argenticChecks.flatMap((check) => {
+// Keep the job labels stable. The test list differs by architecture, so positional
+// slices can skip or duplicate cases. Only portable library suites opt into Intel.
+// host_restart needs the native reader and engine::work includes ARM64-only checks.
+const ARGENTIC_PARTITIONS = ['slice:1/2', 'slice:2/2'];
+const intelRuntime = 'kind(lib) & test(/^(engine::(calls|flow|human|route|runtime)|permissions|persistence|process|source|sqlite|tasks)::/)';
+
+function argenticRuntimeFilter(partition) {
+  const isolated = isolatedArgenticTests.map(name => `test(=${name})`).join(' | ');
+  const shared = `not (binary(=content_reader) | ${isolated})`;
+  if (!partition) return shared;
+  const selected = partition === ARGENTIC_PARTITIONS[0] ? `(${intelRuntime})` : `not (${intelRuntime})`;
+  return `${shared} & ${selected}`;
+}
+
+function argenticCiSteps(check, partition) {
   if (!check.args.includes('--all-targets')) return [check];
   if (!check.args.includes('argentic-runtime')) return [withNextest(check)];
-  const isolated = isolatedArgenticTests.map(name => `test(=${name})`).join(' | ');
   return [
-    withNextest(check, ['-E', `not (binary(=content_reader) | ${isolated})`]),
+    withNextest(check, ['-E', argenticRuntimeFilter(partition)]),
     step('Run standalone Argentic cases outside the parallel suite', 'bun', [
       argenticScript, 'argentic-runtime', 'test', '--locked', '--lib',
       '--', ...isolatedArgenticTests, '--exact', '--test-threads=1',
@@ -95,20 +118,18 @@ const argenticCiChecks = argenticChecks.flatMap((check) => {
       argenticScript, 'argentic-runtime', 'test', '--locked', '--test', 'content_reader',
     ]),
   ];
-});
-const ARGENTIC_PARTITIONS = ['slice:1/2', 'slice:2/2'];
+}
 
 function argenticCiPartition(partition) {
-  const runtime = argenticCiChecks.find(check =>
+  if (partition && !ARGENTIC_PARTITIONS.includes(partition)) throw new Error('Invalid Argentic CI partition');
+  const checks = argenticChecks.flatMap(check => argenticCiSteps(check, partition));
+  if (!partition) return checks;
+  const runtime = checks.find(check =>
     check.args.includes('argentic-runtime') && check.args.includes('nextest'));
-  // Keep the content reader and isolated cases on ARM64 regardless of nextest's slice order.
   const isIntel = partition === ARGENTIC_PARTITIONS[0];
-  const additional = argenticCiChecks.filter(check => check !== runtime &&
+  const additional = checks.filter(check => check !== runtime &&
     check.args.includes('approval_boundary') === isIntel);
-  return [
-    step(runtime.name, runtime.command, [...runtime.args, '--partition', partition]),
-    ...additional,
-  ];
+  return [runtime, ...additional];
 }
 const argenticWindowsChecks = argenticCrates.map((crate) =>
   step(`Check ${crate} Windows targets`, 'bun', [
@@ -121,7 +142,7 @@ const processRecoveryCheck = step('Verify native process interruption recovery',
 const headlessHttpCheck = step('Verify headless HTTP transport', 'bun', [
   'run', 'test:e2e:headless', '--reuse-native-build',
 ]);
-const nativeChecks = [sidecarCheck, ...generatedContractChecks, ...argenticChecks, rustTestCheck, rustDocTestCheck, headlessHttpCheck];
+const nativeChecks = [sidecarCheck, ...generatedContractChecks, ...argenticChecks, rustTestCheck, rustDocTestCheck, serverTestCheck];
 
 const windowsNativeCheck = step('Check all Windows native targets', 'bun', [
   argenticScript, 'macro', 'check',
@@ -151,26 +172,25 @@ export const CHECK_PROFILES = Object.freeze([
 export function stepsForProfile(profile, options = {}) {
   const skipInstall = options.skipInstall === true;
   const install = skipInstall ? [] : [installStep];
+  const serverReference = (options.platform ?? process.platform) === 'linux' ? [serverReferenceCheck] : [];
   const processRecovery = (options.platform ?? process.platform) === 'linux' ? [processRecoveryCheck] : [];
 
   switch (profile) {
     case 'argentic':
       return [...argenticChecks];
     case 'argentic-ci':
-      if (!options.partition) return [...argenticCiChecks];
-      if (!ARGENTIC_PARTITIONS.includes(options.partition)) throw new Error('Invalid Argentic CI partition');
       return argenticCiPartition(options.partition);
     case 'documentation':
       return [...repositoryChecks];
     case 'frontend':
       return [...install, workflowStep, ...repositoryChecks, ...frontendChecks];
     case 'native':
-      return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...processRecovery];
+      return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...serverReference, headlessHttpCheck, ...processRecovery];
     case 'native-core':
     case 'native-macro':
-      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, ...(profile === 'native-core' ? argenticChecks : []), rustTestCheck, rustDocTestCheck, headlessHttpCheck, ...processRecovery];
+      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, ...(profile === 'native-core' ? argenticChecks : []), rustTestCheck, rustDocTestCheck, serverTestCheck, ...serverReference, headlessHttpCheck, ...processRecovery];
     case 'native-contracts':
-      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, rustDocTestCheck, headlessHttpCheck];
+      return [...install, ...repositoryChecks, architectureCheck, copilotTypecheck, sidecarCheck, ...generatedContractChecks, rustDocTestCheck, serverTestCheck, ...serverReference, headlessHttpCheck];
     case 'native-tests':
       return [...install, sidecarCheck, withNextest(rustTestCheck, options.partition ? ['--partition', options.partition] : [])];
     case 'sidecar':
@@ -184,7 +204,7 @@ export function stepsForProfile(profile, options = {}) {
     case 'windows-targets':
       return [...install, sidecarCheck, ...argenticWindowsChecks, windowsNativeCheck];
     case 'full': {
-      return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...processRecovery];
+      return [...install, workflowStep, ...repositoryChecks, ...frontendChecks, ...nativeChecks, ...serverReference, headlessHttpCheck, ...processRecovery];
     }
     default:
       throw new Error(`Unknown CI profile "${profile}". Expected one of: ${CHECK_PROFILES.join(', ')}.`);

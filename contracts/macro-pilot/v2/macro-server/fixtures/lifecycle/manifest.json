@@ -1,0 +1,60 @@
+{
+  "exchanges": [
+    [
+      "request-deployment-suspend",
+      "response-deployment-suspend"
+    ],
+    [
+      "request-deployment-suspend-replayed",
+      "response-deployment-suspend-replayed"
+    ],
+    [
+      "request-deployment-resume",
+      "response-deployment-resume"
+    ],
+    [
+      "request-schedule-clear",
+      "response-schedule-clear"
+    ],
+    [
+      "request-operation-read-suspend",
+      "response-operation-read-suspend"
+    ],
+    [
+      "request-operation-read-resume",
+      "response-operation-read-resume"
+    ],
+    [
+      "request-operation-read-clear",
+      "response-operation-read-clear"
+    ],
+    [
+      "request-capabilities-lifecycle",
+      "response-capabilities-lifecycle"
+    ],
+    [
+      "request-deployment-suspend",
+      "error-lifecycle-capability-absent"
+    ],
+    [
+      "request-deployment-resume",
+      "error-resume-mandate-revoked"
+    ],
+    [
+      "request-schedule-clear",
+      "error-clear-stale-revision"
+    ]
+  ],
+  "invalid": {
+    "suspend-without-revision": "invalid_shape",
+    "suspend-actor-self-declared": "invalid_shape",
+    "resume-null-revision": "invalid_shape",
+    "resume-extends-mandate": "invalid_shape",
+    "resume-starts-run": "invalid_shape",
+    "suspend-stops-run": "invalid_shape",
+    "suspend-stays-active": "invalid_shape",
+    "clear-with-timing": "invalid_shape",
+    "clear-deletes-history": "invalid_shape",
+    "lifecycle-capability-invited": "capability_forbidden"
+  }
+}

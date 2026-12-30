@@ -12,6 +12,7 @@ import {
   parseAssistantQuestionnaireState,
   parseQuestionnairePayloadFromHiddenContext,
   parseQuestionnaireResponseSummaryFromHiddenContext,
+  recordQuestionnaireAnswer,
   resolveActiveConversationQuestionnaire,
   validateQuestionToolArgs,
 } from "./chatQuestionnaires";
@@ -75,6 +76,24 @@ describe("chatQuestionnaires", () => {
     expect(parsed.questionnaire?.questions[0]?.prompt).toBe(
       "Need one blocking decision.",
     );
+  });
+
+  it("returns to a skipped question and waits for final confirmation", () => {
+    const questions = [{ id: "format" }, { id: "name" }];
+    const draft: ConversationQuestionnaireDraft = {
+      mode: "pending_reply",
+      assistantMessageId: "question",
+      currentStepIndex: 1,
+      answersByStepId: {},
+      draftTextByStepId: { name: "Report" },
+    };
+    const last = recordQuestionnaireAnswer(draft, questions, " Report ")!;
+    expect(last).toMatchObject({ completed: false, draft: { currentStepIndex: 0, answersByStepId: { name: "Report" } } });
+    const first = recordQuestionnaireAnswer(last.draft, questions, "PDF")!;
+    expect(first).toMatchObject({ completed: false, draft: { currentStepIndex: 1 } });
+    const confirmed = recordQuestionnaireAnswer(first.draft, questions, "Final report")!;
+    expect(confirmed.completed).toBe(true);
+    expect(confirmed.draft.answersByStepId).toEqual({ name: "Final report", format: "PDF" });
   });
 
   it("resolves the latest unresolved questionnaire with persisted partial answers", () => {

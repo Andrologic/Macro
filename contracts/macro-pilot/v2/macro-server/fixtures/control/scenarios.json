@@ -1,0 +1,3317 @@
+[
+  {
+    "name": "arrêt autorisé avec son seul droit",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "runs.stop"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "lancer, répondre ou approuver ne permet pas d’arrêter",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "runs.read",
+            "runs.launch",
+            "decisions.respond",
+            "tools.approve"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "réponse autorisée avec son seul droit",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "decisions.respond"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "approuver ne permet pas de répondre",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "runs.read",
+            "runs.stop",
+            "tools.approve"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "approbation autorisée avec son seul droit",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "tools.approve"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "répondre ne permet pas d’approuver",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "runs.read",
+            "runs.stop",
+            "decisions.respond"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "refuser une approbation exige aussi son droit",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-08",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-02",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-04",
+          "answer_salt": "GBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBg",
+          "answer": {
+            "kind": "refuse"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "decisions.respond"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "capacité d’arrêt absente",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "capacité de décision absente",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "arrêt refusé dans un espace invité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "réponse refusée dans un espace invité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "approbation envoyée avec des droits périmés",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 2,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_rights"
+    }
+  },
+  {
+    "name": "arrêt demandé sur l’instance d’un autre compte",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-bruno",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "deployments.read",
+            "deployments.publish",
+            "deployments.activate",
+            "mandates.revoke",
+            "runs.read",
+            "runs.launch",
+            "runs.stop",
+            "decisions.respond",
+            "tools.approve",
+            "schedules.manage",
+            "connections.manage",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "reçu de réponse relu avec le droit de répondre",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-12",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "operation.read",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "operation": "question.answer"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "decisions.respond"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "reçu de réponse relu avec le seul droit d’approuver",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-12",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "operation.read",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "operation": "question.answer"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "tools.approve"
+          ]
+        },
+        "capabilities": [
+          "macro-server-rights-1",
+          "macro-server-publication-1",
+          "macro-server-mandates-1",
+          "macro-server-receipts-1",
+          "macro-server-schedules-1",
+          "macro-server-launch-1",
+          "macro-server-inventory-1",
+          "macro-server-stop-1",
+          "macro-server-decisions-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "arrêt demandé une première fois",
+    "check": "inspectRetry",
+    "args": [
+      null,
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "execute"
+    }
+  },
+  {
+    "name": "arrêt répété pendant l’arrêt",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-stop-01",
+        "operation": "run.stop",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "7ca051d1153a1d0c8521603f2c4970d474a24128380c42525e6766f06030dd23",
+        "state": "pending",
+        "recorded_at": "2026-01-10T07:20:00Z",
+        "completed_at": null,
+        "result": null,
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "replay"
+    }
+  },
+  {
+    "name": "réponse répétée après une coupure",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-answer-01",
+        "operation": "question.answer",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "1e49f9bb331cd332b5367c5dcb55b91ad37bad10e9784d7f4e4042ec7d514153",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:20:00Z",
+        "completed_at": "2026-01-10T07:20:02Z",
+        "result": {
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-06",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "replay"
+    }
+  },
+  {
+    "name": "réponse incertaine répétée sans nouvel envoi au moteur",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-answer-01",
+        "operation": "question.answer",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "1e49f9bb331cd332b5367c5dcb55b91ad37bad10e9784d7f4e4042ec7d514153",
+        "state": "unknown",
+        "recorded_at": "2026-01-10T07:20:00Z",
+        "completed_at": null,
+        "result": null,
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-06",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null,
+      "action": "replay"
+    }
+  },
+  {
+    "name": "identifiant réutilisé avec une autre réponse",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-answer-01",
+        "operation": "question.answer",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "1e49f9bb331cd332b5367c5dcb55b91ad37bad10e9784d7f4e4042ec7d514153",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:20:00Z",
+        "completed_at": "2026-01-10T07:20:02Z",
+        "result": {
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-06",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le mardi 13 janvier."
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant réutilisé avec un autre sel",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-answer-01",
+        "operation": "question.answer",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "1e49f9bb331cd332b5367c5dcb55b91ad37bad10e9784d7f4e4042ec7d514153",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:20:00Z",
+        "completed_at": "2026-01-10T07:20:02Z",
+        "result": {
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-06",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "GhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGho",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant réutilisé pour la décision contraire",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-approve-01",
+        "operation": "approval.resolve",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "c05fbd13c0e0e80c80eca4dcccd4adc8bb341ab8e5c5bef3ff02adf34ae3c948",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:20:00Z",
+        "completed_at": "2026-01-10T07:20:02Z",
+        "result": {
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "refuse"
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant réutilisé pour une autre demande",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-approve-01",
+        "operation": "approval.resolve",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "c05fbd13c0e0e80c80eca4dcccd4adc8bb341ab8e5c5bef3ff02adf34ae3c948",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:20:00Z",
+        "completed_at": "2026-01-10T07:20:02Z",
+        "result": {
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-04",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant de réponse réutilisé depuis un autre appareil",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-answer-01",
+        "operation": "question.answer",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "1e49f9bb331cd332b5367c5dcb55b91ad37bad10e9784d7f4e4042ec7d514153",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:20:00Z",
+        "completed_at": "2026-01-10T07:20:02Z",
+        "result": {
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-06",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-02"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "identifiant d’arrêt réutilisé pour une approbation",
+    "check": "inspectRetry",
+    "args": [
+      {
+        "operation_id": "operation-stop-01",
+        "operation": "run.stop",
+        "actor": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "instance_id": "instance-alice-01",
+        "parameters_sha256": "7ca051d1153a1d0c8521603f2c4970d474a24128380c42525e6766f06030dd23",
+        "state": "applied",
+        "recorded_at": "2026-01-10T07:20:00Z",
+        "completed_at": "2026-01-10T07:20:02Z",
+        "result": {
+          "run_id": "run-0001"
+        },
+        "failure": null
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "operation_conflict"
+    }
+  },
+  {
+    "name": "arrêt d’une exécution active",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        }
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "arrêt d’une exécution en pause",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "paused"
+        }
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "arrêt déjà en cours",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "stopping"
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "arrêt d’une exécution réussie",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "succeeded"
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "arrêt d’une exécution déjà arrêtée",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "terminated"
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "arrêt d’une exécution en échec",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "failed"
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "arrêt d’une exécution interrompue",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "interrupted"
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "arrêt d’une exécution inconnue",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": null
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "arrêt d’une autre exécution",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0002",
+          "status": "active"
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "arrêt de l’exécution d’un autre compte",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-bruno",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "contrôle d’arrêt appliqué à une réponse",
+    "check": "inspectStop",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "validation_failed"
+    }
+  },
+  {
+    "name": "réponse à la question ouverte",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "approbation de l’action ouverte",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-02",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "approval",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "accept",
+            "refuse"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "demande partagée par deux fils",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-editor-01",
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "question déjà résolue par un autre appareil",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": false,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "approbation expirée",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-02",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "approval",
+          "open": false,
+          "held": false,
+          "accepts": [
+            "accept",
+            "refuse"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "réponse pendant l’arrêt",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "stopping"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "approbation après la fin",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "succeeded"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-02",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "approval",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "accept",
+            "refuse"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_revision"
+    }
+  },
+  {
+    "name": "demande inconnue",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": null
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "demande remplacée par une autre",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-09",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "demande d’un autre fil",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-editor-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "demande d’une autre exécution",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0002",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "réponse pour une exécution inconnue",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": null,
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "réponse pour l’instance d’un autre espace",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-bruno-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "réponse envoyée à une approbation",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "approval",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "approbation envoyée à une question",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-02",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "accept",
+            "refuse"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "réponse pendant la suspension du tour",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": true,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "request_held"
+    }
+  },
+  {
+    "name": "texte pour un formulaire de plusieurs champs",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "answer_unsupported"
+    }
+  },
+  {
+    "name": "refus de répondre à un formulaire de plusieurs champs",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "decline"
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "accord sur une action dont le titre n’est pas affiché en entier",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-02",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "approval",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "refuse"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "answer_unsupported"
+    }
+  },
+  {
+    "name": "refus d’une action dont le titre n’est pas affiché en entier",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "refuse"
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-02",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "approval",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "refuse"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "approbation d’un plan ou d’une étape à choix nommés",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-03",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "approval.resolve",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-approve-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-02",
+          "answer_salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY",
+          "answer": {
+            "kind": "accept"
+          }
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-02",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "approval",
+          "open": true,
+          "held": false,
+          "accepts": []
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "answer_unsupported"
+    }
+  },
+  {
+    "name": "contrôle de réponse appliqué à un arrêt",
+    "check": "inspectAnswer",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "run": {
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "run_id": "run-0001",
+          "status": "active"
+        },
+        "pending": {
+          "run_id": "run-0001",
+          "request_id": "human-request-01",
+          "thread_ids": [
+            "thread-analyst-01"
+          ],
+          "kind": "question",
+          "open": true,
+          "held": false,
+          "accepts": [
+            "text",
+            "decline"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "validation_failed"
+    }
+  },
+  {
+    "name": "reçu d’arrêt d’une autre exécution",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-stop-01",
+          "run_id": "run-0001"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-control-01",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "run.stop",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-stop-01",
+            "operation": "run.stop",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "7ca051d1153a1d0c8521603f2c4970d474a24128380c42525e6766f06030dd23",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:20:00Z",
+            "completed_at": "2026-01-10T07:20:02Z",
+            "result": {
+              "run_id": "run-0002"
+            },
+            "failure": null
+          },
+          "replayed": true
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "reçu de réponse d’une autre demande",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-answer-01",
+            "operation": "question.answer",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "1e49f9bb331cd332b5367c5dcb55b91ad37bad10e9784d7f4e4042ec7d514153",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:20:00Z",
+            "completed_at": "2026-01-10T07:20:02Z",
+            "result": {
+              "run_id": "run-0001",
+              "thread_id": "thread-analyst-01",
+              "request_id": "human-request-02"
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "reçu de réponse d’un autre fil",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le lundi 12 janvier."
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-answer-01",
+            "operation": "question.answer",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "1e49f9bb331cd332b5367c5dcb55b91ad37bad10e9784d7f4e4042ec7d514153",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:20:00Z",
+            "completed_at": "2026-01-10T07:20:02Z",
+            "result": {
+              "run_id": "run-0001",
+              "thread_id": "thread-editor-01",
+              "request_id": "human-request-01"
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "reçu d’une autre réponse à la même demande",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-answer-01",
+          "run_id": "run-0001",
+          "thread_id": "thread-analyst-01",
+          "request_id": "human-request-01",
+          "answer_salt": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU",
+          "answer": {
+            "kind": "text",
+            "text": "Le mardi 13 janvier."
+          }
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-control-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "question.answer",
+        "result": {
+          "receipt": {
+            "operation_id": "operation-answer-01",
+            "operation": "question.answer",
+            "actor": {
+              "account_id": "account-alice",
+              "session_id": "session-alice-01",
+              "device_id": "device-alice-01"
+            },
+            "instance_id": "instance-alice-01",
+            "parameters_sha256": "1e49f9bb331cd332b5367c5dcb55b91ad37bad10e9784d7f4e4042ec7d514153",
+            "state": "applied",
+            "recorded_at": "2026-01-10T07:20:00Z",
+            "completed_at": "2026-01-10T07:20:02Z",
+            "result": {
+              "run_id": "run-0001",
+              "thread_id": "thread-analyst-01",
+              "request_id": "human-request-01"
+            },
+            "failure": null
+          },
+          "replayed": false
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  }
+]

@@ -1,0 +1,63 @@
+{
+  "exchanges": [
+    [
+      "request-run-read",
+      "response-run-read"
+    ],
+    [
+      "request-run-read-first",
+      "response-run-read-first"
+    ],
+    [
+      "request-run-read-next",
+      "response-run-read-next"
+    ],
+    [
+      "request-run-read-thread",
+      "response-run-read-thread"
+    ],
+    [
+      "request-run-read-empty",
+      "response-run-read-empty"
+    ],
+    [
+      "request-capabilities-details",
+      "response-capabilities-details"
+    ],
+    [
+      "request-run-read",
+      "error-run-read-deleted"
+    ],
+    [
+      "request-run-read",
+      "error-run-read-changed"
+    ],
+    [
+      "request-run-read",
+      "error-run-read-capability-absent"
+    ],
+    [
+      "request-run-read",
+      "error-run-read-too-large"
+    ],
+    [
+      "request-run-read",
+      "error-run-read-forbidden"
+    ]
+  ],
+  "invalid": {
+    "detail-space-requested": "invalid_shape",
+    "detail-path-in-text": "invalid_shape",
+    "detail-secret-in-text": "invalid_shape",
+    "detail-action-arguments": "invalid_shape",
+    "detail-report-in-thread": "detail_part",
+    "detail-report-while-active": "detail_part",
+    "detail-other-thread": "detail_part",
+    "detail-open-after-end": "detail_part",
+    "detail-outcome-expired": "detail_part",
+    "detail-missing-part": "detail_order",
+    "detail-cut-in-the-middle": "detail_order",
+    "detail-next-skips": "detail_order",
+    "detail-capability-invited": "capability_forbidden"
+  }
+}

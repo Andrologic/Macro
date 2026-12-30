@@ -1,88 +1,10 @@
-use super::{failure, LaunchFields, Result};
-use serde_json::{json, Value};
-
-/// Keep the declared input as typed JSON in an inline host resource.
-pub(crate) fn encode_run_input(
-    schema: &Value,
-    json_text: Option<&str>,
-    launch_values: Option<&Value>,
-) -> Result<Option<String>> {
-    let owned;
-    let raw = match (json_text, launch_values) {
-        (Some(text), None) => text,
-        (None, Some(value)) => {
-            owned = value.to_string();
-            &owned
-        }
-        _ => return Err(failure("INPUT_INVALID", "", "Supply one JSON launch value")),
-    };
-    let value = argentic_core::validate_run_input(
-        &schema.to_string(),
-        raw,
-        &argentic_core::SourceBudget::default(),
-    )
-    .map_err(|error| failure(&error.code, &error.pointer, &error.message))?;
-    Ok(Some(format!(
-        r#"{{"resources":{{"input":{{"value":{value},"mediaType":"application/json"}}}}}}"#
-    )))
-}
-
-/// Validate the input against the chosen version and encode Argentic's entry
-/// message. Scheduled and interactive launches use the same encoding.
-pub(crate) fn encode_message(
-    has_entry: bool,
-    requires_message: bool,
-    fields: Option<&LaunchFields>,
-    start_message: Option<&str>,
-    launch_values: Option<&Value>,
-) -> Result<Option<String>> {
-    let invalid_values = |key: &str| {
-        let pointer = if key.is_empty() {
-            "/launchValues".into()
-        } else {
-            format!("/launchValues/{key}")
-        };
-        failure(
-            "INVALID_LAUNCH_VALUES",
-            &pointer,
-            "The launch values do not match the version's field definitions",
-        )
-    };
-    if has_entry {
-        if let Some(fields) = fields {
-            let values = launch_values.ok_or_else(|| invalid_values(""))?;
-            let values = fields
-                .validate_values(values)
-                .map_err(|key| invalid_values(&key))?;
-            // Argentic accepts a text prompt. JSON inside that prompt preserves
-            // field names and types and is delivered to the entry agent.
-            return Ok(Some(json!({ "prompt": values.to_string() }).to_string()));
-        }
-    }
-    if launch_values.is_some() {
-        return Err(invalid_values(""));
-    }
-    if !has_entry {
-        return Ok(None);
-    }
-    if !requires_message {
-        return Ok(Some("{}".into()));
-    }
-    let message = start_message
-        .filter(|message| !message.trim().is_empty())
-        .ok_or_else(|| {
-            failure(
-                "START_MESSAGE_REQUIRED",
-                "startMessage",
-                "A start message is required",
-            )
-        })?;
-    Ok(Some(json!({ "prompt": message }).to_string()))
-}
+pub(crate) use macro_engine::{encode_run_input, settings::encode_message};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use macro_engine::settings::LaunchFields;
+    use serde_json::{json, Value};
 
     fn definition() -> Value {
         json!({
@@ -93,6 +15,24 @@ mod tests {
                 {"key": "send", "label": "Send", "type": "boolean", "required": true}
             ]
         })
+    }
+
+    #[test]
+    fn keeps_desktop_diagnostics_for_invalid_settings() {
+        use crate::architect_library::Error;
+        use macro_engine::settings::MacroSettings;
+
+        let mut raw = serde_json::to_value(MacroSettings::default()).unwrap();
+        let diagnostic = |raw| {
+            let settings: MacroSettings = serde_json::from_value(raw).unwrap();
+            Error::from(settings.check_schema().unwrap_err())
+                .diagnostic()
+                .code
+        };
+        raw["launchFields"] = json!({"version":"macro-launch-fields/1","fields":[]});
+        assert_eq!(diagnostic(raw.clone()), "INVALID_LAUNCH_FIELDS");
+        raw["schemaVersion"] = json!(2);
+        assert_eq!(diagnostic(raw), "PROJECT_STORAGE");
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import { approvalSummary } from './approvalPolicy';
 import type { PendingToolApproval, Project } from '../../types';
 import { PilotError, stableJson, type Resource, type Wire } from './protocol';
 
@@ -155,7 +156,7 @@ const approvalResources = (
     const evidence = input.toolApprovalResolutionsBySourceKey?.[sourceKey];
     const resourceKey = `approval:${sourceKey}`;
     if (evidence?.verdict === 'approve' && !evidence.grantScope) failProjection();
-    const allowedScopes = approval.canApproveForConversation ? ['once', 'conversation'] : ['once'];
+    const allowedScopes = evidence?.grantScope === 'conversation' && approval.canApproveForConversation ? ['once', 'conversation'] : ['once'];
     if (evidence?.grantScope && !allowedScopes.includes(evidence.grantScope)) failProjection();
     const resolution = evidence ? {
       verdict: evidence.verdict,
@@ -180,7 +181,7 @@ const approvalResources = (
       action_group: approval.actionGroup,
       risk_level: approval.riskLevel,
       is_destructive: approval.isDestructive === true,
-      summary: cleanText(approval.summary, 1000),
+      summary: cleanText(approvalSummary(approval), 1000),
       allowed_scopes: allowedScopes,
       ...(resolution ? { resolution } : {}),
       observed_at: context.now,

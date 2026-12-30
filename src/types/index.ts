@@ -217,7 +217,7 @@ export type MCPTransportType = 'stdio' | 'sse' | 'streamable_http';
 export type ToolRiskLevel = 'strict' | 'automatic' | 'yolo';
 export type ToolSecurityActionGroup = 'observe' | 'change' | 'escape';
 export type ToolSecurityDecision = 'allow' | 'ask' | 'deny';
-export type ToolApprovalCategory = 'modify' | 'delete' | 'web' | 'system';
+export type ToolApprovalCategory = 'modify' | 'delete' | 'web' | 'system' | 'mcp';
 
 export interface ApiContract {
   id: string;

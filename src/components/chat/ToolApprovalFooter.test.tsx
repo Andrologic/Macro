@@ -123,7 +123,8 @@ describe('ToolApprovalFooter', () => {
     expect(container?.textContent).not.toContain('private-sentinel');
     expect(container?.textContent).toContain('[REDACTED]');
     expect(container?.textContent).toContain('truncated');
-    expect(container?.querySelector('details')).not.toBeNull();
+    expect(container?.querySelector('pre')?.textContent).toContain('test query');
+    expect(container?.querySelector('details')).toBeNull();
   });
 
   it('passes the optional denial reason to the caller', async () => {
@@ -157,7 +158,7 @@ describe('ToolApprovalFooter', () => {
     expect(container?.textContent).toContain('Requested command');
     expect(container?.textContent).toContain('System');
     expect(container?.textContent).toContain('Allow once');
-    expect(container?.textContent).not.toContain('Allow for this conversation');
+    expect(container?.textContent).not.toContain('Allow similar requests in this conversation');
     expect(container?.textContent).not.toContain('terminal_run');
     expect(container?.textContent).not.toContain('Balanced');
     expect(container?.querySelector('[data-icon="shield"]')).not.toBeNull();
@@ -203,7 +204,7 @@ describe('ToolApprovalFooter', () => {
     expect(container?.textContent).toContain('stage all changes and commit');
     expect(container?.textContent).toContain('Staging may run filters');
     expect(container?.textContent).toContain('Allow once');
-    expect(container?.textContent).not.toContain('Allow for this conversation');
+    expect(container?.textContent).not.toContain('Allow similar requests in this conversation');
   });
 
   it('keeps the same request draft but resets it for every identity change', async () => {
@@ -235,7 +236,7 @@ describe('ToolApprovalFooter', () => {
       approval = { ...approval, [field]: `${approval[field]}-next` };
       await render();
       expect(container?.querySelector('textarea')).toBeNull();
-      expect(container?.textContent).not.toContain('Allow for this conversation');
+      expect(container?.textContent).not.toContain('Allow similar requests in this conversation');
       await click('Refuse');
       expect(container?.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('');
       await click('Cancel');

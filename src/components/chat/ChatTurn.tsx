@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '../../utils/cn';
 import { Icon } from '../ui/Icon';
 import { ChatMessageBubble, chatUserBubbleClass } from './ChatLayout';
-import { MarkdownRenderer } from './MarkdownRenderer';
 
 export function useMessageCopyFeedback() {
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -34,6 +33,12 @@ interface ChatTurnProps {
   padding?: string;
 }
 
+/** Literal transcript content cannot activate links, references or tool markup. */
+export function ChatPlainText({ role, children }: { role: ChatTurnProps['role']; children: string }) {
+  return <p className={cn('whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]',
+    role === 'user' ? 'leading-[1.35]' : 'leading-relaxed')}>{children}</p>;
+}
+
 /** All chat modes share placement, bubble, spacing and the message action bar. */
 export function ChatTurn({ role, children, onCopy, copied, actions, centered, transparent, padding }: ChatTurnProps) {
   const { t } = useTranslation();
@@ -55,21 +60,5 @@ export function ChatTurn({ role, children, onCopy, copied, actions, centered, tr
         {actions}
       </div>}
     </ChatMessageBubble>
-  </div>;
-}
-
-/** Workflow messages have no editable conversation record. */
-export function ChatTextTurn({ role, content, children, preview, copyText = content }: {
-  role: 'user' | 'assistant'; content: string; children?: ReactNode; preview?: boolean; copyText?: string;
-}) {
-  const { copiedMessageId, copy } = useMessageCopyFeedback();
-  return <div data-chat-message-role={role} className="min-w-0">
-    <ChatTurn role={role} copied={copiedMessageId === copyText} padding={preview ? 'p-2' : undefined}
-      onCopy={!copyText || preview ? undefined : () => void copy(copyText, copyText)}>
-      <div className="text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
-        {role === 'user' ? <p className="whitespace-pre-wrap leading-[1.35]">{content}</p> : <MarkdownRenderer content={content} />}
-        {children}
-      </div>
-    </ChatTurn>
   </div>;
 }

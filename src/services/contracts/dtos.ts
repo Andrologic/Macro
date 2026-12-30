@@ -39,6 +39,7 @@ export interface MCPServerSettingsDto {
 
 export interface SkillListDto {
   skills: SkillManifest[];
+  sourceErrors?: Partial<Record<string, string>>;
 }
 
 export interface SkillDetailDto {

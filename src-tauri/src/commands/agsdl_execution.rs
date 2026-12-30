@@ -1,5 +1,6 @@
 //! Product commands have no capture, epoch, admission, effect or commit intake.
 use super::DbPool;
+use crate::agsdl_host_capture::DesktopCapture;
 use crate::db::agsdl_execution::{self as repository, dto::*};
 use repository::intents::{self, *};
 use repository::public::*;

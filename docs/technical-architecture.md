@@ -1568,7 +1568,7 @@ L'objectif est de limiter les droits selon le contexte fonctionnel.
 
 Exemples :
 
-- Architect reçoit les outils de lecture et d'édition du blueprint
+- Architect reçoit les outils de lecture et d’édition du blueprint et peut poser une question structurée
 - Chat reste plus restreint, mais peut recevoir l'outil terminal agentique généraliste
 
 ### 13.2 Validation d'exécution
@@ -2031,6 +2031,8 @@ Le [contrat public v2](macro-pilot/content-contract-v2.md) sépare la négociati
 La commande native `pilot_content_policy` passe par le wrapper typé de `tauriIpc.ts`. Elle fournit des valeurs du coffre uniquement pour détecter les contenus à ne pas exporter.
 
 L’extension négociée [network-reliability-1](macro-pilot/network-reliability-contract.md) ajoute des révisions durables par conversation, des diagnostics provider issus d’une liste fermée et une lecture conditionnelle des projets. Les révisions historiques du journal de captures v3 sont conservées par le journal v4 des lectures natives ; les reçus des commandes restent indépendants. Les réponses et événements destinés aux anciens clients conservent leurs règles de compatibilité décrites dans ce contrat.
+
+Avec `architect-design-1`, le poste d’origine produit un graphe limité au blueprint sélectionné dans `workspace.list`. Il vérifie la révision du brouillon et celle de sa conversation avant d’accepter `conversation.send`. La liaison entre le tour, la conversation et le blueprint reste en mémoire sur le poste d’origine. Les outils AgSDL la vérifient indépendamment du mode et de la sélection de l’utilisateur local. Le [contrat de contenu](macro-pilot/content-contract-v2.md) décrit les limites et la compatibilité avec les anciens relais.
 
 Les budgets conservateurs sont de 24 Mio pour les captures de conversations, 32 Mio pour les captures natives et 7 Mio pour les métadonnées et réponses du host. Les limites de pagination, d'expiration et d'enveloppe restent celles du contrat. La préparation native refuse actuellement Windows et WSL pour le contenu v2 ; ACCOUNT et la supervision v1 gardent leurs capacités propres. Le [guide d'intégration](macro-pilot/content-consumer-guide.md) décrit les vérifications nécessaires avec un relais et un compagnon compatibles.
 

@@ -1,0 +1,19 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-space-rights-01",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "mandate.validate",
+  "body": {
+    "mandate_id": "mandate-0001",
+    "mandate_revision": 1,
+    "deployment_id": "deployment-01",
+    "deployment_revision": 1,
+    "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+    "applied_through_sequence": 0,
+    "space_rights": {
+      "rights_generation": 1
+    }
+  }
+}

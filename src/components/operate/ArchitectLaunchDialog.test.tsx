@@ -376,6 +376,21 @@ it("preserves the text of the free-form message for versions without fields", as
   expect(requests[0]).not.toHaveProperty("launchValues");
 });
 
+it("keeps the first step instruction on a local launch without repeating an identical message", async () => {
+  const requests: LaunchRequest[] = [];
+  const entryPrompt = "Count today's orders.";
+  install((command, input) => {
+    if (command === "architect_launch_prepare") return preview({ startMessageRequired: true, entryPrompt });
+    if (command === "architect_launch_start") { requests.push(input.request as LaunchRequest); return receipt; }
+    throw new Error(command);
+  });
+  await show(archive);
+  expect(dialog().textContent).toContain(entryPrompt);
+  await fillField(dialog().querySelector("#launch-start-message")!, entryPrompt);
+  await act(async () => submit().click());
+  expect(requests[0].startMessage).toBe(entryPrompt);
+});
+
 async function showCatalog() {
   host = document.createElement("div");
   document.body.append(host);

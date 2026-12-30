@@ -178,6 +178,7 @@ pub(super) async fn authorize(
         &permissions_now,
         None,
         &BTreeMap::new(),
+        ceiling.permissions(),
     )
     .await?;
     let compiled = crate::agsdl_host::HostState::new()

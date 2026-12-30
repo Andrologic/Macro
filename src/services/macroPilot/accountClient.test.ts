@@ -162,6 +162,24 @@ describe('account session activity', () => {
 });
 
 describe('native account v2 over the HTTP boundary', () => {
+  it.each([identity.session_id, 'former-session'])('recovers only server credentials owned by the active session (%s)', async owner => {
+    const h = harness();
+    (h.values.macro_pilot_native_v1 as Record<string, unknown>).serverSessionId = owner;
+    h.deps.vaultActivate = async () => ({ generation: '1', status: 'intervention_required' });
+    const recovered: string[][] = [];
+    h.deps.vaultResume = async scopes => {
+      recovered.push(scopes.map(scope => scope.kind + ':' + scope.resource_id));
+      return { generation: '2', status: 'ready' };
+    };
+    await h.client.initialize();
+    expect(recovered).toHaveLength(0);
+    await h.client.resumeVaultAccess();
+    expect(recovered).toEqual([[
+      'session_token:session-demo', 'instance_key:creation-demo',
+      ...(owner === identity.session_id ? ['server_binding:session-demo', 'server_device_key:session-demo'] : []),
+    ]]);
+  });
+
   it('requires explicit vault recovery and never turns refresh into an interactive retry', async () => {
     const h = harness();
     let blocked = true;
@@ -616,6 +634,45 @@ describe('native account v2 over the HTTP boundary', () => {
       expect(h.client.getState()).toMatchObject({ status: 'offline', lastError: 'offline' });
       expect(h.client.getState().deviceSession).not.toBeNull();
     } finally { timeout.mockRestore(); }
+  });
+
+  it.each([false, true])('joins a concurrent session revocation during logout, storage failure=%s', async fail => {
+    const h = harness();
+    await h.client.initialize();
+    const started = deferred<Request>();
+    const reply = deferred<Response>();
+    const writing = deferred<void>();
+    const resume = deferred<void>();
+    const save = h.deps.setStateValue;
+    h.deps.setStateValue = async (key, value) => {
+      writing.resolve();
+      await resume.promise;
+      if (fail) throw new Error('storage unavailable');
+      return save(key, value);
+    };
+    h.intercept((request, url) => {
+      if (request.operation === 'session.logout') { started.resolve(request); return reply.promise; }
+      if (url.endsWith('/poll')) return json({ code: 'session_revoked' }, 401);
+    });
+
+    let settled = false;
+    const logout = h.client.logout().catch(error => error).finally(() => { settled = true; });
+    const request = await started.promise;
+    const poll = h.client.request('POST', '/poll', {}, { authenticated: true, producer: true }).catch(error => error);
+    await writing.promise;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+    resume.resolve();
+    expect(await poll).toMatchObject({ code: fail ? 'vault_unavailable' : 'session_revoked' });
+    if (fail) expect(await logout).toMatchObject({ code: 'vault_unavailable' });
+    else {
+      expect(await logout).toEqual({ revocationConfirmed: false });
+      expect(h.client.getState()).toMatchObject({ status: 'signed_out', lastError: null, sessionEndReason: null, logoutRevocationConfirmed: false });
+      expect(h.values.macro_pilot_native_v1).toMatchObject({ deviceSession: null, account: null });
+    }
+    reply.resolve(response(request, { outcome: 'applied', revision: 5 }));
+    expect(h.requests.filter(r => r.body.operation === 'session.logout')).toHaveLength(1);
+    expect(h.client.getState().deviceSession).toBeNull();
   });
 
   it('lets logout preempt the initial session read without restoring stale connection state', async () => {

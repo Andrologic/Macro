@@ -9,10 +9,12 @@ import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { PanelEmptyState } from '../shared/PanelEmptyState';
 
+const OperateServerPanel = React.lazy(() => import('../operate/OperateServerPanel'));
 const OperateRunPanel = React.lazy(() => import('../operate/OperateRunPanel'));
 
 export const ImplementCenter: React.FC = () => {
-  const { target } = useOperateSelection();
+  const selection = useOperateSelection();
+  const { target } = selection;
   const { t } = useAgsdlTranslation();
   const selectable = useOperateInboxStore(state => state.selectable);
   const owner = target && runTerminalTaskId(target.scope.systemStartId);
@@ -25,7 +27,9 @@ export const ImplementCenter: React.FC = () => {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {target ? <React.Suspense fallback={null}><OperateRunPanel target={target} /></React.Suspense>
+      {selection.kind === 'server'
+        ? <React.Suspense fallback={null}><OperateServerPanel target={selection.server} /></React.Suspense>
+        : target ? <React.Suspense fallback={null}><OperateRunPanel target={target} /></React.Suspense>
         : <div className="grid min-h-0 flex-1 place-items-center">
           <PanelEmptyState icon={selectable ? 'message-circle' : 'workflow'}
             description={t(selectable ? 'agsdl.messages030.selectTask' : 'agsdl.messages030.launchFirst')}

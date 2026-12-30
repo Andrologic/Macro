@@ -11,9 +11,11 @@ import {
 interface PilotStore extends PilotPublicState {
   busy: boolean;
   reading: boolean;
+  recoveringVault: boolean;
   accountCatalog: PilotAccountCatalog | null;
   accessRequests: PilotAccessRequest[];
   accessRequestsLoaded: boolean;
+  setRemoteAccess: (enabled: boolean) => Promise<void>;
   initialize: () => Promise<void>;
   connect: (relayOrigin: string, deviceLabel?: string) => Promise<void>;
   pollAuth: () => Promise<boolean>;
@@ -42,7 +44,7 @@ const scopeOf = (state: PilotPublicState) => JSON.stringify([
 export const usePilotStore = create<PilotStore>((set, get) => {
   let scope = scopeOf(client.getState());
   let generation = 0;
-  let activeAction: { kind: 'read' | 'mutation'; controller: AbortController } | null = null;
+  let activeAction: { reading: boolean; controller: AbortController } | null = null;
   let instanceId = client.getState().instance?.ref.instance_id;
   const sync = () => {
     const state = client.getState();
@@ -50,7 +52,7 @@ export const usePilotStore = create<PilotStore>((set, get) => {
     const changed = nextScope !== scope;
     const instanceChanged = instanceId !== state.instance?.ref.instance_id;
     if (changed) generation++;
-    if ((changed || instanceChanged) && activeAction?.kind === 'read') activeAction.controller.abort();
+    if ((changed || instanceChanged) && activeAction?.reading) activeAction.controller.abort();
     scope = nextScope;
     instanceId = state.instance?.ref.instance_id;
     set({ ...state, ...(changed ? { accountCatalog: null } : {}),
@@ -58,19 +60,20 @@ export const usePilotStore = create<PilotStore>((set, get) => {
   };
   client.subscribe(sync);
 
-  // Logout may cancel a read, but cannot overlap any mutation.
+  // Logout and access changes may cancel a read, but cannot overlap any mutation.
   const action = async <T,>(
     work: (signal: AbortSignal) => Promise<T>,
-    kind: 'read' | 'mutation' = 'mutation',
+    kind: 'read' | 'vaultRecovery' | 'mutation' = 'mutation',
     preemptRead = false,
   ): Promise<T> => {
     const previous = activeAction;
-    if (previous && !(preemptRead && previous.kind === 'read')) throw new PilotClientError('conflict');
-    const current = { kind, controller: new AbortController() };
+    if (previous && !(preemptRead && previous.reading)) throw new PilotClientError('conflict');
+    const current = { reading: kind !== 'mutation', controller: new AbortController() };
     activeAction = current;
     previous?.controller.abort();
     const started = generation;
-    set({ busy: true, reading: kind === 'read', lastError: null });
+    // The system prompt can outlive the settings view that requested it.
+    set({ busy: true, reading: current.reading, recoveringVault: kind === 'vaultRecovery', lastError: null });
     try { return await work(current.controller.signal); }
     catch (error) {
       if (activeAction === current && started === generation) set({ lastError: errorCode(error) });
@@ -78,7 +81,7 @@ export const usePilotStore = create<PilotStore>((set, get) => {
     } finally {
       if (activeAction === current) {
         activeAction = null;
-        set({ busy: false, reading: false });
+        set({ busy: false, reading: false, recoveringVault: false });
       }
     }
   };
@@ -98,13 +101,14 @@ export const usePilotStore = create<PilotStore>((set, get) => {
   };
 
   return {
-    ...client.getState(), busy: false, reading: false, accountCatalog: null,
+    ...client.getState(), busy: false, reading: false, recoveringVault: false, accountCatalog: null,
     accessRequests: [], accessRequestsLoaded: false,
     initialize: async () => {
       // Mounts can overlap, including React StrictMode.
       if (get().busy) return;
       await action(async () => { await client.initialize(); sync(); }, 'read').catch(() => undefined);
     },
+    setRemoteAccess: enabled => action(() => client.setRemoteAccess(enabled), 'mutation', true),
     connect: (origin, label) => action(async () => { await client.connect(origin, label); sync(); }),
     pollAuth: () => action(async () => {
       const identified = client.getState().attempt?.identifiedAccount ?? await client.pollAuth();
@@ -125,7 +129,7 @@ export const usePilotStore = create<PilotStore>((set, get) => {
       if (signal.aborted) throw new PilotClientError('context_changed');
       sync();
       if (get().status === 'connected') await readAccount(signal);
-    }, 'read'),
+    }, 'vaultRecovery'),
     refreshAccessRequests: () => action(async (signal) => {
       const started = generation;
       const target = instanceId;

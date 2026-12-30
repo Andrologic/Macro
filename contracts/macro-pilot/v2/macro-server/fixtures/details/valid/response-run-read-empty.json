@@ -1,0 +1,18 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-detail-05",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "run.read",
+  "result": {
+    "space_id": "space-alice-01",
+    "run_id": "run-0002",
+    "thread_id": null,
+    "status": "interrupted",
+    "observed_at": "2026-01-10T07:10:00Z",
+    "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "parts": [],
+    "next": null
+  }
+}

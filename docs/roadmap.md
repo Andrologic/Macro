@@ -22,7 +22,23 @@ La [spécification fonctionnelle](functional-spec.md) décrit les parcours et l�
 
 Le [cahier des charges](agentic-systems.md) reste la référence pour les décisions produit. Son découpage initial précède les fusions ci-dessus. Pour qualifier une livraison, vérifier notamment le passage du brouillon à une version, le lancement avec entrées déclarées et l’isolation du contexte entre conversations. Le [protocole de vérification](agents/getting-started.md) précise les preuves à recueillir.
 
-Le serveur auto-hébergé, puis l’hébergement fourni par Macro, le transfert de fichiers vers une exécution distante et la place de marché de systèmes restent des objectifs ultérieurs sans date annoncée ici.
+Le [cahier des charges de Macro Server](macro-server.md) prévoit trois étapes,
+sans date de livraison annoncée.
+
+1. Installer Macro Server en une commande sur Linux et l’administrer depuis
+   Macro Desktop. Les serveurs personnels restent privés et utilisent les
+   fournisseurs d’IA du propriétaire. Seuls les serveurs autorisés par
+   l’exploitant de Macro accueillent des invités avec Macro AI. Chacun
+   connecte ses services dans son espace, déploie ses systèmes depuis
+   Architect et suit ses propres tâches dans Operate, à la demande ou
+   une fois par jour.
+2. Ajouter les déclenchements par événement, la mémoire entre exécutions,
+   les conversations durables et les décisions depuis un appareil mobile.
+3. Proposer l’hébergement géré par Macro en libre-service et permettre
+   de migrer un déploiement dans les deux sens.
+
+Le transfert de fichiers vers une exécution distante et la place de marché de
+systèmes restent des objectifs ultérieurs.
 
 ---
 

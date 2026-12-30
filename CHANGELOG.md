@@ -26,6 +26,7 @@ the previous workflow.
 - Added version launches from Architect and Operate, declared inputs, run monitoring and shared demo projects.
 - Added a Files tab in Operate that shows what an execution produced in its folder, read-only.
 - Added a list of former Operate conversations in Chat, under Archives. They can be read but not continued.
+- Added full reports and question threads of personal server runs in Operate, read page by page with server paths and recognizable secrets hidden.
 - Added secret requests in Chat with an option to save values in the vault.
 
 - Added local profile backup and restore controls, preserving queued instructions and responses needed for recovery.

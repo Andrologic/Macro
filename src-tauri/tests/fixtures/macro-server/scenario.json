@@ -1,0 +1,10 @@
+{
+  "input": { "orders": 3 },
+  "submission": { "results": { "report": "Orders today: 3." } },
+  "expected": {
+    "events": ["Enter", "WorkResult"],
+    "verdict": "succeeded",
+    "report": "Orders today: 3.",
+    "foreignRead": "NOT_FOUND"
+  }
+}

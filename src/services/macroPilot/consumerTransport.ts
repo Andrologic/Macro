@@ -6,16 +6,18 @@ import {
 import { PilotClientError } from './clientError';
 import type { ReadAuthoritySupport } from './readAuthority';
 
-// D1 deliberately implements no commands, files, reflections or interactions.
+// The read transport never submits commands. Sending uses the separate v1 exchange port.
 export const CONSUMER_READ_OPERATIONS = [
-  'instance.models', 'projects.list', 'conversations.list', 'conversation.read',
-  'conversations.catalog', 'conversation.window',
+  'workspace.list', 'instance.models', 'projects.list', 'conversations.list', 'conversation.read',
+  'conversations.catalog', 'conversation.window', 'conversation.reflections.read',
 ] as const;
 export const CONSUMER_CAPABILITIES = [
-  'instance-models-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1', 'read-authority-1',
+  'workspace-navigation-1', 'architect-design-1', 'instance-models-1', 'network-reliability-1', 'conversations-1', 'conversation-history-1', 'conversation-reflections-1', 'read-authority-1',
 ] as const;
 export type ConsumerOperation = typeof CONSUMER_READ_OPERATIONS[number];
-export type ConsumerCapability = typeof CONSUMER_CAPABILITIES[number];
+export const CHAT_SETUP_CAPABILITIES = ['conversation-interactions-1', 'conversation-models-1'] as const;
+export type ConsumerCapability = typeof CONSUMER_CAPABILITIES[number] | typeof CHAT_SETUP_CAPABILITIES[number];
+export type ChatSetupOperation = 'conversation.create' | 'conversation.interactions' | 'conversation.interact';
 export type ConsumerReadRequest = ContentRequest<ConsumerOperation>;
 export type ConsumerReadRequestFor<O extends ConsumerOperation> = Extract<ConsumerReadRequest, { operation: O }> & ConsumerReadRequest;
 export type ConsumerReadResponse<O extends ConsumerOperation = ConsumerOperation> = Extract<ContentResponse, { operation: O }> & Extract<ContentResponse, { operation: ConsumerOperation }>;
@@ -34,20 +36,25 @@ export interface ConsumerIdentity {
 export type ConsumerDispatch =
   | { kind: 'negotiate'; request: ContentNegotiate }
   | { kind: 'submit' | 'poll'; request: ConsumerReadRequest }
+  | { kind: 'setup' | 'setup-poll'; request: ContentRequest<ChatSetupOperation> }
   | { kind: 'events'; request: ContentEventsRequest };
 export interface ConsumerTransport {
   readAuthority?: ReadAuthoritySupport;
+  chatOutbox?(context: ConsumerIdentity): import('./remoteChat').RemoteChatOutbox;
   context(): ConsumerIdentity;
   subscribe(listener: () => void): () => void;
   id(): string;
   now(): number;
-  send(context: ConsumerIdentity, instanceId: string, dispatch: ConsumerDispatch, signal: AbortSignal): Promise<{ status: number; data: unknown }>;
+  send(context: ConsumerIdentity, instanceId: string, dispatch: ConsumerDispatch, signal: AbortSignal, guard?: () => void): Promise<{ status: number; data: unknown }>;
 }
 
 export function checkConsumerCapabilities(capabilities: readonly string[]): asserts capabilities is readonly ConsumerCapability[] {
   if (new Set(capabilities).size !== capabilities.length ||
-    capabilities.some(capability => !CONSUMER_CAPABILITIES.includes(capability as ConsumerCapability)) ||
-    (capabilities.includes('conversation-history-1') && !capabilities.includes('conversations-1'))) {
+    capabilities.some(capability => ![...CONSUMER_CAPABILITIES, ...CHAT_SETUP_CAPABILITIES].includes(capability as ConsumerCapability)) ||
+    (capabilities.includes('architect-design-1') && !capabilities.includes('workspace-navigation-1')) ||
+    (capabilities.includes('conversation-models-1') && !capabilities.includes('conversation-interactions-1')) ||
+    (capabilities.includes('conversation-interactions-1') && !capabilities.includes('conversations-1')) ||
+    ((capabilities.includes('conversation-history-1') || capabilities.includes('conversation-reflections-1')) && !capabilities.includes('conversations-1'))) {
     throw new PilotClientError('invalid_configuration');
   }
 }
@@ -69,7 +76,7 @@ export function consumerWire(instanceId: string, dispatch: ConsumerDispatch) {
   }
   const base = `/pilot/v2/instances/${encodeURIComponent(instanceId)}`;
   if (dispatch.kind === 'negotiate') {
-    if (request.type !== 'negotiate' || request.instance_id !== instanceId || request.commands?.length) throw new PilotClientError('invalid_configuration');
+    if (request.type !== 'negotiate' || request.instance_id !== instanceId || request.commands?.some(command => command !== 'conversation.send')) throw new PilotClientError('invalid_configuration');
     checkConsumerCapabilities(request.capabilities ?? []);
     return { method: 'POST', path: '/pilot/extensions/negotiate', body: request };
   }
@@ -77,11 +84,15 @@ export function consumerWire(instanceId: string, dispatch: ConsumerDispatch) {
     if (request.type !== 'events.request') throw new PilotClientError('invalid_configuration');
     return { method: 'POST', path: `${base}/events`, body: request };
   }
-  if (request.type !== 'request' || !CONSUMER_READ_OPERATIONS.includes(request.operation as ConsumerOperation)) throw new PilotClientError('invalid_configuration');
+  const setup = dispatch.kind === 'setup' || dispatch.kind === 'setup-poll';
+  if (request.type !== 'request' || !(setup
+    ? request.operation === 'conversation.create' || request.operation === 'conversation.interactions' ||
+      request.operation === 'conversation.interact' && (request.body.action === 'select_model' || request.body.action === 'stop' || request.body.action === 'answer')
+    : CONSUMER_READ_OPERATIONS.includes(request.operation as ConsumerOperation))) throw new PilotClientError('invalid_configuration');
   const body = request.body as { instance_id?: string; ref?: { instance_id: string } };
   if ((body.ref?.instance_id ?? body.instance_id) !== instanceId) throw new PilotClientError('invalid_configuration');
-  if (dispatch.kind === 'poll') return { method: 'GET', path: `${base}/requests/${encodeURIComponent(request.request_id)}`, body: undefined };
-  if (dispatch.kind !== 'submit') throw new PilotClientError('invalid_configuration');
+  if (dispatch.kind === 'poll' || dispatch.kind === 'setup-poll') return { method: 'GET', path: `${base}/requests/${encodeURIComponent(request.request_id)}`, body: undefined };
+  if (dispatch.kind !== 'submit' && dispatch.kind !== 'setup') throw new PilotClientError('invalid_configuration');
   return { method: 'POST', path: `${base}/requests`, body: request };
 }
 
@@ -89,13 +100,13 @@ export function consumerWire(instanceId: string, dispatch: ConsumerDispatch) {
 export function validConsumerResponse(dispatch: ConsumerDispatch, status: number, data: unknown): boolean {
   if (!validateContentMessage(data)) return false;
   if (data.type === 'accepted') {
-    return (dispatch.kind === 'submit' || dispatch.kind === 'poll') && status === 202 &&
+    return (dispatch.kind === 'submit' || dispatch.kind === 'poll' || dispatch.kind === 'setup' || dispatch.kind === 'setup-poll') && status === 202 &&
       data.request_id === dispatch.request.request_id && data.exchange_id === dispatch.request.request_id;
   }
   if (status === 202 || data.type !== 'error' && status !== 200) return false;
   if (dispatch.kind === 'negotiate' && data.type === 'negotiated') {
     try { checkConsumerCapabilities(data.capabilities ?? []); } catch { return false; }
-    if (data.commands?.length) return false;
+    if (data.commands?.length && (data.selected_version !== '2.0' || !dispatch.request.commands?.includes('conversation.send'))) return false;
   }
   return validateContentResponse(dispatch.request, data);
 }

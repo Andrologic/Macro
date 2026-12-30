@@ -120,21 +120,22 @@ transformer en `QuestionnairePayload` :
   trois identifiants de la demande ; `instance_id` vient de l'adaptateur ;
 - `tool_id`, `action_group`, `risk_level`, `is_destructive` et `summary`
   reprennent les champs d'affichage après expurgation ;
-- `allowed_scopes` vaut `["once"]` quand `canApproveForConversation` est
-  `false`, sinon `["once", "conversation"]` ;
+- le poste publie uniquement `once` pour les nouvelles demandes. Une ancienne
+  résolution peut conserver la portée `conversation` dans son historique.
 - `ref.workspace_id` et `task_id` sont ajoutés ensemble si la tâche est connue ;
   `run_id` s'ajoute seulement si le run est connu ; une conversation autonome
   omet les trois ;
 - `recoveryState: "interrupted"` devient l'état `interrupted` et ne peut pas
   être résolu à distance.
 
-`args`, `detail` et `rememberKey` restent locaux : ils peuvent contenir des
-chemins, domaines, commandes ou détails de portée. Macro garde leur
-correspondance interne et revalide le contexte courant avant d'accepter la
-commande. Les résultats runtime `allow_once` et `allow_conversation` deviennent
-`verdict: "approve"` avec `grant_scope: "once"` ou `"conversation"`. Le résultat
-`deny` devient `verdict: "deny"` avec un motif optionnel. `expired` est un état,
-pas une troisième décision utilisateur.
+`args`, `detail` et `rememberKey` restent locaux. Pour une demande MCP sans
+argument ni détail masqué, dont les identifiants correspondent exactement au
+serveur et à l’outil, le résumé prend la forme `MCP · serveur / outil ()`.
+Le client propose alors un accord ponctuel si l’action n’est pas signalée
+comme destructive. Le poste d’origine vérifie la demande réelle avant
+d’accepter la décision, y compris si un autre client envoie la commande.
+Un refus peut inclure un motif facultatif. Une demande expirée ne peut
+plus recevoir de décision.
 
 Un run suspendu par cette demande utilise `waiting_tool_approval` et reprend la
 même référence dans `waiting_on`. Les champs instance, workspace, tâche et run

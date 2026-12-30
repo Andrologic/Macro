@@ -1,0 +1,28 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-connections-none",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "connections.add",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-connections-none",
+    "connection_id": "conn_catalog",
+    "expected_generation": 0,
+    "declaration": {
+      "origin": "library-demo/report",
+      "server": "catalog",
+      "secret_name": null,
+      "delivery": {
+        "kind": "none"
+      },
+      "destination": "https://catalog.example.test/mcp",
+      "protocol": "auto",
+      "read_tools": [
+        "read-orders"
+      ]
+    },
+    "secret": null
+  }
+}

@@ -1,0 +1,1117 @@
+[
+  {
+    "name": "connections.manage suffit pour connections.read",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-06",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "connections.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "connections.read exige connections.manage",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-06",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.read",
+        "rights_generation": 1,
+        "body": {}
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "connections.manage suffit pour connections.add",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "expected_generation": 0,
+          "declaration": {
+            "origin": "library-demo/report",
+            "server": "orders",
+            "secret_name": "ORDERS_TOKEN",
+            "delivery": {
+              "kind": "bearer"
+            },
+            "destination": "https://mcp.example.test/mcp",
+            "protocol": "auto",
+            "read_tools": [
+              "read-orders"
+            ]
+          },
+          "secret": "synthetic-secret-orders-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "connections.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "connections.add exige connections.manage",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "expected_generation": 0,
+          "declaration": {
+            "origin": "library-demo/report",
+            "server": "orders",
+            "secret_name": "ORDERS_TOKEN",
+            "delivery": {
+              "kind": "bearer"
+            },
+            "destination": "https://mcp.example.test/mcp",
+            "protocol": "auto",
+            "read_tools": [
+              "read-orders"
+            ]
+          },
+          "secret": "synthetic-secret-orders-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "connections.manage suffit pour connections.renew",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.renew",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-03",
+          "connection_id": "conn_orders",
+          "expected_generation": 1,
+          "secret": "synthetic-secret-renewed-0003"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "connections.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "connections.renew exige connections.manage",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.renew",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-03",
+          "connection_id": "conn_orders",
+          "expected_generation": 1,
+          "secret": "synthetic-secret-renewed-0003"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "connections.manage suffit pour connections.revoke",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.revoke",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-04",
+          "connection_id": "conn_stock",
+          "expected_generation": 3
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "connections.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": true,
+      "code": null
+    }
+  },
+  {
+    "name": "connections.revoke exige connections.manage",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.revoke",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-04",
+          "connection_id": "conn_stock",
+          "expected_generation": 3
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "server.read",
+            "providers.manage",
+            "devices.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "connexions refusées sans la capacité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "expected_generation": 0,
+          "declaration": {
+            "origin": "library-demo/report",
+            "server": "orders",
+            "secret_name": "ORDERS_TOKEN",
+            "delivery": {
+              "kind": "bearer"
+            },
+            "destination": "https://mcp.example.test/mcp",
+            "protocol": "auto",
+            "read_tools": [
+              "read-orders"
+            ]
+          },
+          "secret": "synthetic-secret-orders-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "connections.manage"
+          ]
+        },
+        "capabilities": []
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "connexions refusées à un espace invité",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "expected_generation": 0,
+          "declaration": {
+            "origin": "library-demo/report",
+            "server": "orders",
+            "secret_name": "ORDERS_TOKEN",
+            "delivery": {
+              "kind": "bearer"
+            },
+            "destination": "https://mcp.example.test/mcp",
+            "protocol": "auto",
+            "read_tools": [
+              "read-orders"
+            ]
+          },
+          "secret": "synthetic-secret-orders-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "invited",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "connections.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "capability_unavailable"
+    }
+  },
+  {
+    "name": "connexions refusées avec une ancienne génération de droits",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "expected_generation": 0,
+          "declaration": {
+            "origin": "library-demo/report",
+            "server": "orders",
+            "secret_name": "ORDERS_TOKEN",
+            "delivery": {
+              "kind": "bearer"
+            },
+            "destination": "https://mcp.example.test/mcp",
+            "protocol": "auto",
+            "read_tools": [
+              "read-orders"
+            ]
+          },
+          "secret": "synthetic-secret-orders-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 2,
+          "state": "granted",
+          "permissions": [
+            "connections.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "stale_rights"
+    }
+  },
+  {
+    "name": "connexions refusées à l'appareil d'une autre session",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "expected_generation": 0,
+          "declaration": {
+            "origin": "library-demo/report",
+            "server": "orders",
+            "secret_name": "ORDERS_TOKEN",
+            "delivery": {
+              "kind": "bearer"
+            },
+            "destination": "https://mcp.example.test/mcp",
+            "protocol": "auto",
+            "read_tools": [
+              "read-orders"
+            ]
+          },
+          "secret": "synthetic-secret-orders-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-other-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "granted",
+          "permissions": [
+            "connections.manage"
+          ]
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "connexions refusées à un appareil révoqué",
+    "check": "authorizeRequest",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "expected_generation": 0,
+          "declaration": {
+            "origin": "library-demo/report",
+            "server": "orders",
+            "secret_name": "ORDERS_TOKEN",
+            "delivery": {
+              "kind": "bearer"
+            },
+            "destination": "https://mcp.example.test/mcp",
+            "protocol": "auto",
+            "read_tools": [
+              "read-orders"
+            ]
+          },
+          "secret": "synthetic-secret-orders-0001"
+        }
+      },
+      {
+        "actor": {
+          "kind": "session",
+          "active": true,
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01"
+        },
+        "binding": {
+          "association_id": "association-01",
+          "offer_sha256": "d51144197a1da2a3a01f01fadb8013ce97a35fa35c425beedee30856c6677f14",
+          "account_id": "account-alice",
+          "machine_id": "machine-atelier",
+          "space_id": "space-alice-01",
+          "instance_id": "instance-alice-01",
+          "usage": "personal",
+          "machine_signing_public_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+          "instance_signing_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+          "instance_encryption_public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+        },
+        "rights": {
+          "account_id": "account-alice",
+          "session_id": "session-alice-01",
+          "device_id": "device-alice-01",
+          "instance_id": "instance-alice-01",
+          "generation": 1,
+          "state": "revoked",
+          "permissions": []
+        },
+        "capabilities": [
+          "macro-server-connections-1"
+        ]
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "ajout rendu pour une autre opération",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "expected_generation": 0,
+          "declaration": {
+            "origin": "library-demo/report",
+            "server": "orders",
+            "secret_name": "ORDERS_TOKEN",
+            "delivery": {
+              "kind": "bearer"
+            },
+            "destination": "https://mcp.example.test/mcp",
+            "protocol": "auto",
+            "read_tools": [
+              "read-orders"
+            ]
+          },
+          "secret": "synthetic-secret-orders-0001"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "result": {
+          "operation_id": "operation-connections-99",
+          "connection_id": "conn_orders",
+          "generation": 1
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "ajout rendu avec une autre génération",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "expected_generation": 0,
+          "declaration": {
+            "origin": "library-demo/report",
+            "server": "orders",
+            "secret_name": "ORDERS_TOKEN",
+            "delivery": {
+              "kind": "bearer"
+            },
+            "destination": "https://mcp.example.test/mcp",
+            "protocol": "auto",
+            "read_tools": [
+              "read-orders"
+            ]
+          },
+          "secret": "synthetic-secret-orders-0001"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-connections-02",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.add",
+        "result": {
+          "operation_id": "operation-connections-01",
+          "connection_id": "conn_orders",
+          "generation": 2
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "renouvellement rendu pour une autre connexion MCP",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.renew",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-03",
+          "connection_id": "conn_orders",
+          "expected_generation": 1,
+          "secret": "synthetic-secret-renewed-0003"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-connections-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.renew",
+        "result": {
+          "operation_id": "operation-connections-03",
+          "connection_id": "conn_stock",
+          "generation": 2
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "renouvellement rendu sans nouvelle génération",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.renew",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-03",
+          "connection_id": "conn_orders",
+          "expected_generation": 1,
+          "secret": "synthetic-secret-renewed-0003"
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-connections-04",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.renew",
+        "result": {
+          "operation_id": "operation-connections-03",
+          "connection_id": "conn_orders",
+          "generation": 1
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "révocation rendue pour une autre connexion MCP",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.revoke",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-04",
+          "connection_id": "conn_stock",
+          "expected_generation": 3
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-connections-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.revoke",
+        "result": {
+          "operation_id": "operation-connections-04",
+          "connection_id": "conn_orders",
+          "generation": 4
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  },
+  {
+    "name": "révocation rendue sans nouvelle génération",
+    "check": "validateExchange",
+    "args": [
+      {
+        "contract": "macro-server-1",
+        "type": "request",
+        "request_id": "request-connections-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.revoke",
+        "rights_generation": 1,
+        "body": {
+          "operation_id": "operation-connections-04",
+          "connection_id": "conn_stock",
+          "expected_generation": 3
+        }
+      },
+      {
+        "contract": "macro-server-1",
+        "type": "response",
+        "request_id": "request-connections-05",
+        "account_id": "account-alice",
+        "instance_id": "instance-alice-01",
+        "operation": "connections.revoke",
+        "result": {
+          "operation_id": "operation-connections-04",
+          "connection_id": "conn_stock",
+          "generation": 3
+        }
+      }
+    ],
+    "expected": {
+      "valid": false,
+      "code": "result_correlation"
+    }
+  }
+]

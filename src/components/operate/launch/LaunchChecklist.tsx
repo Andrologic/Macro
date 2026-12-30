@@ -120,7 +120,7 @@ export function LaunchChecklist({ preview, missingSecrets, overrides, folderConf
   const blockers = preview.blockers.map(blocker => ({ blocker, view: classifyBlocker(blocker) }));
   const rows = missingSecrets.length + blockers.length + (preview.folderReuseToken ? 1 : 0);
   if (!rows) return null;
-  const recheckable = blockers.some(({ view }) => view.kind === "author" || view.kind === "codex");
+  const recheckable = blockers.some(({ view }) => view.kind === "author" || view.kind === "codex" || view.kind === "commandPolicy");
   return <section aria-label={t("agsdl.launch.blockers")} className="space-y-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2">
     <h3 className="!m-0 flex items-center gap-2 text-xs font-medium text-foreground">
       <Icon name="triangle-alert" size={13} aria-hidden="true" />{t("agsdl.launch.blockers")}
@@ -135,6 +135,10 @@ export function LaunchChecklist({ preview, missingSecrets, overrides, folderConf
           {onChooseFolder && <div className="pl-5"><Button size="sm" variant="secondary" className={compact} disabled={disabled || checking} onClick={onChooseFolder}>{t("agsdl.launch.chooseFolder")}</Button></div>}
         </div>}
         {view.kind === "codex" && <CodexBlockerRow view={view} onOpenGuide={onOpenGuide} />}
+        {view.kind === "commandPolicy" && <p className="!m-0 flex items-start gap-2">
+          <Icon name="shield" size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{t("agsdl.launch.blocker.commandWorkspaceRequired")}</span>
+        </p>}
         {view.kind === "mcpRemote" && <RemoteMcpBlocker server={view.server} technical={view.technical} textKey={view.textKey}
           definition={preview.permissions.mcpServers[view.server]} configurable={Object.hasOwn(preview.remoteMcpSetup, view.server)} />}
         {view.kind === "author" && <div className="space-y-1">

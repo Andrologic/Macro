@@ -1,3 +1,4 @@
+import { completeInvocation } from './approvalPolicy';
 import { connectTransferSend, connectTransferReceive, connectTransferInterruptIdle, connectTransferReconcile, type ConnectTransferReceiveInput, type ConnectTransferSendInput } from '../ipc/pilot';
 import { CapabilityCompatibilityError, type ReadAuthoritySupport } from './readAuthority';
 import { REFLECTION_CAPABILITY, REFLECTION_OPERATION } from './conversationReflections';
@@ -125,6 +126,7 @@ export class PilotRuntime {
     try {
       await this.transfers.interruptIdle();
       await this.receiving;
+      if (signal.aborted || generation !== this.generation) throw new PilotError('unavailable');
       const connection = this.client.transferConnection(this.producerCapabilities);
       const inspection = await this.ports.chat().reconcileConversationAdmission(conversationId);
       const input: ConnectTransferSendInput = { connection, targetInstanceId, conversationId, ...selection,
@@ -165,7 +167,7 @@ export class PilotRuntime {
   private async synchronize() {
     const state=this.client.getState();
     const instanceId=state.instance?.ref.instance_id;
-    const next=['connected','offline'].includes(state.status) && state.configurationId && instanceId && state.deviceSession?.state==='active'
+    const next=state.allowRemoteAccess !== false && ['connected','offline'].includes(state.status) && state.configurationId && instanceId && state.deviceSession?.state==='active'
       ? stableJson([state.configurationId,state.relayOrigin,state.account?.account_id,instanceId,state.deviceSession.ref.session_id]) : null;
     if (next===this.identity || !this.started) return;
     this.generation++; const generation=this.generation;
@@ -173,6 +175,12 @@ export class PilotRuntime {
     this.controller?.abort(); this.kernel?.close(); this.kernel=null;
     const disposing = this.content?.dispose(); this.content=null;
     void disposing?.catch(() => undefined);
+    if (state.allowRemoteAccess === false && this.identity && instanceId) {
+      // A quick re-enable must wait for the old listener and presence update.
+      this.activeLoop = Promise.allSettled([
+        this.activeLoop, this.receiving, disposing, this.disconnect(instanceId),
+      ]).then(() => undefined);
+    }
     this.identity=next;
     if (!next || !instanceId || !state.configurationId) { this.publish('inactive'); return; }
     // A previous loop must stop before this instance starts another producer poll.
@@ -195,6 +203,12 @@ export class PilotRuntime {
       },
       project:(previous,now)=> { initializationStage = 'projection'; return this.project(previous,now,instanceId,state.configurationId!); },
       authorize,
+      // Check the live call before journaling and again at the effect boundary.
+      canApproveTool: ref => {
+        const pending = this.ports.chat().getPendingToolApproval(ref.conversation_id);
+        return Boolean(pending && pending.assistantMessageId === ref.assistant_message_id &&
+          pending.toolCallId === ref.tool_call_id && completeInvocation(pending));
+      },
       validateReview: async () => { throw new PilotError('stale_revision'); },
       validateConversationSend: async command => {
         if (!this.content?.isAvailable()) throw new PilotError('unavailable');
@@ -302,6 +316,8 @@ export class PilotRuntime {
     let conversations = true;
     let history = true;
     let interactions = true;
+    let workspace = host.workspaceAvailable();
+    let architect = host.architectAvailable();
     let models = Boolean(this.ports.providers);
     let machines = true;
     let files = host.filesAvailable();
@@ -313,7 +329,7 @@ export class PilotRuntime {
     while (!signal.aborted && host.isAvailable() && !isAppShutdownGateActive()) {
       if (pending && pending.expiresAt <= Date.now()) pending = undefined;
       try {
-        const poll = { transport_version: '2.0' as const, type: 'poll' as const, commands: ['conversation.send' as const], ...(extended ? { capabilities: [...TASK_COMPLETION_CAPABILITIES, ...(models ? ['instance-models-1'] : []), ...(readAuthority ? ['read-authority-1'] : []), ...(reflections && conversations ? [REFLECTION_CAPABILITY] : []), ...(files ? FILE_CAPABILITIES : []), ...(machines ? MACHINE_CAPABILITIES : []), ...(reliability ? ['network-reliability-1'] : []), ...(conversations ? ['conversations-1', ...(history ? ['conversation-history-1'] : []), ...(interactions ? ['conversation-interactions-1', ...(models ? ['conversation-models-1'] : [])] : [])] : [])] } : {}) };
+        const poll = { transport_version: '2.0' as const, type: 'poll' as const, commands: ['conversation.send' as const], ...(extended ? { capabilities: [...TASK_COMPLETION_CAPABILITIES, ...(workspace ? ['workspace-navigation-1'] : []), ...(architect ? ['architect-design-1'] : []), ...(models ? ['instance-models-1'] : []), ...(readAuthority ? ['read-authority-1'] : []), ...(reflections && conversations ? [REFLECTION_CAPABILITY] : []), ...(files ? FILE_CAPABILITIES : []), ...(machines ? MACHINE_CAPABILITIES : []), ...(reliability ? ['network-reliability-1'] : []), ...(conversations ? ['conversations-1', ...(history ? ['conversation-history-1'] : []), ...(interactions ? ['conversation-interactions-1', ...(models ? ['conversation-models-1'] : [])] : [])] : [])] } : {}) };
         const response = await this.client.requestContent!(`${base}/poll`, poll, signal);
         if (signal.aborted) break;
         this.producerCapabilities = [...poll.capabilities ?? []];
@@ -387,12 +403,14 @@ export class PilotRuntime {
         failures = 0;
       } catch (error) {
         if (signal.aborted) break;
+        if (!advertised && architect && error instanceof CapabilityCompatibilityError) { architect = false; continue; }
+        if (!advertised && workspace && error instanceof CapabilityCompatibilityError) { workspace = false; continue; }
         if (!advertised && readAuthority) {
           if (error instanceof CapabilityCompatibilityError) { readAuthority = false; continue; }
           this.publish('unavailable'); await pause(Math.min(1000 * 2 ** Math.min(failures++, 5), 30_000), signal); continue;
         }
         const status = object(error).status;
-        if (!advertised && extended && (status === 400 || status === 422)) { if (reflections) reflections = false; else if (files) files = false; else if (machines) machines = false; else if (models) models = false; else if (interactions) interactions = false; else if (history) history = false; else if (conversations) conversations = false; else if (reliability) reliability = false; else extended = false; continue; }
+        if (!advertised && extended && (status === 400 || status === 422)) { if (architect) architect = false; else if (workspace) workspace = false; else if (reflections) reflections = false; else if (files) files = false; else if (machines) machines = false; else if (models) models = false; else if (interactions) interactions = false; else if (history) history = false; else if (conversations) conversations = false; else if (reliability) reliability = false; else extended = false; continue; }
         this.publish('unavailable'); await pause(Math.min(1000 * 2 ** Math.min(failures++, 5), 30_000), signal);
       }
     }
@@ -442,6 +460,12 @@ export class PilotRuntime {
       ]);
     } finally { clearTimeout(timer); }
   }
+  private async disconnect(instanceId: string) {
+    try {
+      await this.client.request('POST', `/instances/${encodeURIComponent(instanceId)}/disconnect`,
+        { transport_version: '1.0' }, { authenticated: true, producer: true, signal: AbortSignal.timeout(3000) });
+    } catch { /* Presence expires after the last producer poll. */ }
+  }
   stop(): Promise<void> {
     if (this.stopping) return this.stopping;
     this.started=false;this.generation++;this.controller?.abort();this.kernel?.close();
@@ -458,10 +482,7 @@ export class PilotRuntime {
       const producerStopped = await this.waitForProducer();
       if (!producerStopped) return;
       // All old producers have stopped before presence is disconnected.
-      if(instance && identity) {
-        const timeout=AbortSignal.timeout(3000);
-        try {await this.client.request('POST',`/instances/${encodeURIComponent(instance.ref.instance_id)}/disconnect`,{transport_version:'1.0'},{authenticated:true,producer:true,signal:timeout});} catch { /* Presence expires after the last producer poll. */ }
-      }
+      if (instance && identity) await this.disconnect(instance.ref.instance_id);
     })().finally(() => { this.stopping=null; });
     return this.stopping;
   }

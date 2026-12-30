@@ -18,6 +18,7 @@ interface ConfirmPromptModalProps {
   inputPlaceholder?: string;
   requireInput?: boolean;
   isSubmitting?: boolean;
+  confirmDisabled?: boolean;
   showConfirmButton?: boolean;
   returnFocusRef?: React.RefObject<HTMLElement | null>;
   onCancel: () => void;
@@ -38,6 +39,7 @@ export const ConfirmPromptModal: React.FC<ConfirmPromptModalProps> = ({
   inputPlaceholder,
   requireInput = false,
   isSubmitting = false,
+  confirmDisabled: disabled = false,
   showConfirmButton = true,
   returnFocusRef,
   onCancel,
@@ -56,7 +58,7 @@ export const ConfirmPromptModal: React.FC<ConfirmPromptModalProps> = ({
   if (!isOpen) return null;
 
   const showInput = inputPlaceholder !== undefined || requireInput;
-  const confirmDisabled = isSubmitting || (requireInput && !value.trim());
+  const confirmDisabled = disabled || isSubmitting || (requireInput && !value.trim());
 
   return (
     <Dialog

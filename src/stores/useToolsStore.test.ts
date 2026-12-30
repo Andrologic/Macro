@@ -298,6 +298,41 @@ describe('useToolsStore chat toolbox policy', () => {
     expect(useToolsStore.getState().saving).toBe(false);
   });
 
+  it.each(['during', 'after'])('keeps the catalog when a status poll finishes %s a check', async timing => {
+    const { useToolsStore } = await loadUseToolsStore();
+    const { services } = await import('../services');
+    await useToolsStore.getState().loadSettings();
+    const server = useToolsStore.getState().mcpServers[0]!;
+    useToolsStore.setState({ mcpServers: [server, { ...server, id: 'other' }] });
+    const updatedAt = '2026-09-05T20:00:05.000Z';
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    services.mcpRuntimeGetSnapshot = mock(async () => {
+      if (timing === 'after') await gate;
+      return {
+        generatedAt: updatedAt,
+        servers: ['github', 'other'].map(serverId => ({
+          key: { serverId, projectId: null, projectIds: [], configGeneration: 1 },
+          status: 'failed' as const, updatedAt, lastError: 'Temporarily unavailable',
+        })),
+      };
+    });
+    const refresh = services.mcpRuntimeRefreshCatalog;
+    let poll!: Promise<void>;
+    services.mcpRuntimeRefreshCatalog = mock(async key => {
+      poll = useToolsStore.getState().refreshMCPRuntimeSnapshot();
+      if (timing === 'during') await poll;
+      return refresh(key);
+    });
+
+    await useToolsStore.getState().refreshMCPServerTools('github');
+    release();
+    await poll;
+
+    expect(useToolsStore.getState().getEnabledMCPToolIds()).toEqual(['mcp__github__list_issues']);
+    expect(useToolsStore.getState().mcpServers).toMatchObject([{ status: 'online' }, { status: 'degraded' }]);
+  });
+
   it('keeps the latest catalog when two refreshes finish in reverse order', async () => {
     const { useToolsStore } = await loadUseToolsStore();
     await useToolsStore.getState().loadSettings();
@@ -382,7 +417,12 @@ describe('useToolsStore chat toolbox policy', () => {
           status: 'reconnecting' as const, updatedAt: 'synthetic',
         }],
       }));
+      // Polling skips the server being checked. Reloading the same settings
+      // does apply the snapshot and must still preserve the pending catalog.
       await useToolsStore.getState().refreshMCPRuntimeSnapshot();
+      expect(useToolsStore.getState().mcpServers[0]?.status).toBe('online');
+      services.getMCPServerSettings = mock(async () => ({ servers: { github: { ...github, transport } } }));
+      await useToolsStore.getState().loadSettings();
       expect(useToolsStore.getState().mcpServers[0]?.status).toBe('degraded');
     } else {
       await useToolsStore.getState().upsertMCPServer({

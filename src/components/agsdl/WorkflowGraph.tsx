@@ -222,7 +222,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   // Revealing exchanges must not move the process cards.
   const overview = useMemo(() => presentGraph(cards, connections, collapsed, "overview"), [cards, connections, collapsed]);
   const framed = useMemo(() => expansion.frames.map(frame => frame.members), [expansion.frames]);
-  const compact = showTaskStates || openOnClick;
+  const compact = showTaskStates || openOnClick || declaredCards.some(card => card.summary);
   const availableWidth = width ? width / (1 + fitOptions.padding) : undefined;
   const layout = useMemo(() => layoutViewer(overview.cards, overview.edges, heights, framed, compact, availableWidth),
     [overview.cards, overview.edges, heights, framed, compact, availableWidth]);
@@ -274,7 +274,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
         related: hoveredAgent ? agentKey(card) === hoveredAgent ? "lit" : "faded" : undefined,
         entry: card.path === entry || Boolean(group?.members.some(member => member.path === entry)),
         subtitle: group ? t("agsdl.designGraph.members", { count: group.members.length, defaultValue: "{{count}} components" })
-          : performer ? "" : card.kind === "approval" && card.edition030 ? t("agsdl.edition030.humanChoice") : card.kind === "compose" && card.edition030 ? "" : card.kind === "approval" && !card.approvalBinding && !card.approvers?.length ? t("agsdl.viewer.approverMissing") : "",
+          : performer || card.summary ? "" : card.kind === "approval" && card.edition030 ? t("agsdl.edition030.humanChoice") : card.kind === "compose" && card.edition030 ? "" : card.kind === "approval" && !card.approvalBinding && !card.approvers?.length ? t("agsdl.viewer.approverMissing") : "",
         select: path => { setHighlighted(path); if (selectionMode === "select") select(graphSourcePath(card)); }, inspect: path => { setHighlighted(path); (onInspect ?? select)(graphSourcePath(card)); }, expand: group ? () => expandGroup(group.id) : undefined, focus: setHovered,
         unfold: card.kind === "compose" && compositions.some(graph => graph.path === card.composition?.target) ? () => toggleComposition(card.path)
           : onOpenComposition && card.kind === "Composition" && compositions.some(graph => graph.path === card.path) ? () => onOpenComposition(card.path) : undefined,
@@ -284,7 +284,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
         dismissSignal,
         members: group?.members.map(title),
         changed: changedPaths.some(path => path === graphSourcePath(card) || (group?.members.some(member => graphSourcePath(member) === path))),
-        pending: !isFlowDocumentContract(card.details.contract) && (card.kind === "Agent" || card.kind === "invoke") && !card.mission.trim(),
+        pending: !card.summary && !isFlowDocumentContract(card.details.contract) && (card.kind === "Agent" || card.kind === "invoke") && !card.mission.trim(),
         occurrences: group ? undefined : occurrenceBadges[card.static030?.occurrenceId ?? card.path],
         native: group ? groupNativeState(group.members.flatMap(member => nativeActivations[member.path] ? [nativeActivations[member.path]] : []), group.members.length) : nativeActivations[card.path],
       },

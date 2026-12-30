@@ -1,0 +1,34 @@
+{
+  "exchanges": [
+    [
+      "request-mandate-validate-space-rights",
+      "response-mandate-validate-space-rights"
+    ],
+    [
+      "request-mandate-validate-space-rights",
+      "error-space-rights-forbidden"
+    ],
+    [
+      "request-mandate-validate-space-rights",
+      "error-space-rights-stale"
+    ],
+    [
+      "request-mandate-validate-space-rights",
+      "error-space-rights-revocations-pending"
+    ]
+  ],
+  "invalid": {
+    "space-rights-request-without-generation": "invalid_shape",
+    "space-rights-request-without-space": "invalid_shape",
+    "space-rights-request-from-device": "invalid_shape",
+    "space-rights-request-self-dated": "invalid_shape",
+    "space-rights-proof-without-date": "invalid_shape",
+    "space-rights-proof-with-permissions": "invalid_shape",
+    "space-rights-proof-null": "invalid_shape",
+    "space-rights-proof-on-sync": "invalid_shape",
+    "space-rights-proof-other-account": "result_scope",
+    "space-rights-proof-other-instance": "result_scope",
+    "space-rights-proof-other-sequence": "space_rights_mismatch",
+    "space-rights-proof-other-date": "space_rights_mismatch"
+  }
+}

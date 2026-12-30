@@ -5,6 +5,7 @@ use super::{
 };
 use crate::db::architect_library::VersionKey;
 use argentic_runtime::source::OpenedSource;
+use macro_engine::settings::{agent_name_fits, LaunchFields};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -71,15 +72,6 @@ pub(crate) struct SettingsChange {
     launch_fields: Option<Option<Value>>,
 }
 
-/// A name is one line of text for people, at most 80 characters, for an agent identifier of at most 64.
-fn agent_name_fits(id: &str, name: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 64
-        && !name.trim().is_empty()
-        && name.chars().count() <= 80
-        && !name.chars().any(char::is_control)
-}
-
 fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> std::result::Result<Option<Option<T>>, D::Error> {
@@ -122,7 +114,7 @@ impl EditBatch {
                 size = size.saturating_add(serde_json::to_vec(names)?.len());
             }
             if let Some(Some(fields)) = &settings.launch_fields {
-                super::launch_fields::LaunchFields::read(Some(fields))
+                LaunchFields::read(Some(fields))
                     .map_err(|_| Error::Editor("INVALID_LAUNCH_FIELDS"))?;
                 size = size.saturating_add(serde_json::to_vec(fields)?.len());
             }

@@ -1,0 +1,56 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-inventory-02",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "inventory.read",
+  "result": {
+    "space_id": "space-alice-01",
+    "server_label": "Serveur de l’atelier",
+    "observed_at": "2026-01-10T07:10:00Z",
+    "rights": {
+      "account_id": "account-alice",
+      "session_id": "session-alice-01",
+      "device_id": "device-alice-01",
+      "instance_id": "instance-alice-01",
+      "generation": 2,
+      "state": "granted",
+      "permissions": [
+        "server.read",
+        "deployments.read"
+      ]
+    },
+    "deployments": [
+      {
+        "deployment_id": "deployment-01",
+        "revision": 1,
+        "version": 3,
+        "state": "active",
+        "label": "catalogue-check",
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "mandate_id": "mandate-0001",
+        "schedule": {
+          "next_at_ms": 1768114800000,
+          "time_zone": "Europe/Paris"
+        },
+        "last_result": null,
+        "active_run_id": null
+      },
+      {
+        "deployment_id": "deployment-02",
+        "revision": 2,
+        "version": 5,
+        "state": "suspended",
+        "label": "weekly-review",
+        "plan_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "mandate_id": "mandate-0002",
+        "schedule": null,
+        "last_result": null,
+        "active_run_id": null
+      }
+    ],
+    "runs": null,
+    "runs_truncated": true
+  }
+}

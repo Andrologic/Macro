@@ -48,8 +48,8 @@ function tree(text: string): ExactValue {
 /** Thrown while the caller builds its map, before any reader call. */
 class SetupError extends Error {}
 
-function options(modules: Modules): ReaderOptions030 | undefined {
-  if (modules.kind === 'pinned') return undefined;
+function options(modules: Modules): ReaderOptions030 {
+  if (modules.kind === 'pinned') return { diagnostics: 'argentic' };
   const map = new Map<string, HarnessModule030>();
   for (const entry of modules.entries) {
     try {
@@ -58,7 +58,7 @@ function options(modules: Modules): ReaderOptions030 | undefined {
       throw new SetupError(error instanceof Error ? error.message : String(error));
     }
   }
-  return { modules: map };
+  return { modules: map, diagnostics: 'argentic' };
 }
 
 // `undefined` is not JSON; the snapshot spells every absent value as null.
@@ -149,7 +149,7 @@ function evaluate(request: ReaderRequest030): unknown {
     case 'permissions': return { result: permission(request) };
     case 'probe': {
       const document = approvalChain030(request.depth);
-      const read = readWithSpans(encoder.encode(document), { modules: new Map() });
+      const read = readWithSpans(encoder.encode(document), { modules: new Map(), diagnostics: 'argentic' });
       return { depth: request.depth, report: JSON.stringify(read.report), documentSha256: createHash('sha256').update(document).digest('hex') };
     }
   }

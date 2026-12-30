@@ -17,6 +17,7 @@ export interface ConversationManagementSource extends ConversationCaptureSource 
   synchronize(): Promise<void>;
 }
 interface Dependencies {
+  architectRevision?(id: string, revision: number): Promise<number>;
   instanceId: string; source: ConversationManagementSource; captures: ConversationCaptures;
   storage: KernelStorage; now?: () => number;
 }
@@ -125,12 +126,20 @@ export class ConversationManager {
     }
     return fail('content_unavailable');
   }
-  /** Sending uses the same per-conversation revision as management cards. */
+  async architectCard(id: string, policy: TextPolicy) {
+    const { cards, conversations } = await this.catalog(policy);
+    if (!conversations.some(c => c.id === id && !c.task_id && c.provider_id && c.model_id)) return;
+    return cards.find(card => card.mode === 'Architect' && !card.archived &&
+      card.ref.kind === 'conversation' && card.ref.conversation_id === id);
+  }
   async validateSendTarget(ref: ConversationRef, expectedRevision: number, policy: TextPolicy): Promise<void> {
     const catalog = await this.catalog(policy);
     const card = catalog.cards.find(item => stableJson(item.ref) === stableJson(ref));
     if (!card) fail('not_found');
-    if (card.revision !== expectedRevision) fail('stale_revision');
+    if (card.mode === 'Architect' && (card.archived || !this.deps.architectRevision)) fail('not_found');
+    const revision = card.mode === 'Architect'
+      ? await this.deps.architectRevision!(ref.conversation_id, card.revision) : card.revision;
+    if (revision !== expectedRevision) fail('stale_revision');
   }
   private allocate(binding: string, catalog: Catalog, items: Items, ref?: ConversationRef, nativeSnapshot?: string, revision = catalog.revision, messageFingerprints?: Record<string, string>): string {
     const bytes = (utf8Bytes(stableJson(items)) + utf8Bytes(stableJson(messageFingerprints ?? {}))) * 2 + 2048; this.quota(bytes);

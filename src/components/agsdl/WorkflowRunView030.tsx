@@ -4,6 +4,7 @@ import { CapturedRunGraph030 } from "./CapturedRunGraph030";
 import { useRunRefresh030 } from "./useRunRefresh030";
 import { ExecutionMonitor030 } from "./ExecutionMonitor030";
 import { WorkflowConversation030 } from './WorkflowConversation030';
+import { taskAgentEnabled } from '../../services/operateAgent/task';
 import { workflowHumanInstances030 } from '../../services/operateInboxModel';
 import { HumanRequests030, type HumanRequests030Props } from "./HumanRequests030";
 import { markOperateRunOpened, useOperateInboxStore } from "../../stores/useOperateInboxStore";
@@ -105,7 +106,8 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
       runCaptureKey030(activation.scope) === captureKey && !!instanceActivationIds?.has(activation.activationId);
     const showRequest = (request: RunHumanRequest030) => !target?.agentName && sameHumanScope030(request.scope, runScope) &&
       (initialInstanceId ? request.occurrences.some(belongsToInstance)
-        : !chat || workflowHumanInstances030(run, request).size === 0 || request.id === target?.requestId);
+        : !chat || (taskAgentEnabled && !!conversation && !target?.activationId && registration?.location?.kind !== 'remote')
+          || workflowHumanInstances030(run, request).size === 0 || request.id === target?.requestId);
     const occurrenceRead = run.state.occurrences;
     const knownActivations = initialInstanceId && occurrenceRead.kind === 'ready' && occurrenceRead.revision === run.state.revision
       ? new Set(occurrenceRead.value.filter(item => runCaptureKey030(item.scope) === captureKey).map(item => item.activation.id)) : undefined;
@@ -148,6 +150,8 @@ export function WorkflowRunView030({ bundle, currentSource, target, initialInsta
     {chat && target && exact && inspection ? <WorkflowConversation030
       key={JSON.stringify([runCaptureKey030(inspection.state.scope), target.machineId, initialInstanceId, target.agentName])}
       access={access} run={inspection} target={target} runName={runName} systemLabel={bundle.systemLabel}
+      version={bundle.archiveRuns?.get(inspection.state.scope.systemStartId)?.version}
+      privatePrompt={privatePrompts.some(prompt => matchesOperatePrivateAccess(prompt, inspection.state.scope))}
       local={local} stale={stale} refresh={refresh} openInstance={openInstance} openAgent={openAgent}
       hiddenAgents={hiddenAgents?.(inspection.state.scope)}
       renderHumans={conversation => humans(inspection, false, stale || !local, undefined, instanceActivations, conversation)} />

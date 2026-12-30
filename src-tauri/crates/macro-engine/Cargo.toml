@@ -1,0 +1,33 @@
+[package]
+name = "macro-engine"
+# Internal crate, versioned with the repository rather than on its own.
+version = "0.0.0"
+description = "Host boundary of the AgSDL engine shared by Macro Desktop and Macro Server."
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/Andrologic/Macro"
+edition = "2021"
+publish = false
+
+[features]
+reference = ["argentic-runtime/dev-support", "tokio/time"]
+
+[dependencies]
+argentic-core.workspace = true
+sha2 = "0.10"
+sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }
+uuid = { version = "1", features = ["v4"] }
+url = "2"
+walkdir = "2"
+argentic-runtime.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
+# Embeds the IANA database, so the machine's own time zone files never matter.
+chrono-tz = { version = "0.10", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "time", "sync"] }
+
+[dev-dependencies]
+argentic-runtime = { workspace = true, features = ["dev-support"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "sync", "test-util"] }

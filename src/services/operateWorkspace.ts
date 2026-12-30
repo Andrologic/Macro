@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { RunHumanRequest030 } from '../types/agsdlRunUi030';
 import type { OperateLocation, OperateRunTarget } from './operateInboxModel';
 import { sameHumanScope030 } from './agsdl/humanRequests030';
+import type { ServerTarget } from './operateServerSelection';
 import type { AppMode } from '../types';
 
 /** Implement remains the persisted mode and Pilot discriminator. */
@@ -30,12 +31,21 @@ export function matchesOperateRun(target: WorkflowRunTarget030, run: OperateRunT
     sameHumanScope030(target.scope, run.scope);
 }
 
-type OperateSelection = {
+type LocalSelection = {
+  kind: 'agents';
   target: WorkflowRunTarget030 | null;
   graphOpen?: boolean;
   followedRun?: WorkflowRunTarget030;
 };
-let selection: OperateSelection = { target: null };
+type OperateSelection = LocalSelection | {
+  kind: 'server';
+  server: ServerTarget;
+  previous: LocalSelection;
+  target: null;
+  graphOpen?: boolean;
+  followedRun?: WorkflowRunTarget030;
+};
+let selection: OperateSelection = { kind: 'agents', target: null };
 const listeners = new Set<() => void>();
 export const subscribeWorkflowRunTarget030 = (listener: () => void) => {
   listeners.add(listener);
@@ -50,12 +60,22 @@ export function openWorkflowRun030(target: WorkflowRunTarget030 | null): void {
   // Opening one of the live steps must not send its card back down the list.
   const overview = target && !target.instanceId && !target.agentName && !target.requestId;
   const followedRun = overview ? target : target ? selection.followedRun : undefined;
-  selection = { target, followedRun, graphOpen: !!target && !!selection.graphOpen };
+  selection = { kind: 'agents', target, followedRun, graphOpen: !!target && !!selection.graphOpen };
   listeners.forEach(listener => listener());
 }
 // The agent graph has its own visibility. Architect and task panels keep their preferences.
 export function setOperateGraphOpen(graphOpen: boolean): void {
   if (!selection.target || selection.graphOpen === graphOpen) return;
   selection = { ...selection, graphOpen };
+  listeners.forEach(listener => listener());
+}
+export function openServerItem(server: ServerTarget) {
+  const previous = selection.kind === 'server' ? selection.previous : selection;
+  selection = { kind: 'server', server, previous, target: null };
+  listeners.forEach(listener => listener());
+}
+export function closeServerItem() {
+  if (selection.kind !== 'server') return;
+  selection = selection.previous;
   listeners.forEach(listener => listener());
 }

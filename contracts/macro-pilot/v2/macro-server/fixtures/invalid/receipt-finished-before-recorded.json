@@ -1,0 +1,53 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-0016",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.confirm",
+  "result": {
+    "receipt": {
+      "operation_id": "operation-activate-1",
+      "operation": "publication.confirm",
+      "actor": {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      },
+      "instance_id": "instance-alice-01",
+      "parameters_sha256": "f9e1e33ca33d2632c77e6b8b247abd149303669455f9e1a032c92551352289fd",
+      "state": "applied",
+      "recorded_at": "2026-01-10T07:00:10Z",
+      "completed_at": "2026-01-10T07:00:09Z",
+      "result": {
+        "publication_id": "publication-01",
+        "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+        "deployment": {
+          "deployment_id": "deployment-01",
+          "revision": 1,
+          "version": 3,
+          "state": "active",
+          "schedule": "none",
+          "run_started": false
+        },
+        "mandate": {
+          "mandate_id": "mandate-0001",
+          "revision": 1,
+          "account_id": "account-alice",
+          "instance_id": "instance-alice-01",
+          "space_id": "space-alice-01",
+          "deployment_id": "deployment-01",
+          "deployment_revision": 1,
+          "plan_sha256": "1010e171c9a4950f48c680d66de049ba76ee6e1e1b038927fd4e05b313b806a2",
+          "state": "active",
+          "validated_at": "2026-01-10T07:00:10Z",
+          "expires_at": "2026-01-11T07:00:10Z",
+          "revoked_at": null,
+          "applied_through_sequence": 0
+        }
+      },
+      "failure": null
+    },
+    "replayed": false
+  }
+}

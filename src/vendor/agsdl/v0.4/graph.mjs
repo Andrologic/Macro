@@ -375,7 +375,9 @@ export function join_origin(graph, join, idom, succ) {
     for (const edges of groups.values()) {
       if (edges.some(edge => edge.each !== null && (dominators.has(edge.dst) || edge.dst === join))) return true;
       if (!fanout_only) {
-        const reaching = new Set(edges.filter(edge => edge.dst === join || graph.reachable(edge.dst, new Set([step])).has(join)).map(edge => edge.dst));
+        // Retrying the fork itself does not open a second branch to the join.
+        const reaching = new Set(edges.filter(edge => edge.dst !== step &&
+          (edge.dst === join || graph.reachable(edge.dst, new Set([step])).has(join))).map(edge => edge.dst));
         if (reaching.size >= 2) return true;
       }
     }

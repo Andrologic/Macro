@@ -23,7 +23,7 @@ export function ArchitectLibraryDialogs() {
   if (!dialog) return null;
   switch (dialog.kind) {
     case "saveVersion":
-      return <SaveVersionDialog blueprintId={dialog.blueprintId} launch={dialog.launch} onClose={close}
+      return <SaveVersionDialog blueprintId={dialog.blueprintId} launch={dialog.launch} deploy={dialog.deploy} onClose={close}
         onShow={view => {
           const state = useArchitectLibraryStore.getState();
           if (state.draft?.id !== dialog.blueprintId) return;

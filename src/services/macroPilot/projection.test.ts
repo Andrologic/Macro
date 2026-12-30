@@ -86,7 +86,7 @@ describe('projectDesktopSnapshots', () => {
     expect(result.snapshots.toolApprovals[0]).toMatchObject({
       ref: { type: 'tool_approval', conversation_id: 'conversation-alpha', tool_call_id: 'tool-call-alpha' },
       state: 'pending',
-      allowed_scopes: ['once', 'conversation'],
+      allowed_scopes: ['once'],
     });
     expect(wire).not.toContain('/Users/');
     expect(wire).not.toContain('sk-abcdefghijklmnop');
@@ -118,6 +118,28 @@ describe('projectDesktopSnapshots', () => {
     });
     expect(resolved.snapshots.toolApprovals[0]!.revision)
       .toBe(result.snapshots.toolApprovals[0]!.revision + 1);
+  });
+
+  it('marks only exact parameterless MCP calls and changes revision when details become private', () => {
+    const approval: PendingToolApproval = {
+      conversationId: 'conversation-alpha', assistantMessageId: 'assistant-1', toolCallId: 'call-1',
+      toolId: 'mcp__studio__status', mcpIdentity: { serverId: 'studio', toolName: 'status' },
+      riskLevel: 'strict', isDestructive: false, actionGroup: 'escape', args: {},
+      summary: 'MCP · studio / status ()', rememberKey: 'private', canApproveForConversation: true,
+    };
+    const projectCall = (overrides: Partial<PendingToolApproval>, previous?: Parameters<typeof projectDesktopSnapshots>[1]) =>
+      projectDesktopSnapshots(baseInput({ pendingToolApprovalByConversationId: {
+        [approval.conversationId]: { ...approval, ...overrides },
+      } }), previous, '2026-02-01T12:00:00Z');
+    const first = projectCall({});
+    expect(first.snapshots.toolApprovals[0]).toMatchObject({ summary: approval.summary, allowed_scopes: ['once'] });
+    for (const change of [{ args: { target: 'private' } }, { args: undefined }, { isDestructive: true },
+      { detail: 'private' }, { mcpIdentity: { serverId: 'studio', toolName: 'Status' } }]) {
+      const changed = projectCall(change, first.state).snapshots.toolApprovals[0]!;
+      expect(changed.summary).not.toBe(approval.summary);
+      expect(changed.revision).toBe(first.snapshots.toolApprovals[0]!.revision + 1);
+      expect(JSON.stringify(changed)).not.toContain('private');
+    }
   });
 
   it('uses an injective approval source key when identifiers contain separators', () => {

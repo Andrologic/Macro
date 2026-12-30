@@ -15,6 +15,7 @@ interface ResolveInternalAgentProfileParams {
 }
 
 const PLAN_EXPLORER_TOOL_IDS = new Set([
+  "question",
   "read_file",
   "web_fetch",
   ...getArchitectChatActionToolIds(),

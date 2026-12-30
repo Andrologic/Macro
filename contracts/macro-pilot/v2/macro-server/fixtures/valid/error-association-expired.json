@@ -1,0 +1,9 @@
+{
+  "contract": "macro-server-1",
+  "type": "error",
+  "request_id": "request-0002",
+  "account_id": "account-alice",
+  "operation": "association.confirm",
+  "code": "association_expired",
+  "retryable": false
+}

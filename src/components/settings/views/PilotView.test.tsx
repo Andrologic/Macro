@@ -20,9 +20,12 @@ let indeterminate = [{
 }];
 
 const pilotState = {
+  allowRemoteAccess: true,
+  setRemoteAccess: mock(async (_enabled: boolean) => undefined),
   status: 'connected',
   vaultStatus: 'ready' as PilotVaultStatus,
   sessionVerification: null as PilotPublicState['sessionVerification'],
+  ownsServerKey: false,
   sessionEndReason: null as PilotPublicState['sessionEndReason'],
   configurationId: 'config:desktop',
   relayOrigin: 'https://macro.andrologic.ai' as string | null,
@@ -44,6 +47,7 @@ const pilotState = {
   logoutRevocationConfirmed: null,
   busy: false,
   reading: false,
+  recoveringVault: false,
   accountCatalog: null as PilotAccountCatalog | null,
   accessRequests: [] as PilotAccessRequest[],
   accessRequestsLoaded: true,
@@ -102,6 +106,7 @@ mock.module('../../ui/toastService', () => ({
   notify: { success: notifySuccessMock, error: mock(() => undefined), warning: notifyWarningMock },
 }));
 
+const { ServerAssociationContext } = await import('./ServerAssociationSection');
 const { PilotView } = await import('./PilotView');
 const { Dialog } = await import('../../ui/Dialog');
 
@@ -112,7 +117,9 @@ describe('PilotView', () => {
   beforeEach(async () => {
     initializeMock.mockReset(); initializeMock.mockImplementation(async () => undefined);
     pilotState.busy = false; pilotState.reading = false;
+    pilotState.recoveringVault = false;
     pilotState.status = 'connected'; pilotState.vaultStatus = 'ready'; pilotState.lastError = null;
+    pilotState.ownsServerKey = false;
     pilotState.sessionVerification = null; pilotState.sessionEndReason = null;
     pilotState.instance.connection_state = 'reachable';
     pilotState.instance.last_seen_at = undefined;
@@ -135,6 +142,7 @@ describe('PilotView', () => {
     resumeVaultAccessMock.mockReset(); resumeVaultAccessMock.mockImplementation(async () => undefined);
     notifySuccessMock.mockClear(); notifyWarningMock.mockClear();
     pilotState.revokeSession.mockClear(); pilotState.revokeAllSessions.mockClear();
+    pilotState.allowRemoteAccess = true; pilotState.setRemoteAccess.mockClear();
     pilotState.connect.mockClear(); pilotState.attempt = null; openExternalUrlMock.mockClear();
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -306,7 +314,7 @@ describe('PilotView', () => {
     expect(local.textContent).toContain('Online');
     expect(local.textContent).toContain(expected);
     expect(devices.textContent!.split(expected)).toHaveLength(3);
-    expect(devices.textContent).toContain('It does not indicate whether a device is online.');
+    expect(devices.textContent).not.toContain('It does not indicate whether a device is online.');
     expect(devices.querySelectorAll('[role="status"]')).toHaveLength(1);
     pilotState.status = 'offline';
     runtimeStatus = 'inactive';
@@ -380,6 +388,7 @@ describe('PilotView', () => {
     pilotState.lastError = 'offline';
     await act(async () => root.render(<PilotView />));
 
+    expect(container.textContent).toContain('pair your personal server with this account');
     expect(container.textContent).not.toContain('Relay HTTPS origin');
     expect(container.textContent).not.toContain('Device label');
     expect(container.textContent).not.toContain('Create instance');
@@ -398,7 +407,7 @@ describe('PilotView', () => {
     };
     await showAccount();
     expect(container.textContent).toContain('Studio Mac');
-    expect(container.textContent).toContain('connected automatically');
+    expect(container.textContent).toContain('Connected with GitHub');
     expect(button('Create instance')).toBeUndefined();
     expect(button('Reattach')).toBeUndefined();
     expect(container.querySelector('input')).toBeNull();
@@ -442,6 +451,15 @@ describe('PilotView', () => {
     expect(container.textContent).toContain('Offline');
   });
 
+  it('directs browser previews to the desktop app without offering a vault repair', async () => {
+    pilotState.status = 'unconfigured';
+    pilotState.lastError = 'native_desktop_required';
+    await act(async () => root.render(<PilotView />));
+    expect(container.textContent).toContain('Open the Macro desktop app to sign in.');
+    expect(button('Restore connection')).toBeUndefined();
+    expect(button('Connect with GitHub')).toBeUndefined();
+  });
+
   it('offers local recovery without GitHub sign-in when saved credentials are inaccessible', async () => {
     await showVaultStatus('intervention_required');
     expect(button('Restore connection')).toBeDefined();
@@ -476,6 +494,7 @@ describe('PilotView', () => {
     runtimeStatus = 'inactive';
     await act(async () => { root.render(<PilotView />); runtimeListener?.(); await Promise.resolve(); });
     expect(container.textContent).toContain('Checking your Macro Connect session before reconnecting this computer.');
+    expect(container.textContent).not.toContain('Connected with GitHub');
     expect(container.textContent).toContain('Connecting…');
     expect(container.textContent).not.toContain('Offline');
     expect(container.textContent).not.toContain('Online');
@@ -491,6 +510,7 @@ describe('PilotView', () => {
     await act(async () => { root.render(<PilotView />); runtimeListener?.(); await Promise.resolve(); });
     initializeMock.mockClear();
     expect(container.textContent).toContain('Your saved credentials are available, but Macro Connect could not check your session.');
+    expect(container.textContent).not.toContain('Connected with GitHub');
     expect(button('Retry connection')).toBeDefined();
     expect(button('Restore connection')).toBeUndefined();
     expect(button('Connect with GitHub')).toBeUndefined();
@@ -513,6 +533,7 @@ describe('PilotView', () => {
     await act(async () => { runtimeListener?.(); await Promise.resolve(); });
     expect(container.textContent).toContain('Online');
     expect(container.textContent).not.toContain('Checking your Macro Connect session');
+    expect(container.textContent).toContain('Connected with GitHub');
     expect(resumeVaultAccessMock).not.toHaveBeenCalled();
   });
 
@@ -540,6 +561,7 @@ describe('PilotView', () => {
   it.each(['unauthorized', 'session_revoked'] as const)('explains %s after session references and the shared error are cleared', async reason => {
     pilotState.status = 'signed_out'; pilotState.sessionEndReason = reason; pilotState.lastError = null;
     await act(async () => root.render(<PilotView />));
+    expect(container.textContent).toContain('Sign in with the same account');
     expect(container.textContent).toContain(reason === 'unauthorized' ? 'Your Macro Connect session has expired.' : 'Access for this device was revoked.');
     expect(button('Connect with GitHub')).toBeDefined();
     expect(button('Restore connection')).toBeUndefined();
@@ -638,6 +660,7 @@ describe('PilotView', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('https://pilot.example.com');
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Sign out, then connect with GitHub again');
     expect(container.querySelector('input[placeholder^="https://"]')).toBeNull();
+    await act(async () => button('Manage account').click());
     expect(button('Sign out')).toBeDefined();
     expect(pilotState.connect).not.toHaveBeenCalled();
     expect(pilotState.logout).not.toHaveBeenCalled();
@@ -725,6 +748,27 @@ describe('PilotView', () => {
     expect(container.querySelector('[role="alert"]')?.textContent ?? null).toBeNull();
   });
 
+  it('keeps the macOS Keychain instructions when returning to settings without restarting recovery', async () => {
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'platform');
+    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'MacIntel' });
+    try {
+      await showAccount();
+      await showVaultStatus('vault_unavailable');
+      expect(container.textContent).not.toContain('Connected with GitHub');
+      expect(container.textContent).not.toContain('Keychain prompt');
+      Object.assign(pilotState, { busy: true, reading: true, recoveringVault: true });
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<PilotView />));
+      expect(container.textContent).toContain('Keychain prompt for Macro');
+      expect(button('Restoring connection…').disabled).toBe(true);
+      expect(resumeVaultAccessMock).not.toHaveBeenCalled();
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'platform', previous);
+      else Reflect.deleteProperty(navigator, 'platform');
+    }
+  });
+
   it('locks out double clicks while keeping sign out available during recovery', async () => {
     await showAccount();
     await showVaultStatus('intervention_required');
@@ -733,6 +777,7 @@ describe('PilotView', () => {
     resumeVaultAccessMock.mockImplementation(async () => {
       pilotState.busy = true;
       pilotState.reading = true;
+      pilotState.recoveringVault = true;
       await recoveryPending;
     });
     await act(async () => {
@@ -746,6 +791,7 @@ describe('PilotView', () => {
     expect(pilotState.reading).toBe(true);
     expect(container.textContent).toContain('Waiting for permission to read the saved credentials.');
     expect(button('Restoring connection…').disabled).toBe(true);
+    await act(async () => button('Manage account').click());
     expect(button('Sign out').disabled).toBe(false);
     await act(async () => button('Restoring connection…').click());
     expect(resumeVaultAccessMock).toHaveBeenCalledTimes(1);
@@ -799,12 +845,13 @@ describe('PilotView', () => {
       device_label: 'Example phone', expires_at: '2026-10-01T00:00:00Z' }];
     await act(async () => root.render(<PilotView />));
     expect(container.querySelectorAll('input[type="checkbox"]').length).toBe(0);
-    expect(container.textContent).toContain('Access to this computer needs to be restored.');
+    await act(async () => button('Restore access').click());
+    expect(pilotState.createOrAttachInstance).toHaveBeenCalledTimes(1);
     await act(async () => button('Allow access').click());
     expect(pilotState.resolveAccess).toHaveBeenCalledWith('request:phone', 'grant');
   });
 
-  it('hides revoked and expired sessions and counts only active devices', async () => {
+  it('hides revoked and expired sessions and excludes this computer from the other devices', async () => {
     await showAccount();
     const active = pilotState.accountCatalog!.sessions[0];
     pilotState.accountCatalog!.sessions.push(
@@ -815,14 +862,76 @@ describe('PilotView', () => {
     expect(container.textContent).not.toContain('Revoked phone');
     expect(container.textContent).not.toContain('Expired phone');
     expect(container.textContent).not.toContain(new Date('2026-09-09T10:00:00.000Z').toLocaleString(testLanguage));
-    expect([...container.querySelectorAll('button')].filter(item => item.textContent === 'Disconnect this device')).toHaveLength(1);
-    expect(container.querySelector('section[aria-label="Devices"] h4')?.textContent).toEndWith('1');
+    expect([...container.querySelectorAll('button')].filter(item => item.textContent === 'Disconnect this device')).toHaveLength(0);
+    expect(container.textContent).toContain('No other devices linked');
+  });
+
+  const showPhone = async () => {
+    await showAccount();
+    const desktop = pilotState.accountCatalog!.sessions[0];
+    pilotState.accountCatalog!.sessions.push({ ...desktop, session_id: 'session:phone',
+      device_id: 'device:phone', client_kind: 'mobile', label: 'Test phone' });
+    await act(async () => root.render(<PilotView />));
+  };
+
+  it('offers opt-out before sign-in and keeps the account and other devices available when disabled', async () => {
+    const toggle = () => container.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(toggle().getAttribute('aria-label')).toBe('Allow access to this computer');
+    expect(container.textContent).toContain('all projects on this computer');
+    await act(async () => toggle().click());
+    expect(pilotState.setRemoteAccess).toHaveBeenCalledWith(false);
+    pilotState.allowRemoteAccess = false;
+    runtimeStatus = 'unavailable';
+    await showPhone();
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(container.textContent).toContain('Remote access off');
+    expect(container.textContent).toContain('@example');
+    expect(container.textContent).toContain('Test phone');
+    expect(button('Retry')).toBeUndefined();
+    expect(button('Restore access')).toBeUndefined();
+    await act(async () => toggle().click());
+    expect(pilotState.setRemoteAccess).toHaveBeenLastCalledWith(true);
+  });
+
+  it('warns when this session created a server key but has no displayed association', async () => {
+    pilotState.ownsServerKey = true;
+    await showAccount();
+    await act(async () => button('Manage account').click());
+    await act(async () => button('Sign out').click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('server key');
+    expect(pilotState.logout).not.toHaveBeenCalled();
+  });
+
+  it('warns before removing the server key on sign-out and global revocation', async () => {
+    await showAccount();
+    const snapshot = { phase: 'offline', instance: 'server-test', offer: { machine: { label: 'Server' }, space: {} } };
+    const server = {
+      matches: () => true, snapshot: () => snapshot, subscribe: () => () => {}, invitations: () => undefined,
+    } as unknown as import('../../../services/macroPilot/serverAssociation').ServerAssociation;
+    await act(async () => root.render(<ServerAssociationContext.Provider value={server}><PilotView /></ServerAssociationContext.Provider>));
+    await act(async () => button('Manage account').click());
+    await act(async () => button('Sign out').click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('administrator access to the server');
+    await act(async () => button('Cancel').click());
+    expect(pilotState.logout).not.toHaveBeenCalled();
+    await act(async () => button('Manage account').click());
+    await act(async () => button('Disconnect all devices').click());
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Recovery interrupts running jobs');
+    await act(async () => button('Cancel').click());
+    expect(pilotState.revokeAllSessions).not.toHaveBeenCalled();
+    await act(async () => button('Manage account').click());
+    await act(async () => button('Sign out').click());
+    expect(pilotState.revokeSession).not.toHaveBeenCalled();
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(item => item.textContent === 'Sign out')!;
+    await act(async () => confirm.click());
+    expect(pilotState.logout).toHaveBeenCalledTimes(1);
+    expect(pilotState.revokeSession).not.toHaveBeenCalled();
   });
 
   it('routes individual and global revocation and explains an unconfirmed self response', async () => {
-    await showAccount();
+    await showPhone();
     await act(async () => button('Disconnect this device').click());
-    expect(pilotState.revokeSession).toHaveBeenCalledWith('session:one');
+    expect(pilotState.revokeSession).toHaveBeenCalledWith('session:phone');
     pilotState.revokeAllSessions.mockImplementationOnce(async () => false);
     await act(async () => button('Manage account').click());
     await act(async () => button('Disconnect all devices').click());
@@ -832,18 +941,16 @@ describe('PilotView', () => {
     expect(notifyWarningMock).toHaveBeenCalledWith('Signed out locally. Server revocation could not be confirmed. Sign in again to check your account.');
   });
 
-  it('hides empty diagnostics and requires opening the account menu for secondary actions', async () => {
+  it('hides empty diagnostics and requires opening account management for secondary actions', async () => {
     indeterminate = [];
     await showAccount();
     expect(container.textContent).not.toContain('Commands requiring reconciliation');
     expect(container.textContent).not.toContain('No command requires');
     expect(container.querySelector('section[aria-label="Devices"]')).not.toBeNull();
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    const trigger = container.querySelector<HTMLElement>('summary[aria-label="Account options"]')!;
-    await act(async () => trigger.click());
-    expect(trigger.closest('details')!.open).toBe(true);
-    await act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    expect(trigger.closest('details')!.open).toBe(false);
+    await act(async () => button('Manage account').click());
+    expect(button('Sign out')).toBeDefined();
+    expect(button('Delete relay account')).toBeDefined();
   });
 
   it('keeps the global disconnect confirmation open when the request fails', async () => {
@@ -858,21 +965,21 @@ describe('PilotView', () => {
   });
 
   it('keeps the menu open when WebKit moves focus to the settings panel before the click', async () => {
-    await showAccount();
-    const trigger = container.querySelector<HTMLElement>('summary[aria-label="Account options"]')!;
+    await showPhone();
+    const trigger = container.querySelector<HTMLElement>('summary[aria-label="Options for Test phone"]')!;
     await act(async () => trigger.click());
     await act(async () => trigger.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: container })));
     expect(trigger.closest('details')!.open).toBe(true);
-    await act(async () => button('Manage account').click());
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Manage account');
+    await act(async () => button('Disconnect this device').click());
+    expect(pilotState.revokeSession).toHaveBeenCalledWith('session:phone');
     expect(trigger.closest('details')!.open).toBe(false);
   });
 
   it('closes the actions menu with Escape without closing settings', async () => {
-    await showAccount();
+    await showPhone();
     const close = mock(() => undefined);
     await act(async () => root.render(<Dialog title="Settings" onClose={close}><PilotView /></Dialog>));
-    const trigger = document.querySelector<HTMLElement>('summary[aria-label="Account options"]')!;
+    const trigger = document.querySelector<HTMLElement>('summary[aria-label="Options for Test phone"]')!;
     await act(async () => trigger.click());
     expect(trigger.closest('details')!.open).toBe(true);
     await act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
@@ -897,8 +1004,9 @@ describe('PilotView', () => {
     await showAccount();
     pilotState.busy = true; pilotState.reading = true;
     await act(async () => root.render(<PilotView />));
+    await act(async () => button('Manage account').click());
     expect(button('Sign out').disabled).toBe(false);
-    expect(button('Manage account').disabled).toBe(true);
+    expect(button('Disconnect all devices').disabled).toBe(true);
     pilotState.reading = false;
     await act(async () => root.render(<PilotView />));
     expect(button('Sign out').disabled).toBe(true);

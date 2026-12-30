@@ -1,3 +1,5 @@
+import { workspacePage, type ArchitectSource, type WorkspaceSource } from './workspaceNavigation';
+import type { ContentResponseWorkspaceList } from './contentProtocol';
 import { ConversationReflections, REFLECTION_OPERATION, type ReflectionSource } from './conversationReflections';
 import { AttachmentFilesHost, FILE_OPERATIONS, type AttachmentFileSource } from './attachmentFilesHost';
 import { MachineResources, MACHINE_OPERATIONS, type MachineResourceSource } from './machineResources';
@@ -30,6 +32,8 @@ export interface ContentHostDependencies {
   conversationManagement?: ConversationManager;
   interactions?: { source: InteractionSource; storage: KernelStorage };
   taskCompletion?: { source: TaskCompletionSource; storage: KernelStorage };
+  workspace?: WorkspaceSource;
+  architect?: ArchitectSource;
   models?(policy: TextPolicy): ContentModelCatalog['models'];
   machines?: MachineResourceSource;
   files?: AttachmentFileSource;
@@ -42,7 +46,7 @@ class ContentHostError extends Error { constructor(readonly code: ContentError['
 async function hash(value: unknown): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(stableJson(value)))), b => b.toString(16).padStart(2, '0')).join('');
 }
-const operations = new Set(['instance.models', 'projects.list', 'conversations.list', 'conversation.read', 'review.get', 'diff.files', 'diff.read', 'review.verdict']);
+const operations = new Set(['workspace.list', 'instance.models', 'projects.list', 'conversations.list', 'conversation.read', 'review.get', 'diff.files', 'diff.read', 'review.verdict']);
 
 /** One lifecycle owner. Native capture handles and paths never enter the journal or wire response. */
 export class ContentHost {
@@ -57,6 +61,8 @@ export class ContentHost {
   private reliability = false;
   private machinesAdvertised = false;
   enableMachines(enabled: boolean): void { this.machinesAdvertised = enabled; if (!enabled) this.machines?.clear(); }
+  architectAvailable(): boolean { return Boolean(this.deps.workspace && this.deps.architect); }
+  workspaceAvailable(): boolean { return Boolean(this.deps.workspace); }
   reflectionsAvailable(): boolean { return this.reflections?.available() ?? false; }
   enableReflections(enabled: boolean): void { this.reflections?.enable(enabled); }
   filesAvailable(): boolean { return this.files?.available() ?? false; }
@@ -252,7 +258,11 @@ export class ContentHost {
         const readingPolicy = this.policyKey;
         let result: unknown;
         let machineContext: string | undefined;
-        if (request.operation === 'instance.models') {
+        if (request.operation === 'workspace.list') {
+          if (!this.deps.workspace) failure('content_unavailable');
+          await authorizeNow();
+          result = await workspacePage(this.deps.workspace!, delivery, await this.policy(), this.deps.signal, this.now(), undefined, this.deps.architect);
+        } else if (request.operation === 'instance.models') {
           if (!this.deps.models || !delivery.capabilities?.includes('instance-models-1')) failure('content_unavailable');
           await authorizeNow();
           result = { instance_id: this.deps.instanceId, observed_at: new Date(this.now()).toISOString(),
@@ -351,7 +361,7 @@ export class ContentHost {
         if (FILE_OPERATIONS.has(request.operation)) this.fileEmissions.set(response as object, readingPolicy);
         if (MACHINE_OPERATIONS.has(request.operation)) this.machineEmissions.set(response as object, { policy: readingPolicy, context: machineContext,
           telemetry: request.operation === 'instance.telemetry' ? result as ContentHostTelemetry : undefined });
-        if (request.operation !== 'instance.models' && request.operation !== REFLECTION_OPERATION && !FILE_OPERATIONS.has(request.operation) && !MACHINE_OPERATIONS.has(request.operation) && request.operation !== 'review.verdict' && !CONVERSATION_OPERATIONS.has(request.operation) && !TASK_COMPLETION_OPERATIONS.has(request.operation) && !INTERACTION_OPERATIONS.has(request.operation) && !(request.operation === 'projects.list' && request.body.known_revision !== undefined)) {
+        if (request.operation !== 'workspace.list' && request.operation !== 'instance.models' && request.operation !== REFLECTION_OPERATION && !FILE_OPERATIONS.has(request.operation) && !MACHINE_OPERATIONS.has(request.operation) && request.operation !== 'review.verdict' && !CONVERSATION_OPERATIONS.has(request.operation) && !TASK_COMPLETION_OPERATIONS.has(request.operation) && !INTERACTION_OPERATIONS.has(request.operation) && !(request.operation === 'projects.list' && request.body.known_revision !== undefined)) {
           this.replies.set(replyKey, { digest: requestDigest, expires: Math.min(Date.parse(delivery.expires_at), this.now() + 300_000), response });
           if (this.memoryBytes() + utf8Bytes(this.persisted ?? '') * 2 > CONTENT_BUDGET.host) { this.replies.delete(replyKey); failure('resource_limit'); }
         }
@@ -388,6 +398,14 @@ export class ContentHost {
   private async validateConversationResult(delivery: ContentDelivery, result: unknown): Promise<void> {
     const request = delivery.request;
     if (!CONVERSATION_READ_OPERATIONS.has(request.operation)) return;
+    if (request.operation === 'workspace.list') {
+      if (!this.deps.workspace) failure('content_unavailable');
+      try {
+        await workspacePage(this.deps.workspace!, delivery, await this.policy(), this.deps.signal, this.now(),
+          result as ContentResponseWorkspaceList['result'], this.deps.architect);
+      } catch { failure('stale_revision'); }
+      return;
+    }
     if (request.operation === 'instance.models') {
       const catalog = result as { expires_at: string; models: ContentModelCatalog['models'] };
       if (Date.parse(catalog.expires_at) <= this.now() || !this.deps.models || stableJson(catalog.models) !== stableJson(this.deps.models(await this.policy()))) failure('stale_revision');

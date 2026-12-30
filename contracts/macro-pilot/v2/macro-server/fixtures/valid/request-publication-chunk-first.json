@@ -1,0 +1,17 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-0011",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.chunk",
+  "rights_generation": 1,
+  "body": {
+    "publication_id": "publication-01",
+    "part": "archive",
+    "offset": 0,
+    "bytes": 12,
+    "sha256": "be9e3e8009f87b3c271a96ee7a86a26e9c90eca4b085f6c0ee52d539d07aa0b7",
+    "data": "c3ludGhldGljLWFn"
+  }
+}

@@ -300,6 +300,7 @@ jobs:
       CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: '-C link-arg=-Wl,-rpath,/usr/lib/swift'
       CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
       CARGO_PROFILE_TEST_DEBUG: 'line-tables-only'
+      ARGENTIC_REQUIRE_NATIVE_READER: '1'
     steps: *argentic-steps
 
   linux:

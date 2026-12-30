@@ -6,12 +6,6 @@ import { hasMultipleAgsdlContexts, rebindAgsdlContextRefs, sameComposerSnapshot,
 import type { ContextRefKind } from "../../types";
 import { useAgsdlTranslation } from "../agsdl/useAgsdlTranslation";
 import { AgsdlSentSelection } from "../agsdl/AgsdlChatSelection";
-import { macroPilotNativeClient } from '../../services/macroPilot/nativeClient';
-import { macroConnectReaderPorts } from '../../composition/macroConnectReader';
-import { macroPilotRuntime } from '../../composition/macroPilotDesktop';
-import { usePilotStore } from '../../stores/usePilotStore';
-import type { ConsumerReaderPorts } from '../../services/macroPilot/consumerReader';
-import { ArrowRightLeft } from 'lucide-react';
 import { observeConversationMessage } from '../../services/conversationReadObservation';
 import { HistoricalMessageContent } from './HistoricalMessageContent';
 import { retainArchiveImages } from '../../services/archiveImages';
@@ -68,7 +62,7 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 import { SecretRequestCard } from '../ui/SecretRequestCard';
 import { chatPrivateCallCard, replyToChatPrivateCall, type ChatSecretRequestCard } from '../../services/chatPrivateCall';
 import { ChatTurn, useMessageCopyFeedback } from './ChatTurn';
-import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatFooter, ChatHeader, ChatSendButton, ChatTranscript, ChatTranscriptContent, chatHeaderIconClass, chatTranscriptPaddingClass, chatComposerWidthClass } from './ChatLayout';
+import { ChatComposerFrame, ChatConversationPanel, ChatSurface, ChatFooter, ChatConversationHeader, ChatSendButton, ChatStopButton, ChatAssistantActivity, ChatTranscript, ChatTranscriptContent, chatTranscriptPaddingClass, chatComposerWidthClass, chatInteractionWidthClass } from './ChatLayout';
 import { messageDisplayDate } from '../../services/chatHistoryDisplay';
 import { useScrollMagnet } from '../../hooks/useScrollMagnet';
 import { useSpeechDictation } from '../../hooks/useSpeechDictation';
@@ -82,6 +76,7 @@ import {
 } from './speechComposerText';
 import { ContextReferenceChip } from './ContextReferenceChip';
 import { resolveActiveConversationQuestionnaire } from '../../services/chatQuestionnaires';
+import { TranscriptPositionContext } from './transcriptPosition';
 import { useVirtualMessages } from '../../hooks/useVirtualList';
 import { usePerformanceMonitor } from '../../hooks/usePerformanceMonitor';
 import LazyComposerEditor, { type ComposerEditorHandle } from './composer/LazyComposerEditor';
@@ -153,9 +148,6 @@ const ArchiveReaderDialog = React.lazy(() =>
 );
 const SystemConversationCards = React.lazy(() =>
   import('./SystemConversationCards').then(module => ({ default: module.SystemConversationCards })),
-);
-const TransferConversationDialog = React.lazy(() =>
-  import('../connect/TransferConversationDialog').then((module) => ({ default: module.TransferConversationDialog })),
 );
 
 interface ChatZoneProps {
@@ -295,10 +287,9 @@ const ComposerFallbackStatus: React.FC = () => (
 
 const EMPTY_RENDER_MESSAGES: ChatMessage[] = [];
 const CHAT_TRANSCRIPT_ITEM_GAP = 24;
+const CHAT_ARCHITECT_ACTION_ITEM_GAP = 8;
 const getTranscriptItemKey = (item: ChatTranscriptItem) => item.key;
-const CHAT_ARCHITECT_ACTION_ITEM_GAP_REDUCTION = 16;
 const CHAT_COMPACTION_ROW_ESTIMATED_SIZE = 40;
-const CHAT_COMPACTION_AFTER_ASSISTANT_GAP_REDUCTION = CHAT_TRANSCRIPT_ITEM_GAP;
 const EMPTY_SESSION_COMPACTION_EVENTS: {
   id: string;
   status: 'running' | 'completed';
@@ -401,6 +392,7 @@ interface RenderedMessageItem extends Omit<RenderedTranscriptItem, 'item'> {
 type AssistantMessageActivity = 'streaming' | null;
 
 interface ChatMessageRowProps {
+  gapAfter: number;
   virtualMessage: RenderedMessageItem;
   measureElement: (el: HTMLElement | null) => void;
   assistantActivity: AssistantMessageActivity;
@@ -714,6 +706,7 @@ const ArchitectActionMessage: React.FC<{ action: ArchitectButtonAction }> = ({ a
 
 export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
   virtualMessage,
+  gapAfter,
   measureElement,
   assistantActivity,
   showToolTraces,
@@ -789,7 +782,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
         'absolute left-0 top-0 w-full rounded-lg transition-colors duration-500',
         isHighlighted && 'bg-primary/10 ring-1 ring-primary/40'
       )}
-      style={{ transform: `translateY(${virtualMessage.start}px)` }}
+      style={{ transform: `translateY(${virtualMessage.start}px)`, paddingBottom: gapAfter }}
     >
       <ChatTurn role={message.role} centered={isArchitectActionMessage}
         transparent={isQuestionnaireResponseMessage || isArchitectActionMessage}
@@ -968,12 +961,7 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
                   <ArchiveReaderDialog key={`${message.conversation_id}:${message.id}`} conversationId={message.conversation_id} messageId={message.id} onClose={() => setArchiveOpen(false)} />
                 </Suspense>
               )}
-              {hasAssistantActivity && (
-                <span
-                  data-chat-assistant-activity="true"
-                  className="inline-block w-2 h-4 bg-primary/60 animate-pulse ml-1"
-                />
-              )}
+              {hasAssistantActivity && <ChatAssistantActivity />}
             </div>
           )}
       </ChatTurn>
@@ -989,6 +977,8 @@ const MemoizedChatMessageRow = React.memo(
   (prev, next) =>
     prev.virtualMessage.item === next.virtualMessage.item &&
     prev.virtualMessage.start === next.virtualMessage.start &&
+    prev.virtualMessage.index === next.virtualMessage.index &&
+    prev.gapAfter === next.gapAfter &&
     prev.isEditing === next.isEditing &&
     prev.messageImages === next.messageImages &&
     prev.isCopied === next.isCopied &&
@@ -1218,8 +1208,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const [previewImage, setPreviewImage] = useState<{ image: MessageImageAttachment; release(): void } | null>(null);
   const previewOwners = useRef(new Set<() => void>());
   const [archiveReaderOpen, setArchiveReaderOpen] = useState(false);
-  const [transferPorts, setTransferPorts] = useState<ConsumerReaderPorts | null>(null);
-  const connectReady = usePilotStore(state => state.status === 'connected');
   useLayoutEffect(() => {
     for (const release of previewOwners.current) {
       if (release !== previewImage?.release) { release(); previewOwners.current.delete(release); }
@@ -1522,27 +1510,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
         : null,
     [activeQuestionnaireDraft, currentMessages, selectedConversationId]
   );
-  const activeQuestionnaireDraftText = activeQuestionnaire
-    ? activeQuestionnaire.draftTextByStepId[activeQuestionnaire.currentStep.id] ?? ''
-    : '';
-  const activeQuestionnaireCurrentAnswer = activeQuestionnaire
-    ? activeQuestionnaire.answersByStepId[activeQuestionnaire.currentStep.id] ?? ''
-    : '';
-  const activeQuestionnaireSelectedChoice =
-    activeQuestionnaire && activeQuestionnaireDraftText.trim().length === 0
-      ? activeQuestionnaireCurrentAnswer
-      : '';
-  const activeQuestionnaireSubmitValue = activeQuestionnaireDraftText.trim().length > 0
-    ? activeQuestionnaireDraftText
-    : activeQuestionnaireCurrentAnswer;
-  const activeQuestionnaireHasPreviousStep = Boolean(
-    activeQuestionnaire && activeQuestionnaire.currentStepIndex > 0
-  );
-  const activeQuestionnaireHasNextStep = Boolean(
-    activeQuestionnaire &&
-      activeQuestionnaire.currentStepIndex < activeQuestionnaire.totalSteps - 1
-  );
-
   const isConversationPending =
     (libraryMode && !libraryDraft && libraryDraftStatus === "loading") ||
     hydrationStatus === 'idle' ||
@@ -1912,19 +1879,44 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     isTranscriptActivityActive,
     [transcriptItems, activePrivateCall],
   );
+  // Spacing belongs to the measured row. Removing gaps from just the mounted
+  // window changes every message offset when a separator leaves overscan.
+  const gapAfter = useMemo(() => {
+    const actions = transcriptItems.map(item => item.kind === 'message' &&
+      item.message.role === 'user' && !item.message.portable_history &&
+      Boolean(resolveArchitectButtonActionFromContent(item.message.content, t)));
+    return transcriptItems.map((item, index) => {
+      const next = transcriptItems[index + 1];
+      if (!next || item.kind !== 'message') return 0;
+      if (next.kind !== 'message' && item.message.role === 'assistant') return 0;
+      return actions[index] || actions[index + 1] ? CHAT_ARCHITECT_ACTION_ITEM_GAP : CHAT_TRANSCRIPT_ITEM_GAP;
+    });
+  }, [transcriptItems, t]);
+  const estimateRow = useCallback((index: number) =>
+    (transcriptItems[index].kind === 'message' ? 220 : CHAT_COMPACTION_ROW_ESTIMATED_SIZE) + gapAfter[index],
+  [gapAfter, transcriptItems]);
+
+  const viewport = React.useContext(TranscriptPositionContext);
+  const savePosition = viewport?.save;
+  const [resume] = useState(() => {
+    const saved = viewport?.position;
+    return saved && saved.conversationId === selectedConversationId ? saved : null;
+  });
   const disableVirtualizerScrollAdjustment = useCallback(() => false, []);
   const {
     virtualItems: virtualMessageItems,
     totalSize: virtualMessageTotalSize,
     measureElement: measureMessageElement,
     scrollToIndex: scrollToMessageIndex,
+    capturePosition,
   } = useVirtualMessages(transcriptItems, {
     parentRef: scrollContainerRef,
     getItemKey: getTranscriptItemKey,
-    estimateSize: 220,
+    initialPosition: resume?.position,
+    estimateSize: estimateRow,
     overscan: isTranscriptActivityActive ? 10 : 6,
     dynamicHeight: true,
-    gap: CHAT_TRANSCRIPT_ITEM_GAP,
+    gap: 0,
     shouldAdjustScrollPositionOnItemSizeChange:
       separatorState === 'detached'
         ? disableVirtualizerScrollAdjustment
@@ -1936,60 +1928,25 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   );
   const bootstrapWindow = useMemo(
     () => virtualMessageItems.length > 0 ? null : buildTranscriptBootstrapWindow(
-      transcriptItems,
-      (item) => item.kind === 'message' ? 220 : CHAT_COMPACTION_ROW_ESTIMATED_SIZE,
-      CHAT_TRANSCRIPT_ITEM_GAP,
+      transcriptItems, (_, index) => estimateRow(index), 0,
     ),
-    [transcriptItems, virtualMessageItems.length]
+    [estimateRow, transcriptItems, virtualMessageItems.length]
   );
-  const transcriptGapAdjustments = useMemo(() => {
-    let total = 0;
-    const beforeRow: number[] = [];
-    const afterRow: number[] = [];
-    for (const [index, item] of transcriptItems.entries()) {
-      const previousItem = transcriptItems[index - 1];
-      const hasNext = index < transcriptItems.length - 1;
-      const isCompactionItem = item.kind !== 'message';
-      const isArchitectActionItem = item.kind === 'message' &&
-        item.message.role === 'user' &&
-        Boolean(resolveArchitectButtonActionFromContent(item.message.content, t));
-      if (isCompactionItem && previousItem?.kind === 'message' &&
-          previousItem.message.role === 'assistant') {
-        total += CHAT_COMPACTION_AFTER_ASSISTANT_GAP_REDUCTION;
-      }
-      if (isArchitectActionItem && previousItem) {
-        total += CHAT_ARCHITECT_ACTION_ITEM_GAP_REDUCTION;
-      }
-      const before = total;
-      if (isCompactionItem && hasNext) total += CHAT_TRANSCRIPT_ITEM_GAP;
-      if (isArchitectActionItem && hasNext) total += CHAT_ARCHITECT_ACTION_ITEM_GAP_REDUCTION;
-      beforeRow.push(before);
-      afterRow.push(total);
-    }
-    return { beforeRow, afterRow, total };
-  }, [t, transcriptItems]);
-  const renderedMessageItems = useMemo(
-    () => {
-      const sourceItems = bootstrapWindow?.rows ?? virtualMessageItems;
-      // Virtualizer offsets already select the visible window. Preserve its local
-      // spacing correction; the bootstrap tail instead starts in the full transcript.
-      const firstIndex = sourceItems[0]?.index ?? 0;
-      const precedingAdjustment = !bootstrapWindow && firstIndex > 0
-        ? transcriptGapAdjustments.afterRow[firstIndex - 1]
-        : 0;
-      return sourceItems.map((item) => ({
-        ...item,
-        start: item.start - transcriptGapAdjustments.beforeRow[item.index] + precedingAdjustment,
-      }));
-    },
-    [virtualMessageItems, bootstrapWindow, transcriptGapAdjustments]
-  );
-  const renderedMessageTotalSize = Math.max(
-    0,
-    (bootstrapWindow?.totalSize ?? virtualMessageTotalSize) - transcriptGapAdjustments.total,
-  );
+  const renderedMessageItems = bootstrapWindow?.rows ?? virtualMessageItems;
+  const renderedMessageTotalSize = bootstrapWindow?.totalSize ?? virtualMessageTotalSize;
 
-  const previousConversationIdRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const element = scrollContainerRef.current;
+    if (!savePosition || !element || !selectedConversationId) return;
+    return () => {
+      // A reader at the end should still follow new messages on return.
+      savePosition(element.scrollHeight - element.clientHeight - element.scrollTop > 1
+        ? { conversationId: selectedConversationId, position: capturePosition() }
+        : null);
+    };
+  }, [capturePosition, savePosition, scrollContainerRef, selectedConversationId]);
+
+  const previousConversationIdRef = useRef<string | null>(resume?.conversationId ?? null);
   const pendingConversationJumpRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -2706,10 +2663,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     }
   };
 
-  const handleQuestionnaireSubmit = async () => {
-    await handleQuestionnaireAnswer(activeQuestionnaireSubmitValue);
-  };
-
   const handleQuestionnaireStepChange = (stepIndex: number) => {
     if (
       !activeQuestionnaire ||
@@ -2980,50 +2933,34 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     <ChatSurface>
       <ChatConversationPanel>
         {/* Header */}
-        <ChatHeader className={libraryMode ? "architect-panel-heading" : "h-14 border-b border-border/50"}>
-          <div className="flex items-center gap-3 min-w-0">
-            <div className={chatHeaderIconClass}>
-                <Icon name={modeHeader.icon} size={14} className="text-primary" />
-              </div>
-
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                <h1 className="truncate text-sm font-medium text-foreground">{modeHeader.title}</h1>
-
-              </div>
-              {modeHeader.subtitle ? (
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-muted-foreground text-xs truncate">{modeHeader.subtitle}</span>
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {connectReady && selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.transfer.title')} aria-label={t('chat.transfer.title')} onClick={() => { try { setTransferPorts(macroConnectReaderPorts(macroPilotNativeClient)); } catch { notify.error(t('chat.transfer.errors.unavailable')); } }}><ArrowRightLeft aria-hidden="true" size={14} /></button>}
-            {selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && (
-              <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.archive.title')} aria-label={t('chat.archive.title')} onClick={() => setArchiveReaderOpen(true)}><Icon name="archive" size={14} /></button>
-            )}
-            {shouldShowContextIndicator && selectedConversationId && (
-              <Suspense fallback={null}>
-                <ContextWindowIndicator
-                  diagnostics={contextDiagnostics}
-                  compactionStatus={activeCompactionStatus}
-                  isCompacting={isActiveContextCompacting}
-                  activityLabel={manualCompactionActivityLabel}
-                  canCompactNow={!isConversationMutationPending && !isManualCompacting}
-                  manualCompactionDisabledReason={manualCompactionDisabledReason}
-                  manualCompactionFeedback={manualCompactionFeedback}
-                  onRefresh={() => {
-                    void runContextDiagnosticsRefresh();
-                  }}
-                  onCompactNow={handleManualCompaction}
-                />
-              </Suspense>
-            )}
-            {headerActions}
-          </div>
-        </ChatHeader>
+        <ChatConversationHeader
+          className={libraryMode ? "architect-panel-heading" : undefined}
+          icon={<Icon name={modeHeader.icon} size={14} className="text-primary" />}
+          title={modeHeader.title}
+          subtitle={modeHeader.subtitle}
+        >
+          {selectedConversationId && currentConversation?.scope_mode === 'Chat' && !currentConversation.project_id && !currentConversation.group_id && !currentConversation.task_id && (
+            <button type="button" className="rounded p-1.5 text-muted-foreground hover:bg-accent" title={t('chat.archive.title')} aria-label={t('chat.archive.title')} onClick={() => setArchiveReaderOpen(true)}><Icon name="archive" size={14} /></button>
+          )}
+          {shouldShowContextIndicator && selectedConversationId && (
+            <Suspense fallback={null}>
+              <ContextWindowIndicator
+                diagnostics={contextDiagnostics}
+                compactionStatus={activeCompactionStatus}
+                isCompacting={isActiveContextCompacting}
+                activityLabel={manualCompactionActivityLabel}
+                canCompactNow={!isConversationMutationPending && !isManualCompacting}
+                manualCompactionDisabledReason={manualCompactionDisabledReason}
+                manualCompactionFeedback={manualCompactionFeedback}
+                onRefresh={() => {
+                  void runContextDiagnosticsRefresh();
+                }}
+                onCompactNow={handleManualCompaction}
+              />
+            </Suspense>
+          )}
+          {headerActions}
+        </ChatConversationHeader>
 
         {/* Conversation Content */}
         <ChatTranscript
@@ -3095,6 +3032,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                   <MemoizedChatMessageRow
                     key={virtualMessage.key}
                     virtualMessage={virtualMessage}
+                    gapAfter={gapAfter[virtualItem.index]}
                     measureElement={measureMessageElement}
                     assistantActivity={assistantActivity}
                     showToolTraces
@@ -3231,8 +3169,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
         {/* Input Area */}
         <ScrollSeparator state={separatorState} />
-        <ChatFooter className={activeQuestionnaire ? "px-12" : "px-3"}>
-          <div className={cn("flex flex-col gap-3", activeQuestionnaire ? "mx-auto w-full max-w-4xl px-2" : chatComposerWidthClass)}>
+        <ChatFooter className="shrink-0 px-3">
+          <div className={cn("flex flex-col gap-3", activeQuestionnaire || activePendingToolApproval ? chatInteractionWidthClass : chatComposerWidthClass)}>
             {selectedConversationId && hasQueuedMessages && (
               <Suspense fallback={null}>
                 <QueuedMessagesPanel conversationId={selectedConversationId} />
@@ -3307,7 +3245,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
               </div>
             )}
 
-            {(!activeQuestionnaire || (activePendingToolApproval && !isSelectedConversationArchived)) && modelControls}
+            {!activeQuestionnaire && !activePendingToolApproval && modelControls}
 
             {activePendingToolApproval && !isSelectedConversationArchived ? (
               <Suspense fallback={null}>
@@ -3336,14 +3274,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                 <QuestionnaireFooter
                   activeQuestionnaire={activeQuestionnaire}
                   modelControls={modelControls}
-                  draftText={activeQuestionnaireDraftText}
-                  selectedChoice={activeQuestionnaireSelectedChoice}
-                  submitValue={activeQuestionnaireSubmitValue}
-                  hasPreviousStep={activeQuestionnaireHasPreviousStep}
-                  hasNextStep={activeQuestionnaireHasNextStep}
                   isBusySending={isBusySending}
                   onAnswer={handleQuestionnaireAnswer}
-                  onSubmit={handleQuestionnaireSubmit}
                   onStepChange={handleQuestionnaireStepChange}
                   onDraftTextChange={(value) =>
                     setActiveQuestionnaireDraftText(
@@ -3485,17 +3417,10 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                     </button>
                   )}
                   {isStoppableChatPhase(selectedConversationRuntime.phase) && !showSpeechRecordingBar && (
-                    <button
-                      type="button"
+                    <ChatStopButton
                       onClick={handleStopStreaming}
-                      data-tour-id="chat-stop-button"
-                      aria-label={t('chat.stop', 'Stop')}
                       title={t('chat.stopQueueDescription', 'Stops the current response and pauses queued messages. Queued messages are retained.')}
-                      className="rounded-lg bg-red-500 hover:bg-red-600 text-white px-3 h-9 flex items-center gap-2"
-                    >
-                      <Icon name="square" size={14} />
-                      <span className="text-xs">{t('chat.stop')}</span>
-                    </button>
+                    />
                   )}
                   {!showSpeechRecordingBar ? (
                     <>
@@ -3543,11 +3468,6 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
             image={previewImage.image}
             onClose={() => setPreviewImage(null)}
           />
-        </Suspense>
-      )}
-      {transferPorts && selectedConversationId && currentConversation && (
-        <Suspense fallback={null}>
-          <TransferConversationDialog key={selectedConversationId} ports={transferPorts} source={{ id: selectedConversationId, title: currentConversation.title, providerId: currentConversation.provider_id ?? null, modelId: currentConversation.model_id ?? null }} send={(target, selection) => macroPilotRuntime.sendConversation(selectedConversationId, target, selection)} onClose={() => setTransferPorts(null)} onTransferred={() => { setTransferPorts(null); notify.success(t('chat.transfer.done')); }} />
         </Suspense>
       )}
       {archiveReaderOpen && selectedConversationId && (

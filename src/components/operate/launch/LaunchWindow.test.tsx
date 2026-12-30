@@ -302,6 +302,21 @@ it("keeps the launch closed until the person confirms a folder another run alrea
   expect(started()[0].folderReuseToken).toBe("token");
 });
 
+it("blocks a local command until the approved workspace policy is effective, without starting on recheck", async () => {
+  let allowed = false;
+  install(() => preview({ blockers: allowed ? [] : [{ code: "commandWorkspaceRequired", subject: "" }] }));
+  await show();
+  expect(dialog().textContent).toContain("Local commands require");
+  expect(dialog().textContent).not.toContain("Only the author");
+  expect(primary().disabled).toBe(true);
+  allowed = true;
+  await click(byText("button", "Check again", dialog()));
+  await flush();
+  expect(dialog().textContent).not.toContain("Local commands require");
+  expect(primary().disabled).toBe(false);
+  expect(started()).toHaveLength(0);
+});
+
 it("explains tool problems in plain words, with the code on demand and no way to fix them here", async () => {
   install(() => preview({ blockers: [{ code: "mcpIsolationUnavailable", subject: "github" }] }));
   await show();

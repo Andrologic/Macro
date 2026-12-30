@@ -617,8 +617,19 @@ Une future synchronisation de cet historique peut exister plus tard, mais ne fai
 ### 17.5 Accès aux outils
 
 Dans les paramètres, la rubrique « Serveurs MCP » permet de gérer les
-serveurs et de consulter leurs outils. Les interrupteurs des outils intégrés
-dans la boîte à outils du Chat s’appliquent à la conversation ouverte.
+serveurs et de consulter leurs outils. Le filtre « À vérifier » affiche les
+serveurs activés hors ligne ou en erreur. « Vérifier » teste la connexion et
+actualise le catalogue. Une demande d’authentification propose « Connecter ».
+La liste affiche uniquement le nom de la commande locale ou l’hôte HTTP.
+
+Le formulaire accepte les variables d’environnement et les en-têtes HTTP
+ligne par ligne ou par collage dans un champ de nom vide. Les valeurs
+masquées sont conservées si le champ reste vide. Pour OAuth, Macro propose
+l’enregistrement automatique du client, la saisie d’un identifiant existant
+ou la saisie d’une URL de métadonnées.
+
+Les interrupteurs des outils intégrés dans la boîte à outils du Chat
+s’appliquent à la conversation ouverte.
 Chaque nouvelle conversation hérite des outils autorisés pour le Chat. Les
 désactivations sont mémorisées localement par conversation et ne modifient
 pas les paramètres globaux. Les restrictions enregistrées dans la configuration
@@ -751,19 +762,19 @@ Une skill locale est un dossier contenant :
 - champs optionnels `license`, `compatibility`, `allowed-tools` et `metadata`
 - dossiers optionnels `references/`, `assets/` et `scripts/`
 
-Macro découvre les sources projet et utilisateur suivantes :
+La bibliothèque de l’application de bureau analyse les sources utilisateur activées.
 
-- les skills projet dans `.agents/skills`
-- les skills globales utilisateur dans `~/.agents/skills`
-- les variantes compatibles Codex dans `.codex/skills` et `~/.codex/skills`
-- les variantes compatibles OpenCode dans `.opencode/skills`, `.opencode/skill`, `~/.config/opencode/skills`, `~/.config/opencode/skill`, `~/.opencode/skills` et `~/.opencode/skill`
-- les variantes compatibles Claude dans `.claude/skills` et `~/.claude/skills`
-- l'import local par copie vers `~/.agents/skills/<skill-name>`
+- Agents utilise `~/.agents/skills`.
+- Codex utilise `~/.codex/skills`.
+- OpenCode utilise `~/.config/opencode/skills`, `~/.config/opencode/skill`, `~/.opencode/skills` et `~/.opencode/skill`.
+- Claude utilise `~/.claude/skills`.
+- Les dossiers personnalisés acceptent un chemin absolu ou un chemin commençant par `~/`, `${home}/` ou `${configDir}/`. Les identifiants des sources intégrées sont réservés.
 
-Elle ne supporte pas encore :
+Dans Paramètres > Skills, « Dossiers » distingue les sources parcourues des dossiers d’installation. L’import copie la skill dans le dossier utilisateur choisi par défaut (initialement `~/.agents/skills`). La création permet de choisir la destination. L’utilisateur peut ajouter une destination aux sources ou réactiver la source correspondante. Retirer un dossier de la configuration conserve ses fichiers.
 
-- l'installation directe depuis GitHub
-- une marketplace
+Les paramètres de projet enregistrés sont conservés. L’application ne transmet actuellement aucun projet à la découverte ou à l’installation et masque les destinations de projet. Quand une source ou une skill est illisible, la bibliothèque signale le problème et conserve les autres résultats disponibles.
+
+Macro ne propose pas encore de catalogue en ligne ni d’installation directe depuis GitHub.
 
 La validation est lenient pour l'usage mais explicite dans l'UI :
 
@@ -776,9 +787,9 @@ La validation est lenient pour l'usage mais explicite dans l'UI :
 
 ### 18.3 Activation et contexte
 
-Les skills découvertes sont désactivées par défaut.
+Les skills découvertes sont désactivées par défaut. Après un import ou une création, Macro active la skill retrouvée au même emplacement réel et au contenu identique, en laissant les scripts désactivés. Si Macro ne peut pas identifier cette skill dans les sources actives, les autorisations restent inchangées et une notification propose de vérifier les dossiers. Si la copie réussit mais que l’actualisation ou l’activation échoue, Macro indique que la skill est installée.
 
-L'utilisateur peut les activer dans les réglages Skills. Il peut aussi référencer une skill dans le composeur via sélection explicite ou mention `$skill-name`.
+Dans Paramètres > Skills, « Bibliothèque » permet de rechercher une skill et de filtrer la liste des skills valides et activées. La liste et la fiche permettent de désactiver une skill même si elle est devenue invalide. Sa fiche donne accès à `SKILL.md`, au dossier local, aux diagnostics et aux autorisations de scripts. Dans le composeur, l’utilisateur peut sélectionner une skill ou la mentionner avec `$skill-name`.
 
 Macro doit charger les skills progressivement :
 
@@ -786,15 +797,13 @@ Macro doit charger les skills progressivement :
 - contenu complet de `SKILL.md` seulement sur activation
 - ressources et scripts seulement via les outils dédiés
 
-En cas de collision de nom, Macro choisit une skill effective de façon déterministe : projet avant global, puis `.agents`, `.codex`, `.opencode`, `.claude`, puis chemin lexical stable. Le catalogue agent et `$skill-name` ne voient que cette skill effective. Les skills shadowed restent visibles dans les réglages et sélectionnables explicitement par id/source.
+Si plusieurs skills utilisateur portent le même nom, la version valide de priorité la plus élevée l’emporte. Les priorités intégrées vont de 100 à 400. En cas d’égalité, Macro départage les sources dans l’ordre Agents, Codex, OpenCode, Claude, puis les sources personnalisées, et enfin par chemin et identifiant. Le catalogue de l’agent et `$skill-name` utilisent la version prioritaire. Les autres versions restent visibles dans les réglages et peuvent être sélectionnées explicitement par source.
 
 Les manifests sont transport-neutres. Les chemins locaux (`rootPath`, `skillFilePath`) restent présents pour les skills locales mais sont optionnels; `location.kind`, `location.uri` et `contentHash` sont les identifiants préférés pour les skills remote ou bundled.
 
 ### 18.4 Sécurité
 
-Une skill peut être activée sans être trusted.
-
-Les scripts restent indisponibles tant que la skill n'est pas trusted et que l'option scripts n'est pas activée pour cette skill.
+L’activation d’une skill et l’autorisation de ses scripts sont indépendantes. Les scripts ne peuvent s’exécuter que si la skill est activée et si l’utilisateur a autorisé sa version actuelle. Lorsque son contenu change, l’utilisateur doit vérifier la nouvelle version et l’autoriser à nouveau.
 
 `allowed-tools` est une information déclarative de la skill. Elle ne contourne jamais les modes Macro, la politique d'approbation, le niveau de risque ou les réglages utilisateur.
 
@@ -842,13 +851,41 @@ Dans la ligne 0.1, cette continuité reste une cible produit : le support stable
 
 Le raccordement optionnel Macro Pilot utilise une identité GitHub commune au desktop et au compagnon mobile. Le compte n'est pas requis pour le travail local. Le serveur assure l'identité et le relais des échanges ; Macro doit rester ouvert pour travailler et fournir le contenu. Cette supervision n'active pas le kernel headless expérimental décrit en section 20.
 
-Après connexion à Macro Connect, le desktop crée automatiquement son instance avec le nom du périphérique. Les appareils du même compte y accèdent sans appairage. Une révocation explicite reste effective ; elle n’est jamais annulée par une actualisation.
+Dans Macro Connect, « Autoriser l’accès à cet ordinateur » est activé par défaut et peut être désactivé avant la connexion à GitHub. Ce choix est propre au profil local et persiste après une déconnexion ou un redémarrage. Si l’accès est activé, Macro enregistre automatiquement cet ordinateur sous son nom système. Les appareils du même compte peuvent alors accéder à tous ses projets sans appairage tant que Macro est ouvert. Une révocation explicite reste effective après une actualisation ou une réactivation.
+
+Désactiver l’accès arrête sur cet ordinateur la réception des nouvelles demandes, la diffusion des changements et l’écoute des transferts. Les opérations déjà engagées ne sont pas annulées. Le compte reste connecté et les autres appareils restent associés.
+
+Chat réunit les conversations locales et celles des ordinateurs accessibles dans la même liste, même quand l’accès entrant est désactivé sur cet ordinateur. Chaque ligne indique la date et, selon l’origine du fil, le nombre de messages locaux ou le nom du poste distant. Une activité en cours apparaît à côté du titre. Le menu de gestion reste réservé aux conversations locales. Les épingles, le tri par date et les archives s’appliquent aux deux sources, y compris dans les résultats de recherche. La recherche distante porte sur le titre, la description et le nom de la machine pour les pages chargées. Le lecteur consulte jusqu’à deux ordinateurs à la fois et permet de passer aux suivants.
+
+Architect regroupe les blueprints distants par ordinateur et par projet dans la bibliothèque. La sélection affiche la conversation de conception lorsqu’elle existe et, avec l’extension `architect-design-1`, le graphe du brouillon enregistré. Le graphe reprend les étapes, les intervenants et les liens du flux principal. Il se consulte et s’agrandit comme en local. L’agent peut modifier le brouillon depuis la conversation. La gestion directe de la bibliothèque, des versions et du lancement reste sur le poste d’origine.
+
+Operate intègre les exécutions issues des versions archivées dans la file et affiche leur résumé (système, version, état, nombre de fils et dates disponibles). Les filtres propres à un projet, à un système ou à une exécution locale restent locaux.
+
+Ces deux modes nécessitent la capacité `workspace-navigation-1` sur le relais et le poste distant. Sans elle, Chat reste disponible selon ses propres autorisations. Dans les trois modes, consulter un élément distant conserve la sélection locale et masque ses outils d’édition. Fermer la vue ou sélectionner un élément local rend la main au mode courant.
+
+Un fil distant reprend l’en-tête, les bulles et la zone de saisie de Chat. Le nom de l’ordinateur apparaît sous le titre. Les messages restent en texte brut. Le bouton de copie disparaît dès que la consultation devient passive. Cette consultation laisse le brouillon local intact et ne marque aucune réponse comme lue. Chat et Architect permettent de répondre dans un fil existant non archivé lorsque le poste prend en charge `conversation.send`, que la session dispose des droits de consultation et de réponse et que les derniers messages sont affichés. L’envoi de messages est suspendu pendant une génération ou dans l’attente d’une réponse ou d’une approbation. Dans Architect, le brouillon doit être modifiable et lié à une conversation avec un modèle configuré. Sans l’extension, la conversation reste en lecture seule. Operate reste en lecture seule à distance.
+
+Quand le poste distant propose l’action `answer` pour une question de l’agent, le questionnaire habituel de Chat remplace la zone de saisie. Les réponses partielles restent en mémoire pendant la session, même si on change de conversation. Macro envoie toutes les réponses ensemble après validation de la dernière étape. Si le questionnaire change sur le poste distant, Macro écarte les réponses de l’ancienne version. Les demandes de secrets restent sur le poste d’origine.
+
+Pour une demande d’outil, Chat et Architect affichent le même panneau qu’en local si la session dispose des droits de consultation et d’approbation. Le refus peut inclure un motif. « Autoriser une fois » est disponible pour un appel MCP sans argument quand le serveur et l’outil sont identifiés exactement et que l’action n’est pas signalée comme destructive. Pour les autres demandes, le panneau indique sur quel ordinateur vérifier les détails et donner son accord. Les commandes, chemins et arguments restent sur ce poste. Les autorisations pour toute la conversation se donnent en local.
+
+Si un autre ordinateur autorise la création et la réponse, le bouton « Nouvelle conversation » propose cet ordinateur et le poste local. Sinon, le bouton conserve son action locale. Choisir un poste distant ouvre un brouillon sans créer de conversation locale. Le compositeur présente les modèles annoncés par ce poste et propose un projet uniquement si le poste en publie. Le Chat de Macro démarre actuellement hors projet. Le niveau d’autonomie de l’agent reste celui du poste d’exécution.
+
+Dans Chat, les raccourcis ciblent le fil affiché. « Nouvelle conversation » ouvre un brouillon sur le même ordinateur si celui-ci autorise la création. « Arrêter » agit sur la réponse en cours de ce fil. Si l’action est indisponible, le raccourci reste sans effet sur la conversation locale. Chaque ordinateur conserve son brouillon de nouvelle conversation en mémoire pendant la session, y compris lors d’un changement de mode.
+
+La première tentative d’envoi crée le fil sur le poste choisi. Macro vérifie le modèle, recharge la conversation et n’envoie le message que si le fil est toujours vide et disponible. En cas de confirmation perdue, une nouvelle tentative reprend la même création tant que le brouillon est conservé. Si la création a réussi mais que la configuration ou l’envoi échoue, un fil vide peut rester sur le poste distant.
+
+Le champ accepte du texte seul, jusqu’à 4 000 caractères. Entrée envoie le message et Maj + Entrée ajoute une ligne. Le poste distant conserve le projet, le fournisseur et le modèle du fil. Les brouillons distants sont conservés en mémoire par session, ordinateur et conversation. Une confirmation manquante conserve la demande initiale pour une nouvelle tentative explicite. L’acceptation confirme la prise en charge du message par le poste distant.
+
+Pendant la génération, le fil affiche l’activité de l’agent. Le bloc « Réflexion » permet de déplier les passages que le poste distant autorise à partager. La réponse apparaît automatiquement après vérification par le poste distant. Si le poste autorise l’interruption, « Arrêter » cible uniquement la génération affichée. Le brouillon du message suivant est conservé.
+
+Le menu d’une conversation locale éligible propose séparément de la transférer si les deux ordinateurs autorisent l’accès et si la destination accepte les réponses. Le modèle d’origine est conservé quand il est disponible. Après transfert, la copie locale reste en lecture seule.
 
 Un téléphone associé dispose de l'accès standard à tous les projets de l'instance, sans configuration de droits par projet. Les conversations du mode Chat y sont consultables. Les anciennes tâches de code n’y figurent plus. Les contenus en cours, incomplets ou non transmis doivent être signalés explicitement.
 
 Les réglages desktop permettent de consulter le compte et ses sessions, de révoquer une session ou toutes les sessions, de se déconnecter et de confirmer la suppression du compte du relais. Ces opérations conservent les projets et conversations locaux. Recréer un compte ne restaure pas ses anciennes associations.
 
-La section Macro Connect présente le compte et la liste des appareils actifs, dont cet ordinateur. Les détails et la déconnexion de chaque appareil sont accessibles dans son menu. La déconnexion globale et la suppression du compte sont regroupées dans « Gérer le compte » et nécessitent une confirmation. Le dépannage reste replié ; les actions à vérifier ne sont affichées que lorsqu’une intervention est nécessaire.
+La section Macro Connect distingue le compte GitHub, la disponibilité de cet ordinateur et les autres appareils associés. La dernière activité d’un autre appareil ne garantit pas sa disponibilité. Son menu permet de le déconnecter. « Gérer le compte » regroupe la déconnexion locale, la déconnexion de tous les appareils et la suppression du compte Macro Connect. Ces deux dernières actions nécessitent une confirmation. L’aide au dépannage est accessible depuis la ligne de cet ordinateur.
 
 La disponibilité du contenu est négociée séparément de la gestion du compte et de la supervision existante. Le raccordement de contenu actuel n'est pas annoncé sous Windows ou WSL ; une fonction absente doit rester présentée comme indisponible. Le [contrat public de contenu et de compte](macro-pilot/content-contract-v2.md) précise les échanges. La présence de cette implémentation ne constitue pas une validation d'une installation de relais ou d'un appareil mobile particulier.
 

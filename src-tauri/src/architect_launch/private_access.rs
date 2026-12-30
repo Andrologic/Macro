@@ -152,10 +152,27 @@ pub(crate) fn operate_private_access_reply<R: tauri::Runtime>(
     state.reply(&id, value.as_deref())
 }
 
+#[derive(Clone)]
 pub(crate) struct ArchivePrivateAccess {
     prompts: OperatePrivateAccess,
     has_owner: Arc<dyn Fn() -> bool + Send + Sync>,
     changed: Notify,
+}
+
+impl macro_engine::EventSink for ArchivePrivateAccess {
+    fn publish(&self, event: macro_engine::HostEvent) {
+        if matches!(event, macro_engine::HostEvent::PrivateAccessChanged) {
+            (self.changed)();
+        }
+    }
+    fn can_request_private_access(&self) -> bool {
+        (self.has_owner)()
+    }
+}
+
+pub(super) struct NoInterface;
+impl macro_engine::EventSink for NoInterface {
+    fn publish(&self, _: macro_engine::HostEvent) {}
 }
 
 impl ArchivePrivateAccess {
@@ -176,6 +193,7 @@ pub(super) struct ArchivePrivateHost {
     manager: ConfigManager,
     revision: u64,
     access: ArchivePrivateAccess,
+    events: Arc<dyn macro_engine::EventSink>,
     authorize: Arc<McpHttpAuthorizer>,
     keys: BTreeMap<(String, String), ArchiveMcpKey>,
     system_start_id: String,
@@ -185,6 +203,7 @@ impl ArchivePrivateHost {
     pub(super) fn new(
         manager: &ConfigManager,
         access: ArchivePrivateAccess,
+        events: Arc<dyn macro_engine::EventSink>,
         authorize: Arc<McpHttpAuthorizer>,
         input: &VersionInput,
         launch: &LaunchMcp,
@@ -206,6 +225,7 @@ impl ArchivePrivateHost {
             manager: manager.clone(),
             revision,
             access,
+            events,
             authorize,
             keys,
             system_start_id,
@@ -246,15 +266,16 @@ impl McpPrivateHost for ArchivePrivateHost {
                 .keys
                 .get(&(request.server.clone(), request.secret_name.clone()));
             if !self.current(request)
-                || !(self.access.has_owner)()
+                || !self.events.can_request_private_access()
                 || !key.is_some_and(|key| matches!(archive_mcp::get(key), Ok(None)))
             {
                 return Ok(McpPrivateDecision::Unavailable);
             }
-            let (_prompt, answer) = self
-                .access
-                .prompts
-                .open(request, self.access.changed.clone());
+            let events = self.events.clone();
+            let (_prompt, answer) = self.access.prompts.open(
+                request,
+                Arc::new(move || events.publish(macro_engine::HostEvent::PrivateAccessChanged)),
+            );
             let mut changes = self.manager.subscribe_private_mcp_changes();
             drop(guard);
             // A changed policy closes the visible request even if the person

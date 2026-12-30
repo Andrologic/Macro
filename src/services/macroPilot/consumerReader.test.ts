@@ -17,7 +17,41 @@ async function setup(two = false) {
   } catch (error) { reader.dispose(); throw error; }
   return { h, reader };
 }
-describe('dialog-owned Connect reader', () => {
+describe('workspace Connect reader', () => {
+  it('keeps the active conversation when a stale destination is no longer in the catalog', async () => {
+    const { reader, h } = await setup(true);
+    try {
+      const [first, second] = reader.getSnapshot().panels;
+      reader.navigate({ kind: 'conversation', key: first.key, ref: card(reader).ref });
+      await until(() => Boolean(reader.getSnapshot().panels[0].detail.page));
+      reader.navigate({ kind: 'conversation', key: second.key, ref: { ...card(reader, 1).ref, conversation_id: 'removed' } });
+      expect(h.owner()!.diagnostics().subscribers).toBe(3);
+      expect(reader.getSnapshot().panels.map(panel => panel.viewing)).toEqual([true, false]);
+    } finally { reader.dispose(); }
+  });
+
+  it('follows a newer answer that invalidates the first window before it arrives', async () => {
+    const { h, reader } = await setup();
+    const first = deferred<void>();
+    try {
+      const panel = reader.getSnapshot().panels[0];
+      const ref = card(reader).ref;
+      let reads = 0;
+      h.read(async (id, dispatch) => {
+        if (dispatch.request.type === 'request' && dispatch.request.operation === 'conversation.window' && ++reads === 1) {
+          await first.promise;
+        }
+        return h.terminal(id, dispatch);
+      });
+      reader.select(panel.key, ref);
+      await until(() => reads === 1 && h.waiting.has(panel.instanceId));
+      h.emit(panel.instanceId, [{ kind: 'conversation.resource_changed', scope: ref, revision: 2 }]);
+      await until(() => Boolean(reader.getSnapshot().panels[0].detail.page));
+      expect(reads).toBe(2);
+      expect(reader.getSnapshot().panels[0].detail.error).toBeNull();
+    } finally { first.resolve(); reader.dispose(); }
+  });
+
   it('opens only chosen PCs, filters Chat before pagination and qualifies equal IDs', async () => {
     const { h, reader } = await setup(true);
     try {

@@ -4,7 +4,8 @@ import { modalLoaders } from './components/modals/modalLoaders';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { inspectionFixture030 } from './services/agsdl/runInspection030.testSupport';
-import { openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
+import { closeServerItem, openServerItem, openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
+import { serverExample } from './services/operateServerInbox.testSupport';
 import { useArchitectLibraryStore } from './stores/useArchitectLibraryStore';
 import { useCodeFileStore } from './stores/useCodeFileStore';
 import { useConversationArchiveStore } from './stores/useConversationArchiveStore';
@@ -147,7 +148,7 @@ const registerAppMocks = () => {
     },
   }));
 
-  mock.module('./components/settings/SettingsModal', () => {
+  mock.module('./composition/settings/ServerSettingsModal', () => {
     modalImports.push('settings');
     return { default: () => <div data-testid="mock-settings" /> };
   });
@@ -375,6 +376,24 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="mock-header"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="mock-release-notes"]')).toBeNull();
+  });
+
+  it('keeps the workspace mounted when opening a server deployment after startup', async () => {
+    appState.mode = 'Implement';
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root?.render(<App />); });
+    const [binding] = serverExample().current;
+    try {
+      act(() => openServerItem({ binding, kind: 'deployment', deploymentId: 'deployment-test', minimumRevision: 1 }));
+      expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="panel-right"]')).toBeNull();
+    } finally {
+      act(() => closeServerItem());
+    }
+    expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
   });
 
   it('hydrates archived conversations even when the left panel starts closed', async () => {

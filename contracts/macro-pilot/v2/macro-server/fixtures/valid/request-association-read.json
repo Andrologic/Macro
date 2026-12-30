@@ -1,0 +1,10 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-0001",
+  "account_id": "account-alice",
+  "operation": "association.read",
+  "body": {
+    "association_id": "association-01"
+  }
+}

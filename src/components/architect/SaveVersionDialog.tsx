@@ -6,7 +6,8 @@ import { AgsdlUserError } from "../../services/agsdl/userErrors";
 import { architectLibrary } from "../../services/ipc/architectLibrary";
 import { projectSettings } from "../../stores/agsdl/projectEdits";
 import { agsdlSessionKey, useAgsdlStore } from "../../stores/useAgsdlStore";
-import { useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
+import { useArchitectDialogStore } from "../../stores/useArchitectDialogStore";
+import { type DeploymentIntent, useArchitectLaunchStore } from "../../stores/useArchitectLaunchStore";
 import { useArchitectLibraryStore } from "../../stores/useArchitectLibraryStore";
 import { agsdlErrorText } from "../agsdl/errorText";
 import { DisclosureSummary } from "../agsdl/DisclosureSummary";
@@ -52,14 +53,18 @@ export function ItemIssueList({ issues, onShow }: { issues: ItemIssue[]; onShow?
   </>;
 }
 
-export function SaveVersionDialog({ blueprintId, launch: launching = false, onClose, onShow }: {
+export function SaveVersionDialog({ blueprintId, launch = false, deploy, onClose, onShow }: {
   blueprintId: string;
   launch?: boolean;
+  deploy?: DeploymentIntent;
   onClose: () => void;
   /** Leaves the dialog and shows the part of the system an issue belongs to. */
   onShow?: (view: IssueView) => void;
 }) {
   const { t } = useAgsdlTranslation();
+  const continuing = launch || !!deploy;
+  const destinationAvailable = useArchitectLaunchStore(state => !deploy || deploy.available(state));
+  const selectionCurrent = useArchitectLibraryStore(state => !deploy || deploy.selected(state));
   const target = useMemo(() => ({ blueprintId }), [blueprintId]);
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
   const draftName = useArchitectLibraryStore(state => state.draft?.name ?? "");
@@ -98,19 +103,32 @@ export function SaveVersionDialog({ blueprintId, launch: launching = false, onCl
   }, [blueprintId, revision, pending]);
 
   const blocked = check.status === "done" && check.blocking.length > 0;
-  const reason = check.status === "checking" ? t("agsdl.architect.saveVersion.reasonChecking")
+  const reason = !destinationAvailable || !selectionCurrent ? t("agsdl.deploy.contextChanged")
+    : check.status === "checking" ? t("agsdl.architect.saveVersion.reasonChecking")
     : blocked ? t("agsdl.architect.saveVersion.reasonBlocked") : conflict ? t("agsdl.library.revisionConflict")
       : unchangedSince !== undefined && !busy ? t("agsdl.architect.header.saveUnchanged", { number: unchangedSince }) : undefined;
 
-  const submit = async (launch = false) => {
+  const submit = async (continueAfterSave = false) => {
     if (busy || reason || session?.saving) return;
     setBusy(true); setFailure(undefined);
     try {
-      const key = await useArchitectLibraryStore.getState().saveVersion(blueprintId, note);
+      const { dialog } = useArchitectDialogStore.getState();
+      const current = () => useArchitectDialogStore.getState().dialog === dialog && (!deploy || deploy.isCurrent());
+      const key = await useArchitectLibraryStore.getState().saveVersion(blueprintId, note, deploy ? current : undefined);
+      if (deploy) {
+        if (useArchitectDialogStore.getState().dialog !== dialog) return;
+        onClose();
+        if (key.blueprintId !== blueprintId || !deploy.isCurrent()) {
+          notify.warning(t("agsdl.deploy.contextChanged"), { description: t("agsdl.architect.saveVersion.done", { number: key.number }) });
+          return;
+        }
+        useArchitectLaunchStore.getState().deploy({ blueprintId, number: key.number }, deploy.name, deploy.isCurrent);
+        return;
+      }
       const saved = key.number;
-      if (!launching) notify.success(t("agsdl.architect.saveVersion.done", { number: saved }), { description: note.trim().slice(0, 120) || draftName || undefined });
+      if (!launch) notify.success(t("agsdl.architect.saveVersion.done", { number: saved }), { description: note.trim().slice(0, 120) || draftName || undefined });
       onClose();
-      if (launch) useArchitectLaunchStore.getState().open({ blueprintId: key.blueprintId, number: key.number });
+      if (continueAfterSave) useArchitectLaunchStore.getState().open({ blueprintId: key.blueprintId, number: key.number });
     } catch (error) {
       setFailure(error instanceof AgsdlUserError && error.messageKey === "agsdl.library.upgradeInvalid"
         ? { issues: parseUpgradeDetails(error.details) } : { message: agsdlErrorText(error, t) });
@@ -118,7 +136,7 @@ export function SaveVersionDialog({ blueprintId, launch: launching = false, onCl
     }
   };
 
-  const title = launching ? t("agsdl.launch.prepareVersion") : t("agsdl.library.saveVersion");
+  const title = deploy ? t("agsdl.deploy.saveAndDeploy") : launch ? t("agsdl.launch.prepareVersion") : t("agsdl.library.saveVersion");
   const issuesTitle = failure && "issues" in failure ? t("agsdl.architect.saveVersion.cannotConvert")
     : t("agsdl.architect.saveVersion.cannotSave");
   const shown = failure && "issues" in failure ? failure.issues : check.status === "done" ? check.blocking : [];
@@ -126,18 +144,19 @@ export function SaveVersionDialog({ blueprintId, launch: launching = false, onCl
     footer={<>
       <span className="mr-auto self-center text-[11px] text-muted-foreground">{reason}</span>
       <button type="button" disabled={busy} onClick={onClose}>{t("agsdl.cancel")}</button>
-      <button type="button" className={launching ? "agsdl-action-button is-primary" : undefined} disabled={busy || !!reason || !!session?.saving} title={reason}
-        onClick={() => void submit(true)}>{t(launching ? "agsdl.launch.saveAndContinue" : "agsdl.launch.saveAndLaunch")}</button>
-      {!launching && <button type="button" className="agsdl-action-button is-primary" disabled={busy || !!reason || !!session?.saving} title={reason}
+      <button type="button" className={continuing ? "agsdl-action-button is-primary" : undefined} disabled={busy || !!reason || !!session?.saving} title={reason}
+        onClick={() => void submit(true)}>{t(continuing ? "agsdl.launch.saveAndContinue" : "agsdl.launch.saveAndLaunch")}</button>
+      {!continuing && <button type="button" className="agsdl-action-button is-primary" disabled={busy || !!reason || !!session?.saving} title={reason}
         onClick={() => void submit()}>
         {busy && <SpinnerIcon size={12} />}{t(busy ? "agsdl.saving" : "agsdl.library.saveVersion")}
       </button>}
     </>}>
-    {launching && !addingNote && <button type="button" className="agsdl-link" disabled={busy} onClick={() => setAddingNote(true)}>
+    {deploy && <p className="!m-0 [overflow-wrap:anywhere]">{t("agsdl.deploy.beforeSave", { server: deploy.server })}</p>}
+    {continuing && !addingNote && <button type="button" className="agsdl-link" disabled={busy} onClick={() => setAddingNote(true)}>
       {t("agsdl.launch.addNote")}
     </button>}
-    {(!launching || addingNote) && <label className="agsdl-edit-field !mt-0">{t("agsdl.library.versionNote")}
-      <textarea autoFocus={addingNote} className={launching ? "!min-h-12" : "!min-h-[72px]"} rows={launching ? 2 : 3} value={note} disabled={busy} placeholder={t("agsdl.architect.saveVersion.notePlaceholder")}
+    {(!continuing || addingNote) && <label className="agsdl-edit-field !mt-0">{t("agsdl.library.versionNote")}
+      <textarea autoFocus={addingNote} className={continuing ? "!min-h-12" : "!min-h-[72px]"} rows={continuing ? 2 : 3} value={note} disabled={busy} placeholder={t("agsdl.architect.saveVersion.notePlaceholder")}
         onChange={event => setNote(event.target.value)} />
     </label>}
     {check.status === "checking" && <p role="status" className="!m-0 flex items-center gap-2 text-muted-foreground">

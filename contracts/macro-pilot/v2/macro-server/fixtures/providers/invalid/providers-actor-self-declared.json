@@ -1,0 +1,51 @@
+{
+  "contract": "macro-server-1",
+  "type": "request",
+  "request_id": "request-providers-02",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "providers.configure",
+  "rights_generation": 1,
+  "body": {
+    "operation_id": "operation-providers-01",
+    "expected_generation": 0,
+    "providers": [
+      {
+        "connection_id": "conn_first",
+        "provider_id": "provider-first",
+        "protocol": "openai-responses",
+        "destination": "https://first.example.test/v1",
+        "models": [
+          {
+            "name": "first/synthetic-model",
+            "model_id": "synthetic-model",
+            "efforts": []
+          }
+        ],
+        "key": {
+          "expected_generation": 0,
+          "value": "synthetic-key-first-0001"
+        }
+      },
+      {
+        "connection_id": "conn_second",
+        "provider_id": "provider-second",
+        "protocol": "openai-responses",
+        "destination": "https://second.example.test/v1",
+        "models": [
+          {
+            "name": "second/synthetic-model",
+            "model_id": "synthetic-model",
+            "efforts": []
+          }
+        ],
+        "key": {
+          "expected_generation": 0,
+          "value": "synthetic-key-second-0002"
+        }
+      }
+    ],
+    "default_model": "first/synthetic-model",
+    "device_id": "device-alice-01"
+  }
+}

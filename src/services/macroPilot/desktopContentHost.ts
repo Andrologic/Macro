@@ -1,3 +1,5 @@
+import { architectDraft, architectSendRevision, projectArchitectDesign } from './architectDesign';
+import { desktopWorkspaceNavigation } from './desktopWorkspaceNavigation';
 import { secretForms } from './secretForms';
 export { secretForms } from './secretForms';
 import { desktopConversationReflections } from './desktopConversationReflections';
@@ -30,10 +32,23 @@ export function createDesktopContentHost(options: DesktopContentOptions): Conten
   const managementSource = desktopConversationManagementSource(options.ports);
   const managementCaptures = new ConversationCaptures({ instanceId, workspaceId, source: managementSource,
     storage: conversationCaptureStorage(`${configurationId}:conversations-1`, instanceId), policy: () => policy, quotaBytes: 8 * 1024 * 1024 });
-  const conversationManagement = new ConversationManager({ instanceId, source: managementSource, captures: managementCaptures,
+  const conversationManagement = new ConversationManager({ instanceId,
+    architectRevision: async (id, revision) => architectSendRevision(await architectDraft(id, undefined, signal), revision),
+    source: managementSource, captures: managementCaptures,
     storage: { load: async () => (await dbGetAppSetting(managerKey))?.value_json ?? null,
       compareAndSwap: async (previous, next) => (await dbCompareAndSwapAppSetting({ key: managerKey, expectedValueJson: previous, valueJson: next })).applied } });
   return new ContentHost({ accountId, instanceId, signal, conversations, conversationManagement,
+    workspace: desktopWorkspaceNavigation(),
+    architect: async (entry, policy, signal) => {
+      const draft = await architectDraft(entry, undefined, signal);
+      const design = projectArchitectDesign(entry, draft, policy);
+      const id = entry.conversation_id;
+      if (id && draft.conversationId === id && !entry.archived && !draft.archived && draft.storageState !== 'recovery') {
+        const card = await conversationManagement.architectCard(id, policy);
+        if (card) design.conversation = { id, revision: await architectSendRevision(draft, card.revision), attention: card.attention };
+      }
+      return design;
+    },
     models: policy => desktopTransferModels(options.ports, policy),
     files: desktopAttachmentFiles({ instanceId, ports: options.ports, conversations: managementCaptures, signal, validateSendTarget: (ref, revision) => conversationManagement.validateSendTarget(ref, revision, policy) }),
     reflections: desktopConversationReflections({ instanceId,ports: options.ports,signal }),

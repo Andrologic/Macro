@@ -1,16 +1,16 @@
 use super::*;
 use crate::agsdl_host::HostState;
 use crate::agsdl_host_action_approval030::ArchiveActionPolicy030;
-use crate::agsdl_host_capture::{self as capture, CompilationCapture};
-use crate::db::agsdl_execution::{
-    dto::{EngineEntry, EngineStartRequest},
-    flow030::{FlowEffect030, FlowIdentity030},
-    flow_store030::{Authority030, CheckFuture, StoreError030},
-    start030::{self, RetainedStart030, StartAuthority030, StartCapture030},
+use crate::agsdl_host_capture::DesktopCapture;
+use argentic_runtime::{
+    api::{CodexObservation, StreamTasks},
+    persistence::{
+        dto::EngineStartRequest,
+        start030::{RetainedStart030, StartCapture030},
+    },
 };
-use argentic_runtime::api::{CodexObservation, StartSession, StreamTasks};
+use macro_engine::{host_context, EngineHost, PolicyCapture, PrivateRoot, Space};
 use std::{fs, sync::Arc};
-use uuid::Uuid;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -40,16 +40,7 @@ fn launch_failure(code: &str, pointer: &str) -> crate::db::agsdl_execution::dto:
     failure(code, pointer, "The archive launch could not be admitted")
 }
 
-pub(crate) fn scope_for(folder: &Path, owner: &EngineSourceOwner) -> Result<Value> {
-    let identity = crate::fs::operations::workspace_root_identity(folder)
-        .ok()
-        .and_then(|identity| identity.observation_key())
-        .ok_or_else(|| launch_failure("WORKING_FOLDER_UNAVAILABLE", "workingFolder"))?;
-    Ok(json!({
-        "projectId": owner.project_id, "sourceOwner": owner,
-        "root": folder, "rootIdentity": identity,
-    }))
-}
+pub(crate) use macro_engine::scope_for;
 
 #[cfg(test)]
 pub(crate) async fn launch(
@@ -87,15 +78,25 @@ pub(crate) async fn launch_in(
     let mut configuration = request.configuration;
     let authored = input.archive.source().authored_json();
     let document = argentic_core::durable_json::value(authored)?;
-    let harnesses = crate::agsdl_runtime_adapter::launch_harnesses(
-        runtime.manager,
+    let desktop = crate::agsdl_runtime_adapter::DesktopHost {
+        manager: runtime.manager,
+        space: Space::new(
+            "desktop-local".parse().expect("valid local space id"),
+            PrivateRoot::open(runtime.app_data).map_err(|_| storage_error())?,
+        )
+        .with_engine_root(PrivateRoot::open(runtime.manager.root()).map_err(|_| storage_error())?),
+        events: match runtime.private_access.clone() {
+            Some(access) => Arc::new(access),
+            None => Arc::new(private_access::NoInterface),
+        },
+    };
+    let harnesses = crate::agsdl_runtime_adapter::archive_harnesses(
         &document,
         &request.model_overrides,
+        || desktop.argentic_adapter(),
     )?;
-    let context = runtime
-        .manager
-        .engine_context()
-        .with_harnesses(harnesses.clone());
+    let context =
+        host_context(&desktop, PolicyCapture::default()).with_harnesses(harnesses.clone());
     if let Some(blocker) = argentic_models(&context, &preview, &request.model_overrides)
         .await?
         .1
@@ -125,14 +126,17 @@ pub(crate) async fn launch_in(
     configuration.working_folder.clone_from(&chosen);
 
     let source = input.source_revision();
-    let entry = if let Some(schema) = input.run_input_schema(&preview)? {
+    let message = if let Some(schema) = input.run_input_schema(&preview)? {
         entry::encode_run_input(
             &schema,
             request.start_message.as_deref(),
             request.launch_values.as_ref(),
         )
     } else {
-        let fields = input.settings.launch_fields().map_err(library_error)?;
+        let fields = input
+            .settings
+            .launch_fields()
+            .map_err(|error| library_error(error.into()))?;
         entry::encode_message(
             preview.entry_point.is_some(),
             input.requires_start_message(&preview),
@@ -140,18 +144,12 @@ pub(crate) async fn launch_in(
             request.start_message.as_deref(),
             request.launch_values.as_ref(),
         )
-    }?
-    .map(|message_json| EngineEntry {
-        delivery_id: Uuid::new_v4().to_string(),
-        message_json,
-    });
-    let engine_request = EngineStartRequest {
+    }?;
+    let version = macro_engine::VersionInput {
+        archive: input.archive.source(),
         source,
-        profile: "macro-agsdl-030-v1".into(),
-        associations: Default::default(),
-        request_id: Uuid::new_v4().to_string(),
-        entry,
     };
+    let engine_request = version.request(message);
 
     let ceiling = runtime
         .manager
@@ -303,41 +301,24 @@ pub(crate) async fn launch_in(
             .map(|profile| profile.account_digest.clone()),
         claude_account_digest: None,
     };
-    let registry = registry(
-        &context,
-        &document,
-        &engine_request,
-        scope.clone(),
-        &call_permissions,
-        observed.as_ref(),
-        &request.model_overrides,
-    )
-    .await
-    .map_err(|error| input.archive.source().locate_error(error))?;
-    let compiled = runtime
-        .host
-        .compile_document_json_with_harnesses(
-            engine_request.source.clone(),
-            authored.to_owned(),
-            registry.to_string(),
-            &harnesses,
-        )
-        .await
-        .map_err(|error| input.archive.source().locate_error(error))?;
-    let material = CompilationCapture {
-        source: engine_request.source.clone(),
-        authored_source: authored.to_owned(),
-        native_registry_json: registry.to_string(),
-        display_cards_json: "[]".into(),
-        native_catalogue,
-        result: serde_json::to_value(compiled.report)?,
-        generation: compiled.generation,
-        call_permissions_json: call_permissions.to_string(),
-        call_scope_json: scope.to_string(),
-        permission_notice030: false,
-        harnesses: harnesses.clone(),
-        archive_host_permissions: Some(host_permissions),
+    let inputs = macro_engine::RegistryInputs {
+        scope: &scope,
+        call_permissions: &call_permissions,
+        observed: observed.as_ref(),
+        model_overrides: &request.model_overrides,
+        linux_commands: false,
+        local_mcp_supported: LOCAL_MCP_SUPPORTED,
     };
+    let material = version
+        .compile(
+            runtime.host,
+            &context,
+            &engine_request,
+            inputs,
+            native_catalogue,
+            host_permissions,
+        )
+        .await?;
     let preflight = material.public();
     if !preflight.runtime_supported || !preflight.static_valid {
         if let Some(diagnostic) = preflight.diagnostics.first() {
@@ -348,36 +329,16 @@ pub(crate) async fn launch_in(
             )));
         }
     }
-    let material = material
-        .start_material030_checked(
-            &engine_request.source,
-            authored,
-            "[]",
-            &engine_request,
-            session.generation(),
-        )
-        .map_err(|error| input.archive.source().locate_error(error))?;
-    let capture = StartCapture030 {
-        identity: FlowIdentity030 {
-            system_start_id: Uuid::new_v4().to_string(),
-            flow_invocation_id: Uuid::new_v4().to_string(),
-            snapshot_id: Uuid::new_v4().to_string(),
-            epoch: Uuid::new_v4().to_string(),
+    let capture = version.capture(
+        &material,
+        &engine_request,
+        session.generation(),
+        if argentic_ceiling {
+            launch_ceiling.clone()
+        } else {
+            None
         },
-        source: material.source,
-        versions: material.versions,
-        authored_source: material.authored_source,
-        compiled_plan_json: material.compiled_plan_json,
-        registry_json: material.registry_json,
-        private_capture_json: json!({
-            "format":"macro-native-flow-capture/030", "generation":material.generation,
-            "nativeCatalogueJson":material.native_catalogue_json,
-            "callPermissionsJson":material.call_permissions_json,
-            "callScopeJson":material.call_scope_json, "displayCardsJson":material.display_cards_json,
-            "associations":engine_request.associations, "entryUnassessed":material.entry_unassessed,
-            "argenticHostCeiling": if argentic_ceiling { launch_ceiling.clone() } else { None },
-        }).to_string(),
-    };
+    )?;
     let mcp_http = mcp::authorizer(input.source_revision(), launch_mcp.remote.clone());
     let private_host = runtime
         .private_access
@@ -385,6 +346,7 @@ pub(crate) async fn launch_in(
             private_access::ArchivePrivateHost::new(
                 runtime.manager,
                 access,
+                desktop.events(),
                 mcp_http.clone(),
                 &input,
                 &launch_mcp,
@@ -394,20 +356,22 @@ pub(crate) async fn launch_in(
             .map(Arc::new)
         })
         .transpose()?;
-    let mut engine_context = runtime
-        .manager
-        .engine_context_with_captured_ceiling(launch_ceiling)
-        .with_harnesses(harnesses)
-        .with_mcp_secrets(provide_secrets)
-        .with_mcp_http(mcp_http);
+    let mut engine_context = host_context(
+        &desktop,
+        PolicyCapture {
+            ceiling: launch_ceiling,
+            call_permissions: None,
+        },
+    )
+    .with_harnesses(harnesses)
+    .with_mcp_secrets(provide_secrets)
+    .with_mcp_http(mcp_http);
     if let Some(host) = private_host {
         engine_context = engine_context.with_mcp_private(host);
     }
-    let authority = ArchiveStart {
-        session: &session,
+    let admission = DesktopAdmission {
         input: &input,
-        capture,
-        root_scope,
+        root_scope: &root_scope,
         folder: &folder,
         owns_folder,
         remember_working_folder: automatic_root.is_none(),
@@ -424,34 +388,30 @@ pub(crate) async fn launch_in(
     if let Some(generated_folder) = generated_folder {
         let _ = generated_folder.keep();
     }
-    let started = start030::start(runtime.pool, &engine_request, &authority).await;
-    drop(resources);
-    // Attachment observes policy itself. In particular, do not hold a
-    // config read lease across this boundary.
-    drop(policy);
-    let identity = &authority.capture.identity;
-    let result = match started {
-        Ok(started) => session
-            .attach_committed_start(
-                runtime.pool,
-                engine_context,
-                runtime.tasks.clone(),
-                identity,
-                &authority.capture,
-                Arc::new(ArchiveActionPolicy030 {
-                    pool: runtime.pool.clone(),
-                    config: runtime.manager.clone(),
-                }),
-            )
-            .await
-            .map(|()| started),
-        Err(error) => Err(error),
+    let authority = macro_engine::ArchiveStart {
+        session: &session,
+        capture,
+        root_scope: &root_scope,
+        folder: &folder,
+        admission,
     };
-    if let Err(error) = &result {
-        let interrupted = session
-            .interrupt_run(runtime.pool, &identity.system_start_id)
-            .await;
-        session.fail_reservation(&identity.system_start_id, error.clone());
+    #[cfg(test)]
+    let _ = tests::BEFORE_ADMISSION.try_with(|change| change(&folder));
+    let result = authority
+        .launch(
+            runtime.pool,
+            &engine_request,
+            engine_context,
+            runtime.tasks,
+            Arc::new(ArchiveActionPolicy030 {
+                pool: runtime.pool.clone(),
+                config: runtime.manager.clone(),
+            }),
+            (resources, policy),
+        )
+        .await;
+    if result.is_err() {
+        let identity = &authority.capture.identity;
         if owns_folder {
             // A failed acknowledgement can still have committed.
             let referenced = sqlx::query_scalar::<_, bool>(
@@ -464,7 +424,6 @@ pub(crate) async fn launch_in(
                 let _ = fs::remove_dir(&folder);
             }
         }
-        interrupted?;
     }
     result
 }
@@ -489,7 +448,7 @@ pub(super) async fn observe_codex(
     scope: &Value,
 ) -> Result<CodexObservation> {
     #[cfg(test)]
-    if let Some(observed) = capture::test_codex_observations030()
+    if let Some(observed) = crate::agsdl_host_capture::test_codex_observations030()
         .lock()
         .unwrap()
         .get(manager.root())
@@ -520,65 +479,23 @@ pub(super) async fn registry(
     call_permissions: &Value,
     observed: Option<&CodexObservation>,
     model_overrides: &BTreeMap<String, ModelOverride>,
+    host_permissions: &argentic_runtime::permissions::RequestedPermissions,
 ) -> Result<Value> {
-    let (harnesses, agents) = if let Some(observed) = observed {
-        let (harness, agents) =
-            capture::codex_registry030(document, &request.source.source_sha256, &scope, observed)?;
-        (vec![harness], agents)
-    } else {
-        (Vec::new(), Vec::new())
-    };
-    let mut capabilities = Vec::new();
-    if LOCAL_MCP_SUPPORTED
-        || context
-            .harnesses()
-            .get(crate::agsdl_runtime_adapter::ARGENTIC)
-            .is_some_and(|adapter| adapter.supports_host_approval())
-    {
-        capabilities.push(json!({"name":"approval","support":"native","evidenceJson":"{\"runtime\":\"flow-human-clock\"}"}));
+    macro_engine::RegistryInputs {
+        scope: &scope,
+        call_permissions,
+        observed,
+        model_overrides,
+        linux_commands: false,
+        local_mcp_supported: LOCAL_MCP_SUPPORTED,
     }
-    if LOCAL_MCP_SUPPORTED {
-        capabilities.push(json!({"name":"call.command","support":"native","evidenceJson":"{\"transport\":\"confined-local\"}"}));
-    }
-    let has_remote = document["mcpServers"]
-        .as_object()
-        .is_some_and(|servers| servers.values().any(|server| server["url"].is_string()));
-    if LOCAL_MCP_SUPPORTED || has_remote {
-        capabilities.push(
-            json!({"name":"call.mcp","support":"native","evidenceJson":json!({
-            "streamableHttp":has_remote, "confinedStdio":LOCAL_MCP_SUPPORTED,
-        }).to_string()}),
-        );
-    }
-    let mut registry = json!({
-        "format":"macro-agsdl-registry/030",
-        "modules":[{"harness":"codex", "moduleJson":argentic_runtime::api::codex_module()}],
-        "harnesses":harnesses, "agents":agents,
-        "hostCapabilities":capabilities,
-    });
-    crate::agsdl_runtime_adapter::observe_argentic(
-        context,
-        document,
-        &request.source.source_sha256,
-        &scope,
-        crate::core::tool_policy::agsdl_native_read_only(call_permissions),
-        &mut registry,
-    )
-    .await?;
-    argentic_runtime::capture::apply_model_overrides(&mut registry, model_overrides)?;
-    let digest = Sha256::digest(serde_json::to_vec(&(&registry, &scope, call_permissions))?);
-    registry["version"] = json!(format!("sha256:{digest:x}"));
-    registry["callPermissions"] = call_permissions.clone();
-    registry["callScope"] = scope;
-    registry["startEntry"] = serde_json::to_value(&request.entry)?;
-    Ok(registry)
+    .build(context, document, request, host_permissions)
+    .await
 }
 
-struct ArchiveStart<'a> {
-    session: &'a StartSession<'a>,
+struct DesktopAdmission<'a> {
     input: &'a VersionInput,
-    capture: StartCapture030,
-    root_scope: Value,
+    root_scope: &'a Value,
     folder: &'a Path,
     owns_folder: bool,
     remember_working_folder: bool,
@@ -591,73 +508,16 @@ struct ArchiveStart<'a> {
     name: &'a str,
 }
 
-impl Authority030 for ArchiveStart<'_> {
-    fn owner<'a>(
-        &'a self,
-        db: &'a mut SqliteConnection,
-        id: &'a FlowIdentity030,
-    ) -> CheckFuture<'a> {
-        Box::pin(async move {
-            self.session
-                .check_owner_tx(db, id, Some(&self.capture))
-                .await?;
-            Ok(())
-        })
+impl macro_engine::Admission for DesktopAdmission<'_> {
+    fn folder_changed_code(&self) -> &'static str {
+        if self.owns_folder {
+            "CAPTURE_CHANGED"
+        } else {
+            "WORKING_FOLDER_CHANGED"
+        }
     }
-    fn effect<'a>(
-        &'a self,
-        _db: &'a mut SqliteConnection,
-        _effect: &'a FlowEffect030,
-    ) -> CheckFuture<'a> {
-        Box::pin(async { Err(StoreError030::Authority) })
-    }
-    fn settlement<'a>(
-        &'a self,
-        _db: &'a mut SqliteConnection,
-        _effect: &'a FlowEffect030,
-        _receipt: &'a Value,
-    ) -> CheckFuture<'a> {
-        Box::pin(async { Err(StoreError030::Authority) })
-    }
-    fn owner_epoch(&self) -> &str {
-        "0"
-    }
-}
 
-impl StartAuthority030 for ArchiveStart<'_> {
-    type SourceGuard = tokio::sync::OwnedMutexGuard<()>;
-    fn require_clear(&self, request: &EngineStartRequest) -> Result<()> {
-        self.session.ensure_live()?;
-        self.session.require_clear(request)
-    }
-    fn begin_commit(&self, request: &EngineStartRequest, identity: &FlowIdentity030) -> Result<()> {
-        self.session.begin_commit(request, identity, true)
-    }
-    fn commit_acknowledged(&self, request: &EngineStartRequest, identity: &FlowIdentity030) {
-        self.session.commit_acknowledged(request, identity);
-    }
-    async fn capture(&self, request: &EngineStartRequest) -> Result<StartCapture030> {
-        self.require_clear(request)?;
-        Ok(self.capture.clone())
-    }
-    async fn lock_source(&self, request: &EngineStartRequest) -> Result<Self::SourceGuard> {
-        let admission = self.session.lock_admission().await;
-        self.require_clear(request)?;
-        if self.owns_folder && scope_for(self.folder, &request.source.owner)? != self.root_scope {
-            return Err(launch_failure("CAPTURE_CHANGED", "workingFolder"));
-        }
-        Ok(admission)
-    }
-    async fn bind_capture_tx(
-        &self,
-        db: &mut SqliteConnection,
-        request: &EngineStartRequest,
-        capture: &StartCapture030,
-    ) -> Result<()> {
-        self.require_clear(request)?;
-        if capture.identity != self.capture.identity {
-            return Err(launch_failure("CORRELATION", "capture"));
-        }
+    async fn bind(&self, db: &mut SqliteConnection, capture: &StartCapture030) -> Result<()> {
         require_consent(
             db,
             self.input,
@@ -667,9 +527,9 @@ impl StartAuthority030 for ArchiveStart<'_> {
         )
         .await?;
         if !self.owns_folder {
-            let changed = || launch_failure("WORKING_FOLDER_CHANGED", "workingFolder");
-            let scope = scope_for(self.folder, &request.source.owner).map_err(|_| changed())?;
-            if scope != self.root_scope
+            let changed = || launch_failure(self.folder_changed_code(), "workingFolder");
+            let scope = scope_for(self.folder, &capture.source.owner).map_err(|_| changed())?;
+            if scope != *self.root_scope
                 || self.folder.canonicalize().ok().as_deref() != Some(self.folder)
             {
                 return Err(changed());
@@ -714,6 +574,6 @@ impl StartAuthority030 for ArchiveStart<'_> {
           ON CONFLICT(blueprint_id) DO UPDATE SET configuration_json=excluded.configuration_json")
         .bind(&key.blueprint_id).bind(serde_json::to_string(&saved)?).execute(&mut *db).await?;
         record_consent(db, key, &self.machine, &self.summary, true).await?;
-        self.session.bind_capture_tx(db, capture).await
+        Ok(())
     }
 }

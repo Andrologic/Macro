@@ -33,6 +33,14 @@ mutation réseau, connexion, confirmation de compte ou création d'instance.
 Après déconnexion, la reprise utilise une référence neuve et absente pour
 déverrouiller le coffre, sans relire les credentials à supprimer.
 
+L’aperçu ouvert dans un navigateur avec `bun run tauri:dev:browser` refuse
+l’accès au coffre avant tout appel IPC et signale `native_desktop_required`.
+Pour tester le trousseau, ouvrir la fenêtre native avec `bun run tauri:dev`
+et une identité de test distincte. Après une écriture synthétique, invalider
+la génération et réactiver le contexte avant la lecture pour écarter un
+résultat provenant du cache. Supprimer ensuite l’entrée de test et vérifier
+son absence après une nouvelle activation.
+
 ## Propriété et invalidation
 
 Le gestionnaire Rust possède le cache mémoire et la génération opaque.

@@ -449,7 +449,7 @@ const buildDraftTextByStepIdFromAnswers = (
   );
 
 export const findFirstUnansweredQuestionStepIndex = (
-  questionnaire: QuestionnairePayload,
+  questionnaire: { questions: { id: string }[] },
   answersByStepId: Record<string, string>,
 ): number | null => {
   const unansweredIndex = questionnaire.questions.findIndex(
@@ -457,6 +457,33 @@ export const findFirstUnansweredQuestionStepIndex = (
   );
   return unansweredIndex === -1 ? null : unansweredIndex;
 };
+
+/** Local and connected Chat share the same step order and completion rule. */
+export function recordQuestionnaireAnswer(
+  active: ConversationQuestionnaireDraft,
+  questions: { id: string }[],
+  answer: string,
+) {
+  const value = answer.trim();
+  const step = questions[active.currentStepIndex];
+  if (!step || !value) return null;
+  const answersByStepId = { ...active.answersByStepId, [step.id]: value };
+  const draftTextByStepId = { ...active.draftTextByStepId };
+  delete draftTextByStepId[step.id];
+  const missing = findFirstUnansweredQuestionStepIndex({ questions }, answersByStepId);
+  const last = active.currentStepIndex === questions.length - 1;
+  const draft: ConversationQuestionnaireDraft = {
+    mode: active.mode,
+    assistantMessageId: active.assistantMessageId,
+    responseMessageId: active.responseMessageId,
+    currentStepIndex: missing === null && active.mode === "editing_response"
+      ? active.currentStepIndex
+      : last ? missing ?? active.currentStepIndex : active.currentStepIndex + 1,
+    answersByStepId,
+    draftTextByStepId,
+  };
+  return { draft, completed: last && missing === null };
+}
 
 const resolveQuestionnaireResponseEditSeed = (
   conversationId: string,

@@ -1,0 +1,43 @@
+{
+  "contract": "macro-server-1",
+  "type": "response",
+  "request_id": "request-0010",
+  "account_id": "account-alice",
+  "instance_id": "instance-alice-01",
+  "operation": "publication.begin",
+  "result": {
+    "receipt": {
+      "operation_id": "operation-publish-01",
+      "operation": "publication.begin",
+      "actor": {
+        "account_id": "account-alice",
+        "session_id": "session-alice-01",
+        "device_id": "device-alice-01"
+      },
+      "instance_id": "instance-alice-01",
+      "parameters_sha256": "13dc78a03269367dcb2c03445fabaa814e4992903ddbfce170559aabde1bb57c",
+      "state": "applied",
+      "recorded_at": "2026-01-10T07:00:10Z",
+      "completed_at": "2026-01-10T07:00:11Z",
+      "result": {
+        "publication_id": "publication-01",
+        "state": "receiving",
+        "archive": {
+          "bytes": 23,
+          "sha256": "15efa78cc564842a0073e75adaa6629a5ee97a0f68b5ee5ea71a3257fd03202b",
+          "next_offset": 0,
+          "last_chunk": null
+        },
+        "settings": {
+          "bytes": 18,
+          "sha256": "a8198524f58e72b56283ab71ebddada22840f108b46ef7165bb3fca9919c5558",
+          "next_offset": 0,
+          "last_chunk": null
+        },
+        "expires_at": "2026-01-10T08:00:00Z"
+      },
+      "failure": null
+    },
+    "replayed": false
+  }
+}

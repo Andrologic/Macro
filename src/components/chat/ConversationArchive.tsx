@@ -1,6 +1,10 @@
+import type { ConsumerReaderPorts } from '../../services/macroPilot/consumerReader';
+import { ArrowRightLeft, Laptop, Monitor } from 'lucide-react';
+import { useConnectedWorkspace, RemoteConversationItem, RemoteCatalogActions, type RemoteRow } from '../connect/ConnectedWorkspace';
+import { matchesLocalSearchQuery } from '../../services/localModeSearch';
 import { persistConversationArchives } from '../../services/conversationManagementService';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { splitSearchHighlights } from './searchHighlights';
+import { ConversationRow, SearchHighlight } from './ConversationRow';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '../../stores/useChatStore';
@@ -18,7 +22,6 @@ import { cn } from '../../utils/cn';
 import { formatDate } from '../../i18n/format';
 import type { Conversation } from '../../types';
 import { resolveRunningConversationIds } from '../../services/taskStatusPresentation';
-import { TaskStatusIndicator } from '../tasks/TaskStatusIndicator';
 import { PanelHeaderIconButton } from '../ui/PanelHeaderIconButton';
 import {
   areConversationIdSetsEqual,
@@ -41,12 +44,6 @@ import {
   searchMessages, isTauriAvailable,
   type MessageSearchResult,
 } from '../../services/tauriIpc';
-
-const SearchHighlight = ({ text, query }: { text: string; query: string }) => (
-  <>{splitSearchHighlights(text, query).map((part, index) => part.matched
-    ? <mark key={index} className="rounded-sm bg-primary/15 text-foreground font-medium">{part.text}</mark>
-    : <React.Fragment key={index}>{part.text}</React.Fragment>)}</>
-);
 
 interface ConversationArchiveProps {
   className?: string;
@@ -83,17 +80,21 @@ export const applyArchiveViewSelection = async (
 
 interface ConversationItemProps {
   conversation: Conversation;
+  query?: string;
+  matches?: number;
   isCurrentConversation: boolean;
   isRunning: boolean;
   isPinned: boolean;
   isArchivedView: boolean;
   onActivate: () => void;
   onPin: () => void;
+  onTransfer?: () => void;
   onArchiveToggle: () => void;
   onDeleteComplete: (conversationId: string) => Promise<void>;
 }
 
 type ArchiveListRow =
+  | RemoteRow
   | {
       kind: 'section';
       id: string;
@@ -114,12 +115,15 @@ const removeConversationIdsFromSet = (
 
 export const ConversationItem: React.FC<ConversationItemProps> = ({
   conversation,
+  query,
+  matches,
   isCurrentConversation,
   isRunning,
   isPinned,
   isArchivedView,
   onActivate,
   onPin,
+  onTransfer,
   onArchiveToggle,
   onDeleteComplete,
 }) => {
@@ -290,74 +294,41 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   const archiveActionIcon = isArchivedView ? 'rotate-ccw' : 'archive';
 
   return (
-    <div className="relative">
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={onActivate}
+    <>
+      <ConversationRow
+        title={conversation.title}
+        description={conversation.description}
+        updatedAt={conversation.updated_at}
+        messageCount={conversation.message_count}
+        selected={isCurrentConversation}
+        pinned={isPinned}
+        unread={conversation.is_unread}
+        status={isRunning ? { state: 'running', label: t('settings.connectReader.attention.generating') } : undefined}
+        query={query}
+        matches={matches}
+        onActivate={onActivate}
         onContextMenu={event => {
-          event.preventDefault(); event.stopPropagation();
           if (isDeleting) return;
-          setMenuPointerPosition(sidebarMenuPosition(event)); setShowMenu(true);
+          setMenuPointerPosition(sidebarMenuPosition(event));
+          setShowMenu(true);
         }}
-        onKeyDown={(event) => {
-          if (event.target !== event.currentTarget) return;
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onActivate();
-          }
-        }}
-        className={cn(
-          'w-full text-left px-3 py-2.5 rounded-lg border transition-all duration-200 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-          isCurrentConversation ? 'bg-primary/10 border-primary/30' : 'border-transparent hover:bg-accent'
-        )}
-      >
-        <div className="flex items-start gap-3">
-          <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center shrink-0', isCurrentConversation ? 'bg-primary/20' : 'bg-muted')}>
-            <Icon name="message-circle" size={14} className={isCurrentConversation ? 'text-primary' : 'text-muted-foreground'} />
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-medium text-foreground truncate">{conversation.title}</h3>
-              {isRunning && (
-                <TaskStatusIndicator
-                  state="running"
-                  size={11}
-                  className="shrink-0 text-amber-500"
-                />
-              )}
-              {conversation.is_unread && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
-              {isPinned && <Icon name="pin" size={10} className="text-primary shrink-0" />}
-            </div>
-            {conversation.description && <p className="text-xs text-muted-foreground mt-0.5 truncate">{conversation.description}</p>}
-            <div className="flex items-center gap-2 mt-1.5">
-              <span className="text-xs text-muted-foreground/70">{formatDate(conversation.updated_at)}</span>
-              <span className="text-xs text-muted-foreground/70 flex items-center gap-1">
-                <Icon name="message-square" size={8} />
-                {conversation.message_count}
-              </span>
-            </div>
-          </div>
-
+        actions={
           <button
             ref={menuTriggerRef}
             type="button"
-            onClick={(event) => {
-              if (isDeleting) return;
-              event.stopPropagation();
+            onClick={() => {
               setMenuPointerPosition(null);
               setShowMenu((current) => !current);
             }}
             disabled={isDeleting}
             aria-expanded={showMenu} aria-haspopup="menu"
-            className="p-1 rounded hover:bg-accent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+            className="absolute bottom-1.5 right-2 flex size-6 items-center justify-center rounded opacity-0 transition-opacity hover:bg-muted group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
             aria-label={t('chat.conversationActions', 'Conversation actions')}
           >
             <Icon name="more-vertical" size={12} className="text-muted-foreground" />
           </button>
-        </div>
-      </div>
+        }
+      />
       {showMenu && (
           <SidebarMenu menuRef={menuRef} position={menuPointerPosition ?? menuPosition} triggerRef={menuTriggerRef}
             onClose={() => setShowMenu(false)} aria-label={t('chat.conversationActions', 'Conversation actions')}
@@ -390,6 +361,12 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
               <Icon name="edit" size={12} />
               {t('common.rename', 'Rename')}
             </button>
+            {onTransfer && <button role="menuitem" type="button" disabled={isDeleting}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent"
+              onClick={() => { setShowMenu(false); onTransfer(); }}>
+              <ArrowRightLeft size={12} aria-hidden />
+              {t('chat.transfer.title')}
+            </button>}
             <button
               role="menuitem"
               type="button"
@@ -479,13 +456,26 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
           void handleDelete();
         }}
       />
-    </div>
+    </>
   );
 };
+
+const TransferConversationDialog = React.lazy(() =>
+  import('../connect/TransferConversationDialog').then((module) => ({ default: module.TransferConversationDialog })),
+);
+
+function canTransfer(conversation: Conversation) {
+  return conversation.scope_mode === 'Chat' && !conversation.project_id && !conversation.group_id && !conversation.task_id;
+}
 
 const OldConversationsDialog = React.lazy(() => import('./OldConversationsDialog'));
 
 export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ className }) => {
+  const remote = useConnectedWorkspace();
+  const returnLocal = remote?.local;
+  const inRemoteChat = Boolean(remote?.active || remote?.creating);
+  const [destinationMenu, setDestinationMenu] = useState<SidebarMenuPosition | null>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
   const [panelMenuPosition, setPanelMenuPosition] = useState<SidebarMenuPosition | null>(null);
   const [showOldConversations, setShowOldConversations] = useState(false);
   const { t } = useTranslation();
@@ -511,6 +501,10 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     discardComposerDraftForConversation: state.discardComposerDraftForConversation,
   })));
 
+  const [transfer, setTransfer] = useState<{ id: string; ports: ConsumerReaderPorts } | null>(null);
+  const source = transfer && remote?.transferPorts === transfer.ports
+    ? conversations.find(c => c.id === transfer.id && canTransfer(c)) : undefined;
+  useEffect(() => { if (!source && transfer) setTransfer(null); }, [source, transfer]);
   const hasOldConversations = conversations.some(conversation => conversation.scope_mode === 'Implement');
   const [searchQuery, setSearchQuery] = useState('');
   const [focusedSearchMessageId, setFocusedSearchMessageId] = useState<string | null>(null);
@@ -611,11 +605,6 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     () => chatConversations.map((conversation) => conversation.id),
     [chatConversations]
   );
-  const chatConversationTitles = useMemo(
-    () => new Map(chatConversations.map(({ id, title }) => [id, title])),
-    [chatConversations],
-  );
-
   const runMessageSearch = useCallback(async (
     query: string,
     conversationIds: string[],
@@ -661,8 +650,9 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     setMessageSearchNextOffset(null);
     setMessageSearchError(null);
     const query = searchQuery.trim();
-    setIsMessageSearchLoading(query.length >= 2);
-    if (query.length < 2) {
+    const canSearch = query.length >= 2 && searchableConversationIds.length > 0 && isTauriAvailable();
+    setIsMessageSearchLoading(canSearch);
+    if (!canSearch) {
       return;
     }
     const timeout = window.setTimeout(() => {
@@ -675,32 +665,20 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     };
   }, [runMessageSearch, searchQuery, searchableConversationIds]);
 
-  const visibleMessageSearchResults = useMemo(
-    () => messageSearchResults.filter((result) =>
-      chatConversationTitles.has(result.conversationId) &&
-      archivedIds.has(result.conversationId) === showArchived
-    ),
-    [archivedIds, chatConversationTitles, messageSearchResults, showArchived],
-  );
-
+  const searching = searchQuery.trim().length >= 2;
   const messageSearchGroups = useMemo(() => {
-    const groups = new Map<string, { id: string; title: string; results: MessageSearchResult[] }>();
-    for (const result of visibleMessageSearchResults) {
-      let group = groups.get(result.conversationId);
-      if (!group) {
-        group = {
-          id: result.conversationId,
-          title: chatConversationTitles.get(result.conversationId) ?? result.conversationTitle,
-          results: [],
-        };
-        groups.set(group.id, group);
-      }
-      if (!group.results.some((item) => item.messageId === result.messageId)) group.results.push(result);
+    const groups = new Map<string, MessageSearchResult[]>();
+    if (!searching) return groups;
+    for (const result of messageSearchResults) {
+      const group = groups.get(result.conversationId);
+      if (!group) groups.set(result.conversationId, [result]);
+      else if (!group.some(item => item.messageId === result.messageId)) group.push(result);
     }
     return groups;
-  }, [chatConversationTitles, visibleMessageSearchResults]);
+  }, [messageSearchResults, searching]);
 
   const activateMessageSearchResult = useCallback(async (result: MessageSearchResult) => {
+    returnLocal?.();
     const activation = ++messageActivationRef.current;
     if (!(await selectConversation(result.conversationId))) return;
     if (activation !== messageActivationRef.current) return;
@@ -714,7 +692,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
         }));
       });
     });
-  }, [selectConversation]);
+  }, [returnLocal, selectConversation]);
 
   useEffect(() => {
     const nextArchivedIds = pruneConversationIdSet(archivedIdsRef.current, chatConversationIds);
@@ -730,7 +708,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   );
 
   useEffect(() => {
-    if (!areViewFiltersHydrated || !isArchiveHydrated || isArchiveViewSwitching || archiveSelectionPendingRef.current > 0) return;
+    if (inRemoteChat || !areViewFiltersHydrated || !isArchiveHydrated || isArchiveViewSwitching || archiveSelectionPendingRef.current > 0) return;
     const selectionMatchesView = selectedConversationId
       ? archivedIds.has(selectedConversationId) === showArchived
       : archiveSourceConversations.length === 0;
@@ -749,6 +727,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     );
   }, [
     archiveSourceConversations.length,
+    inRemoteChat,
     archiveSelectionVersion,
     archivedIds,
     areViewFiltersHydrated,
@@ -770,64 +749,40 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     [chatConversations],
   );
   const filteredConversations = useMemo(
-    () => filterConversationsByQuery(archiveSourceConversations, searchQuery),
-    [archiveSourceConversations, searchQuery]
+    () => filterConversationsByQuery(archiveSourceConversations, searchQuery, messageSearchGroups),
+    [archiveSourceConversations, searchQuery, messageSearchGroups]
   );
-  const searchGroups = useMemo(() => {
-    const groups = new Map(messageSearchGroups);
-    for (const conversation of filteredConversations) {
-      if (!groups.has(conversation.id)) groups.set(conversation.id, {
-        id: conversation.id, title: conversation.title, results: [],
-      });
-    }
-    return Array.from(groups.values());
-  }, [filteredConversations, messageSearchGroups]);
 
   const { pinnedConversations, regularConversations } = useMemo(
     () => partitionPinnedConversations(filteredConversations, pinnedIds),
     [filteredConversations, pinnedIds]
   );
+  const remoteRows = useMemo(() => (remote?.rows ?? []).filter(({ card, panel }) =>
+    matchesLocalSearchQuery(searchQuery, [card.title, card.description, panel.label])
+  ), [remote?.rows, searchQuery]);
   const archiveRows = useMemo<ArchiveListRow[]>(() => {
     const rows: ArchiveListRow[] = [];
-
-    if (pinnedConversations.length > 0) {
-      rows.push({
-        kind: 'section',
-        id: 'section:pinned',
-        title: t('chat.pinned', 'Pinned'),
-        icon: 'pin',
+    // Only the presentation is merged. Local actions never receive a remote ID.
+    for (const pinned of [true, false]) {
+      const local = pinned ? pinnedConversations : regularConversations;
+      const connected = remoteRows.filter(row => row.card.pinned === pinned);
+      if (!local.length && !connected.length) continue;
+      if (!searching && (pinned || rows.length)) rows.push({
+        kind: 'section', id: pinned ? 'section:pinned' : 'section:recent',
+        title: pinned ? t('chat.pinned', 'Pinned') : t('chat.recent', 'Recent'),
+        icon: pinned ? 'pin' : 'clock',
       });
-      rows.push(
-        ...pinnedConversations.map((conversation) => ({
-          kind: 'conversation' as const,
-          id: `conversation:${conversation.id}`,
-          conversation,
-          isPinned: true,
-        }))
-      );
+      const items = local.map(conversation => ({
+        kind: 'conversation' as const, id: `conversation:${conversation.id}`, conversation, isPinned: pinned,
+      }));
+      const combined = [...items, ...connected];
+      const time = (item: typeof combined[number]) =>
+        Date.parse(item.kind === 'remote' ? item.card.updated_at : item.conversation.updated_at);
+      if (connected.length) combined.sort((a, b) => time(b) - time(a));
+      rows.push(...combined);
     }
-
-    if (regularConversations.length > 0) {
-      if (pinnedConversations.length > 0) {
-        rows.push({
-          kind: 'section',
-          id: 'section:recent',
-          title: t('chat.recent', 'Recent'),
-          icon: 'clock',
-        });
-      }
-      rows.push(
-        ...regularConversations.map((conversation) => ({
-          kind: 'conversation' as const,
-          id: `conversation:${conversation.id}`,
-          conversation,
-          isPinned: false,
-        }))
-      );
-    }
-
     return rows;
-  }, [pinnedConversations, regularConversations, t]);
+  }, [pinnedConversations, regularConversations, remoteRows, searching, t]);
   const {
     parentRef: archiveListRef,
     virtualItems: archiveVirtualItems,
@@ -835,11 +790,19 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     measureElement: measureArchiveRow,
   } = useVirtualList({
     items: archiveRows,
-    estimateSize: 88,
+    // Incoming pages can move a mounted row without triggering a new measurement.
+    getItemKey: row => row.id,
+    preserveVisibleRow: true,
+    estimateSize: index => archiveRows[index].kind === 'section' ? 20 : 62,
     overscan: 8,
     dynamicHeight: true,
     gap: 8,
   });
+
+  useLayoutEffect(() => {
+    // A changed filter starts a new list. Background arrivals keep the visible anchor.
+    if (archiveListRef.current) archiveListRef.current.scrollTop = 0;
+  }, [archiveListRef, searchQuery, showArchived]);
 
   const togglePin = useCallback(async (conversationId: string) => {
     try {
@@ -991,12 +954,19 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     await persistArchivedConversationIds(nextArchivedIds, 'cleanup');
   }, [archivedIds, persistArchivedConversationIds, replaceSharedArchivedConversationIds]);
 
-  const handleNewChat = useCallback(() => {
+  const createLocalChat = useCallback(() => {
+    returnLocal?.();
     if (showArchived) {
       setChatShowArchived(false);
     }
     void createConversation(t('chat.newConversation', 'New Conversation'), null, null);
-  }, [createConversation, setChatShowArchived, showArchived, t]);
+  }, [createConversation, returnLocal, setChatShowArchived, showArchived, t]);
+
+  const handleNewChat = () => {
+    const rect = newButton.current?.getBoundingClientRect();
+    if (!remote?.destinations?.length || !rect) return createLocalChat();
+    setDestinationMenu({ top: rect.bottom + 5, left: rect.right, alignRight: true });
+  };
 
   const handleToggleArchivedView = useCallback(async () => {
     if (isArchiveViewSwitching || archiveSelectionPendingRef.current > 0) {
@@ -1069,7 +1039,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   return (
     <>
       <aside
-        className={cn('h-full w-full bg-card border-r border-border flex flex-col', className)}
+        className={cn('flex h-full w-full min-w-0 flex-col border-r border-border bg-card [container-type:inline-size]', className)}
         data-tour-id="chat-conversations-panel"
         onContextMenu={event => {
           if (isSidebarTextInput(event.target)) return;
@@ -1080,7 +1050,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
           <button role="menuitem" type="button" onClick={() => { setPanelMenuPosition(null); handleNewChat(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"><Icon name="plus" size={12} />{t('chat.newChat', 'New Chat')}</button>
           <button role="menuitem" type="button" disabled={isArchiveViewSwitching} onClick={() => { setPanelMenuPosition(null); void handleToggleArchivedView(); }} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50"><Icon name={showArchived ? 'message-circle' : 'archive'} size={12} />{showArchived ? t('chat.conversations', 'Conversations') : t('chat.archives', 'Archives')}</button>
         </SidebarMenu>}
-        <div className="h-12 border-b border-border flex items-center justify-between gap-2 px-4">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-4 [@container(max-width:255px)]:px-2">
           {isSearchOpen ? (
             <SearchBar
               value={searchQuery}
@@ -1092,12 +1062,12 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
               data-tour-id="chat-conversation-search"
             />
           ) : (
-            <h1 className="text-sm font-semibold text-foreground flex items-center gap-2">
-              <Icon name="message-circle" size={16} className="text-primary" />
-              {t('chat.conversations', 'Conversations')}
+            <h1 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground [@container(max-width:215px)]:text-xs">
+              <Icon name="message-circle" size={16} className="shrink-0 text-primary [@container(max-width:255px)]:hidden" />
+              <span className="truncate" title={t('chat.conversations', 'Conversations')}>{t('chat.conversations', 'Conversations')}</span>
             </h1>
           )}
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1 [@container(max-width:215px)]:gap-0">
             <PanelHeaderIconButton
               icon={isSearchOpen ? 'x' : 'search'}
               label={isSearchOpen
@@ -1122,115 +1092,55 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
               data-tour-id="chat-archive-toggle"
             />
             <PanelHeaderIconButton
+              ref={newButton}
+              aria-haspopup={remote?.destinations?.length ? 'menu' : undefined}
+              aria-expanded={remote?.destinations?.length ? Boolean(destinationMenu) : undefined}
               icon="plus"
               label={t('chat.newChat', 'New Chat')}
               onClick={handleNewChat}
               data-tour-id="chat-new-conversation"
             />
+            {destinationMenu && <SidebarMenu position={destinationMenu} triggerRef={newButton}
+              aria-label={t('chat.transfer.chooseComputer')} onClose={() => setDestinationMenu(null)}>
+              <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded px-2 py-2 hover:bg-accent"
+                onClick={() => { setDestinationMenu(null); createLocalChat(); }}>
+                <Laptop size={14} />{t('settings.connectReader.localComputer')}
+              </button>
+              {remote?.destinations?.map(panel => <button key={panel.key} type="button" role="menuitem"
+                className="flex w-full items-center gap-2 rounded px-2 py-2 hover:bg-accent"
+                onClick={() => { setDestinationMenu(null); setChatShowArchived(false); remote.startChat(panel.key); }}>
+                <Monitor size={14} className="shrink-0" /><span className="truncate">{panel.label}</span>
+              </button>)}
+            </SidebarMenu>}
               </>
             )}
           </div>
         </div>
 
-        {searchQuery.trim().length >= 2 && (
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2" data-tour-id="chat-message-search-results">
-            <div className="mb-2 flex items-center justify-between gap-2 px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <div ref={archiveListRef} className="min-h-0 flex-1 overflow-y-auto"
+          data-tour-id={searching ? 'chat-message-search-results' : undefined}>
+          {searching && (
+            <div className="flex items-center justify-between gap-2 px-5 pt-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               <span>{t('chat.searchResults', 'Search results')}</span>
-              <span className="tabular-nums">{searchGroups.length}</span>
+              <span className="tabular-nums">{archiveRows.length}</span>
             </div>
-            {searchGroups.map((group) => (
-              <section key={group.id} className="mb-4 last:mb-0" data-search-conversation={group.id}>
-                <button
-                  type="button"
-                  onClick={() => void selectConversation(group.id)}
-                  aria-current={selectedConversationId === group.id ? 'true' : undefined}
-                  className={cn(
-                    'group flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset',
-                    selectedConversationId === group.id ? 'border-primary/30 bg-primary/10' : 'border-transparent hover:bg-accent',
-                  )}
-                >
-                  <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', selectedConversationId === group.id ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground')}>
-                    <Icon name="message-circle" size={14} />
-                  </span>
-                  <span className="min-w-0 flex-1 self-center">
-                    <span className="line-clamp-2 break-words text-sm font-medium leading-5 text-foreground" title={group.title}>
-                      <SearchHighlight text={group.title} query={searchQuery} />
-                    </span>
-                  </span>
-                  {group.results.length > 0 && <span className="mt-1 shrink-0 text-[11px] tabular-nums text-muted-foreground" aria-label={t('chat.matchingMessages', { count: group.results.length })}>{group.results.length}</span>}
-                </button>
-                {group.results.length > 0 && (
-                  <div className="ml-7 mt-1 space-y-0.5 border-l border-border pl-2">
-                    {group.results.map((result) => {
-                      const isFocused = focusedSearchMessageId === result.messageId && selectedConversationId === group.id;
-                      return (
-                        <button
-                          key={result.messageId}
-                          type="button"
-                          onClick={() => void activateMessageSearchResult(result)}
-                          aria-current={isFocused ? 'true' : undefined}
-                          className={cn(
-                            'block w-full rounded-md border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset',
-                            isFocused ? 'border-primary/25 bg-primary/10' : 'border-transparent hover:bg-accent',
-                          )}
-                          data-message-search-result={result.messageId}
-                        >
-                          <span className="mb-1 flex items-baseline justify-between gap-2 text-[11px] leading-4 text-muted-foreground">
-                            <span className="font-medium">{result.role === 'user' ? t('chat.searchYou', 'You') : 'Macro'}</span>
-                            <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground/70">{formatDate(result.createdAt, { day: 'numeric', month: 'short' })}</span>
-                          </span>
-                          <span className="line-clamp-3 break-words text-xs leading-5 text-foreground/80">
-                            <SearchHighlight text={result.snippet} query={searchQuery} />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            ))}
-            {isMessageSearchLoading && visibleMessageSearchResults.length === 0 && (
-              <div className="px-2 py-3 text-xs text-muted-foreground">{t('common.loading', 'Loading...')}</div>
-            )}
-            {messageSearchError && (
-              <div className="px-2 py-2 text-xs text-destructive">{t('chat.messageSearchFailed', 'Message search failed.')}</div>
-            )}
-            {!isMessageSearchLoading && !messageSearchError && searchGroups.length === 0 && (
-              <div className="px-2 py-2 text-xs text-muted-foreground">{t('chat.noMessageResults', 'No matching messages')}</div>
-            )}
-            {messageSearchNextOffset !== null && (
-              <button
-                type="button"
-                disabled={isMessageSearchLoading}
-                onClick={() => void runMessageSearch(
-                  searchQuery.trim(),
-                  searchableConversationIds,
-                  messageSearchNextOffset,
-                  true,
-                )}
-                className="mt-1 w-full rounded-md px-2 py-1.5 text-xs text-primary hover:bg-accent disabled:opacity-50"
-              >
-                {t('chat.loadMoreMessageResults', 'Load more')}
-              </button>
-            )}
-          </div>
-        )}
-
-        <div ref={archiveListRef} className={cn("flex-1 overflow-y-auto", searchQuery.trim().length >= 2 && "hidden")}>
+          )}
           {archiveRows.length > 0 ? (
             <div className="p-2">
               <div className="relative" style={{ height: archiveListTotalSize }}>
                 {archiveVirtualItems.map((virtualRow) => {
                   const row = virtualRow.item;
+                  const results = row.kind === 'conversation' ? messageSearchGroups.get(row.conversation.id) : undefined;
                   return (
                     <div
                       key={row.id}
                       ref={measureArchiveRow}
                       data-index={virtualRow.index}
+                      data-search-conversation={searching ? row.id : undefined}
                       className="absolute left-0 top-0 w-full"
                       style={{ transform: `translateY(${virtualRow.start}px)` }}
                     >
-                      {row.kind === 'section' ? (
+                      {row.kind === 'remote' ? <RemoteConversationItem row={row} query={searchQuery} /> : row.kind === 'section' ? (
                         <div className="flex items-center gap-2 px-2 mb-1">
                           <Icon
                             name={row.icon}
@@ -1244,22 +1154,54 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
                       ) : (
                         <ConversationItem
                           conversation={row.conversation}
-                          isCurrentConversation={selectedConversationId === row.conversation.id}
+                          query={searchQuery}
+                          matches={results?.length}
+                          isCurrentConversation={!inRemoteChat && selectedConversationId === row.conversation.id}
                           isRunning={runningConversationIds.has(row.conversation.id)}
                           isPinned={row.isPinned}
                           isArchivedView={showArchived}
-                          onActivate={() => selectConversation(row.conversation.id)}
+                          onActivate={() => { returnLocal?.(); void selectConversation(row.conversation.id); }}
                           onPin={() => void togglePin(row.conversation.id)}
+                          onTransfer={remote?.transferPorts && canTransfer(row.conversation)
+                            ? () => setTransfer({ id: row.conversation.id, ports: remote.transferPorts! }) : undefined}
                           onArchiveToggle={() => applyConversationArchiveState([row.conversation.id], !showArchived)}
                           onDeleteComplete={handleConversationDeleted}
                         />
+                      )}
+                      {results && results.length > 0 && (
+                        <div className="ml-7 mt-1 space-y-0.5 border-l border-border pl-2">
+                          {results.map((result) => {
+                            const isFocused = focusedSearchMessageId === result.messageId && !inRemoteChat && selectedConversationId === result.conversationId;
+                            return (
+                              <button
+                                key={result.messageId}
+                                type="button"
+                                onClick={() => void activateMessageSearchResult(result)}
+                                aria-current={isFocused ? 'true' : undefined}
+                                className={cn(
+                                  'block w-full rounded-md border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset',
+                                  isFocused ? 'border-primary/25 bg-primary/10' : 'border-transparent hover:bg-accent',
+                                )}
+                                data-message-search-result={result.messageId}
+                              >
+                                <span className="mb-1 flex items-baseline justify-between gap-2 text-[11px] leading-4 text-muted-foreground">
+                                  <span className="font-medium">{result.role === 'user' ? t('chat.searchYou', 'You') : 'Macro'}</span>
+                                  <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground/70">{formatDate(result.createdAt, { day: 'numeric', month: 'short' })}</span>
+                                </span>
+                                <span className="line-clamp-3 break-words text-xs leading-5 text-foreground/80">
+                                  <SearchHighlight text={result.snippet} query={searchQuery} />
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       )}
                     </div>
                   );
                 })}
               </div>
             </div>
-          ) : searchQuery.trim() ? (
+          ) : searching ? null : searchQuery.trim() ? (
             <div className="flex flex-col items-center justify-center h-48 text-center px-4">
               <Icon name="search" size={32} className="text-muted-foreground/50 mb-3" />
               <p className="text-sm text-muted-foreground">
@@ -1290,6 +1232,33 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
               </p>
             </div>
           ) : null}
+          {searching && <div className="px-2 pb-2">
+            {isMessageSearchLoading && messageSearchGroups.size === 0 && (
+              <div className="px-2 py-3 text-xs text-muted-foreground">{t('common.loading', 'Loading...')}</div>
+            )}
+            {messageSearchError && (
+              <div className="px-2 py-2 text-xs text-destructive">{t('chat.messageSearchFailed', 'Message search failed.')}</div>
+            )}
+            {!isMessageSearchLoading && !messageSearchError && archiveRows.length === 0 && (
+              <div className="px-2 py-2 text-xs text-muted-foreground">{t('chat.noMessageResults', 'No matching messages')}</div>
+            )}
+            {messageSearchNextOffset !== null && (
+              <button
+                type="button"
+                disabled={isMessageSearchLoading}
+                onClick={() => void runMessageSearch(
+                  searchQuery.trim(),
+                  searchableConversationIds,
+                  messageSearchNextOffset,
+                  true,
+                )}
+                className="mt-1 w-full rounded-md px-2 py-1.5 text-xs text-primary hover:bg-accent disabled:opacity-50"
+              >
+                {t('chat.loadMoreMessageResults', 'Load more')}
+              </button>
+            )}
+          </div>}
+          <RemoteCatalogActions />
         </div>
 
         {showArchived && hasOldConversations && <div className="shrink-0 border-t border-border p-2">
@@ -1300,9 +1269,19 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
             <Icon name="chevron-right" size={13} className="shrink-0" />
           </button>
         </div>}
-
       </aside>
 
+      {source && transfer && <React.Suspense fallback={null}>
+        <TransferConversationDialog key={source.id} ports={transfer.ports}
+          source={{ id: source.id, title: source.title, providerId: source.provider_id ?? null, modelId: source.model_id ?? null }}
+          send={async (target, selection) => {
+            const { macroPilotRuntime } = await import('../../composition/macroPilotDesktop');
+            transfer.ports.context();
+            return macroPilotRuntime.sendConversation(source.id, target, selection);
+          }}
+          onClose={() => setTransfer(null)}
+          onTransferred={() => { setTransfer(null); notify.success(t('chat.transfer.done')); }} />
+      </React.Suspense>}
       {showOldConversations && <React.Suspense fallback={null}>
         <OldConversationsDialog conversations={conversations} onClose={() => setShowOldConversations(false)} />
       </React.Suspense>}

@@ -1,10 +1,11 @@
 /** Internal AgSDL 0.3.0 validator API. Apache-2.0; see LICENSE. */
 import type { ExactValue } from './json.mjs';
-import type { Diagnostic030, DiagnosticCode030, HarnessModule030, Report030 } from './reader.mjs';
+import type { Diagnostic030, DiagnosticCode030, HarnessModule030, ReaderOptions030, Report030 } from './reader.mjs';
 export const CONTRACT: 'agsdl-0.3.0';
 export class ModuleError extends Error { constructor(message: string); }
 export function check_module(module: unknown): HarnessModule030;
 export class Report {
+  constructor(options?: ReaderOptions030);
   diagnostics: Diagnostic030[];
   joins: Report030['joins'];
   readonly valid: boolean;

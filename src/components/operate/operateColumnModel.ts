@@ -1,3 +1,5 @@
+import type { ControlStatus } from '../../services/operateControls';
+import type { Deployment } from '../../services/operateServerInbox';
 import type { IconName } from '../ui/Icon';
 import type {
   OperateAttentionRow, OperateReason, OperateRunStatus, OperateThreadRow,
@@ -15,6 +17,25 @@ export function operateRunLabels(system: string, name: string) {
   const prefix = system + ' · ';
   const suffix = name.startsWith(prefix) ? name.slice(prefix.length) : '';
   return { full: suffix || name === system ? name : prefix + name, suffix };
+}
+
+export function serverControlMessage(status?: ControlStatus) {
+  return status?.state === 'applied' ? status.operation === 'run.stop' ? 'stopped' : 'answered' : status?.state;
+}
+
+export function serverScheduleStamp({ nextAtMs, timeZone }: NonNullable<Deployment['schedule']>,
+  language: string | undefined, display: 'held' | 'short' | 'full') {
+  const date = new Date(nextAtMs);
+  try {
+    if (display === 'short') return date.toLocaleString(language, {
+      timeZone, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+    });
+    if (display === 'held') return date.toLocaleTimeString(language, { timeZone, hour: '2-digit', minute: '2-digit' }) + ' · ' + timeZone;
+    return date.toLocaleString(language, { timeZone }) + ' (' + timeZone + ')';
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return date.toLocaleString(language, { timeZone: 'UTC' }) + ' UTC (' + timeZone + ')';
+  }
 }
 
 export const operateToneClass = {

@@ -4,19 +4,20 @@ import { cn } from '../../../../utils/cn';
 
 type ConnectionIdentityProps = {
   logo?: string;
+  icon?: LucideIcon;
   name: string;
   status?: ReactNode;
   children?: ReactNode;
 };
 
-export function ConnectionIdentity({ logo, name, status, children }: ConnectionIdentityProps) {
+export function ConnectionIdentity({ logo, icon: Icon = Server, name, status, children }: ConnectionIdentityProps) {
   const mask = logo && `url(${logo}) center / contain no-repeat`;
   return (
     <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
       <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/60">
         {mask
           ? <span className="h-[18px] w-[18px] bg-current" style={{ mask, WebkitMask: mask }} />
-          : <Server size={17} />}
+          : <Icon size={17} />}
       </span>
       <div className="min-w-0 space-y-0.5">
         <h4 className="break-words text-sm font-medium">{name}</h4>

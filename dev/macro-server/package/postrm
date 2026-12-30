@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+fi
+if [ "$1" = purge ] && [ -d /var/lib/macro-server ]; then
+    echo "macro-server: /var/lib/macro-server and the ms-* accounts are kept. Remove them by hand if you no longer need the data." >&2
+fi

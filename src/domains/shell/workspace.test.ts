@@ -27,6 +27,19 @@ describe('workspace session identity', () => {
     expect(createWorkspaceSession(workspaceDefinitions.Architect, input).id).not.toBe(a.id);
   });
 
+  it('isolates identical local and remote identities and keeps other modes on their own selection', () => {
+    const remote = { mode: 'Chat' as const, targetId: 'alpha', entityId: input.conversationId! };
+    const local = createWorkspaceSession(workspaceDefinitions.Chat, input);
+    const alpha = createWorkspaceSession(workspaceDefinitions.Chat, { ...input, remote });
+    const beta = createWorkspaceSession(workspaceDefinitions.Chat, { ...input, remote: { ...remote, targetId: 'beta' } });
+    expect(new Set([local.id, alpha.id, beta.id]).size).toBe(3);
+    expect(alpha.executionTarget).toEqual({ kind: 'remote-reference', targetId: 'alpha' });
+    expect(createWorkspaceSession(workspaceDefinitions.Chat, { ...input, remote: { ...remote, entityId: undefined } }).scope)
+      .toEqual({ kind: 'selection' });
+    expect(createWorkspaceSession(workspaceDefinitions.Architect, { ...input, remote }))
+      .toEqual(createWorkspaceSession(workspaceDefinitions.Architect, input));
+  });
+
   it('falls back to a plain selection when nothing is open', () => {
     const session = createWorkspaceSession(workspaceDefinitions.Implement, { ...input, runId: null });
     expect(session.scope).toEqual({ kind: 'selection' });
