@@ -96,13 +96,14 @@ pub(crate) fn is_private_file(metadata: &Metadata, uid: u32) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{identity::*, support::*};
     use std::{
         fs,
         os::unix::fs::symlink,
         path::{Path, PathBuf},
+        time::{Duration, Instant},
     };
 
     fn context(id: &str, root: impl Into<PathBuf>) -> SpaceContext {
@@ -112,6 +113,27 @@ mod tests {
             effective_uid(),
         )
         .unwrap()
+    }
+
+    #[track_caller]
+    pub(crate) fn lock(id: &str, root: &Path) -> LockedSpace {
+        lock_context(&context(id, root))
+    }
+
+    /// Only for fixtures with no live owner. Between fork and exec a child
+    /// started by a parallel test can still hold the just-closed descriptor.
+    /// Contention tests use SpaceContext::lock directly for immediate refusal.
+    #[track_caller]
+    pub(crate) fn lock_context(context: &SpaceContext) -> LockedSpace {
+        let started = Instant::now();
+        loop {
+            match context.clone().lock() {
+                Err(ContextError::Locked) if started.elapsed() < Duration::from_secs(1) => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                result => return result.unwrap(),
+            }
+        }
     }
 
     fn refusal(id: &str, root: &Path) -> ContextError {

@@ -13,8 +13,7 @@ use crate::{
         session::Secret,
         store::SpaceInstanceStore,
     },
-    identity::{effective_uid, ServerSpaceId, SpaceContext},
-    lock::LockedSpace,
+    lock::tests::lock,
     recovery::{
         back_up, release_hold, restore, resume_and_open, FormerStop, Reassociation, StopProof,
     },
@@ -44,12 +43,6 @@ fn now() -> i64 {
 
 fn relay() -> RelayOrigin {
     RelayOrigin::parse("https://relay.example").unwrap()
-}
-
-fn lock(id: &str, root: &Path) -> LockedSpace {
-    let id = ServerSpaceId::parse(id).unwrap();
-    let context = SpaceContext::open(id, root.to_owned(), effective_uid()).unwrap();
-    context.lock().unwrap()
 }
 
 fn key(root: &Path) -> SpaceKey {

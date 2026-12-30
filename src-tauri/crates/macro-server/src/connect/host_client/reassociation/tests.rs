@@ -11,7 +11,8 @@ use crate::{
         store::SpaceInstanceStore,
         test_hpke::Suite,
     },
-    identity::{effective_uid, ContextError, SpaceContext},
+    identity::{effective_uid, SpaceContext},
+    lock::tests::lock_context,
     recovery::{back_up, restore, resume_and_open},
     support::Spaces,
     vault::SpaceKey,
@@ -20,7 +21,6 @@ use serde_json::Value;
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
-    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -37,22 +37,9 @@ impl Clock for Wall {
     }
 }
 
-/// Children started by parallel tests may briefly hold a copy of a closed lock.
-fn lock(context: &SpaceContext) -> crate::lock::LockedSpace {
-    let started = Instant::now();
-    loop {
-        match context.clone().lock() {
-            Err(ContextError::Locked) if started.elapsed() < Duration::from_secs(1) => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            result => return result.unwrap(),
-        }
-    }
-}
-
 pub(crate) async fn reopen(context: &SpaceContext) -> SpaceStore {
     let key = SpaceKey::from_credentials(context.root().parent().unwrap()).unwrap();
-    resume_and_open(lock(context), key).await.unwrap()
+    resume_and_open(lock_context(context), key).await.unwrap()
 }
 
 /// Back the space up, then restore it in place.
@@ -60,8 +47,8 @@ pub(crate) async fn restored(state: &Spaces, store: SpaceStore) -> SpaceStore {
     let context = store.space().context().clone();
     store.close().await;
     let backup = state.path().join("backup");
-    back_up(lock(&context), &backup).await.unwrap();
-    restore(lock(&context), &backup).await.unwrap();
+    back_up(lock_context(&context), &backup).await.unwrap();
+    restore(lock_context(&context), &backup).await.unwrap();
     reopen(&context).await
 }
 
@@ -192,7 +179,7 @@ impl FakeHost {
                     return Err("SPACE_IDENTITY_MISMATCH");
                 }
                 // The host starts the unit before it answers.
-                drop(lock(&self.context));
+                drop(lock_context(&self.context));
             }
             _ => return Err("SPACE_IDENTITY_MISMATCH"),
         }

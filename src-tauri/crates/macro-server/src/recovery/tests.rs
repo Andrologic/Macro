@@ -3,7 +3,8 @@ use super::{files, *};
 use crate::{
     connect::MANDATE_MS,
     connections::{ConnectionClass, ConnectionRef, Operation, WriteReason},
-    identity::{effective_uid, ContextError, ServerSpaceId, SpaceContext},
+    identity::{effective_uid, ServerSpaceId, SpaceContext},
+    lock::tests::lock,
     store::{ConnectSecret, SpaceStore},
     support::{self, create_key, set_mode, A, B},
     vault::SpaceKey,
@@ -19,7 +20,7 @@ use std::{
     },
     path::PathBuf,
     process::Command,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 pub(crate) mod relay;
@@ -68,23 +69,6 @@ pub(super) fn reach(step: &str) -> Result<()> {
         std::process::abort();
     }
     Ok(())
-}
-
-fn lock(id: &str, root: &Path) -> LockedSpace {
-    let id = ServerSpaceId::parse(id).unwrap();
-    // Independent restorations spawn children concurrently. Between fork and
-    // exec a sibling can still hold a copy of the just-closed descriptor.
-    // These fixtures have no live owner. The lock tests require immediate refusal.
-    let started = Instant::now();
-    loop {
-        let context = SpaceContext::open(id.clone(), root.to_owned(), effective_uid()).unwrap();
-        match context.lock() {
-            Err(ContextError::Locked) if started.elapsed() < Duration::from_secs(1) => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            result => return result.unwrap(),
-        }
-    }
 }
 
 async fn open(id: &str, root: &Path) -> SpaceStore {
