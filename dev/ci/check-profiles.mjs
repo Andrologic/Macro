@@ -90,12 +90,25 @@ const isolatedArgenticTests = [
   // The reviewer reads instructions.md. On macOS only ARM64 qualifies the native reader.
   'engine::host::runtime_tests::codex_continuity::official_review_project_runs_with_a_scripted_reviewer_without_granting_issues',
 ];
-const argenticCiChecks = argenticChecks.flatMap((check) => {
+// Keep the job labels stable. The test list differs by architecture, so positional
+// slices can skip or duplicate cases. Only portable library suites opt into Intel.
+// host_restart needs the native reader and engine::work includes ARM64-only checks.
+const ARGENTIC_PARTITIONS = ['slice:1/2', 'slice:2/2'];
+const intelRuntime = 'kind(lib) & test(/^(engine::(calls|flow|human|route|runtime)|permissions|persistence|process|source|sqlite|tasks)::/)';
+
+function argenticRuntimeFilter(partition) {
+  const isolated = isolatedArgenticTests.map(name => `test(=${name})`).join(' | ');
+  const shared = `not (binary(=content_reader) | ${isolated})`;
+  if (!partition) return shared;
+  const selected = partition === ARGENTIC_PARTITIONS[0] ? `(${intelRuntime})` : `not (${intelRuntime})`;
+  return `${shared} & ${selected}`;
+}
+
+function argenticCiSteps(check, partition) {
   if (!check.args.includes('--all-targets')) return [check];
   if (!check.args.includes('argentic-runtime')) return [withNextest(check)];
-  const isolated = isolatedArgenticTests.map(name => `test(=${name})`).join(' | ');
   return [
-    withNextest(check, ['-E', `not (binary(=content_reader) | ${isolated})`]),
+    withNextest(check, ['-E', argenticRuntimeFilter(partition)]),
     step('Run standalone Argentic cases outside the parallel suite', 'bun', [
       argenticScript, 'argentic-runtime', 'test', '--locked', '--lib',
       '--', ...isolatedArgenticTests, '--exact', '--test-threads=1',
@@ -105,20 +118,18 @@ const argenticCiChecks = argenticChecks.flatMap((check) => {
       argenticScript, 'argentic-runtime', 'test', '--locked', '--test', 'content_reader',
     ]),
   ];
-});
-const ARGENTIC_PARTITIONS = ['slice:1/2', 'slice:2/2'];
+}
 
 function argenticCiPartition(partition) {
-  const runtime = argenticCiChecks.find(check =>
+  if (partition && !ARGENTIC_PARTITIONS.includes(partition)) throw new Error('Invalid Argentic CI partition');
+  const checks = argenticChecks.flatMap(check => argenticCiSteps(check, partition));
+  if (!partition) return checks;
+  const runtime = checks.find(check =>
     check.args.includes('argentic-runtime') && check.args.includes('nextest'));
-  // Keep the content reader and isolated cases on ARM64 regardless of nextest's slice order.
   const isIntel = partition === ARGENTIC_PARTITIONS[0];
-  const additional = argenticCiChecks.filter(check => check !== runtime &&
+  const additional = checks.filter(check => check !== runtime &&
     check.args.includes('approval_boundary') === isIntel);
-  return [
-    step(runtime.name, runtime.command, [...runtime.args, '--partition', partition]),
-    ...additional,
-  ];
+  return [runtime, ...additional];
 }
 const argenticWindowsChecks = argenticCrates.map((crate) =>
   step(`Check ${crate} Windows targets`, 'bun', [
@@ -168,8 +179,6 @@ export function stepsForProfile(profile, options = {}) {
     case 'argentic':
       return [...argenticChecks];
     case 'argentic-ci':
-      if (!options.partition) return [...argenticCiChecks];
-      if (!ARGENTIC_PARTITIONS.includes(options.partition)) throw new Error('Invalid Argentic CI partition');
       return argenticCiPartition(options.partition);
     case 'documentation':
       return [...repositoryChecks];
